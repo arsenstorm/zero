@@ -1456,12 +1456,7 @@ pub(crate) mod isolated {
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        for _ in 0..200 {
-            if home.join("zerod.sock").exists() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await
-        }
+        drop(listening(&home.join("zerod.sock")).await);
         assert!(home.join("plugin/skills/zero/SKILL.md").is_file(), "serve wrote its agents' plugin folder");
         let mut mcp = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
             .arg("mcp")
@@ -1530,7 +1525,7 @@ pub(crate) mod isolated {
         // browser tools keep off this console.
         assert_eq!(std::fs::read_to_string(zerod::beta::web_port_file(&home)).unwrap(), port.to_string());
         // Its own socket answers no one as the user: there's no app.
-        let (read, mut write) = tokio::net::UnixStream::connect(home.join("zerod.sock")).await.unwrap().into_split();
+        let (read, mut write) = listening(&home.join("zerod.sock")).await.into_split();
         write.write_all(b"{\"id\":1,\"op\":\"choose\",\"ask\":\"x\",\"option\":0}\n").await.unwrap();
         let refused = tokio::io::BufReader::new(read).lines().next_line().await.unwrap().unwrap();
         assert!(refused.contains("only Zero.app does it"), "{refused}");
@@ -3020,10 +3015,22 @@ pub(crate) mod isolated {
         assert_eq!(kinds, [zerod::devices::Kind::Phone, zerod::devices::Kind::Browser]);
     }
 
+    /// A zero-beta's socket once it takes connections: its file is there from the bind, a moment before it listens,
+    /// and a busy machine's first connect then fails.
+    async fn listening(socket: &std::path::Path) -> tokio::net::UnixStream {
+        for _ in 0..200 {
+            if let Ok(stream) = tokio::net::UnixStream::connect(socket).await {
+                return stream;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await
+        }
+        panic!("{} takes no connections within 5 s", socket.display())
+    }
+
     /// One line asked on a Unix socket, its first answer.
     async fn ask_socket(path: &std::path::Path, line: Value) -> String {
         use tokio::io::AsyncWriteExt;
-        let (read, mut write) = tokio::net::UnixStream::connect(path).await.unwrap().into_split();
+        let (read, mut write) = listening(path).await.into_split();
         write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
         let mut lines = tokio::io::BufReader::new(read).lines();
         loop {
