@@ -3,60 +3,7 @@
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
 
-// --- The page's storage, as WebKit has it ---
-
-const isX25519 = (value: unknown): boolean =>
-  value instanceof CryptoKey ? value.algorithm.name === "X25519" : !!value && typeof value === "object" && Object.values(value).some(isX25519);
-
-// A minimal IndexedDB: one store per database, events after the call as a browser fires them. A record holding an
-// X25519 CryptoKey anywhere reads back as null (WebKit's readOKPKey refuses it, and the whole read fails quietly).
-function webkitIndexedDB() {
-  const stores = new Map<string, Map<IDBValidKey, unknown>>();
-  const later = (run: () => void) => setTimeout(run, 0);
-  const request = <T>(result: () => T) => {
-    const r: { result?: T; error: null; onsuccess?: () => void; onerror?: () => void; onupgradeneeded?: () => void } = { error: null };
-    return r;
-  };
-  return {
-    open(name: string) {
-      const r = request(() => null) as ReturnType<typeof request> & { result?: unknown };
-      later(() => {
-        const fresh = !stores.has(name);
-        const db = {
-          createObjectStore: () => stores.set(name, new Map()),
-          close: () => {},
-          transaction() {
-            const tx: { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; objectStore: () => unknown } = {
-              objectStore: () => {
-                const store = stores.get(name)!;
-                const act = (run: () => unknown) => {
-                  const q = request(() => null) as { result?: unknown; onsuccess?: () => void };
-                  later(() => {
-                    q.result = run();
-                    q.onsuccess?.();
-                    later(() => tx.oncomplete?.());
-                  });
-                  return q;
-                };
-                return {
-                  get: (key: IDBValidKey) => act(() => (isX25519(store.get(key)) ? null : store.get(key))),
-                  put: (value: unknown, key: IDBValidKey) => act(() => void store.set(key, value)),
-                  delete: (key: IDBValidKey) => act(() => void store.delete(key)),
-                };
-              },
-            };
-            return tx;
-          },
-        };
-        r.result = db;
-        if (fresh) r.onupgradeneeded?.();
-        r.onsuccess?.();
-      });
-      return r;
-    },
-    raw: (name: string) => stores.get(name),
-  };
-}
+import { webkitIndexedDB } from "./fake-browser";
 
 const idb = webkitIndexedDB();
 const kept = new Map<string, string>();

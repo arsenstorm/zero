@@ -6,7 +6,7 @@
     "dev": "vite dev",
     "web": "./dev.sh",
     "web-live": "./dev.sh live",
-    "build": "rm -rf dist && vite build && rm -rf dist/server && cp -R dist/client/. dist/ && rm -rf dist/client && ! grep -rlE 'zero\\.localhost:[0-9]|VITE_ZERO_ORIGIN|zero-beta-door' dist",
+    "build": "rm -rf dist && vite build && rm -rf dist/server && cp -R dist/client/. dist/ && rm -rf dist/client && ! grep -rlE 'zero\\.localhost:[0-9]|VITE_ZERO_ORIGIN|zero-beta-door|mockLink' dist",
     "mock": "bun mock/server.ts",
     "e2e": "playwright test"
   },

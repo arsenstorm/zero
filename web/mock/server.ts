@@ -11,6 +11,7 @@ const CODE = "483920";
 // The paired browsers' public keys (base64 of the raw P-256 point), as zero-beta keeps them.
 const keys = new Set<string>();
 const sockets = new Set<any>();
+let linkDown = false;
 let tries = 0;
 
 // The mock's clock: from a fixed moment, running on as it runs, so its seeds read the same in every run's shots. A
@@ -1172,6 +1173,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
+  // A check's switch, and `make web`'s (curl -d '{"op":"mockLink","down":true}' 127.0.0.1:5198/op): the link to zero-beta
+  // gone, every socket closed and new ones refused, until `down` is false. Mock only: the build fails if its name
+  // reaches dist.
+  mockLink: (_ws, r) => {
+    linkDown = !!r.down;
+    if (linkDown) sockets.forEach((s) => s.close());
+    return null;
+  },
   // zero-beta starts again on the same port: every connection closes, and the page connects again.
   restart: () => {
     setTimeout(() => sockets.forEach((s) => s.close()), 50);
@@ -1955,6 +1964,7 @@ if (import.meta.main) Bun.serve<Socket>({
       }
     }
     const origin = req.headers.get("origin") ?? "";
+    if (path === "/ws" && linkDown) return new Response("zero-beta isn't running", { status: 503 });
     if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;
     // The built UI, as zero-beta serves it: a file if there is one, else index.html for the app's own routes.
     const file = Bun.file(`${import.meta.dir}/../dist${path}`);

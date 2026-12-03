@@ -781,10 +781,10 @@ class Zero {
     this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
   }
 
-  // Can't reach's Retry: at once, its wait from the start again.
+  // Can't reach's Retry: at once. Its tries go on counting, so a Retry while still down keeps the page saying so (and
+  // the composer off) rather than flickering back to Reconnecting.
   retryNow() {
     if (this.truth.status !== "offline") return;
-    this.retries = 0;
     this.close();
     this.connect();
   }
