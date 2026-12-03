@@ -99,6 +99,10 @@ async function onPage(): Promise<(op: string, fields?: Record<string, unknown>) 
     });
 }
 
+// What the first test leaves for the second: the page's socket to the Mac, and the joined browser's key.
+let call: Awaited<ReturnType<typeof onPage>>;
+let joinedKey = "";
+
 test("a browser that loses a plain X25519 key joins with it wrapped, and links again with it after the navigation", async () => {
   const { keepsPlain, pairing, privateKeyOf, serve } = await import("../src/lib/remote-link");
   const { joinByKey } = await import("../src/lib/join");
@@ -108,7 +112,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   expect(await keepsPlain()).toBe(false);
 
   // The Mac's side: its machine record, and a Secret Key kept there (as the account page sets it).
-  const call = await onPage();
+  call = await onPage();
   const challenge = b64(crypto.getRandomValues(new Uint8Array(32)).buffer).replace(/[^0-9a-f]/gi, "").padEnd(64, "0").slice(0, 64).toLowerCase();
   const machine = await call("accountStatement", { origin: page, email: "check@example.com", challenge });
   const shown = makeSecretKey();
@@ -139,4 +143,22 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   expect(answer).toMatchObject({ id: "mine", ok: true });
   expect(answer.result.find((d: { you: boolean }) => d.you).key).toBe(joined!.publicKey);
   port1.postMessage({ type: "close" });
+  joinedKey = joined!.publicKey;
 }, 60_000);
+
+test("a joined browser the Mac removes is told so and its pairing goes: no endless offline", async () => {
+  const { FORGOTTEN, pairing, serve } = await import("../src/lib/remote-link");
+  expect(joinedKey).not.toBe("");
+  await call("removeDevice", { key: joinedKey });
+  // zerod closes the removed browser's live link (the first test's, still up in this worker): its end first.
+  await Bun.sleep(1000);
+  const { port1, port2 } = new MessageChannel();
+  serve(port2);
+  const heard: any[] = [];
+  port1.onmessage = (event) => heard.push(event.data);
+  port1.start();
+  port1.postMessage({ type: "open" });
+  for (let i = 0; i < 100 && !heard.some((m) => m.type === "down" || m.type === "up"); i++) await Bun.sleep(100);
+  expect(heard.find((m) => m.type === "down" || m.type === "up")).toEqual({ type: "down", refused: FORGOTTEN });
+  expect(await pairing.read()).toBeUndefined();
+}, 30_000);

@@ -13,7 +13,7 @@ import type { Mark } from "./outline";
 import { spoken } from "./timeline";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
-import { RemoteSocket, relayPaired } from "./remote";
+import { JOINED, RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
 export type SessionStatus = "starting" | "idle" | "working" | "waiting" | "offline" | "failed";
@@ -830,8 +830,10 @@ class Zero {
         this.authed = null;
         return;
       case "refused": {
-        // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds.
+        // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds. Or
+        // a joined browser forgotten (remote-link.ts): its pairing went, said here, not as a key lost.
         if (this.relay) {
+          localStorage.removeItem(JOINED);
           this.relay = false;
           this.set({ relayed: false });
           this.set({ refused: message.error ?? "Zero didn't take that pair link" });

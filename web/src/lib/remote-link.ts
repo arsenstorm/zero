@@ -107,6 +107,7 @@ export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
 const KEEP = "This browser couldn't keep the key it joined with, so it can't stay in";
 
 /** Said first wherever a browser would pair or join, when canKeep says no. */
+export const FORGOTTEN = "Your machine has forgotten this browser: it was removed in Devices, or not seen for a while after joining. Join it again";
 export const CANT_KEEP = "This browser can't keep Zero's key, so it can't stay paired with your machines.";
 
 // The probes' throwaway entries, beside the pairing.
@@ -276,11 +277,14 @@ class Link {
     // Closed once up: the link just ended (the relay's idle close, sleep, zero-beta stopping), and comes back by the
     // key. Closed before zero-beta answered, a code offered: either the code wasn't taken, or the link ended after
     // zero-beta took it. One more try by the key alone tells which; only then is the code refused.
+    // By the key alone, closed the same way twice: zero-beta no longer knows this browser (removed in Devices, or a join
+    // never seen again), and the page says so, rather than offline for good.
     socket.onclose = () => {
       if (this.ended || this.socket !== socket) return;
-      const pairing = !this.up && step === 2 && !!kept.code;
-      if (pairing && !bare) return void this.open(true);
-      this.down(pairing ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+      const unanswered = !this.up && step === 2;
+      if (unanswered && !bare) return void this.open(true);
+      if (unanswered && !kept.code) return void this.forgotten(kept);
+      this.down(unanswered ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
     };
   }
 
@@ -330,6 +334,12 @@ class Link {
   }
 
   private ended = false;
+
+  // This browser's pairing goes (if still this one), and every tab is told why: the Join screen, not offline.
+  private async forgotten(kept: Pairing) {
+    if ((await pairing.get())?.publicKey === kept.publicKey) await pairing.remove();
+    this.down(FORGOTTEN);
+  }
 
   // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
   // comes back later. A refused code takes back only that code's pairing, giving back the one before it (refused).
