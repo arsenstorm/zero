@@ -28,6 +28,7 @@ test("a join no machine answers ends with why, so it can be tried again", async 
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/didn't answer/);
   } finally {
     globalThis.WebSocket = real;
+    WAIT.answer = 20_000;
   }
 });
 
@@ -61,7 +62,7 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/isn't connected/);
     expect(asked).toEqual(["https://relay.example/status"]);
     stub(() => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/couldn't reach that machine's relay/);
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/check this device's connection/);
   } finally {
     Object.assign(globalThis, { WebSocket: real.socket, fetch: real.fetch });
   }
