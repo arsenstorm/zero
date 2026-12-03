@@ -7,6 +7,7 @@ import { stamp } from "../lib/timeline";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
 import { type BoardRow, joinAgain, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
+import { needsYouIn } from "../lib/rail";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
@@ -18,7 +19,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { fills, Skeleton, useRead } from "./ui/skeleton";
 import {
   Sidebar as Column,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -160,7 +160,7 @@ export function Sidebar() {
     <Column
       collapsible="icon"
       render={<nav aria-label="Tasks" />}
-      className="w-full shrink-0 overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
+      className="w-full shrink-0 overflow-hidden bg-sidebar max-md:relative pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >
       <SidebarHeader>
         {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
@@ -168,27 +168,36 @@ export function Sidebar() {
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
         {/* A phone has no rail: the workspace shown is picked here, the list's head. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger aria-label={`Workspace: ${name}`} className="-ml-1.5 flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover md:hidden">
-            {shownSpace && <WorkspaceMark workspace={shownSpace} selected />}
-            <span className="truncate">{name}</span>
-            <Icon name="chevron-expand-y" className="size-3.5 shrink-0 text-muted" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-[60dvh] w-[calc(100vw-1.5rem)] max-w-80 overflow-y-auto">
-            {workspaces.map((w) => (
-              <DropdownMenuItem key={w.id} onClick={() => zero.showWorkspace(w.id)}>
-                <WorkspaceGlyph glyph={w.glyph} fill="glyph" className="size-4 shrink-0 text-menu-icon" />
-                <span className="truncate">{w.name}</span>
-                {w.id === current && <Icon name="check" className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link to="/workspaces/new" />}>
-              <Icon name="plus" />
-              New workspace
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Skeleton data={read || workspaces.length ? name : null} sample={nameBone} label="Loading the workspace" className="min-w-0 md:hidden">
+          {(shown) => (
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={`Workspace: ${shown}`} className="-ml-1.5 flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover">
+                {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
+                <span className="relative shrink-0">
+                  <WorkspaceMark workspace={shownSpace ?? {}} selected />
+                  {workspaces.some((w) => w.id !== current && needsYouIn(rows, w.id)) && <span aria-label="Another workspace needs you" className="absolute -top-px -right-px size-3 rounded-full border-2 border-sidebar bg-blue" />}
+                </span>
+                <span className="truncate">{shown}</span>
+                <Icon name="chevron-expand-y" className="size-3.5 shrink-0 text-muted" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-[60dvh] w-[calc(100vw-1.5rem)] max-w-80 overflow-y-auto">
+                {workspaces.map((w) => (
+                  <DropdownMenuItem key={w.id} onClick={() => zero.showWorkspace(w.id)}>
+                    <WorkspaceGlyph glyph={w.glyph} fill="glyph" className="size-4 shrink-0 text-menu-icon" />
+                    <span className="truncate">{w.name}</span>
+                    {needsYouIn(rows, w.id) && <span aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-blue" />}
+                    {w.id === current && <Icon name="check" className="ml-auto" />}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem render={<Link to="/workspaces/new" />}>
+                  <Icon name="plus" />
+                  New workspace
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </Skeleton>
         {lost ? (
           <span className="ml-auto flex items-center gap-1 text-[13px] text-muted">
             Can't reach your machine ·
@@ -210,41 +219,42 @@ export function Sidebar() {
       </SidebarHeader>
       <SidebarGroup>
         <SidebarMenu>
-          <SidebarMenuItem>
+          {/* On a phone New task is the pill at the list's foot. */}
+          <SidebarMenuItem className="max-md:hidden">
             <SidebarMenuButton tooltip="New task" render={<Link to="/new" />} className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected">
               <Icon name="compose" className="size-[17px]" />
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="All tasks" render={<Link to="/board" />} className="data-[status=active]:bg-selected">
-              <Icon name="list-checkbox" className="size-[17px]" />
+            <SidebarMenuButton tooltip="All tasks" render={<Link to="/board" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
+              <Icon name="list-checkbox" className="size-[17px] max-md:size-6" />
               All tasks
             </SidebarMenuButton>
           </SidebarMenuItem>
           {/* On a phone, which has no rail: the Inbox among the places. */}
-          <SidebarMenuItem className="md:hidden">
-            <SidebarMenuButton render={<Link to="/inbox" />}>
-              <Icon name="inbox" className="size-[17px]" />
+          <SidebarMenuItem className="max-md:order-first md:hidden">
+            <SidebarMenuButton render={<Link to="/inbox" />} className="max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
+              <Icon name="inbox" className="size-[17px] max-md:size-6" />
               Inbox
             </SidebarMenuButton>
             {asks > 0 && <SidebarMenuBadge>{asks}</SidebarMenuBadge>}
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Later" render={<Link to="/later" />} className="data-[status=active]:bg-selected">
-              <Icon name="bookmark" className="size-[17px]" />
+            <SidebarMenuButton tooltip="Later" render={<Link to="/later" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
+              <Icon name="bookmark" className="size-[17px] max-md:size-6" />
               Later
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Scratchpads" render={<Link to="/pads" />} className="data-[status=active]:bg-selected">
-              <Icon name="note-3" className="size-[17px]" />
+            <SidebarMenuButton tooltip="Scratchpads" render={<Link to="/pads" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
+              <Icon name="note-3" className="size-[17px] max-md:size-6" />
               Scratchpads
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Loops" render={<Link to="/loops" />} className="data-[status=active]:bg-selected">
-              <Icon name="repeat" className="size-[17px]" />
+            <SidebarMenuButton tooltip="Loops" render={<Link to="/loops" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
+              <Icon name="repeat" className="size-[17px] max-md:size-6" />
               Loops
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -263,7 +273,7 @@ export function Sidebar() {
       </SidebarGroup>
       <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className={fills}>
         {(list) => (
-        <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+        <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
           {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This machine")}</li>}
           {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
@@ -295,21 +305,28 @@ export function Sidebar() {
         </SidebarMenu>
         )}
       </Skeleton>
-      {/* Agents (the usage ring) and Settings live in the rail; a phone, without one, keeps them at the list's foot. */}
-      <SidebarFooter className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
-        <SidebarMenuButton render={<Link to="/agents" />}>
-          <Icon name="robot" className="size-[17px]" />
-          Agents
-        </SidebarMenuButton>
-        <SidebarMenuButton render={<Link to="/settings" />}>
-          <Icon name="gear" className="size-[17px]" />
-          Settings
-        </SidebarMenuButton>
-      </SidebarFooter>
+      {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
+        <Link to="/new" className={`${afloat} gap-2 bg-knob px-5 text-[15px] font-semibold text-on-knob`}>
+          <Icon name="compose" className="size-[18px]" />
+          New task
+        </Link>
+        <div className={`${afloat} bg-raised px-1 ring-1 ring-stroke`}>
+          <Link to="/agents" aria-label="Agents" className="flex size-11 items-center justify-center rounded-full">
+            <Icon name="robot" className="size-5" />
+          </Link>
+          <Link to="/settings" aria-label="Settings" className="flex size-11 items-center justify-center rounded-full">
+            <Icon name="gear" className="size-5" />
+          </Link>
+        </div>
+      </div>
       {peek && peeked && <Peek seen={peeked} top={peek.top} />}
     </Column>
   );
 }
+
+// What floats at the phone list's foot: a pill, 52 px, over the list.
+const afloat = "pointer-events-auto flex h-[52px] items-center rounded-full shadow-lg transition-[scale] duration-150 active:scale-[0.97]";
 
 // A lead and, shown, its workers, a row each on a branch from under its title. `holder`: the worker row that holds a
 // worker's worker open (it has no row of its own).

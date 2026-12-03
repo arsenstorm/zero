@@ -21,11 +21,18 @@ export function PhoneBar({
   const join = useZero(joinAgain);
   return (
     <header
-      className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:hidden"
+      className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden"
     >
-      <Link to={back?.to ?? "/"} aria-label={back?.label ?? "Tasks"} className="flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover">
-        <Icon name="chevron-right" className="rotate-180 size-5" />
-      </Link>
+      {back ? (
+        <Link to={back.to} aria-label={back.label} className="flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover">
+          <Icon name="chevron-right" className="rotate-180 size-5" />
+        </Link>
+      ) : (
+        // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
+        <Link to="/" aria-label="Tasks" className="mr-1.5 ml-1 flex size-10 shrink-0 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]">
+          <Icon name="menu-2" className="size-5" />
+        </Link>
+      )}
       <h1 className="flex min-w-0 flex-1 text-[15px] font-semibold" title={title === null ? undefined : lead ? `${lead} › ${title}` : title}>
         {lead && (
           <span className="flex max-w-[40%] shrink-0 font-normal text-muted">

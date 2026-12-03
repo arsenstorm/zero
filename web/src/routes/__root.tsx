@@ -118,8 +118,8 @@ function App() {
           </main>
         </div>
       </SidebarProvider>
-      {/* Above the list's Settings row (44 px, 8 from the foot). */}
-      <SavedForLater className="fixed bottom-[calc(60px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:hidden" />
+      {/* Above the list's pills (52 px, 16 from the foot). */}
+      <SavedForLater className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:hidden" />
     </TooltipProvider>
   );
 }

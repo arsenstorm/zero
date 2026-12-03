@@ -1,4 +1,4 @@
-import { LayoutGrid, Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Keyboard, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap } from "virtual:lucide";
+import { LayoutGrid, Menu, Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Keyboard, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap } from "virtual:lucide";
 import type { LucideIcon } from "lucide-react";
 import { createContext, useContext } from "react";
 import archive from "virtual:nucleo/archive-outline";
@@ -151,6 +151,7 @@ import squareCode from "virtual:nucleo/square-code-outline";
 import table from "virtual:nucleo/table-outline";
 import minus from "virtual:nucleo/minus-outline";
 import grid from "virtual:nucleo/grid-outline";
+import menu2 from "virtual:nucleo/menu-2-outline";
 import loader from "virtual:nucleo/loader-outline";
 import linkSlash from "virtual:nucleo/link-slash-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
@@ -198,6 +199,7 @@ const icons = {
   "unordered-list": [List, unorderedList, unorderedListGlyph],
   // No Nucleo grid in zero-private yet: Lucide's until it has one.
   grid: [LayoutGrid, grid, null],
+  "menu-2": [Menu, menu2, null],
   "text-bold": [Bold, textBold, null],
   "text-italic": [Italic, textItalic, null],
   "text-strikethrough": [Strikethrough, textStrikethrough, null],
