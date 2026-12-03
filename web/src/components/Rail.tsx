@@ -71,8 +71,8 @@ export function Rail() {
               <RowMenu
                 items={
                   <>
-                    <DropdownMenuItem onClick={() => show(w.id)}>Open</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => menu.edit(w)}>Edit workspace</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => show(w.id)}><Icon name="arrow-up-right" />Open</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => menu.edit(w)}><Icon name="pen" />Edit workspace</DropdownMenuItem>
                   </>
                 }
               >

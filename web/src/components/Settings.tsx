@@ -752,6 +752,7 @@ export function WorkspacesSettings() {
         {projects.map((p) => {
           const items = (
             <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path))}>
+              <Icon name="trash" />
               Remove from Zero
             </DropdownMenuItem>
           );

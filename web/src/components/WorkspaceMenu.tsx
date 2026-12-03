@@ -5,6 +5,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { button, field, primary } from "./ui/look";
 import { WorkspaceGlyph, workspaceColors, workspaceIcons } from "./WorkspaceMark";
+import { Icon } from "./ui/icon";
 
 // Apart from Settings so the rail's tile menu doesn't bring all of Settings into the first load.
 /** A workspace's menu in Settings: Edit…, Move up, Move down, Delete…; `edit` alone for the rail's tile. `fail` says
@@ -27,17 +28,19 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
     const at = workspaces.findIndex((o) => o.id === w.id);
     return (
       <>
-        <DropdownMenuItem onClick={() => setEditing(w)}>Edit</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setEditing(w)}><Icon name="pen" />Edit</DropdownMenuItem>
         <DropdownMenuItem disabled={at <= 0} onClick={() => move(at, -1)}>
+          <Icon name="arrow-up" />
           Move up
         </DropdownMenuItem>
         <DropdownMenuItem disabled={at < 0 || at === workspaces.length - 1} onClick={() => move(at, 1)}>
+          <Icon name="arrow-up" className="rotate-180" />
           Move down
         </DropdownMenuItem>
         {w.id !== "zero" && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setDeleting(w)}>Delete</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setDeleting(w)}><Icon name="trash" />Delete</DropdownMenuItem>
           </>
         )}
       </>

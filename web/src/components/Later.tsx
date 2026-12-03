@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { area, button, danger, field, primary } from "./ui/look";
 import { keys, pressed } from "../lib/keys";
+import { Icon } from "./ui/icon";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
 export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: (id: string) => void }) {
@@ -145,20 +146,20 @@ function useLaterMenu(item: LaterItem, gone?: () => void): { items: ReactNode; d
   const items = (
     <>
       {waiting ? (
-        <DropdownMenuItem onClick={() => resume(item, navigate)}>Resume task</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => resume(item, navigate)}><Icon name="media-play" />Resume task</DropdownMenuItem>
       ) : (
-        <DropdownMenuItem onClick={() => (startFrom(pickUp(item)), navigate({ to: "/new" }))}>Start a task from this</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => (startFrom(pickUp(item)), navigate({ to: "/new" }))}><Icon name="media-play" />Start a task from this</DropdownMenuItem>
       )}
-      {item.suggested && <DropdownMenuItem onClick={edit("keep it", { keep: true })}>Keep</DropdownMenuItem>}
-      {!waiting && !item.suggested && <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}>{item.done ? "Not done" : "Done"}</DropdownMenuItem>}
-      <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(`${location.origin}/later/${item.id}`).catch(() => {})}>Copy link</DropdownMenuItem>
+      {item.suggested && <DropdownMenuItem onClick={edit("keep it", { keep: true })}><Icon name="bookmark" />Keep</DropdownMenuItem>}
+      {!waiting && !item.suggested && <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}><Icon name="circle-check" />{item.done ? "Not done" : "Done"}</DropdownMenuItem>}
+      <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(`${location.origin}/later/${item.id}`).catch(() => {})}><Icon name="link" />Copy link</DropdownMenuItem>
       <DropdownMenuSeparator />
       {item.suggested ? (
-        <DropdownMenuItem onClick={remove("dismiss it")}>Dismiss</DropdownMenuItem>
+        <DropdownMenuItem onClick={remove("dismiss it")}><Icon name="xmark" />Dismiss</DropdownMenuItem>
       ) : waiting ? (
-        <DropdownMenuItem onClick={remove("put it back")}>Put back</DropdownMenuItem>
+        <DropdownMenuItem onClick={remove("put it back")}><Icon name="undo" />Put back</DropdownMenuItem>
       ) : (
-        <DropdownMenuItem onClick={() => setDeleting(true)}>Delete</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setDeleting(true)}><Icon name="trash" />Delete</DropdownMenuItem>
       )}
     </>
   );

@@ -75,8 +75,8 @@ export function TaskLinkMenu({ id, children, more }: { id: string; children: Rea
   const navigate = useNavigate();
   const items = (
     <>
-      <DropdownMenuItem onClick={() => navigate({ to: "/t/$id", params: { id } })}>Open task</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>Copy link</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => navigate({ to: "/t/$id", params: { id } })}><Icon name="arrow-up-right" />Open task</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}><Icon name="link" />Copy link</DropdownMenuItem>
       {more && (
         <>
           <DropdownMenuSeparator />

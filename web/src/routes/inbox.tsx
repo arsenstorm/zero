@@ -13,6 +13,7 @@ import { Skeleton, useRead } from "../components/ui/skeleton";
 import { type Ask, askTask, errorText, inInbox, taskName, useZero, zero } from "../lib/zero";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
+import { Icon } from "../components/ui/icon";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
 type Search = { show?: "answered"; agent?: string };
@@ -132,6 +133,7 @@ function AskRow({ ask, children, remove = false }: { ask: Ask; children: ReactEl
   const task = askTask(ask);
   const off = remove && (
     <DropdownMenuItem onClick={() => zero.call("dismiss", { ask: ask.id }).catch((e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`))}>
+      <Icon name="xmark" />
       Remove from Inbox
     </DropdownMenuItem>
   );

@@ -83,10 +83,12 @@ export function BrowsersSettings() {
                     <>
                       {!isDefault && (
                         <DropdownMenuItem disabled={relayed} title={relayed ? readOnly : undefined} onClick={() => order(firstOf(ordered, d.key))}>
+                          <Icon name="circle-check" />
                           Make default
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem disabled={relayed || at === 0} title={relayed ? readOnly : undefined} onClick={() => order(moved(ordered, d.key, -1))}>
+                        <Icon name="arrow-up" />
                         Move up
                       </DropdownMenuItem>
                       <DropdownMenuItem
@@ -94,6 +96,7 @@ export function BrowsersSettings() {
                         title={relayed ? readOnly : undefined}
                         onClick={() => order(moved(ordered, d.key, 1))}
                       >
+                        <Icon name="arrow-up" className="rotate-180" />
                         Move down
                       </DropdownMenuItem>
                     </>

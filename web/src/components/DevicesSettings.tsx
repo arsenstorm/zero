@@ -162,10 +162,12 @@ function DeviceItems({ d, relayed, rename, remove }: { d: Device; relayed: boole
     <>
       {d.kind !== "mac" && (
         <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => rename(d)}>
+          <Icon name="pen" />
           Rename
         </DropdownMenuItem>
       )}
       <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => remove(d)}>
+        <Icon name="trash" />
         Remove
       </DropdownMenuItem>
     </>
