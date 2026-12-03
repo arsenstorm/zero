@@ -925,7 +925,9 @@ class Zero {
           this.authed?.reject(new Error(this.truth.refused));
           this.authed = null;
           this.close();
-          return this.connect();
+          // A try, counted: a refusal that comes again each time (a pairing the link can't see) ends as the lost line
+          // with its words, never Connecting for good.
+          return this.tryLater();
         }
         this.key = undefined;
         void keys.remove();

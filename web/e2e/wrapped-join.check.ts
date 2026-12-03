@@ -145,6 +145,24 @@ test("a worker without the pairing, then one that never answers: the link runs i
   }
 }, 60_000);
 
+// A link refused each time it opens (a worker that says it sees the pairing, then has none): the app counts each try
+// and says the link is lost, never Connecting for good. The fake worker stays: no real link is made from here on.
+test("a refusal that comes back each time ends as the lost line", async () => {
+  const { PROBE } = await import("../src/lib/remote");
+  Object.assign(globalThis, {
+    SharedWorker: fakeSharedWorker(true),
+    location: { origin: "https://console.example", protocol: "https:", host: "console.example", hostname: "console.example", pathname: "/", search: "", hash: "" },
+    document: { visibilityState: "visible", addEventListener: () => {} },
+    window: { addEventListener: () => {} },
+  });
+  Object.assign(PROBE, { ms: 200, inTab: null });
+  const { linkLost, zero } = await import("../src/lib/zero");
+  zero.connect();
+  for (let i = 0; i < 150 && !linkLost(zero.state); i++) await Bun.sleep(100);
+  expect(linkLost(zero.state)).toBe(true);
+  expect(zero.state.refused).toBe("This browser has no relay pairing");
+}, 30_000);
+
 // zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zero-beta from before that
 // word closes bare, and then the page keeps its pairing, as a bare close may be a restart or a dropped socket:
 // ZERO_FORGOTTEN=0 checks that against such a zero-beta.
