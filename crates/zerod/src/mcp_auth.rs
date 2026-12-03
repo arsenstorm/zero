@@ -342,9 +342,11 @@ pub fn runner() -> Runner {
         Box::pin(async move {
             match job.provider {
                 Provider::Claude => {
-                    let config = crate::claude::mcp_config(&job.mcp).map(|(config, _)| config);
+                    // The values in this run's environment alone: it runs no agent, so nothing reads them back.
+                    let (config, values) = crate::claude::mcp_config(&job.mcp).unzip();
                     let command = crate::claude_login::mcp_command(config.as_deref());
-                    crate::claude_login::mcp_sign_in(&command, &job.env, &job.cwd, &job.server, page, Duration::from_secs(3)).await
+                    let env = [job.env, values.unwrap_or_default()].concat();
+                    crate::claude_login::mcp_sign_in(&command, &env, &job.cwd, &job.server, page, Duration::from_secs(3)).await
                 }
                 Provider::Codex => {
                     // Zero's servers at a URL, as Codex is given them (their headers aren't for the command line).

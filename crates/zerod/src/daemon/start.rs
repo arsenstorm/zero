@@ -421,13 +421,7 @@ impl Daemon {
         }
         match conversation.provider {
             Provider::Claude => {
-                let list = claude::mcp_servers(&servers);
-                let answer = session
-                    .request(|id| json!({"type": "control_request", "request_id": id, "request": {"subtype": "mcp_set_servers", "servers": list}}))
-                    .await?;
-                if let Some(errors) = answer["errors"].as_object().filter(|e| !e.is_empty()) {
-                    eprintln!("zerod: {id}'s Claude Code couldn't take some MCP servers: {}", Value::Object(errors.clone()))
-                }
+                claude::set_mcp(&session, &servers).await?;
                 // A server given mid-session that needs signing in says so only here, never on its own.
                 for listed in claude_status(&session).await {
                     if listed["status"] == "needs-auth"
@@ -464,8 +458,9 @@ impl Daemon {
     }
 
     /// What a session's CLI starts with: its sign-in (signins.rs) and its workspace's MCP servers, their values read
-    /// (the Keychain's now). Both go in its process's environment alone: the sign-in as its CLI reads one, Claude's
-    /// MCP values for its `--mcp-config` to refer to. A sign-in gone from the Keychain stops the start, said.
+    /// (the Keychain's now). The sign-in goes in its process's environment, as its CLI reads one; the servers' values
+    /// never do (every command the agent runs gets that environment): each CLI has them over stdin. A sign-in gone
+    /// from the Keychain stops the start, said.
     pub(super) fn mcp_for(&self, conversation: &Conversation) -> Result<Vec<crate::mcp_servers::Resolved>, String> {
         let workspace = self.workspace_of(conversation);
         let mut servers: Vec<_> =
@@ -514,13 +509,10 @@ impl Daemon {
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
         }
-        let mut env = match signin {
+        let env = match signin {
             Some(signin) => self.signins.task_environment(&signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
             None => vec![],
         };
-        if conversation.provider == Provider::Claude {
-            env.extend(claude::mcp_config(&servers).map(|(_, env)| env).unwrap_or_default())
-        }
         let mut all = crate::process::SESSION_ENV.lock().unwrap();
         if env.is_empty() {
             all.remove(&conversation.id);
@@ -614,7 +606,9 @@ fn start_first_turn(session: Session, transport: Transport, prompt: &str, option
                     attach_snapshot(&session, commit)
                 }
             }
-            Err(error) => session.report(&error),
+            // Stopped while Claude was being given its MCP servers: the message failed with its process, as asked.
+            Err(error) if !stopped => session.report(&error),
+            Err(_) => {}
         }
     });
 }

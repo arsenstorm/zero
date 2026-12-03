@@ -959,6 +959,42 @@ async fn a_tasks_transcript_keeps_its_mcp_servers_without_their_values() {
     assert!(!transcript.contains("s3cr3t-41"), "but not the value, on disk");
 }
 
+/// A Claude task's commands get its CLI's environment, and anyone can read its arguments: Zero's MCP values are in
+/// neither, nor in what's kept of the task; Claude has them over stdin before the first message.
+#[tokio::test]
+async fn a_claude_task_has_its_mcp_values_over_stdin_before_its_first_message_and_nowhere_else() {
+    let h = harness("server-mcp-claude-stdin").await;
+    let mut client = Client::connect(&h.socket).await;
+    client
+        .call(json!({"op": "saveMcpServer", "server": {"name": "Docs", "url": "https://docs.example/mcp",
+        "headers": [{"name": "Authorization", "value": "Bearer s3cr3t-77", "from": "file"}]}}))
+        .await;
+    client
+        .call(json!({"op": "saveMcpServer", "server": {"name": "Tool", "command": "tool-mcp",
+        "env": [{"name": "API_KEY", "value": "k3y-88", "from": "file"}]}}))
+        .await;
+    let started = client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "ls"})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    until(&h.daemon.session(&session).unwrap(), |c| c.status == Status::Idle).await;
+    let claude = h.seen.lock().unwrap()[0].clone();
+
+    let set = claude.said("control_request:mcp_set_servers", 1).await;
+    assert_eq!(set[0]["request"]["servers"]["docs"]["headers"]["Authorization"], "Bearer s3cr3t-77");
+    assert_eq!(set[0]["request"]["servers"]["tool"]["env"]["API_KEY"], "k3y-88");
+    let methods = claude.methods();
+    let (set_at, user_at) = (methods.iter().position(|m| m == "control_request:mcp_set_servers"), methods.iter().position(|m| m == "user"));
+    assert!(set_at < user_at, "before the first message: {methods:?}");
+
+    let secret = |text: &str| text.contains("s3cr3t-77") || text.contains("k3y-88") || text.contains("ZERO_MCP_");
+    let argv = h.commands.lock().unwrap()[0].join(" ");
+    assert!(!secret(&argv), "nothing of them on the command line");
+    let env = zerod::process::environment(std::iter::empty(), &session);
+    assert!(!env.iter().any(|(name, value)| secret(name) || secret(value)), "nothing of them in its environment");
+    let transcript = std::fs::read_to_string(h.home.join("sessions").join(&session).join("transcript.jsonl")).unwrap();
+    let value = |text: &str| text.contains("s3cr3t-77") || text.contains("k3y-88");
+    assert!(transcript.contains("mcp_set_servers") && !value(&transcript), "the set is kept, its values aren't");
+}
+
 #[tokio::test]
 async fn a_server_saved_reaches_the_running_tasks_without_a_restart_and_codex_at_its_next_turn() {
     let h = harness("server-mcp-live").await;
@@ -1058,8 +1094,9 @@ async fn an_agent_proposes_an_mcp_server_and_once_the_user_approves_its_task_has
 
     client.call(json!({"op": "choose", "ask": id, "option": 0})).await;
     let claude = h.seen.lock().unwrap()[0].clone();
-    let set = claude.said("control_request:mcp_set_servers", 1).await;
-    let given = &set[0]["request"]["servers"]["paper"];
+    // The first set is the task's start, with the server as it was.
+    let set = claude.said("control_request:mcp_set_servers", 2).await;
+    let given = &set[1]["request"]["servers"]["paper"];
     assert_eq!(given["args"].as_array().unwrap()[1..], [json!("lazy"), json!("/Users/me/.paper/bin/paper"), json!("mcp")], "{given}");
     let mut done = find_ask(&mut client, &id).await;
     for _ in 0..200 {
@@ -1788,23 +1825,27 @@ async fn a_local_server_changed_on_disk_or_reloaded_starts_again_in_the_running_
     let stamp =
         |set: &Value| set["request"]["servers"]["tool"]["env"]["ZERO_MCP_STAMP"].as_str().unwrap_or_else(|| panic!("{set}")).to_string();
 
+    let sets = || claude.methods().iter().filter(|m| *m == "control_request:mcp_set_servers").count();
+    let started_with = stamp(&claude.said("control_request:mcp_set_servers", 1).await[0]);
+
     // Nothing changed: a message goes as it is.
     client.call(json!({"op": "send", "session": session, "text": "again"})).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert!(!claude.methods().iter().any(|m| m == "control_request:mcp_set_servers"));
+    assert_eq!(sets(), 1, "only the start's");
 
     // A new build of it: the next message finds it, and the server starts again (its config changed) before it.
     std::fs::write(&program, "#!/bin/sh\n# a new build\n").unwrap();
     client.call(json!({"op": "send", "session": session, "text": "and now?"})).await;
-    let first = stamp(&claude.said("control_request:mcp_set_servers", 1).await[0]);
+    let first = stamp(&claude.said("control_request:mcp_set_servers", 2).await[1]);
+    assert_ne!(started_with, first);
     let methods = claude.methods();
-    let set_at = methods.iter().position(|m| m == "control_request:mcp_set_servers").unwrap();
+    let set_at = methods.iter().rposition(|m| m == "control_request:mcp_set_servers").unwrap();
     assert!(methods[set_at..].iter().any(|m| m == "user"), "before the message: {methods:?}");
 
     // Reload in Settings: started again, whatever its files say.
     let reloaded = client.call(json!({"op": "reloadMcpServer", "server": "tool"})).await;
     assert_eq!(reloaded["ok"], true, "{reloaded}");
-    let second = stamp(&claude.said("control_request:mcp_set_servers", 2).await[1]);
+    let second = stamp(&claude.said("control_request:mcp_set_servers", 3).await[2]);
     assert_ne!(first, second);
 }
 

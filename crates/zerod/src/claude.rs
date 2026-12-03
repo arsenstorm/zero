@@ -142,25 +142,18 @@ pub fn command_with(
     if let Some(advisor) = &conversation.advisor {
         args.extend(["--advisor", advisor])
     }
-    let config = mcp_config_with(&conversation.mcp, tools).map(|(config, _)| config);
-    if let Some(config) = &config {
-        args.extend(["--mcp-config", config])
-    }
-    if let Some(tools) = tools {
-        args.extend(["--plugin-dir", &tools.plugin])
-    }
+    // Zero's MCP servers come over stdin as it starts (`give_mcp`): Claude Code hands its environment to every command
+    // it runs, and `ps` shows its arguments. Only zero-beta's own server, which holds no secret, is given here.
+    let own = terminal_tools(tools);
+    args.extend(own.iter().map(String::as_str));
     // zero-beta's agents run inside a Seatbelt profile (seatbelt.rs); any other build's as before.
     crate::seatbelt::login_shell(&args)
 }
 
-/// Zero's MCP servers as `--mcp-config` takes them, on top of the user's own; each value a `${…}` that Claude expands
-/// from its environment, where zerod puts the value (the pairs given back), so no secret is on the command line.
+/// Zero's MCP servers as `--mcp-config` takes them, for a sign-in's run of the CLI alone (mcp_auth.rs), which runs no
+/// agent: each value a `${…}` that Claude expands from that run's environment, where the pairs given back go.
 pub fn mcp_config(servers: &[crate::mcp_servers::Resolved]) -> Option<(String, Vec<(String, String)>)> {
-    mcp_config_with(servers, crate::beta::tools())
-}
-
-/// As `mcp_config`, with zero-beta's own Zero server given (none: Zero's).
-pub fn mcp_config_with(servers: &[crate::mcp_servers::Resolved], tools: Option<&Tools>) -> Option<(String, Vec<(String, String)>)> {
+    let tools = crate::beta::tools();
     if servers.is_empty() && tools.is_none() {
         return None;
     }
@@ -869,18 +862,46 @@ fn basename(path: &str) -> &str {
 
 // The session's side: what Zero says to Claude, in order.
 
-/// Claude's process was started with the model and effort; it waits for its first message.
+/// Claude's process was started with the model and effort; it waits for its first message, which goes once it has
+/// Zero's MCP servers, so the first turn has their tools.
 pub async fn start(session: &Session, transport: Transport, prompt: &str, images: &[String]) -> Result<(), String> {
     session.echoing();
     session.attach(transport);
+    give_mcp(session).await;
     session.write(user_message(prompt, images))
 }
 
-/// Started again with `--resume`, it is the same conversation, waiting for the next message.
+/// Started again with `--resume`, it is the same conversation, waiting for the next message: given Zero's MCP
+/// servers first, as a new start is.
 pub async fn resume(session: &Session, transport: Transport) -> Result<(), String> {
     session.echoing();
     session.attach(transport);
+    give_mcp(session).await;
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    Ok(())
+}
+
+/// A process just started given the session's MCP servers. Not given, its message still goes: the task works without
+/// them, and a process gone fails the message, said.
+async fn give_mcp(session: &Session) {
+    let servers = session.mcp();
+    if !servers.is_empty()
+        && let Err(error) = set_mcp(session, &servers).await
+    {
+        eprintln!("zerod: {}'s Claude Code wasn't given its MCP servers: {error}", session.id())
+    }
+}
+
+/// Claude Code's MCP servers from Zero, `servers` from now on, over stdin (`mcp_set_servers`): the values themselves,
+/// never in its environment or on its command line. Waits for Claude's answer, which comes once it has them.
+pub async fn set_mcp(session: &Session, servers: &[crate::mcp_servers::Resolved]) -> Result<(), String> {
+    let list = mcp_servers(servers);
+    let answer = session
+        .request(|id| json!({"type": "control_request", "request_id": id, "request": {"subtype": "mcp_set_servers", "servers": list}}))
+        .await?;
+    if let Some(errors) = answer["errors"].as_object().filter(|e| !e.is_empty()) {
+        eprintln!("zerod: {}'s Claude Code couldn't take some MCP servers: {}", session.id(), Value::Object(errors.clone()))
+    }
     Ok(())
 }
 

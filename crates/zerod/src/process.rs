@@ -14,8 +14,8 @@ use crate::session::Transport;
 /// Claude Code (and refuse to start), or take a Codex sandbox for its own.
 pub(crate) const LEFT_OUT: [&str; 5] = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CODEX_THREAD_ID", "CODEX_SANDBOX"];
 
-/// Variables for one session's processes alone (its MCP servers' values, for Claude to expand): set by zerod before
-/// it starts the session's CLI, by session.
+/// Variables for one session's processes alone (its sign-in, as its CLI reads one; never an MCP server's value, which
+/// every command the agent runs would get): set by zerod before it starts the session's CLI, by session.
 pub static SESSION_ENV: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Variables>>> =
     std::sync::LazyLock::new(Default::default);
 

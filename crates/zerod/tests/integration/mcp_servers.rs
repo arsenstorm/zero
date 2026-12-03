@@ -96,13 +96,70 @@ fn resolved() -> Vec<Resolved> {
     ]
 }
 
+/// A stand-in Claude Code: the transport zerod gets, and the CLI's side, to read what zerod says and answer it.
+fn cli() -> (
+    zerod::session::Transport,
+    tokio::io::Lines<tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
+    tokio::io::WriteHalf<tokio::io::DuplexStream>,
+) {
+    use tokio::io::AsyncBufReadExt;
+    let (zero_side, cli_side) = tokio::io::duplex(1 << 16);
+    let (zero_read, zero_write) = tokio::io::split(zero_side);
+    let (cli_read, cli_write) = tokio::io::split(cli_side);
+    (zerod::session::Transport::new(zero_read, zero_write), tokio::io::BufReader::new(cli_read).lines(), cli_write)
+}
+
+/// Claude Code hands its environment to every command it runs, and `ps` shows its arguments: a server's values go
+/// over stdin alone (`mcp_set_servers`), and its first message only once it has them, so turn one has their tools.
+#[tokio::test(start_paused = true)]
+async fn claude_is_given_the_values_over_stdin_and_its_first_message_only_once_it_has_them() {
+    use serde_json::{Value, json};
+    use tokio::io::AsyncWriteExt;
+    use zerod::model::{Conversation, Provider};
+    let mut conversation = Conversation::new("s1", Provider::Claude, "/work/project");
+    conversation.mcp = resolved();
+    let argv = zerod::claude::command(&conversation, false, None, None, false).join(" ");
+    assert!(!argv.contains("k-123") && !argv.contains("Bearer t") && !argv.contains("ZERO_MCP_"), "nothing of them on the command line");
+    let session = zerod::session::Session::new(conversation.clone(), None, tokio::sync::broadcast::channel(64).0).unwrap();
+    session.prepare(&conversation);
+
+    for resume in [false, true] {
+        let (transport, mut lines, mut answer) = cli();
+        let starting = {
+            let session = session.clone();
+            tokio::spawn(async move {
+                if resume {
+                    session.resume(transport).await
+                } else {
+                    let message = zerod::session::Message { text: "hi", ..Default::default() };
+                    session.start(transport, message, Default::default()).await
+                }
+            })
+        };
+        let set: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(set["request"]["subtype"], "mcp_set_servers", "first of all");
+        assert_eq!(set["request"]["servers"]["cve-lookup"]["env"]["API_KEY"], "k-123", "the value itself");
+        assert_eq!(set["request"]["servers"]["docs"]["headers"]["Authorization"], "Bearer t");
+        let early = tokio::time::timeout(std::time::Duration::from_secs(30), lines.next_line()).await;
+        assert!(early.is_err(), "nothing more until it's answered");
+        let answered =
+            json!({"type": "control_response", "response": {"subtype": "success", "request_id": set["request_id"], "response": {}}});
+        answer.write_all(format!("{answered}\n").as_bytes()).await.unwrap();
+        starting.await.unwrap().unwrap();
+        if !resume {
+            let user: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            assert_eq!(user["type"], "user", "then its first message");
+        }
+        session.stop();
+    }
+}
+
+/// The CLI's sign-in to a server (mcp_auth.rs) runs no agent: it alone still takes the values from its environment.
 #[test]
-fn claude_is_given_them_on_its_command_line_with_the_values_in_its_environment() {
+fn a_sign_in_is_given_them_in_its_own_environment() {
     let (config, env) = zerod::claude::mcp_config(&resolved()).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&config).unwrap();
-    assert_eq!(parsed["mcpServers"]["cve-lookup"]["command"], "cve-mcp");
     assert_eq!(parsed["mcpServers"]["cve-lookup"]["env"]["API_KEY"], "${ZERO_MCP_CVE_LOOKUP_API_KEY}", "a reference, not the secret");
-    assert_eq!(parsed["mcpServers"]["docs"]["type"], "http");
     assert_eq!(parsed["mcpServers"]["docs"]["headers"]["Authorization"], "${ZERO_MCP_DOCS_AUTHORIZATION}");
     assert!(!config.contains("k-123") && !config.contains("Bearer t"), "no value on the command line");
     assert_eq!(
