@@ -79,6 +79,13 @@ pub const TRIMMED_AT_ONCE: usize = 10;
 /// What's kept of a run's output: the end, since that's where results and errors are.
 const OUTPUT_KEPT: usize = 256 * 1024;
 
+/// How a run's output kept only in part begins: then the count of every byte it printed.
+const KEPT_ONLY_THE_END: &str = "(Zero kept only the end of the output, ";
+
+fn kept_only_the_end(printed: usize) -> String {
+    format!("{KEPT_ONLY_THE_END}{printed} bytes in all)\n")
+}
+
 struct State {
     asks: Vec<Ask>,
     timers: HashMap<String, JoinHandle<()>>,
@@ -92,6 +99,8 @@ struct State {
     default_ttl: i64,
     /// The user's words to a task while one of its asks was open, by that ask: what the agent answers them is the ask's.
     said_on: Vec<(String, String)>,
+    /// Every byte each run has printed, by its ask: its output keeps only the end (append_output).
+    printed: HashMap<String, usize>,
     /// `zero done`'s and `zero blocked`'s tokens, by "<status> <agent>": the second word that confirms one, good once, for DONE_WINDOW.
     done_tokens: HashMap<String, (String, std::time::Instant)>,
     /// The asks the user answered while this inbox was open: not ones read back from the log.
@@ -151,6 +160,7 @@ impl Inbox {
                 default_ttl: 3600,
                 done_tokens: HashMap::new(),
                 said_on: vec![],
+                printed: HashMap::new(),
                 answered_here: HashSet::new(),
             }),
             runs: Arc::new(crate::runs::Runs::new(runs_dir(log.as_deref()))),
@@ -907,6 +917,7 @@ impl Inbox {
                     inbox.append_output(&id, &crate::runs::plain(&mut carry, &printed))
                 }
                 if ended {
+                    inbox.output_ended(&id);
                     let code = std::fs::read_to_string(&exit).ok().and_then(|c| c.trim().parse().ok());
                     // Withdrawn while it ran (and stopped): its outcome kept, its ask left withdrawn, not answered.
                     if inbox.ask(&id).is_some_and(|a| a.status.as_deref() == Some("withdrawn")) {
@@ -962,26 +973,37 @@ impl Inbox {
 
     fn append_output(&self, id: &str, chunk: &str) {
         let mut state = self.lock();
-        let Some(ask) = state.asks.iter_mut().find(|a| a.id == id) else { return };
+        let State { asks, printed, .. } = &mut *state;
+        let Some(ask) = asks.iter_mut().find(|a| a.id == id) else { return };
+        // ponytail: a run taken over from the zerod before starts its count at the output it kept.
+        let seen = printed.entry(id.into()).or_insert_with(|| ask.output.len());
+        *seen += chunk.len();
         ask.output.push_str(chunk);
         if ask.output.len() > OUTPUT_KEPT + 64 * 1024 {
             // The log keeps the end; the waiting agent already got everything as it streamed.
-            let total = ask.output.len();
-            let mut cut = total - OUTPUT_KEPT;
+            let mut cut = ask.output.len() - OUTPUT_KEPT;
             while !ask.output.is_char_boundary(cut) {
                 cut += 1
             }
             let end = ask.output.split_off(cut);
-            let earlier = ask
-                .output
-                .strip_prefix("(Zero kept only the end of the output, ")
-                .and_then(|r| r.split(' ').next())
-                .and_then(|n| n.parse::<usize>().ok());
-            let seen = earlier.unwrap_or(0) + total;
-            ask.output = format!("(Zero kept only the end of the output, {seen} bytes in all)\n{end}");
+            ask.output = format!("{}{end}", kept_only_the_end(*seen));
         }
         drop(state);
         let _ = self.events.send(InboxEvent::Output { id: id.into(), chunk: chunk.into() });
+    }
+
+    /// A run's output once it has ended: its count of what it printed, said in full (the last cut may be before its
+    /// last bytes).
+    fn output_ended(&self, id: &str) {
+        let mut state = self.lock();
+        let State { asks, printed, .. } = &mut *state;
+        let Some(seen) = printed.remove(id) else { return };
+        let Some(ask) = asks.iter_mut().find(|a| a.id == id) else { return };
+        if let Some(rest) = ask.output.strip_prefix(KEPT_ONLY_THE_END)
+            && let Some((_, end)) = rest.split_once('\n')
+        {
+            ask.output = format!("{}{end}", kept_only_the_end(seen));
+        }
     }
 
     /// Whether an agent's `zero ask` waits on ask `id`'s connection: one that hung up (its tool moved it to the

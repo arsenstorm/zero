@@ -281,6 +281,8 @@ async fn a_run_that_prints_megabytes_keeps_only_its_end() {
     assert!(done.output.len() <= 320 * 1024 + 100, "{} bytes kept", done.output.len());
     assert!(done.output.trim_end().ends_with("THE-END"));
     assert!(done.output.starts_with("(Zero kept only the end"), "{}", &done.output[..80]);
+    // Every byte it printed counted once, the last after the last cut too: 3,000,000 x's, a newline, THE-END and one.
+    assert!(done.output.starts_with("(Zero kept only the end of the output, 3000009 bytes in all)\n"), "{}", &done.output[..80]);
 }
 
 #[tokio::test]
