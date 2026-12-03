@@ -60,7 +60,7 @@ export async function joinByAsk(machine: Machine, shown: (code: string) => void,
   }
   await dial(machine, 1, "", {
     shown,
-    refused: "The machine refused this browser, or no one answered in 5 minutes",
+    refused: "The machine refused this browser, or no one answered in 5 minutes. Ask again, or join with your Secret Key",
     // Closed after message 1: one request is open on it already, or 10 were made in the past hour.
     early: "That machine didn't answer: it is off, or has a request open already, or had too many. Try again later",
     signal,
