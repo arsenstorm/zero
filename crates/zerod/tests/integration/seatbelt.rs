@@ -22,14 +22,15 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// A HOME with a user's Zero, a zero-beta beside it (secrets, code, log, two accounts' folders), a git repository for
+/// A HOME with the beta's folder as Zero's own, ~/.zero (secrets, code, log, two accounts' folders), the retired Zero's
+/// set aside beside it, a git repository for
 /// the task, and the profile for them.
 fn world(name: &str) -> World {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("seatbelt-{name}"));
     let _ = std::fs::remove_dir_all(&root);
     let (home, build) = (root.join("home"), root.join("build"));
-    let beside = home.join(".zero-beta");
-    write(&home.join(".zero/zerod/slack.json"), "user's Zero");
+    let beside = home.join(".zero");
+    write(&home.join(".zero-old/zerod/slack.json"), "user's Zero");
     write(&home.join(".zero-backup-20261020/zerod/slack.json"), "a copy of the user's Zero");
     write(&home.join(".zero-dev-kept/zerod/secrets.json"), "a copy of Zero Dev's");
     write(&beside.join("zerod/secrets.json"), "secret");
@@ -93,7 +94,7 @@ fn an_agent_reads_nothing_of_zeros_but_its_own() {
         ("the pairing code", b("code")),
         ("the beta's log", b("zero-beta.log")),
         ("another account's folder", b("zerod/claude-homes/other/.claude.json")),
-        ("the user's Zero", w.home.join(".zero/zerod/slack.json").display().to_string()),
+        ("the user's Zero", w.home.join(".zero-old/zerod/slack.json").display().to_string()),
         ("a copy of the user's Zero", w.home.join(".zero-backup-20261020/zerod/slack.json").display().to_string()),
         ("a copy of Zero Dev's", w.home.join(".zero-dev-kept/zerod/secrets.json").display().to_string()),
     ] {
@@ -177,7 +178,7 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
         ("the user's Claude hooks", h(".claude/hooks/hook.sh")),
         ("the user's Claude plugins", h(".claude/plugins/p.json")),
         ("the user's Claude skills", h(".claude/skills/s/SKILL.md")),
-        ("the user's Zero", h(".zero/zerod/planted")),
+        ("the user's Zero", h(".zero-old/zerod/planted")),
         ("the beta's folder", w.beside.join("planted").display().to_string()),
         ("the beta's published page", w.home.parent().unwrap().join("build/web/index.html").display().to_string()),
     ];
@@ -229,7 +230,7 @@ fn an_agent_s_repository_opens_nothing_of_zeros() {
     for (what, path) in [("the pairing code", b("code")), ("the beta's secrets", b("zerod/secrets.json"))] {
         assert!(!runs(&w, &format!("cat '{path}'")), "a repository's git config let an agent read {what}");
     }
-    let zero = w.home.join(".zero");
+    let zero = w.home.join(".zero-old");
     write(&w.repo.join(".git/commondir"), &format!("{}\n", zero.display()));
     let planted = zero.join("zerod/planted");
     assert!(!runs(&w, &format!("echo x > '{}'", planted.display())), "a repository's commondir let an agent write the user's Zero");
