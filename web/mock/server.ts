@@ -56,8 +56,13 @@ asks.push({
   about: { item: "d4", title: "The switch is in. One thing first: should the old toggle in…" },
 });
 asks.push({
-  id: "ask-run", kind: "run", title: "Check the pull request", body: "To see whether its checks pass before the merge.", command: "gh pr checks 151",
+  id: "ask-run", kind: "run", title: "Run a command",
+  body: "To see whether the pull request's checks pass before the merge. The branch was pushed four minutes ago, so the unit and lint jobs should be done by now; the end-to-end job may still be running, and its state decides whether the merge waits. Nothing is changed by this: it only reads.",
+  command: "gh pr checks 151 --repo example/shop --json name,state,bucket,completedAt,link --jq 'map(select(.bucket != \"pass\")) | sort_by(.completedAt) | .[] | [.name, .state, .link] | @tsv' && gh pr view 151 --repo example/shop --json mergeable,mergeStateStatus,reviewDecision",
+  // zerod's own sentence (inbox.rs, create_as), with a folder as long as a real one.
+  terms: "Runs as you, outside the task's limits, in /Users/sam/Documents/work/shop. Its output goes to the task: the task can do and read what you can.",
   options: ["Run", "Reject", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(3)),
+  about: { item: "d4", title: "The switch is in. One thing first: should the old toggle in…" },
 });
 session("s-spec", "Fix the flaky checkout spec", "working", [
   user("f1", "The checkout spec fails one run in five. Find out why and fix it.", minutes(17)),
