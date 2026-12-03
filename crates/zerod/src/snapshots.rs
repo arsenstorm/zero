@@ -24,8 +24,27 @@ pub struct Changed {
     pub deletions: usize,
 }
 
+/// Folders whose snapshots wait until they're let go (`hold`): for a test to keep a task's first turn from beginning.
+static HELD: (std::sync::Mutex<Vec<PathBuf>>, std::sync::Condvar) = (std::sync::Mutex::new(Vec::new()), std::sync::Condvar::new());
+
+/// Holds every snapshot of `cwd` until dropped.
+pub struct Held(PathBuf);
+
+pub fn hold(cwd: &Path) -> Held {
+    HELD.0.lock().unwrap().push(cwd.to_path_buf());
+    Held(cwd.to_path_buf())
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.0.lock().unwrap().retain(|held| *held != self.0);
+        HELD.1.notify_all();
+    }
+}
+
 /// The folder kept as a commit under `refs/zero/<name>`; None outside git, or if git fails.
 pub fn take(cwd: &Path, name: &str) -> Option<String> {
+    drop(HELD.1.wait_while(HELD.0.lock().unwrap(), |held| held.iter().any(|h| h == cwd)).unwrap());
     let top = top(cwd)?;
     let tree = tree(cwd, &top)?;
     let head = git(&top, &["rev-parse", "--verify", "-q", "HEAD"]);

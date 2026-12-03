@@ -253,3 +253,54 @@ async fn restarting_the_agent_starts_a_fresh_process_on_the_same_conversation_at
     assert!(session.summary().turn.is_none(), "its turn stopped");
     assert!(!daemon.is_paused(&id));
 }
+
+/// A task paused just as it starts, while its folder is still being kept for rewind (its first turn not begun): the
+/// pause waits for the turn to begin, then wraps it up and parks it like any working task. It never begins after.
+#[tokio::test(start_paused = true)]
+async fn a_task_paused_before_its_first_turn_begins_is_parked_once_it_has() {
+    let home = temp_dir("pause-first-turn");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let held = zerod::snapshots::hold(&home);
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    let pausing = tokio::spawn({
+        let (daemon, id) = (daemon.clone(), id.clone());
+        async move { daemon.pause(&[id], Duration::from_secs(1)).await }
+    });
+    for _ in 0..20 {
+        tokio::task::yield_now().await
+    }
+    assert!(!pausing.is_finished(), "it waits for the first turn");
+    assert!(daemon.is_paused(&id), "marked paused at once");
+    drop(held);
+    assert_eq!(pausing.await.unwrap(), std::slice::from_ref(&id));
+    let session = daemon.session(&id).unwrap();
+    assert!(!session.is_attached(), "parked once its turn began, not left to run");
+    assert!(
+        session.snapshot().items.iter().any(|i| matches!(&i.kind, ItemKind::User { text, .. } if text == "build it")),
+        "its prompt went"
+    );
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!daemon.session(&id).unwrap().is_attached(), "and stays parked");
+}
+
+/// A first turn that never begins (its folder held past the pause's wait) doesn't hold the pause up for ever.
+#[tokio::test(start_paused = true)]
+async fn a_pause_waits_for_a_first_turn_only_as_long_as_it_waits_for_a_turn() {
+    let home = temp_dir("pause-first-turn-late");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let _held = zerod::snapshots::hold(&home);
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    let pausing = tokio::spawn({
+        let (daemon, id) = (daemon.clone(), id.clone());
+        async move { daemon.pause(&[id], Duration::from_secs(1)).await }
+    });
+    for _ in 0..20 {
+        tokio::task::yield_now().await
+    }
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert_eq!(tokio::time::timeout(Duration::from_secs(10), pausing).await.unwrap().unwrap(), std::slice::from_ref(&id));
+}

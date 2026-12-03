@@ -99,8 +99,12 @@ pub struct Daemon {
     terminal_opener: Mutex<Opener>,
     /// Whether a zerod.sock peer runs inside a session (`peer_inside`); unset, the real check, a stand-in in tests.
     inside: Mutex<Option<Inside>>,
-    /// zerod is about to become a new build: words wait for it, rather than starting turns the restart would cut.
+    /// zerod is about to become a new build: words wait for it, rather than starting turns the restart would cut. Set
+    /// with `first_turns` held, so no task starts after it (start.rs first_turn).
     restarting: std::sync::atomic::AtomicBool,
+    /// Tasks whose first turn hasn't begun: it begins once their folder is kept for rewind, which takes its time on a
+    /// busy machine. A pause and a restart wait for them (pause.rs), so none begins after they've looked.
+    first_turns: Mutex<HashSet<String>>,
     /// While a restart waits: each turn it waits on, and the command it's letting finish.
     held_up: Mutex<HashMap<String, String>>,
     /// Tasks sent back to end their turn properly: their next ending is taken as it is, so it can't go round.
@@ -444,6 +448,7 @@ impl Daemon {
             terminal_opener: Mutex::new(terminals::open_app()),
             inside: Mutex::new(None),
             restarting: Default::default(),
+            first_turns: Mutex::default(),
             held_up: Mutex::default(),
             updating: Mutex::default(),
             sent_back: Mutex::default(),

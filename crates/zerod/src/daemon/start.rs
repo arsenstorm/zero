@@ -53,6 +53,8 @@ impl Daemon {
             let _ = std::fs::remove_dir(&dir);
             error
         };
+        // Before anything else of it is made: a restart under way refuses it, one begun after it waits for its first turn.
+        let first_turn = self.first_turn(&id).map_err(unclaim)?;
         if made {
             let folder =
                 new_folder(&self.user_home().join("Zero"), prompt).map_err(|e| unclaim(format!("No folder for it in ~/Zero: {e}")))?;
@@ -92,7 +94,7 @@ impl Daemon {
         if options.label.is_some() || options.ticket.is_some() {
             session.change(Change::Named { label: options.label.clone(), ticket: options.ticket.clone() })
         }
-        start_first_turn(session.clone(), transport, prompt, &options);
+        start_first_turn(session.clone(), transport, prompt, &options, first_turn);
         // A task started without a name gets a short one from its first message: its title, which a name given to it
         // (by the user or its lead) goes before.
         if self.naming.load(Ordering::Relaxed) && provider == Provider::Claude && options.label.is_none() && options.parent.is_none() {
@@ -508,21 +510,71 @@ impl Daemon {
     }
 }
 
+/// A task in `first_turns` until dropped: once its first turn has begun, or it didn't start at all.
+pub(super) struct FirstTurn {
+    daemon: Weak<Daemon>,
+    id: String,
+}
+
+impl Drop for FirstTurn {
+    fn drop(&mut self) {
+        if let Some(daemon) = self.daemon.upgrade() {
+            daemon.first_turns.lock().unwrap().remove(&self.id);
+        }
+    }
+}
+
+impl Daemon {
+    /// `id` among the tasks whose first turn hasn't begun; refused once a restart is under way.
+    fn first_turn(&self, id: &str) -> Result<FirstTurn, String> {
+        let mut first_turns = self.first_turns.lock().unwrap();
+        if self.restarting.load(Ordering::SeqCst) {
+            return Err("Zero is restarting as a new build: start it again in a moment".into());
+        }
+        first_turns.insert(id.into());
+        Ok(FirstTurn { daemon: self.me.clone(), id: id.into() })
+    }
+
+    /// No task starts from now on (`first_turn`).
+    pub(super) fn begin_restart(&self) {
+        let _first_turns = self.first_turns.lock().unwrap();
+        self.restarting.store(true, Ordering::SeqCst);
+    }
+
+    /// Waits, up to `most`, until none of `ids` (every task, None) has a first turn still to begin. No lock is held
+    /// while it waits. ponytail: a folder kept slower than `most` still begins its turn after; the log names it.
+    pub(super) async fn first_turns_begun(&self, ids: Option<&[String]>, most: Duration) {
+        let waiting = || -> Vec<String> {
+            let first_turns = self.first_turns.lock().unwrap();
+            first_turns.iter().filter(|id| ids.is_none_or(|ids| ids.contains(id))).cloned().collect()
+        };
+        let deadline = tokio::time::Instant::now() + most;
+        while !waiting().is_empty() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await
+        }
+        for id in waiting() {
+            eprintln!("zerod: {id}'s first turn hadn't begun within {}s: it begins after the pause", most.as_secs())
+        }
+    }
+}
+
 /// A new task's first turn, once its folder is kept as it was before it (what rewinding to the first message brings
 /// back); a turn that couldn't start is reported on the task.
-fn start_first_turn(session: Session, transport: Transport, prompt: &str, options: &Options) {
+fn start_first_turn(session: Session, transport: Transport, prompt: &str, options: &Options, first_turn: FirstTurn) {
     let (prompt, model, effort, images) = (prompt.to_string(), options.model.clone(), options.effort.clone(), options.images.clone());
     let (cwd, name) = (session.summary().cwd, format!("{}/{}", session.id(), now_ms()));
     tokio::spawn(async move {
         let kept = tokio::task::spawn_blocking(move || crate::snapshots::take(Path::new(&cwd), &name)).await.ok().flatten();
-        match session
+        let started = session
             .start(
                 transport,
                 Message { text: &prompt, images: &images, ..Default::default() },
                 ModelChoice { model: model.as_deref(), effort: effort.as_deref() },
             )
-            .await
-        {
+            .await;
+        // Begun (or failed to): a pause or restart waiting on it now finds it working, and takes it the usual way.
+        drop(first_turn);
+        match started {
             Ok(()) => {
                 if let Some(commit) = kept {
                     attach_snapshot(&session, commit)

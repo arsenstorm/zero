@@ -7,7 +7,7 @@ impl Daemon {
     /// handoff.json for the new zerod to take over, so turns, background commands and subagents run on through the
     /// restart. Gives the sessions handed over; what couldn't be is paused (pause_for_restart).
     pub async fn hand_off(&self) -> Vec<String> {
-        self.restarting.store(true, Ordering::Relaxed);
+        self.begin_restart();
         let mut handed = vec![];
         for session in self.sessions() {
             if let Some(handoff) = session.hand_off().await {
@@ -61,7 +61,9 @@ impl Daemon {
     /// finish, up to COMMAND_WAIT), its session told to carry on once the new zerod is up. All at once, so one long
     /// command holds up only its own turn. Gives the sessions paused.
     pub async fn pause_for_restart(&self) -> Vec<String> {
-        self.restarting.store(true, Ordering::Relaxed);
+        self.begin_restart();
+        // A task just started is paused as one working, once its first turn has begun.
+        self.first_turns_begun(None, COMMAND_WAIT).await;
         let mut pausing = tokio::task::JoinSet::new();
         for session in self.sessions() {
             let conversation = session.summary();
@@ -225,6 +227,8 @@ impl Daemon {
         // Marked first: the turns ending now are the pause, not word for a lead or a reason to deliver.
         self.paused.lock().unwrap().extend(targets.iter().cloned());
         self.keep_paused();
+        // A task just started is wrapped up and parked as one working, once its first turn has begun.
+        self.first_turns_begun(Some(&targets), wait).await;
         let mut pausing = tokio::task::JoinSet::new();
         for id in &targets {
             let Ok(session) = self.session(id) else { continue };

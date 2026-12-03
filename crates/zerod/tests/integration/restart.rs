@@ -438,3 +438,44 @@ async fn stop_on_a_task_that_reads_busy_with_nothing_running_puts_it_back_to_idl
     tokio::time::timeout(Duration::from_secs(5), daemon.interrupt(&id)).await.unwrap().expect("not refused");
     assert_eq!(daemon.get(&id).unwrap().status, Status::Idle);
 }
+
+/// A task started just before a restart, its folder still being kept (its first turn not begun): the restart waits for
+/// the turn to begin, then pauses it like any working turn, and the new zerod carries it on.
+#[tokio::test(start_paused = true)]
+async fn a_task_started_just_before_a_restart_is_carried_on_by_the_new_zerod() {
+    let home = temp_dir("restart-first-turn");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let held = zerod::snapshots::hold(&home);
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    let pausing = tokio::spawn({
+        let daemon = daemon.clone();
+        async move { daemon.pause_for_restart().await }
+    });
+    for _ in 0..20 {
+        tokio::task::yield_now().await
+    }
+    assert!(!pausing.is_finished(), "it waits for the first turn");
+    drop(held);
+    assert_eq!(pausing.await.unwrap(), std::slice::from_ref(&id), "paused as a working turn");
+    let words = std::fs::read_to_string(home.join("zerod/sessions").join(&id).join("pending.json")).unwrap();
+    assert!(words.contains(&serde_json::to_string(zerod::daemon::CARRY_ON).unwrap()[1..40]), "told to carry on: {words}");
+    drop(daemon);
+
+    let again = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    assert_eq!(again.carry_on(), std::slice::from_ref(&id), "the new zerod carries it on");
+}
+
+/// Once a restart is under way, a new task is refused, not started where the restart has already looked.
+#[tokio::test]
+async fn a_task_started_once_a_restart_is_under_way_is_refused() {
+    let home = temp_dir("restart-refuses");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    daemon.hand_off().await;
+    let refused = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap_err();
+    assert!(refused.contains("restarting"), "{refused}");
+    assert!(daemon.list().is_empty(), "nothing of it kept");
+}
