@@ -381,7 +381,6 @@ fn zeros_own_consoles_are_matched_by_host_and_port() {
         ("http://127.0.0.1:47302/pair", true),
         ("ws://127.0.0.1:47302/ws", true),
         ("https://console.withzero.dev/x", true),
-        ("https://local.console.withzero.dev", true),
         ("http://127.0.0.1:3000/", false),
         ("http://localhost:5173", false),
         ("http://127.0.0.1/", false),
@@ -421,7 +420,6 @@ async fn zeros_own_pages_are_refused_to_the_browser_tools() {
     let refused = [
         ("browser_navigate", json!({"url": "http://127.0.0.1:47300/"})),
         ("browser_navigate", json!({"url": "localhost:47300/t/abc", "tabId": 3})),
-        ("browser_navigate", json!({"url": "https://local.console.withzero.dev/"})),
         (
             "browser_batch",
             json!({"actions": [{"name": "browser_tabs", "input": {}}, {"name": "browser_navigate", "input": {"url": "https://console.withzero.dev"}}]}),

@@ -416,8 +416,8 @@ pub async fn run(zerod: Zerod) {
     }
 }
 
-/// The relay zero-beta may use besides one on this machine: its own Worker, never Zero's (remote.md).
-pub const BETA_RELAY: &str = "beta-relay.withzero.dev";
+/// The relay zero-beta may use besides one on this machine: Zero's hosted one, by its one name (remote.md).
+pub const BETA_RELAY: &str = "relay.withzero.dev";
 
 /// The hosted console's link to a pairing, for an invite on BETA_RELAY: the pair link's query as the page's fragment
 /// (never sent to a server). None for any other relay: the console's CSP reaches BETA_RELAY alone.
@@ -534,7 +534,7 @@ pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -
 }
 
 /// Whether zero-beta may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
-/// Zero's own relay has more than one name (its workers.dev one too).
+/// the relay has more than one name (its workers.dev one, and the beta one it replaced): none of those.
 pub fn beta_relay(relay: &str) -> Result<(), String> {
     let refused = || format!("zero-beta reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{BETA_RELAY}");
     let relay = relay.trim().trim_end_matches('/');

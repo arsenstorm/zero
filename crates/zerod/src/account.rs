@@ -25,10 +25,10 @@ pub fn scope(origin: &str) -> [u8; 32] {
     Sha256::digest(origin.as_bytes()).into()
 }
 
-/// The hosted consoles, or an account server on this machine (http, a port, nothing after it).
+/// The hosted console, or an account server on this machine (http, a port, nothing after it).
 fn origin(asked: &Value) -> Result<&str, String> {
     let origin = asked["origin"].as_str().unwrap_or_default();
-    let hosted = ["https://local.console.withzero.dev", "https://console.withzero.dev"].contains(&origin);
+    let hosted = origin == "https://console.withzero.dev";
     let port = origin.strip_prefix("http://localhost:").or_else(|| origin.strip_prefix("http://127.0.0.1:"));
     let local = port.is_some_and(|p| {
         p.len() <= 5

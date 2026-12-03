@@ -3258,7 +3258,7 @@ pub(crate) mod isolated {
         let answer = local.call("pairWith", json!({"args": {"link": made_link, "level": "owner"}})).await;
         assert!(answer["error"].as_str().unwrap_or_default().contains(owner), "{answer}");
         // Only a beta relay is dialled: a link on Zero's own relay, or any other, is refused before anything goes out.
-        for relay in ["wss://relay.withzero.dev", "wss://example.com", "ws://10.0.0.2:8080"] {
+        for relay in ["wss://beta-relay.withzero.dev", "wss://example.com", "ws://10.0.0.2:8080"] {
             let other = zerod::tunnel::Invite { relay: relay.into(), mac: "m".into(), key: [9; 32], code: "123456".into() }.link();
             let answer = local.call("pairWith", json!({"args": {"link": other, "level": "work"}})).await;
             assert!(answer["error"].as_str().unwrap_or_default().contains("zero-beta"), "{relay}: {answer}");

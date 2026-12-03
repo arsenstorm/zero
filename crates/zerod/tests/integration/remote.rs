@@ -36,16 +36,16 @@ pub(crate) fn hello(code: Option<&str>) -> Value {
 
 #[test]
 fn zero_beta_reaches_only_a_relay_on_this_machine_or_its_own() {
-    for relay in ["ws://127.0.0.1:8787", "ws://localhost:9000/", "ws://[::1]:8787", "wss://beta-relay.withzero.dev"] {
+    for relay in ["ws://127.0.0.1:8787", "ws://localhost:9000/", "ws://[::1]:8787", "wss://relay.withzero.dev"] {
         assert_eq!(zerod::tunnel::beta_relay(relay), Ok(()), "{relay}");
     }
     for relay in [
-        "wss://relay.withzero.dev",
+        "wss://beta-relay.withzero.dev",
         "wss://zero-relay.example.workers.dev",
-        "ws://beta-relay.withzero.dev",
-        "wss://beta-relay.withzero.dev.example.com",
-        "wss://beta-relay.withzero.dev:8443",
-        "ws://127.0.0.1@relay.withzero.dev",
+        "ws://relay.withzero.dev",
+        "wss://relay.withzero.dev.example.com",
+        "wss://relay.withzero.dev:8443",
+        "ws://127.0.0.1@beta-relay.withzero.dev",
         "ws://192.168.1.2:8787",
         "ws://127.0.0.1:8787/elsewhere",
         "",
@@ -58,11 +58,11 @@ fn zero_beta_reaches_only_a_relay_on_this_machine_or_its_own() {
 /// invite on the beta relay only (the console's CSP reaches that relay alone).
 #[test]
 fn the_console_link_carries_the_pair_link_for_the_beta_relay_only() {
-    let invite = Invite { relay: "wss://beta-relay.withzero.dev".into(), mac: "ab12".into(), key: [7; 32], code: "123456".into() };
+    let invite = Invite { relay: "wss://relay.withzero.dev".into(), mac: "ab12".into(), key: [7; 32], code: "123456".into() };
     let link = invite.link();
     let query = link.strip_prefix("zero://pair?").unwrap();
     assert_eq!(zerod::tunnel::console_link(&link), Some(format!("https://console.withzero.dev/#{query}")));
-    for relay in ["ws://127.0.0.1:8787", "wss://relay.withzero.dev"] {
+    for relay in ["ws://127.0.0.1:8787", "wss://beta-relay.withzero.dev"] {
         let elsewhere = Invite { relay: relay.into(), ..invite.clone() };
         assert_eq!(zerod::tunnel::console_link(&elsewhere.link()), None, "{relay}");
     }
@@ -406,7 +406,7 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
     assert_eq!((again.mac.as_str(), again.key), (invite.mac.as_str(), invite.key), "its keys, kept in its home");
     child.kill().await.unwrap();
 
-    let refused = start(Some("wss://relay.withzero.dev"), std::process::Stdio::piped()).wait_with_output().await.unwrap();
+    let refused = start(Some("wss://beta-relay.withzero.dev"), std::process::Stdio::piped()).wait_with_output().await.unwrap();
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("zero-beta reaches only"), "{refused:?}");
 }
@@ -418,7 +418,7 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
 async fn zero_beta_dials_no_relay_but_its_own_whatever_sets_it() {
     let relay = relay().await;
     let (socket, _zerod, _, _) = remote("remote-dial", &relay).await;
-    call(&socket, json!({"op": "setRelay", "args": {"relay": "wss://relay.withzero.dev"}})).await.unwrap();
+    call(&socket, json!({"op": "setRelay", "args": {"relay": "wss://beta-relay.withzero.dev"}})).await.unwrap();
     let status = until(&socket, |s| s["status"] != "connected").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let status = call(&socket, json!({"op": "tunnel"})).await.unwrap_or(status);

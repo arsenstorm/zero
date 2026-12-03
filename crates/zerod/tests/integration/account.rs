@@ -16,7 +16,7 @@ use crate::common::temp_dir;
 use crate::remote::{browser_code, hello};
 use crate::tunnel::{Phone, call, phone, relay, until, zerod_at, zerod_in};
 
-const ORIGIN: &str = "https://local.console.withzero.dev";
+const ORIGIN: &str = "https://console.withzero.dev";
 const CHALLENGE: &str = "000000000000000000000000000000000000000000000000000000000000002a";
 
 /// The vector's signing key: seed bytes 1 to 32.
@@ -60,18 +60,18 @@ fn the_vectors_sign_as_the_account_worker_checks() {
     let scoped = scope(ORIGIN);
     assert_eq!(
         scoped.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-        "a61ec84b88eeb4e50329829e3156a415cdc43fe4e9b4b5c5a103d349f75e3353"
+        "2622cd9495cf0161841955c4d8f04f5ab11351196c27dab0c0869a51804f8a58"
     );
     let statement = fields(&[
         "user@example.com",
         CHALLENGE,
         "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
         "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=",
-        "wss://beta-relay.withzero.dev",
+        "wss://relay.withzero.dev",
         "0123456789abcdef0123456789abcdef",
     ]);
     let signed = zerod::mesh::sign(&signing, Context::AccountDevice, &scoped, &statement);
-    assert_eq!(base64(&signed), "35eH5qS8dJXZgP9nzdy1unC8knB/lVykvtxmQ+w0uU8TfBfDHxAAuyQ8erKXP4LLHHMfx5I7K57zAwQQhQvHDQ==");
+    assert_eq!(base64(&signed), "g6xEku3gohI1ZnsPLcEUXFGxB+o9wzEvCl6hnH/BxZR4DuCjYYzsH4JaVCiA1QcKqqX9119R8kWPyHGpiDdlBg==");
     // The Secret Key's endorsement: by the admit key, over the network (this Mac's signing key) and the admit key.
     let (admit, network) = ("otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=", key("ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ="));
     let endorsement = signature("STqvBGZCwz2E+Nhdvp+u0eidD5CTGLtOle1G5SafMAsd8MIl52c7lvkN+2YFagQPtcsmkFNseBTslN3SG6MeAw==");
@@ -87,11 +87,11 @@ fn the_vectors_sign_as_the_account_worker_checks() {
         CHALLENGE,
         "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
         "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=",
-        "wss://beta-relay.withzero.dev",
+        "wss://relay.withzero.dev",
         "0123456789abcdef0123456789abcdef",
     ]);
     let signed = zerod::mesh::sign(&signing, Context::AccountDevice, &scoped, &statement);
-    assert_eq!(base64(&signed), "WBvHNmXglmHv8lcbbB09qYJDuX3wZQfdV4LHfnXxg/pnCGcqyDzc0n4IzAQDJyWxwDGPj/o7cKAATcuFSHXfDA==");
+    assert_eq!(base64(&signed), "DQsgH2gOVzNo0Np6Q8o8cRo+fjLSBAFBOdAKkU/S0zXG1cg/7L7klLlHagA7y2yrTOQ1mG0GKiN7K+z7LY0ADQ==");
 }
 
 /// The refusal that matters: no connection without a proved device key gets a signature, the app's socket and an
@@ -144,6 +144,7 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
     for ask in [
         with("origin", "https://localhost"),
         with("origin", "https://console.withzero.dev/"),
+        with("origin", "https://local.console.withzero.dev"),
         with("origin", "https://console.withzero.dev.evil.example"),
         with("origin", "http://localhost:0"),
         with("origin", "http://localhost:65536"),
