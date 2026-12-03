@@ -1,4 +1,5 @@
 import { Icon } from "./ui/icon";
+import { useShape } from "../lib/shape";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
@@ -26,7 +27,7 @@ export const partTitle = "text-[20px] font-semibold";
 const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 
 // One account an agent, for the skeleton's shape.
-const sample = accountsOf({ signins: ["claude", "codex", "opencode"].map((cli) => ({ id: cli, cli, kind: "", label: "you@example.com", plan: "Pro plan" })) });
+const sampleOf = (clis: string) => accountsOf({ signins: clis.split(",").map((cli, i) => ({ id: `${cli}-${i}`, cli, kind: "", label: "you@example.com", plan: "Pro plan" })) });
 
 const agents: { cli: Provider; title: string }[] = [
   { cli: "claude", title: "Claude Code" },
@@ -68,6 +69,8 @@ function detail(signin: SignIn) {
 export function Accounts() {
   const status = useZero((s) => s.status);
   const accounts = useZero((s) => s.accounts);
+  // The agents of the accounts there were the last time, in their order: the skeleton has their sections and rows.
+  const sample = sampleOf(useShape("accounts", accounts?.signins.map((s) => s.cli).join(","), "claude,codex,opencode"));
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.

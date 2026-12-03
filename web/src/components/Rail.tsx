@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useShape } from "../lib/shape";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
@@ -19,6 +20,7 @@ export function Rail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const workspaces = useZero((s) => s.workspaces);
   const status = useZero((s) => s.status);
+  const bones = Number(useShape("workspaces", workspaces.length, "3"));
   const current = useZero((s) => s.workspace);
   const rows = useZero((s) => s.rows);
   const asks = useInboxCount() > 0;
@@ -52,7 +54,7 @@ export function Rail() {
       <SidebarSeparator className="my-0.5 w-[18px]" />
       {/* In the rail's own column, scrolling when there are more than fit; the + always under the last. Three tiles hold
           their place until zerod has listed them. */}
-      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={railSample} label="Loading the workspaces" className="flex min-h-0 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-col">
+      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={railSample.slice(0, bones)} label="Loading the workspaces" className="flex min-h-0 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-col">
         {(listed) => (
       <SidebarMenu
         ref={(el) => {
@@ -123,7 +125,7 @@ export function Rail() {
   );
 }
 
-const railSample: Workspace[] = [1, 2, 3].map((n) => ({ id: `sample-${n}`, name: "A workspace" }));
+const railSample: Workspace[] = Array.from({ length: 12 }, (_, i) => i + 1).map((n) => ({ id: `sample-${n}`, name: "A workspace" }));
 
 // Something waits on the user: a blue dot cut out of the rail, as the Dock's badges.
 function Dot() {

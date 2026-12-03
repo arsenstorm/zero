@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, mirrored, useMacNames } from "../lib/network";
@@ -28,8 +29,8 @@ import {
 } from "./ui/sidebar";
 
 // Until the board comes, Skullet draws four rows' bars in its shape, in the workspace shown (others' rows are hidden).
-const sampleIn = (workspace: string): BoardRow[] =>
-  [1, 2, 3, 4].map((n) => ({ session: `sample-${n}`, task: n % 2 ? "A task's name" : "A longer task's name", workspace, state: "idle", asks: [] }));
+const sampleIn = (workspace: string, count: number): BoardRow[] =>
+  Array.from({ length: count }, (_, i) => i + 1).map((n) => ({ session: `sample-${n}`, task: n % 2 ? "A task's name" : "A longer task's name", workspace, state: "idle", asks: [] }));
 
 // What a lead's workers call for, beyond what the lead itself shows: "1 worker needs you" (the Mac's `calling`).
 function calling(lead: BoardRow) {
@@ -81,6 +82,8 @@ export function Sidebar() {
   const name = workspaces.find((w) => w.id === current)?.name ?? "Zero";
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
   const here = sorted.filter((row) => !elsewhere(row)).length;
+  const nameBone = useShape("workspace", read || workspaces.length ? name : null, "A workspace");
+  const bones = Number(useShape(`tasks:${current}`, read || rows.length ? here : null, "4"));
   const toggle = toggleOpened;
   // A machine's label folds its tasks: its name, its state beside it. With the sidebar's icons, the short line alone.
   const machineLabel = (key: string, name: string, state?: string | null) => (
@@ -159,7 +162,7 @@ export function Sidebar() {
     >
       <SidebarHeader>
         {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
-        <Skeleton data={read || workspaces.length ? name : null} sample="A workspace" label="Loading the workspace" className="min-w-0 max-md:hidden">
+        <Skeleton data={read || workspaces.length ? name : null} sample={nameBone} label="Loading the workspace" className="min-w-0 max-md:hidden">
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
@@ -237,7 +240,7 @@ export function Sidebar() {
           className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
         />
       </SidebarGroup>
-      <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current)} label="Loading the tasks" className={fills}>
+      <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className={fills}>
         {(list) => (
         <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
