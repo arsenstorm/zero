@@ -10,7 +10,7 @@ export function useView() {
 }
 
 const dots =
-  "absolute flex size-8 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:bg-selected hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-7";
+  "after:absolute after:-inset-1.5 md:after:hidden absolute flex size-8 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:bg-selected hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-7";
 const focus = "ring-(--focus) ring-inset has-[a:focus-visible,button[data-cover]:focus-visible]:ring-2";
 
 // The same item in either view: its classes only. `cover` is the link or button over the whole item.

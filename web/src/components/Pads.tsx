@@ -105,7 +105,7 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
                 <>
                   <Icon name="chevron-right" className="size-3 shrink-0 text-faint" />
                   <DropdownMenu>
-                    <DropdownMenuTrigger aria-label="Folders between" className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover">
+                    <DropdownMenuTrigger aria-label="Folders between" className="relative after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover">
                       <Icon name="dots" className="size-4" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">

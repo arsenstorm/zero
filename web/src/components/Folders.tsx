@@ -159,7 +159,7 @@ function AddFolder({
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <DialogClose disabled={busy} className="h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8">
+          <DialogClose disabled={busy} className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8">
             Cancel
           </DialogClose>
           <button

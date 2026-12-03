@@ -80,7 +80,7 @@ export default function FilesPanel({
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className="h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-hover aria-selected:bg-selected aria-selected:text-ink md:h-7"
+              className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-hover aria-selected:bg-selected aria-selected:text-ink md:h-7"
             >
               {t === "changes" ? "Changes" : "Files"}
               {t === "changes" && changes?.repo && <span className="ml-1.5 tabular-nums text-faint">{changes.files.length}</span>}
@@ -93,13 +93,13 @@ export default function FilesPanel({
             onClick={() => setBase(base === "head" ? "turn" : "head")}
             disabled={!changes.turn}
             title={changes.turn ? "Changes since the last commit, or since the latest message" : "Zero kept no snapshot of the latest message"}
-            className="h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover disabled:opacity-50 md:h-7"
+            className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover disabled:opacity-50 md:h-7"
           >
             {base === "head" ? "Since commit" : "This turn"}
           </button>
         )}
         {tab === "changes" && showing && (
-          <button onClick={() => setSplit(!split)} aria-pressed={split} className="h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover aria-pressed:text-ink md:h-7">
+          <button onClick={() => setSplit(!split)} aria-pressed={split} className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover aria-pressed:text-ink md:h-7">
             {split ? "Split" : "Unified"}
           </button>
         )}
@@ -111,7 +111,7 @@ export default function FilesPanel({
       {showing && (
         <button
           onClick={() => (setOpen(null), setSelection(null))}
-          className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 text-left text-[13px] text-muted hover:text-ink"
+          className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 pointer-coarse:h-11 text-left text-[13px] text-muted hover:text-ink"
         >
           <Icon name="chevron-right" className="size-3.5 rotate-180" />
           <span className="truncate">{tab === "changes" ? "All changes" : "All files"}</span>
@@ -156,7 +156,7 @@ export default function FilesPanel({
 
       {selection && (
         <div className="flex shrink-0 justify-end border-t border-line p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
-          <button onClick={send} className="h-9 rounded-full bg-knob px-4 text-[13px] font-medium text-on-knob">
+          <button onClick={send} className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-full bg-knob px-4 text-[13px] font-medium text-on-knob">
             Send {selection.range.start === selection.range.end ? `line ${selection.range.start}` : `lines ${Math.min(selection.range.start, selection.range.end)}–${Math.max(selection.range.start, selection.range.end)}`} to the task
           </button>
         </div>
@@ -193,7 +193,7 @@ function ChangeList({ changes, rows, base, open }: { changes: Changes | null; ro
         const slash = row.path.lastIndexOf("/");
         return (
           <li key={row.path}>
-            <button onClick={() => open(row.path)} className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover">
+            <button onClick={() => open(row.path)} className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover pointer-coarse:h-11">
               <Mark status={row.status} />
               <span className="flex min-w-0 flex-1" title={row.from ? `${row.from} → ${row.path}` : row.path}>
                 <span className="min-w-0 shrink-[0.01] truncate text-muted">{slash >= 0 ? row.path.slice(0, slash + 1) : ""}</span>
@@ -360,7 +360,7 @@ function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (
           <button
             onClick={() => (dir ? toggle(full) : open(full))}
             aria-expanded={dir ? expanded.has(full) : undefined}
-            className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover ${entry.ignored ? "text-faint" : ""}`}
+            className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
             style={{ paddingLeft: 12 + depth * 14 }}
           >
             <Icon name={dir ? "chevron-right" : "code"} className={`size-3.5 shrink-0 text-faint ${dir && expanded.has(full) ? "rotate-90" : ""}`} />

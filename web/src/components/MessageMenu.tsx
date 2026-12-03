@@ -8,7 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 // Quote in reply: the words into the task's composer, which its page gives (t.$id.tsx).
 export const Quoting = createContext<((text: string) => void) | null>(null);
 
-const tile = "flex size-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-5";
+// On a phone 44 px tall to hit, around the same look.
+const tile = "relative after:absolute after:-inset-y-2 after:inset-x-0 md:after:hidden flex size-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-5";
 
 // Under a message (yours or an answer), as the Mac's MessageBlock: Rewind (yours), Copy, and a menu with Copy, Quote in reply and Save
 // to a scratchpad. Shown on hover, focus or while its menu is open, always on a touch screen; its room is kept, so

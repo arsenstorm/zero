@@ -45,7 +45,7 @@ function Header({ back, children }: { back: () => void; children: React.ReactNod
   return (
     <div className="flex h-9 items-center gap-1 pb-1">
       {/* The page before it went with the focus: Back takes it (a field after it takes it instead, where it has one). */}
-      <button type="button" aria-label="Back" title="Back" onClick={back} autoFocus className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot">
+      <button type="button" aria-label="Back" title="Back" onClick={back} autoFocus className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot">
         <Icon name="chevron-right" className="size-3.5 rotate-180" />
       </button>
       {children}

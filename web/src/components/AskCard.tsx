@@ -437,7 +437,7 @@ function Words({ number, placeholder, busy, onSend }: { number?: number; placeho
       <button
         type="submit"
         disabled={!text.trim() || busy}
-        className="h-9 rounded-lg bg-knob px-4 text-sm font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-30"
+        className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-4 text-sm font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-30"
       >
         {busy ? "Sending…" : "Send"}
       </button>
