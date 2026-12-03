@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { layout, type Mark, pointAt } from "../lib/outline";
 import { zero } from "../lib/zero";
 import { firstLine, plain } from "../lib/plain";
@@ -9,6 +9,9 @@ const lengths = [24, 17, 13];
 // From the page's edge to the ticks; where the card begins.
 const inset = 18;
 const wide = inset + 40;
+
+const md = typeof window === "undefined" ? ({ matches: false } as MediaQueryList) : matchMedia("(min-width: 768px)");
+const onWidth = (change: () => void) => (md.addEventListener?.("change", change), () => md.removeEventListener?.("change", change));
 
 // Every message of the user's, loaded or not (zerod's `outline`), down the conversation's left edge, as the Mac's
 // MessageRail: a tick each (one for a run when there are many), bright for the turns on screen; under the pointer a
@@ -24,11 +27,14 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
   const [at, setAt] = useState<{ tick: number; mark: number } | null>(null);
   const onCard = useRef(false);
 
+  // Hidden below md (a phone): not read there at all.
+  const shown = useSyncExternalStore(onWidth, () => md.matches, () => false);
   useEffect(() => {
+    if (!shown) return;
     let live = true;
     zero.outline(session).then((got) => live && setMarks(got), () => {});
     return () => void (live = false);
-  }, [session, version]);
+  }, [session, version, shown]);
 
   useEffect(() => {
     if (!box) return;
@@ -59,7 +65,7 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
 
   // Only in the column's left margin, with 8 px to its words (they start 36 px into it): no tick covers them.
   const words = (page - Math.min(832, page)) / 2 + 36;
-  if (marks.length < 2 || words < inset + lengths[0] + 8) return null;
+  if (!shown || marks.length < 2 || words < inset + lengths[0] + 8) return null;
   const placed = layout(marks.length, height);
   const mark = at && marks[at.mark];
   // In the margin left of the conversation's column where there's room, so it covers none of its words.

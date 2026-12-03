@@ -1,5 +1,5 @@
 // What the page asks of zero-beta, counted against the mock in bun (no browser): the round trips from the key's proof
-// to the first screen and to ready. Run: bun test ./e2e/round-trips.check.ts
+// to the first screen and to ready, and the outline read once, then extended. Run: bun test ./e2e/round-trips.check.ts
 import { afterAll, expect, test } from "bun:test";
 import { installPage } from "./fake-browser";
 
@@ -59,3 +59,18 @@ test("load: one round trip to the first screen, two to ready, the board once", a
   expect(zero.state.rows.length).toBeGreaterThan(0);
 }, 20_000);
 
+test("outline: read once, then extended from the items held as messages come", async () => {
+  const { zero } = await import("../src/lib/zero");
+  await zero.recent("s-lead");
+  const outlines = () => sent.filter((s) => s.op === "outline").length;
+  const first = await zero.outline("s-lead");
+  expect(outlines()).toBe(1);
+  const typed = `One more ${Date.now()}`;
+  await zero.send("s-lead", typed);
+  await until(() => JSON.stringify(zero.state.conversations["s-lead"]?.items ?? []).includes(typed), 5000);
+  // Asked twice at once (a message and an answer in one burst): still no read.
+  const [, again] = await Promise.all([zero.outline("s-lead"), zero.outline("s-lead")]);
+  expect(outlines()).toBe(1);
+  expect(again.length).toBe(first.length + 1);
+  expect(again.at(-1)!.text).toBe(typed);
+}, 20_000);

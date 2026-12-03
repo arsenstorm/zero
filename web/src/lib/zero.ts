@@ -9,7 +9,7 @@ import type { Followed, Left, Uses } from "./details";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { Loop } from "./loops";
-import type { Mark } from "./outline";
+import { extend, type Mark } from "./outline";
 import { spoken } from "./timeline";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
@@ -1039,11 +1039,16 @@ class Zero {
 
   // The user's messages to a task, loaded or not, oldest first, each with the start of the answer it got (its ending
   // to Zero taken off): the conversation's rail.
-  async outline(session: string) {
-    await this.ready(session);
-    const marks = ((await this.call("outline", { session })) as Mark[]) ?? [];
-    return marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m));
+  // Read once (238 KB for a long task): after that, each new message and answer extends it from the items held, one
+  // call after another, so a burst of changes never reads it twice at once.
+  outline(session: string) {
+    const read = (this.outlines.get(session) ?? Promise.reject())
+      .then((kept) => extend(kept, this.truth.conversations[session]?.items ?? []) ?? Promise.reject())
+      .catch(async () => (await this.ready(session), ((await this.call("outline", { session })) as Mark[]) ?? []));
+    this.outlines.set(session, read);
+    return read.then((marks) => marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m)));
   }
+  private outlines = new Map<string, Promise<Mark[]>>();
 
   async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {
     this.set({ sending: [...this.truth.sending, { id, session, text, at: Date.now(), previews }] });
