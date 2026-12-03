@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-Ye4+dblLpJtot7YpShZInmlnih7GwkL9khNEY/6KQbg='; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://beta-relay.withzero.dev; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-Ye4+dblLpJtot7YpShZInmlnih7GwkL9khNEY/6KQbg='; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://beta-relay.withzero.dev https://beta-relay.withzero.dev; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

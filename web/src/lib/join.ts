@@ -186,8 +186,19 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         end(error instanceof Error ? error : new Error(String(error)));
       }
     };
-    socket.onerror = () => end(new Error("Zero couldn't reach that machine's relay"));
+    // Refused before it opened: the relay answers a machine not connected with an HTTP error the page can't read, as it
+    // does nothing for a relay out of reach. Its status page, reached or not, tells which.
+    let refused = false;
+    socket.onerror = () => {
+      // Once open, the close that follows says which step it ended at.
+      if (step > 0) return;
+      refused = true;
+      void fetch(`${relay.replace(/^ws/, "http")}/status`, { mode: "no-cors", cache: "no-store" }).then(
+        () => end(new Error("That machine isn't connected: it is off or asleep, or Zero isn't running on it. Try again once it is")),
+        () => end(new Error("Zero couldn't reach that machine's relay: check this device's connection, then try again")),
+      );
+    };
     // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
-    socket.onclose = () => end(leaving ? unkept(true) : new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
+    socket.onclose = () => refused || end(leaving ? unkept(true) : new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
   });
 }

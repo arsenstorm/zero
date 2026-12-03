@@ -30,3 +30,39 @@ test("a join no machine answers ends with why, so it can be tried again", async 
     globalThis.WebSocket = real;
   }
 });
+
+// The relay refuses the socket (an HTTP answer the page can't read) both when the machine isn't connected and when it
+// can't be reached: its status page, reached or not, tells which.
+test("a machine that isn't connected is told apart from a relay out of reach", async () => {
+  class Refused {
+    binaryType = "";
+    onopen: unknown = null;
+    onmessage: unknown = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor() {
+      setTimeout(() => (this.onerror?.(), this.onclose?.()), 0);
+    }
+    send() {}
+    close() {}
+  }
+  const real = { socket: globalThis.WebSocket, fetch: globalThis.fetch };
+  globalThis.WebSocket = Refused as unknown as typeof WebSocket;
+  const raw = async (key: CryptoKey) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", key))));
+  const noise = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
+  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign"])) as CryptoKeyPair;
+  const machine = { relay: "wss://relay.example", mac: "m", noise: await raw(noise.publicKey), signing: await raw(signing.publicKey) };
+  const asked: string[] = [];
+  try {
+    // The wasm's own fetch passes; the relay's status is the stub's.
+    const stub = (status: (url: string) => Promise<Response>) =>
+      (globalThis.fetch = ((url: string | URL, init?: RequestInit) => (String(url).endsWith("/status") ? status(String(url)) : real.fetch(url, init))) as typeof fetch);
+    stub(async (url) => (asked.push(url), new Response(null)));
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/isn't connected/);
+    expect(asked).toEqual(["https://relay.example/status"]);
+    stub(() => Promise.reject(new TypeError("Failed to fetch")));
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/couldn't reach that machine's relay/);
+  } finally {
+    Object.assign(globalThis, { WebSocket: real.socket, fetch: real.fetch });
+  }
+});
