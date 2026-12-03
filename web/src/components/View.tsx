@@ -53,7 +53,7 @@ export function ViewToggle({ view, set }: { view: View; set: (view: View) => voi
           title={v === "grid" ? "Grid" : "List"}
           aria-pressed={view === v}
           onClick={() => set(v)}
-          className="flex size-10 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink md:size-7"
+          className="relative flex size-10 items-center justify-center rounded-md text-muted max-md:after:absolute max-md:after:-inset-0.5 transition-colors duration-150 hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink md:size-7"
         >
           <Icon name={v === "grid" ? "grid" : "unordered-list"} className="size-4" />
         </button>
