@@ -8,7 +8,7 @@
     "web-live": "./dev.sh live",
     "build": "rm -rf dist && vite build && rm -rf dist/server && cp -R dist/client/. dist/ && rm -rf dist/client && ! grep -rlE 'zero\\.localhost:[0-9]|VITE_ZERO_ORIGIN|zero-beta-door|mockLink|mockSilent' dist",
     "mock": "bun mock/server.ts",
-    "checks": "bun test --isolate ./e2e/round-trips.check.ts ./e2e/link-lost.check.ts ./e2e/stuck.check.ts ./e2e/connect-bound.check.ts",
+    "checks": "bun test --isolate ./e2e/round-trips.check.ts ./e2e/link-lost.check.ts ./e2e/stuck.check.ts ./e2e/connect-bound.check.ts ./e2e/size.check.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
