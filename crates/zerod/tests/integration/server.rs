@@ -139,7 +139,8 @@ impl Client {
     }
 
     async fn next_line(&mut self) -> Value {
-        let line = tokio::time::timeout(std::time::Duration::from_secs(5), self.lines.next_line())
+        // Up to 30 s: a busy machine (the whole suite at background QoS) can take more than 5.
+        let line = tokio::time::timeout(std::time::Duration::from_secs(30), self.lines.next_line())
             .await
             .expect("the daemon answered")
             .unwrap()
