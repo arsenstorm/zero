@@ -316,6 +316,18 @@ fn the_switch_to_beta_keeps_the_work_zeros_agents_and_goes_back_byte_for_byte() 
         );
     }
 
+    // A work agent's MCP server with ZERO_SESSION scrubbed: under the work zerod (a `ps` that says so), still the work's.
+    let fake = home.join("fake-ps");
+    std::fs::create_dir_all(&fake).unwrap();
+    let ps = format!("#!/bin/sh\necho \"    1 {}\"\n", app.join("zerod").display());
+    std::fs::write(fake.join("ps"), ps).unwrap();
+    std::fs::set_permissions(fake.join("ps"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", fake.display());
+    let (ok, said) = run(Path::new(&mcp_command), &[("PATH", &path)]);
+    assert!(ok && said.starts_with("work-zerod\n[mcp]\n[a b]\n[c]\n"), "an ancestor is the work zerod: {said}");
+    let (ok, said) = run(&bin.join("zero"), &[("PATH", &path)]);
+    assert!(ok && said.starts_with("beta-zero\n"), "the zero dispatcher walks no ancestors: {said}");
+
     // Fail closed: a work agent with the record or its target gone stops, and never reaches zero-beta.
     let record = share.join("switch/zero.old");
     std::fs::rename(&record, home.join("moved")).unwrap();
@@ -344,6 +356,13 @@ fn the_switch_to_beta_keeps_the_work_zeros_agents_and_goes_back_byte_for_byte() 
     let (ok, said) = switch(&["--back"]);
     assert!(!ok && said.contains("the work Zero has a turn running"), "{said}");
     assert!(answering.join().unwrap().contains("\"op\":\"list\""));
+    // One that gives no list answer can't say: refused too.
+    std::fs::remove_file(&socket).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let silent = std::thread::spawn(move || drop(listener.accept().unwrap()));
+    let (ok, said) = switch(&["--back"]);
+    assert!(!ok && said.contains("can't tell whether the work Zero has a turn running"), "{said}");
+    silent.join().unwrap();
     std::fs::remove_file(&socket).unwrap();
     assert_eq!(std::fs::read_link(bin.join("zero")).unwrap(), share.join("switch/zero"), "nothing put back while refused");
 

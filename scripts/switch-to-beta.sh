@@ -38,10 +38,18 @@ mcp_files() {
   return 0
 }
 
-# A turn running in the Zero on `socket`: a session working, waiting on an approval, or starting. No Zero there: none.
-busy() {
-  [ -S "$1" ] || return 1
-  printf '{"op":"list","id":1}\n' | nc -U -w 2 "$1" 2>/dev/null | grep -q '"status":"\(working\|waiting\|starting\)"'
+# Refuses while the Zero on `socket` (named `name`) has a session working, waiting on an approval or starting, or when
+# it can't tell: a socket there that gives no list answer. No socket: no Zero running there.
+refuse_if_busy_at() {
+  [ -S "$1" ] || return 0
+  reply=$(printf '{"op":"list","id":1}\n' | nc -U -w 2 "$1" 2>/dev/null) || true
+  case $reply in
+    *'"ok":true'*) ;;
+    *) fail "can't tell whether $2 has a turn running: $1 gave no answer (if it isn't running, remove that socket)" ;;
+  esac
+  case $reply in
+    *'"status":"working"'* | *'"status":"waiting"'* | *'"status":"starting"'*) fail "$2 has a turn running: try again once its tasks are idle" ;;
+  esac
 }
 
 report_launch_agent() {
@@ -55,9 +63,8 @@ report_launch_agent() {
 }
 
 refuse_if_busy() {
-  busy "$work/zerod.sock" && fail "the work Zero has a turn running: try again once its tasks are idle"
-  busy "$beta/zerod.sock" && fail "zero-beta has a turn running: try again once its tasks are idle"
-  return 0
+  refuse_if_busy_at "$work/zerod.sock" "the work Zero"
+  refuse_if_busy_at "$beta/zerod.sock" "zero-beta"
 }
 
 if [ $mode = back ] || [ $mode = back-dry ]; then
@@ -151,8 +158,11 @@ dispatcher() {
   cat >"$switch/$1" <<EOF
 #!/bin/sh
 # Written by switch-to-beta.sh: the work Zero's agents run what ran before the switch, everyone else zero-beta's.
-if [ -n "\${ZERO_SESSION:-}" ] && [ -z "\${ZERO_DAEMON:-}" ]; then
-  old=\$(cat "$switch/$2" 2>/dev/null) || { echo "$1: the switch's record $switch/$2 is missing: the work Zero's agent stops here" >&2; exit 1; }
+work=
+[ -z "\${ZERO_DAEMON:-}" ] && [ -n "\${ZERO_SESSION:-}" ] && work=1
+old=\$(cat "$switch/$2" 2>/dev/null) || { echo "$1: the switch's record $switch/$2 is missing: stopping here" >&2; exit 1; }
+$5
+if [ -n "\$work" ]; then
   [ -x "\$old" ] || { echo "$1: the work Zero's \$old is missing: the work Zero's agent stops here" >&2; exit 1; }
   exec "\$old"$3 "\$@"
 fi
@@ -161,8 +171,17 @@ exec $4 "\$@"
 EOF
   chmod 755 "$switch/$1"
 }
-dispatcher zero zero.old "" "\"$share/bin/zero\""
-dispatcher zero-mcp mcp.old " mcp" "\"$share/zero-beta\" mcp --socket \"\$ZERO_DAEMON\""
+# A Bash command always has its agent's environment; an MCP server has what Claude Code passes it. So zero-mcp also
+# takes a caller under the work zerod (an ancestor within 32 steps) for a work agent, should ZERO_SESSION go missing.
+under_work='[ -z "${ZERO_DAEMON:-}" ] && [ -z "$work" ] && pid=$PPID && for _ in $(seq 32); do
+  read -r pid comm <<STEP || break
+$(ps -o ppid=,comm= -p "$pid" 2>/dev/null)
+STEP
+  [ "$comm" = "$old" ] && { work=1; break; }
+  [ "${pid:-1}" -gt 1 ] || break
+done'
+dispatcher zero zero.old "" "\"$share/bin/zero\"" ""
+dispatcher zero-mcp mcp.old " mcp" "\"$share/zero-beta\" mcp --socket \"\$ZERO_DAEMON\"" "$under_work"
 mv -f "$switch/record.new" "$switch/record"
 
 ln -sfn "$switch/zero" "$zero.switch" && mv -f "$zero.switch" "$zero"
