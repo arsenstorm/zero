@@ -93,9 +93,9 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   joinedKey = joined!.publicKey;
 }, 60_000);
 
-// zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know; a zero-beta from before that word closes
-// bare, and then the page keeps its pairing: a bare close may be a restart or a dropped socket. ZERO_FORGOTTEN=1: the
-// zero-beta run says the word.
+// zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zero-beta from before that
+// word closes bare, and then the page keeps its pairing, as a bare close may be a restart or a dropped socket:
+// ZERO_FORGOTTEN=0 checks that against such a zero-beta.
 test("a joined browser the Mac removes: its pairing goes only on zerod's word", async () => {
   const { FORGOTTEN, pairing, serve } = await import("../src/lib/remote-link");
   expect(joinedKey).not.toBe("");
@@ -109,7 +109,7 @@ test("a joined browser the Mac removes: its pairing goes only on zerod's word", 
   port1.start();
   port1.postMessage({ type: "open" });
   for (let i = 0; i < 100 && !heard.some((m) => m.type === "down" || m.type === "up"); i++) await Bun.sleep(100);
-  const said = process.env.ZERO_FORGOTTEN === "1";
+  const said = process.env.ZERO_FORGOTTEN !== "0";
   expect(heard.find((m) => m.type === "down" || m.type === "up")).toEqual(said ? { type: "down", refused: FORGOTTEN } : { type: "down" });
   expect((await pairing.read())?.publicKey).toBe(said ? undefined : joinedKey);
 }, 30_000);
