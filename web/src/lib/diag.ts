@@ -73,7 +73,20 @@ const age = (at: number) => `kept ${Math.round((Date.now() - at) / 1000)} s ago`
 
 // Zero's own way to keep its key (remote-link.ts newKey): X25519 wrapped under a non-extractable AES-GCM key.
 const WRAPPED = "Zero's key: X25519 wrapped under AES-GCM";
-type Kept2 = Pairing & { at: number };
+// `peer` a throwaway peer's public half, `secret` the SHA-256 of the DH with it as the join's handshake makes it (the
+// handle newKey gives), to compare after a reload. Throwaway keys: nothing secret.
+type Kept2 = Pairing & { at: number; peer?: string; secret?: string };
+const b64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+export async function secretOf(key: CryptoKey, peer: string) {
+  const pub = await crypto.subtle.importKey("raw", Uint8Array.from(atob(peer), (c) => c.charCodeAt(0)), { name: "X25519" }, false, []);
+  const bits = await crypto.subtle.deriveBits({ name: "X25519", public: pub }, key, 256);
+  return b64(await crypto.subtle.digest("SHA-256", bits));
+}
+/** The same secret from the unwrapped key as from the handshake's handle when kept: "" if so, else why not. */
+export async function sameSecret(read: Kept2): Promise<string> {
+  if (!read.peer || !read.secret) return "kept by an older /diag, without a secret to compare";
+  return (await secretOf(await privateKeyOf(read), read.peer)) === read.secret ? "" : "a different secret";
+}
 async function wrappedUsed(read: Kept2 | undefined): Promise<string> {
   if (read === undefined) return "read gave back nothing (undefined)";
   if (!(read?.wrap?.aes instanceof CryptoKey)) return `read gave back a record without its AES-GCM key (aes: ${String(read?.wrap?.aes)})`;
@@ -116,13 +129,17 @@ export async function inIndexedDB(): Promise<Line[]> {
     }
   let step = "make";
   try {
-    const { publicKey, kept } = await newKey(false);
+    const { publicKey, kept, privateKey } = await newKey(false);
     const wrap = kept.wrap!;
+    const other = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
+    const peer = b64(await crypto.subtle.exportKey("raw", other.publicKey));
+    const record: Kept2 = { relay: "", mac: "", macKey: "", publicKey, wrap, at: Date.now(), peer, secret: await secretOf(privateKey, peer) };
     step = "keep";
-    await late(idb("readwrite", (s) => s.put({ relay: "", mac: "", macKey: "", publicKey, wrap, at: Date.now() } satisfies Kept2, WRAPPED)));
+    await late(idb("readwrite", (s) => s.put(record, WRAPPED)));
     step = "read, unwrap and use";
-    const wrong = await wrappedUsed(await late(idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED))));
-    lines.push({ name: `IndexedDB: ${WRAPPED}`, ok: !wrong, said: wrong || "kept, read back, unwrapped and used" });
+    const read = await late(idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED)));
+    const wrong = (await wrappedUsed(read)) || (await sameSecret(read!));
+    lines.push({ name: `IndexedDB: ${WRAPPED}`, ok: !wrong, said: wrong || "kept, read back, unwrapped; derives the same secret" });
   } catch (e) {
     lines.push({ name: `IndexedDB: ${WRAPPED}`, ok: false, said: `${step}: ${said(e)}` });
   }
@@ -159,6 +176,9 @@ export async function afterReload(): Promise<Line[]> {
     else {
       const wrong = await wrappedUsed(read);
       lines.push({ name: `After reload, ${WRAPPED}`, ok: !wrong, said: wrong || `${age(read.at)}, read back, unwrapped and used` });
+      // The join's handshake step, after the navigation: the key unwrapped now agrees with the one the handshake used.
+      const different = wrong || (await sameSecret(read));
+      lines.push({ name: "After reload, wrapped key derives the same secret", ok: wrong ? false : different.startsWith("kept by an older") ? null : !different, said: different || `the same secret as when kept, ${age(read.at)}` });
     }
   } catch (e) {
     lines.push({ name: `After reload, ${WRAPPED}`, ok: false, said: said(e) });
