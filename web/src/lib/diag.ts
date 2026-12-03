@@ -352,7 +352,9 @@ export async function prfRoundTrip(): Promise<Line[]> {
 export async function link(wait = { open: 20_000, answer: 15_000, board: 5_000 }): Promise<Line[]> {
   const { JOINED, pairing, port, shared } = { ...(await import("./remote")), ...(await import("./remote-link")) };
   const lines: Line[] = [];
-  const kept = await pairing.read().catch((e) => e as Error);
+  // Bounded: a read IndexedDB never answers would hang every check after it, and the app's connect with it.
+  const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`no answer from IndexedDB in ${wait.open / 1000} s`)), wait.open));
+  const kept = await Promise.race([pairing.read(), late]).catch((e) => e as Error);
   if (kept instanceof Error) return [{ name: "Link: the pairing", ok: false, said: `can't be read: ${said(kept)}` }];
   if (!kept) return [{ name: "Link", ok: localStorage.getItem(JOINED) ? false : null, said: localStorage.getItem(JOINED) ? "this browser joined, but its pairing is gone" : "this browser isn't joined, nor paired by a link" }];
   lines.push({ name: "Link: the pairing", ok: true, said: `kept: ${kept.wrap ? "wrapped key" : kept.privateKey ? "plain key" : "no private key"}${kept.code ? ", pair link not taken yet" : ""}` });

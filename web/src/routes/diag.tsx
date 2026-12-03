@@ -36,7 +36,7 @@ function Diag() {
       ];
       setLines([...all]);
       // The reload's reads first: this run's keys replace the last run's.
-      for (const run of [afterReload, () => link(), inWorkers, inIndexedDB, storage, passkeys]) {
+      for (const run of [afterReload, inWorkers, inIndexedDB, storage, passkeys, () => link()]) {
         all.push(...(await run().catch((e) => [{ name: run.name, ok: false, said: String(e) }])));
         setLines([...all]);
       }
