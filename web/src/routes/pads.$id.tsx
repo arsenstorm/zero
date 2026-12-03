@@ -329,7 +329,7 @@ function Toolbar({ editor, shown, linking, setLinking }: { editor: Editor | null
                   aria-label={tool.name}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => editor && (tool.run ? tool.run(editor) : setLinking(true))}
-                  className="flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
+                  className="relative flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
                 />
               }
             >
