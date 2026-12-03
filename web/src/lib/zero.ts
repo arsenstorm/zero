@@ -395,9 +395,9 @@ const without = (state: State, id: string): Partial<State> => {
 };
 /** The wait before the next try at a link gone: quickly at first (a restart, a dropped socket), then up to a minute,
  *  never every few seconds for good. */
-const LINK_WAIT = 20_000;
-// How long load() may take once the link is in (`load`): past it, it runs once more, then the link counts as lost.
-export const WAIT = { load: 15_000 };
+// How long the link may take to come in (`link`: this browser's key read, then the socket proved), and load() once it
+// is (`load`: past it, it runs once more, then the link counts as lost).
+export const WAIT = { link: 20_000, load: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (s: Pick<State, "status" | "tries">) => s.status !== "ready" && (s.tries ?? 0) >= 4;
 export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
@@ -697,14 +697,29 @@ class Zero {
     if (this.socket) return;
     // A secret from before keys: no longer proof of anything. That browser pairs again.
     localStorage.removeItem("zero.secret");
-    void Promise.all([relayPaired().catch((e: Error) => (this.set({ refused: e.message }), false)), keys.get()]).then(([relay, key]) => {
-      if (this.socket) return;
-      this.relay = relay;
-      this.set({ relayed: relay || checksRelayed() });
-      if (!relay && !key) return this.set({ status: "pairing" });
-      this.key = key;
-      this.open().catch(() => {});
-    });
+    // Bounded: a key IndexedDB never gives back (or fails to) is a try that failed, counted towards the lost line, never
+    // Connecting for good.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error("late")), WAIT.link)));
+    const read = Promise.all([relayPaired().catch((e: Error) => (this.set({ refused: e.message }), false)), keys.get()]);
+    void Promise.race([read, late]).then(
+      ([relay, key]) => {
+        clearTimeout(timer);
+        if (this.socket) return;
+        this.relay = relay;
+        this.set({ relayed: relay || checksRelayed() });
+        if (!relay && !key) return this.set({ status: "pairing" });
+        this.key = key;
+        this.open().catch(() => {});
+      },
+      () => (clearTimeout(timer), !this.socket && this.tryLater()),
+    );
+  }
+
+  // A try that failed: said (the lost line past a blip's tries), and another after the backoff.
+  private tryLater() {
+    this.set({ status: "offline", tries: ++this.retries });
+    this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
   }
 
   // The code `zero-beta serve` printed, given with this browser's new public key: from now on it proves that key.
@@ -739,7 +754,7 @@ class Zero {
     socket.onclose = () => this.closed(socket);
     // Not in after this long (a relay that took the socket, a machine that stays silent): closed, so it's tried again
     // and said, never Connecting for good.
-    const late = setTimeout(() => this.socket === socket && !this.proved && socket.close(), LINK_WAIT);
+    const late = setTimeout(() => this.socket === socket && !this.proved && socket.close(), WAIT.link);
     return new Promise<void>((resolve, reject) => {
       this.authed = { resolve, reject };
     })
@@ -809,8 +824,7 @@ class Zero {
     this.socket = null;
     this.settle();
     if (this.truth.status === "pairing") return;
-    this.set({ status: "offline", tries: ++this.retries });
-    this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
+    this.tryLater();
   }
 
   // Can't reach's Retry: at once. Its tries go on counting, so a Retry while still down keeps the page saying so (and
