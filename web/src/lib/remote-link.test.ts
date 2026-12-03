@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { canKeep, committed, keep, keepsPlain, newKey, type Pairing, privateKeyOf } from "./remote-link";
+import { canKeep, committed, keep, keepsPlain, moved, newKey, type Pairing, privateKeyOf } from "./remote-link";
 
 // A pairing kept the old way: a plain X25519 CryptoKey (desktop browsers before the wrap).
 async function made(): Promise<Pairing> {
@@ -150,4 +150,11 @@ test("a pairing the browser can't use names the step its host has", async () => 
   expect(again("console.withzero.dev")).toBe("Join it again with your Secret Key");
   expect(again("local.console.withzero.dev")).toBe("Pair it again");
   expect(again("zero.localhost")).toBe("Pair it again");
+});
+
+test("a pairing kept on the retired beta relay is read on the production one", () => {
+  const kept = { relay: "wss://beta-relay.withzero.dev", mac: "m", macKey: "k", publicKey: "p" };
+  expect(moved({ ...kept, previous: kept })).toEqual({ ...kept, relay: "wss://relay.withzero.dev", previous: { ...kept, relay: "wss://relay.withzero.dev" } });
+  expect(moved({ ...kept, relay: "wss://relay.example" })?.relay).toBe("wss://relay.example");
+  expect(moved(undefined)).toBeUndefined();
 });

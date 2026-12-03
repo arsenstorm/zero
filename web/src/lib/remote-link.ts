@@ -60,9 +60,18 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
   return committed<T>(tx, act(tx.objectStore("keys"))).finally(() => open.close());
 }
 
+// The beta relay retired at the cut (2026-12-03): the same Mac, by the same id and key, answers on the production one.
+// A pairing kept from before still names it, and the console's CSP refuses it, so it's read as the production relay.
+export const moved = (kept: Pairing | undefined): Pairing | undefined =>
+  kept && {
+    ...kept,
+    relay: kept.relay.replace(/^wss:\/\/beta-relay\.withzero\.dev\b/, "wss://relay.withzero.dev"),
+    ...(kept.previous && { previous: moved(kept.previous) }),
+  };
+
 export const pairing = {
   // `read` says why a read failed; `get` takes that as none.
-  read: () => run<Pairing | undefined>("readonly", (store) => store.get(STORE)),
+  read: () => run<Pairing | undefined>("readonly", (store) => store.get(STORE)).then(moved),
   get: () => pairing.read().catch(() => undefined),
   put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, STORE)),
   remove: () => run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
