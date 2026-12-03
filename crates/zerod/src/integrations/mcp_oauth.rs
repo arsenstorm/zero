@@ -149,14 +149,19 @@ impl Integrations {
             // Refused is the token endpoint's OAuth error (RFC 6749 5.2). Not reached (a Mac just woken, offline) or a
             // server down isn't: the token is kept and tried again.
             let refused = matches!(&answer, Ok((400 | 401, _, reply)) if reply["error"].is_string());
-            match answer.and_then(|(status, _, reply)| took(token, status, &reply)) {
+            let outcome = answer.and_then(|(status, _, reply)| took(token, status, &reply));
+            let failed_before = self.mcp_failing.lock().unwrap().remove(&id);
+            match outcome {
                 Ok(token) => self.keep_mcp(&id, Some(token)),
                 Err(error) if refused => {
                     eprintln!("zerod: couldn't refresh the sign-in to {id}: {error}");
                     self.keep_mcp(&id, None)
                 }
                 Err(error) => {
-                    eprintln!("zerod: couldn't refresh the sign-in to {id} yet, kept: {error}");
+                    if !failed_before {
+                        eprintln!("zerod: couldn't refresh the sign-in to {id} yet, kept and tried again: {error}")
+                    }
+                    self.mcp_failing.lock().unwrap().insert(id);
                     continue;
                 }
             }

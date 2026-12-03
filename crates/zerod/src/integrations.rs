@@ -164,6 +164,8 @@ pub struct Integrations {
     /// Who gh is signed in as, once it has said.
     github: Mutex<Option<String>>,
     mcp: Mutex<BTreeMap<String, McpToken>>,
+    /// The servers whose last refresh failed without a refusal (mcp_oauth.rs): said once per outage.
+    mcp_failing: Mutex<std::collections::HashSet<String>>,
     /// Kept in the vault with the tokens: changed through save_device and remove_device.
     pub devices: crate::devices::Devices,
     devices_adopted: std::sync::atomic::AtomicBool,
@@ -217,6 +219,7 @@ impl Integrations {
             signing_in: Mutex::new((None, false)),
             github: Mutex::new(None),
             mcp: Mutex::new(secrets.mcp),
+            mcp_failing: Mutex::default(),
             // A vault with devices already is past the app's phones being taken in.
             devices_adopted: (secrets.devices_adopted || !secrets.devices.is_empty()).into(),
             devices: crate::devices::Devices::new(secrets.devices),

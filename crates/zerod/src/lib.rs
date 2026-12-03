@@ -1,6 +1,14 @@
 //! zerod: runs agent sessions (Codex first) and serves them to Zero's apps over a Unix socket.
 //! docs/workspace.md has the layers; this crate is the runtime, adapter, core and host parts of them.
 
+/// std's, each line begun with when (UTC), so a fault in zerod.log can be dated. Every module below has it in place of
+/// std's; main.rs imports it.
+#[macro_export]
+macro_rules! eprintln {
+    () => { ::std::eprintln!() };
+    ($($arg:tt)*) => { ::std::eprintln!("{} {}", $crate::ask::Time::now().iso(), ::std::format_args!($($arg)*)) };
+}
+
 pub mod about;
 pub mod account;
 pub mod acp;

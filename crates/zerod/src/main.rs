@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use tokio::net::UnixStream;
 use tokio::signal::unix::{SignalKind, signal};
+use zerod::eprintln;
 use zerod::inbox::Runtime;
 
 unsafe extern "C" {

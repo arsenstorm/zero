@@ -51,6 +51,11 @@ fn under_launchd_zerod_logs_beside_its_home() {
     assert!(until(|| std::fs::read_to_string(&log).is_ok_and(|l| l.contains("listening on"))), "zerod.log has its start");
     child.kill().unwrap();
     child.wait().unwrap();
+    // Each line dated, so a fault in it can be: "2026-12-03T09:25:00Z zerod: …".
+    for line in std::fs::read_to_string(&log).unwrap().lines() {
+        let (when, rest) = line.split_once(' ').unwrap_or_default();
+        assert!(zerod::ask::Time::parse(when).is_some() && when.ends_with('Z') && rest.starts_with("zerod: "), "{line}");
+    }
 }
 
 #[test]
