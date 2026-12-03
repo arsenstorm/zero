@@ -63,6 +63,7 @@ export function Sidebar() {
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
+  const tries = useZero((s) => s.tries ?? 0);
   const read = useRead();
   const asks = useInboxCount();
   const devices = useMacNames();
@@ -160,7 +161,14 @@ export function Sidebar() {
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
-        {status === "offline" && <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>}
+        {status === "offline" &&
+          (tries < 4 ? (
+            <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>
+          ) : (
+            <button type="button" onClick={() => zero.retryNow()} className="ml-auto text-[13px] text-muted transition-colors duration-150 hover:text-ink">
+              Can't reach your machine · <span className="font-medium text-ink">Retry</span>
+            </button>
+          ))}
       </SidebarHeader>
       <SidebarGroup>
         <SidebarMenu>

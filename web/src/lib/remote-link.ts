@@ -277,14 +277,13 @@ class Link {
     // Closed once up: the link just ended (the relay's idle close, sleep, zero-beta stopping), and comes back by the
     // key. Closed before zero-beta answered, a code offered: either the code wasn't taken, or the link ended after
     // zero-beta took it. One more try by the key alone tells which; only then is the code refused.
-    // By the key alone, closed the same way twice: zero-beta no longer knows this browser (removed in Devices, or a join
-    // never seen again), and the page says so, rather than offline for good.
+    // A bare close keeps the pairing whatever its moment (a restart, the relay, a phone's sleep): only zero-beta's word,
+    // `forgotten` (heard), drops it. With a code offered, one more try by the key alone tells a code not taken.
     socket.onclose = () => {
       if (this.ended || this.socket !== socket) return;
-      const unanswered = !this.up && step === 2;
-      if (unanswered && !bare) return void this.open(true);
-      if (unanswered && !kept.code) return void this.forgotten(kept);
-      this.down(unanswered ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+      const pairing = !this.up && step === 2 && !!kept.code;
+      if (pairing && !bare) return void this.open(true);
+      this.down(pairing ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
     };
   }
 
@@ -294,6 +293,12 @@ class Link {
       message = JSON.parse(text);
     } catch {
       return;
+    }
+    // zero-beta's word, sealed after the handshake, for a key it doesn't know: a pair link's code not taken, or this
+    // browser removed (in Devices, or a join never seen again).
+    if (message.forgotten === true && !this.up) {
+      if (kept.code) return this.down("Zero didn't take that pair link: it was used, or has expired", kept);
+      return void this.forgotten(kept);
     }
     if (message.id === 0 && !this.up) {
       this.up = true;
@@ -335,7 +340,7 @@ class Link {
 
   private ended = false;
 
-  // This browser's pairing goes (if still this one), and every tab is told why: the Join screen, not offline.
+  // Forgotten by zero-beta's word: this browser's pairing goes (if still this one), and every tab is told why.
   private async forgotten(kept: Pairing) {
     if ((await pairing.get())?.publicKey === kept.publicKey) await pairing.remove();
     this.down(FORGOTTEN);

@@ -220,6 +220,8 @@ type State = {
   ran: string[];
   // Why the last pair link wasn't taken, for the console's pairing page.
   refused?: string;
+  // Tries since the link went (offline): past a few, the page says it can't reach zero-beta, with a Retry.
+  tries?: number;
   // Reached through a relay, not zero-beta's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
   relayed?: boolean;
   // Whether zero-beta is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
@@ -390,6 +392,10 @@ const without = (state: State, id: string): Partial<State> => {
   for (const t of state.tasks) if (t.parent && gone.has(t.parent)) gone.add(t.id);
   return { rows: state.rows.filter((r) => !gone.has(r.session)), tasks: state.tasks.filter((t) => !gone.has(t.id)) };
 };
+/** The wait before the next try at a link gone: quickly at first (a restart, a dropped socket), then up to a minute,
+ *  never every few seconds for good. */
+export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
+
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
 // item, a workspace, a loop) is drawn when the page gives its id; without one, its place is zerod's to give.
 const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) | undefined> = {
@@ -742,7 +748,7 @@ class Zero {
     if (this.truth.pads) await this.padsList().then(() => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }));
     if (this.truth.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }));
     this.retries = 0;
-    this.set({ status: "ready" });
+    this.set({ status: "ready", tries: 0 });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => {});
   }
@@ -755,10 +761,16 @@ class Zero {
     for (const { reject } of this.waiting.values()) reject(new Error("Zero closed the connection"));
     this.waiting.clear();
     if (this.truth.status === "pairing") return;
-    this.set({ status: "offline" });
-    // Back as soon as zero-beta is: quickly at first, then every few seconds.
-    const delay = Math.min(5000, 500 * 2 ** this.retries++);
-    this.retry = setTimeout(() => this.connect(), delay);
+    this.set({ status: "offline", tries: ++this.retries });
+    this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
+  }
+
+  // Can't reach's Retry: at once, its wait from the start again.
+  retryNow() {
+    if (this.truth.status !== "offline") return;
+    this.retries = 0;
+    this.close();
+    this.connect();
   }
 
   private close() {
