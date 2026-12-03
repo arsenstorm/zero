@@ -698,6 +698,9 @@ async fn a_stopped_daemon_leaves_no_agent_process() {
     says(&daemon, &other, "echo 1").await;
     daemon.notify(&other, "A schedule came due").unwrap();
     daemon.stop_agents();
+    for id in [&id, &other] {
+        assert!(!home.join("zerod/sessions").join(id).join("agent.json").exists(), "its record goes with it, at once");
+    }
     assert!(gone(command).await, "the agent's command, in a group of its own, ended with the daemon");
     tokio::time::sleep(Duration::from_millis(500)).await;
     for id in [&id, &other] {

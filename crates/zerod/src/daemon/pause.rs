@@ -73,7 +73,8 @@ impl Daemon {
                 if let Some(pid) = session.pid() {
                     crate::session::end_under(pid)
                 }
-                session.stop()
+                session.stop();
+                session.forget_kept()
             }
         }
     }

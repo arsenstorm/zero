@@ -265,7 +265,7 @@ impl Daemon {
         }
         // Before its lead hears of it: a lead on the same account holds the report rather than failing on it.
         if came_to_an_end {
-            self.sign_in_heard(&conversation)
+            self.sign_in_heard(&conversation, false)
         }
         let mut carried = None;
         if came_to_an_end {
@@ -299,6 +299,8 @@ impl Daemon {
                 .or_else(|| self.signins.default_for(conversation.provider).map(|s| s.id))
                 .unwrap_or_else(|| crate::signins::name(conversation.provider));
             self.signins.record_turn(&account, crate::now());
+            // And its account works: what was held for its tasks as signed out goes.
+            self.sign_in_heard(&conversation, true);
         }
         // While zerod restarts, a turn ending is the pause for it: the new zerod carries it on, so its lead hears nothing.
         let restarting = self.restarting.load(Ordering::Relaxed);

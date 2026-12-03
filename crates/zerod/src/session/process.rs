@@ -83,6 +83,13 @@ impl Session {
         true
     }
 
+    /// Its process is being ended by a zerod that won't see it end (Daemon::stop_agents): its record goes now.
+    pub(crate) fn forget_kept(&self) {
+        if let Some(dir) = &self.lock().dir {
+            let _ = std::fs::remove_file(dir.join(KEPT));
+        }
+    }
+
     /// Ends the runtime's process; the session stays, offline, to be resumed.
     pub fn stop(&self) {
         let generation = {

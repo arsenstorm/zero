@@ -183,6 +183,23 @@ async fn fails(session: &Session, n: usize, error: &str) {
     tokio::time::sleep(Duration::from_millis(300)).await;
 }
 
+/// A turn of the agent's that ran to its answer: the account it ran on works.
+async fn answers(session: &Session, n: usize) {
+    session.change(zerod::model::Change::Status { status: Status::Working, turn: Some(format!("t{n}")), error: None });
+    session.change(zerod::model::Change::Failed { failure: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    session.change(zerod::model::Change::Item {
+        item: zerod::model::Item {
+            at: None,
+            id: format!("answer-{n}"),
+            turn: None,
+            kind: zerod::model::ItemKind::Agent { text: "Done.".into(), final_answer: true },
+            status: zerod::model::ItemStatus::Done,
+        },
+    });
+    session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
+}
+
 /// A task whose turn ended on `error`, its agent keeping what Zero sends it.
 async fn failed_task(name: &str, error: &str) -> (std::sync::Arc<zerod::daemon::Daemon>, String, std::sync::Arc<std::sync::Mutex<String>>) {
     let home = crate::common::temp_dir(name);
@@ -250,11 +267,7 @@ async fn signed_out_holds_zeros_words_for_every_task_on_that_account_until_a_tur
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!sent.lock().unwrap().contains("A schedule came due"), "held on the account, not tried");
     // Signed in again, the user's own turn works: what was held goes.
-    let session = daemon.session(&failed).unwrap();
-    session.change(zerod::model::Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
-    session.change(zerod::model::Change::Failed { failure: None });
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
+    answers(&daemon.session(&failed).unwrap(), 2).await;
     crate::common::eventually("what was held to go", || sent.lock().unwrap().contains("A schedule came due")).await;
 }
 
@@ -312,11 +325,16 @@ async fn a_task_that_failed_at_sign_in_hears_again_once_its_account_works() {
     assert!(!sent.lock().unwrap().contains("A schedule came due"), "held while its account is signed out");
     let held = daemon.notify_from(&failed, &other, "Are you there?").unwrap();
     assert!(held.is_some_and(|why| why.contains("signed out")), "and its sender is told so");
-    // A turn of the other task's works: the account does.
+    // A turn of the other task's that the user stopped says nothing of the account: no answer came of it.
     let session = daemon.session(&other).unwrap();
     session.change(zerod::model::Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
     session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!sent.lock().unwrap().contains("A schedule came due"), "released by a turn that never ran to an answer");
+    assert!(daemon.session(&failed).unwrap().is_attached(), "and its agent started again for it");
+    // A turn of the other task's works: the account does.
+    answers(&session, 3).await;
     crate::common::eventually("what was held for the failed task to go", || sent.lock().unwrap().contains("A schedule came due")).await;
     // And words for it after that go at once, though its own failure is still the last thing it said.
     assert_eq!(daemon.notify_from(&failed, &other, "Carry on").unwrap(), None, "not said to be held as signed out");

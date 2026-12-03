@@ -759,14 +759,15 @@ impl Daemon {
         self.signed_out.lock().unwrap().get(&account(conversation)).copied().unwrap_or_else(|| signed_out(conversation))
     }
 
-    /// A turn ended: its account found signed out, or working again, when what was held for its tasks goes.
-    pub(super) fn sign_in_heard(&self, conversation: &Conversation) {
+    /// A turn ended: its account found signed out; or working again (`worked`: the turn ran to an answer of the
+    /// agent's, not one the user stopped or whose process ended), when what was held for its tasks goes.
+    pub(super) fn sign_in_heard(&self, conversation: &Conversation, worked: bool) {
         let key = account(conversation);
         if signed_out(conversation) {
             self.signed_out.lock().unwrap().insert(key, true);
             return;
         }
-        if conversation.failure.is_some() || self.signed_out.lock().unwrap().insert(key.clone(), false) == Some(false) {
+        if !worked || conversation.failure.is_some() || self.signed_out.lock().unwrap().insert(key.clone(), false) == Some(false) {
             return;
         }
         // zerod ending or becoming a new build: nothing is woken for it (the next zerod finds what waits).
