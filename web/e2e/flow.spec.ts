@@ -2001,7 +2001,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   // An answer refused (as through the relay): said plainly, and the card stays.
   await op({ op: "mockAnswerHere", on: false });
   await card.getByRole("button", { name: "Allow", exact: true }).click();
-  await expect(card.getByRole("alert")).toHaveText("Answer it in zero-beta's page on its own machine");
+  await expect(card.getByRole("alert")).toHaveText("Answer it in Zero's page on its own machine");
   await op({ op: "mockAnswerHere", on: true });
 
   // As a page through the relay: no answer here, the sentence in its place; a number key does nothing.
@@ -2533,14 +2533,14 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
   test.skip(!!process.env.ZERO_URL, "the mock seeds a paired extension and a blocked site");
   await page.goto("/settings/browsers");
   const browsers = page.getByRole("list", { name: "Agents' browsers" });
-  await expect(browsers.locator("li").filter({ hasText: "Chrome on this Mac" })).toContainText("Connected · Zero β 0.4.0");
+  await expect(browsers.locator("li").filter({ hasText: "Chrome on this Mac" })).toContainText("Connected · Zero 0.4.0");
   // zero-beta's own extension, a file to load unpacked, with the ID to expect.
-  const chrome = page.getByRole("list", { name: "Zero beta for Chrome" });
+  const chrome = page.getByRole("list", { name: "Zero for Chrome" });
   await expect(chrome).toContainText("Version 0.6.3");
   await expect(chrome).toContainText("jodbblimebolpomichflhefciboopife");
   const download = page.waitForEvent("download");
   await chrome.getByRole("button", { name: "Download" }).click();
-  expect((await download).suggestedFilename()).toBe("zero-beta-chrome-0.6.3.zip");
+  expect((await download).suggestedFilename()).toBe("zero-chrome-0.6.3.zip");
   const dialogs = page.getByRole("switch", { name: "Replace pages' dialogs in agents' tabs" });
   await expect(dialogs).toHaveAttribute("aria-checked", "false");
   await dialogs.click();

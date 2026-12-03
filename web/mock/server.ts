@@ -923,7 +923,7 @@ let pairings: MockPairing[] = [];
 const joined: { key: string; name: string; online: boolean; removed?: boolean }[] = [];
 const levelOf = (r: Json) => {
   const level = String(r.args?.level ?? "work");
-  if (level === "owner") throw new Error("A Mac linked in zero-beta's page is at Watch or Work, never Owner");
+  if (level === "owner") throw new Error("A Mac linked in Zero's page is at Watch or Work, never Owner");
   return level;
 };
 const pairingFrom = (name: string) => {
@@ -1047,7 +1047,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   mockJoinAnswer: (_ws, r) => (joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused"), null),
   pairCode: (_ws, r) => {
-    if (r.args?.kind !== "mac") throw new Error("zero-beta's page makes a code for a Mac only: add a browser with Add device");
+    if (r.args?.kind !== "mac") throw new Error("Zero's page makes a code for a Mac only: add a browser with Add device");
     lastLevel = levelOf(r);
     return { link: `zero://pair?relay=ws%3A%2F%2F127.0.0.1%3A48821&mac=mac-self-0000&key=AAAA&code=${CODE}`, code: CODE, until: Math.round(now() / 1000) + 300 };
   },
@@ -1109,7 +1109,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   pairBrowser: () => {
-    if (!relayed) throw new Error("zero-beta isn't on a relay: start it with --relay to pair a browser elsewhere");
+    if (!relayed) throw new Error("Zero isn't on a relay: start it with --relay to add a browser elsewhere");
     return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
   },
   // As zerod's list (browser.rs `list`, 88de977b): the connected ones (ext-2 sleeps), named by their device, `used` on
@@ -1151,7 +1151,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // As zerod's (dde4a082): zero-beta's own Chrome extension, a zip to load unpacked (here an empty one).
   extensionZip: () => ({
-    name: "zero-beta-chrome-0.6.3.zip",
+    name: "zero-chrome-0.6.3.zip",
     id: "jodbblimebolpomichflhefciboopife",
     version: "0.6.3",
     data: Buffer.from([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]).toString("base64"),
@@ -1818,7 +1818,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockAllowAsk: () => {
     const ask = {
       id: `allow-${now()}`, kind: "approve", title: "Allow changing your Zero account's password?",
-      body: "Safari on iOS, through the relay, asks to change the password of you@work.example. Allow it only if you did this yourself. Answer it in zero-beta's page on its own machine.",
+      body: "Safari on iOS, through the relay, asks to change the password of you@work.example. Allow it only if you did this yourself. Answer it in Zero's page on its own machine.",
       options: ["Allow", "Don't allow"], state: "waiting", output: "", onThisMachine: true, agent: { name: "Zero" }, createdAt: iso(now()), expiresAt: iso(now() + 300_000),
     };
     asks.push(ask);
@@ -1841,8 +1841,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockAnswerHere: (_ws, r) => ((answerHere = !!r.on), null),
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.onThisMachine && !answerHere) throw new Error("Answer it in zero-beta's page on its own machine");
-    if (ask?.mcp && !answerHere) throw new Error("An MCP server is approved in zero-beta's page on its own machine");
+    if (ask?.onThisMachine && !answerHere) throw new Error("Answer it in Zero's page on its own machine");
+    if (ask?.mcp && !answerHere) throw new Error("An MCP server is approved in Zero's page on its own machine");
     const s = ask?.request && sessions.get(askTask(ask));
     const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
     if (!approval) return answer(r.ask, ask?.options[r.option]);
@@ -1964,7 +1964,7 @@ if (import.meta.main) Bun.serve<Socket>({
         () => false,
       );
       if (!valid) return Response.json({ error: "That isn't a P-256 public key." }, { status: 400 });
-      if (tries >= 5) return Response.json({ error: "That code was used or has expired. Start zero-beta serve again for a new one." }, { status: 410 });
+      if (tries >= 5) return Response.json({ error: "That code was used or has expired. Start zerod serve again for a new one." }, { status: 410 });
       if (String(code).replace(/[\s-]/g, "") !== CODE) {
         tries++;
         return Response.json({ error: "That code isn't right." }, { status: 403 });
@@ -1988,7 +1988,7 @@ if (import.meta.main) Bun.serve<Socket>({
       }
     }
     const origin = req.headers.get("origin") ?? "";
-    if (path === "/ws" && linkDown) return new Response("zero-beta isn't running", { status: 503 });
+    if (path === "/ws" && linkDown) return new Response("Zero isn't running", { status: 503 });
     if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;
     // The built UI, as zero-beta serves it: a file if there is one, else index.html for the app's own routes.
     const file = Bun.file(`${import.meta.dir}/../dist${path}`);

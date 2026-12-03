@@ -323,7 +323,7 @@ function AddExtension() {
   return (
     <section aria-label="Add a browser extension" className="flex flex-col gap-2 border-t border-line pt-4">
       <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero beta extension's Pair page in Chrome. Without a relay, it pairs Chrome on this machine only.</span>
+      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero extension's Pair page in Chrome. Without a relay, it pairs Chrome on this machine only.</span>
       <button type="button" onClick={copy} className={`${ghost} -ml-2.5 self-start`}>
         <Icon name={copied ? "check" : "copy"} className="size-4" />
         {copied ? "Copied" : "Copy link"}

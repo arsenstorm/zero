@@ -26,7 +26,7 @@ const allowed = (ws: Socket, what: string) =>
       id: `account-allow-${++allows}`,
       kind: "approve",
       title: `Allow ${what}?`,
-      body: "A browser, through the relay, asks this Mac to sign for the Zero account. Answer it in zero-beta's page on its own machine.",
+      body: "A browser, through the relay, asks this Mac to sign for the Zero account. Answer it in Zero's page on its own machine.",
       options: ["Allow", "Don't allow"],
       state: "waiting",
       output: "",

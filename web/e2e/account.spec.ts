@@ -49,7 +49,7 @@ test.beforeAll(async ({ browser }) => {
       const ask = parse(frame);
       if (refuseKeep && ask?.op === "accountSecretKey") {
         refuseKeep = false;
-        return ws.send(JSON.stringify({ id: ask.id, ok: false, error: "zero-beta couldn't keep it" }));
+        return ws.send(JSON.stringify({ id: ask.id, ok: false, error: "Zero couldn't keep it" }));
       }
       mac.send(frame);
     });
@@ -142,7 +142,7 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   // The Mac refuses to keep the key once: the Mac is attached, so a retry keeps the same key and attaches no more.
   refuseKeep = true;
   await add.click();
-  await expect(account().getByRole("alert")).toHaveText("zero-beta couldn't keep it");
+  await expect(account().getByRole("alert")).toHaveText("Zero couldn't keep it");
   await add.click();
   const shown = account().getByLabel("Secret Key");
   await expect(shown).toHaveText(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);

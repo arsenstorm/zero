@@ -213,7 +213,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
   const left = useLeft(ask.onThisMachine && ask.state === "waiting" ? ask.expiresAt : undefined);
   const ended = left === 0;
   // zerod's body ends with the sentence the card says in its place (below).
-  const body = ask.onThisMachine ? ask.body.replace(/\s*Answer it in zero-beta's page on its own machine\.?\s*$/, "") : ask.body;
+  const body = ask.onThisMachine ? ask.body.replace(/\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/, "") : ask.body;
 
   const pick = (index: number) => {
     if (picked !== null || ended) return;

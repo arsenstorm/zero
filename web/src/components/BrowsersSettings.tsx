@@ -102,7 +102,7 @@ export function BrowsersSettings() {
                     </>
                   );
                   const row = (
-                    <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero β ${on.version}` : ""}` : "Not connected"}>
+                    <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero ${on.version}` : ""}` : "Not connected"}>
                       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
                       {ordered.length > 1 && isDefault && (
                         <span title="New tasks use it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
@@ -229,8 +229,8 @@ function ChromeExtension() {
   }
   const code = "rounded bg-well px-1 font-mono text-[12px] text-ink";
   return (
-    <Section title="Zero beta for Chrome">
-      <Row title={zip ? `Version ${zip.version}` : off ? "Not in this zero-beta" : "\u00a0"} detail={off ?? (zip ? zip.name : "\u00a0")}>
+    <Section title="Zero for Chrome">
+      <Row title={zip ? `Version ${zip.version}` : off ? "Not in this Zero" : "\u00a0"} detail={off ?? (zip ? zip.name : "\u00a0")}>
         <button type="button" disabled={!zip} onClick={download} className={`${ghost} mr-1`}>
           Download
         </button>
@@ -246,7 +246,7 @@ function ChromeExtension() {
             Make sure its ID is <span className={`${code} break-all`}>{zip?.id ?? "jodbblimebolpomichflhefciboopife"}</span>.
           </li>
           <li>
-            Pair it: on the machine running zero-beta, open{" "}
+            Pair it: on the machine running Zero, open{" "}
             <Link to="/settings/devices" className="font-medium text-ink underline decoration-dashed underline-offset-4">
               Settings › Devices
             </Link>

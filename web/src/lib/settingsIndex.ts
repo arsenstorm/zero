@@ -44,7 +44,7 @@ const settings = {
   agentBrowsers: ["/settings/browsers", "Agents' browsers", "Agents' browsers", "The browsers agents use, each task in tabs of its own.", ["chrome", "extension", "tabs"]],
   pageDialogs: ["/settings/browsers", "Dialogs", "Replace pages' dialogs in agents' tabs", "Alerts and prompts answer at once; the agent is told.", ["popup", "alert"]],
   blockedSites: ["/settings/browsers", "Blocked sites", "Blocked sites", "Sites no task may open.", ["block", "deny", "domains"]],
-  chromeExtension: ["/settings/browsers", "Zero beta for Chrome", "Zero beta for Chrome", "The extension that gives agents a browser on a machine.", ["extension", "install", "chrome"]],
+  chromeExtension: ["/settings/browsers", "Zero for Chrome", "Zero for Chrome", "The extension that gives agents a browser on a machine.", ["extension", "install", "chrome"]],
   mcpServers: ["/settings/mcp", "Zero's servers", "Zero's servers", "The MCP servers your agents use, and the workspaces they're in.", ["tools", "add", "mcp"]],
   githubConnection: ["/settings/github", "Connection", "Connection", "Through the GitHub CLI, signed in as it already is.", ["gh", "pull requests"]],
   linearConnection: ["/settings/linear", "Connection", "Connection", "Linear, connected and kept on Zero's machine.", ["issues", "tickets"]],

@@ -543,7 +543,7 @@ this machine, or `wss://beta-relay.withzero.dev`; any other relay stops it at st
 browser elsewhere, once, good for 5 minutes and one browser:
 
 ```
-zero-beta: a browser elsewhere pairs with zero://pair?relay=…&mac=…&key=…&code=… (once, for 5 minutes)
+zerod: a browser elsewhere pairs with zero://pair?relay=…&mac=…&key=…&code=… (once, for 5 minutes)
 ```
 
 `relay`, `mac` (zero-beta's id there), `key` (base64 of zero-beta's X25519 public key: pin it) and `code`, each
@@ -613,5 +613,5 @@ build-beta/zero-beta serve --fake-agent --port 47301 --web web/dist \
 - `--code-file`: the pairing code is also written there (6 digits, owner-only), so the run reads it without a
   terminal. It is ready once the file exists; the server is listening by then.
 - `--web DIR` serves that folder instead of the files built in, so a UI change needs no rebuild of zero-beta.
-- `--port 0` picks a free port; the line `zero-beta: open http://zero.localhost:<port> …` on stdout says which.
+- `--port 0` picks a free port; the line `zerod: open http://zero.localhost:<port> …` on stdout says which.
 - Stop it with SIGTERM.
