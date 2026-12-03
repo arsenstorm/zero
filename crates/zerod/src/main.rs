@@ -71,9 +71,12 @@ async fn main() {
     if launchd {
         log_to(&args.beside.join("zerod.log"));
     }
-    // launchd's is started as the one before leaves for it, and waits for its home; any other leaves at once.
-    let waited = if launchd { lock_within(&args.home, Duration::from_secs(10)).await } else { None };
-    if UnixStream::connect(&args.socket).await.is_ok() {
+    // launchd's is started as the one before leaves for it, and waits for its home; so does the new build a zerod
+    // became (process::replace_self): on a busy machine, for a moment after the exec, its socket still answered and
+    // its lock was still held. Any other leaves at once.
+    let replaced = std::env::var(zerod::process::REPLACED).is_ok_and(|pid| pid == std::process::id().to_string());
+    let waited = if launchd || replaced { lock_within(&args.home, Duration::from_secs(10)).await } else { None };
+    if !replaced && UnixStream::connect(&args.socket).await.is_ok() {
         eprintln!("zerod: already running on {}", args.socket.display());
         return;
     }

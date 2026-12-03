@@ -87,3 +87,52 @@ fn a_fresh_restart_of_any_other_zerod_ends_cleanly() {
     socket.write_all(b"{\"id\":1,\"op\":\"restart\",\"args\":{\"fresh\":true}}\n").unwrap();
     assert_eq!(ended(&mut child), Some(0));
 }
+
+/// zerod on `dir` with the home's lock held and its socket answering, as for a moment after a restart's exec; started
+/// with ZERO_REPLACED set to `replaced`, its own pid when "self" (exec keeps the shell's).
+fn started_beside_the_one_before(
+    dir: &std::path::Path, replaced: Option<&str>,
+) -> (Child, std::fs::File, std::os::unix::net::UnixListener) {
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    let held = std::fs::File::create(dir.join("data/zerod.lock")).unwrap();
+    held.lock().unwrap();
+    let answering = std::os::unix::net::UnixListener::bind(dir.join("zerod.sock")).unwrap();
+    let set = match replaced {
+        Some("self") => "ZERO_REPLACED=$$ ".to_string(),
+        Some(pid) => format!("ZERO_REPLACED={pid} "),
+        None => String::new(),
+    };
+    let zerod = zerod(dir, false);
+    let child = Command::new("sh")
+        .arg("-c")
+        .arg(format!("{set}exec \"$0\" \"$@\""))
+        .arg(zerod.get_program())
+        .args(zerod.get_args())
+        .env_remove(zerod::process::REPLACED)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    (child, held, answering)
+}
+
+#[test]
+fn a_zerod_that_replaced_itself_waits_for_the_one_before_to_let_go() {
+    let dir = temp_dir("replaced-waits");
+    let (mut child, held, answering) = started_beside_the_one_before(&dir, Some("self"));
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(child.try_wait().unwrap().is_none(), "still waiting, not gone");
+    drop((held, answering));
+    assert!(until(|| answers(&dir)), "serves once the home is free");
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
+#[test]
+fn any_other_zerod_leaves_while_one_answers_on_its_socket() {
+    for (name, replaced) in [("replaced-other-pid", Some("1")), ("replaced-unset", None)] {
+        let dir = temp_dir(name);
+        let (mut child, _held, _answering) = started_beside_the_one_before(&dir, replaced);
+        assert_eq!(ended(&mut child), Some(0), "{name}: leaves at once, as already running");
+    }
+}

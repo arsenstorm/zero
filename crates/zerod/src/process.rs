@@ -111,13 +111,17 @@ pub fn on_disk(exe: PathBuf) -> PathBuf {
     }
 }
 
+/// Set by `replace_self` to its pid, which the new build keeps: it is the one before, not another zerod (main.rs).
+/// Under ZERO_, so no agent's environment carries it.
+pub const REPLACED: &str = "ZERO_REPLACED";
+
 /// This process becomes the zerod now on disk (a new build), with the same arguments. Its files close as it does, but
 /// for the agents' pipes handed over (Daemon::hand_off), which the new zerod takes over; any it couldn't hand over had
 /// their turns paused first (Daemon::pause_for_restart).
 pub fn replace_self() -> ! {
     use std::os::unix::process::CommandExt;
     let exe = on_disk(std::env::current_exe().unwrap_or_else(|_| "zerod".into()));
-    let error = std::process::Command::new(&exe).args(std::env::args_os().skip(1)).exec();
+    let error = std::process::Command::new(&exe).args(std::env::args_os().skip(1)).env(REPLACED, std::process::id().to_string()).exec();
     eprintln!("zerod: couldn't restart as {}: {error}", exe.display());
     std::process::exit(1)
 }
