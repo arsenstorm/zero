@@ -351,8 +351,6 @@ function Row({ signin, isDefault, usage, keychain, now, makeDefault, rename, rem
   );
 }
 
-// Which of this agent's accounts can't use an added model, as their provider said when a task tried (signIns'
-// `refused`): tasks on it go to the others.
 // The Agents page's Models: the models added by hand, for an agent whose own list doesn't have them yet. One card, a
 // row each with its agent's mark; Add model asks whose it is in its sheet.
 export function Models() {
@@ -399,11 +397,10 @@ export function Models() {
   );
 }
 
+// Said only when no account of its agent can use it (signIns' `refused`, as their provider said when a task tried):
+// refused by some, its tasks run as the others and the row says nothing.
 function availability(model: CustomModel, accounts: SignIn[], refused: Record<string, string[]>) {
-  const not = accounts.filter((a) => refused[a.id]?.includes(model.id));
-  if (!not.length) return null;
-  if (not.length === accounts.length) return "None of your accounts can use it";
-  return `Not on ${not.map((a) => a.label).join(", ")}: tasks on it run as your other accounts`;
+  return accounts.length && accounts.every((a) => refused[a.id]?.includes(model.id)) ? "None of your accounts can use it" : null;
 }
 
 // A model the user added for this agent: its name in the pickers, its id, and who can't use it.

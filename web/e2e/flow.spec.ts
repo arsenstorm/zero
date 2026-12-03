@@ -1581,7 +1581,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   // The model added before (the mock's settings): its id, and the account its provider refused it on.
   const fable = claude.locator("li").filter({ hasText: "Fable 5.2 (1M)" });
   await expect(fable).toContainText("claude-fable-5-2[1m]");
-  await expect(fable).toContainText("Not on you@home.example: tasks on it run as your other accounts");
+  await expect(fable).not.toContainText("Not on");
 
   // A model added: in the card, and in New task's picker after Claude Code's own.
   await page.getByRole("region", { name: "Claude Code" }).getByRole("button", { name: "Add model…" }).click();
