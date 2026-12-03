@@ -479,3 +479,24 @@ async fn a_task_started_once_a_restart_is_under_way_is_refused() {
     assert!(refused.contains("restarting"), "{refused}");
     assert!(daemon.list().is_empty(), "nothing of it kept");
 }
+
+/// A task stopped while its folder is still being kept (its first turn not begun): stopped as its turn begins, as one
+/// stopped just after its start is, so its conversation exists to resume. It isn't left running.
+#[tokio::test(start_paused = true)]
+async fn a_task_stopped_before_its_first_turn_begins_stays_stopped() {
+    let home = temp_dir("stop-first-turn");
+    let daemon = Daemon::open(&home.join("zerod"), alive()).unwrap();
+    let held = zerod::snapshots::hold(&home);
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    daemon.stop(&id).unwrap();
+    drop(held);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let session = daemon.session(&id).unwrap();
+    assert!(!session.is_attached(), "stopped, not left running");
+    assert!(
+        session.snapshot().items.iter().any(|i| matches!(&i.kind, ItemKind::User { text, .. } if text == "build it")),
+        "its prompt went"
+    );
+}

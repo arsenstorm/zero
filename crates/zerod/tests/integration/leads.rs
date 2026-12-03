@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::common::{Seen, fixture, play, temp_dir};
 use serde_json::json;
 use zerod::daemon::{Daemon, Options, Runtime};
-use zerod::model::{Attention, Change, Conversation, Permissions, Provider, Status};
+use zerod::model::{Attention, Change, Conversation, ItemKind, Permissions, Provider, Status};
 
 /// Runtimes by provider: Claude sessions (leads) accept anything and finish nothing; Codex sessions (workers) play
 /// the Codex command recording, which ends in an answer once its approval is allowed.
@@ -155,15 +155,15 @@ async fn a_lead_still_working_hears_once_its_turn_ends() {
 }
 
 #[tokio::test]
-async fn word_for_an_offline_lead_waits_on_disk_until_it_resumes() {
+async fn word_for_an_offline_lead_wakes_it() {
+    // A parked task is resumed for its words (daemon/send.rs wake): a lead the user stopped hears its worker's report.
     let w = world("leads-offline");
     let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
     w.daemon.stop(&lead).unwrap();
-    until(&w.daemon, &lead, |c| c.attention() == Attention::Offline).await;
+    // Stopped once its first turn has begun (daemon/start.rs): its prompt sent, then offline.
+    let begun = |c: &Conversation| c.items.iter().any(|i| matches!(&i.kind, ItemKind::User { text, .. } if text == "lead the work"));
+    until(&w.daemon, &lead, |c| c.attention() == Attention::Offline && begun(c)).await;
     finished_worker(&w, &lead).await;
-    // A daemon restart in between: the word is kept.
-    let again = Daemon::open(&w.home, runtime(w.claude.clone())).unwrap();
-    again.resume(&lead).await.unwrap();
     let resumed = w.claude.lock().unwrap().last().unwrap().clone();
     assert!(resumed.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("Worker Listing (WEB-7) finished:"));
 }

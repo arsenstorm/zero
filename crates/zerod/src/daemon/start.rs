@@ -516,6 +516,13 @@ pub(super) struct FirstTurn {
     id: String,
 }
 
+impl FirstTurn {
+    /// Whether the user stopped the task before its first turn began.
+    fn stopped(&self) -> bool {
+        self.daemon.upgrade().is_some_and(|daemon| daemon.first_turns.lock().unwrap().get(&self.id).copied().unwrap_or(false))
+    }
+}
+
 impl Drop for FirstTurn {
     fn drop(&mut self) {
         if let Some(daemon) = self.daemon.upgrade() {
@@ -531,7 +538,7 @@ impl Daemon {
         if self.restarting.load(Ordering::SeqCst) {
             return Err("Zero is restarting as a new build: start it again in a moment".into());
         }
-        first_turns.insert(id.into());
+        first_turns.insert(id.into(), false);
         Ok(FirstTurn { daemon: self.me.clone(), id: id.into() })
     }
 
@@ -546,7 +553,7 @@ impl Daemon {
     pub(super) async fn first_turns_begun(&self, ids: Option<&[String]>, most: Duration) {
         let waiting = || -> Vec<String> {
             let first_turns = self.first_turns.lock().unwrap();
-            first_turns.iter().filter(|id| ids.is_none_or(|ids| ids.contains(id))).cloned().collect()
+            first_turns.keys().filter(|id| ids.is_none_or(|ids| ids.contains(id))).cloned().collect()
         };
         let deadline = tokio::time::Instant::now() + most;
         while !waiting().is_empty() && tokio::time::Instant::now() < deadline {
@@ -572,8 +579,14 @@ fn start_first_turn(session: Session, transport: Transport, prompt: &str, option
                 ModelChoice { model: model.as_deref(), effort: effort.as_deref() },
             )
             .await;
-        // Begun (or failed to): a pause or restart waiting on it now finds it working, and takes it the usual way.
+        // Begun (or failed to): a pause or restart waiting on it now finds it working, and takes it the usual way. One
+        // the user stopped before now is stopped now, as a stop just after its start is: begun first, so its
+        // conversation exists to resume (one never begun can't be). Read after the attach: a later stop finds it attached.
+        let stopped = first_turn.stopped();
         drop(first_turn);
+        if stopped {
+            session.stop()
+        }
         match started {
             Ok(()) => {
                 if let Some(commit) = kept {

@@ -793,6 +793,10 @@ impl Daemon {
         if session.summary().status == Status::Offline {
             return Err(format!("{id} isn't running"));
         }
+        // A first turn not yet begun is stopped as it begins (start.rs start_first_turn).
+        if let Some(stopped) = self.first_turns.lock().unwrap().get_mut(id) {
+            *stopped = true
+        }
         session.stop();
         Ok(())
     }
