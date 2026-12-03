@@ -41,6 +41,9 @@ export function WorkspaceMark({ workspace, selected }: { workspace: Pick<Workspa
   const tint = workspaceColors[workspace.color ?? ""];
   return (
     <span
+      // Loading, the tile is one bone like the others: no colour, no glyph's box in it (styles.css).
+      skullet-block=""
+      data-tile=""
       className={`relative flex size-[30px] items-center justify-center rounded-lg transition-colors duration-150 ${
         tint ? "text-white" : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
       }`}
