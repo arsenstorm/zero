@@ -3,7 +3,6 @@ import { createRootRoute, HeadContent, Outlet, Scripts, useRouter, useRouterStat
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { InboxSidebar } from "../components/InboxSidebar";
 import { SavedForLater } from "../components/Notice";
-import { Pairing } from "../components/Pairing";
 import { Rail } from "../components/Rail";
 import { Sidebar } from "../components/Sidebar";
 import { Splash } from "../components/Splash";
@@ -55,6 +54,9 @@ function Root() {
   );
 }
 
+// The pairing page's code comes only to a browser that isn't paired, under the splash as it fades.
+const Pairing = lazy(() => import("../components/Pairing").then((m) => ({ default: m.Pairing })));
+
 // Settings' sidebar comes with its page's code, not in the first load: until it's here, the
 // sidebar's frame and title hold its place.
 const SettingsSidebar = lazy(() => import("../components/Settings").then((m) => ({ default: m.SettingsSidebar })));
@@ -94,7 +96,12 @@ function App() {
   }, []);
   if (!mounted) return null;
   if (account) return <Outlet />;
-  if (status === "pairing") return <Pairing />;
+  if (status === "pairing")
+    return (
+      <Suspense fallback={null}>
+        <Pairing />
+      </Suspense>
+    );
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
   return (
     <TooltipProvider>
