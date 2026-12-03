@@ -87,10 +87,10 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
   // Nothing at all (no pad, folder or Trash): the empty page, with the one way to start.
   const bare = !!here && !here.pads.length && !here.folders.length && !trash.length;
   // As many bones as this folder had cards the last time (a folder and a pad are cards of one size): the cards land
-  // where the bones were. Four the first time.
+  // where the bones were.
   const cards = here && here.folders.filter((f) => parentOf(f) === folder).length + here.pads.filter((p) => p.folder === folder).length;
   // None the last time: nothing is drawn until the list is read, not bones of cards that never come.
-  const kept = useCount(`pads:${folder}`, cards, 4);
+  const kept = useCount(`pads:${folder}`, cards);
   const [sampleList] = useState<Tree>(() => ({ pads: Array.from({ length: kept }, (_, i) => ({ ...samplePad(i + 1), folder })), folders: [] }));
   // The folders down to the one open, each a link back up.
   const trail = folder ? folder.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")) : [];

@@ -43,7 +43,7 @@ export function LoopsPage() {
   const found = here && findLoops(here, search);
   // As many bones as it had loops the last time; none then, and nothing is drawn until the list is read: bones of
   // cards that never come were a flash before the empty page.
-  const kept = useCount("loops", here?.length, 3);
+  const kept = useCount("loops", here?.length);
   const [bones] = useState(() => sample.slice(0, kept));
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
