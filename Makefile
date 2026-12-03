@@ -134,8 +134,9 @@ beta:
 	mkdir -p build-beta/bin
 	cp build-beta/cargo/release/zero build-beta/bin/
 
+# A terminal's default of 256 open files is too few for the suite's daemons (each test starts one).
 beta-test:
-	$(BETA_CARGO) test -p zerod --features beta
+	ulimit -n 10240 2>/dev/null; $(BETA_CARGO) test -p zerod --features beta
 
 # The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*.
 extension-test:
