@@ -48,9 +48,10 @@ export const JOINED = "zero.joined";
 
 export const forgetRelay = () => (localStorage.removeItem(JOINED), pairing.remove());
 
-// The link's port: the browser's SharedWorker, else a link of this tab's own.
-function port(): MessagePort {
-  if (typeof SharedWorker !== "undefined") {
+// The link's port: the browser's SharedWorker, else a link of this tab's own (/diag's Link checks open it too).
+export const shared = () => typeof SharedWorker !== "undefined";
+export function port(): MessagePort {
+  if (shared()) {
     return new SharedWorker(new URL("./remote-worker.ts", import.meta.url), { type: "module", name: "zero-relay" }).port;
   }
   const channel = new MessageChannel();

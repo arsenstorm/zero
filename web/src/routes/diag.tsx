@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import { primary } from "../components/ui/look";
 import { BUILD } from "../lib/account";
-import { afterReload, host, inIndexedDB, inWorkers, type Line, passkeys, prfRoundTrip, storage } from "../lib/diag";
+import { afterReload, host, inIndexedDB, inWorkers, type Line, link, passkeys, prfRoundTrip, storage } from "../lib/diag";
 
 // What this browser keeps of a key, for a screenshot (lib/diag.ts): needs no pairing, account or Mac, as /account.
 export const Route = createFileRoute("/diag")({ component: Diag });
@@ -36,7 +36,7 @@ function Diag() {
       ];
       setLines([...all]);
       // The reload's reads first: this run's keys replace the last run's.
-      for (const run of [afterReload, inWorkers, inIndexedDB, storage, passkeys]) {
+      for (const run of [afterReload, () => link(), inWorkers, inIndexedDB, storage, passkeys]) {
         all.push(...(await run().catch((e) => [{ name: run.name, ok: false, said: String(e) }])));
         setLines([...all]);
       }

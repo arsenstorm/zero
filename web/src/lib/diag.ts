@@ -345,3 +345,67 @@ export async function prfRoundTrip(): Promise<Line[]> {
   if (outputs.length === 2) lines.push({ name: "PRF: both evaluations the same", ok: same(outputs[0], outputs[1]), said: same(outputs[0], outputs[1]) ? "the same" : "different" });
   return lines;
 }
+
+// The link to the machine, opened as the app opens it (remote.ts: the SharedWorker's, else this tab's own), then the
+// first screen's ops through it, each with its time and size, or the machine's refusal, or no answer. Only sizes and
+// times are shown, never what came.
+export async function link(wait = { open: 20_000, answer: 15_000, board: 5_000 }): Promise<Line[]> {
+  const { JOINED, pairing, port, shared } = { ...(await import("./remote")), ...(await import("./remote-link")) };
+  const lines: Line[] = [];
+  const kept = await pairing.read().catch((e) => e as Error);
+  if (kept instanceof Error) return [{ name: "Link: the pairing", ok: false, said: `can't be read: ${said(kept)}` }];
+  if (!kept) return [{ name: "Link", ok: localStorage.getItem(JOINED) ? false : null, said: localStorage.getItem(JOINED) ? "this browser joined, but its pairing is gone" : "this browser isn't joined, nor paired by a link" }];
+  lines.push({ name: "Link: the pairing", ok: true, said: `kept: ${kept.wrap ? "wrapped key" : kept.privateKey ? "plain key" : "no private key"}${kept.code ? ", pair link not taken yet" : ""}` });
+  lines.push({ name: "Link: runs in", ok: null, said: shared() ? "the SharedWorker (shared by this browser's tabs)" : "this tab (no SharedWorker here)" });
+  let link: MessagePort;
+  try {
+    link = port();
+  } catch (e) {
+    return [...lines, { name: "Link: opened", ok: false, said: said(e) }];
+  }
+  const answers = new Map<string, (text: string) => void>();
+  let board: ((bytes: number) => void) | null = null;
+  let down: ((why: string) => void) | null = null;
+  let up: (() => void) | null = null;
+  link.onmessage = (event: MessageEvent<{ type: string; text?: string; refused?: string }>) => {
+    const m = event.data;
+    if (m.type === "up") return up?.();
+    if (m.type === "down") return down?.(m.refused ?? "it closed, no reason given");
+    if (m.type !== "line" || !m.text) return;
+    const line = JSON.parse(m.text);
+    if (line.event === "board") board?.(m.text.length);
+    else if (typeof line.id === "string") answers.get(line.id)?.(m.text);
+  };
+  link.start();
+  const timed = <T>(ms: number, run: (done: (v: T) => void) => void) =>
+    new Promise<T | "late">((resolve) => {
+      const timer = setTimeout(() => resolve("late"), ms);
+      run((v) => (clearTimeout(timer), resolve(v)));
+    });
+  const started = performance.now();
+  const opened = await timed<string>(wait.open, (done) => ((up = () => done("up")), (down = (why) => done(`down: ${why}`)), link.postMessage({ type: "open" })));
+  const ms = () => `${Math.round(performance.now() - started)} ms`;
+  lines.push({ name: "Link: opened", ok: opened === "up", said: opened === "up" ? ms() : opened === "late" ? `no answer in ${wait.open / 1000} s` : opened });
+  if (opened !== "up") return (link.postMessage({ type: "close" }), lines);
+  down = (why) => lines.push({ name: "Link: closed while checking", ok: false, said: why });
+  const ops: [string, Record<string, unknown>][] = [["hello", {}], ["list", { macs: true }], ["workspaces", {}], ["subscribe", { lazy: true, macs: true }], ["devices", {}]];
+  for (const [op, fields] of ops) {
+    const id = `diag-${op}`;
+    const at = performance.now();
+    const first = op === "subscribe" ? timed<number>(wait.board, (done) => (board = done)) : null;
+    const got = await timed<string>(wait.answer, (done) => (answers.set(id, done), link.postMessage({ type: "line", text: JSON.stringify({ ...fields, op, id }) })));
+    const took = `${Math.round(performance.now() - at)} ms`;
+    if (got === "late") lines.push({ name: `Link: ${op}`, ok: false, said: `no answer in ${wait.answer / 1000} s` });
+    else {
+      const answer = JSON.parse(got);
+      lines.push({ name: `Link: ${op}`, ok: answer.ok === true, said: answer.ok ? `${took}, ${got.length} bytes` : `refused (${took}): ${answer.error}` });
+    }
+    if (first) {
+      const bytes = await first;
+      lines.push({ name: "Link: the board (subscribe's first event)", ok: bytes !== "late", said: bytes === "late" ? `none in ${wait.board / 1000} s` : `${Math.round(performance.now() - at)} ms, ${bytes} bytes` });
+      board = null;
+    }
+  }
+  link.postMessage({ type: "close" });
+  return lines;
+}

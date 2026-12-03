@@ -111,6 +111,25 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   joinedKey = joined!.publicKey;
 }, 60_000);
 
+// /diag's Link checks, on the joined browser: the link opened as the app opens it (here, this tab's own: bun has no
+// SharedWorker), and each first-screen op answered through it.
+test("/diag's Link checks pass on a joined browser", async () => {
+  const { link } = await import("../src/lib/diag");
+  const lines = await link();
+  expect(lines.filter((l) => l.ok === false)).toEqual([]);
+  expect(lines.map((l) => l.name)).toEqual([
+    "Link: the pairing",
+    "Link: runs in",
+    "Link: opened",
+    "Link: hello",
+    "Link: list",
+    "Link: workspaces",
+    "Link: subscribe",
+    "Link: the board (subscribe's first event)",
+    "Link: devices",
+  ]);
+}, 60_000);
+
 // zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zero-beta from before that
 // word closes bare, and then the page keeps its pairing, as a bare close may be a restart or a dropped socket:
 // ZERO_FORGOTTEN=0 checks that against such a zero-beta.
