@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
-import { Mark } from "./ModelSelector";
+import { Mark } from "./Mark";
 import { useWorkspaceMenu } from "./WorkspaceMenu";
 import { Failed } from "./TaskMenu";
 import { RowMenu } from "./ui/context-menu";

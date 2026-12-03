@@ -5,7 +5,7 @@ import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import type { CustomModel } from "../lib/settings";
 import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
-import { Mark } from "./ModelSelector";
+import { Mark } from "./Mark";
 import { EmptyState } from "./EmptyState";
 import { NameDialog } from "./Pads";
 import { Skeleton } from "./ui/skeleton";
