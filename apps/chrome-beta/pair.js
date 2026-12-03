@@ -21,7 +21,7 @@ async function draw() {
   $("about").hidden = true;
   const { connected, error } = await status();
   $("state").textContent = connected
-    ? `Paired as “${kept.name}” with zero-beta. Its agents can use this Chrome.${kept.relay ? "" : " It reaches zero-beta on this machine only: for a Chrome elsewhere, start zero-beta with --relay and pair again."}`
+    ? `Paired as “${kept.name}” with Zero. Its agents can use this Chrome.${kept.relay ? "" : " It reaches Zero on this machine only: for a Chrome elsewhere, start zerod with --relay and pair again."}`
     : `Paired as “${kept.name}”, not connected now. ${error || ""}`;
 }
 
@@ -29,7 +29,7 @@ $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const link = parseLink($("link").value);
   const name = $("name").value.trim().replace(/\s+/g, " ");
-  if (!link) return void ($("state").textContent = "That isn't a pair link from zero-beta's page: copy it again.");
+  if (!link) return void ($("state").textContent = "That isn't a pair link from Zero's page: copy it again.");
   if (!name) return void ($("state").textContent = "Give this Chrome a name.");
   $("pair").disabled = true;
   $("state").textContent = "Pairing…";
@@ -59,14 +59,14 @@ $("unpair").addEventListener("click", async () => {
   const { connected } = await status();
   const asked = connected
     ? await chrome.runtime.sendMessage({ type: "zero-ask", op: "removeDevice", fields: { key: kept.publicKey } })
-    : { ok: false, error: "zero-beta isn't connected" };
+    : { ok: false, error: "Zero isn't connected" };
   const removed = asked.ok || (connected && asked.error === "Zero went away");
   await pairing.remove();
   await chrome.runtime.sendMessage({ type: "zero-reconnect" });
   $("unpair").disabled = false;
   $("state").textContent = removed
-    ? "Unpaired: zero-beta no longer lists this Chrome."
-    : `Unpaired here only: ${asked.error}. Remove it in zero-beta's Settings › Devices.`;
+    ? "Unpaired: Zero no longer lists this Chrome."
+    : `Unpaired here only: ${asked.error}. Remove it in Zero's Settings › Devices.`;
   draw();
 });
 

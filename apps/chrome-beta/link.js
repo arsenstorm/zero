@@ -83,7 +83,7 @@ export function linkPort() {
 
   function say(request) {
     const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
-    if (!all) return end("The link to zero-beta broke");
+    if (!all) return end("The link to Zero broke");
     const view = new DataView(all.buffer);
     for (let at = 0; at < all.length; ) {
       const n = view.getUint32(at);
@@ -169,7 +169,7 @@ export function linkPort() {
         const n = x.noise_open(...put(frame));
         if (n === -2) return;
         const line = out(n);
-        if (!line) return end("The link to zero-beta broke");
+        if (!line) return end("The link to Zero broke");
         let message;
         try {
           message = JSON.parse(new TextDecoder().decode(line));
@@ -189,21 +189,21 @@ export function linkPort() {
       mine.onclose = async () => {
         if (step === 0) return settle(false);
         if (ended) return;
-        if (step === 1) return end("The link to zero-beta broke");
+        if (step === 1) return end("The link to Zero broke");
         // Closed before zero-beta answered, a code offered: the code wasn't taken. Its pairing goes.
         if (!port.up && kept.code) {
           await pairing.remove();
-          return end("zero-beta didn't take that link: it was used, or has expired. Make a new one in its page");
+          return end("Zero didn't take that link: it was used, or has expired. Make a new one in its page");
         }
         if (port.up) return end(null);
-        end("zero-beta closed the link: if this Chrome was removed in its Devices, pair it again");
+        end("Zero closed the link: if this Chrome was removed in its Devices, pair it again");
       };
     });
   }
 
   async function start() {
     const kept = await pairing.get();
-    if (!kept) return end("This Chrome isn't paired with zero-beta");
+    if (!kept) return end("This Chrome isn't paired with Zero");
     let stranger = false;
     for (const url of addresses(kept)) {
       if (ended) return;
@@ -213,10 +213,10 @@ export function linkPort() {
     }
     end(
       stranger && !kept.relay
-        ? "That isn't the zero-beta this Chrome paired with: pair it again"
+        ? "That isn't the Zero this Chrome paired with: pair it again"
         : kept.relay
-          ? "zero-beta isn't reachable, on this machine or through its relay: is it running?"
-          : "zero-beta isn't reachable on this machine: is it running?"
+          ? "Zero isn't reachable, on this machine or through its relay: is it running?"
+          : "Zero isn't reachable on this machine: is it running?"
     );
   }
 
