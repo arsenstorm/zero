@@ -500,3 +500,58 @@ async fn a_task_stopped_before_its_first_turn_begins_stays_stopped() {
         "its prompt went"
     );
 }
+
+/// The same, stopped while its Claude Code is being given its MCP servers (claude.rs give_mcp): its prompt still goes
+/// once they're given, and then it's stopped.
+#[tokio::test(start_paused = true)]
+async fn a_task_stopped_while_claude_is_given_its_mcp_servers_still_begins_then_stays_stopped() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let home = temp_dir("stop-mcp-first-turn");
+    let cli = Arc::new(std::sync::Mutex::new(None));
+    let kept = cli.clone();
+    let runtime: Runtime = Arc::new(move |_, _, _| {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let (read, write) = tokio::io::split(ours);
+        *kept.lock().unwrap() = Some(theirs);
+        Ok(zerod::session::Transport::new(read, write))
+    });
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let server = zerod::mcp_servers::McpServer {
+        id: String::new(),
+        name: "Tool".into(),
+        command: Some("tool-mcp".into()),
+        args: vec![],
+        url: None,
+        env: vec![],
+        headers: vec![],
+        workspaces: vec![],
+        enabled: true,
+        lazy: false,
+    };
+    daemon.mcp_servers.save(server).unwrap();
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    let mut theirs = None;
+    for _ in 0..500 {
+        theirs = cli.lock().unwrap().take();
+        if theirs.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let (read, mut write) = tokio::io::split(theirs.expect("its CLI started"));
+    let mut lines = tokio::io::BufReader::new(read).lines();
+    let set: serde_json::Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(set["request"]["subtype"], "mcp_set_servers");
+
+    daemon.stop(&id).unwrap();
+    let answer = serde_json::json!({"type": "control_response", "response": {"subtype": "success", "request_id": set["request_id"], "response": {}}});
+    write.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+    let user = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await;
+    let user: serde_json::Value = serde_json::from_str(&user.expect("its prompt went").unwrap().unwrap()).unwrap();
+    assert_eq!(user["type"], "user", "its prompt went");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let session = daemon.session(&id).unwrap();
+    assert!(!session.is_attached(), "stopped, not left running");
+}

@@ -167,8 +167,8 @@ pub fn mcp_config(servers: &[crate::mcp_servers::Resolved]) -> Option<(String, V
     Some((json!({"mcpServers": config}).to_string(), env))
 }
 
-/// Zero's MCP servers as `mcp_set_servers` takes them, over stdin, mid-session: the values themselves, since Claude
-/// expands no `${…}` there. A server given the same values as it started with isn't restarted.
+/// Zero's MCP servers as `mcp_set_servers` takes them, over stdin, as the CLI starts and whenever they change: the
+/// values themselves, since Claude expands no `${…}` there. A server given the same values as before isn't restarted.
 pub fn mcp_servers(servers: &[crate::mcp_servers::Resolved]) -> Value {
     mcp_servers_with(servers, crate::beta::tools())
 }

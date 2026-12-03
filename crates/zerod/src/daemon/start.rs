@@ -606,9 +606,7 @@ fn start_first_turn(session: Session, transport: Transport, prompt: &str, option
                     attach_snapshot(&session, commit)
                 }
             }
-            // Stopped while Claude was being given its MCP servers: the message failed with its process, as asked.
-            Err(error) if !stopped => session.report(&error),
-            Err(_) => {}
+            Err(error) => session.report(&error),
         }
     });
 }
