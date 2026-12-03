@@ -8,11 +8,15 @@
       kept = localStorage.getItem("zero.appearance");
     } catch {}
     const theme = kept === "light" || kept === "dark" ? kept : dark.matches ? "dark" : "light";
-    document.documentElement.dataset.theme = theme;
+    const html = document.documentElement;
+    // Only when it differs: the observer below hears every write.
+    if (html.dataset.theme !== theme) html.dataset.theme = theme;
     // The page's own canvas too: until the stylesheet is in, it is the system's (the meta), dark under a light theme.
-    document.documentElement.style.colorScheme = theme;
+    if (html.style.colorScheme !== theme) html.style.colorScheme = theme;
   };
   apply();
+  // React redraws <html> without them after an error screen: put back, or the page turns light.
+  new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
   dark.addEventListener("change", apply);
   addEventListener("storage", apply);
   addEventListener("zero-appearance", apply);
