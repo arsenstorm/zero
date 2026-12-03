@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
 import { capital } from "../lib/models";
 import { type BoardState, errorText, markWaits, placeOf, useZero, zero } from "../lib/zero";
@@ -70,13 +70,19 @@ export function TaskRowMenu({ id, name, workers = 0, children }: { id: string; n
   );
 }
 
-/** A row that stands for a task without being its list's (the Inbox's): Open task and Copy link, nothing more. */
-export function TaskLinkMenu({ id, children }: { id: string; children: ReactElement }) {
+/** A row that stands for a task without being its list's (the Inbox's): Open task and Copy link, then the row's own `more`. */
+export function TaskLinkMenu({ id, children, more }: { id: string; children: ReactElement; more?: ReactNode }) {
   const navigate = useNavigate();
   const items = (
     <>
       <DropdownMenuItem onClick={() => navigate({ to: "/t/$id", params: { id } })}>Open task</DropdownMenuItem>
       <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>Copy link</DropdownMenuItem>
+      {more && (
+        <>
+          <DropdownMenuSeparator />
+          {more}
+        </>
+      )}
     </>
   );
   return <RowMenu items={items}>{children}</RowMenu>;

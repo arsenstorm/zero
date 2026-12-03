@@ -417,6 +417,8 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   answerAsk: (f) => (state) => answered(state, f.ask),
   reply: (f) => (state) => answered(state, f.ask),
   decide: (f) => (state) => answered(state, undefined, f.approval),
+  // A finished ask off the Inbox (zerod's `removed` event follows).
+  dismiss: (f) => (state) => ({ asks: state.asks.filter((a) => a.id !== f.ask) }),
   // Stopped: its turn ends (zerod's status follows).
   interrupt: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], status: "idle" } } } : {}),
   // What it runs as: now between turns, kept for the next one (the board's `next`) while one runs.

@@ -442,3 +442,14 @@ test("a new task's drawing gives way to zerod's copy: one row, one task, one fir
   expect(zero.state.tasks.map((t) => t.id)).toEqual([id]);
   expect(zero.state.conversations[id].items.map((i) => i.id)).toEqual(["u1"]);
 });
+
+test("a finished ask removed from the Inbox goes at once; refused, it comes back", async () => {
+  const ask = (id: string) => ({ id, state: "answered", kind: "question", title: id, options: [], agent: { name: "a" }, createdAt: "" });
+  truth({ asks: [ask("a1"), ask("a2")] });
+  const pending = answers();
+  const removed = zero.call("dismiss", { ask: "a1" });
+  expect(zero.state.asks.map((a) => a.id)).toEqual(["a2"]);
+  pending[0].reject(new Error("Zero lost the link"));
+  await expect(removed).rejects.toThrow();
+  expect(zero.state.asks.map((a) => a.id)).toEqual(["a1", "a2"]);
+});

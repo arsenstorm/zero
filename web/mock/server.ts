@@ -1817,6 +1817,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   answerAsk: (_ws, r) => answer(r.ask, r.text),
+  // A finished ask off the Inbox (inbox.rs `dismiss`): one still open stays.
+  dismiss: (_ws, r) => {
+    const at = asks.findIndex((a) => a.id === r.ask && a.state !== "waiting" && a.state !== "running");
+    if (at >= 0) asks.splice(at, 1), everyone({ event: "removed", ask: r.ask });
+    return null;
+  },
   cancelRun: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask && a.state === "running");
     if (ask) ask.stopped = true;

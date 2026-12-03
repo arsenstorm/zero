@@ -10,7 +10,9 @@ import { machineName, onMac, useMacNames } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
 import { Skeleton, useRead } from "../components/ui/skeleton";
-import { type Ask, askTask, inInbox, taskName, useZero } from "../lib/zero";
+import { type Ask, askTask, errorText, inInbox, taskName, useZero, zero } from "../lib/zero";
+import { RowMenu } from "../components/ui/context-menu";
+import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
 type Search = { show?: "answered"; agent?: string };
@@ -65,7 +67,7 @@ function InboxPage() {
           <Table label="Answered">
             {done.map((ask) => (
               <li key={ask.id}>
-                <AskRow ask={ask}>
+                <AskRow ask={ask} remove>
                   <Link
                     to="/t/$id"
                     params={{ id: askTask(ask) ?? "" }}
@@ -124,10 +126,17 @@ function InboxPage() {
   );
 }
 
-// An ask's row: its task's Open task and Copy link on right-click; an ask of no task, none.
-function AskRow({ ask, children }: { ask: Ask; children: ReactElement }) {
+// An ask's row: its task's Open task and Copy link on right-click; answered, Remove from Inbox too (the Mac's Delete on
+// a finished card), gone at once.
+function AskRow({ ask, children, remove = false }: { ask: Ask; children: ReactElement; remove?: boolean }) {
   const task = askTask(ask);
-  return task ? <TaskLinkMenu id={task}>{children}</TaskLinkMenu> : children;
+  const off = remove && (
+    <DropdownMenuItem onClick={() => zero.call("dismiss", { ask: ask.id }).catch((e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`))}>
+      Remove from Inbox
+    </DropdownMenuItem>
+  );
+  if (task) return <TaskLinkMenu id={task} more={off}>{children}</TaskLinkMenu>;
+  return off ? <RowMenu items={off}>{children}</RowMenu> : children;
 }
 
 // `sub`: a list other than what waits on the user (Answered, one agent's), named in the phone's bar after "Inbox", as
