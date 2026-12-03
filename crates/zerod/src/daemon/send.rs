@@ -105,6 +105,15 @@ impl Daemon {
         {
             return self.queue_as(id, message.text, message.images, message.sent).map(|_| ());
         }
+        // A first turn not yet begun (its folder being kept, its CLI given its MCP servers): the message waits for it,
+        // so it goes after the prompt, to the same process. Sent unattached, it would start a second one beside it.
+        let begins = tokio::time::Instant::now() + FIRST_TURN_WAIT;
+        while self.first_turns.lock().unwrap().contains_key(id) {
+            if tokio::time::Instant::now() >= begins {
+                return Err(format!("{id} is still starting: send it again in a moment"));
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await
+        }
         // A local server changed since the task was given it starts again before the message (Codex's process stops
         // between turns, and the message starts it again).
         let busy_codex = session.summary().provider == Provider::Codex && session.summary().turn.is_some();
@@ -934,3 +943,6 @@ impl Holding {
         self.why(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero")), queued.urgent).is_none()
     }
 }
+
+/// How long a message waits for its task's first turn to begin: the folder kept and, for Claude, its MCP servers given.
+const FIRST_TURN_WAIT: Duration = Duration::from_secs(20);

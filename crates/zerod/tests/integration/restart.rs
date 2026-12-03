@@ -501,21 +501,27 @@ async fn a_task_stopped_before_its_first_turn_begins_stays_stopped() {
     );
 }
 
-/// The same, stopped while its Claude Code is being given its MCP servers (claude.rs give_mcp): its prompt still goes
-/// once they're given, and then it's stopped.
-#[tokio::test(start_paused = true)]
-async fn a_task_stopped_while_claude_is_given_its_mcp_servers_still_begins_then_stays_stopped() {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-    let home = temp_dir("stop-mcp-first-turn");
+/// Its CLI's side, for a task stalled as it starts: the lines zerod writes, and a way to answer.
+type CliSide =
+    (tokio::io::Lines<tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>, tokio::io::WriteHalf<tokio::io::DuplexStream>);
+
+/// A Claude task with an MCP server, started and stalled where its CLI is given it (claude.rs give_mcp): its id, its
+/// CLI's side, the `mcp_set_servers` it was sent, and how many processes were started.
+async fn stalled_on_mcp(
+    daemon_home: &std::path::Path, cwd: &std::path::Path,
+) -> (Arc<Daemon>, String, CliSide, serde_json::Value, Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::AsyncBufReadExt;
     let cli = Arc::new(std::sync::Mutex::new(None));
-    let kept = cli.clone();
+    let starts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (kept, counted) = (cli.clone(), starts.clone());
     let runtime: Runtime = Arc::new(move |_, _, _| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let (ours, theirs) = tokio::io::duplex(1 << 16);
         let (read, write) = tokio::io::split(ours);
         *kept.lock().unwrap() = Some(theirs);
         Ok(zerod::session::Transport::new(read, write))
     });
-    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let daemon = Daemon::open(daemon_home, runtime).unwrap();
     let server = zerod::mcp_servers::McpServer {
         id: String::new(),
         name: "Tool".into(),
@@ -530,7 +536,7 @@ async fn a_task_stopped_while_claude_is_given_its_mcp_servers_still_begins_then_
     };
     daemon.mcp_servers.save(server).unwrap();
     let id = daemon
-        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(cwd.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
     let mut theirs = None;
     for _ in 0..500 {
@@ -540,18 +546,59 @@ async fn a_task_stopped_while_claude_is_given_its_mcp_servers_still_begins_then_
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let (read, mut write) = tokio::io::split(theirs.expect("its CLI started"));
+    let (read, write) = tokio::io::split(theirs.expect("its CLI started"));
     let mut lines = tokio::io::BufReader::new(read).lines();
     let set: serde_json::Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
     assert_eq!(set["request"]["subtype"], "mcp_set_servers");
+    (daemon, id, (lines, write), set, starts)
+}
 
-    daemon.stop(&id).unwrap();
+fn answered(set: &serde_json::Value) -> String {
     let answer = serde_json::json!({"type": "control_response", "response": {"subtype": "success", "request_id": set["request_id"], "response": {}}});
-    write.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+    format!("{answer}\n")
+}
+
+/// The same, stopped while its Claude Code is being given its MCP servers (claude.rs give_mcp): its prompt still goes
+/// once they're given, and then it's stopped.
+#[tokio::test(start_paused = true)]
+async fn a_task_stopped_while_claude_is_given_its_mcp_servers_still_begins_then_stays_stopped() {
+    use tokio::io::AsyncWriteExt;
+    let home = temp_dir("stop-mcp-first-turn");
+    let (daemon, id, (mut lines, mut write), set, _) = stalled_on_mcp(&home.join("zerod"), &home).await;
+    daemon.stop(&id).unwrap();
+    write.write_all(answered(&set).as_bytes()).await.unwrap();
     let user = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await;
     let user: serde_json::Value = serde_json::from_str(&user.expect("its prompt went").unwrap().unwrap()).unwrap();
     assert_eq!(user["type"], "user", "its prompt went");
     tokio::time::sleep(Duration::from_secs(1)).await;
     let session = daemon.session(&id).unwrap();
     assert!(!session.is_attached(), "stopped, not left running");
+}
+
+/// A message sent before the first turn has begun (its folder being kept, its CLI given its MCP servers) waits for it:
+/// it goes after the prompt, to the same process, never one started beside it.
+#[tokio::test]
+async fn a_message_sent_before_the_first_turn_begins_goes_after_the_prompt_to_the_same_process() {
+    use tokio::io::AsyncWriteExt;
+    let home = temp_dir("send-before-first-turn");
+    let (daemon, id, (mut lines, mut write), set, starts) = stalled_on_mcp(&home.join("zerod"), &home).await;
+    let sending = {
+        let (daemon, id) = (daemon.clone(), id.clone());
+        tokio::spawn(async move {
+            let message = zerod::session::Message { text: "and this", ..Default::default() };
+            daemon.send(&id, message, Default::default()).await
+        })
+    };
+    let early = tokio::time::timeout(Duration::from_millis(300), lines.next_line()).await;
+    assert!(early.is_err(), "nothing before the servers are given: {early:?}");
+    write.write_all(answered(&set).as_bytes()).await.unwrap();
+    let mut said = vec![];
+    for _ in 0..2 {
+        let line = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.expect("both messages went");
+        let line: serde_json::Value = serde_json::from_str(&line.unwrap().unwrap()).unwrap();
+        said.push(line["message"]["content"].as_str().unwrap_or_default().to_string());
+    }
+    assert_eq!(said, ["build it", "and this"]);
+    sending.await.unwrap().unwrap();
+    assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 1, "one process");
 }
