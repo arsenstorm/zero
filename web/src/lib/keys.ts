@@ -62,3 +62,8 @@ export function chordKeys(chord: Chord, isMac = mac): string[] {
 }
 
 export const shortcutKeys = (s: Shortcut, isMac = mac) => (s.label ? s.label.split(" ") : chordKeys(s.chord!, isMac));
+
+// Whether an ask's first control takes the focus an answer from the keyboard left behind (AskCard's carry). Never a
+// run waiting for its answer: its first control is Run, and a second Enter would approve a command nobody read.
+// Running or ran, its Stop and Close still take it.
+export const carriesFocus = (ask: { kind: string; state: string }) => !(ask.kind === "run" && ask.state === "waiting");

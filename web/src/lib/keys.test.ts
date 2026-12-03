@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chordKeys, keys, pressed, shortcutKeys } from "./keys";
+import { carriesFocus, chordKeys, keys, pressed, shortcutKeys } from "./keys";
 
 const key = (key: string, code: string, held: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>> = {}) => ({
   key,
@@ -27,4 +27,11 @@ test("keys are written as the platform writes them", () => {
   expect(chordKeys({ code: "Digit2", mod: true, alt: true }, false)).toEqual(["Ctrl", "Alt", "2"]);
   expect(shortcutKeys(keys.sendNow, false)).toEqual(["Ctrl", "Enter"]);
   expect(shortcutKeys(keys.rewind, true)).toEqual(["Esc", "Esc"]);
+});
+
+test("a run waiting for its answer never takes a carried focus; a choice and a run's Stop do", () => {
+  expect(carriesFocus({ kind: "run", state: "waiting" })).toBe(false);
+  expect(carriesFocus({ kind: "choice", state: "waiting" })).toBe(true);
+  expect(carriesFocus({ kind: "run", state: "running" })).toBe(true);
+  expect(carriesFocus({ kind: "run", state: "answered" })).toBe(true);
 });

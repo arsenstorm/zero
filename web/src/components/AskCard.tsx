@@ -3,7 +3,7 @@ import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
 import { ApprovalChanges } from "../files/ChangeStep";
-import { pickedDigit } from "../lib/keys";
+import { carriesFocus, pickedDigit } from "../lib/keys";
 import { Linked } from "./Prose";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
@@ -53,10 +53,12 @@ let carried = 0;
 const remember = () => (carried = document.activeElement?.matches("[data-ask] :focus-visible") ? Date.now() : 0);
 
 // The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
-// run's button shows only once it starts.
-function useCarried<T extends HTMLButtonElement>() {
+// run's button shows only once it starts. `on` false (a run waiting for its answer): nothing takes the focus and the
+// carry is dropped, so an Enter pressed after the last answer never approves a command.
+function useCarried<T extends HTMLButtonElement>(on = true) {
   const ref = useRef<T>(null);
   useEffect(() => {
+    if (!on) return void (carried = 0);
     const lost = !document.activeElement || document.activeElement === document.body;
     if (ref.current && !ref.current.disabled && lost && Date.now() - carried < 3000) {
       carried = 0;
@@ -210,8 +212,8 @@ function Folded({ title, text }: { title?: string; text: string }) {
 
 // A numbered row, as the question card's options.
 // `tight`: docked, a row is a line: what picking it means follows its words, and falls under them where it can't.
-function Row({ number, picked, off, tight, onClick, children }: { number: number; picked: number | null; off?: boolean; tight?: boolean; onClick: () => void; children: ReactNode }) {
-  const ref = useCarried<HTMLButtonElement>();
+function Row({ number, picked, off, tight, carry, onClick, children }: { number: number; picked: number | null; off?: boolean; tight?: boolean; carry?: boolean; onClick: () => void; children: ReactNode }) {
+  const ref = useCarried<HTMLButtonElement>(carry);
   return (
     <button
       ref={number === 1 ? ref : undefined}
@@ -378,7 +380,7 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
               </li>
             ) : (
               <li key={option}>
-                <Row tight={docked} number={index + 1} picked={picked} off={ended} onClick={() => pick(index)}>
+                <Row tight={docked} carry={carriesFocus(ask)} number={index + 1} picked={picked} off={ended} onClick={() => pick(index)}>
                   <span className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}>{option}</span>
                   {notes(index).map((note) => (
                     <span key={note} className="text-[13px] text-muted">
@@ -440,11 +442,11 @@ function Why({ text }: { text: string }) {
 // named without its "…". No numbers: no key picks a run.
 // `open`: the option whose words box is open above them, left out here.
 function Answers({ options, open, picked, pick }: { options: string[]; open: number | null; picked: number | null; pick: (index: number) => void }) {
-  const first = useCarried<HTMLButtonElement>();
+  // Run never takes the focus on its own (carriesFocus): the carry ends here.
+  useCarried(false);
   const button = (index: number) => (
     <button
       key={options[index]}
-      ref={index === 0 ? first : undefined}
       type="button"
       disabled={picked !== null}
       onClick={() => pick(index)}
