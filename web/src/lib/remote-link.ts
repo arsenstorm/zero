@@ -298,7 +298,7 @@ class Link {
     // browser removed (in Devices, or a join never seen again).
     if (message.forgotten === true && !this.up) {
       if (kept.code) return this.down("Zero didn't take that pair link: it was used, or has expired", kept);
-      return void this.forgotten(kept);
+      return this.forgotten(kept);
     }
     if (message.id === 0 && !this.up) {
       this.up = true;
@@ -340,10 +340,16 @@ class Link {
 
   private ended = false;
 
-  // Forgotten by zero-beta's word: this browser's pairing goes (if still this one), and every tab is told why.
-  private async forgotten(kept: Pairing) {
-    if ((await pairing.get())?.publicKey === kept.publicKey) await pairing.remove();
-    this.down(FORGOTTEN);
+  // Forgotten by zero-beta's word: ended at once (its close, just after, says nothing more), then this browser's
+  // pairing goes (if still this one), and every tab is told why.
+  private forgotten(kept: Pairing) {
+    if (this.ended) return;
+    this.ended = true;
+    this.socket?.close();
+    void pairing
+      .get()
+      .then((now) => (now?.publicKey === kept.publicKey ? pairing.remove() : undefined))
+      .finally(() => this.tell({ type: "down", refused: FORGOTTEN }));
   }
 
   // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
