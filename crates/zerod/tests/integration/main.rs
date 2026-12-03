@@ -54,6 +54,7 @@ mod mcp;
 mod mcp_auth;
 mod mcp_lazy;
 mod mcp_servers;
+mod memory;
 mod mesh_audit;
 mod mesh_bound;
 mod mesh_config;

@@ -448,6 +448,16 @@ async fn a_level_changed_or_a_device_removed_holds_on_its_live_connections() {
     assert!(again.call(json!({"op": "asDevice", "key": "bGl2ZQ=="})).await.is_err());
 }
 
+/// A device at Watch reads whether this machine's memory is short (the Mac app's notice, for a page).
+#[tokio::test]
+async fn a_watching_device_reads_whether_memory_is_short() {
+    let (socket, _, _) = zerod("devices-memory").await;
+    add(&socket, "bWVtb3J5", "watch").await;
+    let mut phone = Client::device(&socket, "bWVtb3J5").await;
+    let now = phone.call(json!({"op": "memory"})).await.unwrap();
+    assert!(now.is_null() || now["groups"].is_array(), "{now}");
+}
+
 /// Every op zerod answers has a level in the one table (devices.rs), or is another Mac's (PEER_OPS): one added without is refused for devices, and
 /// this fails until someone says what level it is. Ops reach their handlers only through `handle`'s match, or are
 /// answered by the connection itself (`request.op == …`).

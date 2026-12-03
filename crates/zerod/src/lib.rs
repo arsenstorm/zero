@@ -44,6 +44,7 @@ pub mod mcp;
 pub mod mcp_auth;
 pub mod mcp_lazy;
 pub mod mcp_servers;
+pub mod memory;
 pub mod mesh;
 pub mod model;
 pub mod naming;

@@ -454,6 +454,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserState", Watch),
     ("browserSettings", Watch),
     ("projectFolders", Watch),
+    ("memory", Watch),
     // A task's folder read: FILES, in an isolated build at Work (grants); none elsewhere.
     ("taskChanges", Never),
     ("fileDiff", Never),

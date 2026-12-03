@@ -734,6 +734,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "hello" | "selfCheck" | "list" | "get" | "workers" | "result" | "wait" | "usage" | "board" | "recent" | "items" | "window"
         | "outline" | "anchor" => sessions::reads(zerod, request).await,
         "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
+        "memory" => Ok(json!(crate::memory::shortage())),
         "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),
         "storageClear" => crate::storage::clear(&zerod.daemon, request.kind.as_ref().and_then(Value::as_str).unwrap_or("")).await,
         "worktrees" => Ok(crate::storage::worktrees(&zerod.daemon)),
