@@ -74,3 +74,38 @@ test("outline: read once, then extended from the items held as messages come", a
   expect(again.length).toBe(first.length + 1);
   expect(again.at(-1)!.text).toBe(typed);
 }, 20_000);
+
+test("outline, on a task its workers drive: read once, though the user's last message is out of the items held", async () => {
+  const { zero } = await import("../src/lib/zero");
+  const report = (n: number) => zero.send("s-dark", `<!-- from: worker -->\nreport ${n}`);
+  const mine = (items: any[]) => items.filter((i) => i.kind.type === "user" && !i.kind.text.startsWith("<!-- from: "));
+  const finals = (items: any[]) => items.filter((i) => i.kind.type === "agent" && i.kind.finalAnswer && i.status === "done").length;
+  // Sixteen reports, each a turn with its final answer, before the page opens the task: its 40 latest items, as a page
+  // coming back holds them, hold none of the user's messages.
+  // Apart by a few ms: the mock names items by the time.
+  for (let n = 0; n < 16; n++) await report(n), await Bun.sleep(15);
+  const latest = async () => ((await zero.call("recent", { session: "s-dark" })) as any).conversation.items as any[];
+  for (let end = Date.now() + 15_000; ; await Bun.sleep(100)) {
+    const items = await latest();
+    if (!mine(items).length && items.at(-1).kind.type === "agent" && items.at(-1).status === "done") break;
+    if (Date.now() > end) throw new Error("The reports didn't end");
+  }
+  await zero.recent("s-dark");
+  expect(mine(zero.state.conversations["s-dark"]!.items)).toEqual([]);
+
+  const outlines = () => sent.filter((s) => s.op === "outline").length;
+  const before = outlines();
+  const first = await zero.outline("s-dark");
+  expect(outlines()).toBe(before + 1);
+  // More reports: the outline again on each answer, as the rail asks it, and twice at once on the last.
+  for (let n = 16; n < 19; n++) {
+    const was = finals(zero.state.conversations["s-dark"]!.items);
+    await report(n);
+    await until(() => finals(zero.state.conversations["s-dark"]!.items) > was, 10_000);
+    await zero.outline("s-dark");
+  }
+  const [a, b] = await Promise.all([zero.outline("s-dark"), zero.outline("s-dark")]);
+  expect(outlines()).toBe(before + 1);
+  expect(a).toEqual(first);
+  expect(b).toEqual(first);
+}, 40_000);

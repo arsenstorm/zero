@@ -9,7 +9,7 @@ import type { Followed, Left, Uses } from "./details";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { Loop } from "./loops";
-import { extend, type Mark } from "./outline";
+import { extend, type Mark, type Outline } from "./outline";
 import { spoken } from "./timeline";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
@@ -1000,6 +1000,8 @@ class Zero {
     if (seq <= held.seq) return;
     if (seq !== held.seq + 1) return void this.recent(session);
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
+    // A rewind takes marks the kept outline has: read again.
+    if (change.type === "rewound" || change.type === "unrewound") this.outlines.delete(session);
     if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.recent(session);
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.truth.earlier[session] ?? 0);
@@ -1046,13 +1048,18 @@ class Zero {
   // Read once (238 KB for a long task): after that, each new message and answer extends it from the items held, one
   // call after another, so a burst of changes never reads it twice at once.
   outline(session: string) {
+    const items = () => this.truth.conversations[session]?.items ?? [];
     const read = (this.outlines.get(session) ?? Promise.reject())
-      .then((kept) => extend(kept, this.truth.conversations[session]?.items ?? []) ?? Promise.reject())
-      .catch(async () => (await this.ready(session), ((await this.call("outline", { session })) as Mark[]) ?? []));
+      .then((kept) => extend(kept, items()) ?? Promise.reject())
+      .catch(async () => {
+        await this.ready(session);
+        const marks = ((await this.call("outline", { session })) as Mark[]) ?? [];
+        return extend({ marks }, items(), true) ?? { marks };
+      });
     this.outlines.set(session, read);
-    return read.then((marks) => marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m)));
+    return read.then(({ marks }) => marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m)));
   }
-  private outlines = new Map<string, Promise<Mark[]>>();
+  private outlines = new Map<string, Promise<Outline>>();
 
   async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {
     this.set({ sending: [...this.truth.sending, { id, session, text, at: Date.now(), previews }] });

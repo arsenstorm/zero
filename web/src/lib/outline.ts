@@ -8,21 +8,39 @@ export type Mark = { id: string; text: string; answer?: string | null };
 // zerod's cut (pages.rs `outline`): characters, not UTF-16 units.
 const cut = (text: string, n: number) => [...text].slice(0, n).join("");
 
-// The marks kept, brought up to date from the items the page holds: from the last kept mark on, as its answer may have
-// come since. Null when the items held don't reach back to it (a rewind took it, or many turns came while away): read
-// the outline again.
-export function extend(marks: Mark[], items: Item[]): Mark[] | null {
-  const start = marks.length ? items.findIndex((i) => i.id === marks.at(-1)!.id) : -1;
-  if (start < 0) return null;
-  const fresh: Mark[] = [];
-  items.slice(start).forEach((item, n, rest) => {
-    if (item.kind.type !== "user" || from(item.kind.text)) return;
-    const turn = rest.slice(n + 1);
-    const end = turn.findIndex((i) => i.kind.type === "user");
-    const answer = (end < 0 ? turn : turn.slice(0, end)).map((i) => i.kind).find((k) => k.type === "agent" && k.finalAnswer);
-    fresh.push({ id: item.id, text: cut(item.kind.text, 300), answer: answer?.type === "agent" ? cut(answer.text, 400) : null });
-  });
-  return [...marks.slice(0, -1), ...fresh];
+// The outline as read, kept and brought up to date from the items the page holds. `closed`: whether the last mark's turn
+// has ended (its answer in, or a message after it), so a later final answer isn't its; undefined while unknown.
+export type Outline = { marks: Mark[]; closed?: boolean };
+
+// The kept outline after the items held now. They are the conversation's newest, unbroken (zero.ts keep), so with the
+// last mark among them it's rebuilt from there; without it (a task Zero and its workers drive: no message of the
+// user's in the last 40) every message of the user's held is newer than it. Null: read it again (a final answer that
+// may be the last mark's turn's, or a mark held twice). `read`: just read, zerod's word on what it holds stands.
+export function extend(kept: Outline, items: Item[], read = false): Outline | null {
+  const last = kept.marks.at(-1);
+  const at = last ? items.findIndex((i) => i.id === last.id) : -1;
+  if (at >= 0) return walk(kept.marks.slice(0, -1), false, items.slice(at), read);
+  const known = new Set(kept.marks.map((m) => m.id));
+  if (items.some((i) => known.has(i.id))) return null;
+  const open = !last || last.answer != null ? false : kept.closed === undefined ? undefined : !kept.closed;
+  return walk(kept.marks, open, items, read);
+}
+
+// zerod's rules (pages.rs `outline`): a mark for each message of the user's, its answer the first final answer before
+// the next message of anyone's; Zero's messages make no mark. `open`: the last mark's turn on, undefined if unknown.
+function walk(marks: Mark[], open: boolean | undefined, items: Item[], read: boolean): Outline | null {
+  const out = [...marks];
+  for (const { id, kind } of items) {
+    if (kind.type === "user") {
+      open = !from(kind.text);
+      if (open) out.push({ id, text: cut(kind.text, 300), answer: null });
+    } else if (kind.type === "agent" && kind.finalAnswer && open !== false) {
+      if (open === undefined && !read) return null;
+      if (open) out[out.length - 1] = { ...out[out.length - 1], answer: cut(kind.text, 400) };
+      open = false;
+    }
+  }
+  return { marks: out, closed: open === undefined ? undefined : !open };
 }
 
 // Ten px apart, down to seven when there are many; past that, each tick stands for a run of messages, and moving

@@ -23,12 +23,31 @@ const answered = (id: string, text: string, finalAnswer = true) => ({ id, kind: 
 
 test("the kept outline extended from the items held: the last mark's answer, then each new message, Zero's left out", async () => {
   const { extend } = await import("./outline");
-  const kept = [{ id: "m1", text: "first", answer: "one" }, { id: "m2", text: "second", answer: null }];
+  const marks = [{ id: "m1", text: "first", answer: "one" }, { id: "m2", text: "second", answer: null }];
   const items = [said("m2", "second"), answered("a2", "working", false), answered("a2f", "two"), said("z", "<!-- from: zero -->\nwoken"), said("m3", "third")];
-  expect(extend(kept, items)).toEqual([kept[0], { id: "m2", text: "second", answer: "two" }, { id: "m3", text: "third", answer: null }]);
-  // The items held don't reach the last mark (a rewind took it, or many turns came): read again.
-  expect(extend(kept, [said("m9", "later")])).toBeNull();
-  expect(extend([], items)).toBeNull();
+  expect(extend({ marks }, items)).toEqual({ marks: [marks[0], { id: "m2", text: "second", answer: "two" }, { id: "m3", text: "third", answer: null }], closed: false });
   // Cut as zerod cuts, by characters.
-  expect(extend([{ id: "m", text: "" }], [said("m", "😀".repeat(301))])![0].text).toBe("😀".repeat(300));
+  expect(extend({ marks: [{ id: "m", text: "" }] }, [said("m", "😀".repeat(301))])!.marks[0].text).toBe("😀".repeat(300));
+  // A mark held twice (a rewind back past the last one): read again.
+  expect(extend({ marks, closed: true }, [said("m1", "first")])).toBeNull();
+});
+
+test("a task Zero and its workers drive: no message of the user's held, still extended", async () => {
+  const { extend } = await import("./outline");
+  const marks = [{ id: "m1", text: "first", answer: "one" }, { id: "m2", text: "go on", answer: null }];
+  const wake = (id: string) => said(id, `<!-- from: worker -->\nreport ${id}`);
+  const tail = [wake("w1"), answered("w1a", "noted"), wake("w2"), answered("w2a", "noted again")];
+  // As read: a message after the last mark is held, so its turn has ended; the answers after it aren't its.
+  const kept = extend({ marks }, tail, true)!;
+  expect(kept).toEqual({ marks, closed: true });
+  // More reports and answers: nothing to read, nothing changes.
+  expect(extend(kept, [...tail.slice(2), wake("w3"), answered("w3a", "and again")])).toEqual(kept);
+  // The user writes: a new mark, and its answer when it comes.
+  expect(extend(kept, [...tail, said("m3", "stop")])!.marks.at(-1)).toEqual({ id: "m3", text: "stop", answer: null });
+  // A long turn of the last mark's, still going: its answer is its own when it comes.
+  const long = extend({ marks, closed: false }, [answered("s1", "step", false), answered("f", "done")])!;
+  expect(long.marks.at(-1)!.answer).toBe("done");
+  // Not known whether its turn ended, and a final answer comes: read again, rather than guess.
+  expect(extend({ marks }, [answered("s1", "step", false)], true)).toEqual({ marks, closed: undefined });
+  expect(extend({ marks, closed: undefined }, [answered("f", "done")])).toBeNull();
 });
