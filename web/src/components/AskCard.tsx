@@ -776,12 +776,12 @@ function DockedFoot({ ask, here, typing, picked, act, pick }: FootProps) {
   const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
   return (
     <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
-      {terms && (
+      {terms ? (
         <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
           {lock}
           {ask.terms}
         </p>
-      )}
+      ) : null}
       {here ? (
         <>
           {/* The option that asks for words opens into its box, the others still there to pick. */}

@@ -181,7 +181,7 @@ export function Composer({
     suggesting,
     at,
     listId,
-    active,
+    activeOption,
     look,
   } = useSuggest();
   const fieldId = useId();
@@ -302,38 +302,6 @@ export function Composer({
     if (index >= 0) {
       setText(removed(text, index + 1));
     }
-  }
-  // The word at the caret and what it offers: the row picked, and the list's id for the box's aria.
-  function useSuggest() {
-    const [word, setWord] = useState<Word | null>(null);
-    const [selected, setSelected] = useState(0);
-    const loops = useZero((s) => s.loops);
-    const offered = word ? suggestions(word, loops ?? []) : [];
-    const loadingLoops = word?.symbol === "@" && !loops;
-    const suggesting = !!word && (offered.length > 0 || loadingLoops);
-    const at = Math.max(0, Math.min(selected, offered.length - 1));
-    const listId = useId();
-    const active = suggesting && offered.length ? `${listId}-${at}` : undefined;
-    function look(el: HTMLTextAreaElement) {
-      const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
-      setWord(next);
-      // Another word starts at the first row; the same word keeps its pick.
-      if (next?.start !== word?.start) {
-        setSelected(0);
-      }
-    }
-    return {
-      word,
-      setWord,
-      setSelected,
-      offered,
-      loadingLoops,
-      suggesting,
-      at,
-      listId,
-      active,
-      look,
-    };
   }
 
   // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
@@ -572,7 +540,7 @@ export function Composer({
       <Attachments remove={remove} shown={shown} />
       <textarea
         id={fieldId}
-        aria-activedescendant={active}
+        aria-activedescendant={activeOption}
         aria-autocomplete="list"
         aria-controls={suggesting ? listId : undefined}
         aria-expanded={suggesting}
@@ -714,6 +682,40 @@ export function Composer({
       )}
     </form>
   );
+}
+
+// The word at the caret and what it offers: the row picked, and the list's id for the box's aria.
+function useSuggest() {
+  const [word, setWord] = useState<Word | null>(null);
+  const [selected, setSelected] = useState(0);
+  const loops = useZero((s) => s.loops);
+  const offered = word ? suggestions(word, loops ?? []) : [];
+  const loadingLoops = word?.symbol === "@" && !loops;
+  const suggesting = !!word && (offered.length > 0 || loadingLoops);
+  const at = Math.max(0, Math.min(selected, offered.length - 1));
+  const listId = useId();
+  const activeOption =
+    suggesting && offered.length ? `${listId}-${at}` : undefined;
+  function look(el: HTMLTextAreaElement) {
+    const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
+    setWord(next);
+    // Another word starts at the first row; the same word keeps its pick.
+    if (next?.start !== word?.start) {
+      setSelected(0);
+    }
+  }
+  return {
+    word,
+    setWord,
+    setSelected,
+    offered,
+    loadingLoops,
+    suggesting,
+    at,
+    listId,
+    activeOption,
+    look,
+  };
 }
 
 // The attachments the words name, each with its upload's spinner or failure, and its Remove.
