@@ -26,7 +26,7 @@ export const Route = createFileRoute("/inbox")({
   }),
 });
 
-const columns = "md:grid-cols-[1fr_200px_104px]";
+const columns = "md:grid-cols-[1fr_200px_120px]";
 // A row's ask: a command in mono at the size of the others, as the Mac's.
 const what = (ask: Ask) =>
   ask.kind === "run" && ask.command ? (
