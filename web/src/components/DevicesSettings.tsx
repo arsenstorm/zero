@@ -2,7 +2,12 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { encode } from "uqr";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
+import { copyWith } from "../lib/copy";
+import { outcome } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
+
+// To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
+const put = (text: string) => new Promise<void>((done, no) => void copyWith(navigator.clipboard, text, (said) => no(new Error(said))).then(() => done()));
 
 import { Confirm, Frame, InlineName, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -43,7 +48,8 @@ export function DevicesSettings() {
   const [removingOld, setRemovingOld] = useState<Device[] | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
-    zero.loadDevices().catch((e: Error) => setError(`Zero couldn't list the devices: ${e.message}`));
+    // A read that lands clears the line: a refusal before the link was back isn't said for good.
+    void outcome(zero.loadDevices(), "list the devices", setError);
     // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
     // the Mac's page does. Only zerod's page on its own machine links Macs.
     if (zero.state.relayed) return;
@@ -56,7 +62,7 @@ export function DevicesSettings() {
   // device is added.
   const old = devices ? notSeenLately(devices) : [];
   const line = (row: DeviceRow) => (
-    <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} renaming={renaming?.key === row.device?.key && !!row.device} rename={setRenaming} save={(d, name) => zero.renameDevice(d.key, name).catch((e: Error) => setError(`Zero couldn't rename it: ${e.message}`))} done={() => setRenaming(null)} remove={setRemoving} />
+    <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} renaming={renaming?.key === row.device?.key && !!row.device} rename={setRenaming} save={(d, name) => void outcome(zero.renameDevice(d.key, name), "rename it", setError)} done={() => setRenaming(null)} remove={setRemoving} />
   );
   const listed = devices && deviceRows(devices, !relayed, relayed ? [] : pairings);
   return (
@@ -307,7 +313,7 @@ function Offer({ onClose, noRelay, macs, here, relayed, took }: {
                   <button
                     type="button"
                     disabled={!pair || ended}
-                    onClick={() => navigator.clipboard.writeText(pair!.link).then(() => setCopied(true))}
+                    onClick={() => put(pair!.link).then(() => setCopied(true), (e: Error) => zero.fail(e.message))}
                     className={`${ghost} -ml-2.5 self-start`}
                   >
                     <Icon name={copied ? "check" : "copy"} className="size-4" />
@@ -352,7 +358,7 @@ function AddExtension() {
   async function copy() {
     setError(null);
     try {
-      await navigator.clipboard.writeText((await zero.extensionLink()).link);
+      await put((await zero.extensionLink()).link);
       setCopied(true);
     } catch (e) {
       setError((e as Error).message);
@@ -413,7 +419,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
     try {
       const made = live ?? { ...(await zero.macLink(level)), level };
       setLink(made);
-      await navigator.clipboard.writeText(made.link);
+      await put(made.link);
       setCopied(true);
     } catch (e) {
       setError((e as Error).message);
@@ -579,7 +585,8 @@ function CheckCode({ pairing, onClose, again }: { pairing: Check; onClose: () =>
               </button>
             ) : (
               <>
-                <button type="button" disabled={adding} onClick={cancel} className={button}>
+                {/* On while it waits for the other machine too: Cancel says no there, and is the way out. */}
+                <button type="button" onClick={cancel} className={button}>
                   Cancel
                 </button>
                 <button type="button" disabled={adding} onClick={add} className={primary}>
