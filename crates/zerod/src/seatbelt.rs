@@ -95,6 +95,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
   (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
+; And what the user's OpenCode service, outside every profile, loads and runs: its config (plugins, MCP servers) and its
+; data (sessions, automations).
+(deny file-write* {opencode_later})
 ; The standalone's folder, its home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
@@ -122,6 +125,11 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             claude_hooks = at(".claude/hooks"),
             claude_plugins = at(".claude/plugins"),
             claude_skills = at(".claude/skills"),
+            opencode_later = opencode_folders(&places.home, &[("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share")])
+                .iter()
+                .map(|folder| format!("(subpath {})", quoted(folder)))
+                .collect::<Vec<_>>()
+                .join(" "),
             exe = quoted(&real(&places.exe)),
             bin = quoted(&real(&places.bin)),
             // The page published beside it (web::published), which the standalone serves.
@@ -184,27 +192,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
       (global-name "com.apple.security.KeychainStasher") (global-name "com.apple.security.cloudkeychainproxy3")
       (global-name "com.apple.keychainsharingmessagingd") (global-name "com.apple.security.agent"))
     (deny file-read* file-write* (subpath {keychains}))))
-; OpenCode's background service and its terminals' service run outside every profile, for whoever has their password,
-; token or socket: none of them is a task's, Unrestricted or not. Nor are the programs OpenCode downloads and runs later
-; outside. Last, so no allow above opens them. Not by another name either: no hard link or clone of them, and the folders
-; they're in stay where they are (one moved away takes its files out from under these paths).
-(deny file-read* file-write* file-link file-clone (literal {opencode_service}) (literal {opencode_config_service}) (subpath {opencode_pty}))
-(deny file-write* (subpath {opencode_bin}) (regex #"^/private/tmp/opencode-pty-[0-9]+(/|$)")
-  (literal {local}) (literal {local_state}) (literal {opencode_state}) (literal {config}) (literal {opencode_config})
-  (literal {cache}) (literal {opencode_cache}))
-(deny network-outbound (remote unix-socket (path-regex #"^(/private)?/tmp/opencode-pty-[0-9]+/")))
-"#,
-        opencode_service = at(".local/state/opencode/service.json"),
-        opencode_config_service = at(".config/opencode/service.json"),
-        opencode_pty = at(".local/state/opencode/pty"),
-        opencode_bin = at(".cache/opencode/bin"),
-        local = at(".local"),
-        local_state = at(".local/state"),
-        opencode_state = at(".local/state/opencode"),
-        config = at(".config"),
-        opencode_config = at(".config/opencode"),
-        cache = at(".cache"),
-        opencode_cache = at(".cache/opencode"),
+{opencode}"#,
+        opencode = opencode_rules(&places.home),
         git_key = in_git("git-signing-key"),
         git_key_pub = in_git("git-signing-key.pub"),
         git_hooks = in_git("git-hooks"),
@@ -216,6 +205,74 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         sealed = in_beside("sealed"),
         home_re = regex_escaped(&home),
         keychains = at("Library/Keychains"),
+    )
+}
+
+/// `path` as the kernel names it, as far as it exists: a folder that is a link (a dotfiles repository's `~/.config`)
+/// is followed, and what isn't there yet is joined on as named.
+fn resolved(path: &Path) -> String {
+    let mut rest = vec![];
+    let mut at = path;
+    while !at.exists() {
+        let (Some(parent), Some(name)) = (at.parent(), at.file_name()) else { return path.to_string_lossy().into_owned() };
+        rest.push(name);
+        at = parent;
+    }
+    let mut out = at.canonicalize().unwrap_or_else(|_| at.to_path_buf());
+    out.extend(rest.iter().rev());
+    out.to_string_lossy().into_owned()
+}
+
+/// OpenCode's `opencode` folder in each of its XDG roots (`roots`: the variable, and HOME's folder when it's unset), by
+/// both the default and the variable zerod was given, each as named and as resolved: one path the profile misses is a
+/// door.
+fn opencode_folders(home: &Path, roots: &[(&str, &str)]) -> Vec<String> {
+    let mut folders = std::collections::BTreeSet::new();
+    for (variable, default) in roots {
+        let given = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
+        for root in [Some(home.join(default)), given].into_iter().flatten() {
+            let folder = root.join("opencode");
+            folders.insert(folder.to_string_lossy().into_owned());
+            folders.insert(resolved(&folder));
+        }
+    }
+    folders.into_iter().collect()
+}
+
+/// The rules that keep a task, Auto or Unrestricted, from OpenCode's background service and its terminals' service, which
+/// run outside every profile for whoever has their password, token or socket: those files (no read, write, hard link or
+/// clone), the folders above them (none moved away, which would take the files out from under these paths; created
+/// still, as a new Mac has no ~/.cache), the socket's folder, and the programs OpenCode downloads and runs later outside.
+/// Last in the profile, so no allow above opens them.
+fn opencode_rules(home: &Path) -> String {
+    let config = opencode_folders(home, &[("XDG_CONFIG_HOME", ".config")]);
+    let state = opencode_folders(home, &[("XDG_STATE_HOME", ".local/state")]);
+    let cache = opencode_folders(home, &[("XDG_CACHE_HOME", ".cache")]);
+    let mut secrets = vec![];
+    for folder in config.iter().chain(&state) {
+        secrets.push(format!("(literal {})", quoted(&format!("{folder}/service.json"))));
+    }
+    for folder in &state {
+        secrets.push(format!("(subpath {})", quoted(&format!("{folder}/pty"))));
+    }
+    let bins: Vec<String> = cache.iter().map(|folder| format!("(subpath {})", quoted(&format!("{folder}/bin")))).collect();
+    let mut above = std::collections::BTreeSet::new();
+    for folder in config.iter().chain(&state).chain(&cache) {
+        for ancestor in Path::new(folder).ancestors().filter(|a| a.parent().is_some()) {
+            above.insert(format!("(literal {})", quoted(&ancestor.to_string_lossy())));
+        }
+    }
+    format!(
+        r#"; OpenCode's background service and its terminals' service run outside every profile (opencode_rules).
+(deny file-read* file-write* file-link file-clone {secrets})
+(deny file-read* file-write* file-link file-clone (regex #"^/private/tmp/opencode-pty-[0-9]+(/|$)"))
+(deny file-write* {bins})
+(deny file-write-unlink {above})
+(deny network-outbound (remote unix-socket (path-regex #"^(/private)?/tmp/opencode-pty-[0-9]+/")))
+"#,
+        secrets = secrets.join(" "),
+        bins = bins.join(" "),
+        above = above.into_iter().collect::<Vec<_>>().join(" "),
     )
 }
 

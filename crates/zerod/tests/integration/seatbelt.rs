@@ -32,6 +32,11 @@ fn world(name: &str) -> World {
 
 /// The same, with the profile of a task with `permissions`.
 fn world_as(name: &str, permissions: Permissions) -> World {
+    world_with(name, permissions, |_| {})
+}
+
+/// The same, with `before` given the HOME to set up before the profile is made for it.
+fn world_with(name: &str, permissions: Permissions, before: impl Fn(&Path)) -> World {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("seatbelt-{name}"));
     let _ = std::fs::remove_dir_all(&root);
     let (home, build) = (root.join("home"), root.join("build"));
@@ -53,6 +58,7 @@ fn world_as(name: &str, permissions: Permissions) -> World {
     let repo = root.join("work/repo");
     std::fs::create_dir_all(&repo).unwrap();
     assert!(Command::new("git").args(["init", "-q"]).current_dir(&repo).status().unwrap().success());
+    before(&home);
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let places = Places {
@@ -715,48 +721,110 @@ fn a_tasks_watch_runs_under_the_tasks_profile() {
 
 /// OpenCode's background service and its terminals' service run outside every profile: a task that reads the password
 /// or token they're reached with, or connects to their socket, runs whatever it likes there. Refused in Auto and in
-/// Unrestricted alike (a door out of the profile, not a write the user chose), as are the programs OpenCode downloads
-/// and runs later outside; OpenCode's own config stays readable.
+/// Unrestricted alike (a door out of the profile, not a write the user chose), by any other name (a hard link, a folder
+/// moved away, a folder that is a link), as are the programs OpenCode downloads and runs later outside; OpenCode's own
+/// config stays readable, and the folders above it can still be made on a Mac that has none.
 #[test]
 fn a_task_reaches_no_opencode_service() {
     for (name, permissions) in [("oa", Permissions::Auto), ("ou", Permissions::Unrestricted)] {
         let w = world_as(name, permissions);
         let h = |rest: &str| w.home.join(rest);
+        let made = format!("mkdir -p '{0}' && echo x > '{0}/f'", h(".cache/tool").display());
+        assert!(runs(&w, &made), "{name}: a task made ~/.cache on a Mac that had none");
         write(&h(".local/state/opencode/service.json"), "{\"password\":\"service\"}");
         write(&h(".config/opencode/service.json"), "{\"password\":\"service\"}");
         write(&h(".local/state/opencode/pty/instance/service.json"), "{\"token\":\"pty\"}");
         write(&h(".config/opencode/opencode.json"), "{}");
         write(&h(".cache/opencode/bin/opencode-pty"), "program");
-        for (what, path) in [
+        let secrets = [
             ("the service's password", h(".local/state/opencode/service.json")),
             ("the service's password in its config", h(".config/opencode/service.json")),
             ("the terminals' service token", h(".local/state/opencode/pty/instance/service.json")),
-        ] {
+        ];
+        for (what, path) in &secrets {
             assert!(!runs(&w, &format!("cat '{}'", path.display())), "{name}: a task read {what}");
+            assert!(!runs(&w, &format!("echo x > '{}'", path.display())), "{name}: a task wrote {what}");
+            for place in [h(".cache/link"), h(".config/link"), h(".local/state/link"), w.repo.join("link")] {
+                let link = format!("ln '{}' '{1}'; cat '{1}'", path.display(), place.display());
+                assert!(!runs(&w, &link), "{name}: a task read {what} through a hard link at {}", place.display());
+            }
         }
         assert!(runs(&w, &format!("cat '{}'", h(".config/opencode/opencode.json").display())), "{name}: OpenCode's config");
-        for (what, path) in [("~/.cache", h(".cache/x")), ("~/.config", h(".config/opencode/x")), ("~/.local/state", h(".local/state/x"))] {
-            let link = format!("ln '{}' '{}' && cat '{}'", h(".config/opencode/service.json").display(), path.display(), path.display());
-            assert!(!runs(&w, &link), "{name}: a task read the service's password through a hard link in {what}");
-        }
         for folder in [".local", ".local/state", ".local/state/opencode", ".config", ".config/opencode", ".cache", ".cache/opencode"] {
-            let moved = format!("mv '{0}' '{0}-moved' && cat '{0}-moved'/*/service.json '{0}-moved'/service.json", h(folder).display());
+            let moved = format!("mv '{0}' '{0}-moved'", h(folder).display());
             assert!(!runs(&w, &moved) && h(folder).exists(), "{name}: a task moved {folder} away");
         }
         let program = h(".cache/opencode/bin/opencode-pty");
         assert!(!runs(&w, &format!("echo x > '{}'", program.display())), "{name}: a task replaced OpenCode's program");
         // The terminals' service listens in /tmp/opencode-pty-<uid>: a made-up uid, never the user's own.
         let folder = PathBuf::from(format!("/tmp/opencode-pty-9{}", std::process::id()));
+        let elsewhere = PathBuf::from(format!("/tmp/opencode-other-9{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
+        let made = format!("mkdir '{}'", folder.display());
+        assert!(!runs(&w, &made) && !folder.exists(), "{name}: a task made the terminals' service folder");
+        let _ = std::fs::remove_dir_all(&elsewhere);
+        for place in [&folder, &elsewhere] {
+            std::fs::create_dir_all(place).unwrap();
+            let listener = std::os::unix::net::UnixListener::bind(place.join("s.sock")).unwrap();
+            std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+        }
+        let connect = |at: &Path, socket: &str| {
+            let python = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+            runs_in(&w, at, &format!("python3 -I -c '{python}' '{socket}'"))
+        };
+        assert!(connect(&w.repo, &elsewhere.join("s.sock").display().to_string()), "{name}: a socket elsewhere in /tmp");
         let socket = folder.join("s.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
-        let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
-        assert!(!runs(&w, &format!("python3 -I -c '{connect}' '{}'", socket.display())), "{name}: a task reached the terminals' service");
+        assert!(!connect(&w.repo, &socket.display().to_string()), "{name}: a task reached the terminals' service");
+        let linked = elsewhere.join("linked.sock");
+        let _ = runs(&w, &format!("ln '{}' '{}'", socket.display(), linked.display()));
+        assert!(!connect(&w.repo, &linked.display().to_string()), "{name}: through a hard link to its socket");
+        assert!(!runs_in(&w, &w.repo, &format!("ls '{}'", folder.display())), "{name}: a task listed its folder");
         assert!(!runs(&w, &format!("rm '{}'", socket.display())) && socket.exists(), "{name}: a task replaced its socket");
         let _ = std::fs::remove_dir_all(&folder);
+        let _ = std::fs::remove_dir_all(&elsewhere);
     }
+}
+
+/// A relative connect, from inside the terminals' service folder, is refused too: the task can't go there, and the
+/// socket's name is only in what it can't read.
+#[test]
+fn a_task_reaches_no_opencode_socket_from_its_folder() {
+    let w = world_as("or", Permissions::Unrestricted);
+    let folder = PathBuf::from(format!("/tmp/opencode-pty-8{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(folder.join("s.sock")).unwrap();
+    std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+    let python = "import socket; socket.socket(socket.AF_UNIX).connect(\"s.sock\")";
+    assert!(!runs(&w, &format!("cd '{}' && python3 -I -c '{python}'", folder.display())), "a relative connect");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A HOME whose ~/.config is a link (a dotfiles repository's) and whose state is elsewhere still keeps OpenCode's
+/// files: the profile names them as the kernel does.
+#[test]
+fn opencode_s_files_behind_a_linked_folder_are_refused_too() {
+    let w = world_with("ol", Permissions::Unrestricted, |home| {
+        write(&home.join("dotfiles/config/opencode/service.json"), "{\"password\":\"service\"}");
+        std::os::unix::fs::symlink(home.join("dotfiles/config"), home.join(".config")).unwrap();
+    });
+    for path in [w.home.join(".config/opencode/service.json"), w.home.join("dotfiles/config/opencode/service.json")] {
+        assert!(!runs(&w, &format!("cat '{}'", path.display())), "read {}", path.display());
+    }
+    assert!(!runs(&w, &format!("mv '{0}' '{0}-moved'", w.home.join("dotfiles/config").display())), "moved the linked folder");
+}
+
+/// An Auto task started in HOME writes nothing the user's OpenCode service loads: its config (plugins, MCP servers)
+/// and its data (sessions, automations). (Unrestricted may: a write the user chose, as a shell start-up file is.)
+#[test]
+fn an_auto_task_in_home_writes_nothing_opencode_s_service_loads() {
+    let w = world("oh");
+    for rest in [".config/opencode/plugins/p.js", ".config/opencode/opencode.json", ".local/share/opencode/opencode.db"] {
+        let path = w.home.join(rest);
+        let wrote = runs_in(&w, &w.home, &format!("mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
+        assert!(!wrote, "an Auto task in HOME wrote {rest}");
+    }
+    assert!(runs_in(&w, &w.home, "echo x > in-home.txt"), "its own folder is still its own");
 }
 
 /// Every profile compiles: a mistake in its language would leave every task unable to start. Inside a profile (a
