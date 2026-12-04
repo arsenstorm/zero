@@ -4,19 +4,29 @@ import type { Ask, BoardRow, BoardState, Issue } from "./zero";
 // What a task's change asks of the user, as ZeroCore's TaskAlerts: one notification per task, replaced by its next and
 // closed once it's out of date. Pure: lib/notify.ts shows them.
 type AlertKind = "needsYou" | "trouble" | "finished";
-export type Alert = { session: string; kind: AlertKind; title: string; body: string };
+export type Alert = {
+  session: string;
+  kind: AlertKind;
+  title: string;
+  body: string;
+};
 
 // An agent's ask that isn't a Zero task's (a terminal's `zero ask`): its notification's tag starts so.
 export const ASK = "ask-";
 
-const onYou = (row: BoardRow): Issue[] => (row.issues ?? []).filter((i) => i.state === "you");
+const onYou = (row: BoardRow): Issue[] =>
+  (row.issues ?? []).filter((i) => i.state === "you");
 
 // A lead's row as it stands for the user: its own state, or a worker's ask (only the user can answer it) as its own.
 // A worker finishing or stuck is its lead's to deal with. Working, idle and paused ask nothing.
-function standing(row: BoardRow): { kind: AlertKind; state: BoardState; worker: boolean } | null {
+function standing(
+  row: BoardRow
+): { kind: AlertKind; state: BoardState; worker: boolean } | null {
   const own = row.own ?? row.state;
-  if (own === "needsYou") return { kind: "needsYou", state: own, worker: false };
-  if (row.state === "needsYou") return { kind: "needsYou", state: "needsYou", worker: true };
+  if (own === "needsYou")
+    return { kind: "needsYou", state: own, worker: false };
+  if (row.state === "needsYou")
+    return { kind: "needsYou", state: "needsYou", worker: true };
   switch (own) {
     case "trouble":
     case "blocked":
@@ -37,13 +47,20 @@ function standing(row: BoardRow): { kind: AlertKind; state: BoardState; worker: 
 // Ends a turn Zero started leaves as they were: back at the one last announced, nothing new to say.
 const SETTLED: BoardState[] = ["done", "waiting", "handed"];
 
-const issuesLine = (row: BoardRow) => onYou(row).map((i) => `${i.ticket} ${i.text}`).join("|");
+const issuesLine = (row: BoardRow) =>
+  onYou(row)
+    .map((i) => `${i.ticket} ${i.text}`)
+    .join("|");
 
 // What a task was announced as: its state, and when it needs the user, what it asks.
 function announcement(row: BoardRow, state: BoardState) {
   if (state !== "needsYou") return state;
   const issues = issuesLine(row);
-  const asked = row.asks.length ? row.asks.map((a) => `${a.id} ${a.title}`).join("|") : issues ? "" : (row.now ?? "");
+  const asked = row.asks.length
+    ? row.asks.map((a) => `${a.id} ${a.title}`).join("|")
+    : issues
+      ? ""
+      : (row.now ?? "");
   return `${state}:${asked}#${issues}`;
 }
 
@@ -67,15 +84,27 @@ const NAMES: Partial<Record<BoardState, string>> = {
 };
 
 function body(row: BoardRow, state: BoardState, worker: boolean) {
-  if (worker) return `A worker needs you${row.asks[0] ? `: ${row.asks[0].title}` : ""}`;
-  const detail = state === "needsYou" ? (row.asks[0]?.title ?? row.now) : state === "handed" ? (row.needs ?? row.now) : state === "trouble" ? (row.trouble ?? row.now) : row.now;
+  if (worker)
+    return `A worker needs you${row.asks[0] ? `: ${row.asks[0].title}` : ""}`;
+  const detail =
+    state === "needsYou"
+      ? (row.asks[0]?.title ?? row.now)
+      : state === "handed"
+        ? (row.needs ?? row.now)
+        : state === "trouble"
+          ? (row.trouble ?? row.now)
+          : row.now;
   if (state === "needsYou" && detail) return detail;
   return (NAMES[state] ?? "Done") + (detail ? `: ${detail}` : "");
 }
 
 // From one board to the next: the tasks whose standing changed to one that asks something of the user, and those
 // whose notification is out of date. `said` keeps what each task was last announced as, across boards.
-export function changes(old: BoardRow[], rows: BoardRow[], said: Map<string, string>) {
+export function changes(
+  old: BoardRow[],
+  rows: BoardRow[],
+  said: Map<string, string>
+) {
   const alerts: Alert[] = [];
   const cleared: string[] = [];
   for (const row of rows) {
@@ -83,21 +112,51 @@ export function changes(old: BoardRow[], rows: BoardRow[], said: Map<string, str
     const now = standing(row);
     const before = previous ? standing(previous) : null;
     const was = previous ? onYou(previous) : [];
-    const fresh = onYou(row).filter((mine) => !was.some((i) => i.ticket === mine.ticket));
-    if (now?.state === before?.state && now?.worker === before?.worker && !fresh.length) continue;
+    const fresh = onYou(row).filter(
+      (mine) => !was.some((i) => i.ticket === mine.ticket)
+    );
+    if (
+      now?.state === before?.state &&
+      now?.worker === before?.worker &&
+      !fresh.length
+    )
+      continue;
     if (before) cleared.push(row.session);
     if (!now) continue;
     const words = announcement(row, now.state);
-    if (!now.worker && (SETTLED.includes(now.state) || now.state === "needsYou") && said.get(row.session) === words) continue;
+    if (
+      !now.worker &&
+      (SETTLED.includes(now.state) || now.state === "needsYou") &&
+      said.get(row.session) === words
+    )
+      continue;
     // Its issues alone again, all announced already: nothing new.
     const issues = issuesLine(row);
-    if (!now.worker && now.state === "needsYou" && !row.asks.length && issues && !fresh.length && said.get(row.session)?.endsWith(`#${issues}`)) continue;
+    if (
+      !now.worker &&
+      now.state === "needsYou" &&
+      !row.asks.length &&
+      issues &&
+      !fresh.length &&
+      said.get(row.session)?.endsWith(`#${issues}`)
+    )
+      continue;
     said.set(row.session, words);
     const issue = fresh[0] ?? onYou(row)[0];
-    const news = now.state === "needsYou" && !now.worker && issue ? `${issue.ticket}: ${issue.text}` : null;
-    alerts.push({ session: row.session, kind: now.kind, title: brief(row.task), body: brief(news ?? body(row, now.state, now.worker)) });
+    const news =
+      now.state === "needsYou" && !now.worker && issue
+        ? `${issue.ticket}: ${issue.text}`
+        : null;
+    alerts.push({
+      session: row.session,
+      kind: now.kind,
+      title: brief(row.task),
+      body: brief(news ?? body(row, now.state, now.worker)),
+    });
   }
-  for (const row of old) if (!rows.some((r) => r.session === row.session) && standing(row)) cleared.push(row.session);
+  for (const row of old)
+    if (!rows.some((r) => r.session === row.session) && standing(row))
+      cleared.push(row.session);
   return { alerts, cleared };
 }
 
@@ -105,27 +164,45 @@ export function changes(old: BoardRow[], rows: BoardRow[], said: Map<string, str
 // is told with its task (its row's needsYou), and notes and messages only tell. A task's ask names it by `agent.ref`,
 // else its agent's name `zerod-<id>`.
 export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
-  if (ask.state !== "waiting" || ask.kind === "note" || ask.kind === "message") return false;
-  const task = ask.agent.ref ?? (ask.agent.name.startsWith("zerod-") ? ask.agent.name.slice(6) : null);
+  if (ask.state !== "waiting" || ask.kind === "note" || ask.kind === "message")
+    return false;
+  const task =
+    ask.agent.ref ??
+    (ask.agent.name.startsWith("zerod-") ? ask.agent.name.slice(6) : null);
   return !task || !isTask(task);
 }
 
 export function askAlert(ask: Ask): Alert {
-  const what = ask.kind === "run" ? `Wants to run: ${ask.command ?? ask.title}` : ask.kind === "approve" ? `Wants your approval: ${ask.title}` : ask.title;
-  return { session: ASK + ask.id, kind: "needsYou", title: brief(ask.agent.label ?? ask.agent.name), body: brief(what) };
+  const what =
+    ask.kind === "run"
+      ? `Wants to run: ${ask.command ?? ask.title}`
+      : ask.kind === "approve"
+        ? `Wants your approval: ${ask.title}`
+        : ask.title;
+  return {
+    session: ASK + ask.id,
+    kind: "needsYou",
+    title: brief(ask.agent.label ?? ask.agent.name),
+    body: brief(what),
+  };
 }
 
 // The tasks waiting on the user, a worker's ask counted as its lead's: the tab title's count.
-export const needingYou = (rows: BoardRow[]) => rows.filter((r) => standing(r)?.state === "needsYou").length;
+export const needingYou = (rows: BoardRow[]) =>
+  rows.filter((r) => standing(r)?.state === "needsYou").length;
 
 // Markdown as a notification shows it: its words without the marks, its lines run together, and short.
 export function brief(text: string, limit = 200) {
   const lines = uncomment(text)
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("```") && !line.startsWith("~~~"))
+    .filter(
+      (line) => line && !line.startsWith("```") && !line.startsWith("~~~")
+    )
     .map((line) => plain(line).trim())
     .filter(Boolean);
   const joined = lines.join(" · ").replace(/\s+/g, " ");
-  return joined.length > limit ? `${joined.slice(0, limit - 1).trim()}…` : joined;
+  return joined.length > limit
+    ? `${joined.slice(0, limit - 1).trim()}…`
+    : joined;
 }

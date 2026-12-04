@@ -27,10 +27,14 @@ export function useTheme(): "light" | "dark" {
   return useSyncExternalStore(
     (changed) => {
       const watch = new MutationObserver(changed);
-      watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      watch.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
       return () => watch.disconnect();
     },
-    () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"),
-    () => "light",
+    () =>
+      document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+    () => "light"
   );
 }

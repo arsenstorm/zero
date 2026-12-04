@@ -15,46 +15,81 @@ export function PhoneBar({
   children,
   actions,
   back,
-}: { title: string | null; lead?: string; children?: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) {
+}: {
+  title: string | null;
+  lead?: string;
+  children?: ReactNode;
+  actions?: ReactNode;
+  back?: { to: string; label: string };
+}) {
   // The machine out of reach a while (the list's line, hidden here): said, with a Retry, in the bar's own height.
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
   const limited = useZero((s) => s.limited?.text);
   return (
-    <header
-      className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden"
-    >
+    <header className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden">
       {back ? (
-        <Link to={back.to} aria-label={back.label} className="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover">
+        <Link
+          to={back.to}
+          aria-label={back.label}
+          className="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover"
+        >
           <Icon name="chevron-right" className="rotate-180 size-5" />
         </Link>
       ) : (
         // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
-        <Link to="/" aria-label="Tasks" className="relative mr-[3px] ml-[7px] flex size-10 shrink-0 after:absolute after:-inset-0.5 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]">
+        <Link
+          to="/"
+          aria-label="Tasks"
+          className="relative mr-[3px] ml-[7px] flex size-10 shrink-0 after:absolute after:-inset-0.5 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]"
+        >
           <Icon name="menu-2" className="size-5" />
         </Link>
       )}
-      <h1 className="flex min-w-0 flex-1 text-[15px] font-semibold" title={title === null ? undefined : lead ? `${lead} › ${title}` : title}>
+      <h1
+        className="flex min-w-0 flex-1 text-[15px] font-semibold"
+        title={title === null ? undefined : lead ? `${lead} › ${title}` : title}
+      >
         {lead && (
           <span className="flex max-w-[40%] shrink-0 font-normal text-muted">
             <span className="min-w-0 truncate">{plain(lead)}</span>
             {"\u00a0›\u00a0"}
           </span>
         )}
-        <Skeleton data={title} sample="A task's name" label="Loading the name" className="min-w-0">
+        <Skeleton
+          data={title}
+          sample="A task's name"
+          label="Loading the name"
+          className="min-w-0"
+        >
           {(name) => <span className="block truncate">{plain(name)}</span>}
         </Skeleton>
       </h1>
       {lost && (
-        <span title={limited ?? "Can't reach your machine"} className={`flex h-11 items-center px-2 text-[13px] whitespace-nowrap text-muted ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}>
-          {limited ? <span className="min-w-0 truncate">{limited}</span> : "Can't reach"}&nbsp;·&nbsp;
-          <button type="button" onClick={() => zero.retryNow()} className="h-11 font-medium text-ink">
+        <span
+          title={limited ?? "Can't reach your machine"}
+          className={`flex h-11 items-center px-2 text-[13px] whitespace-nowrap text-muted ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
+        >
+          {limited ? (
+            <span className="min-w-0 truncate">{limited}</span>
+          ) : (
+            "Can't reach"
+          )}
+          &nbsp;·&nbsp;
+          <button
+            type="button"
+            onClick={() => zero.retryNow()}
+            className="h-11 font-medium text-ink"
+          >
             Retry
           </button>
           {join && (
             <>
               &nbsp;·&nbsp;
-              <Link to="/account" className="flex h-11 items-center font-medium text-ink">
+              <Link
+                to="/account"
+                className="flex h-11 items-center font-medium text-ink"
+              >
                 Join again
               </Link>
             </>
@@ -63,7 +98,11 @@ export function PhoneBar({
       )}
       {actions}
       {/* A 44 px slot, as the back button's at the other end, so its icon sits as far in. */}
-      {children && <span className="flex size-11 shrink-0 items-center justify-center">{children}</span>}
+      {children && (
+        <span className="flex size-11 shrink-0 items-center justify-center">
+          {children}
+        </span>
+      )}
     </header>
   );
 }

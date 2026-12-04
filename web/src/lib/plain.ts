@@ -1,6 +1,8 @@
 // An expanded loop as its @name (loops.rs collapse), and other HTML comments out, one a cut left open too.
 export const uncomment = (text: string) =>
-  text.replace(/<!-- loop: ([\w-]+) -->[\s\S]*?(?:<!-- \/loop: \1 -->|$)/g, "@$1").replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  text
+    .replace(/<!-- loop: ([\w-]+) -->[\s\S]*?(?:<!-- \/loop: \1 -->|$)/g, "@$1")
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
 
 // A task's title or a one-line preview as words alone: Markdown's marks taken out (links keep their text), as the
 // Mac's rows show them. A mark left open by a cut (`bun…) goes too.

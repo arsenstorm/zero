@@ -6,7 +6,12 @@ import { installPage } from "./fake-browser";
 
 const port = 48861;
 const page = `http://127.0.0.1:${port}`;
-const mock = Bun.spawn(["bun", "mock/server.ts"], { cwd: `${import.meta.dir}/..`, env: { ...process.env, MOCK_PORT: String(port) }, stdout: "pipe", stderr: "inherit" });
+const mock = Bun.spawn(["bun", "mock/server.ts"], {
+  cwd: `${import.meta.dir}/..`,
+  env: { ...process.env, MOCK_PORT: String(port) },
+  stdout: "pipe",
+  stderr: "inherit",
+});
 afterAll(() => mock.kill());
 
 async function pairingCode() {
@@ -20,9 +25,13 @@ async function pairingCode() {
   reader.releaseLock();
   return out.match(/Pairing code: (\d+)/)![1];
 }
-const op = (body: Record<string, unknown>) => fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+const op = (body: Record<string, unknown>) =>
+  fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
+    (r) => r.json()
+  );
 const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(50)) if (Date.now() > end) throw new Error("Not in time");
+  for (const end = Date.now() + ms; !done(); await Bun.sleep(50))
+    if (Date.now() > end) throw new Error("Not in time");
 };
 
 test("lost: said past a blip's tries, the message held; back by Retry, the message sends", async () => {

@@ -16,12 +16,23 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "../../../crates/zerod/tests/fixtures");
 const target = process.env.CARGO_TARGET_DIR ?? join(here, "../target");
 const wasmPath = join(target, "wasm32-unknown-unknown/release/zero_noise.wasm");
-const wasm = existsSync(wasmPath) ? readFileSync(wasmPath).toString("base64") : null;
-const vectors = ["noise-xx.json", "mesh-vectors.json"].map((name) => readFileSync(join(fixtures, name), "utf8"));
+const wasm = existsSync(wasmPath)
+  ? readFileSync(wasmPath).toString("base64")
+  : null;
+const vectors = ["noise-xx.json", "mesh-vectors.json"].map((name) =>
+  readFileSync(join(fixtures, name), "utf8")
+);
 
 // Runs in the page (page.evaluate sends only this function's source, so its helpers live inside it).
 async function inPage({ wasm, vectors, keep }) {
-  const derive = async (mine, theirs) => new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, mine, 256));
+  const derive = async (mine, theirs) =>
+    new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: "X25519", public: theirs },
+        mine,
+        256
+      )
+    );
 
   // Stores the private key in IndexedDB as the page keeps it, reads it back, and agrees with it again.
   async function keptAgrees(key, theirs, expected) {
@@ -32,17 +43,33 @@ async function inPage({ wasm, vectors, keep }) {
       open.onerror = () => fail(open.error);
     });
     const store = (mode) => db.transaction("keys", mode).objectStore("keys");
-    await new Promise((done, fail) => Object.assign(store("readwrite").put(key, "static"), { onsuccess: done, onerror: fail }));
-    const back = await new Promise((done, fail) => Object.assign(store("readonly").get("static"), { onerror: fail, onsuccess: (e) => done(e.target.result) }));
+    await new Promise((done, fail) =>
+      Object.assign(store("readwrite").put(key, "static"), {
+        onsuccess: done,
+        onerror: fail,
+      })
+    );
+    const back = await new Promise((done, fail) =>
+      Object.assign(store("readonly").get("static"), {
+        onerror: fail,
+        onsuccess: (e) => done(e.target.result),
+      })
+    );
     const again = await derive(back, theirs);
-    return !back.extractable && again.every((byte, at) => byte === expected[at]);
+    return (
+      !back.extractable && again.every((byte, at) => byte === expected[at])
+    );
   }
 
   const result = {};
   try {
-    const pair = () => crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+    const pair = () =>
+      crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
     const [a, b] = [await pair(), await pair()];
-    const [ab, ba] = [await derive(a.privateKey, b.publicKey), await derive(b.privateKey, a.publicKey)];
+    const [ab, ba] = [
+      await derive(a.privateKey, b.publicKey),
+      await derive(b.privateKey, a.publicKey),
+    ];
     let exported = true;
     try {
       await crypto.subtle.exportKey("pkcs8", a.privateKey);
@@ -50,9 +77,15 @@ async function inPage({ wasm, vectors, keep }) {
       exported = false;
     }
     const agreed = ab.every((byte, at) => byte === ba[at]);
-    result.x25519 = !a.privateKey.extractable && !exported && agreed ? "non-extractable" : "extractable";
+    result.x25519 =
+      !a.privateKey.extractable && !exported && agreed
+        ? "non-extractable"
+        : "extractable";
     if (!keep) result.x25519 += ", IndexedDB not checked";
-    else result.x25519 += (await keptAgrees(a.privateKey, b.publicKey, ba)) ? ", kept in IndexedDB" : ", NOT kept in IndexedDB";
+    else
+      result.x25519 += (await keptAgrees(a.privateKey, b.publicKey, ba))
+        ? ", kept in IndexedDB"
+        : ", NOT kept in IndexedDB";
   } catch (error) {
     result.x25519 = `none (${error.name}: ${error.message})`;
   }
@@ -77,18 +110,28 @@ for (const kind of [chromium, firefox, webkit]) {
   try {
     browser = await kind.launch({ headless: true });
   } catch {
-    console.log(`${kind.name()}: not installed for this Playwright (npx playwright install ${kind.name()})`);
+    console.log(
+      `${kind.name()}: not installed for this Playwright (npx playwright install ${kind.name()})`
+    );
     continue;
   }
   const page = await browser.newPage();
-  await page.route("http://localhost/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+  await page.route("http://localhost/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" })
+  );
   await page.goto("http://localhost/");
   // WebKit on macOS wraps a CryptoKey it stores with a master key from the login Keychain, and headless it hangs
   // there: the Keychain is out of bounds, so its IndexedDB step is left to a real Safari.
-  const result = await page.evaluate(inPage, { wasm, vectors, keep: kind !== webkit });
+  const result = await page.evaluate(inPage, {
+    wasm,
+    vectors,
+    keep: kind !== webkit,
+  });
   const version = browser.version();
   await browser.close();
-  const checks = result.vectors ? `noise-xx ${result.vectors[0] ? "ok" : "FAILED"}, mesh-vectors ${result.vectors[1] ? "ok" : "FAILED"}` : "no .wasm built";
+  const checks = result.vectors
+    ? `noise-xx ${result.vectors[0] ? "ok" : "FAILED"}, mesh-vectors ${result.vectors[1] ? "ok" : "FAILED"}`
+    : "no .wasm built";
   if (result.vectors?.includes(false)) failed = true;
   console.log(`${kind.name()} ${version}: X25519 ${result.x25519}; ${checks}`);
 }

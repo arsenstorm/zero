@@ -7,12 +7,26 @@ import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { EmptyState } from "./EmptyState";
 import { useCount } from "../lib/shape";
-import { crumbs, iconButton, searchField, type View, ViewToggle, useView, views } from "./View";
+import {
+  crumbs,
+  iconButton,
+  searchField,
+  type View,
+  ViewToggle,
+  useView,
+  views,
+} from "./View";
 import { button, field, primary } from "./ui/look";
 
 // Loops, as the Mac's page (LoopsView): the workspace's loops by name, a search over names and descriptions, New loop,
@@ -29,12 +43,33 @@ export function useLoops() {
   // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    if (status === "ready" && !zero.state.loops) zero.loopsList().then(() => setFailed(null), (e) => setFailed(errorText(e)));
+    if (status === "ready" && !zero.state.loops)
+      zero.loopsList().then(
+        () => setFailed(null),
+        (e) => setFailed(errorText(e))
+      );
   }, [status]);
-  return { all, here: all && findLoops(all.filter((l) => l.workspace === workspace), ""), workspace, failed: all ? null : failed };
+  return {
+    all,
+    here:
+      all &&
+      findLoops(
+        all.filter((l) => l.workspace === workspace),
+        ""
+      ),
+    workspace,
+    failed: all ? null : failed,
+  };
 }
 
-const sample: Loop[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ name: n % 2 ? `a-loop-${n}` : "a-longer-loop", description: "What this loop is for, in a line", body: "", workspace: "", children: [], uses: [] }));
+const sample: Loop[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+  name: n % 2 ? `a-loop-${n}` : "a-longer-loop",
+  description: "What this loop is for, in a line",
+  body: "",
+  workspace: "",
+  children: [],
+  uses: [],
+}));
 // The page: the workspace's loops as cards in a grid, New loop and a search over names and descriptions at its top.
 export function LoopsPage() {
   const { all, here, failed } = useLoops();
@@ -55,7 +90,8 @@ export function LoopsPage() {
           <h1 className={`${crumbs} max-md:hidden`}>Loops</h1>
           <label className={searchField}>
             <Icon name="magnifier" className="size-3.5 shrink-0" />
-            <input data-1p-ignore
+            <input
+              data-1p-ignore
               type="search"
               aria-label="Search loops"
               placeholder="Search loops"
@@ -69,41 +105,82 @@ export function LoopsPage() {
             />
           </label>
           <ViewToggle view={view} set={setView} />
-          <button type="button" aria-label="New loop" title="New loop" onClick={() => setNaming(true)} className={`${iconButton} md:-mr-2`}>
+          <button
+            type="button"
+            aria-label="New loop"
+            title="New loop"
+            onClick={() => setNaming(true)}
+            className={`${iconButton} md:-mr-2`}
+          >
             <Icon name="compose" className="size-4" />
           </button>
         </div>
         {here && !here.length ? (
-          <EmptyState fill title="No loops yet" detail="A loop is an instruction an agent follows when a message names it as @name." />
+          <EmptyState
+            fill
+            title="No loops yet"
+            detail="A loop is an instruction an agent follows when a message names it as @name."
+          />
         ) : failed ? (
           <p role="alert" className="text-sm text-red">
             Zero couldn't list them: {failed}
           </p>
         ) : !here && !kept ? null : (
-          <Skeleton data={found ?? null} sample={bones} label="Loading the loops">
+          <Skeleton
+            data={found ?? null}
+            sample={bones}
+            label="Loading the loops"
+          >
             {(list) =>
               list.length ? (
                 <ul aria-label="Loops" className={views[view].list}>
                   {list.map((l) => (
-                    <LoopCard key={l.name} loop={l} look={views[view]} remove={() => setDeleting(l.name)} />
+                    <LoopCard
+                      key={l.name}
+                      loop={l}
+                      look={views[view]}
+                      remove={() => setDeleting(l.name)}
+                    />
                   ))}
                 </ul>
               ) : (
-                <p className="pt-6 text-center text-sm text-faint">No loops match</p>
+                <p className="pt-6 text-center text-sm text-faint">
+                  No loops match
+                </p>
               )
             }
           </Skeleton>
         )}
       </div>
-      {naming && <NewLoop loops={all ?? []} onClose={() => setNaming(false)} made={(name) => navigate({ to: "/loops/$name", params: { name } })} />}
-      {deleting && <DeleteLoop name={deleting} onClose={() => setDeleting(null)} gone={() => {}} />}
+      {naming && (
+        <NewLoop
+          loops={all ?? []}
+          onClose={() => setNaming(false)}
+          made={(name) => navigate({ to: "/loops/$name", params: { name } })}
+        />
+      )}
+      {deleting && (
+        <DeleteLoop
+          name={deleting}
+          onClose={() => setDeleting(null)}
+          gone={() => {}}
+        />
+      )}
     </div>
   );
 }
 
 // A loop's card: "@name" over its description; its ⋯ shown under the pointer.
 // A component of its own: Skullet walks what the list's function returns.
-function LoopCard({ loop, look, remove }: { loop: Loop; look: (typeof views)[View]; remove: () => void }) {
+function LoopCard({
+  loop,
+  look,
+  remove,
+}: {
+  loop: Loop;
+  look: (typeof views)[View];
+  remove: () => void;
+}) {
   const items = (
     <>
       <DropdownMenuItem onClick={() => copyName(loop.name)}>
@@ -124,10 +201,18 @@ function LoopCard({ loop, look, remove }: { loop: Loop; look: (typeof views)[Vie
       <Icon name="repeat" className={look.icon} />
       <span className={`${look.title} shrink-0`}>@{loop.name}</span>
       <span className={`${look.detail} pr-9`}>{loop.description}</span>
-      <Link to="/loops/$name" params={{ name: loop.name }} aria-label={`@${loop.name}`} className={look.cover} />
+      <Link
+        to="/loops/$name"
+        params={{ name: loop.name }}
+        aria-label={`@${loop.name}`}
+        className={look.cover}
+      />
       {!sampled && (
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label={`More for @${loop.name}`} className={look.dots}>
+          <DropdownMenuTrigger
+            aria-label={`More for @${loop.name}`}
+            className={look.dots}
+          >
             <Icon name="dots" className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
@@ -139,7 +224,15 @@ function LoopCard({ loop, look, remove }: { loop: Loop; look: (typeof views)[Vie
 }
 
 // "Delete @name?": a loop has no trash, so it's asked first.
-function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void; gone: () => void }) {
+function DeleteLoop({
+  name,
+  onClose,
+  gone,
+}: {
+  name: string;
+  onClose: () => void;
+  gone: () => void;
+}) {
   return (
     <Confirm
       title={`Delete @${name}?`}
@@ -148,7 +241,9 @@ function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void
       onClose={onClose}
       // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
       run={async () => {
-        zero.deleteLoop(name).catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+        zero
+          .deleteLoop(name)
+          .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
         gone();
       }}
     />
@@ -156,7 +251,15 @@ function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void
 }
 
 // A name typed, the loop it makes shown under it as "@slug", or why it won't do; made empty in the workspace shown.
-export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () => void; made: (name: string) => void }) {
+export function NewLoop({
+  loops,
+  onClose,
+  made,
+}: {
+  loops: Loop[];
+  onClose: () => void;
+  made: (name: string) => void;
+}) {
   const workspace = useZero((s) => s.workspace);
   const [typed, setTyped] = useState("");
   const name = slug(typed);
@@ -165,7 +268,11 @@ export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () =
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!name || refused) return;
-    zero.makeLoop(name, workspace).catch((err) => zero.fail(`Zero couldn't make @${name}: ${errorText(err)}`));
+    zero
+      .makeLoop(name, workspace)
+      .catch((err) =>
+        zero.fail(`Zero couldn't make @${name}: ${errorText(err)}`)
+      );
     onClose();
     made(name);
   }
@@ -175,7 +282,8 @@ export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () =
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle>New loop</DialogTitle>
-          <input data-1p-ignore
+          <input
+            data-1p-ignore
             aria-label="Name"
             placeholder="Name"
             value={typed}
@@ -186,13 +294,20 @@ export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () =
           />
           {/* The name it will have, or why it can't, beside the buttons: it never moves the field. */}
           <div className="flex items-center gap-2">
-            <p role={said ? "alert" : undefined} className={`min-w-0 flex-1 truncate text-[12px] ${said ? "text-red" : "text-muted"}`}>
+            <p
+              role={said ? "alert" : undefined}
+              className={`min-w-0 flex-1 truncate text-[12px] ${said ? "text-red" : "text-muted"}`}
+            >
               {said ?? (name ? `@${name}` : " ")}
             </p>
             <DialogClose type="button" className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={!name || !!refused} className={primary}>
+            <button
+              type="submit"
+              disabled={!name || !!refused}
+              className={primary}
+            >
               Create
             </button>
           </div>

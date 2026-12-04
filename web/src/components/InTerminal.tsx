@@ -9,16 +9,25 @@ import { ghost } from "./ui/look";
 // setting may be an .app's path. Zero reads the settings when it's ready (zero.ts load).
 function useTerminalName() {
   const app = useZero((s) => s.settings?.terminalApp);
-  return app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : "the terminal";
+  return app
+    ? (app.split("/").pop() ?? app).replace(/\.app$/, "")
+    : "the terminal";
 }
 
 // The terminal opens on zerod's own machine: only its own page offers it (a relay refuses both ops), never for
 // another Mac's task.
-const here = (c: Conversation | undefined, relayed: boolean | undefined) => !!c && !relayed && !c.device;
+const here = (c: Conversation | undefined, relayed: boolean | undefined) =>
+  !!c && !relayed && !c.device;
 
 // The task menu's row (OpenIn.continueItem): its CLI in the terminal on its own resume, once the agent has a thread; Back
 // to Zero once it's there, which ends it. Its own component, drawn only with the menu open.
-export function ContinueRow({ id, act }: { id: string; act: (what: string, op: string) => () => unknown }) {
+export function ContinueRow({
+  id,
+  act,
+}: {
+  id: string;
+  act: (what: string, op: string) => () => unknown;
+}) {
   const conversation = useZero((s) => s.conversations[id]);
   const relayed = useZero((s) => s.relayed);
   const name = useTerminalName();
@@ -41,18 +50,37 @@ export function ContinueRow({ id, act }: { id: string; act: (what: string, op: s
 // In the composer's place while the task is open in the terminal (ConversationView's inTerminal): what's so, and the
 // way back, which ends the CLI there.
 // `machine`: another Mac's name, for its task; through the relay, Zero's machine, which the page has no name for.
-export function InTerminal({ conversation, machine }: { conversation: Conversation; machine?: string | null }) {
+export function InTerminal({
+  conversation,
+  machine,
+}: {
+  conversation: Conversation;
+  machine?: string | null;
+}) {
   const name = useTerminalName();
   const relayed = useZero((s) => s.relayed);
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <div className="flex min-h-14 items-center gap-2.5 rounded-[26px] bg-composer py-2 pr-2.5 pl-4 shadow-card">
       <Icon name="terminal" className="size-4 shrink-0 text-muted" />
-      <p role={failed ? "alert" : "status"} className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}>
-        {failed ?? `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : relayed ? " on Zero's machine" : ""}. Exit it there to carry on here.`}
+      <p
+        role={failed ? "alert" : "status"}
+        className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}
+      >
+        {failed ??
+          `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : relayed ? " on Zero's machine" : ""}. Exit it there to carry on here.`}
       </p>
       {here(conversation, relayed) && (
-        <button type="button" className={ghost} onClick={() => zero.call("closeTerminal", { session: conversation.id }).then(() => setFailed(null), (e) => setFailed(`Zero couldn't bring it back: ${errorText(e)}`))}>
+        <button
+          type="button"
+          className={ghost}
+          onClick={() =>
+            zero.call("closeTerminal", { session: conversation.id }).then(
+              () => setFailed(null),
+              (e) => setFailed(`Zero couldn't bring it back: ${errorText(e)}`)
+            )
+          }
+        >
           <Icon name="arrow-left" className="size-4" />
           Back to Zero
         </button>

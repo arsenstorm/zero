@@ -13,11 +13,35 @@ diffs-container {
   --diffs-bg-separator-override: var(--raised);
   --diffs-addition-color-override: var(--green);
   --diffs-deletion-color-override: var(--red);
-  --diffs-bg-addition-override: color-mix(in oklab, var(--page) 88%, var(--green));
-  --diffs-bg-addition-number-override: color-mix(in oklab, var(--page) 88%, var(--green));
-  --diffs-bg-addition-emphasis-override: color-mix(in oklab, var(--page) 76%, var(--green));
-  --diffs-bg-deletion-override: color-mix(in oklab, var(--page) 88%, var(--red));
-  --diffs-bg-deletion-number-override: color-mix(in oklab, var(--page) 88%, var(--red));
-  --diffs-bg-deletion-emphasis-override: color-mix(in oklab, var(--page) 76%, var(--red));
+  --diffs-bg-addition-override: color-mix(
+    in oklab,
+    var(--page) 88%,
+    var(--green)
+  );
+  --diffs-bg-addition-number-override: color-mix(
+    in oklab,
+    var(--page) 88%,
+    var(--green)
+  );
+  --diffs-bg-addition-emphasis-override: color-mix(
+    in oklab,
+    var(--page) 76%,
+    var(--green)
+  );
+  --diffs-bg-deletion-override: color-mix(
+    in oklab,
+    var(--page) 88%,
+    var(--red)
+  );
+  --diffs-bg-deletion-number-override: color-mix(
+    in oklab,
+    var(--page) 88%,
+    var(--red)
+  );
+  --diffs-bg-deletion-emphasis-override: color-mix(
+    in oklab,
+    var(--page) 76%,
+    var(--red)
+  );
   display: block;
 }

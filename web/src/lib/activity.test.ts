@@ -4,10 +4,16 @@ import { activityOf, columns, dayKey, shade, tip, weeksIn } from "./activity";
 test("turns go into local days by account; a CLI's own id is named for it", () => {
   const noon = new Date(2026, 10, 30, 12);
   const hour = Math.floor(noon.getTime() / 3_600_000);
-  const a = activityOf({ hours: { "c-1": { [hour]: 3, [hour + 1]: 2 }, codex: { [hour]: 1 } }, accounts: { "c-1": { label: "you@work" } } });
+  const a = activityOf({
+    hours: { "c-1": { [hour]: 3, [hour + 1]: 2 }, codex: { [hour]: 1 } },
+    accounts: { "c-1": { label: "you@work" } },
+  });
   expect(a.totals.get(dayKey(noon))).toBe(6);
   expect(a.names.codex).toBe("Codex's own sign-in");
-  expect(tip(a, noon).split("\n").slice(1)).toEqual(["you@work: 5", "Codex's own sign-in: 1"]);
+  expect(tip(a, noon).split("\n").slice(1)).toEqual([
+    "you@work: 5",
+    "Codex's own sign-in: 1",
+  ]);
   expect(tip(a, noon)).toStartWith("6 turns · ");
 });
 

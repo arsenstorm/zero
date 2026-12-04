@@ -1,6 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { defaultBrowser, extensions as inOrder, firstOf, moved, siteOf } from "../lib/browsers";
+import {
+  defaultBrowser,
+  extensions as inOrder,
+  firstOf,
+  moved,
+  siteOf,
+} from "../lib/browsers";
 import { useBrowsersRead } from "../lib/on-browsers";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
@@ -8,7 +14,12 @@ import { errorText, useZero, zero } from "../lib/zero";
 import { Frame, Row, Section, Switch } from "./Settings";
 import { Icon } from "./ui/icon";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { field, ghost, more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
@@ -19,10 +30,24 @@ import { Skeleton } from "./ui/skeleton";
 
 // `order`: the paired extensions' keys, the default first; absent until the user picks one (job 3).
 type Kept = { blocked: string[]; dialogs: boolean; order?: string[] };
-type Attached = { id: string; name: string; version: string; connected?: boolean };
+type Attached = {
+  id: string;
+  name: string;
+  version: string;
+  connected?: boolean;
+};
 
-const sample: Device = { key: "x", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: 0, state: "online", you: false };
-const readOnly = "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
+const sample: Device = {
+  key: "x",
+  name: "Chrome on this Mac",
+  kind: "extension",
+  level: "work",
+  addedAt: 0,
+  state: "online",
+  you: false,
+};
+const readOnly =
+  "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
 
 export function BrowsersSettings() {
   const relayed = useZero((s) => s.relayed);
@@ -37,10 +62,19 @@ export function BrowsersSettings() {
     if (unread.current)
       zero.call("browserSettings").then(
         (k) => ((unread.current = false), setKept(k as Kept), setError(null)),
-        (e) => setError(`Zero couldn't read the browser settings: ${errorText(e)}`),
+        (e) =>
+          setError(`Zero couldn't read the browser settings: ${errorText(e)}`)
       );
-    zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
-    zero.call("browsers").then((b) => setAttached((b as Attached[]).filter((a) => a.connected !== false)), () => {});
+    zero.call("devices").then(
+      (d) =>
+        setExtensions((d as Device[]).filter((x) => x.kind === "extension")),
+      () => setExtensions([])
+    );
+    zero.call("browsers").then(
+      (b) =>
+        setAttached((b as Attached[]).filter((a) => a.connected !== false)),
+      () => {}
+    );
   });
 
   async function save(next: Kept) {
@@ -62,7 +96,23 @@ export function BrowsersSettings() {
   const blockedBones = Number(useShape("blocked", kept?.blocked.length, "1"));
   return (
     <Frame title="Browsers" error={error}>
-      <Skeleton data={loaded} sample={{ kept: { blocked: Array.from({ length: blockedBones }, (_, n) => `bank-${n}.com`), dialogs: false }, extensions: Array.from({ length: bones }, (_, n) => ({ ...sample, key: `x${n}` })) }} label="Loading the browsers">
+      <Skeleton
+        data={loaded}
+        sample={{
+          kept: {
+            blocked: Array.from(
+              { length: blockedBones },
+              (_, n) => `bank-${n}.com`
+            ),
+            dialogs: false,
+          },
+          extensions: Array.from({ length: bones }, (_, n) => ({
+            ...sample,
+            key: `x${n}`,
+          })),
+        }}
+        label="Loading the browsers"
+      >
         {({ kept: k, extensions: list }) => (
           // Frame's gap between sections, as Skullet wraps them in its own box.
           <div className="flex flex-col gap-8">
@@ -78,17 +128,30 @@ export function BrowsersSettings() {
               {list.length ? (
                 inOrder(list, k.order).map((d, at, ordered) => {
                   const on = attached.find((a) => a.id === d.key);
-                  const isDefault = defaultBrowser(ordered, k.order, attached.map((a) => a.id))?.key === d.key;
+                  const isDefault =
+                    defaultBrowser(
+                      ordered,
+                      k.order,
+                      attached.map((a) => a.id)
+                    )?.key === d.key;
                   const order = (keys: string[]) => save({ ...k, order: keys });
                   const items = (
                     <>
                       {!isDefault && (
-                        <DropdownMenuItem disabled={relayed} title={relayed ? readOnly : undefined} onClick={() => order(firstOf(ordered, d.key))}>
+                        <DropdownMenuItem
+                          disabled={relayed}
+                          title={relayed ? readOnly : undefined}
+                          onClick={() => order(firstOf(ordered, d.key))}
+                        >
                           <Icon name="circle-check" />
                           Make default
                         </DropdownMenuItem>
                       )}
-                      <DropdownMenuItem disabled={relayed || at === 0} title={relayed ? readOnly : undefined} onClick={() => order(moved(ordered, d.key, -1))}>
+                      <DropdownMenuItem
+                        disabled={relayed || at === 0}
+                        title={relayed ? readOnly : undefined}
+                        onClick={() => order(moved(ordered, d.key, -1))}
+                      >
                         <Icon name="arrow-up" />
                         Move up
                       </DropdownMenuItem>
@@ -103,20 +166,39 @@ export function BrowsersSettings() {
                     </>
                   );
                   const row = (
-                    <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero ${on.version}` : ""}` : "Not connected"}>
+                    <Row
+                      key={d.key}
+                      title={d.name}
+                      detail={
+                        on
+                          ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
+                          : "Not connected"
+                      }
+                    >
                       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
                       {ordered.length > 1 && isDefault && (
-                        <span title="New tasks use it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+                        <span
+                          title="New tasks use it unless you pick another"
+                          className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted"
+                        >
                           Default
                         </span>
                       )}
-                      <span className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`} aria-hidden />
+                      <span
+                        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`}
+                        aria-hidden
+                      />
                       {ordered.length > 1 && (
                         <DropdownMenu>
-                          <DropdownMenuTrigger aria-label={`More for ${d.name}`} className={more}>
+                          <DropdownMenuTrigger
+                            aria-label={`More for ${d.name}`}
+                            className={more}
+                          >
                             <Icon name="dots" className="size-4" />
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+                          <DropdownMenuContent align="end">
+                            {items}
+                          </DropdownMenuContent>
                         </DropdownMenu>
                       )}
                     </Row>
@@ -131,13 +213,20 @@ export function BrowsersSettings() {
                   );
                 })
               ) : (
-                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>
+                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+                  None yet
+                </li>
               )}
             </Section>
             <ChromeExtension />
             <Section title="Dialogs">
-              <Row title="Replace pages' dialogs in agents' tabs" detail="Alerts and prompts answer at once; the agent is told.">
-                <span className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">Experimental</span>
+              <Row
+                title="Replace pages' dialogs in agents' tabs"
+                detail="Alerts and prompts answer at once; the agent is told."
+              >
+                <span className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+                  Experimental
+                </span>
                 <Switch
                   on={k.dialogs}
                   label="Replace pages' dialogs in agents' tabs"
@@ -147,7 +236,11 @@ export function BrowsersSettings() {
                 />
               </Row>
             </Section>
-            <BlockedSites sites={k.blocked} relayed={!!relayed} save={(blocked) => save({ ...k, blocked })} />
+            <BlockedSites
+              sites={k.blocked}
+              relayed={!!relayed}
+              save={(blocked) => save({ ...k, blocked })}
+            />
           </div>
         )}
       </Skeleton>
@@ -156,7 +249,15 @@ export function BrowsersSettings() {
 }
 
 // The sites no task may open, in every browser: one a row, removed from its row, added from the last.
-function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: boolean; save: (sites: string[]) => void }) {
+function BlockedSites({
+  sites,
+  relayed,
+  save,
+}: {
+  sites: string[];
+  relayed: boolean;
+  save: (sites: string[]) => void;
+}) {
   const [adding, setAdding] = useState("");
   const [wrong, setWrong] = useState(false);
   function add(e: FormEvent) {
@@ -191,7 +292,13 @@ function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: bool
             placeholder="Add a site, such as bank.com"
             value={adding}
             disabled={relayed}
-            title={relayed ? readOnly : wrong ? "A site's name, such as bank.com" : undefined}
+            title={
+              relayed
+                ? readOnly
+                : wrong
+                  ? "A site's name, such as bank.com"
+                  : undefined
+            }
             aria-invalid={wrong}
             onChange={(e) => (setAdding(e.target.value), setWrong(false))}
             autoComplete="off"
@@ -227,7 +334,9 @@ function ChromeExtension() {
     if (!zip) return;
     const bytes = Uint8Array.from(atob(zip.data), (c) => c.charCodeAt(0));
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+    link.href = URL.createObjectURL(
+      new Blob([bytes], { type: "application/zip" })
+    );
     link.download = zip.name;
     link.click();
     // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
@@ -236,8 +345,18 @@ function ChromeExtension() {
   const code = "rounded bg-well px-1 font-mono text-[12px] text-ink";
   return (
     <Section title="Zero for Chrome">
-      <Row title={zip ? `Version ${zip.version}` : off ? "Not in this Zero" : "\u00a0"} detail={off ?? (zip ? zip.name : "\u00a0")}>
-        <button type="button" disabled={!zip} onClick={download} className={`${ghost} mr-1`}>
+      <Row
+        title={
+          zip ? `Version ${zip.version}` : off ? "Not in this Zero" : "\u00a0"
+        }
+        detail={off ?? (zip ? zip.name : "\u00a0")}
+      >
+        <button
+          type="button"
+          disabled={!zip}
+          onClick={download}
+          className={`${ghost} mr-1`}
+        >
           Download
         </button>
       </Row>
@@ -245,11 +364,16 @@ function ChromeExtension() {
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-muted text-pretty">
           <li>Download it with the button above, and unzip it.</li>
           <li>
-            Open <span className={code}>chrome://extensions</span> and turn on Developer mode.
+            Open <span className={code}>chrome://extensions</span> and turn on
+            Developer mode.
           </li>
           <li>Click Load unpacked, and pick the unzipped folder.</li>
           <li>
-            Make sure its ID is <span className={`${code} break-all`}>{zip?.id ?? "jodbblimebolpomichflhefciboopife"}</span>.
+            Make sure its ID is{" "}
+            <span className={`${code} break-all`}>
+              {zip?.id ?? "jodbblimebolpomichflhefciboopife"}
+            </span>
+            .
           </li>
           <li>
             Pair it:{" "}
@@ -267,12 +391,16 @@ function ChromeExtension() {
             ) : (
               <>
                 open{" "}
-                <Link to="/settings/devices" className="font-medium text-ink underline decoration-dashed underline-offset-4">
+                <Link
+                  to="/settings/devices"
+                  className="font-medium text-ink underline decoration-dashed underline-offset-4"
+                >
                   Settings › Devices
                 </Link>
               </>
             )}
-            , click Add device, and Copy link under Add a browser extension. Paste the link in the extension's Pair page in Chrome.
+            , click Add device, and Copy link under Add a browser extension.
+            Paste the link in the extension's Pair page in Chrome.
           </li>
         </ol>
       </li>

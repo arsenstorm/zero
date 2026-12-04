@@ -4,7 +4,10 @@ import { PhoneBar } from "../components/PhoneBar";
 
 export const Route = createFileRoute("/pads/")({
   component: PadsIndex,
-  validateSearch: (search: Record<string, unknown>): { folder?: string } => (typeof search.folder === "string" && search.folder ? { folder: search.folder } : {}),
+  validateSearch: (search: Record<string, unknown>): { folder?: string } =>
+    typeof search.folder === "string" && search.folder
+      ? { folder: search.folder }
+      : {},
 });
 
 // Scratchpads: the workspace's pads in a grid, the folder open in the address.
@@ -14,7 +17,10 @@ function PadsIndex() {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Scratchpads" />
-      <PadsPage folder={folder} open={(f) => navigate({ to: "/pads", search: f ? { folder: f } : {} })} />
+      <PadsPage
+        folder={folder}
+        open={(f) => navigate({ to: "/pads", search: f ? { folder: f } : {} })}
+      />
     </div>
   );
 }

@@ -1,9 +1,28 @@
 import { expect, test } from "bun:test";
-import { advisorsFor, catalogue, guessName, levelsOf, modelName, readable, startAdvisor, startFolder, startOptions, withAdded } from "./models";
+import {
+  advisorsFor,
+  catalogue,
+  guessName,
+  levelsOf,
+  modelName,
+  readable,
+  startAdvisor,
+  startFolder,
+  startOptions,
+  withAdded,
+} from "./models";
 
 const claude = catalogue("claude", [
-  { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
-  { value: "opus", displayName: "Opus 5.5", supportedEffortLevels: ["low", "max"] },
+  {
+    value: "default",
+    displayName: "Default (recommended)",
+    supportedEffortLevels: ["low", "high"],
+  },
+  {
+    value: "opus",
+    displayName: "Opus 5.5",
+    supportedEffortLevels: ["low", "max"],
+  },
 ]);
 
 test("a model id read as its name", () => {
@@ -14,7 +33,14 @@ test("a model id read as its name", () => {
 });
 
 test("a task's model named from its agent's list", () => {
-  expect(claude[1]).toEqual({ id: "opus", name: "Opus 5.5", levels: [{ id: "low", name: "Low" }, { id: "max", name: "Max" }] });
+  expect(claude[1]).toEqual({
+    id: "opus",
+    name: "Opus 5.5",
+    levels: [
+      { id: "low", name: "Low" },
+      { id: "max", name: "Max" },
+    ],
+  });
   expect(modelName("claude", claude, "opus")).toBe("Opus 5.5");
   // Claude Code reports the full id once it runs: the row of the same name.
   expect(modelName("claude", claude, "claude-opus-5-5")).toBe("Opus 5.5");
@@ -24,30 +50,78 @@ test("a task's model named from its agent's list", () => {
 });
 
 test("a model's effort levels", () => {
-  expect(levelsOf("claude", claude, "opus").map((l) => l.id)).toEqual(["low", "max"]);
+  expect(levelsOf("claude", claude, "opus").map((l) => l.id)).toEqual([
+    "low",
+    "max",
+  ]);
   // One Claude Code gives none for, or one not in the list: Claude's five.
-  expect(levelsOf("claude", catalogue("claude", [{ value: "haiku", displayName: "Haiku" }]), "haiku")).toHaveLength(5);
+  expect(
+    levelsOf(
+      "claude",
+      catalogue("claude", [{ value: "haiku", displayName: "Haiku" }]),
+      "haiku"
+    )
+  ).toHaveLength(5);
   expect(levelsOf("claude", claude, "fake")).toHaveLength(5);
   expect(levelsOf("opencode", [], "glm")).toEqual([]);
 });
 
 test("what each list says of a model, and nothing more", () => {
   const [opus, haiku, long] = catalogue("claude", [
-    { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "For complex work", supportedEffortLevels: ["low", "high"] },
-    { value: "haiku", displayName: "Haiku 5.5", description: "Fastest", supportedEffortLevels: [] },
+    {
+      value: "opus",
+      resolvedModel: "claude-opus-5-5",
+      displayName: "Opus 5.5",
+      description: "For complex work",
+      supportedEffortLevels: ["low", "high"],
+    },
+    {
+      value: "haiku",
+      displayName: "Haiku 5.5",
+      description: "Fastest",
+      supportedEffortLevels: [],
+    },
     { value: "opus[1m]", description: "Opus with a million tokens" },
   ]);
-  expect(opus).toEqual({ id: "opus", name: "Opus 5.5", levels: [{ id: "low", name: "Low" }, { id: "high", name: "High" }], detail: "For complex work", resolved: "claude-opus-5-5" });
+  expect(opus).toEqual({
+    id: "opus",
+    name: "Opus 5.5",
+    levels: [
+      { id: "low", name: "Low" },
+      { id: "high", name: "High" },
+    ],
+    detail: "For complex work",
+    resolved: "claude-opus-5-5",
+  });
   expect(haiku.noEffort).toBe(true);
   expect(haiku.levels).toHaveLength(5);
   expect(long.name).toBe("opus");
   expect(long.context).toBe("1M tokens");
   const [gpt] = catalogue("codex", [
-    { id: "gpt-6.1", name: "GPT-6.1", detail: "Latest", levels: [{ id: "low", name: "Low", detail: "Quick" }], defaultLevel: "low" },
+    {
+      id: "gpt-6.1",
+      name: "GPT-6.1",
+      detail: "Latest",
+      levels: [{ id: "low", name: "Low", detail: "Quick" }],
+      defaultLevel: "low",
+    },
   ]);
-  expect(gpt).toEqual({ id: "gpt-6.1", name: "GPT-6.1", detail: "Latest", levels: [{ id: "low", name: "Low", detail: "Quick" }], defaultLevel: "low" });
-  expect(catalogue("opencode", [{ id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" }])[0]).toEqual({
-    id: "opencode-go/glm-5.3", name: "glm-5.3", levels: [], provider: "opencode-go",
+  expect(gpt).toEqual({
+    id: "gpt-6.1",
+    name: "GPT-6.1",
+    detail: "Latest",
+    levels: [{ id: "low", name: "Low", detail: "Quick" }],
+    defaultLevel: "low",
+  });
+  expect(
+    catalogue("opencode", [
+      { id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" },
+    ])[0]
+  ).toEqual({
+    id: "opencode-go/glm-5.3",
+    name: "glm-5.3",
+    levels: [],
+    provider: "opencode-go",
   });
 });
 
@@ -63,7 +137,11 @@ test("a Claude model's advisors: none weaker than itself, none for another famil
 
 test("a new task starts with the advisor only when the chip's model can have it", () => {
   const list = catalogue("claude", [
-    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5" },
+    {
+      value: "default",
+      displayName: "Default (recommended)",
+      description: "Opus 5.5",
+    },
     { value: "opus", displayName: "Opus 5.5" },
     { value: "sonnet", displayName: "Sonnet 5.5" },
     { value: "haiku", displayName: "Haiku 5.5" },
@@ -78,16 +156,40 @@ test("a new task starts with the advisor only when the chip's model can have it"
 
 test("the selector's state goes into the start request: model, its effort, the advisor", () => {
   const list = catalogue("claude", [
-    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5" },
-    { value: "opus", displayName: "Opus 5.5", supportedEffortLevels: ["low", "high"] },
+    {
+      value: "default",
+      displayName: "Default (recommended)",
+      description: "Opus 5.5",
+    },
+    {
+      value: "opus",
+      displayName: "Opus 5.5",
+      supportedEffortLevels: ["low", "high"],
+    },
     { value: "haiku", displayName: "Haiku 5.5", supportedEffortLevels: [] },
   ]);
-  expect(startOptions("claude", list, null, null, "fable")).toEqual({ model: undefined, effort: undefined, advisor: "fable" });
-  expect(startOptions("claude", list, "opus", "high", "fable")).toEqual({ model: "opus", effort: "high", advisor: "fable" });
+  expect(startOptions("claude", list, null, null, "fable")).toEqual({
+    model: undefined,
+    effort: undefined,
+    advisor: "fable",
+  });
+  expect(startOptions("claude", list, "opus", "high", "fable")).toEqual({
+    model: "opus",
+    effort: "high",
+    advisor: "fable",
+  });
   // Opus can't have a Sonnet advisor: it starts with none.
-  expect(startOptions("claude", list, "opus", "high", "sonnet").advisor).toBeUndefined();
-  expect(startOptions("claude", list, "opus", "max", "")).toEqual({ model: "opus", effort: undefined, advisor: undefined });
-  expect(startOptions("codex", [], "gpt-6.1", null, "fable").advisor).toBeUndefined();
+  expect(
+    startOptions("claude", list, "opus", "high", "sonnet").advisor
+  ).toBeUndefined();
+  expect(startOptions("claude", list, "opus", "max", "")).toEqual({
+    model: "opus",
+    effort: undefined,
+    advisor: undefined,
+  });
+  expect(
+    startOptions("codex", [], "gpt-6.1", null, "fable").advisor
+  ).toBeUndefined();
 });
 
 test("the user's added models follow the CLI's own, once, with Claude's levels", () => {
@@ -99,9 +201,20 @@ test("the user's added models follow the CLI's own, once, with Claude's levels",
   ];
   const list = withAdded("claude", own, added);
   expect(list.map((m) => m.name)).toEqual(["Opus", "Mythos 5.2"]);
-  expect(list[1]).toMatchObject({ detail: "Added in Zero · claude-mythos-5-2", defaultLevel: "high" });
-  expect(list[1].levels.map((l) => l.id)).toEqual(["low", "medium", "high", "xhigh", "max"]);
-  expect(withAdded("codex", [], added)).toEqual([{ id: "gpt-6", name: "GPT-6", detail: "Added in Zero · gpt-6", levels: [] }]);
+  expect(list[1]).toMatchObject({
+    detail: "Added in Zero · claude-mythos-5-2",
+    defaultLevel: "high",
+  });
+  expect(list[1].levels.map((l) => l.id)).toEqual([
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+  ]);
+  expect(withAdded("codex", [], added)).toEqual([
+    { id: "gpt-6", name: "GPT-6", detail: "Added in Zero · gpt-6", levels: [] },
+  ]);
   expect(withAdded("opencode", own, added)).toBe(own);
 });
 

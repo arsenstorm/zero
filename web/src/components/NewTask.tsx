@@ -1,7 +1,12 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { takesPicks } from "../lib/browsers";
-import { type Permissions, providerName, startFolder, startOptions } from "../lib/models";
+import {
+  type Permissions,
+  providerName,
+  startFolder,
+  startOptions,
+} from "../lib/models";
 import { givenBack } from "../lib/message";
 import { useBrowsersRead } from "../lib/on-browsers";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
@@ -14,25 +19,50 @@ import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./NoAccount";
 import { SavedForLater } from "./Notice";
 import { AccountCard } from "./AccountCard";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
 import { pill } from "./ui/look";
-import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import {
+  picked,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
 
 const providers: Provider[] = ["claude", "codex", "opencode"];
 
 // A pick kept in this browser, for the next New task: the agent's own (model, effort) by agent.
 const kept = (name: string) => localStorage.getItem(`zero.${name}`) || null;
-const keep = (name: string, value: string | null) => (value ? localStorage.setItem(`zero.${name}`, value) : localStorage.removeItem(`zero.${name}`));
+const keep = (name: string, value: string | null) =>
+  value
+    ? localStorage.setItem(`zero.${name}`, value)
+    : localStorage.removeItem(`zero.${name}`);
 
 // The first message as typed so far, shared by home's box and /new's: going to /new replaces one box with the other,
 // and words typed meanwhile (into the box going) carry over, with the files attached, by their paths.
 let first = "";
 let attached: string[] = [];
-const draft = { get: () => first, set: (text: string) => void (first = text), images: () => attached, setImages: (paths: string[]) => void (attached = paths) };
+const draft = {
+  get: () => first,
+  set: (text: string) => void (first = text),
+  images: () => attached,
+  setImages: (paths: string[]) => void (attached = paths),
+};
 // New task's box with these words in it, the next time it opens (Later's Start a task from this).
 // Before what is typed there already, never over it; the same words twice are put once.
-export const startFrom = (text: string) => void (first = first.includes(text) ? first : givenBack(text, first));
+export const startFrom = (text: string) =>
+  void (first = first.includes(text) ? first : givenBack(text, first));
 
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
@@ -43,13 +73,19 @@ export function NewTask({ home }: { home?: boolean }) {
   const projects = useZero((s) => s.projects);
   // The rail's workspace: picking another here shows that one, as the rail would.
   const workspace = useZero((s) => s.workspace);
-  const [provider, setProvider] = useState<Provider>(() => kept("provider") ?? "claude");
+  const [provider, setProvider] = useState<Provider>(
+    () => kept("provider") ?? "claude"
+  );
   const [model, setModel] = useState(() => kept(`model.${provider}`));
   const [effort, setEffort] = useState(() => kept(`effort.${provider}`));
   // The account each agent starts as, when it has more than one; none: its default.
-  const [signins, setSignins] = useState(() => Object.fromEntries(providers.map((p) => [p, kept(`signin.${p}`)])));
+  const [signins, setSignins] = useState(() =>
+    Object.fromEntries(providers.map((p) => [p, kept(`signin.${p}`)]))
+  );
   const signin = signins[provider];
-  const [permissions, setPermissions] = useState<Permissions>(() => (kept("permissions") === "unrestricted" ? "unrestricted" : "auto"));
+  const [permissions, setPermissions] = useState<Permissions>(() =>
+    kept("permissions") === "unrestricted" ? "unrestricted" : "auto"
+  );
   const models = useZero((s) => s.models[provider]) ?? [];
   // Claude's advisor, kept as picked; it starts with it only when the model can have it (ZeroCore's startAdvisor).
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
@@ -59,18 +95,31 @@ export function NewTask({ home }: { home?: boolean }) {
   // more are connected and zerod takes a pick (its rows say `connected` since start has `browser`). Its value the
   // default (`used`) until another is picked; only another is sent.
   const status = useZero((s) => s.status);
-  const [browsers, setBrowsers] = useState<{ id: string; name: string; used: boolean; connected?: boolean }[]>([]);
-  useBrowsersRead(() => void zero.call("browsers").then((b) => setBrowsers(b as typeof browsers), () => {}));
+  const [browsers, setBrowsers] = useState<
+    { id: string; name: string; used: boolean; connected?: boolean }[]
+  >([]);
+  useBrowsersRead(
+    () =>
+      void zero.call("browsers").then(
+        (b) => setBrowsers(b as typeof browsers),
+        () => {}
+      )
+  );
   const connected = browsers.filter((b) => b.connected);
   const offered = takesPicks(browsers) && connected.length > 1;
   const usual = connected.find((b) => b.used)?.id ?? "";
   const [browser, setBrowser] = useState("");
   // With the default asleep, the first connected one: shown, and sent.
-  const shownBrowser = connected.some((b) => b.id === browser) ? browser : usual || (connected[0]?.id ?? "");
-  const pickedBrowser = offered && shownBrowser !== usual ? shownBrowser : undefined;
+  const shownBrowser = connected.some((b) => b.id === browser)
+    ? browser
+    : usual || (connected[0]?.id ?? "");
+  const pickedBrowser =
+    offered && shownBrowser !== usual ? shownBrowser : undefined;
   // An agent none of whose accounts is signed in can't start a task: offered off, with why. Unknown until listed.
   const off = (p: Provider) =>
-    accounts && !accounts.signins.some((s) => s.cli === p && !s.pending) ? `No ${providerName[p] ?? p} account yet: add one in Agents` : null;
+    accounts && !accounts.signins.some((s) => s.cli === p && !s.pending)
+      ? `No ${providerName[p] ?? p} account yet: add one in Agents`
+      : null;
   const ready = providers.filter((p) => !off(p));
   // The agent kept from last time has none now: the first that has one.
   useEffect(() => {
@@ -102,9 +151,21 @@ export function NewTask({ home }: { home?: boolean }) {
   };
 
   return (
-    <div data-home={home || undefined} className="relative flex h-full flex-col">
+    <div
+      data-home={home || undefined}
+      className="relative flex h-full flex-col"
+    >
       {/* On a phone the folder is in the bar, as the iPhone's folder pill: the composer's row keeps the rest. */}
-      <PhoneBar title="New task" actions={<ProjectPick value={project} onChange={pickProject} className="max-w-1/2" />} />
+      <PhoneBar
+        title="New task"
+        actions={
+          <ProjectPick
+            value={project}
+            onChange={pickProject}
+            className="max-w-1/2"
+          />
+        }
+      />
       <div className="flex flex-1 flex-col justify-end px-4 md:justify-center pb-[max(16px,env(safe-area-inset-bottom))] md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
           <h1 className="flex items-center gap-3 px-1 text-3xl font-semibold tracking-[-0.02em] max-md:hidden">
@@ -127,25 +188,58 @@ export function NewTask({ home }: { home?: boolean }) {
                 // A folder no longer listed is none: the task gets a new one in ~/Zero.
                 const cwd = startFolder(project, projects);
                 // An account no longer listed is none: the agent's default.
-                const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
-                const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account, browser: pickedBrowser };
+                const account =
+                  signin &&
+                  accounts?.signins.some(
+                    (a) => a.id === signin && a.cli === provider && !a.pending
+                  )
+                    ? signin
+                    : undefined;
+                const as = {
+                  cwd,
+                  ...startOptions(provider, models, model, effort, advisor),
+                  permissions,
+                  signin: account,
+                  browser: pickedBrowser,
+                };
                 // Its page at once; zerod's id if it made another (a clock far from zerod's). Refused, back here with
                 // the words, and the Rail says why. Either only while its page still shows.
-                const { id, started } = zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
+                const { id, started } = zero.startTask(
+                  text,
+                  chosen?.id ?? null,
+                  provider,
+                  as,
+                  images,
+                  previews
+                );
                 navigate({ to: "/t/$id", params: { id } });
-                const shown = () => router.state.location.pathname === `/t/${id}`;
+                const shown = () =>
+                  router.state.location.pathname === `/t/${id}`;
                 started.then(
-                  (made) => void (made !== id && shown() && navigate({ to: "/t/$id", params: { id: made }, replace: true })),
+                  (made) =>
+                    void (
+                      made !== id &&
+                      shown() &&
+                      navigate({
+                        to: "/t/$id",
+                        params: { id: made },
+                        replace: true,
+                      })
+                    ),
                   (e) => {
                     zero.fail(`Zero couldn't start it: ${errorText(e)}`);
                     // The words back in New task's box, wherever the user is now; its page only if the task's still shows.
                     startFrom(text);
                     if (shown()) navigate({ to: "/new", replace: true });
-                  },
+                  }
                 );
               }}
             >
-              <ProjectPick value={project} onChange={pickProject} className="max-md:hidden" />
+              <ProjectPick
+                value={project}
+                onChange={pickProject}
+                className="max-md:hidden"
+              />
               {workspaces.length > 0 && <Pick {...workspacePick} />}
               <ModelSelector
                 providers={providers}
@@ -166,7 +260,8 @@ export function NewTask({ home }: { home?: boolean }) {
                   setModel(m);
                   keep("provider", p);
                   keep(`model.${p}`, m);
-                  const level = e ?? (p !== provider ? kept(`effort.${p}`) : effort);
+                  const level =
+                    e ?? (p !== provider ? kept(`effort.${p}`) : effort);
                   setEffort(level);
                   if (e) keep(`effort.${p}`, e);
                 }}
@@ -190,22 +285,39 @@ export function NewTask({ home }: { home?: boolean }) {
               />
               {/* Last: it comes once zerod's list is read, and moves nothing then. */}
               {offered && <Pick {...browserPick} />}
-              <Folded picks={[...(workspaces.length > 0 ? [workspacePick] : []), ...(offered ? [browserPick] : [])]} />
+              <Folded
+                picks={[
+                  ...(workspaces.length > 0 ? [workspacePick] : []),
+                  ...(offered ? [browserPick] : []),
+                ]}
+              />
             </Composer>
           </div>
         </div>
       </div>
-      {home && <SavedForLater className="absolute bottom-6 left-1/2 -translate-x-1/2 max-md:hidden" />}
+      {home && (
+        <SavedForLater className="absolute bottom-6 left-1/2 -translate-x-1/2 max-md:hidden" />
+      )}
     </div>
   );
 }
 
-type Choice = { label: string; icon: IconName; value: string; options: [string, string][]; onChange: (v: string) => void };
+type Choice = {
+  label: string;
+  icon: IconName;
+  value: string;
+  options: [string, string][];
+  onChange: (v: string) => void;
+};
 
 // A choice in the composer's row: a quiet label that opens Zero's selector. On a phone, it's in Folded's ⋯.
 function Pick({ label, value, options, onChange }: Choice) {
   return (
-    <Select items={Object.fromEntries(options)} value={value} onValueChange={picked(onChange)}>
+    <Select
+      items={Object.fromEntries(options)}
+      value={value}
+      onValueChange={picked(onChange)}
+    >
       <SelectTrigger aria-label={label} className="max-md:hidden">
         <SelectValue />
       </SelectTrigger>
@@ -232,11 +344,21 @@ function Folded({ picks }: { picks: Choice[] }) {
     ));
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={picks.map((p) => p.label).join(" and ")} className={`${pill} min-w-11 justify-center md:hidden`}>
-        <Icon name={picks.length === 1 ? picks[0].icon : "dots"} className="size-4" />
+      <DropdownMenuTrigger
+        aria-label={picks.map((p) => p.label).join(" and ")}
+        className={`${pill} min-w-11 justify-center md:hidden`}
+      >
+        <Icon
+          name={picks.length === 1 ? picks[0].icon : "dots"}
+          className="size-4"
+        />
       </DropdownMenuTrigger>
       {/* A narrow window leaves it only so much room: a long name is cut. */}
-      <DropdownMenuContent side="top" align="start" className="max-w-(--available-width)">
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        className="max-w-(--available-width)"
+      >
         {picks.length === 1 ? (
           // One alone opens on its options, under its name: no row to tap through.
           <DropdownMenuGroup>
@@ -249,9 +371,16 @@ function Folded({ picks }: { picks: Choice[] }) {
               <DropdownMenuSubTrigger>
                 <Icon name={p.icon} />
                 {p.label}
-                <span className="ml-auto min-w-0 truncate pl-3 text-menu-icon">{p.options.find(([v]) => v === p.value)?.[1]}</span>
+                <span className="ml-auto min-w-0 truncate pl-3 text-menu-icon">
+                  {p.options.find(([v]) => v === p.value)?.[1]}
+                </span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-w-(--available-width)">
+              <DropdownMenuContent
+                side="right"
+                align="start"
+                sideOffset={4}
+                className="max-w-(--available-width)"
+              >
                 {options(p)}
               </DropdownMenuContent>
             </DropdownMenuSub>

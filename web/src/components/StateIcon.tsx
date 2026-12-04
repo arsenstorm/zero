@@ -22,14 +22,23 @@ const icons: Record<BoardState, [IconName, string]> = {
 
 function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
   const [name, tint] = icons[state] ?? icons.idle;
-  return <Icon name={name} fill={state === "paused" ? "outline" : "glyph"} className={`${size === "pill" ? "size-3" : state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5"} ${tint}`} />;
+  return (
+    <Icon
+      name={name}
+      fill={state === "paused" ? "outline" : "glyph"}
+      className={`${size === "pill" ? "size-3" : state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5"} ${tint}`}
+    />
+  );
 }
 
 // With a mouse 14 px, as the Mac's (its spinner 12 in 14); 16 in a 20 px box to a finger.
 // `why`: the tip, when it says more than the state's name (lib/sidebar.ts).
 export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
   return (
-    <span className="flex size-5 shrink-0 items-center justify-center md:size-3.5" title={why ?? stateTitle(state)}>
+    <span
+      className="flex size-5 shrink-0 items-center justify-center md:size-3.5"
+      title={why ?? stateTitle(state)}
+    >
       <Glyph state={state} size="row" />
       <span className="sr-only">{stateTitle(state)}</span>
     </span>
@@ -40,10 +49,16 @@ export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
 // Its word in the state's own colour. A task in the terminal names the app ("In Ghostty"), when zerod's settings say it.
 export function StatePill({ state }: { state: BoardState }) {
   const tint = (icons[state] ?? icons.idle)[1];
-  const app = useZero((s) => (state === "inTerminal" ? s.settings?.terminalApp : undefined));
-  const terminal = app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : null;
+  const app = useZero((s) =>
+    state === "inTerminal" ? s.settings?.terminalApp : undefined
+  );
+  const terminal = app
+    ? (app.split("/").pop() ?? app).replace(/\.app$/, "")
+    : null;
   return (
-    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${tint.split(" ")[0]} bg-current/12`}>
+    <span
+      className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${tint.split(" ")[0]} bg-current/12`}
+    >
       <Glyph state={state} size="pill" />
       <span>{terminal ? `In ${terminal}` : stateTitle(state)}</span>
     </span>
@@ -51,4 +66,5 @@ export function StatePill({ state }: { state: BoardState }) {
 }
 
 // A state's colour, as a text class: for marks drawn in it (`bg-current`).
-export const stateTint = (state: BoardState) => (icons[state] ?? icons.idle)[1].split(" ")[0];
+export const stateTint = (state: BoardState) =>
+  (icons[state] ?? icons.idle)[1].split(" ")[0];

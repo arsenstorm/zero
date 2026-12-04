@@ -6,7 +6,11 @@ import { machines, useMacNames } from "../lib/network";
 import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
 import { placeOf, useZero } from "../lib/zero";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -16,18 +20,46 @@ import { Skeleton } from "./ui/skeleton";
 // at the far end what steps through its list. A phone keeps PhoneBar.
 // `crumbs`: the places before the name, each a link or words. `heading`: the name is the page's h1 (a pad and a Later
 // item have their own). `title` null: still loading, its place held.
-export function TopBar({ crumbs, title, heading, icon, menu, trail }: { crumbs: ReactNode[]; title: string | null; heading?: boolean; icon?: ReactNode; menu?: ReactNode; trail?: ReactNode }) {
+export function TopBar({
+  crumbs,
+  title,
+  heading,
+  icon,
+  menu,
+  trail,
+}: {
+  crumbs: ReactNode[];
+  title: string | null;
+  heading?: boolean;
+  icon?: ReactNode;
+  menu?: ReactNode;
+  trail?: ReactNode;
+}) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 px-5 max-md:hidden">
-      <Skeleton data={title} sample="A task's name, about this long" label="Loading the name" className="min-w-0">
+      <Skeleton
+        data={title}
+        sample="A task's name, about this long"
+        label="Loading the name"
+        className="min-w-0"
+      >
         {(name) => (
-          <nav aria-label="Where it is" className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
+          <nav
+            aria-label="Where it is"
+            className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium"
+          >
             {crumbs.map((c, i) => (
               // Quieter than the name, and giving way first when the bar is short of room (the Mac's lead before a
               // worker): whole up to 240 px while there is room.
-              <span key={i} className="flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal text-muted">
+              <span
+                key={i}
+                className="flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal text-muted"
+              >
                 <span className="min-w-0 truncate">{c}</span>
-                <Icon name="chevron-right" className="size-2.5 shrink-0 text-faint" />
+                <Icon
+                  name="chevron-right"
+                  className="size-2.5 shrink-0 text-faint"
+                />
               </span>
             ))}
             {icon && <span className="flex shrink-0">{icon}</span>}
@@ -36,7 +68,11 @@ export function TopBar({ crumbs, title, heading, icon, menu, trail }: { crumbs: 
           </nav>
         )}
       </Skeleton>
-      {trail && <div className="ml-auto flex shrink-0 items-center gap-0.5">{trail}</div>}
+      {trail && (
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          {trail}
+        </div>
+      )}
     </header>
   );
 }
@@ -64,7 +100,15 @@ export function TaskSteps({ id }: { id: string }) {
   const view = useView();
   const navigate = useNavigate();
   // The order as it stood when this task opened: opened, it is marked seen and moves in the live list.
-  const live = taskOrder({ rows, tasks, others: machines(rows, tasks, devices, spaces), workspace, view, holding: placeOf(tasks, id)?.lead, lead: placeOf(tasks, id)?.lead ?? id });
+  const live = taskOrder({
+    rows,
+    tasks,
+    others: machines(rows, tasks, devices, spaces),
+    workspace,
+    view,
+    holding: placeOf(tasks, id)?.lead,
+    lead: placeOf(tasks, id)?.lead ?? id,
+  });
   walk = begun(walk, live, id);
   const order = walked(walk, live, id);
   const at = order.indexOf(id);
@@ -81,7 +125,11 @@ export function TaskSteps({ id }: { id: string }) {
     const key = (e: KeyboardEvent) => {
       // Not while typing, nor over a menu or dialog.
       if (!pageKey(e.target as HTMLElement, document)) return;
-      const step = pressed(e, keys.nextTask.chord) ? 1 : pressed(e, keys.previousTask.chord) ? -1 : 0;
+      const step = pressed(e, keys.nextTask.chord)
+        ? 1
+        : pressed(e, keys.previousTask.chord)
+          ? -1
+          : 0;
       if (!step) return;
       e.preventDefault();
       goRef.current(order.indexOf(id) + step);
@@ -95,10 +143,24 @@ export function TaskSteps({ id }: { id: string }) {
       <span className="mr-1.5 text-[13px] text-muted tabular-nums">
         {at + 1} / {order.length}
       </span>
-      <button type="button" aria-label="Previous task" title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`} disabled={at === 0} onClick={() => go(at - 1)} className={`${more} disabled:pointer-events-none disabled:opacity-40`}>
+      <button
+        type="button"
+        aria-label="Previous task"
+        title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`}
+        disabled={at === 0}
+        onClick={() => go(at - 1)}
+        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
+      >
         <Icon name="chevron-down" className="size-4 rotate-180" />
       </button>
-      <button type="button" aria-label="Next task" title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`} disabled={at === order.length - 1} onClick={() => go(at + 1)} className={`${more} disabled:pointer-events-none disabled:opacity-40`}>
+      <button
+        type="button"
+        aria-label="Next task"
+        title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`}
+        disabled={at === order.length - 1}
+        onClick={() => go(at + 1)}
+        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
+      >
         <Icon name="chevron-down" className="size-4" />
       </button>
     </>
@@ -106,7 +168,15 @@ export function TaskSteps({ id }: { id: string }) {
 }
 
 // A crumb to a place by its link: the shape every page's first crumb takes.
-export function CrumbLink({ to, params, children }: { to: string; params?: Record<string, string>; children: ReactNode }) {
+export function CrumbLink({
+  to,
+  params,
+  children,
+}: {
+  to: string;
+  params?: Record<string, string>;
+  children: ReactNode;
+}) {
   return (
     <Link to={to} params={params} className={crumb}>
       {children}

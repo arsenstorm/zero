@@ -7,16 +7,23 @@ export function from(text: string): { from: string; text: string } | null {
 }
 
 // An answer without the ending line the agent gives Zero ("[zero: done]").
-export const spoken = (text: string) => text.replace(/\n*\[zero: [^\]]*\]\s*$/, "").trimEnd();
+export const spoken = (text: string) =>
+  text.replace(/\n*\[zero: [^\]]*\]\s*$/, "").trimEnd();
 
 // When something happened, as the Mac's `When.stamp` says it: the time today, the day too before ("Oct 7 at 5:39 PM"), the year once it
 // isn't this one; in the user's own clock and words.
 export function stamp(at: number, now = Date.now(), locale?: string) {
   const day = new Date(at);
   const today = new Date(now);
-  const time = day.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  const time = day.toLocaleTimeString(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
   if (day.toDateString() === today.toDateString()) return time;
-  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  const options: Intl.DateTimeFormatOptions = {
+    month: "short",
+    day: "numeric",
+  };
   if (day.getFullYear() !== today.getFullYear()) options.year = "numeric";
   return `${day.toLocaleDateString(locale, options)} at ${time}`;
 }
@@ -27,7 +34,9 @@ export function toolName(raw: string) {
   if (!raw.startsWith("mcp__")) return raw;
   const parts = raw.slice(5).split("__");
   if (parts.length < 2) return raw;
-  const server = parts[0].replace("-server", "").split(/[_-]/).filter(Boolean).pop() ?? parts[0];
+  const server =
+    parts[0].replace("-server", "").split(/[_-]/).filter(Boolean).pop() ??
+    parts[0];
   return `${server[0].toUpperCase()}${server.slice(1).toLowerCase()} · ${parts.slice(1).join(" ").replaceAll("_", " ")}`;
 }
 
@@ -35,7 +44,9 @@ export function toolName(raw: string) {
 // own from-line; split at every such line outside a fence, each part keeping its sender.
 export type Part = { from: string; text: string };
 export function parts(first: string, text: string): Part[] {
-  const pieces: { from: string; lines: string[] }[] = [{ from: first, lines: [] }];
+  const pieces: { from: string; lines: string[] }[] = [
+    { from: first, lines: [] },
+  ];
   let fenced = false;
   for (const line of text.split("\n")) {
     if (line.startsWith("```")) fenced = !fenced;
@@ -43,6 +54,8 @@ export function parts(first: string, text: string): Part[] {
     if (sender) pieces.push({ from: sender[1], lines: [] });
     else pieces[pieces.length - 1].lines.push(line);
   }
-  const kept = pieces.map((p) => ({ from: p.from, text: p.lines.join("\n").trim() })).filter((p) => p.text);
+  const kept = pieces
+    .map((p) => ({ from: p.from, text: p.lines.join("\n").trim() }))
+    .filter((p) => p.text);
   return kept.length ? kept : [{ from: first, text }];
 }

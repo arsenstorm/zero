@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { type Machine, pairScreen, thisMachine } from "./account";
 
-const machine = (mac: string): Machine => ({ signing: `s-${mac}`, noise: "n", relay: "wss://relay.example", mac });
+const machine = (mac: string): Machine => ({
+  signing: `s-${mac}`,
+  noise: "n",
+  relay: "wss://relay.example",
+  mac,
+});
 
 test("this Mac's row: by its id, else the account's only machine", () => {
   const two = [machine("a1"), machine("b2")];
@@ -20,26 +25,40 @@ test("on a console the Pair screen is never zerod's code: signed in it is Join, 
   // An account server that didn't answer (a weak connection): still Sign in, never the command first.
   expect(pairScreen(host, { served: false })).toBe("signIn");
   // The one console: no other name under it is taken for it.
-  expect(pairScreen("local.console.withzero.dev", { served: false })).toBe("link");
+  expect(pairScreen("local.console.withzero.dev", { served: false })).toBe(
+    "link"
+  );
   expect(pairScreen("zero.localhost", { served: false })).toBe("code");
   expect(pairScreen("zero.example.com", { served: false })).toBe("link");
 });
 
 test("the account page says what this browser has and lacks, from sign-up to joined", async () => {
   const { standing } = await import("./account");
-  const at = { email: "a@b.c", machines: 0, paired: false as boolean | null, mine: false, keeps: null as boolean | null };
+  const at = {
+    email: "a@b.c",
+    machines: 0,
+    paired: false as boolean | null,
+    mine: false,
+    keeps: null as boolean | null,
+  };
   const oks = (x: typeof at) => standing(x).map((r) => r.ok);
   // Just signed up, in a browser paired with nothing: only signed in; no Secret Key exists, and it says when one is made.
   expect(oks(at)).toEqual([true, false, false, false]);
   expect(standing(at)[2].detail).toStartWith("Not made yet");
   expect(standing(at)[1].detail).toContain("Pair this browser");
   // Paired with a machine not added yet: the next step is to add it.
-  expect(standing({ ...at, paired: true })[1].detail).toContain("add it under Machines");
+  expect(standing({ ...at, paired: true })[1].detail).toContain(
+    "add it under Machines"
+  );
   expect(oks({ ...at, paired: true })).toEqual([true, false, false, false]);
   // The first machine added: everything.
-  expect(oks({ ...at, machines: 1, paired: true, mine: true, keeps: true })).toEqual([true, true, true, true]);
+  expect(
+    oks({ ...at, machines: 1, paired: true, mine: true, keeps: true })
+  ).toEqual([true, true, true, true]);
   // A second machine added, keeping no Secret Key yet.
-  expect(oks({ ...at, machines: 2, paired: true, mine: true, keeps: false })).toEqual([true, true, false, true]);
+  expect(
+    oks({ ...at, machines: 2, paired: true, mine: true, keeps: false })
+  ).toEqual([true, true, false, true]);
   // Signed in elsewhere, in a browser not joined: Join is the step.
   expect(oks({ ...at, machines: 1 })).toEqual([true, true, true, false]);
   expect(standing({ ...at, machines: 1 })[3].detail).toContain("Join");
@@ -48,9 +67,14 @@ test("the account page says what this browser has and lacks, from sign-up to joi
 test("an account server out of reach is said in the page's words, never the browser's", async () => {
   const { signIn } = await import("./account");
   const real = globalThis.fetch;
-  globalThis.fetch = (async () => Promise.reject(new TypeError("Failed to fetch"))) as unknown as typeof fetch;
+  globalThis.fetch = (async () =>
+    Promise.reject(
+      new TypeError("Failed to fetch")
+    )) as unknown as typeof fetch;
   try {
-    await expect(signIn("a@b.c", "x")).rejects.toThrow("Zero couldn't reach the account server");
+    await expect(signIn("a@b.c", "x")).rejects.toThrow(
+      "Zero couldn't reach the account server"
+    );
   } finally {
     globalThis.fetch = real;
   }
@@ -62,10 +86,13 @@ test("the Allow from this browser says zerod's refusal, or null once taken", asy
   const { zero } = await import("./zero");
   const z = zero as unknown as { call?: unknown };
   z.call = async (_op: string, fields: Record<string, unknown>) => {
-    if (fields.ask === "no") throw new Error("Answer it in Zero's page on its own machine");
+    if (fields.ask === "no")
+      throw new Error("Answer it in Zero's page on its own machine");
     return null;
   };
-  expect(await allowFrom("no")()).toBe("Answer it in Zero's page on its own machine");
+  expect(await allowFrom("no")()).toBe(
+    "Answer it in Zero's page on its own machine"
+  );
   expect(await allowFrom("yes")()).toBeNull();
   delete z.call;
 });

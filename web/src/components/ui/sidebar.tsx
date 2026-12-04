@@ -2,7 +2,15 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cn } from "cn";
 import type * as React from "react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 import { keys, pressed } from "../../lib/keys";
 
@@ -11,7 +19,8 @@ import { keys, pressed } from "../../lib/keys";
 // screen, no sheet (a phone keeps its own places), Zero's tokens, its 30 px rows (44 to a finger), and one trailing column: a row's state, a group's action and
 // a badge all in a 20 px box whose edge is 20 px in from the sidebar's (the group's 10 and the row's 10).
 
-type Render<T extends keyof React.JSX.IntrinsicElements> = useRender.ComponentProps<T> & React.ComponentProps<T>;
+type Render<T extends keyof React.JSX.IntrinsicElements> =
+  useRender.ComponentProps<T> & React.ComponentProps<T>;
 
 // Its width: dragged by its edge (SidebarRail) from 200 to 420 px; dragged in past 120 it snaps to its icons, 52 px (a
 // 32 px row and the group's 10 each side), and out from there past 150 back to 200. Never hidden. Kept in this browser
@@ -27,8 +36,13 @@ const clamp = (width: number) => Math.min(MAX, Math.max(MIN, width));
 
 function stored(): Shape {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Shape>;
-    return { width: clamp(Number(saved.width) || WIDTH), collapsed: saved.collapsed === true };
+    const saved = JSON.parse(
+      localStorage.getItem(KEY) ?? "{}"
+    ) as Partial<Shape>;
+    return {
+      width: clamp(Number(saved.width) || WIDTH),
+      collapsed: saved.collapsed === true,
+    };
   } catch {
     return { width: WIDTH, collapsed: false };
   }
@@ -36,8 +50,13 @@ function stored(): Shape {
 
 // Where a drag to `raw` px leaves it: held at 200 down to 120, then its icons; from its icons, out past 150.
 function dragged(raw: number, collapsed: boolean): Shape {
-  if (collapsed) return raw > 150 ? { width: clamp(raw), collapsed: false } : { width: MIN, collapsed: true };
-  return raw < 120 ? { width: MIN, collapsed: true } : { width: clamp(raw), collapsed: false };
+  if (collapsed)
+    return raw > 150
+      ? { width: clamp(raw), collapsed: false }
+      : { width: MIN, collapsed: true };
+  return raw < 120
+    ? { width: MIN, collapsed: true }
+    : { width: clamp(raw), collapsed: false };
 }
 
 const SidebarContext = createContext<{
@@ -50,20 +69,28 @@ const SidebarContext = createContext<{
 
 function useSidebar() {
   const context = useContext(SidebarContext);
-  if (!context) throw new Error("useSidebar must be used within a SidebarProvider.");
+  if (!context)
+    throw new Error("useSidebar must be used within a SidebarProvider.");
   return context;
 }
 
 // The width as one variable, --sidebar-width, on its wrapper (the page's title and the hover cards follow it), and
 // data-sidebar="icons" when it shows its icons (the `icons:` variant, styles.css). ⌘B (Ctrl+B) toggles the icons.
-function SidebarProvider({ className, style, ...props }: React.ComponentProps<"div">) {
+function SidebarProvider({
+  className,
+  style,
+  ...props
+}: React.ComponentProps<"div">) {
   const [shape, setShape] = useState(stored);
   const wrapper = useRef<HTMLDivElement>(null);
   const set = useCallback((next: Shape) => {
     setShape(next);
     localStorage.setItem(KEY, JSON.stringify(next));
   }, []);
-  const toggleSidebar = useCallback(() => set({ ...shape, collapsed: !shape.collapsed }), [set, shape]);
+  const toggleSidebar = useCallback(
+    () => set({ ...shape, collapsed: !shape.collapsed }),
+    [set, shape]
+  );
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (!pressed(e, keys.sidebar.chord)) return;
@@ -73,14 +100,22 @@ function SidebarProvider({ className, style, ...props }: React.ComponentProps<"d
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
   }, [toggleSidebar]);
-  const value = useMemo(() => ({ ...shape, set, toggleSidebar, wrapper }), [shape, set, toggleSidebar]);
+  const value = useMemo(
+    () => ({ ...shape, set, toggleSidebar, wrapper }),
+    [shape, set, toggleSidebar]
+  );
   return (
     <SidebarContext.Provider value={value}>
       <div
         ref={wrapper}
         data-slot="sidebar-wrapper"
         data-sidebar={shape.collapsed ? "icons" : "expanded"}
-        style={{ "--sidebar-width": `${shape.collapsed ? ICONS : shape.width}px`, ...style } as React.CSSProperties}
+        style={
+          {
+            "--sidebar-width": `${shape.collapsed ? ICONS : shape.width}px`,
+            ...style,
+          } as React.CSSProperties
+        }
         className={cn("group/sidebar-wrapper", className)}
         {...props}
       />
@@ -90,10 +125,18 @@ function SidebarProvider({ className, style, ...props }: React.ComponentProps<"d
 
 // "icon": at --sidebar-width on a wider screen, its rows drawn as their icons once collapsed, with its edge to drag;
 // on a phone it's as it was. The width eases only as it snaps or toggles, never under the pointer.
-function Sidebar({ className, render, collapsible = "none", ...props }: Render<"div"> & { collapsible?: "icon" | "none" }) {
+function Sidebar({
+  className,
+  render,
+  collapsible = "none",
+  ...props
+}: Render<"div"> & { collapsible?: "icon" | "none" }) {
   const sidebar = useRender({
     defaultTagName: "div",
-    props: mergeProps<"div">({ className: cn("flex min-h-0 flex-col", className) }, props),
+    props: mergeProps<"div">(
+      { className: cn("flex min-h-0 flex-col", className) },
+      props
+    ),
     render,
     state: { slot: "sidebar" },
   });
@@ -119,7 +162,11 @@ function SidebarRail() {
     const el = wrapper.current;
     if (!(el && drag.current)) return;
     if (shape.collapsed !== drag.current.shape.collapsed) set(shape);
-    else el.style.setProperty("--sidebar-width", `${shape.collapsed ? ICONS : shape.width}px`);
+    else
+      el.style.setProperty(
+        "--sidebar-width",
+        `${shape.collapsed ? ICONS : shape.width}px`
+      );
     drag.current.shape = shape;
   };
   const end = () => {
@@ -131,7 +178,11 @@ function SidebarRail() {
       if (by > 0) set({ width, collapsed: false });
       return;
     }
-    set(width + by < MIN ? { width, collapsed: true } : { width: clamp(width + by), collapsed: false });
+    set(
+      width + by < MIN
+        ? { width, collapsed: true }
+        : { width: clamp(width + by), collapsed: false }
+    );
   };
   return (
     <div
@@ -146,10 +197,22 @@ function SidebarRail() {
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, from: collapsed ? ICONS : width, shape: { width, collapsed } };
+        drag.current = {
+          x: e.clientX,
+          from: collapsed ? ICONS : width,
+          shape: { width, collapsed },
+        };
         wrapper.current?.setAttribute("data-resizing", "");
       }}
-      onPointerMove={(e) => drag.current && live(dragged(drag.current.from + e.clientX - drag.current.x, drag.current.shape.collapsed))}
+      onPointerMove={(e) =>
+        drag.current &&
+        live(
+          dragged(
+            drag.current.from + e.clientX - drag.current.x,
+            drag.current.shape.collapsed
+          )
+        )
+      }
       onLostPointerCapture={() => {
         if (drag.current) set(drag.current.shape);
         end();
@@ -168,23 +231,60 @@ function SidebarRail() {
 
 // With its icons, the header keeps its height (nothing below moves) and shows nothing.
 function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-header" className={cn("flex h-14 shrink-0 items-center gap-2 px-5 icons:invisible", className)} {...props} />;
+  return (
+    <div
+      data-slot="sidebar-header"
+      className={cn(
+        "flex h-14 shrink-0 items-center gap-2 px-5 icons:invisible",
+        className
+      )}
+      {...props}
+    />
+  );
 }
 
 function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-content" className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)} {...props} />;
+  return (
+    <div
+      data-slot="sidebar-content"
+      className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}
+      {...props}
+    />
+  );
 }
 
 function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-footer" className={cn("flex shrink-0 flex-col", className)} {...props} />;
+  return (
+    <div
+      data-slot="sidebar-footer"
+      className={cn("flex shrink-0 flex-col", className)}
+      {...props}
+    />
+  );
 }
 
-function SidebarSeparator({ className, ...props }: React.ComponentProps<"span">) {
-  return <span aria-hidden data-slot="sidebar-separator" className={cn("h-px shrink-0 bg-stroke", className)} {...props} />;
+function SidebarSeparator({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span
+      aria-hidden
+      data-slot="sidebar-separator"
+      className={cn("h-px shrink-0 bg-stroke", className)}
+      {...props}
+    />
+  );
 }
 
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sidebar-group" className={cn("relative flex w-full min-w-0 flex-col px-2.5", className)} {...props} />;
+  return (
+    <div
+      data-slot="sidebar-group"
+      className={cn("relative flex w-full min-w-0 flex-col px-2.5", className)}
+      {...props}
+    />
+  );
 }
 
 function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
@@ -195,10 +295,10 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
       {
         className: cn(
           "flex h-8 shrink-0 items-center px-2.5 text-[13px] text-muted icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-['']",
-          className,
+          className
         ),
       },
-      props,
+      props
     ),
     render,
     state: { slot: "sidebar-group-label" },
@@ -213,10 +313,10 @@ function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
       {
         className: cn(
           "absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink icons:hidden",
-          className,
+          className
         ),
       },
-      props,
+      props
     ),
     render,
     state: { slot: "sidebar-group-action" },
@@ -225,11 +325,23 @@ function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
 
 function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
   // A pixel between its rows, as the Mac's, so two filled ones (hovered beside the current) read as two.
-  return <ul data-slot="sidebar-menu" className={cn("flex w-full min-w-0 flex-col gap-px", className)} {...props} />;
+  return (
+    <ul
+      data-slot="sidebar-menu"
+      className={cn("flex w-full min-w-0 flex-col gap-px", className)}
+      {...props}
+    />
+  );
 }
 
 function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
-  return <li data-slot="sidebar-menu-item" className={cn("group/menu-item relative", className)} {...props} />;
+  return (
+    <li
+      data-slot="sidebar-menu-item"
+      className={cn("group/menu-item relative", className)}
+      {...props}
+    />
+  );
 }
 
 const sizes = {
@@ -244,7 +356,8 @@ const button =
   "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover md:text-[13px] icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
 // A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
 // it, as a row's: the workspaces scroll in a list that clips one around them.
-const rail = "relative flex size-8 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
+const rail =
+  "relative flex size-8 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
 
 function SidebarMenuButton({
   render,
@@ -253,11 +366,23 @@ function SidebarMenuButton({
   tooltip,
   className,
   ...props
-}: Render<"button"> & { isActive?: boolean; size?: keyof typeof sizes | "rail"; tooltip?: string }) {
+}: Render<"button"> & {
+  isActive?: boolean;
+  size?: keyof typeof sizes | "rail";
+  tooltip?: string;
+}) {
   const { collapsed } = useSidebar();
   const comp = useRender({
     defaultTagName: "button",
-    props: mergeProps<"button">({ className: cn(size === "rail" ? rail : [button, sizes[size]], className) }, props),
+    props: mergeProps<"button">(
+      {
+        className: cn(
+          size === "rail" ? rail : [button, sizes[size]],
+          className
+        ),
+      },
+      props
+    ),
     render: tooltip ? <TooltipTrigger render={render} /> : render,
     state: { slot: "sidebar-menu-button", size, active: isActive },
   });
@@ -281,10 +406,10 @@ function SidebarMenuAction({ className, render, ...props }: Render<"button">) {
       {
         className: cn(
           "absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-2 icons:hidden",
-          className,
+          className
         ),
       },
-      props,
+      props
     ),
     render,
     state: { slot: "sidebar-menu-action" },
@@ -292,11 +417,17 @@ function SidebarMenuAction({ className, render, ...props }: Render<"button">) {
 }
 
 // A row's count, on the trailing column (from the item's edge, the menu's 10 px in from the sidebar's).
-function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"span">) {
+function SidebarMenuBadge({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="sidebar-menu-badge"
-      className={cn("pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] text-muted tabular-nums icons:hidden", className)}
+      className={cn(
+        "pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] text-muted tabular-nums icons:hidden",
+        className
+      )}
       {...props}
     />
   );

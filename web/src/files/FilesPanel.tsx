@@ -30,7 +30,12 @@ export default function FilesPanel({
   hidden,
   onQuote,
   onClose,
-}: { session: string; hidden: boolean; onQuote: (text: string) => void; onClose: () => void }) {
+}: {
+  session: string;
+  hidden: boolean;
+  onQuote: (text: string) => void;
+  onClose: () => void;
+}) {
   const pane = usePane(onClose, !hidden);
   const [tab, setTab] = useState<Tab>("changes");
   const [open, setOpen] = useState<Open>(null);
@@ -39,13 +44,20 @@ export default function FilesPanel({
   const [changes, setChanges] = useState<Changes | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Bumped by the folder's `files` event: the open views read again what they show, in place.
-  const [fresh, setFresh] = useState<{ n: number; paths: string[] }>({ n: 0, paths: [] });
-  const [selection, setSelection] = useState<{ path: string; range: Range; source: Source } | null>(null);
+  const [fresh, setFresh] = useState<{ n: number; paths: string[] }>({
+    n: 0,
+    paths: [],
+  });
+  const [selection, setSelection] = useState<{
+    path: string;
+    range: Range;
+    source: Source;
+  } | null>(null);
 
   const load = () =>
     taskChanges(session).then(
       (c) => (setChanges(c), setProblem(null)),
-      (e: Error) => setProblem(e.message),
+      (e: Error) => setProblem(e.message)
     );
   useEffect(() => void load(), [session]);
   useFiles(session, (paths) => {
@@ -53,12 +65,23 @@ export default function FilesPanel({
     setFresh((f) => ({ n: f.n + 1, paths }));
   });
 
-  const rows = changes?.repo ? (base === "turn" ? (changes.turn?.files ?? []) : changes.files) : [];
+  const rows = changes?.repo
+    ? base === "turn"
+      ? (changes.turn?.files ?? [])
+      : changes.files
+    : [];
   const showing = open?.tab === tab ? open.path : null;
   const send = () => {
     if (!selection) return;
     const text = textOf(selection.source, selection.range);
-    onQuote(quote(selection.path, selection.range, text, selection.range.side === "deletions"));
+    onQuote(
+      quote(
+        selection.path,
+        selection.range,
+        text,
+        selection.range.side === "deletions"
+      )
+    );
     setSelection(null);
     // On a phone the panel covers the composer: out of the way, so the quote is seen where it went.
     if (matchMedia("(max-width: 767px)").matches) onClose();
@@ -83,7 +106,11 @@ export default function FilesPanel({
               className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-hover aria-selected:bg-selected aria-selected:text-ink md:h-7"
             >
               {t === "changes" ? "Changes" : "Files"}
-              {t === "changes" && changes?.repo && <span className="ml-1.5 tabular-nums text-faint">{changes.files.length}</span>}
+              {t === "changes" && changes?.repo && (
+                <span className="ml-1.5 tabular-nums text-faint">
+                  {changes.files.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -92,18 +119,30 @@ export default function FilesPanel({
           <button
             onClick={() => setBase(base === "head" ? "turn" : "head")}
             disabled={!changes.turn}
-            title={changes.turn ? "Changes since the last commit, or since the latest message" : "Zero kept no snapshot of the latest message"}
+            title={
+              changes.turn
+                ? "Changes since the last commit, or since the latest message"
+                : "Zero kept no snapshot of the latest message"
+            }
             className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover disabled:opacity-50 md:h-7"
           >
             {base === "head" ? "Since commit" : "This turn"}
           </button>
         )}
         {tab === "changes" && showing && (
-          <button onClick={() => setSplit(!split)} aria-pressed={split} className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover aria-pressed:text-ink md:h-7">
+          <button
+            onClick={() => setSplit(!split)}
+            aria-pressed={split}
+            className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover aria-pressed:text-ink md:h-7"
+          >
             {split ? "Split" : "Unified"}
           </button>
         )}
-        <button onClick={pane.close} aria-label="Close the files" className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7">
+        <button
+          onClick={pane.close}
+          aria-label="Close the files"
+          className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7"
+        >
           <Icon name="xmark" className="size-4" />
         </button>
       </div>
@@ -114,7 +153,9 @@ export default function FilesPanel({
           className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 pointer-coarse:h-11 text-left text-[13px] text-muted hover:text-ink"
         >
           <Icon name="chevron-right" className="size-3.5 rotate-180" />
-          <span className="truncate">{tab === "changes" ? "All changes" : "All files"}</span>
+          <span className="truncate">
+            {tab === "changes" ? "All changes" : "All files"}
+          </span>
         </button>
       )}
 
@@ -126,29 +167,51 @@ export default function FilesPanel({
         ) : tab === "changes" ? (
           showing ? (
             <Guarded key={`${base} ${showing}`} path={showing}>
-            <ChangeDiff
-              session={session}
-              path={showing}
-              base={base}
-              split={split}
-              fresh={fresh}
-              select={(range, source) => setSelection(range ? { path: showing, range, source } : null)}
-              openFile={() => (setTab("files"), setOpen({ tab: "files", path: showing }))}
-            />
+              <ChangeDiff
+                session={session}
+                path={showing}
+                base={base}
+                split={split}
+                fresh={fresh}
+                select={(range, source) =>
+                  setSelection(range ? { path: showing, range, source } : null)
+                }
+                openFile={() => (
+                  setTab("files"), setOpen({ tab: "files", path: showing })
+                )}
+              />
             </Guarded>
           ) : (
-            <ChangeList changes={changes} rows={rows} base={base} open={(path) => setOpen({ tab: "changes", path })} />
+            <ChangeList
+              changes={changes}
+              rows={rows}
+              base={base}
+              open={(path) => setOpen({ tab: "changes", path })}
+            />
           )
         ) : (
           <>
             {showing && (
               <Guarded key={showing} path={showing}>
-                <FileView session={session} path={showing} fresh={fresh} select={(range, source) => setSelection(range ? { path: showing, range, source } : null)} />
+                <FileView
+                  session={session}
+                  path={showing}
+                  fresh={fresh}
+                  select={(range, source) =>
+                    setSelection(
+                      range ? { path: showing, range, source } : null
+                    )
+                  }
+                />
               </Guarded>
             )}
             {/* Kept while a file is open, so going back finds the folders as they were left. */}
             <div hidden={!!showing}>
-              <Tree session={session} fresh={fresh} open={(path) => setOpen({ tab: "files", path })} />
+              <Tree
+                session={session}
+                fresh={fresh}
+                open={(path) => setOpen({ tab: "files", path })}
+              />
             </div>
           </>
         )}
@@ -156,8 +219,15 @@ export default function FilesPanel({
 
       {selection && (
         <div className="flex shrink-0 justify-end border-t border-line p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
-          <button onClick={send} className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-full bg-knob px-4 text-[13px] font-medium text-on-knob">
-            Send {selection.range.start === selection.range.end ? `line ${selection.range.start}` : `lines ${Math.min(selection.range.start, selection.range.end)}–${Math.max(selection.range.start, selection.range.end)}`} to the task
+          <button
+            onClick={send}
+            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-full bg-knob px-4 text-[13px] font-medium text-on-knob"
+          >
+            Send{" "}
+            {selection.range.start === selection.range.end
+              ? `line ${selection.range.start}`
+              : `lines ${Math.min(selection.range.start, selection.range.end)}–${Math.max(selection.range.start, selection.range.end)}`}{" "}
+            to the task
           </button>
         </div>
       )}
@@ -177,46 +247,85 @@ const marks: Record<Status, [string, string]> = {
 function Mark({ status }: { status: Status }) {
   const [letter, color] = marks[status] ?? ["?", "text-muted"];
   return (
-    <span title={status} className={`w-3 shrink-0 text-center font-mono text-[12px] font-semibold ${color}`}>
+    <span
+      title={status}
+      className={`w-3 shrink-0 text-center font-mono text-[12px] font-semibold ${color}`}
+    >
       {letter}
     </span>
   );
 }
 
-function ChangeList({ changes, rows, base, open }: { changes: Changes | null; rows: ChangeRow[]; base: Base; open: (path: string) => void }) {
+function ChangeList({
+  changes,
+  rows,
+  base,
+  open,
+}: {
+  changes: Changes | null;
+  rows: ChangeRow[];
+  base: Base;
+  open: (path: string) => void;
+}) {
   if (!changes) return <div aria-busy="true" className="h-40" />;
-  if (!changes.repo) return <p className="px-4 py-6 text-sm text-muted">This folder isn't a git repository: open Files to read it.</p>;
-  if (!rows.length) return <p className="px-4 py-6 text-sm text-muted">{base === "head" ? "No changes since the last commit." : "No changes since the latest message."}</p>;
+  if (!changes.repo)
+    return (
+      <p className="px-4 py-6 text-sm text-muted">
+        This folder isn't a git repository: open Files to read it.
+      </p>
+    );
+  if (!rows.length)
+    return (
+      <p className="px-4 py-6 text-sm text-muted">
+        {base === "head"
+          ? "No changes since the last commit."
+          : "No changes since the latest message."}
+      </p>
+    );
   return (
     <ul className="py-1">
       {rows.map((row) => {
         const slash = row.path.lastIndexOf("/");
         return (
           <li key={row.path}>
-            <button onClick={() => open(row.path)} className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11">
+            <button
+              onClick={() => open(row.path)}
+              className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11"
+            >
               <Mark status={row.status} />
-              <span className="flex min-w-0 flex-1" title={row.from ? `${row.from} → ${row.path}` : row.path}>
-                <span className="min-w-0 shrink-[0.01] truncate text-muted">{slash >= 0 ? row.path.slice(0, slash + 1) : ""}</span>
+              <span
+                className="flex min-w-0 flex-1"
+                title={row.from ? `${row.from} → ${row.path}` : row.path}
+              >
+                <span className="min-w-0 shrink-[0.01] truncate text-muted">
+                  {slash >= 0 ? row.path.slice(0, slash + 1) : ""}
+                </span>
                 <span className="truncate">{row.path.slice(slash + 1)}</span>
               </span>
               {row.binary ? (
                 <span className="shrink-0 text-faint">binary</span>
               ) : (
                 <span className="shrink-0 font-mono text-[12px] tabular-nums">
-                  <span className="text-green">+{row.insertions}</span> <span className="text-red">−{row.deletions}</span>
+                  <span className="text-green">+{row.insertions}</span>{" "}
+                  <span className="text-red">−{row.deletions}</span>
                 </span>
               )}
             </button>
           </li>
         );
       })}
-      {changes.more && <li className="px-3 py-2 text-[13px] text-faint">Zero lists the first 2000 changed files.</li>}
+      {changes.more && (
+        <li className="px-3 py-2 text-[13px] text-faint">
+          Zero lists the first 2000 changed files.
+        </li>
+      )}
     </ul>
   );
 }
 
 type Fresh = { n: number; paths: string[] };
-const touches = (fresh: Fresh, path: string) => fresh.n > 0 && (!fresh.paths.length || fresh.paths.includes(path));
+const touches = (fresh: Fresh, path: string) =>
+  fresh.n > 0 && (!fresh.paths.length || fresh.paths.includes(path));
 
 // What's drawn stays until the new version is here, so a reload never blanks the view or moves its scroll.
 function ChangeDiff({
@@ -243,28 +352,46 @@ function ChangeDiff({
   useEffect(() => {
     if (seen.current >= 0 && !touches(fresh, path)) return;
     seen.current = fresh.n;
-    fileDiff(session, path, base).then(setDiff, (e: Error) => setProblem(e.message));
+    fileDiff(session, path, base).then(setDiff, (e: Error) =>
+      setProblem(e.message)
+    );
   }, [session, path, base, fresh]);
   if (problem) return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
   if (!diff) return <div aria-busy="true" className="h-40" />;
-  if (diff.binary) return <p className="px-4 py-6 text-sm text-muted">A binary file: Zero shows no diff of it.</p>;
+  if (diff.binary)
+    return (
+      <p className="px-4 py-6 text-sm text-muted">
+        A binary file: Zero shows no diff of it.
+      </p>
+    );
   if (diff.tooLarge || (diff.patch === undefined && diff.newText === undefined))
     return (
       <div className="flex flex-col items-start gap-2 px-4 py-6 text-sm text-muted">
         <p>This diff is too large to show here.</p>
         {diff.status !== "deleted" && (
-          <button onClick={openFile} className="font-medium text-ink underline decoration-dashed underline-offset-4">
+          <button
+            onClick={openFile}
+            className="font-medium text-ink underline decoration-dashed underline-offset-4"
+          >
             Read the file
           </button>
         )}
       </div>
     );
-  const patch = diff.patch === undefined ? undefined : headed(diff.patch, diff.path);
-  const source: Source = patch !== undefined ? { patch } : { old: diff.oldText ?? "", new: diff.newText ?? "" };
+  const patch =
+    diff.patch === undefined ? undefined : headed(diff.patch, diff.path);
+  const source: Source =
+    patch !== undefined
+      ? { patch }
+      : { old: diff.oldText ?? "", new: diff.newText ?? "" };
   const shown: Shown =
     patch !== undefined
       ? { patch }
-      : { old: { name: diff.from ?? diff.path, contents: diff.oldText ?? "" }, new: { name: diff.path, contents: diff.newText ?? "" }, snippet: false };
+      : {
+          old: { name: diff.from ?? diff.path, contents: diff.oldText ?? "" },
+          new: { name: diff.path, contents: diff.newText ?? "" },
+          snippet: false,
+        };
   return (
     <Diff
       shown={shown}
@@ -278,7 +405,17 @@ function ChangeDiff({
   );
 }
 
-function FileView({ session, path, fresh, select }: { session: string; path: string; fresh: Fresh; select: (range: Range | null, source: Source) => void }) {
+function FileView({
+  session,
+  path,
+  fresh,
+  select,
+}: {
+  session: string;
+  path: string;
+  fresh: Fresh;
+  select: (range: Range | null, source: Source) => void;
+}) {
   const [text, setText] = useState<FileText | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
@@ -295,11 +432,18 @@ function FileView({ session, path, fresh, select }: { session: string; path: str
   useEffect(() => {
     if (seen.current >= 0 && !touches(fresh, path)) return;
     seen.current = fresh.n;
-    read(text ? (text.more ?? text.size) : 0).then(setText, (e: Error) => setProblem(e.message));
+    read(text ? (text.more ?? text.size) : 0).then(setText, (e: Error) =>
+      setProblem(e.message)
+    );
   }, [session, path, fresh]);
   if (problem) return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
   if (!text) return <div aria-busy="true" className="h-40" />;
-  if (text.binary) return <p className="px-4 py-6 text-sm text-muted">A binary file, {size(text.size)}.</p>;
+  if (text.binary)
+    return (
+      <p className="px-4 py-6 text-sm text-muted">
+        A binary file, {size(text.size)}.
+      </p>
+    );
   const contents = text.text ?? "";
   return (
     <>
@@ -313,7 +457,11 @@ function FileView({ session, path, fresh, select }: { session: string; path: str
       />
       {text.more !== undefined && (
         <button
-          onClick={() => readFile(session, path, text.more).then((next) => setText({ ...next, at: 0, text: contents + (next.text ?? "") }))}
+          onClick={() =>
+            readFile(session, path, text.more).then((next) =>
+              setText({ ...next, at: 0, text: contents + (next.text ?? "") })
+            )
+          }
           className="m-3 text-[13px] font-medium text-muted hover:text-ink"
         >
           Read more ({size(text.size - text.more)} left)
@@ -323,10 +471,23 @@ function FileView({ session, path, fresh, select }: { session: string; path: str
   );
 }
 
-const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const size = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 * 1024
+      ? `${Math.round(bytes / 1024)} KB`
+      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 // The folder as a tree: a folder read when it's first opened, and again when the event names a path in it.
-function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (path: string) => void }) {
+function Tree({
+  session,
+  fresh,
+  open,
+}: {
+  session: string;
+  fresh: Fresh;
+  open: (path: string) => void;
+}) {
   const [ignored, setIgnored] = useState(false);
   const [folders, setFolders] = useState<Record<string, Entry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set([""]));
@@ -334,7 +495,7 @@ function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (
   const read = (path: string) =>
     readFolder(session, path, ignored).then(
       (f) => setFolders((all) => ({ ...all, [path]: f.entries })),
-      (e: Error) => setProblem(e.message),
+      (e: Error) => setProblem(e.message)
     );
   useEffect(() => {
     for (const path of expanded) void read(path);
@@ -343,12 +504,17 @@ function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (
   useEffect(() => {
     if (fresh.n === seen.current) return;
     seen.current = fresh.n;
-    for (const path of expanded) if (!fresh.paths.length || fresh.paths.some((p) => p.startsWith(path ? `${path}/` : ""))) void read(path);
+    for (const path of expanded)
+      if (
+        !fresh.paths.length ||
+        fresh.paths.some((p) => p.startsWith(path ? `${path}/` : ""))
+      )
+        void read(path);
   }, [fresh]);
   const toggle = (path: string) => {
     const next = new Set(expanded);
     if (next.has(path)) next.delete(path);
-    else (next.add(path), folders[path] || void read(path));
+    else next.add(path), folders[path] || void read(path);
     setExpanded(next);
   };
   const rows = (path: string, depth: number): React.ReactNode =>
@@ -363,7 +529,10 @@ function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (
             className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
             style={{ paddingLeft: 12 + depth * 14 }}
           >
-            <Icon name={dir ? "chevron-right" : "code"} className={`size-3.5 shrink-0 text-faint ${dir && expanded.has(full) ? "rotate-90" : ""}`} />
+            <Icon
+              name={dir ? "chevron-right" : "code"}
+              className={`size-3.5 shrink-0 text-faint ${dir && expanded.has(full) ? "rotate-90" : ""}`}
+            />
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
             {entry.status && <Mark status={entry.status} />}
           </button>
@@ -377,7 +546,11 @@ function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (
     <>
       <ul className="py-1">{rows("", 0)}</ul>
       <label className="flex items-center gap-2 px-3 py-3 text-[13px] text-muted">
-        <input type="checkbox" checked={ignored} onChange={(e) => setIgnored(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={ignored}
+          onChange={(e) => setIgnored(e.target.checked)}
+        />
         Show ignored files
       </label>
     </>

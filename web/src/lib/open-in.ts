@@ -3,15 +3,32 @@ import { zero } from "./zero";
 
 // "Open in": the apps on zerod's machine a task's folder opens in (zerod's openTargets and openIn, c2a09bef), as the
 // Mac's menu (OpenIn.swift). zerod lists them in the Mac's order; the page keeps which one was used last.
-export type OpenTarget = { id: string; name: string; kind: "finder" | "editor" | "xcode" | "terminal" };
+export type OpenTarget = {
+  id: string;
+  name: string;
+  kind: "finder" | "editor" | "xcode" | "terminal";
+};
 
-export const openIcon: Record<OpenTarget["kind"], IconName> = { finder: "folder", editor: "code", xcode: "code", terminal: "terminal" };
+export const openIcon: Record<OpenTarget["kind"], IconName> = {
+  finder: "folder",
+  editor: "code",
+  xcode: "code",
+  terminal: "terminal",
+};
 
 /** The Mac's order: the one used last first, else the first editor; the rest as zerod lists them. */
-export function openOrder(targets: OpenTarget[], last: string | null): OpenTarget[] {
+export function openOrder(
+  targets: OpenTarget[],
+  last: string | null
+): OpenTarget[] {
   const used = targets.findIndex((t) => t.id === last);
-  const at = used >= 0 ? used : targets.findIndex((t) => t.kind === "editor" || t.kind === "xcode");
-  return at > 0 ? [targets[at], ...targets.slice(0, at), ...targets.slice(at + 1)] : targets;
+  const at =
+    used >= 0
+      ? used
+      : targets.findIndex((t) => t.kind === "editor" || t.kind === "xcode");
+  return at > 0
+    ? [targets[at], ...targets.slice(0, at), ...targets.slice(at + 1)]
+    : targets;
 }
 
 const lastKey = "zero.openIn";
@@ -28,13 +45,21 @@ export function openIn(session: string, target: OpenTarget) {
 // ponytail: read once per task and page; an editor installed since shows after a reload (the Mac's: after a restart).
 const read = new Map<string, Promise<OpenTarget[]>>();
 export const none: Promise<OpenTarget[]> = Promise.resolve([]);
-export function openTargets(session: string, wait = 300): Promise<OpenTarget[]> {
+export function openTargets(
+  session: string,
+  wait = 300
+): Promise<OpenTarget[]> {
   const kept = read.get(session);
   if (kept) return kept;
   // An answer that doesn't come doesn't hold the menu: none this time, asked again the next.
   let answered = false;
-  const late = new Promise<OpenTarget[]>((resolve) => setTimeout(() => (answered || read.delete(session), resolve([])), wait));
-  const asked = zero.call("openTargets", { session }).then((list) => (Array.isArray(list) ? (list as OpenTarget[]) : []), () => []);
+  const late = new Promise<OpenTarget[]>((resolve) =>
+    setTimeout(() => (answered || read.delete(session), resolve([])), wait)
+  );
+  const asked = zero.call("openTargets", { session }).then(
+    (list) => (Array.isArray(list) ? (list as OpenTarget[]) : []),
+    () => []
+  );
   const first = Promise.race([asked.finally(() => (answered = true)), late]);
   read.set(session, first);
   return first;

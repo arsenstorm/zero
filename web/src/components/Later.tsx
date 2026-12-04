@@ -6,14 +6,28 @@ import { startFrom } from "./NewTask";
 import { Failed } from "./TaskMenu";
 import { BarMenu } from "./TopBar";
 import { RowMenu } from "./ui/context-menu";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { area, button, danger, field, primary } from "./ui/look";
 import { keys, pressed } from "../lib/keys";
 import { Icon } from "./ui/icon";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
-export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: (id: string) => void }) {
+export function NewNote({
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: (id: string) => void;
+}) {
   const [note, setNote] = useState("");
   const [artifact, setArtifact] = useState("");
   // Its page at once; refused, it goes from the list and the Rail says why.
@@ -40,14 +54,24 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
           <DialogTitle>New note</DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Note
-            <input data-1p-ignore value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rework the invoices export" className={field} />
+            <input
+              data-1p-ignore
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Rework the invoices export"
+              className={field}
+            />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Details
             <textarea
               value={artifact}
               onChange={(e) => setArtifact(e.target.value)}
-              onKeyDown={(e) => pressed(e, keys.saveLater.chord) && note.trim() && e.currentTarget.form?.requestSubmit()}
+              onKeyDown={(e) =>
+                pressed(e, keys.saveLater.chord) &&
+                note.trim() &&
+                e.currentTarget.form?.requestSubmit()
+              }
               placeholder="In Markdown (optional)"
               rows={6}
               className={`${area} resize-none font-normal`}
@@ -68,10 +92,22 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
 }
 
 // Delete, asked first: a note goes with what's behind it, and Later has no trash.
-export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: LaterItem; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) {
+export function DeleteNote({
+  item,
+  open,
+  onOpenChange,
+  onDeleted,
+}: {
+  item: LaterItem;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted: () => void;
+}) {
   // Gone from the list at once (zero.guess); refused, it comes back and the Rail says why, as this dialog has gone.
   function remove() {
-    zero.later("delete", { item: item.id }).catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+    zero
+      .later("delete", { item: item.id })
+      .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
     onOpenChange(false);
     onDeleted();
   }
@@ -79,8 +115,12 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{item.note}”?</DialogTitle>
-          <DialogDescription>It goes at once: Later has no trash.</DialogDescription>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            Delete “{item.note}”?
+          </DialogTitle>
+          <DialogDescription>
+            It goes at once: Later has no trash.
+          </DialogDescription>
         </div>
         <div className="flex justify-end gap-2">
           <DialogClose className={button}>Cancel</DialogClose>
@@ -96,11 +136,15 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
 /** What a task started from an item is told: its link and note, and how to read it and mark it done. */
 // A task saved whole opens at once, under the id it had (the item's `resume`); refused, back to the item if its page
 // still shows, and the Rail says why.
-export function resume(item: LaterItem, navigate: ReturnType<typeof useNavigate>) {
+export function resume(
+  item: LaterItem,
+  navigate: ReturnType<typeof useNavigate>
+) {
   const id = item.resume as string;
   zero.resumeLater(item.id, id).catch((e) => {
     zero.fail(`Zero couldn't resume it: ${errorText(e)}`);
-    if (location.pathname === `/t/${id}`) navigate({ to: "/later/$id", params: { id: item.id }, replace: true });
+    if (location.pathname === `/t/${id}`)
+      navigate({ to: "/later/$id", params: { id: item.id }, replace: true });
   });
   navigate({ to: "/t/$id", params: { id } });
 }
@@ -110,7 +154,13 @@ export const pickUp = (item: LaterItem) =>
 
 /** A Later row's right-click: Resume or Start a task, Keep, Done, Copy link, then Dismiss, Put back or Delete…. A
  *  refusal said in a dialog, as the list has no line for it. */
-export function LaterRowMenu({ item, children }: { item: LaterItem; children: ReactElement }) {
+export function LaterRowMenu({
+  item,
+  children,
+}: {
+  item: LaterItem;
+  children: ReactElement;
+}) {
   const menu = useLaterMenu(item);
   return (
     <>
@@ -132,41 +182,88 @@ export function LaterMenu({ item }: { item: LaterItem }) {
   );
 }
 
-function useLaterMenu(item: LaterItem, gone?: () => void): { items: ReactNode; dialogs: ReactNode } {
+function useLaterMenu(
+  item: LaterItem,
+  gone?: () => void
+): { items: ReactNode; dialogs: ReactNode } {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const act = (what: string, run: () => Promise<unknown>) => () => run().catch((e) => setFailed(`Zero couldn't ${what}: ${errorText(e)}`));
-  const edit = (what: string, fields: Record<string, unknown>) => act(what, () => zero.later("edit", { item: item.id, ...fields }));
+  const act = (what: string, run: () => Promise<unknown>) => () =>
+    run().catch((e) => setFailed(`Zero couldn't ${what}: ${errorText(e)}`));
+  const edit = (what: string, fields: Record<string, unknown>) =>
+    act(what, () => zero.later("edit", { item: item.id, ...fields }));
   // From its page, back to the list at once; refused, it comes back there and the Rail says why (as the page did).
   const remove = (what: string) =>
     gone
-      ? () => (zero.later("delete", { item: item.id }).catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`)), gone())
+      ? () => (
+          zero
+            .later("delete", { item: item.id })
+            .catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`)),
+          gone()
+        )
       : act(what, () => zero.later("delete", { item: item.id }));
   const waiting = !!item.resume && !item.done;
   const items = (
     <>
       {waiting ? (
-        <DropdownMenuItem onClick={() => resume(item, navigate)}><Icon name="media-play" />Resume task</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => resume(item, navigate)}>
+          <Icon name="media-play" />
+          Resume task
+        </DropdownMenuItem>
       ) : (
-        <DropdownMenuItem onClick={() => (startFrom(pickUp(item)), navigate({ to: "/new" }))}><Icon name="media-play" />Start a task from this</DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => (startFrom(pickUp(item)), navigate({ to: "/new" }))}
+        >
+          <Icon name="media-play" />
+          Start a task from this
+        </DropdownMenuItem>
       )}
-      {item.suggested && <DropdownMenuItem onClick={edit("keep it", { keep: true })}><Icon name="bookmark" />Keep</DropdownMenuItem>}
-      {!waiting && !item.suggested && <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}><Icon name="circle-check" />{item.done ? "Not done" : "Done"}</DropdownMenuItem>}
-      <DropdownMenuItem onClick={() => copy(`${location.origin}/later/${item.id}`)}><Icon name="link" />Copy link</DropdownMenuItem>
+      {item.suggested && (
+        <DropdownMenuItem onClick={edit("keep it", { keep: true })}>
+          <Icon name="bookmark" />
+          Keep
+        </DropdownMenuItem>
+      )}
+      {!waiting && !item.suggested && (
+        <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}>
+          <Icon name="circle-check" />
+          {item.done ? "Not done" : "Done"}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        onClick={() => copy(`${location.origin}/later/${item.id}`)}
+      >
+        <Icon name="link" />
+        Copy link
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
       {item.suggested ? (
-        <DropdownMenuItem onClick={remove("dismiss it")}><Icon name="xmark" />Dismiss</DropdownMenuItem>
+        <DropdownMenuItem onClick={remove("dismiss it")}>
+          <Icon name="xmark" />
+          Dismiss
+        </DropdownMenuItem>
       ) : waiting ? (
-        <DropdownMenuItem onClick={remove("put it back")}><Icon name="undo" />Put back</DropdownMenuItem>
+        <DropdownMenuItem onClick={remove("put it back")}>
+          <Icon name="undo" />
+          Put back
+        </DropdownMenuItem>
       ) : (
-        <DropdownMenuItem onClick={() => setDeleting(true)}><Icon name="trash" />Delete</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setDeleting(true)}>
+          <Icon name="trash" />
+          Delete
+        </DropdownMenuItem>
       )}
     </>
   );
   const dialogs = (
     <>
-      <DeleteNote item={item} open={deleting} onOpenChange={setDeleting} onDeleted={() => gone?.()} />
+      <DeleteNote
+        item={item}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDeleted={() => gone?.()}
+      />
       <Failed said={failed} onClose={() => setFailed(null)} />
     </>
   );

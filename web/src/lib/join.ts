@@ -19,7 +19,8 @@ export const keyProblem = (typed: string) =>
       ? // The account's other secret, in the same shape (apps/account newCode): said as what it is, with the way on.
         "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Emergency Kit. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
       : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
-const starts = (typed: string, mark: string) => typed.toUpperCase().replace(/[\s-]/g, "").startsWith(mark);
+const starts = (typed: string, mark: string) =>
+  typed.toUpperCase().replace(/[\s-]/g, "").startsWith(mark);
 
 /** A Secret Key typed where the backup code goes: stopped here, as the account server must never have one. Anything
  *  else is the server's to check. */
@@ -30,27 +31,45 @@ export const codeProblem = (typed: string) =>
 
 // The checks' switch, in a dev build only (as zero.checks.relayed): the join answered by the mock's ops (`mockJoin`,
 // `mockJoinState`), then paired by the mock's code. A production build drops it.
-const checks = () => import.meta.env.DEV && localStorage.getItem("zero.checks.join") === "1";
+const checks = () =>
+  import.meta.env.DEV && localStorage.getItem("zero.checks.join") === "1";
 
-async function mock<T>(op: string, fields: Record<string, unknown>): Promise<T> {
-  const answer = await (await fetch("/op", { method: "POST", body: JSON.stringify({ op, ...fields }) })).json();
+async function mock<T>(
+  op: string,
+  fields: Record<string, unknown>
+): Promise<T> {
+  const answer = await (
+    await fetch("/op", {
+      method: "POST",
+      body: JSON.stringify({ op, ...fields }),
+    })
+  ).json();
   if (!answer.ok) throw new Error(String(answer.error).replace(/^Error: /, ""));
   return answer.result as T;
 }
 
 /** 3a: in once the machine has checked the proof made from the key. The key never leaves this page. */
-export async function joinByKey(machine: Machine, typed: string): Promise<void> {
+export async function joinByKey(
+  machine: Machine,
+  typed: string
+): Promise<void> {
   const symbols = symbolsOf(typed);
   if (!symbols) throw new Error(keyProblem(typed)!);
   if (checks()) {
-    const { code } = await mock<{ code: string }>("mockJoin", { way: "key", mac: machine.mac, symbols });
+    const { code } = await mock<{ code: string }>("mockJoin", {
+      way: "key",
+      mac: machine.mac,
+      symbols,
+    });
     return zero.pair(code);
   }
   await dial(machine, 0, symbols, {
-    refused: "The machine didn't take that Secret Key: check it against your Emergency Kit",
+    refused:
+      "The machine didn't take that Secret Key: check it against your Emergency Kit",
     // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there, or 10 asks and failed
     // proofs were made there in the past hour (PROTOCOL.md).
-    early: "That machine didn't answer: it is off, keeps no Secret Key yet (set it on that machine's account page), or had too many tries in the past hour. Ask on it instead, or try again later",
+    early:
+      "That machine didn't answer: it is off, keeps no Secret Key yet (set it on that machine's account page), or had too many tries in the past hour. Ask on it instead, or try again later",
   });
 }
 
@@ -58,14 +77,25 @@ export async function joinByKey(machine: Machine, typed: string): Promise<void> 
  * 3b: a request in the machine's inbox; `shown` gets the code this page shows, which the member types there to admit.
  * In once a member admits it; refused, or the signal aborted, it ends.
  */
-export async function joinByAsk(machine: Machine, shown: (code: string) => void, signal: AbortSignal): Promise<void> {
+export async function joinByAsk(
+  machine: Machine,
+  shown: (code: string) => void,
+  signal: AbortSignal
+): Promise<void> {
   if (checks()) {
-    const { ask, check } = await mock<{ ask: string; check: string }>("mockJoin", { way: "ask", mac: machine.mac });
+    const { ask, check } = await mock<{ ask: string; check: string }>(
+      "mockJoin",
+      { way: "ask", mac: machine.mac }
+    );
     shown(check);
     while (!signal.aborted) {
-      const state = await mock<{ state: string; code?: string }>("mockJoinState", { ask });
+      const state = await mock<{ state: string; code?: string }>(
+        "mockJoinState",
+        { ask }
+      );
       if (state.state === "admitted") return zero.pair(state.code!);
-      if (state.state === "refused") throw new Error("The machine refused this browser");
+      if (state.state === "refused")
+        throw new Error("The machine refused this browser");
       await new Promise((done) => setTimeout(done, 500));
     }
     await mock("mockJoinState", { ask, cancel: true });
@@ -73,14 +103,17 @@ export async function joinByAsk(machine: Machine, shown: (code: string) => void,
   }
   await dial(machine, 1, "", {
     shown,
-    refused: "The machine refused this browser, or no one answered in 5 minutes. Ask again, or join with your Secret Key",
+    refused:
+      "The machine refused this browser, or no one answered in 5 minutes. Ask again, or join with your Secret Key",
     // Closed after message 1: one request is open on it already, or 10 were made in the past hour.
-    early: "That machine didn't answer: it is off, or has a request open already, or had too many. Try again later",
+    early:
+      "That machine didn't answer: it is off, or has a request open already, or had too many. Try again later",
     signal,
   });
 }
 
-const UNREACHED = "Zero couldn't reach that machine's relay: check this device's connection, then try again";
+const UNREACHED =
+  "Zero couldn't reach that machine's relay: check this device's connection, then try again";
 
 /** How long a step of the join waits for the machine's word, in ms: then it ends saying so, to be tried again. An ask
  *  waits for a member's answer, which the machine gives up on after 5 minutes. */
@@ -102,7 +135,12 @@ type Way = {
  * hash leaves it. In once the first line says so; kept as a pair link's pairing (no code), then the page reaches it
  * as any paired browser does.
  */
-async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): Promise<void> {
+async function dial(
+  machine: Machine,
+  way: 0 | 1,
+  symbols: string,
+  then: Way
+): Promise<void> {
   // As this browser keeps it (remote-link.ts newKey); `privateKey` a non-extractable handle for this handshake.
   const { publicKey, kept, privateKey } = await newKey();
   const x = await session();
@@ -112,8 +150,12 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
     new Uint8Array(x.memory.buffer, at, data.length).set(data);
     return [at, data.length] as const;
   };
-  const out = (len: number) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
-  const notListed = () => new Error("That machine isn't the one your account lists");
+  const out = (len: number) =>
+    len < 0
+      ? null
+      : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice();
+  const notListed = () =>
+    new Error("That machine isn't the one your account lists");
   // Given up while the key was made (the page left): nothing is dialled, so no ask reaches the machine.
   if (then.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
   return new Promise<void>((resolve, reject) => {
@@ -123,13 +165,17 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
     let ended = false;
     // Joined but not kept: why, while the Mac is asked to forget this browser.
     let leaving: string | null = null;
-    const unkept = (forgotten: boolean) => new Error(`${leaving}. ${forgotten ? "Your machine has forgotten this browser" : "Remove this browser in Devices on your machine"}`);
+    const unkept = (forgotten: boolean) =>
+      new Error(
+        `${leaving}. ${forgotten ? "Your machine has forgotten this browser" : "Remove this browser in Devices on your machine"}`
+      );
     let quiet: ReturnType<typeof setTimeout> | undefined;
     const waitFor = (ms: number, why: string) => {
       clearTimeout(quiet);
       quiet = setTimeout(() => end(new Error(why)), ms);
     };
-    const silent = "That machine didn't answer in time: it may be busy, or its link stalled. Try again";
+    const silent =
+      "That machine didn't answer in time: it may be busy, or its link stalled. Try again";
     const end = (error?: Error) => {
       if (ended) return;
       ended = true;
@@ -139,7 +185,9 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
     };
     // A line to the Mac on the joined session, in the wasm's frames (as remote-link.ts's `say`).
     const say = (request: Record<string, unknown>) => {
-      const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
+      const all = out(
+        x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request))))
+      );
       if (!all) return;
       const view = new DataView(all.buffer);
       for (let at = 0; at < all.length; ) {
@@ -149,19 +197,26 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
       }
     };
     waitFor(WAIT.answer, UNREACHED);
-    then.signal?.addEventListener("abort", () => end(new DOMException("Cancelled", "AbortError")));
+    then.signal?.addEventListener("abort", () =>
+      end(new DOMException("Cancelled", "AbortError"))
+    );
     socket.onopen = () => {
       const [mine] = put(fromBase64(publicKey));
       const [ephemeral] = put(crypto.getRandomValues(new Uint8Array(32)));
       // A listed key that is no base64 throws here, outside any catch: said now, not after the wait as the relay's.
       let listed: [number, number];
       try {
-        listed = [put(fromBase64(machine.noise))[0], put(fromBase64(machine.signing))[0]];
+        listed = [
+          put(fromBase64(machine.noise))[0],
+          put(fromBase64(machine.signing))[0],
+        ];
       } catch {
         return end(notListed());
       }
       const [pinned, network] = listed;
-      const first = out(x.noise_join_start(mine, ephemeral, pinned, network, way));
+      const first = out(
+        x.noise_join_start(mine, ephemeral, pinned, network, way)
+      );
       if (!first) return end(notListed());
       step = 1;
       socket.send(first);
@@ -174,14 +229,38 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
           step = 2;
           const re = out(x.noise_join_second(...put(frame)));
           if (!re) return end(notListed());
-          const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-          const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, privateKey, 256));
-          const third = out(x.noise_join_third(put(se)[0], ...put(new TextEncoder().encode(browserName(navigator.userAgent))), ...put(new TextEncoder().encode(symbols))));
+          const theirs = await crypto.subtle.importKey(
+            "raw",
+            re,
+            { name: "X25519" },
+            false,
+            []
+          );
+          const se = new Uint8Array(
+            await crypto.subtle.deriveBits(
+              { name: "X25519", public: theirs },
+              privateKey,
+              256
+            )
+          );
+          const third = out(
+            x.noise_join_third(
+              put(se)[0],
+              ...put(
+                new TextEncoder().encode(browserName(navigator.userAgent))
+              ),
+              ...put(new TextEncoder().encode(symbols))
+            )
+          );
           if (!third) return end(new Error(then.refused));
           socket.send(third);
           step = 3;
-          waitFor(then.shown ? WAIT.ask : WAIT.answer, then.shown ? then.refused : silent);
-          if (then.shown) then.shown(new TextDecoder().decode(out(x.noise_join_code())!));
+          waitFor(
+            then.shown ? WAIT.ask : WAIT.answer,
+            then.shown ? then.refused : silent
+          );
+          if (then.shown)
+            then.shown(new TextDecoder().decode(out(x.noise_join_code())!));
           return;
         }
         if (!frame.length) return;
@@ -189,20 +268,39 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         if (n === -2) return;
         const line = out(n);
         if (!line) return end(new Error(then.refused));
-        const said = JSON.parse(new TextDecoder().decode(line)) as { joined?: { endorsement?: unknown }; id?: unknown; ok?: boolean };
+        const said = JSON.parse(new TextDecoder().decode(line)) as {
+          joined?: { endorsement?: unknown };
+          id?: unknown;
+          ok?: boolean;
+        };
         // Past the first line: only the answer to forgetting this browser counts (events may come first).
-        if (step === 4) return void (leaving && said.id === 1 && end(unkept(!!said.ok)));
+        if (step === 4)
+          return void (leaving && said.id === 1 && end(unkept(!!said.ok)));
         const joined = said.joined;
         if (!joined) return end(new Error(then.refused));
         if (way === 0) {
-          const endorsed = typeof joined.endorsement === "string" && x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0;
-          if (!endorsed) return end(new Error("That machine isn't in the network your Secret Key opens"));
+          const endorsed =
+            typeof joined.endorsement === "string" &&
+            x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0;
+          if (!endorsed)
+            return end(
+              new Error(
+                "That machine isn't in the network your Secret Key opens"
+              )
+            );
         }
         // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
         // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
         step = 4;
-        leaving = await keep({ relay, mac: machine.mac, macKey: machine.noise, publicKey, ...kept });
-        if (!leaving) return void (localStorage.setItem(JOINED, publicKey), end());
+        leaving = await keep({
+          relay,
+          mac: machine.mac,
+          macKey: machine.noise,
+          publicKey,
+          ...kept,
+        });
+        if (!leaving)
+          return void (localStorage.setItem(JOINED, publicKey), end());
         say({ op: "removeDevice", key: publicKey, id: 1 });
         setTimeout(() => end(unkept(false)), 5000);
       } catch (error) {
@@ -216,13 +314,29 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
       // Once open, the close that follows says which step it ended at.
       if (step > 0) return;
       refused = true;
-      void fetch(`${relay.replace(/^ws/, "http")}/status`, { mode: "no-cors", cache: "no-store" }).then(
+      void fetch(`${relay.replace(/^ws/, "http")}/status`, {
+        mode: "no-cors",
+        cache: "no-store",
+      }).then(
         // Opaque (no-cors): only that the relay answered at all, never its status, so the words claim no more.
-        () => end(new Error("The relay answered but wouldn't link to that machine: most likely it is off or asleep, or Zero isn't running on it. Try again once it is")),
-        () => end(new Error(UNREACHED)),
+        () =>
+          end(
+            new Error(
+              "The relay answered but wouldn't link to that machine: most likely it is off or asleep, or Zero isn't running on it. Try again once it is"
+            )
+          ),
+        () => end(new Error(UNREACHED))
       );
     };
     // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
-    socket.onclose = () => refused || end(leaving ? unkept(true) : new Error(step === 0 ? UNREACHED : step === 1 ? then.early : then.refused));
+    socket.onclose = () =>
+      refused ||
+      end(
+        leaving
+          ? unkept(true)
+          : new Error(
+              step === 0 ? UNREACHED : step === 1 ? then.early : then.refused
+            )
+      );
   });
 }

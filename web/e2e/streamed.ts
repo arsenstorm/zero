@@ -8,17 +8,22 @@ export function streamed(page: Page, start: string, end: string, skip = 0) {
       new Promise<string[]>((done) => {
         const frames: string[] = [];
         const look = () => {
-          const reply = [...document.querySelectorAll(".prose-zero")].filter((el) => el.textContent?.startsWith(start))[skip];
+          const reply = [...document.querySelectorAll(".prose-zero")].filter(
+            (el) => el.textContent?.startsWith(start)
+          )[skip];
           const text = reply?.textContent;
-          const links = [...(reply?.querySelectorAll("a, img") ?? [])].map((el) => ` <${el.getAttribute("href") ?? el.getAttribute("src")}>`);
+          const links = [...(reply?.querySelectorAll("a, img") ?? [])].map(
+            (el) => ` <${el.getAttribute("href") ?? el.getAttribute("src")}>`
+          );
           if (text) frames.push(text + links.join(""));
           text?.endsWith(end) ? done(frames) : requestAnimationFrame(look);
         };
         look();
       }),
-    [start, end, skip] as const,
+    [start, end, skip] as const
   );
 }
 
 // Frames that show Markdown's own marks (**, `, [, ](, ![) as text.
-export const marks = (frames: string[]) => frames.filter((frame) => /\*|`|\[|\]\(|!\[/.test(frame.replace(/ <.*/, "")));
+export const marks = (frames: string[]) =>
+  frames.filter((frame) => /\*|`|\[|\]\(|!\[/.test(frame.replace(/ <.*/, "")));

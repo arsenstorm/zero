@@ -2,7 +2,11 @@
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
-import { accountOps, keep as keepAccount, thisMachine as THIS_MACHINE } from "./account";
+import {
+  accountOps,
+  keep as keepAccount,
+  thisMachine as THIS_MACHINE,
+} from "./account";
 import { sectionsOf } from "../src/lib/pads";
 import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
 
@@ -28,194 +32,740 @@ const minutes = (n: number) => now() - n * 60_000;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
-type Session = Json & { id: string; items: Json[]; seq: number; status: string };
+type Session = Json & {
+  id: string;
+  items: Json[];
+  seq: number;
+  status: string;
+};
 const sessions = new Map<string, Session>();
 const asks: Json[] = [];
 
-function session(id: string, label: string, status: string, items: Json[]): Session {
-  const s = { id, provider: "claude", cwd: "/Users/you/Zero", permissions: "auto", label, status, items, approvals: [], questions: [], seq: 1, workspace: "zero", thread: id };
+function session(
+  id: string,
+  label: string,
+  status: string,
+  items: Json[]
+): Session {
+  const s = {
+    id,
+    provider: "claude",
+    cwd: "/Users/you/Zero",
+    permissions: "auto",
+    label,
+    status,
+    items,
+    approvals: [],
+    questions: [],
+    seq: 1,
+    workspace: "zero",
+    thread: id,
+  };
   sessions.set(id, s);
   return s;
 }
 
-const user = (id: string, text: string, at: number) => ({ id, kind: { type: "user", text }, status: "done", at });
-const withImage = (item: ReturnType<typeof user>, path: string) => ({ ...item, kind: { ...item.kind, images: [path] } });
-const agent = (id: string, text: string, at: number, finalAnswer = true) => ({ id, kind: { type: "agent", text, finalAnswer }, status: "done", at });
-const command = (id: string, cmd: string, at: number, status = "done") => ({ id, kind: { type: "command", command: cmd, cwd: "/Users/you/Zero", output: "", exitCode: status === "done" ? 0 : null }, status, at });
+const user = (id: string, text: string, at: number) => ({
+  id,
+  kind: { type: "user", text },
+  status: "done",
+  at,
+});
+const withImage = (item: ReturnType<typeof user>, path: string) => ({
+  ...item,
+  kind: { ...item.kind, images: [path] },
+});
+const agent = (id: string, text: string, at: number, finalAnswer = true) => ({
+  id,
+  kind: { type: "agent", text, finalAnswer },
+  status: "done",
+  at,
+});
+const command = (id: string, cmd: string, at: number, status = "done") => ({
+  id,
+  kind: {
+    type: "command",
+    command: cmd,
+    cwd: "/Users/you/Zero",
+    output: "",
+    exitCode: status === "done" ? 0 : null,
+  },
+  status,
+  at,
+});
 
 session("s-dark", "Add dark mode to Settings", "idle", [
   user("d1", "Add a dark mode switch to Settings.", minutes(12)),
-  { id: "d2", kind: { type: "reasoning", text: "Looking at how Settings stores its preferences." }, status: "done", at: minutes(11) },
+  {
+    id: "d2",
+    kind: {
+      type: "reasoning",
+      text: "Looking at how Settings stores its preferences.",
+    },
+    status: "done",
+    at: minutes(11),
+  },
   command("d3", "rg -n theme src/settings", minutes(10)),
-  { id: "d3e", kind: { type: "fileChange", changes: sampleChanges }, status: "done", at: minutes(6) },
-  agent("d4", "The switch is in. One thing first: should the old toggle in the header stay as well?", minutes(4)),
+  {
+    id: "d3e",
+    kind: { type: "fileChange", changes: sampleChanges },
+    status: "done",
+    at: minutes(6),
+  },
+  agent(
+    "d4",
+    "The switch is in. One thing first: should the old toggle in the header stay as well?",
+    minutes(4)
+  ),
 ]);
 asks.push({
-  id: "ask-1", kind: "choice", title: "Keep the old toggle in the header?", body: "Settings has the new switch. The header's toggle does the same thing.",
-  options: ["Keep it", "Remove it", "Something else…"], consequences: ["Both stay; Settings' switch comes first", "One switch, in Settings"],
-  why: "People have it in muscle memory", state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(4)),
-  about: { item: "d4", title: "The switch is in. One thing first: should the old toggle in…" },
+  id: "ask-1",
+  kind: "choice",
+  title: "Keep the old toggle in the header?",
+  body: "Settings has the new switch. The header's toggle does the same thing.",
+  options: ["Keep it", "Remove it", "Something else…"],
+  consequences: [
+    "Both stay; Settings' switch comes first",
+    "One switch, in Settings",
+  ],
+  why: "People have it in muscle memory",
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-dark", host: "mac" },
+  createdAt: iso(minutes(4)),
+  about: {
+    item: "d4",
+    title: "The switch is in. One thing first: should the old toggle in…",
+  },
 });
 asks.push({
-  id: "ask-run", kind: "run", title: "Run a command",
+  id: "ask-run",
+  kind: "run",
+  title: "Run a command",
   body: "To see whether the pull request's checks pass before the merge. The branch was pushed four minutes ago, so the unit and lint jobs should be done by now; the end-to-end job may still be running, and its state decides whether the merge waits. Nothing is changed by this: it only reads.",
-  command: "gh pr checks 151 --repo example/shop --json name,state,bucket,completedAt,link --jq 'map(select(.bucket != \"pass\")) | sort_by(.completedAt) | .[] | [.name, .state, .link] | @tsv' && gh pr view 151 --repo example/shop --json mergeable,mergeStateStatus,reviewDecision",
+  command:
+    "gh pr checks 151 --repo example/shop --json name,state,bucket,completedAt,link --jq 'map(select(.bucket != \"pass\")) | sort_by(.completedAt) | .[] | [.name, .state, .link] | @tsv' && gh pr view 151 --repo example/shop --json mergeable,mergeStateStatus,reviewDecision",
   // zerod's own sentence (inbox.rs, create_as), with a folder as long as a real one.
-  terms: "Runs as you, outside the task's limits, in /Users/sam/Documents/work/shop. Its output goes to the task: the task can do and read what you can.",
-  options: ["Run", "Reject", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(3)),
-  about: { item: "d2", title: "Looking at how Settings stores its preferences." },
+  terms:
+    "Runs as you, outside the task's limits, in /Users/sam/Documents/work/shop. Its output goes to the task: the task can do and read what you can.",
+  options: ["Run", "Reject", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-dark", host: "mac" },
+  createdAt: iso(minutes(3)),
+  about: {
+    item: "d2",
+    title: "Looking at how Settings stores its preferences.",
+  },
 });
 session("s-spec", "Fix the flaky checkout spec", "working", [
-  user("f1", "The checkout spec fails one run in five. Find out why and fix it.", minutes(17)),
+  user(
+    "f1",
+    "The checkout spec fails one run in five. Find out why and fix it.",
+    minutes(17)
+  ),
   command("f2", "bin/rspec spec/checkout_spec.rb --seed 4821", minutes(15)),
-  agent("f3", "It's a race on the cart's total: the spec reads it before the recalculation lands. The fix is on the branch.", minutes(3)),
+  agent(
+    "f3",
+    "It's a race on the cart's total: the spec reads it before the recalculation lands. The fix is on the branch.",
+    minutes(3)
+  ),
   user("f4", "Nice. Run the whole suite.", minutes(2)),
-  agent("f5", "Running the whole suite now; it takes about four minutes.", minutes(1), false),
+  agent(
+    "f5",
+    "Running the whole suite now; it takes about four minutes.",
+    minutes(1),
+    false
+  ),
   command("f6", "bin/rspec", minutes(1), "running"),
 ]);
 // Stopped mid-turn with a message queued: held until the user lets it go on.
 Object.assign(
   session("s-held", "Rename the billing tables", "idle", [
-    user("h1", "Rename the billing tables to the new names in the plan.", minutes(9)),
+    user(
+      "h1",
+      "Rename the billing tables to the new names in the plan.",
+      minutes(9)
+    ),
     // The step that asked the user to run it (ask-running): its ask in the step's place.
-    command("h2a", "zero run 'bin/rails db:migrate' --why 'Rename the tables' --async", minutes(8)),
-    agent("h2", "Renaming invoices to billing_invoices first, then the", minutes(8), false),
-    { id: "h3", kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: minutes(8) },
+    command(
+      "h2a",
+      "zero run 'bin/rails db:migrate' --why 'Rename the tables' --async",
+      minutes(8)
+    ),
+    agent(
+      "h2",
+      "Renaming invoices to billing_invoices first, then the",
+      minutes(8),
+      false
+    ),
+    {
+      id: "h3",
+      kind: { type: "notice", text: "Interrupted", error: false },
+      status: "done",
+      at: minutes(8),
+    },
   ]),
-  { queue: [{ id: "q-held", text: "Keep the old names as views for a release." }], held: true },
+  {
+    queue: [
+      { id: "q-held", text: "Keep the old names as views for a release." },
+    ],
+    held: true,
+  }
 );
 // A command the user is running for it, its output so far.
 asks.push({
-  id: "ask-running", kind: "run", title: "Run the migration", body: "", command: "bin/rails db:migrate", options: ["Run", "Reject", "Something else…"],
-  state: "running", output: "== 20261130 RenameBillingTables: migrating ==\n-- rename_table(:invoices, :billing_invoices)\n   -> 0.0123s\n",
-  agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(8)),
+  id: "ask-running",
+  kind: "run",
+  title: "Run the migration",
+  body: "",
+  command: "bin/rails db:migrate",
+  options: ["Run", "Reject", "Something else…"],
+  state: "running",
+  output:
+    "== 20261130 RenameBillingTables: migrating ==\n-- rename_table(:invoices, :billing_invoices)\n   -> 0.0123s\n",
+  agent: { name: "zerod-s-held", host: "mac" },
+  createdAt: iso(minutes(8)),
 });
 // One that prints, takes a while and fails: a run's whole life, and its line in the conversation once it ends.
 asks.push({
-  id: "ask-slow", kind: "run", title: "Run a command", body: "To see the suite fail before the fix.",
-  command: "printf 'lint ok\\nunit ok\\nsystem: 1 failure\\n  checkout_spec.rb:41\\n' && sleep 6 && exit 1", options: ["Run", "Reject", "Something else…"],
-  state: "waiting", output: "", agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(1)),
+  id: "ask-slow",
+  kind: "run",
+  title: "Run a command",
+  body: "To see the suite fail before the fix.",
+  command:
+    "printf 'lint ok\\nunit ok\\nsystem: 1 failure\\n  checkout_spec.rb:41\\n' && sleep 6 && exit 1",
+  options: ["Run", "Reject", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-held", host: "mac" },
+  createdAt: iso(minutes(1)),
 });
 // Written while it works: for after its turn.
-sessions.get("s-spec")!.queue = [{ id: "q-pr", text: "Then open a PR against main,\nand link it in the ticket." }];
+sessions.get("s-spec")!.queue = [
+  {
+    id: "q-pr",
+    text: "Then open a PR against main,\nand link it in the ticket.",
+  },
+];
 session("s-migrate", "Add the appearance column", "waiting", [
   user("m1", "Add an appearance column to users, and migrate.", minutes(6)),
   command("m2", "rg -n appearance db/schema.rb", minutes(5)),
 ]).approvals.push({
-  id: "ap-seed", item: null, kind: "command", title: "Run the migration", cwd: "/Users/you/Zero",
-  command: "set -e\nbin/rails db:migrate\nbin/rails db:schema:dump\ngit add db/schema.rb\nbin/rails runner 'User.update_all(appearance: \"system\")'\nbin/rspec spec/models/user_spec.rb\nbin/rspec spec/requests/settings_spec.rb\ngit status --short\necho done\nexit 0",
-  reason: "Add the appearance column before the deploy", changes: [],
-  choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
+  id: "ap-seed",
+  item: null,
+  kind: "command",
+  title: "Run the migration",
+  cwd: "/Users/you/Zero",
+  command:
+    "set -e\nbin/rails db:migrate\nbin/rails db:schema:dump\ngit add db/schema.rb\nbin/rails runner 'User.update_all(appearance: \"system\")'\nbin/rspec spec/models/user_spec.rb\nbin/rspec spec/requests/settings_spec.rb\ngit status --short\necho done\nexit 0",
+  reason: "Add the appearance column before the deploy",
+  changes: [],
+  choices: [
+    { id: "allow", label: "Allow", kind: "allow" },
+    { id: "deny", label: "Deny", kind: "deny" },
+    { id: "stop", label: "Deny and stop", kind: "stop" },
+  ],
 });
-copy(sessions.get("s-migrate")!, sessions.get("s-migrate")!.approvals[0], minutes(5));
+copy(
+  sessions.get("s-migrate")!,
+  sessions.get("s-migrate")!.approvals[0],
+  minutes(5)
+);
 session("s-index", "Rebuild the search index", "waiting", [
   user("x1", "Rebuild the search index for the archive.", minutes(8)),
 ]).approvals.push({
-  id: "ap-wide", item: null, kind: "command", title: "Run the reindex", cwd: "/Users/you/Zero", reason: "", changes: [],
+  id: "ap-wide",
+  item: null,
+  kind: "command",
+  title: "Run the reindex",
+  cwd: "/Users/you/Zero",
+  reason: "",
+  changes: [],
   command: `bin/rails runner 'Search::Index.rebuild!(scope: Archive.where(created_at: 2.years.ago..), batch_size: 500, concurrency: 4, dry_run: false, notify: "ops@example.com", skip_callbacks: true)' --environment=production`,
-  choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
+  choices: [
+    { id: "allow", label: "Allow", kind: "allow" },
+    { id: "deny", label: "Deny", kind: "deny" },
+    { id: "stop", label: "Deny and stop", kind: "stop" },
+  ],
 });
 // The conversation's rows (the Mac's Timeline): a command with output, one that failed, one running and printing; a
 // turn that ended on a failure with no answer; a worker's report, another task's message, Zero's note, quiet turns
 // folded; a message received, one the model never got. Long enough to scroll, for the way down.
-const cmd = (id: string, cmd: string, at: number, more: Record<string, unknown> = {}, status = "done") => ({ id, kind: { type: "command", command: cmd, cwd: "/Users/you/Zero", output: "", exitCode: status === "done" ? 0 : null, ...more }, status, at });
+const cmd = (
+  id: string,
+  cmd: string,
+  at: number,
+  more: Record<string, unknown> = {},
+  status = "done"
+) => ({
+  id,
+  kind: {
+    type: "command",
+    command: cmd,
+    cwd: "/Users/you/Zero",
+    output: "",
+    exitCode: status === "done" ? 0 : null,
+    ...more,
+  },
+  status,
+  at,
+});
 session("s-rows", "Conversation rows", "working", [
-  { ...user("w1", "Run the suite, then tell me what the workers found.", minutes(60)), kind: { type: "user", text: "Run the suite, then tell me what the workers found.", delivery: { written: minutes(60), received: minutes(60) + 1000 } } },
-  cmd("w2", "cd web && bun test src", minutes(59), { description: "Run the unit tests", output: Array.from({ length: 40 }, (_, n) => `ok ${n + 1} - src/lib/case-${n + 1}.test.ts (a long line that runs past the box so it scrolls sideways, ${n * 37} ms)`).join("\n") + "\n" }),
-  cmd("w3", "python3 - <<'EOF'\nimport json\nprint(json.dumps({'ok': True}))\nEOF", minutes(58), { output: '{"ok": true}\n' }),
-  cmd("w4", "bin/rspec spec/checkout_spec.rb", minutes(57), { exitCode: 1, output: "F\n\nFailures:\n  1) checkout totals the cart\n     expected: 12\n          got: 10\n" }, "failed"),
-  { id: "w4a", kind: { type: "reasoning", text: "The cart's total is read before the recalculation lands.\nSo the spec races the job; a wait on the total fixes it." }, status: "done", at: minutes(57) },
-  { id: "w4b", kind: { type: "tool", name: "mcp__linear-server__get_issue", detail: '{"id":"ENG-9737","includeComments":"a long value that says what the tool was asked to read"}' }, status: "done", at: minutes(57) },
-  { id: "w4c", kind: { type: "tool", name: "Read", detail: "spec/checkout_spec.rb" }, status: "declined", at: minutes(57) },
-  { id: "w4d", kind: { type: "plan", text: "1. Wait on the total\n2. Run the spec 20 times\n3. Open the pull request" }, status: "done", at: minutes(57) },
-  { id: "w4e", kind: { type: "fileChange", changes: sampleChanges }, status: "done", at: minutes(56) },
+  {
+    ...user(
+      "w1",
+      "Run the suite, then tell me what the workers found.",
+      minutes(60)
+    ),
+    kind: {
+      type: "user",
+      text: "Run the suite, then tell me what the workers found.",
+      delivery: { written: minutes(60), received: minutes(60) + 1000 },
+    },
+  },
+  cmd("w2", "cd web && bun test src", minutes(59), {
+    description: "Run the unit tests",
+    output:
+      Array.from(
+        { length: 40 },
+        (_, n) =>
+          `ok ${n + 1} - src/lib/case-${n + 1}.test.ts (a long line that runs past the box so it scrolls sideways, ${n * 37} ms)`
+      ).join("\n") + "\n",
+  }),
+  cmd(
+    "w3",
+    "python3 - <<'EOF'\nimport json\nprint(json.dumps({'ok': True}))\nEOF",
+    minutes(58),
+    { output: '{"ok": true}\n' }
+  ),
+  cmd(
+    "w4",
+    "bin/rspec spec/checkout_spec.rb",
+    minutes(57),
+    {
+      exitCode: 1,
+      output:
+        "F\n\nFailures:\n  1) checkout totals the cart\n     expected: 12\n          got: 10\n",
+    },
+    "failed"
+  ),
+  {
+    id: "w4a",
+    kind: {
+      type: "reasoning",
+      text: "The cart's total is read before the recalculation lands.\nSo the spec races the job; a wait on the total fixes it.",
+    },
+    status: "done",
+    at: minutes(57),
+  },
+  {
+    id: "w4b",
+    kind: {
+      type: "tool",
+      name: "mcp__linear-server__get_issue",
+      detail:
+        '{"id":"ENG-9737","includeComments":"a long value that says what the tool was asked to read"}',
+    },
+    status: "done",
+    at: minutes(57),
+  },
+  {
+    id: "w4c",
+    kind: { type: "tool", name: "Read", detail: "spec/checkout_spec.rb" },
+    status: "declined",
+    at: minutes(57),
+  },
+  {
+    id: "w4d",
+    kind: {
+      type: "plan",
+      text: "1. Wait on the total\n2. Run the spec 20 times\n3. Open the pull request",
+    },
+    status: "done",
+    at: minutes(57),
+  },
+  {
+    id: "w4e",
+    kind: { type: "fileChange", changes: sampleChanges },
+    status: "done",
+    at: minutes(56),
+  },
   cmd("w5", "zero note 'Suite run; one spec fails'", minutes(56)),
-  cmd("w5c", "zero spawn 'Fix the parser for GFM tables' --label Parser", minutes(56)),
+  cmd(
+    "w5c",
+    "zero spawn 'Fix the parser for GFM tables' --label Parser",
+    minutes(56)
+  ),
   cmd("w5d", 'zero issue ENG-9737 waiting "on the review"', minutes(56)),
-  cmd("w5e", "zero follow https://github.com/example/shop/pull/151", minutes(56)),
-  { id: "w5f", kind: { type: "tool", name: "WebFetch", detail: '{"url":"https://docs.example.com/guides/checkout/totals","prompt":"How is the total rounded?"}' }, status: "done", at: minutes(56) },
-  { id: "w5g", kind: { type: "tool", name: "advisor", detail: "" }, status: "done", at: minutes(56) },
-  agent("w5h", "Advisor: wait on the job, not on a sleep; a sleep only hides the race.", minutes(56), false),
-  { id: "w5i", kind: { type: "tool", name: "advisor", detail: "" }, status: "failed", at: minutes(56) },
-  { id: "w5j", kind: { type: "tool", name: "advisor", detail: "Check the lock before the read." }, status: "done", at: minutes(56) },
+  cmd(
+    "w5e",
+    "zero follow https://github.com/example/shop/pull/151",
+    minutes(56)
+  ),
+  {
+    id: "w5f",
+    kind: {
+      type: "tool",
+      name: "WebFetch",
+      detail:
+        '{"url":"https://docs.example.com/guides/checkout/totals","prompt":"How is the total rounded?"}',
+    },
+    status: "done",
+    at: minutes(56),
+  },
+  {
+    id: "w5g",
+    kind: { type: "tool", name: "advisor", detail: "" },
+    status: "done",
+    at: minutes(56),
+  },
+  agent(
+    "w5h",
+    "Advisor: wait on the job, not on a sleep; a sleep only hides the race.",
+    minutes(56),
+    false
+  ),
+  {
+    id: "w5i",
+    kind: { type: "tool", name: "advisor", detail: "" },
+    status: "failed",
+    at: minutes(56),
+  },
+  {
+    id: "w5j",
+    kind: {
+      type: "tool",
+      name: "advisor",
+      detail: "Check the lock before the read.",
+    },
+    status: "done",
+    at: minutes(56),
+  },
   cmd("w5b", "git status --short", minutes(56)),
-  agent("w6", "The suite ran: **228 pass**, one spec fails in checkout. The workers are on it.", minutes(55)),
-  { id: "w6a", kind: { type: "table", title: "Where the workers stand", columns: ["Issue", "State", "Merge risk", "PR"], rows: [["ENG-9737 the cart's total", "Working", "low", "[#151](https://github.com/example/shop/pull/151)"], ["ENG-9790 `GFM` tables in the parser", "needs you", "medium. No dry run for the backfill", "—"], ["ENG-9801", "Merged", "Merge risk: high, touches billing", "-"]] }, status: "done", at: minutes(54) },
-  { id: "w6b", kind: { type: "table", title: "", columns: ["Nothing"], rows: [] }, status: "done", at: minutes(54) },
-  user("w7", "<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: **The parser is in.**\n\nIt reads `GFM` tables now.\n\n- 14 tests added\n- No change to the public API\n\n(It is session s-w-ui; reply with `zero send s-w-ui \"...\"`.)", minutes(50)),
-  cmd("w8", "git log --oneline -3", minutes(50), { output: "a1 parser\na2 tests\na3 docs\n" }),
+  agent(
+    "w6",
+    "The suite ran: **228 pass**, one spec fails in checkout. The workers are on it.",
+    minutes(55)
+  ),
+  {
+    id: "w6a",
+    kind: {
+      type: "table",
+      title: "Where the workers stand",
+      columns: ["Issue", "State", "Merge risk", "PR"],
+      rows: [
+        [
+          "ENG-9737 the cart's total",
+          "Working",
+          "low",
+          "[#151](https://github.com/example/shop/pull/151)",
+        ],
+        [
+          "ENG-9790 `GFM` tables in the parser",
+          "needs you",
+          "medium. No dry run for the backfill",
+          "—",
+        ],
+        ["ENG-9801", "Merged", "Merge risk: high, touches billing", "-"],
+      ],
+    },
+    status: "done",
+    at: minutes(54),
+  },
+  {
+    id: "w6b",
+    kind: { type: "table", title: "", columns: ["Nothing"], rows: [] },
+    status: "done",
+    at: minutes(54),
+  },
+  user(
+    "w7",
+    '<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: **The parser is in.**\n\nIt reads `GFM` tables now.\n\n- 14 tests added\n- No change to the public API\n\n(It is session s-w-ui; reply with `zero send s-w-ui "..."`.)',
+    minutes(50)
+  ),
+  cmd("w8", "git log --oneline -3", minutes(50), {
+    output: "a1 parser\na2 tests\na3 docs\n",
+  }),
   agent("w9", "[zero: waiting]", minutes(49)),
-  user("w10", "<!-- from: s-w-beta -->\nWorker Docs looks stuck: no word for 10 minutes\n\nIts last step was `bun run build`.", minutes(45)),
+  user(
+    "w10",
+    "<!-- from: s-w-beta -->\nWorker Docs looks stuck: no word for 10 minutes\n\nIts last step was `bun run build`.",
+    minutes(45)
+  ),
   agent("w11", "[zero: waiting]", minutes(44)),
-  user("w12", "<!-- from: zero -->\nScheduled: look at the checks again", minutes(40)),
-  user("w12a", "<!-- from: zero -->\n3 events on what you follow:\n\ngithub/example/shop/151  —  Fix the cart's total before the recalculation lands\nhttps://github.com/example/shop/pull/151\n  sam approved these changes (you: possibly your own action echoing back)\n    https://github.com/example/shop/pull/151#pullrequestreview-1\n  CI failed: system specs\n    2 specs failed in spec/system/checkout_spec.rb\n    see the log for the seed\n    https://github.com/example/shop/actions/runs/9\nslack/C02P3BXEXV2\n  Julie: 151 is on staging, testing now", minutes(40)),
+  user(
+    "w12",
+    "<!-- from: zero -->\nScheduled: look at the checks again",
+    minutes(40)
+  ),
+  user(
+    "w12a",
+    "<!-- from: zero -->\n3 events on what you follow:\n\ngithub/example/shop/151  —  Fix the cart's total before the recalculation lands\nhttps://github.com/example/shop/pull/151\n  sam approved these changes (you: possibly your own action echoing back)\n    https://github.com/example/shop/pull/151#pullrequestreview-1\n  CI failed: system specs\n    2 specs failed in spec/system/checkout_spec.rb\n    see the log for the seed\n    https://github.com/example/shop/actions/runs/9\nslack/C02P3BXEXV2\n  Julie: 151 is on staging, testing now",
+    minutes(40)
+  ),
   agent("w12b", "[zero: waiting]", minutes(39)),
   agent("w13", "[zero: waiting]", minutes(39)),
-  user("w14", "<!-- from: s-spec -->\nThe checkout fix is on my branch `fix/cart-total`.\n\nRebase on it before you run the suite again:\n\n```\ngit rebase fix/cart-total\n```", minutes(35)),
-  agent("w15", "Rebased on the checkout fix. Running the suite again.", minutes(34)),
-  user("w16", "<!-- from: zero -->\nThe user moved this task under Ship the web slice (s-lead): you're its worker now, and you report to it.", minutes(33)),
+  user(
+    "w14",
+    "<!-- from: s-spec -->\nThe checkout fix is on my branch `fix/cart-total`.\n\nRebase on it before you run the suite again:\n\n```\ngit rebase fix/cart-total\n```",
+    minutes(35)
+  ),
+  agent(
+    "w15",
+    "Rebased on the checkout fix. Running the suite again.",
+    minutes(34)
+  ),
+  user(
+    "w16",
+    "<!-- from: zero -->\nThe user moved this task under Ship the web slice (s-lead): you're its worker now, and you report to it.",
+    minutes(33)
+  ),
   agent("w16a", "[zero: waiting]", minutes(32)),
-  user("w17", "<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: one more fix\n\n<!-- from: s-w-beta -->\nWorker Docs failed: the build broke\n\nSee the log.", minutes(31)),
+  user(
+    "w17",
+    "<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: one more fix\n\n<!-- from: s-w-beta -->\nWorker Docs failed: the build broke\n\nSee the log.",
+    minutes(31)
+  ),
   agent("w17a", "Docs failed its build; I am looking at it.", minutes(30)),
-  { ...user("w18", "Try the deploy.", minutes(20)), kind: { type: "user", text: "Try the deploy.", delivery: { written: minutes(20), received: minutes(20) + 1000 } } },
-  { id: "w19", kind: { type: "reasoning", text: "The deploy needs the token." }, status: "done", at: minutes(19) },
-  cmd("w20", "bin/deploy staging", minutes(19), { exitCode: 2, output: "error: no token\n" }, "failed"),
+  {
+    ...user("w18", "Try the deploy.", minutes(20)),
+    kind: {
+      type: "user",
+      text: "Try the deploy.",
+      delivery: { written: minutes(20), received: minutes(20) + 1000 },
+    },
+  },
+  {
+    id: "w19",
+    kind: { type: "reasoning", text: "The deploy needs the token." },
+    status: "done",
+    at: minutes(19),
+  },
+  cmd(
+    "w20",
+    "bin/deploy staging",
+    minutes(19),
+    { exitCode: 2, output: "error: no token\n" },
+    "failed"
+  ),
   agent("w21", "The deploy needs a token I do not have.", minutes(18), false),
-  { id: "w22", kind: { type: "notice", text: "The turn failed: Claude Code's process ended (exit 1). Its last lines: connection reset", error: true }, status: "done", at: minutes(18) },
-  { ...user("w23", "And this one never got there.", minutes(10)), kind: { type: "user", text: "And this one never got there.", delivery: { written: minutes(10), lost: minutes(10) + 1000 } } },
-  { id: "w23a", kind: { type: "notice", text: "Following [example/shop#151](https://github.com/example/shop/pull/151): its reviews, checks and merge wake this task.", error: false }, status: "done", at: minutes(9) },
-  { id: "w23b", kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: minutes(9) },
-  user("w24", "Run the long build, as in https://docs.example.com/build:\n\n1. `bun install`\n2. `bun run build`\nThen tell me **how long** it took.\nA second line right under it.", minutes(2)),
+  {
+    id: "w22",
+    kind: {
+      type: "notice",
+      text: "The turn failed: Claude Code's process ended (exit 1). Its last lines: connection reset",
+      error: true,
+    },
+    status: "done",
+    at: minutes(18),
+  },
+  {
+    ...user("w23", "And this one never got there.", minutes(10)),
+    kind: {
+      type: "user",
+      text: "And this one never got there.",
+      delivery: { written: minutes(10), lost: minutes(10) + 1000 },
+    },
+  },
+  {
+    id: "w23a",
+    kind: {
+      type: "notice",
+      text: "Following [example/shop#151](https://github.com/example/shop/pull/151): its reviews, checks and merge wake this task.",
+      error: false,
+    },
+    status: "done",
+    at: minutes(9),
+  },
+  {
+    id: "w23b",
+    kind: { type: "notice", text: "Interrupted", error: false },
+    status: "done",
+    at: minutes(9),
+  },
+  user(
+    "w24",
+    "Run the long build, as in https://docs.example.com/build:\n\n1. `bun install`\n2. `bun run build`\nThen tell me **how long** it took.\nA second line right under it.",
+    minutes(2)
+  ),
   agent("w25", "Building now; it prints as it goes.", minutes(2), false),
-  cmd("w26", "bun run build", minutes(1), { description: "Build the site", output: "vite v7 building for production...\ntransforming (412) src/routes/t.$id.tsx\n" }, "running"),
+  cmd(
+    "w26",
+    "bun run build",
+    minutes(1),
+    {
+      description: "Build the site",
+      output:
+        "vite v7 building for production...\ntransforming (412) src/routes/t.$id.tsx\n",
+    },
+    "running"
+  ),
 ]).advisor = "claude-fable-5-2";
 // An ask about words far up a long conversation: its About goes there, and the way down is the way back to it.
 asks.push({
-  id: "ask-rows", kind: "choice", title: "Rerun the failing spec?", body: "One spec fails in checkout; a rerun tells a flake from a break.",
-  options: ["Rerun it", "Leave it", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-rows", host: "mac" }, createdAt: iso(minutes(1)),
-  about: { item: "w6", title: "The suite ran: 228 pass, one spec fails in checkout." },
+  id: "ask-rows",
+  kind: "choice",
+  title: "Rerun the failing spec?",
+  body: "One spec fails in checkout; a rerun tells a flake from a break.",
+  options: ["Rerun it", "Leave it", "Something else…"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-rows", host: "mac" },
+  createdAt: iso(minutes(1)),
+  about: {
+    item: "w6",
+    title: "The suite ran: 228 pass, one spec fails in checkout.",
+  },
 });
 asks.push({
-  id: "ask-rows-run", kind: "run", title: "Run a command", body: "To see the spec fail before the fix. It prints for a few seconds.",
-  command: "printf 'lint ok\\nunit ok\\nsystem: 1 failure\\n' && sleep 4 && exit 1", options: ["Run", "Reject", "Something else…"],
-  terms: "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
-  state: "waiting", output: "", agent: { name: "zerod-s-rows", host: "mac" }, createdAt: iso(minutes(1)),
+  id: "ask-rows-run",
+  kind: "run",
+  title: "Run a command",
+  body: "To see the spec fail before the fix. It prints for a few seconds.",
+  command:
+    "printf 'lint ok\\nunit ok\\nsystem: 1 failure\\n' && sleep 4 && exit 1",
+  options: ["Run", "Reject", "Something else…"],
+  terms:
+    "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-rows", host: "mac" },
+  createdAt: iso(minutes(1)),
 });
 // A task in trouble (model.rs `failure`, `usage`, `stalled`, `stuck`): a turn that failed, a usage limit, a stall.
-Object.assign(session("s-failed", "Failed: push the branch", "idle", [
-  user("t1", "Push the branch and open the pull request.", minutes(7)),
-  cmd("t2", "git push -u origin fix/cart-total", minutes(6), { exitCode: 128, output: "fatal: unable to access: Could not resolve host\n" }, "failed"),
-  { id: "t3", kind: { type: "notice", text: "The turn failed: the network dropped while Claude Code was answering, see [the status page](https://status.example.com/incidents/a-very-long-address-that-never-shows).", error: true }, status: "done", at: minutes(6) },
-]), { failure: { kind: "network", message: "the network dropped while Claude Code was answering", again: "Zero tries again in a minute." } });
-Object.assign(session("s-limit", "Limited: write the release notes", "idle", [
-  user("u1", "Write the release notes for 2.4 from the merged pull requests.", minutes(5)),
-  cmd("u2", "gh pr list --state merged --limit 40", minutes(4), { output: "#151 Fix the cart total\n" }),
-]), { usage: { limited: true, resetsAt: Math.floor(minutes(-90) / 1000), windows: [{ name: "5 hours", used: 1, resetsAt: Math.floor(minutes(-90) / 1000) }] }, failure: { kind: "limit", message: "You hit your limit" } });
-Object.assign(session("s-stuck", "Stuck: run the system specs", "working", [
-  user("v1", "Run the system specs.", minutes(40)),
-  cmd("v2", "bin/rspec spec/system", minutes(39), { output: "Capybara starting Puma...\n" }, "running"),
-]), { stalled: "A command has run for 30 minutes without printing anything.", stuck: "v2" });
+Object.assign(
+  session("s-failed", "Failed: push the branch", "idle", [
+    user("t1", "Push the branch and open the pull request.", minutes(7)),
+    cmd(
+      "t2",
+      "git push -u origin fix/cart-total",
+      minutes(6),
+      {
+        exitCode: 128,
+        output: "fatal: unable to access: Could not resolve host\n",
+      },
+      "failed"
+    ),
+    {
+      id: "t3",
+      kind: {
+        type: "notice",
+        text: "The turn failed: the network dropped while Claude Code was answering, see [the status page](https://status.example.com/incidents/a-very-long-address-that-never-shows).",
+        error: true,
+      },
+      status: "done",
+      at: minutes(6),
+    },
+  ]),
+  {
+    failure: {
+      kind: "network",
+      message: "the network dropped while Claude Code was answering",
+      again: "Zero tries again in a minute.",
+    },
+  }
+);
+Object.assign(
+  session("s-limit", "Limited: write the release notes", "idle", [
+    user(
+      "u1",
+      "Write the release notes for 2.4 from the merged pull requests.",
+      minutes(5)
+    ),
+    cmd("u2", "gh pr list --state merged --limit 40", minutes(4), {
+      output: "#151 Fix the cart total\n",
+    }),
+  ]),
+  {
+    usage: {
+      limited: true,
+      resetsAt: Math.floor(minutes(-90) / 1000),
+      windows: [
+        { name: "5 hours", used: 1, resetsAt: Math.floor(minutes(-90) / 1000) },
+      ],
+    },
+    failure: { kind: "limit", message: "You hit your limit" },
+  }
+);
+Object.assign(
+  session("s-stuck", "Stuck: run the system specs", "working", [
+    user("v1", "Run the system specs.", minutes(40)),
+    cmd(
+      "v2",
+      "bin/rspec spec/system",
+      minutes(39),
+      { output: "Capybara starting Puma...\n" },
+      "running"
+    ),
+  ]),
+  {
+    stalled: "A command has run for 30 minutes without printing anything.",
+    stuck: "v2",
+  }
+);
 // Its agent still starting; one only thinking so far; an answer that runs right to left; a held event and words
 // before an ask.
-session("s-starting", "Starting: read the logs", "starting", [user("st1", "Read last night's logs.", minutes(1))]);
+session("s-starting", "Starting: read the logs", "starting", [
+  user("st1", "Read last night's logs.", minutes(1)),
+]);
 session("s-thinking", "Thinking: plan the split", "working", [
   user("th1", "Plan how to split the billing service.", minutes(1)),
-  { id: "th2", kind: { type: "reasoning", text: "Two seams: invoices and payouts." }, status: "running", at: minutes(1) },
+  {
+    id: "th2",
+    kind: { type: "reasoning", text: "Two seams: invoices and payouts." },
+    status: "running",
+    at: minutes(1),
+  },
 ]);
 session("s-rtl", "Right to left, held, before an ask", "idle", [
   user("rl1", "اكتب ملخصا قصيرا", minutes(30)),
   agent("rl2", "هذا ملخص قصير للتغييرات في هذا الإصدار.", minutes(29)),
   user("rl3", "Ask me before you ship.", minutes(20)),
   cmd("rl4", "git log --oneline -5", minutes(19), { output: "a1 one\n" }),
-  agent("rl5", "Two ways to ship it: **now**, behind the flag, or after the freeze.", minutes(18), false),
+  agent(
+    "rl5",
+    "Two ways to ship it: **now**, behind the flag, or after the freeze.",
+    minutes(18),
+    false
+  ),
   agent("rl6", "[zero: asked ab12cd]", minutes(18)),
-  { id: "held-1", kind: { type: "notice", text: "<!-- from: s-w-ui -->\nWorker Web UI finished: the rail is in", error: false }, status: "done", at: minutes(10) },
-  { id: "held-2", kind: { type: "notice", text: "<!-- from: s-w-beta -->\nWorker Beta daemon finished: the ops are in", error: false }, status: "done", at: minutes(9) },
+  {
+    id: "held-1",
+    kind: {
+      type: "notice",
+      text: "<!-- from: s-w-ui -->\nWorker Web UI finished: the rail is in",
+      error: false,
+    },
+    status: "done",
+    at: minutes(10),
+  },
+  {
+    id: "held-2",
+    kind: {
+      type: "notice",
+      text: "<!-- from: s-w-beta -->\nWorker Beta daemon finished: the ops are in",
+      error: false,
+    },
+    status: "done",
+    at: minutes(9),
+  },
 ]);
 session("s-readme", "Tidy the README", "idle", [
-  withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one: [Image #1] (and the clip [Video #1]).", minutes(90)), "/Users/you/Zero/screenshot.png"),
+  withImage(
+    user(
+      "r1",
+      "Tidy the README: shorter install steps, and a section on the CLI. Like this one: [Image #1] (and the clip [Video #1]).",
+      minutes(90)
+    ),
+    "/Users/you/Zero/screenshot.png"
+  ),
   command("r2", "wc -l README.md", minutes(89)),
-  agent("r3", "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]", minutes(80)),
+  agent(
+    "r3",
+    "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]",
+    minutes(80)
+  ),
 ]);
 
 sessions.get("s-readme")!.done = true;
@@ -226,28 +776,87 @@ const shelve = (s: Session, at: number, with_: string | null = null) => {
   sessions.delete(s.id);
   shelf.push({ session: s, at, with: with_ });
 };
-shelve(session("s-old-billing", "Move billing to the new page", "idle", [user("ob1", "Move billing to the new page.", minutes(3000))]), minutes(2880));
-shelve(Object.assign(session("s-old-billing-1", "Billing form", "idle", []), { parent: "s-old-billing" }), minutes(2880), "s-old-billing");
-shelve(Object.assign(session("s-old-billing-2", "Billing tests", "idle", []), { parent: "s-old-billing" }), minutes(2880), "s-old-billing");
-shelve(session("s-old-parser", "Try the new Markdown parser", "idle", [user("op1", "Try the new Markdown parser.", minutes(1500))]), minutes(1440));
-shelve(Object.assign(session("s-old-spike", "Spike: relay over QUIC", "idle", []), { parent: "s-lead" }), minutes(600));
+shelve(
+  session("s-old-billing", "Move billing to the new page", "idle", [
+    user("ob1", "Move billing to the new page.", minutes(3000)),
+  ]),
+  minutes(2880)
+);
+shelve(
+  Object.assign(session("s-old-billing-1", "Billing form", "idle", []), {
+    parent: "s-old-billing",
+  }),
+  minutes(2880),
+  "s-old-billing"
+);
+shelve(
+  Object.assign(session("s-old-billing-2", "Billing tests", "idle", []), {
+    parent: "s-old-billing",
+  }),
+  minutes(2880),
+  "s-old-billing"
+);
+shelve(
+  session("s-old-parser", "Try the new Markdown parser", "idle", [
+    user("op1", "Try the new Markdown parser.", minutes(1500)),
+  ]),
+  minutes(1440)
+);
+shelve(
+  Object.assign(session("s-old-spike", "Spike: relay over QUIC", "idle", []), {
+    parent: "s-lead",
+  }),
+  minutes(600)
+);
 
 // A lead and its team: workers in each state, one leading a worker of its own (no row of its own in the sidebar).
 Object.assign(
   session("s-lead", "Ship the web slice", "working", [
-    user("l1", "Ship the web slice: the browser UI, the daemon's side, and the Linux build.", minutes(240)),
-    agent("l2", "Three workers are on it: the UI, the daemon and the Linux build.", minutes(30), false),
+    user(
+      "l1",
+      "Ship the web slice: the browser UI, the daemon's side, and the Linux build.",
+      minutes(240)
+    ),
+    agent(
+      "l2",
+      "Three workers are on it: the UI, the daemon and the Linux build.",
+      minutes(30),
+      false
+    ),
   ]),
   // Its issues' board (`zero issue`): one on the user, the rest at work, waiting or done.
   {
     issues: [
-      issue("WEB-12", "you", "The grant table is written; the token's lifetime is open.", minutes(25), { needs: "Pick the token's lifetime", fields: [{ name: "Merge risk", value: "Medium" }] }),
-      issue("WEB-9", "working", "Item 5 of 10: the issues' board on a lead.", minutes(50), { pr: "https://github.com/you/zero/pull/412" }),
-      issue("WEB-14", "waiting", "On the Linux build's test run.", minutes(200)),
+      issue(
+        "WEB-12",
+        "you",
+        "The grant table is written; the token's lifetime is open.",
+        minutes(25),
+        {
+          needs: "Pick the token's lifetime",
+          fields: [{ name: "Merge risk", value: "Medium" }],
+        }
+      ),
+      issue(
+        "WEB-9",
+        "working",
+        "Item 5 of 10: the issues' board on a lead.",
+        minutes(50),
+        { pr: "https://github.com/you/zero/pull/412" }
+      ),
+      issue(
+        "WEB-14",
+        "waiting",
+        "On the Linux build's test run.",
+        minutes(200)
+      ),
       issue("WEB-3", "parked", "After the release.", minutes(900)),
-      issue("WEB-7", "done", "Merged.", minutes(1500), { pr: "https://github.com/you/zero/pull/398", fields: [{ name: "Merge risk", value: "Low" }] }),
+      issue("WEB-7", "done", "Merged.", minutes(1500), {
+        pr: "https://github.com/you/zero/pull/398",
+        fields: [{ name: "Merge risk", value: "Low" }],
+      }),
     ],
-  },
+  }
 );
 // The lead's details pane (Details.tsx): its ticket, branch and attributes, when it wakes, what it follows (an issue with
 // a change in two repos, a merged one, a thread and a channel), what it left running and what its processes use.
@@ -257,13 +866,60 @@ Object.assign(sessions.get("s-lead")!, {
   attributes: { Bench: "blue-fox", Docs: "https://withzero.dev/docs/guide" },
   wakes: Math.floor(minutes(-45) / 1000),
 });
-const followed = (topic: string, summary: string, name = "", state = "", closed = false, more: Json = {}) => ({ session: "s-lead", topic, mine: false, about: [], at: minutes(200) / 1000, summary, name, state, closed, lastPoll: minutes(1) / 1000, nextPoll: 0, new: false, detail: "", ...more });
+const followed = (
+  topic: string,
+  summary: string,
+  name = "",
+  state = "",
+  closed = false,
+  more: Json = {}
+) => ({
+  session: "s-lead",
+  topic,
+  mine: false,
+  about: [],
+  at: minutes(200) / 1000,
+  summary,
+  name,
+  state,
+  closed,
+  lastPoll: minutes(1) / 1000,
+  nextPoll: 0,
+  new: false,
+  detail: "",
+  ...more,
+});
 const follows: Json[] = [
-  followed("linear/WEB-12", "WEB-12 Grant table · In Progress https://linear.app/you/issue/WEB-12", "Grant table", "In Progress"),
-  followed("github/you/zero#412", "WEB-12: Write the grant table · open https://github.com/you/zero/pull/412", "WEB-12: Write the grant table", "open"),
-  followed("github/you/site#40", "WEB-12 Write the grant table · open https://github.com/you/site/pull/40", "WEB-12 Write the grant table", "open"),
-  followed("github/you/zero#398", "Bump Vite · merged https://github.com/you/zero/pull/398", "Bump Vite", "merged", true, { error: "GitHub answered 502" }),
-  followed("slack/C0TEAM/1764590000.000100", "Release thread in #zero https://you.slack.com/archives/C0TEAM/p1764590000000100"),
+  followed(
+    "linear/WEB-12",
+    "WEB-12 Grant table · In Progress https://linear.app/you/issue/WEB-12",
+    "Grant table",
+    "In Progress"
+  ),
+  followed(
+    "github/you/zero#412",
+    "WEB-12: Write the grant table · open https://github.com/you/zero/pull/412",
+    "WEB-12: Write the grant table",
+    "open"
+  ),
+  followed(
+    "github/you/site#40",
+    "WEB-12 Write the grant table · open https://github.com/you/site/pull/40",
+    "WEB-12 Write the grant table",
+    "open"
+  ),
+  followed(
+    "github/you/zero#398",
+    "Bump Vite · merged https://github.com/you/zero/pull/398",
+    "Bump Vite",
+    "merged",
+    true,
+    { error: "GitHub answered 502" }
+  ),
+  followed(
+    "slack/C0TEAM/1764590000.000100",
+    "Release thread in #zero https://you.slack.com/archives/C0TEAM/p1764590000000100"
+  ),
   followed("slack/C0TEAM", "#zero https://you.slack.com/archives/C0TEAM"),
 ];
 const left: Record<string, Json> = {
@@ -272,8 +928,22 @@ const left: Record<string, Json> = {
     archived: false,
     settled: false,
     things: [
-      { id: "p1", kind: "process", name: "bun run dev --port 5173", since: minutes(40), memory: 210 * 1024 ** 2, cpu: 1.5 },
-      { id: "sim1", kind: "simulator", name: "iPhone 17 Pro", since: minutes(190), memory: 1.2 * 1024 ** 3, cpu: 0 },
+      {
+        id: "p1",
+        kind: "process",
+        name: "bun run dev --port 5173",
+        since: minutes(40),
+        memory: 210 * 1024 ** 2,
+        cpu: 1.5,
+      },
+      {
+        id: "sim1",
+        kind: "simulator",
+        name: "iPhone 17 Pro",
+        since: minutes(190),
+        memory: 1.2 * 1024 ** 3,
+        cpu: 0,
+      },
     ],
   },
 };
@@ -283,37 +953,104 @@ left["s-readme"] = {
   archived: false,
   settled: true,
   things: [
-    { id: "c1", kind: "container", name: "readme-preview (compose)", since: minutes(300), memory: 380 * 1024 ** 2, cpu: 0 },
-    { id: "p2", kind: "process", name: "python3 -m http.server 8000", since: minutes(290), memory: 24 * 1024 ** 2, cpu: 0 },
+    {
+      id: "c1",
+      kind: "container",
+      name: "readme-preview (compose)",
+      since: minutes(300),
+      memory: 380 * 1024 ** 2,
+      cpu: 0,
+    },
+    {
+      id: "p2",
+      kind: "process",
+      name: "python3 -m http.server 8000",
+      since: minutes(290),
+      memory: 24 * 1024 ** 2,
+      cpu: 0,
+    },
   ],
 };
 const uses: Record<string, Json> = {
-  "s-lead": { cli: { memory: 412 * 1024 ** 2, cpu: 12 }, mcp: { memory: 80 * 1024 ** 2, cpu: 1 }, commands: { memory: 150 * 1024 ** 2, cpu: 30 } },
+  "s-lead": {
+    cli: { memory: 412 * 1024 ** 2, cpu: 12 },
+    mcp: { memory: 80 * 1024 ** 2, cpu: 1 },
+    commands: { memory: 150 * 1024 ** 2, cpu: 30 },
+  },
 };
-Object.assign(session("s-w-ui", "Web UI", "working", [user("wu1", "Build the browser UI.", minutes(230))]), { parent: "s-lead" });
-Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zerod's device ops.", minutes(229))]), { parent: "s-lead" });
-Object.assign(session("s-w-linux", "Linux track", "idle", [user("wl1", "Build zerod on Linux.", minutes(228))]), { parent: "s-lead", done: true });
-Object.assign(session("s-w-grant", "Grant table", "working", [user("wg1", "Write grant.md.", minutes(100))]), { parent: "s-w-beta" });
+Object.assign(
+  session("s-w-ui", "Web UI", "working", [
+    user("wu1", "Build the browser UI.", minutes(230)),
+  ]),
+  { parent: "s-lead" }
+);
+Object.assign(
+  session("s-w-beta", "Beta daemon", "idle", [
+    user("wb1", "Build zerod's device ops.", minutes(229)),
+  ]),
+  { parent: "s-lead" }
+);
+Object.assign(
+  session("s-w-linux", "Linux track", "idle", [
+    user("wl1", "Build zerod on Linux.", minutes(228)),
+  ]),
+  { parent: "s-lead", done: true }
+);
+Object.assign(
+  session("s-w-grant", "Grant table", "working", [
+    user("wg1", "Write grant.md.", minutes(100)),
+  ]),
+  { parent: "s-w-beta" }
+);
 asks.push({
-  id: "note-lead", kind: "note", title: "Update", body: "Waiting on the Beta daemon's grant table; the UI and Linux build are on track.", options: [],
-  state: "waiting", output: "", agent: { name: "zerod-s-lead", host: "mac" }, createdAt: iso(minutes(12)),
+  id: "note-lead",
+  kind: "note",
+  title: "Update",
+  body: "Waiting on the Beta daemon's grant table; the UI and Linux build are on track.",
+  options: [],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-lead", host: "mac" },
+  createdAt: iso(minutes(12)),
 });
 asks.push({
-  id: "ask-worker", kind: "choice", title: "Refuse saveSignIn for browsers?", body: "A browser could replace a sign-in it can't read.",
-  options: ["Refuse it", "Allow it"], state: "waiting", output: "", agent: { name: "zerod-s-w-beta", label: "Beta daemon", host: "mac" }, createdAt: iso(minutes(10)),
+  id: "ask-worker",
+  kind: "choice",
+  title: "Refuse saveSignIn for browsers?",
+  body: "A browser could replace a sign-in it can't read.",
+  options: ["Refuse it", "Allow it"],
+  state: "waiting",
+  output: "",
+  agent: { name: "zerod-s-w-beta", label: "Beta daemon", host: "mac" },
+  createdAt: iso(minutes(10)),
 });
 
 // A long conversation, for the rail (its ticks, a jump to a message on a page not loaded yet): 36 turns, two pages.
-const asked = ["Rename the settings keys", "Move the theme into its own file", "Add a test for the switch", "Check the header in dark mode", "Drop the old toggle", "Tidy the imports"];
+const asked = [
+  "Rename the settings keys",
+  "Move the theme into its own file",
+  "Add a test for the switch",
+  "Check the header in dark mode",
+  "Drop the old toggle",
+  "Tidy the imports",
+];
 session(
   "s-long",
   "Polish the Settings page",
   "idle",
   Array.from({ length: 36 }, (_, n) => [
-    user(`l${n}u`, `${asked[n % asked.length]}, round ${n + 1}.`, minutes(400 - n * 10)),
+    user(
+      `l${n}u`,
+      `${asked[n % asked.length]}, round ${n + 1}.`,
+      minutes(400 - n * 10)
+    ),
     command(`l${n}c`, "rg -n settings src", minutes(399 - n * 10)),
-    agent(`l${n}a`, `Done for round ${n + 1}: ${asked[n % asked.length].toLowerCase()}. **Two files** changed, and the tests pass.`, minutes(398 - n * 10)),
-  ]).flat(),
+    agent(
+      `l${n}a`,
+      `Done for round ${n + 1}: ${asked[n % asked.length].toLowerCase()}. **Two files** changed, and the tests pass.`,
+      minutes(398 - n * 10)
+    ),
+  ]).flat()
 );
 
 // For the streamed-Markdown check (shots.spec.ts), which never shoots it: its replies pile up run after run.
@@ -323,38 +1060,123 @@ Object.assign(
     agent("n2", "Written in CHANGES.md.", minutes(199)),
   ]),
   // One issue: its board is the strip alone. Started without a project: in a folder of its own in ~/Zero, to move.
-  { cwd: "/Users/you/Zero/release-notes", issues: [issue("REL-42", "over", "CHANGES.md is written for 4.2.", minutes(199), { needs: "Read it before the tag", pr: "https://github.com/you/zero/pull/415" })] },
+  {
+    cwd: "/Users/you/Zero/release-notes",
+    issues: [
+      issue("REL-42", "over", "CHANGES.md is written for 4.2.", minutes(199), {
+        needs: "Read it before the tag",
+        pr: "https://github.com/you/zero/pull/415",
+      }),
+    ],
+  }
 );
 
 // Where it is: its latest note, else its last answer's first line (board.rs `now`); a note's `needs` hands it over.
 function own(s: Session) {
-  const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting" && a.kind !== "note");
-  const note = asks.findLast((a) => a.agent.name === `zerod-${s.id}` && a.kind === "note");
-  const answer = s.items.findLast((i) => i.kind.type === "agent")?.kind.text.split("\n")[0];
+  const waiting = asks.filter(
+    (a) =>
+      a.agent.name === `zerod-${s.id}` &&
+      a.state === "waiting" &&
+      a.kind !== "note"
+  );
+  const note = asks.findLast(
+    (a) => a.agent.name === `zerod-${s.id}` && a.kind === "note"
+  );
+  const answer = s.items
+    .findLast((i) => i.kind.type === "agent")
+    ?.kind.text.split("\n")[0];
   const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
   const replied = last && s.seen === last ? "read" : "answered";
   // Paused shows whatever it was doing (board.rs `paused`). The user's status (a confirmed note) is taken over all but a
   // pause and an open ask, and Done not over a running turn.
-  const marked = s.mark && !(s.mark === "done" && s.status === "working") ? s.mark : undefined;
-  const state = s.paused ? "paused" : waiting.length || s.approvals.length ? "needsYou" : (marked ?? (note?.needs ? "handed" : s.terminal ? "inTerminal" : s.status === "working" ? "working" : s.done ? "done" : replied));
-  const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
-  return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
+  const marked =
+    s.mark && !(s.mark === "done" && s.status === "working")
+      ? s.mark
+      : undefined;
+  const state = s.paused
+    ? "paused"
+    : waiting.length || s.approvals.length
+      ? "needsYou"
+      : (marked ??
+        (note?.needs
+          ? "handed"
+          : s.terminal
+            ? "inTerminal"
+            : s.status === "working"
+              ? "working"
+              : s.done
+                ? "done"
+                : replied));
+  const asked = waiting.map((a) => ({
+    id: a.id,
+    title: a.title,
+    kind: a.kind,
+    command: a.command,
+  }));
+  return {
+    state,
+    asks: asked,
+    now: note?.body ?? answer ?? null,
+    needs: note?.needs ?? null,
+  };
 }
 // Its workers and theirs, as board.rs gathers a lead's team.
-const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w.parent === lead).flatMap((w) => [w, ...team(w.id)]);
+const team = (lead: string): Session[] =>
+  [...sessions.values()]
+    .filter((w) => w.parent === lead)
+    .flatMap((w) => [w, ...team(w.id)]);
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
 function row(s: Session): any {
   const mine = own(s);
-  const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w), ...(w.next && { next: w.next }) }));
-  const state = !s.paused && members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
+  const members = team(s.id).map((w) => ({
+    session: w.id,
+    place: "",
+    ...own(w),
+    ...queueOn(w),
+    ...(w.next && { next: w.next }),
+  }));
+  const state =
+    !s.paused && members.some((m) => m.state === "needsYou")
+      ? "needsYou"
+      : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
   // A failed turn puts its lead in trouble, with what went wrong (the board's `trouble`), unless it needs the user.
   const failed = (s as any).failure?.message as string | undefined;
-  if (failed && state !== "needsYou") return { ...row({ ...s, failure: undefined } as Session), state: "trouble", own: "trouble", trouble: failed };
-  return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: s.status !== "offline", state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
+  if (failed && state !== "needsYou")
+    return {
+      ...row({ ...s, failure: undefined } as Session),
+      state: "trouble",
+      own: "trouble",
+      trouble: failed,
+    };
+  return {
+    session: s.id,
+    task: s.label,
+    workspace: s.workspace ?? "zero",
+    provider: s.provider,
+    at: s.items.at(-1)?.at ?? now(),
+    place: "",
+    online: s.status !== "offline",
+    state,
+    own: mine.state,
+    now: mine.now,
+    needs: mine.needs,
+    asks: all,
+    workers: members.length,
+    team: members,
+    ...queueOn(s),
+    ...(s.next && { next: s.next }),
+    ...(s.wakes && { wakes: s.wakes }),
+  };
 }
 // Not running, last known Waiting: its row says Offline (Bar.swift `shown`).
-Object.assign(session("s-off", "Draft the changelog", "offline", [user("of1", "Draft the changelog.", minutes(400)), agent("of2", "Waiting on the release date.", minutes(399))]), { mark: "waiting" });
+Object.assign(
+  session("s-off", "Draft the changelog", "offline", [
+    user("of1", "Draft the changelog.", minutes(400)),
+    agent("of2", "Waiting on the release date.", minutes(399)),
+  ]),
+  { mark: "waiting" }
+);
 
 // The workspaces, in the user's order (workspaces.rs): Zero always first and always there, one with a very long name,
 // one with an emoji, a couple with none of their tasks.
@@ -362,14 +1184,28 @@ const workspaces: Json[] = [
   { id: "zero", name: "Zero", glyph: "", color: "" },
   { id: "acme", name: "Acme Web", glyph: "globe", color: "teal" },
   { id: "billing", name: "Billing", glyph: "credit-card", color: "orange" },
-  { id: "infra", name: "Quarterly infrastructure migration and the observability rewrite", glyph: "server", color: "purple" },
+  {
+    id: "infra",
+    name: "Quarterly infrastructure migration and the observability rewrite",
+    glyph: "server",
+    color: "purple",
+  },
   { id: "home", name: "Home", glyph: "🏡", color: "" },
   { id: "mobile", name: "Mobile app", glyph: "mobile", color: "blue" },
   { id: "research", name: "Research", glyph: "flask", color: "green" },
   { id: "writing", name: "Writing", glyph: "pen", color: "" },
 ];
 // The seeds' tasks spread over them, a lead's workers with it; New task's go where they're started (Zero, said none).
-for (const [id, workspace] of Object.entries({ "s-dark": "acme", "s-spec": "acme", "s-migrate": "billing", "s-held": "billing", "s-index": "infra", "s-readme": "home", "s-notes": "writing", "s-off": "writing" }))
+for (const [id, workspace] of Object.entries({
+  "s-dark": "acme",
+  "s-spec": "acme",
+  "s-migrate": "billing",
+  "s-held": "billing",
+  "s-index": "infra",
+  "s-readme": "home",
+  "s-notes": "writing",
+  "s-off": "writing",
+}))
   if (sessions.has(id)) sessions.get(id)!.workspace = workspace;
 const workspacesChanged = () => everyone({ event: "workspaces" });
 
@@ -382,21 +1218,51 @@ if (stress) {
     { id: "design", name: "Design system", glyph: "palette", color: "pink" },
     { id: "support", name: "Support", glyph: "chat", color: "yellow" },
     { id: "data", name: "Data", glyph: "chart", color: "red" },
-    { id: "legal", name: "Legal", glyph: "📜", color: "gray" },
+    { id: "legal", name: "Legal", glyph: "📜", color: "gray" }
   );
-  const verbs = ["Fix", "Add", "Tidy", "Rename", "Test", "Document", "Speed up", "Remove"];
-  const things = ["the login form", "the billing page", "the CSV export", "search", "the onboarding mail", "rate limits", "the status page", "dark mode in Settings"];
+  const verbs = [
+    "Fix",
+    "Add",
+    "Tidy",
+    "Rename",
+    "Test",
+    "Document",
+    "Speed up",
+    "Remove",
+  ];
+  const things = [
+    "the login form",
+    "the billing page",
+    "the CSV export",
+    "search",
+    "the onboarding mail",
+    "rate limits",
+    "the status page",
+    "dark mode in Settings",
+  ];
   for (let n = 0; n < 40; n++) {
     const id = `s-many-${n}`;
-    const s = session(id, `${verbs[n % 8]} ${things[(n * 3) % 8]}`, n % 7 === 0 ? "working" : "idle", [
-      user(`${id}-1`, "Have a look at it.", minutes(300 - n * 7)),
-      agent(`${id}-2`, "Done: it's in.", minutes(299 - n * 7)),
-    ]);
+    const s = session(
+      id,
+      `${verbs[n % 8]} ${things[(n * 3) % 8]}`,
+      n % 7 === 0 ? "working" : "idle",
+      [
+        user(`${id}-1`, "Have a look at it.", minutes(300 - n * 7)),
+        agent(`${id}-2`, "Done: it's in.", minutes(299 - n * 7)),
+      ]
+    );
     s.workspace = workspaces[n % workspaces.length].id as string;
     if (n % 9 === 4)
       asks.push({
-        id: `ask-many-${n}`, kind: "choice", title: "Ship it?", body: "", options: ["Ship", "Not yet"], state: "waiting", output: "",
-        agent: { name: `zerod-${id}`, host: "mac" }, createdAt: iso(minutes(30 - n / 2)),
+        id: `ask-many-${n}`,
+        kind: "choice",
+        title: "Ship it?",
+        body: "",
+        options: ["Ship", "Not yet"],
+        state: "waiting",
+        output: "",
+        agent: { name: `zerod-${id}`, host: "mac" },
+        createdAt: iso(minutes(30 - n / 2)),
       });
   }
 }
@@ -404,45 +1270,104 @@ if (stress) {
 // What the user answered today, for the Inbox's Answered list: zerod keeps an answered ask a day (inbox.rs `window`).
 asks.push(
   {
-    id: "ask-done-1", kind: "choice", title: "Merge the README tidy-up?", body: "", options: ["Merge", "Not yet"], state: "answered",
-    answer: "Merge", choice: 0, output: "", agent: { name: "zerod-s-readme", host: "mac" }, createdAt: iso(minutes(95)), answeredAt: iso(minutes(80)),
+    id: "ask-done-1",
+    kind: "choice",
+    title: "Merge the README tidy-up?",
+    body: "",
+    options: ["Merge", "Not yet"],
+    state: "answered",
+    answer: "Merge",
+    choice: 0,
+    output: "",
+    agent: { name: "zerod-s-readme", host: "mac" },
+    createdAt: iso(minutes(95)),
+    answeredAt: iso(minutes(80)),
   },
   {
-    id: "ask-done-2", kind: "question", title: "Which release does this go in?", body: "4.2 or 4.3", options: [], state: "answered",
-    answer: "4.2, with the changelog", output: "", agent: { name: "zerod-s-notes", host: "mac" }, createdAt: iso(minutes(70)), answeredAt: iso(minutes(41)),
+    id: "ask-done-2",
+    kind: "question",
+    title: "Which release does this go in?",
+    body: "4.2 or 4.3",
+    options: [],
+    state: "answered",
+    answer: "4.2, with the changelog",
+    output: "",
+    agent: { name: "zerod-s-notes", host: "mac" },
+    createdAt: iso(minutes(70)),
+    answeredAt: iso(minutes(41)),
   },
   {
-    id: "ask-done-3", kind: "choice", title: "Retry the flaky spec on CI?", body: "", options: ["Retry", "Skip"], state: "expired",
-    output: "", agent: { name: "zerod-s-spec", host: "mac" }, createdAt: iso(minutes(300)),
-  },
+    id: "ask-done-3",
+    kind: "choice",
+    title: "Retry the flaky spec on CI?",
+    body: "",
+    options: ["Retry", "Skip"],
+    state: "expired",
+    output: "",
+    agent: { name: "zerod-s-spec", host: "mac" },
+    createdAt: iso(minutes(300)),
+  }
 );
 
 // Its queue as board.rs puts it on a row: left out when empty, `held` only when held.
-const queueOn = (s: Session) => ({ ...(s.queue?.length && { queued: s.queue }), ...(s.held && { held: true }) });
+const queueOn = (s: Session) => ({
+  ...(s.queue?.length && { queued: s.queue }),
+  ...(s.held && { held: true }),
+});
 // The next queued message, as zerod sends it on as a turn ends: one turn each, none while held.
 function drain(s: Session) {
   const next = !s.held && s.queue?.shift();
   if (next) post(s, next.text, next.images, next.id);
 }
 // A message of the user's into the conversation, under the app's id for it, and the agent's answer.
-function post(s: Session, text: string, images: string[] | undefined, sent?: string) {
+function post(
+  s: Session,
+  text: string,
+  images: string[] | undefined,
+  sent?: string
+) {
   // Behind a long command, the CLI holds it: written, not yet read by the model (zerod's `delivery`).
   const held = s.stuck && !text.startsWith("<!-- from: ");
-  const kind = { type: "user", text, sent, ...(images?.length && { images }), ...(held && { delivery: { written: now() } }) };
+  const kind = {
+    type: "user",
+    text,
+    sent,
+    ...(images?.length && { images }),
+    ...(held && { delivery: { written: now() } }),
+  };
   s.mark = undefined;
-  if (held) return void change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
-  change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
+  if (held)
+    return void change(s, {
+      type: "item",
+      item: { id: `u-${now()}`, kind, status: "done", at: now() },
+    });
+  change(s, {
+    type: "item",
+    item: { id: `u-${now()}`, kind, status: "done", at: now() },
+  });
   respond(s, text);
 }
 // A message of the user's (not a worker's or Zero's), and where it is.
 function yourMessage(s: Session, id: string) {
   const at = s.items.findIndex((i) => i.id === id);
   const item = s.items[at];
-  if (!item || item.kind.type !== "user" || item.kind.text.startsWith("<!-- from: ")) throw new Error("That isn't a message of yours");
+  if (
+    !item ||
+    item.kind.type !== "user" ||
+    item.kind.text.startsWith("<!-- from: ")
+  )
+    throw new Error("That isn't a message of yours");
   return { at, item };
 }
 // What a rewind to `at` removes: it, the answers and the messages after it.
-const going = (s: Session, at: number) => s.items.slice(at).filter((i) => i.kind.type === "user" || (i.kind.type === "agent" && i.kind.finalAnswer)).length;
+const going = (s: Session, at: number) =>
+  s.items
+    .slice(at)
+    .filter(
+      (i) =>
+        i.kind.type === "user" ||
+        (i.kind.type === "agent" && i.kind.finalAnswer)
+    ).length;
 const rewindChanges = [
   { path: "src/settings/theme.ts", insertions: 12, deletions: 3 },
   { path: "src/settings/Settings.tsx", insertions: 4, deletions: 0 },
@@ -452,54 +1377,117 @@ function task(id: string) {
   if (!s) throw new Error("No such task");
   return s;
 }
-const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedForLater && !s.device);
+const leads = () =>
+  [...sessions.values()].filter(
+    (s) => !s.parent && !s.savedForLater && !s.device
+  );
 // A task as `list` gives it: no items.
 const summary = ({ items, ...s }: Session) => s;
 
 let liveBuild = "";
 // The account server's state (mockAccount): one user, signed in while `email` is set.
 // The machine's own side (its statement, what it keeps) is mock/account.ts.
-let account = { on: false, email: null as string | null, pending: null as string | null, passkeys: [] as Json[], machines: [] as Json[] };
+let account = {
+  on: false,
+  email: null as string | null,
+  pending: null as string | null,
+  passkeys: [] as Json[],
+  machines: [] as Json[],
+};
 const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
 // /api/auth as apps/account answers the page (lib/account.ts): what the first run needs, nothing more.
 async function accountServer(req: Request, path: string): Promise<Response> {
-  const no = (status: number, message: string, code?: string) => Response.json({ message, code }, { status });
+  const no = (status: number, message: string, code?: string) =>
+    Response.json({ message, code }, { status });
   if (!account.on) return new Response("Not found", { status: 404 });
-  const body: Json = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-  const who = () => (account.email ? { user: { id: "u1", email: account.email }, session: { expiresAt: new Date(now() + 7 * 86_400_000).toISOString(), method: "password" } } : null);
+  const body: Json =
+    req.method === "POST" ? await req.json().catch(() => ({})) : {};
+  const who = () =>
+    account.email
+      ? {
+          user: { id: "u1", email: account.email },
+          session: {
+            expiresAt: new Date(now() + 7 * 86_400_000).toISOString(),
+            method: "password",
+          },
+        }
+      : null;
   if (path === "/ok") return Response.json({ ok: true });
   if (path === "/get-session") return Response.json(who());
-  if (path === "/sign-up/email") return (account.pending = String(body.email)), Response.json({});
+  if (path === "/sign-up/email")
+    return ((account.pending = String(body.email)), Response.json({}));
   if (path === "/send-verification-email") return Response.json({});
-  if (path === "/verify-email") return (account.email = account.pending ?? "you@example.com"), (account.pending = null), Response.json({});
-  if (path === "/sign-in/email") return (account.email = String(body.email)), Response.json({});
-  if (path === "/sign-out") return (account.email = null), Response.json({});
+  if (path === "/verify-email")
+    return (
+      (account.email = account.pending ?? "you@example.com"),
+      (account.pending = null),
+      Response.json({})
+    );
+  if (path === "/sign-in/email")
+    return ((account.email = String(body.email)), Response.json({}));
+  if (path === "/sign-out") return ((account.email = null), Response.json({}));
   if (path === "/zero/reset/request") return Response.json({});
   if (path === "/zero/backup/sign-in")
-    return String(body.code).toUpperCase().replace(/[\s-]/g, "") === BACKUP.replace(/-/g, "") ? ((account.email = String(body.email)), Response.json({ code: BACKUP })) : no(401, "That backup code isn't right");
+    return String(body.code).toUpperCase().replace(/[\s-]/g, "") ===
+      BACKUP.replace(/-/g, "")
+      ? ((account.email = String(body.email)), Response.json({ code: BACKUP }))
+      : no(401, "That backup code isn't right");
   if (!account.email) return no(401, "Sign in first");
   if (path === "/zero/devices") return Response.json(account.machines);
-  if (path === "/passkey/list-user-passkeys") return Response.json(account.passkeys);
+  if (path === "/passkey/list-user-passkeys")
+    return Response.json(account.passkeys);
   if (path === "/zero/backup/new") return Response.json({ code: BACKUP });
-  if (path === "/zero/challenge") return Response.json({ challenge: "0".repeat(64) });
+  if (path === "/zero/challenge")
+    return Response.json({ challenge: "0".repeat(64) });
   if (path === "/zero/devices/attach") {
     const first = account.machines.length === 0;
-    if (!account.machines.some((m) => m.mac === body.mac)) account.machines.push({ signing: body.signing, noise: body.noise, relay: body.relay, mac: body.mac });
+    if (!account.machines.some((m) => m.mac === body.mac))
+      account.machines.push({
+        signing: body.signing,
+        noise: body.noise,
+        relay: body.relay,
+        mac: body.mac,
+      });
     return Response.json({ first });
   }
   return no(501, "The mock's account server doesn't do that");
 }
 
 const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
-const everyone = (message: Json) => sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
+const everyone = (message: Json) =>
+  sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
 // To each subscriber: with `macs`, the other Macs' rows too (federation.rs's board: an away Mac has none).
-const rowsFor = (ws: any) => [...leads().map(row), ...(ws.data.macs ? macRows() : [])];
-const board = () => sockets.forEach((ws) => ws.data.subscribed && send(ws, { event: "board", rows: rowsFor(ws) }));
+const rowsFor = (ws: any) => [
+  ...leads().map(row),
+  ...(ws.data.macs ? macRows() : []),
+];
+const board = () =>
+  sockets.forEach(
+    (ws) =>
+      ws.data.subscribed && send(ws, { event: "board", rows: rowsFor(ws) })
+  );
 
 // An issue's row as `zero issue` sets it, its steps from one before it (model.rs Issue::set, shortened).
-function issue(ticket: string, state: string, text: string, since: number, more: Json = {}, before?: Json): Json {
-  const history = [...(before?.history ?? []), { state, text, at: since }].slice(-20);
-  return { ticket, state, text, since: before?.state === state ? before.since : since, history, ...more };
+function issue(
+  ticket: string,
+  state: string,
+  text: string,
+  since: number,
+  more: Json = {},
+  before?: Json
+): Json {
+  const history = [
+    ...(before?.history ?? []),
+    { state, text, at: since },
+  ].slice(-20);
+  return {
+    ticket,
+    state,
+    text,
+    since: before?.state === state ? before.since : since,
+    history,
+    ...more,
+  };
 }
 function change(s: Session, change: Json) {
   s.seq += 1;
@@ -513,14 +1501,27 @@ function change(s: Session, change: Json) {
     else if (item) item.kind.text += change.text;
   } else if (change.type === "status") s.status = change.status;
   else if (change.type === "approval") s.approvals.push(change.approval);
-  else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
+  else if (change.type === "thread")
+    Object.assign(s, {
+      model: change.model ?? s.model,
+      effort: change.effort ?? s.effort,
+    });
   else if (change.type === "permitted") s.permissions = change.permissions;
   else if (change.type === "terminal") s.terminal = change.terminal;
-  else if (change.type === "switched") Object.assign(s, { provider: change.provider, model: change.model, effort: change.effort });
+  else if (change.type === "switched")
+    Object.assign(s, {
+      provider: change.provider,
+      model: change.model,
+      effort: change.effort,
+    });
   else if (change.type === "signedIn") s.signin = change.signin;
   else if (change.type === "advised") s.advisor = change.advisor;
   else if (change.type === "placed") s.workspace = change.workspace;
-  else if (change.type === "issue") s.issues = [...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket), change.issue];
+  else if (change.type === "issue")
+    s.issues = [
+      ...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket),
+      change.issue,
+    ];
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
 
@@ -540,16 +1541,49 @@ async function streamHuge(s: Session) {
   board();
   for (let t = s.items.length; hugeStreaming; t++) {
     const [message, tool, run, edited, said] = hugeTurn(t, now());
-    for (const item of [message, tool]) change(s, { type: "item", item: { ...item, at: now() } });
-    change(s, { type: "item", item: { ...run, status: "running", at: now(), kind: { ...run.kind, output: "", exitCode: null } } });
-    for (const out of outputLines(t)) if (hugeStreaming) (await sleep(hugePace), change(s, { type: "delta", item: run.id, text: out }));
-    change(s, { type: "item", item: { ...s.items.find((i) => i.id === run.id), status: "done", kind: { ...s.items.find((i) => i.id === run.id)!.kind, exitCode: 0 } } });
+    for (const item of [message, tool])
+      change(s, { type: "item", item: { ...item, at: now() } });
+    change(s, {
+      type: "item",
+      item: {
+        ...run,
+        status: "running",
+        at: now(),
+        kind: { ...run.kind, output: "", exitCode: null },
+      },
+    });
+    for (const out of outputLines(t))
+      if (hugeStreaming)
+        await sleep(hugePace),
+          change(s, { type: "delta", item: run.id, text: out });
+    change(s, {
+      type: "item",
+      item: {
+        ...s.items.find((i) => i.id === run.id),
+        status: "done",
+        kind: { ...s.items.find((i) => i.id === run.id)!.kind, exitCode: 0 },
+      },
+    });
     change(s, { type: "item", item: { ...edited, at: now() } });
     change(s, { type: "item", item: { ...said, at: now() } });
     const id = `h${t}a`;
-    change(s, { type: "item", item: { id, kind: { type: "agent", text: "", finalAnswer: true }, status: "running", at: now() } });
-    for (const word of answerWords(t)) if (hugeStreaming) (await sleep(hugePace), change(s, { type: "delta", item: id, text: word }));
-    change(s, { type: "item", item: { ...s.items.find((i) => i.id === id), status: "done" } });
+    change(s, {
+      type: "item",
+      item: {
+        id,
+        kind: { type: "agent", text: "", finalAnswer: true },
+        status: "running",
+        at: now(),
+      },
+    });
+    for (const word of answerWords(t))
+      if (hugeStreaming)
+        await sleep(hugePace),
+          change(s, { type: "delta", item: id, text: word });
+    change(s, {
+      type: "item",
+      item: { ...s.items.find((i) => i.id === id), status: "done" },
+    });
   }
   change(s, { type: "status", status: "idle" });
   board();
@@ -568,14 +1602,28 @@ async function turn(s: Session, reply: string, pace = 40) {
   change(s, { type: "item", item: step });
   await sleep(500);
   edit(s.id, send);
-  change(s, { type: "item", item: { ...step, status: "done", kind: { ...step.kind, exitCode: 0 } } });
+  change(s, {
+    type: "item",
+    item: { ...step, status: "done", kind: { ...step.kind, exitCode: 0 } },
+  });
   const id = `a-${now()}`;
   // Running while it streams, as zerod's adapters send a reply, then done with all it said.
-  change(s, { type: "item", item: { ...agent(id, "", now()), status: "running" } });
+  change(s, {
+    type: "item",
+    item: { ...agent(id, "", now()), status: "running" },
+  });
   for (const word of reply.split(/(?<= )/)) {
     await sleep(pace);
     if (stopped.has(s.id)) {
-      change(s, { type: "item", item: { id: `n-${now()}`, kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: now() } });
+      change(s, {
+        type: "item",
+        item: {
+          id: `n-${now()}`,
+          kind: { type: "notice", text: "Interrupted", error: false },
+          status: "done",
+          at: now(),
+        },
+      });
       break;
     }
     change(s, { type: "delta", item: id, text: word });
@@ -586,9 +1634,17 @@ async function turn(s: Session, reply: string, pace = 40) {
   // What was picked during the turn, as zerod applies it as the turn ends.
   const next = s.next;
   s.next = undefined;
-  if (next?.model || next?.effort) change(s, { type: "thread", thread: s.id, model: next.model, effort: next.effort });
-  if (next?.permissions) change(s, { type: "permitted", permissions: next.permissions });
-  if (next?.advisor !== undefined) change(s, { type: "advised", advisor: next.advisor || null });
+  if (next?.model || next?.effort)
+    change(s, {
+      type: "thread",
+      thread: s.id,
+      model: next.model,
+      effort: next.effort,
+    });
+  if (next?.permissions)
+    change(s, { type: "permitted", permissions: next.permissions });
+  if (next?.advisor !== undefined)
+    change(s, { type: "advised", advisor: next.advisor || null });
   change(s, { type: "status", status: "idle" });
   board();
   drain(s);
@@ -601,8 +1657,18 @@ function respond(s: Session, text: string) {
   // The mock's own: "approve my edit" asks to change three files.
   if (/approve my edit/i.test(text)) {
     const approval = {
-      id: `ap-${now()}`, item: null, kind: "fileChange", title: "Edit the theme", command: null, cwd: s.cwd, reason: "Settings gets its theme switch",
-      changes: sampleChanges, choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }],
+      id: `ap-${now()}`,
+      item: null,
+      kind: "fileChange",
+      title: "Edit the theme",
+      command: null,
+      cwd: s.cwd,
+      reason: "Settings gets its theme switch",
+      changes: sampleChanges,
+      choices: [
+        { id: "allow", label: "Allow", kind: "allow" },
+        { id: "deny", label: "Deny", kind: "deny" },
+      ],
     };
     change(s, { type: "status", status: "waiting" });
     change(s, { type: "approval", approval });
@@ -611,16 +1677,31 @@ function respond(s: Session, text: string) {
   }
   if (/approve me/i.test(text)) {
     const approval = {
-      id: `ap-${now()}`, item: null, kind: "command", title: "Run rm -rf build", command: "rm -rf build", cwd: s.cwd,
-      reason: "Clear the old build first", changes: [],
-      choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
+      id: `ap-${now()}`,
+      item: null,
+      kind: "command",
+      title: "Run rm -rf build",
+      command: "rm -rf build",
+      cwd: s.cwd,
+      reason: "Clear the old build first",
+      changes: [],
+      choices: [
+        { id: "allow", label: "Allow", kind: "allow" },
+        { id: "deny", label: "Deny", kind: "deny" },
+        { id: "stop", label: "Deny and stop", kind: "stop" },
+      ],
     };
     change(s, { type: "status", status: "waiting" });
     change(s, { type: "approval", approval });
     everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
-  if (/markdown/i.test(text)) return void turn(s, "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.", 150);
+  if (/markdown/i.test(text))
+    return void turn(
+      s,
+      "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.",
+      150
+    );
   // A step that runs until stopped (stopCommand): a message sent meanwhile waits behind it.
   if (/long command/i.test(text)) {
     s.turns = (s.turns ?? 0) + 1;
@@ -630,9 +1711,24 @@ function respond(s: Session, text: string) {
     change(s, { type: "item", item: step });
     return void board();
   }
-  if (/slow/i.test(text)) return void turn(s, `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`, 250);
+  if (/slow/i.test(text))
+    return void turn(
+      s,
+      `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`,
+      250
+    );
   if (!/ask me/i.test(text)) return void turn(s, `Fake reply to: ${text}`);
-  const ask = { id: `ask-${now()}`, kind: "choice", title: "Which one?", body: "", options: ["Yes", "No"], state: "waiting", output: "", agent: { name: `zerod-${s.id}`, host: "mac" }, createdAt: iso(now()) };
+  const ask = {
+    id: `ask-${now()}`,
+    kind: "choice",
+    title: "Which one?",
+    body: "",
+    options: ["Yes", "No"],
+    state: "waiting",
+    output: "",
+    agent: { name: `zerod-${s.id}`, host: "mac" },
+    createdAt: iso(now()),
+  };
   asks.push(ask);
   everyone({ event: "ask", ask });
   change(s, { type: "status", status: "waiting" });
@@ -668,21 +1764,47 @@ function callerId(id: unknown, valid: boolean, taken: boolean) {
 // from it), then 4 more.
 const sessionIdOk = (id: unknown) => {
   const off = parseInt(String(id).slice(0, 12), 16) - Date.now();
-  return /^[0-9a-f]{16}$/.test(String(id)) && off >= -86_400_000 && off <= 300_000;
+  return (
+    /^[0-9a-f]{16}$/.test(String(id)) && off >= -86_400_000 && off <= 300_000
+  );
 };
 
 function start(r: Json, parent?: string) {
   // Its browser checked first, as zerod's: a refusal starts nothing.
   const browser = r.browser ? pairedBrowser(String(r.browser)) : undefined;
-  const id = callerId(r.newSession, sessionIdOk(r.newSession), sessions.has(String(r.newSession))) ?? `s-${now()}-${started++}`;
+  const id =
+    callerId(
+      r.newSession,
+      sessionIdOk(r.newSession),
+      sessions.has(String(r.newSession))
+    ) ?? `s-${now()}-${started++}`;
   if (browser) browserPicks.set(id, browser);
-  const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-  Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null, advisor: r.advisor ?? null, ...(r.signin && { signin: r.signin }) });
+  const s = session(
+    id,
+    r.label ?? r.prompt.split(" ").slice(0, 5).join(" "),
+    "starting",
+    []
+  );
+  Object.assign(s, {
+    cwd: r.cwd ?? s.cwd,
+    workspace: r.workspace || "zero",
+    provider: r.provider ?? "claude",
+    permissions: r.permissions ?? "auto",
+    model: r.model ?? null,
+    effort: r.effort ?? null,
+    advisor: r.advisor ?? null,
+    ...(r.signin && { signin: r.signin }),
+  });
   if (parent) s.parent = parent;
   board();
   setTimeout(() => {
     const first = user(`u-${now()}`, r.prompt, now());
-    change(s, { type: "item", item: r.images?.length ? { ...first, kind: { ...first.kind, images: r.images } } : first });
+    change(s, {
+      type: "item",
+      item: r.images?.length
+        ? { ...first, kind: { ...first.kind, images: r.images } }
+        : first,
+    });
     respond(s, r.prompt);
   }, 200);
   return { session: id };
@@ -694,22 +1816,74 @@ function lead(id: string, parent: string | undefined) {
   board();
   return parent ? { session: id } : null;
 }
-const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, label }, lead);
+const spawn = (lead: string, prompt: string, label?: string) =>
+  start({ prompt, label }, lead);
 
 // Later (later.rs): notes and tasks saved whole, with what zerod refuses and its order: open first, then the newest.
-type LaterItem = Json & { id: string; note: string; artifact: string; created: number; done: boolean; suggested: boolean };
+type LaterItem = Json & {
+  id: string;
+  note: string;
+  artifact: string;
+  created: number;
+  done: boolean;
+  suggested: boolean;
+};
 const seconds = (ms: number) => Math.floor(ms / 1000);
 let laterId = 0;
 // Scratchpads, as pads.rs keeps them: by id, in folders ("Work/2026"; "" at the top), a revision the hash of the text,
 // deleted ones in a trash. Every change tells subscribers `pads`.
-type MockPad = { id: string; title: string; folder: string; content: string; updated: number; workspace: string };
+type MockPad = {
+  id: string;
+  title: string;
+  folder: string;
+  content: string;
+  updated: number;
+  workspace: string;
+};
 const padFolders = new Set(["Research", "Work", "Work/2026"]);
 const pads: MockPad[] = [
-  { id: "p1plan", title: "Launch plan", folder: "Work", workspace: "zero", updated: 0, content: "# Launch plan\n\nWhat ships first, and in which order.\n\n## Steps\n\n1. The page\n2. The relay\n3. **The phones**\n\n## Open questions\n\n- [ ] Who reviews the copy?\n- [x] Which relay?\n\nSee [the notes](zero://pad/p2notes#findings).\n" },
-  { id: "p2notes", title: "Research notes", folder: "Research", workspace: "zero", updated: 0, content: "# Research notes\n\n## Findings\n\nPads are read more than they are written.\n\n```ts\nconst pad = await zero.pad(\"read\", { pad: \"p2notes\" });\n```\n\n| Kind | Count |\n| --- | --- |\n| Pads | 582 |\n" },
-  { id: "p3week", title: "Week 48", folder: "Work/2026", workspace: "zero", updated: 0, content: "# Week 48\n\nShipped Devices.\n" },
-  { id: "p4inbox", title: "Inbox zero", folder: "", workspace: "zero", updated: 0, content: "Things to look at.\n" },
-  { id: "p5other", title: "Billing ideas", folder: "", workspace: "billing", updated: 0, content: "# Billing ideas\n" },
+  {
+    id: "p1plan",
+    title: "Launch plan",
+    folder: "Work",
+    workspace: "zero",
+    updated: 0,
+    content:
+      "# Launch plan\n\nWhat ships first, and in which order.\n\n## Steps\n\n1. The page\n2. The relay\n3. **The phones**\n\n## Open questions\n\n- [ ] Who reviews the copy?\n- [x] Which relay?\n\nSee [the notes](zero://pad/p2notes#findings).\n",
+  },
+  {
+    id: "p2notes",
+    title: "Research notes",
+    folder: "Research",
+    workspace: "zero",
+    updated: 0,
+    content:
+      '# Research notes\n\n## Findings\n\nPads are read more than they are written.\n\n```ts\nconst pad = await zero.pad("read", { pad: "p2notes" });\n```\n\n| Kind | Count |\n| --- | --- |\n| Pads | 582 |\n',
+  },
+  {
+    id: "p3week",
+    title: "Week 48",
+    folder: "Work/2026",
+    workspace: "zero",
+    updated: 0,
+    content: "# Week 48\n\nShipped Devices.\n",
+  },
+  {
+    id: "p4inbox",
+    title: "Inbox zero",
+    folder: "",
+    workspace: "zero",
+    updated: 0,
+    content: "Things to look at.\n",
+  },
+  {
+    id: "p5other",
+    title: "Billing ideas",
+    folder: "",
+    workspace: "billing",
+    updated: 0,
+    content: "# Billing ideas\n",
+  },
   // A long one, to scroll: every kind of block a pad holds.
   {
     id: "p6long",
@@ -717,18 +1891,31 @@ const pads: MockPad[] = [
     folder: "Research",
     workspace: "zero",
     updated: 0,
-    content: `# Field notes\n\n![The board on Monday](<${padImage}>)\n\n${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+    content: `# Field notes\n\n![The board on Monday](<${padImage}>)\n\n${[
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+    ]
       .map(
         (day, n) =>
-          `## ${day}\n\nRead ${n + 3} pads before writing one. Most of the time went to finding the right section, not to the writing itself, so links to sections matter more than search.\n\n- [x] Read the notes from the day before\n- [${n % 2 ? "x" : " "}] Write down what changed\n- [ ] Hand the open questions to an agent\n\n> An agent reads the whole pad each time; a person reads the part they were sent to.\n\n\`\`\`sh\nzero pad read ${day.toLowerCase()} --section findings\n\`\`\`\n`,
+          `## ${day}\n\nRead ${n + 3} pads before writing one. Most of the time went to finding the right section, not to the writing itself, so links to sections matter more than search.\n\n- [x] Read the notes from the day before\n- [${n % 2 ? "x" : " "}] Write down what changed\n- [ ] Hand the open questions to an agent\n\n> An agent reads the whole pad each time; a person reads the part they were sent to.\n\n\`\`\`sh\nzero pad read ${day.toLowerCase()} --section findings\n\`\`\`\n`
       )
       .join("\n")}`,
   },
 ];
 pads.forEach((p, i) => (p.updated = seconds(now()) - (i + 1) * 3600));
 const trashed: MockPad[] = [];
-const revisionOf = (text: string) => Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
-type MockLoop = { name: string; description: string; body: string; workspace: string; uses: { session: string; role: string; at: number }[] };
+const revisionOf = (text: string) =>
+  Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
+type MockLoop = {
+  name: string;
+  description: string;
+  body: string;
+  workspace: string;
+  uses: { session: string; role: string; at: number }[];
+};
 const mockLoops: MockLoop[] = [
   {
     name: "review",
@@ -741,38 +1928,97 @@ const mockLoops: MockLoop[] = [
       { session: "s-spec", role: "worker", at: minutes(40) },
     ],
   },
-  { name: "ship-check", description: "", body: "Run the checks, then say what they proved and what they didn't.\n", workspace: "zero", uses: [] },
-  { name: "copy-pass", description: "Sentence case, one word for one meaning", body: "Go over every string a person reads.\n", workspace: "site", uses: [] },
+  {
+    name: "ship-check",
+    description: "",
+    body: "Run the checks, then say what they proved and what they didn't.\n",
+    workspace: "zero",
+    uses: [],
+  },
+  {
+    name: "copy-pass",
+    description: "Sentence case, one word for one meaning",
+    body: "Go over every string a person reads.\n",
+    workspace: "site",
+    uses: [],
+  },
 ];
 const findLoop = (name: unknown) => {
   const found = mockLoops.find((l) => l.name === name);
   if (!found) throw new Error(`No loop named ${name}`);
   return found;
 };
-const loopOf = (l: MockLoop) => ({ ...l, children: [...new Set([...l.body.matchAll(/@([a-z0-9-]+)/g)].map((m) => m[1]))].filter((c) => c !== l.name && mockLoops.some((x) => x.name === c)) });
-const summaryOf = ({ content, ...p }: MockPad) => ({ ...p, link: `zero://pad/${p.id}` });
-const padOf = (p: MockPad) => ({ ...summaryOf(p), content: p.content, revision: revisionOf(p.content), sections: sectionsOf(p.content) });
+const loopOf = (l: MockLoop) => ({
+  ...l,
+  children: [
+    ...new Set([...l.body.matchAll(/@([a-z0-9-]+)/g)].map((m) => m[1])),
+  ].filter((c) => c !== l.name && mockLoops.some((x) => x.name === c)),
+});
+const summaryOf = ({ content, ...p }: MockPad) => ({
+  ...p,
+  link: `zero://pad/${p.id}`,
+});
+const padOf = (p: MockPad) => ({
+  ...summaryOf(p),
+  content: p.content,
+  revision: revisionOf(p.content),
+  sections: sectionsOf(p.content),
+});
 const findPad = (id: unknown) => {
-  const bare = String(id ?? "").replace(/^zero:\/\/pad\//, "").split("#")[0];
+  const bare = String(id ?? "")
+    .replace(/^zero:\/\/pad\//, "")
+    .split("#")[0];
   const found = pads.find((p) => p.id === bare);
   if (!found) throw new Error(`No scratchpad ${bare}`);
   return found;
 };
-const changedPad = (p: MockPad) => ((p.updated = seconds(now())), everyone({ event: "pads" }), padOf(p));
+const changedPad = (p: MockPad) => (
+  (p.updated = seconds(now())), everyone({ event: "pads" }), padOf(p)
+);
 function padTool(tool: string, args: Json) {
   switch (tool) {
     case "list":
-      return { pads: [...pads].sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title)).map(summaryOf), folders: [...padFolders].sort() };
+      return {
+        pads: [...pads]
+          .sort(
+            (a, b) => b.updated - a.updated || a.title.localeCompare(b.title)
+          )
+          .map(summaryOf),
+        folders: [...padFolders].sort(),
+      };
     case "read":
       return padOf(findPad(args.pad));
     case "create": {
       const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
       const base = String(args.title ?? "").trim() || "Untitled";
       let title = base;
-      for (let n = 2; pads.some((p) => p.folder === folder && p.title === title); n++) title = `${base} ${n}`;
-      const workspace = workspaces.find((w) => w.id === args.workspace || String(w.name).toLowerCase() === String(args.workspace ?? "").toLowerCase())?.id ?? "zero";
-      const id = callerId(args.id, SHORT_ID.test(String(args.id)), pads.some((p) => p.id === args.id)) ?? `p${now().toString(36)}`;
-      const made = { id, title, folder, content: String(args.content ?? ""), updated: 0, workspace };
+      for (
+        let n = 2;
+        pads.some((p) => p.folder === folder && p.title === title);
+        n++
+      )
+        title = `${base} ${n}`;
+      const workspace =
+        workspaces.find(
+          (w) =>
+            w.id === args.workspace ||
+            String(w.name).toLowerCase() ===
+              String(args.workspace ?? "").toLowerCase()
+        )?.id ?? "zero";
+      const id =
+        callerId(
+          args.id,
+          SHORT_ID.test(String(args.id)),
+          pads.some((p) => p.id === args.id)
+        ) ?? `p${now().toString(36)}`;
+      const made = {
+        id,
+        title,
+        folder,
+        content: String(args.content ?? ""),
+        updated: 0,
+        workspace,
+      };
       pads.push(made);
       if (folder) padFolders.add(folder);
       return changedPad(made);
@@ -780,14 +2026,18 @@ function padTool(tool: string, args: Json) {
     case "write": {
       const p = findPad(args.pad);
       const at = revisionOf(p.content);
-      if (args.revision && args.revision !== at) throw new Error(`${p.title} changed since revision ${args.revision}; read it again (it's at ${at} now)`);
+      if (args.revision && args.revision !== at)
+        throw new Error(
+          `${p.title} changed since revision ${args.revision}; read it again (it's at ${at} now)`
+        );
       p.content = String(args.content);
       return changedPad(p);
     }
     case "rename": {
       const p = findPad(args.pad);
       const title = String(args.title ?? "").trim();
-      if (!title || /[/\\]/.test(title)) throw new Error("A title can't be empty or have a slash");
+      if (!title || /[/\\]/.test(title))
+        throw new Error("A title can't be empty or have a slash");
       p.title = title;
       return changedPad(p);
     }
@@ -824,13 +2074,21 @@ function padTool(tool: string, args: Json) {
     case "find": {
       const q = String(args.query ?? "").toLowerCase();
       return pads.flatMap((p) =>
-        p.content.split("\n").flatMap((text, i) => (text.toLowerCase().includes(q) ? [{ id: p.id, title: p.title, line: i + 1, text }] : [])),
+        p.content
+          .split("\n")
+          .flatMap((text, i) =>
+            text.toLowerCase().includes(q)
+              ? [{ id: p.id, title: p.title, line: i + 1, text }]
+              : []
+          )
       );
     }
     case "folder": {
       const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
       if (!folder) throw new Error("folder needs folder");
-      folder.split("/").forEach((_, i, all) => padFolders.add(all.slice(0, i + 1).join("/")));
+      folder
+        .split("/")
+        .forEach((_, i, all) => padFolders.add(all.slice(0, i + 1).join("/")));
       everyone({ event: "pads" });
       return { folders: [...padFolders].sort() };
     }
@@ -841,19 +2099,44 @@ function padTool(tool: string, args: Json) {
 const shelved: LaterItem[] = [];
 function saveLater(r: Json): LaterItem {
   const note = String(r.note ?? "").trim();
-  if (!note) throw new Error("Something saved for later needs a note: what's to be done, in plain words");
-  if (r.from && note.length > 100) throw new Error(`The note is ${note.length} characters; keep it under 100`);
-  const id = callerId(r.id, SHORT_ID.test(String(r.id)), shelved.some((i) => i.id === r.id)) ?? `l${++laterId}x`;
+  if (!note)
+    throw new Error(
+      "Something saved for later needs a note: what's to be done, in plain words"
+    );
+  if (r.from && note.length > 100)
+    throw new Error(`The note is ${note.length} characters; keep it under 100`);
+  const id =
+    callerId(
+      r.id,
+      SHORT_ID.test(String(r.id)),
+      shelved.some((i) => i.id === r.id)
+    ) ?? `l${++laterId}x`;
   const item = {
-    id, note, artifact: r.artifact ?? "", from: r.from ?? null, task: r.task ?? null, workspace: r.workspace ?? null, links: r.links ?? [], files: [],
-    created: seconds(r.at ?? now()), saved: r.at ?? now(), updated: seconds(now()), done: false, suggested: !r.asked && !!r.from,
-    version: 1, versions: [], link: `zero://later/${id}`, ...(r.resume && { resume: r.resume }),
+    id,
+    note,
+    artifact: r.artifact ?? "",
+    from: r.from ?? null,
+    task: r.task ?? null,
+    workspace: r.workspace ?? null,
+    links: r.links ?? [],
+    files: [],
+    created: seconds(r.at ?? now()),
+    saved: r.at ?? now(),
+    updated: seconds(now()),
+    done: false,
+    suggested: !r.asked && !!r.from,
+    version: 1,
+    versions: [],
+    link: `zero://later/${id}`,
+    ...(r.resume && { resume: r.resume }),
   };
   shelved.push(item);
   return item;
 }
 const laterItem = (id: string) => {
-  const item = shelved.find((i) => i.id === String(id ?? "").replace("zero://later/", ""));
+  const item = shelved.find(
+    (i) => i.id === String(id ?? "").replace("zero://later/", "")
+  );
   if (!item) throw new Error(`Nothing saved for later as ${id}`);
   return item;
 };
@@ -862,10 +2145,37 @@ const bringBack = (session?: string) => {
   const s = session && sessions.get(session);
   if (s) (s.savedForLater = false), board();
 };
-saveLater({ note: "Rework the invoices export", artifact: "## Why\n\nThe export times out past **10,000** rows.\n\n- Stream it\n- Page the query", asked: true, from: "s-held", task: "Rename the billing tables", links: ["https://github.com/you/zero/issues/88"], at: minutes(90) });
-saveLater({ note: "Try the relay over QUIC", artifact: "", asked: true, at: minutes(2000) });
-Object.assign(saveLater({ note: "Tidy the README's install steps", asked: true, at: minutes(4000) }), { done: true });
-saveLater({ note: "Cache the model lists between starts", artifact: "Each New task asks Claude Code again.", from: "s-lead", task: "Ship the web slice", at: minutes(45) });
+saveLater({
+  note: "Rework the invoices export",
+  artifact:
+    "## Why\n\nThe export times out past **10,000** rows.\n\n- Stream it\n- Page the query",
+  asked: true,
+  from: "s-held",
+  task: "Rename the billing tables",
+  links: ["https://github.com/you/zero/issues/88"],
+  at: minutes(90),
+});
+saveLater({
+  note: "Try the relay over QUIC",
+  artifact: "",
+  asked: true,
+  at: minutes(2000),
+});
+Object.assign(
+  saveLater({
+    note: "Tidy the README's install steps",
+    asked: true,
+    at: minutes(4000),
+  }),
+  { done: true }
+);
+saveLater({
+  note: "Cache the model lists between starts",
+  artifact: "Each New task asks Claude Code again.",
+  from: "s-lead",
+  task: "Ship the web slice",
+  at: minutes(45),
+});
 
 // The user's home as browseFolders sees it: each folder's folders, A to Z (".zero" hidden, as Zero's own are).
 const home = "/Users/you";
@@ -889,17 +2199,58 @@ const projects = [
   { path: `${home}/Code/billing-service`, name: "billing-service" },
 ];
 
-type Account = { id: string; cli: string; kind: string; label: string; plan?: string; variable?: string; pending?: boolean };
+type Account = {
+  id: string;
+  cli: string;
+  kind: string;
+  label: string;
+  plan?: string;
+  variable?: string;
+  pending?: boolean;
+};
 // MOCK_AGENTS=claude: a machine with only those agents set up (their CLI found, an account); unset, all three.
-const setUp = (cli: string) => !process.env.MOCK_AGENTS || process.env.MOCK_AGENTS.split(",").includes(cli);
-const accounts: Account[] = ([
-  { id: "c-work", cli: "claude", kind: "claudeHome", label: "you@work.example", plan: "max" },
-  { id: "c-home", cli: "claude", kind: "token", label: "you@home.example", plan: "pro" },
-  { id: "x-team", cli: "codex", kind: "codexHome", label: "team@chatgpt.example", plan: "plus" },
-  { id: "x-new", cli: "codex", kind: "codexHome", label: "Codex", pending: true },
-  // New task offers an agent only with an account: one for each, so every agent's models can be picked.
-  { id: "o-go", cli: "opencode", kind: "apiKey", label: "OpenCode Go", variable: "OPENCODE_API_KEY" },
-] as Account[]).filter((a) => setUp(a.cli));
+const setUp = (cli: string) =>
+  !process.env.MOCK_AGENTS || process.env.MOCK_AGENTS.split(",").includes(cli);
+const accounts: Account[] = (
+  [
+    {
+      id: "c-work",
+      cli: "claude",
+      kind: "claudeHome",
+      label: "you@work.example",
+      plan: "max",
+    },
+    {
+      id: "c-home",
+      cli: "claude",
+      kind: "token",
+      label: "you@home.example",
+      plan: "pro",
+    },
+    {
+      id: "x-team",
+      cli: "codex",
+      kind: "codexHome",
+      label: "team@chatgpt.example",
+      plan: "plus",
+    },
+    {
+      id: "x-new",
+      cli: "codex",
+      kind: "codexHome",
+      label: "Codex",
+      pending: true,
+    },
+    // New task offers an agent only with an account: one for each, so every agent's models can be picked.
+    {
+      id: "o-go",
+      cli: "opencode",
+      kind: "apiKey",
+      label: "OpenCode Go",
+      variable: "OPENCODE_API_KEY",
+    },
+  ] as Account[]
+).filter((a) => setUp(a.cli));
 const defaults: Record<string, string> = { claude: "c-work" };
 // Their usage as their CLIs last said it (model.rs Usage, Unix seconds): the default near its week's limit, the other at
 // its 5-hour one; when a turn last ended on each; the models a provider refused one.
@@ -909,22 +2260,46 @@ const usage: Record<string, Json> = {
     limited: false,
     resetsAt: null,
     windows: [
-      { name: "5 hours", used: 0.31, resetsAt: secs(now() + 2 * 3600_000), readAt: secs(minutes(4)) },
-      { name: "7 days", used: 0.86, resetsAt: secs(now() + 2 * 86400_000), readAt: secs(minutes(4)) },
+      {
+        name: "5 hours",
+        used: 0.31,
+        resetsAt: secs(now() + 2 * 3600_000),
+        readAt: secs(minutes(4)),
+      },
+      {
+        name: "7 days",
+        used: 0.86,
+        resetsAt: secs(now() + 2 * 86400_000),
+        readAt: secs(minutes(4)),
+      },
     ],
   },
   "c-home": {
     limited: true,
     resetsAt: secs(now() + 47 * 60_000),
     windows: [
-      { name: "5 hours", used: 1, resetsAt: secs(now() + 47 * 60_000), readAt: secs(minutes(2)) },
-      { name: "7 days", used: 0.54, resetsAt: secs(now() + 5 * 86400_000), readAt: secs(minutes(2)) },
+      {
+        name: "5 hours",
+        used: 1,
+        resetsAt: secs(now() + 47 * 60_000),
+        readAt: secs(minutes(2)),
+      },
+      {
+        name: "7 days",
+        used: 0.54,
+        resetsAt: secs(now() + 5 * 86400_000),
+        readAt: secs(minutes(2)),
+      },
     ],
   },
 };
 // Turns ended by the hour since 1970 (signins.rs Activity), for 20 weeks: weekdays busier, a quiet run of days, and some
 // under a CLI's own name from before accounts were counted. Seeded, so shots stay the same.
-const activity: Record<string, Record<number, number>> = { "c-work": {}, "c-home": {}, codex: {} };
+const activity: Record<string, Record<number, number>> = {
+  "c-work": {},
+  "c-home": {},
+  codex: {},
+};
 {
   const today = Math.floor(epoch / 86_400_000);
   for (let d = 0; d < 140; d++) {
@@ -933,13 +2308,18 @@ const activity: Record<string, Record<number, number>> = { "c-work": {}, "c-home
     if (d > 30 && d < 38) continue;
     const turns = ((day * 7919) % 13) + (weekday ? 6 : 0) - 4;
     if (turns <= 0) continue;
-    const id = d > 110 ? "codex" : (day % 3 ? "c-work" : "c-home");
+    const id = d > 110 ? "codex" : day % 3 ? "c-work" : "c-home";
     activity[id][day * 24 + 10] = turns;
     if (weekday && turns > 8) activity["c-work"][day * 24 + 15] = turns - 6;
   }
 }
-const lastTurn: Record<string, number> = { "c-work": secs(minutes(3)), "c-home": secs(minutes(52)) };
-const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2", "claude-fable-5-2[1m]"] };
+const lastTurn: Record<string, number> = {
+  "c-work": secs(minutes(3)),
+  "c-home": secs(minutes(52)),
+};
+const refused: Record<string, string[]> = {
+  "c-home": ["claude-fable-5-2", "claude-fable-5-2[1m]"],
+};
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
 const awaitingCode = new Set<string>();
 // Those that went without signing in, for ten minutes, in zerod's words (signins.rs `failed`): never a cancelled one.
@@ -954,78 +2334,363 @@ function pendingSignIn(cli: string, kind: string, label: string) {
   return signin;
 }
 // A /login's account as Claude Code reports it: its email (unless named at the start) and plan.
-const loggedIn = (a: Account) => ({ ...(a.label === "Claude" && { label: "you@login.example" }), plan: "max" });
+const loggedIn = (a: Account) => ({
+  ...(a.label === "Claude" && { label: "you@login.example" }),
+  plan: "max",
+});
 // Its end: signed in as `as`, or gone, saying why (zerod lets a sign-in go when its CLI ends without one).
-function endSignIn(id: string, as?: Partial<Account>, reason = "the sign-in wasn't finished") {
+function endSignIn(
+  id: string,
+  as?: Partial<Account>,
+  reason = "the sign-in wasn't finished"
+) {
   const at = accounts.findIndex((a) => a.id === id);
   if (at < 0) return;
   if (as) accounts[at] = { ...accounts[at], ...as, pending: false };
-  else failed[id] = { cli: accounts.splice(at, 1)[0].cli, reason, at: secs(now()) };
+  else
+    failed[id] = {
+      cli: accounts.splice(at, 1)[0].cli,
+      reason,
+      at: secs(now()),
+    };
   signins();
 }
 
 // zerod's settings (server.rs Settings): a few set, the rest unset (zerod's defaults). configure keeps each field not
 // given; the write switches are kept apart (vault.rs), and stuck is taken whole (a field left out is its default).
 const settings: Json = {
-  takeBack: 2, ttl: 3600, plainAnswers: true, models: [{ cli: "claude", id: "claude-fable-5-2[1m]", name: "Fable 5.2 (1M)" }],
-  git: { enabled: true, login: "zero-agent", name: "Zero Agent", email: "1234+zero-agent@users.noreply.github.com", httpsPush: false, folders: [] },
+  takeBack: 2,
+  ttl: 3600,
+  plainAnswers: true,
+  models: [
+    { cli: "claude", id: "claude-fable-5-2[1m]", name: "Fable 5.2 (1M)" },
+  ],
+  git: {
+    enabled: true,
+    login: "zero-agent",
+    name: "Zero Agent",
+    email: "1234+zero-agent@users.noreply.github.com",
+    httpsPush: false,
+    folders: [],
+  },
 };
 // The agents' signing key (git.rs public_key): on GitHub's zero-agent, not on anyone else.
-const gitPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForTheChecksOnly0123456789abcdefgh zero-agents";
+const gitPublicKey =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForTheChecksOnly0123456789abcdefgh zero-agents";
 const writes = { slackPosts: false, linearChanges: false };
 // What storage.rs's walk finds, and when the walk a change starts ends (the change lands then).
 const MB = 1 << 20;
-const storageKinds: { kind: string; count: number; size: number | null; clear: { count: number; size: number | null; loses?: string } | null; keeps: { count: number; size: number | null; why: string } }[] = [
-  { kind: "transcripts", count: 14, size: 182 * MB, clear: null, keeps: { count: 14, size: 182 * MB, why: "Active tasks use them" } },
-  { kind: "archived", count: 61, size: 940 * MB, clear: null, keeps: { count: 61, size: 940 * MB, why: "You delete an archived task from the archive" } },
-  { kind: "snapshots", count: 412, size: null, clear: { count: 296, size: null, loses: "Archived tasks cannot rewind after git cleans the project, by default after two weeks" }, keeps: { count: 116, size: null, why: "Active tasks rewind with them, or another Zero on this Mac made them" } },
-  { kind: "uploads", count: 38, size: 54 * MB, clear: { count: 31, size: 41 * MB, loses: "Archived tasks lose these pictures and files" }, keeps: { count: 7, size: 13 * MB, why: "An active task uses them, or they are less than one hour old" } },
-  { kind: "media", count: 120, size: 23 * MB, clear: { count: 0, size: 0, loses: "Archived tasks lose these pictures and files" }, keeps: { count: 120, size: 23 * MB, why: "An active task uses them, or they are less than one hour old" } },
-  { kind: "logs", count: 75, size: 310 * MB, clear: { count: 52, size: 288 * MB }, keeps: { count: 23, size: 22 * MB, why: "Active tasks write them, or Zero wrote them in the last week" } },
+const storageKinds: {
+  kind: string;
+  count: number;
+  size: number | null;
+  clear: { count: number; size: number | null; loses?: string } | null;
+  keeps: { count: number; size: number | null; why: string };
+}[] = [
+  {
+    kind: "transcripts",
+    count: 14,
+    size: 182 * MB,
+    clear: null,
+    keeps: { count: 14, size: 182 * MB, why: "Active tasks use them" },
+  },
+  {
+    kind: "archived",
+    count: 61,
+    size: 940 * MB,
+    clear: null,
+    keeps: {
+      count: 61,
+      size: 940 * MB,
+      why: "You delete an archived task from the archive",
+    },
+  },
+  {
+    kind: "snapshots",
+    count: 412,
+    size: null,
+    clear: {
+      count: 296,
+      size: null,
+      loses:
+        "Archived tasks cannot rewind after git cleans the project, by default after two weeks",
+    },
+    keeps: {
+      count: 116,
+      size: null,
+      why: "Active tasks rewind with them, or another Zero on this Mac made them",
+    },
+  },
+  {
+    kind: "uploads",
+    count: 38,
+    size: 54 * MB,
+    clear: {
+      count: 31,
+      size: 41 * MB,
+      loses: "Archived tasks lose these pictures and files",
+    },
+    keeps: {
+      count: 7,
+      size: 13 * MB,
+      why: "An active task uses them, or they are less than one hour old",
+    },
+  },
+  {
+    kind: "media",
+    count: 120,
+    size: 23 * MB,
+    clear: {
+      count: 0,
+      size: 0,
+      loses: "Archived tasks lose these pictures and files",
+    },
+    keeps: {
+      count: 120,
+      size: 23 * MB,
+      why: "An active task uses them, or they are less than one hour old",
+    },
+  },
+  {
+    kind: "logs",
+    count: 75,
+    size: 310 * MB,
+    clear: { count: 52, size: 288 * MB },
+    keeps: {
+      count: 23,
+      size: 22 * MB,
+      why: "Active tasks write them, or Zero wrote them in the last week",
+    },
+  },
 ];
 const worktrees = [
-  { path: "/Users/me/zero/.claude/worktrees/rewind-bar", project: "/Users/me/zero", branch: "rewind-bar", tasks: [{ id: "s-lead", state: "live" }], size: 412 * MB, dirty: true, unpushed: 0, removable: false, force: false, why: "An active task uses it" },
-  { path: "/Users/me/zero/.claude/worktrees/relay-quic", project: "/Users/me/zero", branch: "relay-quic", tasks: [{ id: "s-old-spike", state: "archived" }], size: 388 * MB, dirty: true, unpushed: 2, removable: true, force: true, why: "It has changes that are not committed or not pushed" },
-  { path: "/Users/me/zero/.claude/worktrees/old-docs", project: "/Users/me/zero", branch: "old-docs", tasks: [{ id: "s-docs", state: "archived" }], size: 96 * MB, dirty: false, unpushed: 0, removable: true, force: false, why: null },
-  { path: "/Users/me/zero/.claude/worktrees/new-branch", project: "/Users/me/zero", branch: "new-branch", tasks: [{ id: "s-new", state: "archived" }], size: 12 * MB, dirty: false, unpushed: null, removable: true, force: true, why: "Zero cannot tell if it has commits that are not pushed" },
-  { path: "/Users/me/site/wt/landing", project: "/Users/me/site", branch: null, tasks: [], size: 61 * MB, dirty: false, unpushed: 0, removable: false, force: false, why: "No task of this Zero used it, and another app or person can use it" },
+  {
+    path: "/Users/me/zero/.claude/worktrees/rewind-bar",
+    project: "/Users/me/zero",
+    branch: "rewind-bar",
+    tasks: [{ id: "s-lead", state: "live" }],
+    size: 412 * MB,
+    dirty: true,
+    unpushed: 0,
+    removable: false,
+    force: false,
+    why: "An active task uses it",
+  },
+  {
+    path: "/Users/me/zero/.claude/worktrees/relay-quic",
+    project: "/Users/me/zero",
+    branch: "relay-quic",
+    tasks: [{ id: "s-old-spike", state: "archived" }],
+    size: 388 * MB,
+    dirty: true,
+    unpushed: 2,
+    removable: true,
+    force: true,
+    why: "It has changes that are not committed or not pushed",
+  },
+  {
+    path: "/Users/me/zero/.claude/worktrees/old-docs",
+    project: "/Users/me/zero",
+    branch: "old-docs",
+    tasks: [{ id: "s-docs", state: "archived" }],
+    size: 96 * MB,
+    dirty: false,
+    unpushed: 0,
+    removable: true,
+    force: false,
+    why: null,
+  },
+  {
+    path: "/Users/me/zero/.claude/worktrees/new-branch",
+    project: "/Users/me/zero",
+    branch: "new-branch",
+    tasks: [{ id: "s-new", state: "archived" }],
+    size: 12 * MB,
+    dirty: false,
+    unpushed: null,
+    removable: true,
+    force: true,
+    why: "Zero cannot tell if it has commits that are not pushed",
+  },
+  {
+    path: "/Users/me/site/wt/landing",
+    project: "/Users/me/site",
+    branch: null,
+    tasks: [],
+    size: 61 * MB,
+    dirty: false,
+    unpushed: 0,
+    removable: false,
+    force: false,
+    why: "No task of this Zero used it, and another app or person can use it",
+  },
 ];
 let walkUntil = 0;
 function walkAfter(land: () => void) {
   walkUntil = Date.now() + 1500;
   setTimeout(land, 1500);
 }
-const settingKeys = ["takeBack", "ttl", "places", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "terminal", "plainAnswers", "git"];
-const stuckDefaults = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
+const settingKeys = [
+  "takeBack",
+  "ttl",
+  "places",
+  "archiveCompleted",
+  "subagents",
+  "models",
+  "compactWindow",
+  "buildCache",
+  "stuck",
+  "terminal",
+  "plainAnswers",
+  "git",
+];
+const stuckDefaults = {
+  when: "tell",
+  hungMinutes: 3,
+  times: 3,
+  floorMinutes: 3,
+  never: [],
+};
 // MCP servers (mcp_servers.rs), listed without their values (devices.rs hide_values); one in two workspaces, one off.
 const mcpServers: Json[] = [
-  { id: "linear", name: "Linear", url: "https://mcp.linear.app/mcp", command: null, args: [], env: [], headers: [], workspaces: [], enabled: true, lazy: false, signedIn: false, waiting: true, notNow: false },
-  { id: "docs", name: "Docs", url: "https://mcp.docs.example/mcp", command: null, args: [], env: [], headers: [], workspaces: [], enabled: true, lazy: false, signedIn: false, waiting: false, notNow: false },
   {
-    id: "cve-lookup", name: "CVE lookup", command: "npx", args: ["-y", "cve-mcp"], url: null, env: [{ name: "NVD_API_KEY", value: "kept-in-file", from: "file" }],
-    headers: [], workspaces: ["acme", "billing"], enabled: true, lazy: true,
+    id: "linear",
+    name: "Linear",
+    url: "https://mcp.linear.app/mcp",
+    command: null,
+    args: [],
+    env: [],
+    headers: [],
+    workspaces: [],
+    enabled: true,
+    lazy: false,
+    signedIn: false,
+    waiting: true,
+    notNow: false,
   },
-  { id: "postgres", name: "Postgres (staging)", command: "op", args: ["run", "--", "pg-mcp"], url: null, env: [{ name: "PGPASSWORD", from: "command" }], headers: [], workspaces: ["infra"], enabled: false, lazy: false },
+  {
+    id: "docs",
+    name: "Docs",
+    url: "https://mcp.docs.example/mcp",
+    command: null,
+    args: [],
+    env: [],
+    headers: [],
+    workspaces: [],
+    enabled: true,
+    lazy: false,
+    signedIn: false,
+    waiting: false,
+    notNow: false,
+  },
+  {
+    id: "cve-lookup",
+    name: "CVE lookup",
+    command: "npx",
+    args: ["-y", "cve-mcp"],
+    url: null,
+    env: [{ name: "NVD_API_KEY", value: "kept-in-file", from: "file" }],
+    headers: [],
+    workspaces: ["acme", "billing"],
+    enabled: true,
+    lazy: true,
+  },
+  {
+    id: "postgres",
+    name: "Postgres (staging)",
+    command: "op",
+    args: ["run", "--", "pg-mcp"],
+    url: null,
+    env: [{ name: "PGPASSWORD", from: "command" }],
+    headers: [],
+    workspaces: ["infra"],
+    enabled: false,
+    lazy: false,
+  },
 ];
-const hidden = (server: Json) => ({ ...server, env: server.env.map((v: Json) => ({ ...v, value: null })), headers: server.headers.map((v: Json) => ({ ...v, value: null })) });
+const hidden = (server: Json) => ({
+  ...server,
+  env: server.env.map((v: Json) => ({ ...v, value: null })),
+  headers: server.headers.map((v: Json) => ({ ...v, value: null })),
+});
 const mcpChanged = () => everyone({ event: "mcp" });
 // Connections (server/integrations.rs state_of): GitHub through gh, one Slack workspace, Linear not connected.
-const integrations: Json = { github: "you", linear: null, linearTeams: [], slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }] };
+const integrations: Json = {
+  github: "you",
+  linear: null,
+  linearTeams: [],
+  slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }],
+};
 
 // Settings › Devices: the browsers and phones paired (each browser paired here, and two seeded), as devices.rs lists
 // them; never a Mac. `relayed`: whether this zerod is on a relay, so pairBrowser gives a link (the checks switch it).
 let relayed = true;
 const seededDevices = [
-  { key: "phone-1", name: "iPhone", kind: "phone", level: "work", addedAt: (epoch - 9 * 86_400_000) / 1000, state: "offline", lastSeen: (epoch - 3 * 3_600_000) / 1000 },
-  { key: "browser-2", name: "Firefox on Linux", kind: "browser", level: "work", addedAt: (epoch - 2 * 86_400_000) / 1000, state: "online", via: "relay" },
+  {
+    key: "phone-1",
+    name: "iPhone",
+    kind: "phone",
+    level: "work",
+    addedAt: (epoch - 9 * 86_400_000) / 1000,
+    state: "offline",
+    lastSeen: (epoch - 3 * 3_600_000) / 1000,
+  },
+  {
+    key: "browser-2",
+    name: "Firefox on Linux",
+    kind: "browser",
+    level: "work",
+    addedAt: (epoch - 2 * 86_400_000) / 1000,
+    state: "online",
+    via: "relay",
+  },
   // A Zero extension paired from Devices: its Chrome attached to zerod (browsers), so agents can use it.
-  { key: "ext-1", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: (epoch - 86_400_000) / 1000, state: "online", via: "direct" },
+  {
+    key: "ext-1",
+    name: "Chrome on this Mac",
+    kind: "extension",
+    level: "work",
+    addedAt: (epoch - 86_400_000) / 1000,
+    state: "online",
+    via: "direct",
+  },
   // A second, on another machine and asleep; a third connected: two connected, so New task offers the choice.
-  { key: "ext-2", name: "Chrome on M1", kind: "extension", level: "work", addedAt: (epoch - 3_600_000) / 1000, state: "offline", via: "relay" },
-  { key: "ext-3", name: "Chrome on build box", kind: "extension", level: "work", addedAt: (epoch - 1_800_000) / 1000, state: "online", via: "relay" },
+  {
+    key: "ext-2",
+    name: "Chrome on M1",
+    kind: "extension",
+    level: "work",
+    addedAt: (epoch - 3_600_000) / 1000,
+    state: "offline",
+    via: "relay",
+  },
+  {
+    key: "ext-3",
+    name: "Chrome on build box",
+    kind: "extension",
+    level: "work",
+    addedAt: (epoch - 1_800_000) / 1000,
+    state: "online",
+    via: "relay",
+  },
   // Not seen for 30 days (one never seen since it joined): Devices folds them under "Not seen lately".
-  { key: "browser-old", name: "Chrome on iOS", kind: "browser", level: "work", addedAt: (epoch - 70 * 86_400_000) / 1000, state: "offline", lastSeen: (epoch - 45 * 86_400_000) / 1000 },
-  { key: "browser-join", name: "Safari on macOS", kind: "browser", level: "work", addedAt: (epoch - 40 * 86_400_000) / 1000, state: "offline" },
+  {
+    key: "browser-old",
+    name: "Chrome on iOS",
+    kind: "browser",
+    level: "work",
+    addedAt: (epoch - 70 * 86_400_000) / 1000,
+    state: "offline",
+    lastSeen: (epoch - 45 * 86_400_000) / 1000,
+  },
+  {
+    key: "browser-join",
+    name: "Safari on macOS",
+    kind: "browser",
+    level: "work",
+    addedAt: (epoch - 40 * 86_400_000) / 1000,
+    state: "offline",
+  },
 ];
 // Settings › Browsers (browser.rs BrowserSettings): the sites no task may open, and pages' dialogs answered for agents.
 // Each task's browser, picked from its page or New task (browserPick).
@@ -1034,7 +2699,10 @@ const browserPicks = new Map<string, string>();
 // holds the task until the user writes (job 5). None until a check drives one (mockDrive): a strip on every task page
 // would add Stop buttons other checks don't expect.
 let slow: { ms: number; fail: string[] } = { ms: 0, fail: [] };
-const browserDriving = new Map<string, { browser: string; held: boolean; stopped: boolean }>();
+const browserDriving = new Map<
+  string,
+  { browser: string; held: boolean; stopped: boolean }
+>();
 // A zerod from before c2a09bef (`mockOld`, on: true): no `browsers` event, no `found` in signIns, and branchNow,
 // openTargets and openIn refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
 let old = false;
@@ -1046,24 +2714,43 @@ const openTargets = [
   { id: "terminal", name: "Terminal", kind: "terminal" },
 ];
 let opened: { session: string; name: string } | null = null;
-const found: Record<string, boolean> = { claude: true, codex: true, opencode: true };
+const found: Record<string, boolean> = {
+  claude: true,
+  codex: true,
+  opencode: true,
+};
 const newOps = ["branchNow", "openTargets", "openIn"];
 // zerod's notice that what `browsers` answers changed (browser.rs on_change).
 const browsersChanged = () => old || everyone({ event: "browsers" });
 // A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
 const pairedBrowser = (want: string) => {
   const ext = seededDevices.filter((d) => d.kind === "extension");
-  const hit = ext.find((d) => d.key === want) ?? ext.find((d) => d.name.toLowerCase() === want.toLowerCase());
-  if (!hit) throw new Error(`No browser ${want}: browser_list says which are connected`);
+  const hit =
+    ext.find((d) => d.key === want) ??
+    ext.find((d) => d.name.toLowerCase() === want.toLowerCase());
+  if (!hit)
+    throw new Error(
+      `No browser ${want}: browser_list says which are connected`
+    );
   return hit.key;
 };
 // `order` only once saved, as zerod: absent, the first connected is the default.
-const browserKept: { blocked: string[]; dialogs: boolean; order?: string[] } = { blocked: ["bank.example"], dialogs: false };
+const browserKept: { blocked: string[]; dialogs: boolean; order?: string[] } = {
+  blocked: ["bank.example"],
+  dialogs: false,
+};
 const pairedAt = new Map<string, number>();
 // Each paired browser's name: the one its page sent as it paired ("Chrome on macOS"), or one the user gave it.
 const names = new Map<string, string>();
 // A device paired or removed, told to every connection (job 19's `device` event).
-const told = (change: "added" | "removed", name: string, kind = "browser") => everyone({ event: "device", change, name, kind, at: Math.round(now() / 1000) });
+const told = (change: "added" | "removed", name: string, kind = "browser") =>
+  everyone({
+    event: "device",
+    change,
+    name,
+    kind,
+    at: Math.round(now() / 1000),
+  });
 const devicesFor = (ws: any) => [
   ...[...keys].map((key) => ({
     key,
@@ -1082,37 +2769,135 @@ const devicesFor = (ws: any) => [
 // fresh zerod has none. "Mac mini" streams here: its tasks, rows and an ask, ids ending "@<its short id>", `device` its
 // key and `deviceName` its name. "Studio" is away: only its tasks as last seen, "offline" since then; anything asked of it is refused.
 const macs = [
-  { key: "a1b2c3d4mini", short: "a1b2c3d4", name: "Mac mini", online: true, workspaces: [{ id: "zero", name: "Zero" }, { id: "site", name: "Website" }] },
-  { key: "e5f60718studio", short: "e5f60718", name: "Studio", online: false, workspaces: [{ id: "zero", name: "Zero" }] },
-] as { key: string; short: string; name: string; online: boolean; workspaces: { id: string; name: string }[]; removed?: boolean }[];
+  {
+    key: "a1b2c3d4mini",
+    short: "a1b2c3d4",
+    name: "Mac mini",
+    online: true,
+    workspaces: [
+      { id: "zero", name: "Zero" },
+      { id: "site", name: "Website" },
+    ],
+  },
+  {
+    key: "e5f60718studio",
+    short: "e5f60718",
+    name: "Studio",
+    online: false,
+    workspaces: [{ id: "zero", name: "Zero" }],
+  },
+] as {
+  key: string;
+  short: string;
+  name: string;
+  online: boolean;
+  workspaces: { id: string; name: string }[];
+  removed?: boolean;
+}[];
 let macsLinked = false;
 const studioSeen = Math.round(minutes(140) / 1000);
-const macTask = (mac: (typeof macs)[number], id: string, label: string, workspace: string, items: Json[], status = "idle") => {
+const macTask = (
+  mac: (typeof macs)[number],
+  id: string,
+  label: string,
+  workspace: string,
+  items: Json[],
+  status = "idle"
+) => {
   const s = session(`${id}@${mac.short}`, label, status, items);
   Object.assign(s, { device: mac.key, workspace, cwd: "/Users/them/Zero" });
 };
-macTask(macs[0], "m-build", "Build the release candidate", "zero", [user("mb1", "Build 4.3 and run the smoke checks.", minutes(30)), agent("mb2", "Building now; the smoke checks run after.", minutes(29), false)], "working");
-macTask(macs[0], "m-copy", "Rewrite the pricing page copy", "site", [user("mc1", "Make the pricing page shorter.", minutes(55)), agent("mc2", "Shorter now: three plans, one line each.", minutes(50))]);
-macTask(macs[0], "m-img", "Compress the hero images", "site", [user("mi1", "Compress the hero images under 200 KB.", minutes(80)), agent("mi2", "All five are under 200 KB.", minutes(75))]);
-macTask(macs[1], "s-render", "Render the launch video", "zero", [user("sr1", "Render the launch video at 4K.", minutes(200)), agent("sr2", "Rendering: 40% when it was last seen.", minutes(150), false)]);
-macTask(macs[1], "s-notes", "Sort the interview notes", "zero", [user("sn1", "Sort the interview notes by theme.", minutes(300)), agent("sn2", "Sorted into five themes.", minutes(290))]);
-const macOf = (id: unknown) => macs.find((m) => String(id ?? "").endsWith(`@${m.short}`));
-const mirrored = () => [...sessions.values()].filter((s) => s.device && macsLinked && !macs.find((m) => m.key === s.device)?.removed);
+macTask(
+  macs[0],
+  "m-build",
+  "Build the release candidate",
+  "zero",
+  [
+    user("mb1", "Build 4.3 and run the smoke checks.", minutes(30)),
+    agent(
+      "mb2",
+      "Building now; the smoke checks run after.",
+      minutes(29),
+      false
+    ),
+  ],
+  "working"
+);
+macTask(macs[0], "m-copy", "Rewrite the pricing page copy", "site", [
+  user("mc1", "Make the pricing page shorter.", minutes(55)),
+  agent("mc2", "Shorter now: three plans, one line each.", minutes(50)),
+]);
+macTask(macs[0], "m-img", "Compress the hero images", "site", [
+  user("mi1", "Compress the hero images under 200 KB.", minutes(80)),
+  agent("mi2", "All five are under 200 KB.", minutes(75)),
+]);
+macTask(macs[1], "s-render", "Render the launch video", "zero", [
+  user("sr1", "Render the launch video at 4K.", minutes(200)),
+  agent("sr2", "Rendering: 40% when it was last seen.", minutes(150), false),
+]);
+macTask(macs[1], "s-notes", "Sort the interview notes", "zero", [
+  user("sn1", "Sort the interview notes by theme.", minutes(300)),
+  agent("sn2", "Sorted into five themes.", minutes(290)),
+]);
+const macOf = (id: unknown) =>
+  macs.find((m) => String(id ?? "").endsWith(`@${m.short}`));
+const mirrored = () =>
+  [...sessions.values()].filter(
+    (s) =>
+      s.device && macsLinked && !macs.find((m) => m.key === s.device)?.removed
+  );
 const macSummaries = () =>
   mirrored().map((s) => {
     const mac = macs.find((m) => m.key === s.device)!;
-    return { ...summary(s), deviceName: mac.name, ...(!mac.online && { status: "offline", since: studioSeen }) };
+    return {
+      ...summary(s),
+      deviceName: mac.name,
+      ...(!mac.online && { status: "offline", since: studioSeen }),
+    };
   });
-const macRows = () => (macsLinked ? mirrored().filter((s) => macs.find((m) => m.key === s.device)?.online && !s.parent).map((s) => ({ ...row(s), device: s.device, deviceName: macs.find((m) => m.key === s.device)!.name })) : []);
+const macRows = () =>
+  macsLinked
+    ? mirrored()
+        .filter(
+          (s) => macs.find((m) => m.key === s.device)?.online && !s.parent
+        )
+        .map((s) => ({
+          ...row(s),
+          device: s.device,
+          deviceName: macs.find((m) => m.key === s.device)!.name,
+        }))
+    : [];
 const macAsks = () =>
   macsLinked
-    ? [{ id: `ask-m1@${macs[0].short}`, kind: "choice", title: "Ship 4.3 to the beta channel?", body: "The smoke checks passed.", options: ["Ship it", "Not yet"], state: "waiting", output: "", agent: { name: "zerod-m-build", host: "mac", session: `m-build@${macs[0].short}` }, createdAt: iso(minutes(3)), device: macs[0].key, deviceName: macs[0].name }]
+    ? [
+        {
+          id: `ask-m1@${macs[0].short}`,
+          kind: "choice",
+          title: "Ship 4.3 to the beta channel?",
+          body: "The smoke checks passed.",
+          options: ["Ship it", "Not yet"],
+          state: "waiting",
+          output: "",
+          agent: {
+            name: "zerod-m-build",
+            host: "mac",
+            session: `m-build@${macs[0].short}`,
+          },
+          createdAt: iso(minutes(3)),
+          device: macs[0].key,
+          deviceName: macs[0].name,
+        },
+      ]
     : [];
-const clockOf = (seconds: number) => new Date(seconds * 1000).toTimeString().slice(0, 5);
+const clockOf = (seconds: number) =>
+  new Date(seconds * 1000).toTimeString().slice(0, 5);
 // zerod's own words (federation.rs offline_now) for what's asked of an away Mac.
 const awayFor = (r: Json) => {
-  const mac = macOf(r.session) ?? macOf(r.ask) ?? macs.find((m) => m.key === r.device);
-  return mac && !mac.online ? `${mac.name} is offline since ${clockOf(studioSeen)}` : null;
+  const mac =
+    macOf(r.session) ?? macOf(r.ask) ?? macs.find((m) => m.key === r.device);
+  return mac && !mac.online
+    ? `${mac.name} is offline since ${clockOf(studioSeen)}`
+    : null;
 };
 const macWorkspaces = (device: string) => {
   const mac = macs.find((m) => m.key === device);
@@ -1122,7 +2907,18 @@ const macWorkspaces = (device: string) => {
 // The linked Macs in `devices`, as zerod lists them to zerod's page on its own machine (never through a relay).
 const macDevices = () =>
   macsLinked
-    ? [...macs, ...joined].filter((m) => !m.removed).map((m) => ({ key: m.key, name: m.name, kind: "mac", level: "work", addedAt: (epoch - 20 * 86_400_000) / 1000, state: m.online ? "online" : "offline", ...(m.online ? { via: "relay" } : { lastSeen: studioSeen }), you: false }))
+    ? [...macs, ...joined]
+        .filter((m) => !m.removed)
+        .map((m) => ({
+          key: m.key,
+          name: m.name,
+          kind: "mac",
+          level: "work",
+          addedAt: (epoch - 20 * 86_400_000) / 1000,
+          state: m.online ? "online" : "offline",
+          ...(m.online ? { via: "relay" } : { lastSeen: studioSeen }),
+          you: false,
+        }))
     : [];
 
 // Linking another Mac (PROTOCOL.md, "Linking another zerod"), as two real zerods answered it: a link at a level
@@ -1130,20 +2926,33 @@ const macDevices = () =>
 // `pairConfirm`. Here the other page says Pair at once; "MacBook Air" joins.
 type MockPairing = { id: string; name: string; check: string };
 let pairings: MockPairing[] = [];
-const joined: { key: string; name: string; online: boolean; removed?: boolean }[] = [];
+const joined: {
+  key: string;
+  name: string;
+  online: boolean;
+  removed?: boolean;
+}[] = [];
 const levelOf = (r: Json) => {
   const level = String(r.args?.level ?? "work");
-  if (level === "owner") throw new Error("A Mac linked in Zero's page is at Watch or Work, never Owner");
+  if (level === "owner")
+    throw new Error(
+      "A Mac linked in Zero's page is at Watch or Work, never Owner"
+    );
   return level;
 };
 const pairingFrom = (name: string) => {
-  const pairing = { id: `p${pairings.length + 1}${Date.now().toString(36).slice(-4)}`, name, check: "482913" };
+  const pairing = {
+    id: `p${pairings.length + 1}${Date.now().toString(36).slice(-4)}`,
+    name,
+    check: "482913",
+  };
   pairings.push(pairing);
   return pairing;
 };
 let lastLevel = "";
 const JOIN_KEY = "ABCDEFGHJKLMNPQRSTVWXYZ234";
-let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null = null;
+let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null =
+  null;
 
 // Every op the mock answers: lib/mock.test.ts checks the pages call none it lacks.
 export const ops: Record<string, (ws: any, r: Json) => unknown> = {
@@ -1159,17 +2968,31 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   setStatus: (_ws, r) => {
-    if (!["done", "waiting", "blocked"].includes(r.state)) throw new Error("A task's status is one of done, waiting or blocked");
+    if (!["done", "waiting", "blocked"].includes(r.state))
+      throw new Error("A task's status is one of done, waiting or blocked");
     task(r.session).mark = r.state;
     board();
     return null;
   },
-  pause: (_ws, r) => (r.sessions.forEach((id: string) => (task(id).paused = true)), board(), r.sessions),
-  unpause: (_ws, r) => (r.sessions.forEach((id: string) => ((task(id).paused = false), task(id).status === "idle" && drain(task(id)))), board(), r.sessions),
+  pause: (_ws, r) => (
+    r.sessions.forEach((id: string) => (task(id).paused = true)),
+    board(),
+    r.sessions
+  ),
+  unpause: (_ws, r) => (
+    r.sessions.forEach(
+      (id: string) => (
+        (task(id).paused = false), task(id).status === "idle" && drain(task(id))
+      )
+    ),
+    board(),
+    r.sessions
+  ),
   // Its stopped agent started in the background (session.rs resume): idle, ready for the message.
   resume: (_ws, r) => {
     const s = task(r.session);
-    if (s.status === "offline") change(s, { type: "status", status: "idle" }), board();
+    if (s.status === "offline")
+      change(s, { type: "status", status: "idle" }), board();
     return null;
   },
   restartAgent: (_ws, r) => (task(r.session), null),
@@ -1184,11 +3007,34 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   stopCommand: (_ws, r) => {
     const s = task(r.session);
     const step = s.items.find((i) => i.id === r.item && i.status === "running");
-    if (!step || s.stuck !== step.id) throw new Error("That command isn't running");
+    if (!step || s.stuck !== step.id)
+      throw new Error("That command isn't running");
     s.stuck = undefined;
-    change(s, { type: "item", item: { ...step, status: "failed", kind: { ...step.kind, exitCode: 143 } } });
-    const held = s.items.filter((i) => i.kind.type === "user" && i.kind.delivery && i.kind.delivery.received == null);
-    for (const i of held) change(s, { type: "item", item: { ...i, kind: { ...i.kind, delivery: { ...i.kind.delivery, received: now() } } } });
+    change(s, {
+      type: "item",
+      item: {
+        ...step,
+        status: "failed",
+        kind: { ...step.kind, exitCode: 143 },
+      },
+    });
+    const held = s.items.filter(
+      (i) =>
+        i.kind.type === "user" &&
+        i.kind.delivery &&
+        i.kind.delivery.received == null
+    );
+    for (const i of held)
+      change(s, {
+        type: "item",
+        item: {
+          ...i,
+          kind: {
+            ...i.kind,
+            delivery: { ...i.kind.delivery, received: now() },
+          },
+        },
+      });
     s.turns -= 1;
     respond(s, held.at(-1)?.kind.text ?? "");
     return null;
@@ -1196,25 +3042,42 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Going back to a message of yours (rewind.rs): every message has its folder kept here, two files changed since.
   rewindPreview: (_ws, r) => {
     const { at } = yourMessage(task(r.session), r.message);
-    return { messages: going(task(r.session), at), snapshot: true, files: 2, insertions: 16, deletions: 3, changes: rewindChanges };
+    return {
+      messages: going(task(r.session), at),
+      snapshot: true,
+      files: 2,
+      insertions: 16,
+      deletions: 3,
+      changes: rewindChanges,
+    };
   },
   rewind: (_ws, r) => {
     const s = task(r.session);
     const { at, item } = yourMessage(s, r.message);
-    if (r.messages != null && r.messages !== going(s, at)) throw new Error("The conversation went on since: look at what rewinding removes again");
-    if (s.status === "working" || s.status === "waiting") throw new Error("Claude Code is working; stop its turn first");
+    if (r.messages != null && r.messages !== going(s, at))
+      throw new Error(
+        "The conversation went on since: look at what rewinding removes again"
+      );
+    if (s.status === "working" || s.status === "waiting")
+      throw new Error("Claude Code is working; stop its turn first");
     if (r.conversation !== false) {
       s.rewound = s.items.slice(at);
       s.items = s.items.slice(0, at);
       change(s, { type: "rewound", before: item.id });
       board();
     }
-    return { text: item.kind.text, images: item.kind.images ?? [], code: null, undo: r.code ? `refs/zero/${s.id}/restore-${now()}` : null };
+    return {
+      text: item.kind.text,
+      images: item.kind.images ?? [],
+      code: null,
+      undo: r.code ? `refs/zero/${s.id}/restore-${now()}` : null,
+    };
   },
   unrewind: (_ws, r) => {
     const s = task(r.session);
     if (r.conversation) {
-      if (!s.rewound) throw new Error("There's no rewind to undo: something was said since");
+      if (!s.rewound)
+        throw new Error("There's no rewind to undo: something was said since");
       s.items.push(...s.rewound);
       s.rewound = undefined;
       change(s, { type: "unrewound" });
@@ -1225,13 +3088,34 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   branch: (_ws, r) => {
     const s = task(r.session);
     const { at, item } = yourMessage(s, r.message);
-    const b = session(`s-${now()}-branch`, `${s.label} (branch)`, "idle", structuredClone(s.items.slice(0, at)));
-    Object.assign(b, { cwd: s.cwd, workspace: s.workspace, permissions: s.permissions, parent: s.parent });
+    const b = session(
+      `s-${now()}-branch`,
+      `${s.label} (branch)`,
+      "idle",
+      structuredClone(s.items.slice(0, at))
+    );
+    Object.assign(b, {
+      cwd: s.cwd,
+      workspace: s.workspace,
+      permissions: s.permissions,
+      parent: s.parent,
+    });
     board();
-    return { session: b.id, text: item.kind.text, images: item.kind.images ?? [] };
+    return {
+      session: b.id,
+      text: item.kind.text,
+      images: item.kind.images ?? [],
+    };
   },
   // Zero's words to it, as zerod gives them to the agent (`<!-- from: zero -->` first).
-  notify: (_ws, r) => (post(task(r.session), `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`, undefined), null),
+  notify: (_ws, r) => (
+    post(
+      task(r.session),
+      `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`,
+      undefined
+    ),
+    null
+  ),
   seen: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
@@ -1241,7 +3125,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
   // link (its pairing waits for the user here).
-  mockMacs: (_ws, r) => ((macsLinked = r.on === true), r.on || ((pairings = []), joined.splice(0), macs.forEach((m) => delete m.removed)), board(), everyone({ event: "devices" }), null),
+  mockMacs: (_ws, r) => (
+    (macsLinked = r.on === true),
+    r.on ||
+      ((pairings = []),
+      joined.splice(0),
+      macs.forEach((m) => delete m.removed)),
+    board(),
+    everyone({ event: "devices" }),
+    null
+  ),
   mockPairing: () => pairingFrom("MacBook Air"),
   mockLevel: () => lastLevel,
   // A signed-in browser joining (lib/join.ts, under zero.checks.join): by the network's Secret Key, the mock's own
@@ -1249,19 +3142,27 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // the mock's code, as a joined browser is paired.
   mockJoin: (_ws, r) => {
     if (r.way === "key") {
-      if (r.symbols !== JOIN_KEY) throw new Error("That Secret Key doesn't open this machine's network");
+      if (r.symbols !== JOIN_KEY)
+        throw new Error("That Secret Key doesn't open this machine's network");
       return { code: CODE };
     }
-    if (joinAsk?.state === "waiting") throw new Error("This machine has a request open already: try again in a minute");
+    if (joinAsk?.state === "waiting")
+      throw new Error(
+        "This machine has a request open already: try again in a minute"
+      );
     joinAsk = { id: `j${Date.now().toString(36)}`, state: "waiting" };
     return { ask: joinAsk.id, check: "482913" };
   },
   mockJoinState: (_ws, r) => {
     if (joinAsk?.id !== r.ask) return { state: "refused" };
     if (r.cancel) joinAsk = null;
-    return joinAsk?.state === "admitted" ? { state: "admitted", code: CODE } : { state: joinAsk?.state ?? "refused" };
+    return joinAsk?.state === "admitted"
+      ? { state: "admitted", code: CODE }
+      : { state: joinAsk?.state ?? "refused" };
   },
-  mockJoinAnswer: (_ws, r) => (joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused"), null),
+  mockJoinAnswer: (_ws, r) => (
+    joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused"), null
+  ),
   // The account server beside the page (apps/account), off until asked for, so `make web` can show sign-up to first
   // task: curl -d '{"op":"mockAccount","step":"new"}' 127.0.0.1:5198/op, then reload the page. Steps: "off"; "out"
   // (signed out); "new" (signed up and confirmed: no machine, no passkey); "passkey" (a passkey, no machine: New
@@ -1271,7 +3172,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // /account#verify=mock confirms a sign-up. No passkey is made here (WebAuthn needs the real server).
   // A newer build published: the page's Update pill shows the next time it comes back in front (or within 5 minutes).
   // curl -d '{"op":"mockVersion","build":"next"}' 127.0.0.1:5198/op; "build":"" puts the page's own back.
-  mockVersion: (_ws, r) => ((liveBuild = String(r.build ?? "")), { build: liveBuild || "dev" }),
+  mockVersion: (_ws, r) => (
+    (liveBuild = String(r.build ?? "")), { build: liveBuild || "dev" }
+  ),
   mockAccount: (_ws, r) => {
     const step = String(r.step ?? "new");
     const on = step !== "off";
@@ -1280,43 +3183,90 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       on,
       email: on && step !== "out" ? "you@example.com" : null,
       pending: null,
-      passkeys: step === "passkey" || step === "other" || mine ? [{ id: "pk-1", createdAt: new Date(now() - 86_400_000).toISOString(), deviceType: "multiDevice", backedUp: true }] : [],
-      machines: [...(mine ? [{ ...THIS_MACHINE }] : []), ...(step === "second" || step === "other" ? [{ signing: "c2lnbi1vdGhlcg==", noise: "", mac: "9f8e7d6c5b4a3210", relay: "wss://relay.withzero.dev" }] : [])],
+      passkeys:
+        step === "passkey" || step === "other" || mine
+          ? [
+              {
+                id: "pk-1",
+                createdAt: new Date(now() - 86_400_000).toISOString(),
+                deviceType: "multiDevice",
+                backedUp: true,
+              },
+            ]
+          : [],
+      machines: [
+        ...(mine ? [{ ...THIS_MACHINE }] : []),
+        ...(step === "second" || step === "other"
+          ? [
+              {
+                signing: "c2lnbi1vdGhlcg==",
+                noise: "",
+                mac: "9f8e7d6c5b4a3210",
+                relay: "wss://relay.withzero.dev",
+              },
+            ]
+          : []),
+      ],
     };
     keepAccount(mine ? "you@example.com" : null, step === "machine");
     return { step };
   },
   pairCode: (_ws, r) => {
-    if (r.args?.kind !== "mac") throw new Error("Zero's page makes a code for a Mac only: add a browser with Add device");
+    if (r.args?.kind !== "mac")
+      throw new Error(
+        "Zero's page makes a code for a Mac only: add a browser with Add device"
+      );
     lastLevel = levelOf(r);
-    return { link: `zero://pair?relay=ws%3A%2F%2F127.0.0.1%3A48821&mac=mac-self-0000&key=AAAA&code=${CODE}`, code: CODE, until: Math.round(now() / 1000) + 300 };
+    return {
+      link: `zero://pair?relay=ws%3A%2F%2F127.0.0.1%3A48821&mac=mac-self-0000&key=AAAA&code=${CODE}`,
+      code: CODE,
+      until: Math.round(now() / 1000) + 300,
+    };
   },
   pairWith: (_ws, r) => {
     lastLevel = levelOf(r);
     const link = String(r.args?.link ?? "").trim();
-    if (!link.startsWith("zero://pair?")) throw new Error("That isn't a pair link: copy it from the other Mac's Add device");
+    if (!link.startsWith("zero://pair?"))
+      throw new Error(
+        "That isn't a pair link: copy it from the other Mac's Add device"
+      );
     const { id, check, name } = pairingFrom("MacBook Air");
     return { pairing: id, check, name };
   },
   tunnel: () => ({ pairings }),
   pairConfirm: async (_ws, r) => {
     const at = pairings.findIndex((p) => p.id === r.args?.pairing);
-    if (at < 0) throw new Error("That pairing has ended: it was cancelled, or took longer than five minutes");
+    if (at < 0)
+      throw new Error(
+        "That pairing has ended: it was cancelled, or took longer than five minutes"
+      );
     const [p] = pairings.splice(at, 1);
-    if (r.args?.ok !== true) throw new Error("Cancelled: neither Mac keeps the other");
+    if (r.args?.ok !== true)
+      throw new Error("Cancelled: neither Mac keeps the other");
     await new Promise((done) => setTimeout(done, 300));
     const mac = { key: `joined-${joined.length}`, name: p.name, online: true };
     joined.push(mac);
     everyone({ event: "devices" });
-    return { key: mac.key, name: mac.name, kind: "mac", level: lastLevel, addedAt: now() / 1000 };
+    return {
+      key: mac.key,
+      name: mac.name,
+      kind: "mac",
+      level: lastLevel,
+      addedAt: now() / 1000,
+    };
   },
   ...accountOps,
   devices: (ws) => devicesFor(ws),
   // As zerod's (PROTOCOL.md): the name kept as plain text, then a devices event.
   renameDevice: (_ws, r) => {
     const key = String(r.key ?? "");
-    const name = String(r.name ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").split(/\s+/).filter(Boolean).join(" ");
-    if (!name || name.length > 64) throw new Error("A device's name is plain text, up to 64 characters");
+    const name = String(r.name ?? "")
+      .replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .join(" ");
+    if (!name || name.length > 64)
+      throw new Error("A device's name is plain text, up to 64 characters");
     const seeded = seededDevices.find((d) => d.key === key);
     if (seeded) seeded.name = name;
     else if (keys.has(key)) names.set(key, name);
@@ -1326,9 +3276,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A check's: another device paired elsewhere, as zerod tells it.
   mockDeviceAdded: (_ws, r) => {
-    seededDevices.push({ key: `added-${seededDevices.length}`, name: String(r.name), kind: String(r.kind ?? "browser"), level: "work", addedAt: now() / 1000, state: "online", via: "direct" } as any);
+    seededDevices.push({
+      key: `added-${seededDevices.length}`,
+      name: String(r.name),
+      kind: String(r.kind ?? "browser"),
+      level: "work",
+      addedAt: now() / 1000,
+      state: "online",
+      via: "direct",
+    } as any);
     everyone({ event: "devices" });
-    return told("added", String(r.name), String(r.kind ?? "browser")), null;
+    return (told("added", String(r.name), String(r.kind ?? "browser")), null);
   },
   removeDevice: (_ws, r) => {
     const key = String(r.key ?? "");
@@ -1337,10 +3295,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       mac.removed = true;
       board();
       everyone({ event: "devices" });
-      return told("removed", mac.name, "mac"), null;
+      return (told("removed", mac.name, "mac"), null);
     }
     const seeded = seededDevices.findIndex((d) => d.key === key);
-    const gone = seeded >= 0 ? seededDevices.splice(seeded, 1)[0] : keys.delete(key) ? { name: names.get(key) ?? "Browser", kind: "browser" } : null;
+    const gone =
+      seeded >= 0
+        ? seededDevices.splice(seeded, 1)[0]
+        : keys.delete(key)
+          ? { name: names.get(key) ?? "Browser", kind: "browser" }
+          : null;
     if (!gone) throw new Error("No device with that key");
     everyone({ event: "devices" });
     told("removed", gone.name, gone.kind);
@@ -1349,26 +3312,61 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   pairBrowser: () => {
-    if (!relayed) throw new Error("Zero isn't on a relay: start it with --relay to add a browser elsewhere");
-    return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
+    if (!relayed)
+      throw new Error(
+        "Zero isn't on a relay: start it with --relay to add a browser elsewhere"
+      );
+    return {
+      link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c",
+      code: "731 204",
+      until: Math.round(now() / 1000) + 300,
+      console: null,
+    };
   },
   // As zerod's list (browser.rs `list`, 88de977b): the connected ones (ext-2 sleeps), named by their device, `used` on
   // the one this task's next call goes to (with no session, the default); a pick or default that sleeps is one more
   // row, used, `connected: false`.
   browsers: (_ws, r) => {
-    const paired = (k: string) => seededDevices.some((d) => d.key === k && d.kind === "extension");
-    const on = seededDevices.filter((d) => d.kind === "extension" && d.state === "online");
+    const paired = (k: string) =>
+      seededDevices.some((d) => d.key === k && d.kind === "extension");
+    const on = seededDevices.filter(
+      (d) => d.kind === "extension" && d.state === "online"
+    );
     const pick = r.session ? browserPicks.get(String(r.session)) : undefined;
-    const want = (pick && paired(pick) ? pick : undefined) ?? browserKept.order?.find(paired);
+    const want =
+      (pick && paired(pick) ? pick : undefined) ??
+      browserKept.order?.find(paired);
     const used = want ?? on[0]?.key;
-    const asleep = seededDevices.filter((d) => d.key === want && d.state !== "online");
+    const asleep = seededDevices.filter(
+      (d) => d.key === want && d.state !== "online"
+    );
     return [
       ...on.map((d) => {
-        const drives = r.session ? browserDriving.get(String(r.session)) : undefined;
+        const drives = r.session
+          ? browserDriving.get(String(r.session))
+          : undefined;
         const mine = drives?.browser === d.key;
-        return { id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true, driving: mine, held: mine && drives?.held ? { tab: 7, title: "Pull requests · zero" } : null, stopped: mine && !!drives?.stopped };
+        return {
+          id: d.key,
+          name: d.name,
+          version: "0.4.0",
+          used: d.key === used,
+          connected: true,
+          driving: mine,
+          held:
+            mine && drives?.held
+              ? { tab: 7, title: "Pull requests · zero" }
+              : null,
+          stopped: mine && !!drives?.stopped,
+        };
       }),
-      ...asleep.map((d) => ({ id: d.key, name: d.name, version: "", used: true, connected: false })),
+      ...asleep.map((d) => ({
+        id: d.key,
+        name: d.name,
+        version: "",
+        used: true,
+        connected: false,
+      })),
     ];
   },
   // As zerod's browserPick: a paired extension, connected or not, by its key or its name; kept for the task.
@@ -1381,8 +3379,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As zerod's browserControl (4d627fa0, 11745751: rows read back held as {tab, title} | null): said to the browser driving the task; refused when none does.
   browserControl: (_ws, r) => {
     const drives = browserDriving.get(String(r.session));
-    const online = drives && seededDevices.some((d) => d.key === drives.browser && d.state === "online");
-    if (!drives || !online) throw new Error("No browser is driving this task now: nothing to stop or take over");
+    const online =
+      drives &&
+      seededDevices.some(
+        (d) => d.key === drives.browser && d.state === "online"
+      );
+    if (!drives || !online)
+      throw new Error(
+        "No browser is driving this task now: nothing to stop or take over"
+      );
     if (r.action === "stop") drives.stopped = true;
     else if (r.action === "hold") drives.held = true;
     else if (r.action === "release") drives.held = false;
@@ -1396,24 +3401,38 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     name: "zero-chrome-0.6.3.zip",
     id: "jodbblimebolpomichflhefciboopife",
     version: "0.6.3",
-    data: Buffer.from([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]).toString("base64"),
+    data: Buffer.from([
+      0x50,
+      0x4b,
+      0x05,
+      0x06,
+      ...new Array(18).fill(0),
+    ]).toString("base64"),
   }),
   // As zerod's: a field left out is kept.
   saveBrowserSettings: (_ws, r) => {
     const next = r.browser ?? {};
-    if (Array.isArray(next.blocked)) browserKept.blocked = next.blocked.map(String);
+    if (Array.isArray(next.blocked))
+      browserKept.blocked = next.blocked.map(String);
     if (typeof next.dialogs === "boolean") browserKept.dialogs = next.dialogs;
     if (Array.isArray(next.order)) browserKept.order = next.order.map(String);
     return browserKept;
   },
   // A check's switch: every op from a page waits `ms` before it runs (a slow relay), and those in `fail` are refused
   // then, changing nothing (the optimistic changes' undo). With neither, back to at once.
-  mockSlow: (_ws, r) => ((slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] }), null),
+  mockSlow: (_ws, r) => (
+    (slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] }), null
+  ),
   // A check's switch (not zerod's): whether this zerod is on a relay.
   mockRelay: (_ws, r) => ((relayed = !!r.on), null),
   // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
   mockDrive: (_ws, r) => {
-    if (r.browser) browserDriving.set(String(r.session), { browser: String(r.browser), held: false, stopped: false });
+    if (r.browser)
+      browserDriving.set(String(r.session), {
+        browser: String(r.browser),
+        held: false,
+        stopped: false,
+      });
     else browserDriving.delete(String(r.session));
     browsersChanged();
     return null;
@@ -1423,7 +3442,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   branchNow: (_ws, r) => {
     const s = sessions.get(String(r.session));
     if (!s) throw new Error("No such task");
-    return { branch: s.id === "s-lead" ? "web-slice-2" : ((s as { branch?: string }).branch ?? null) };
+    return {
+      branch:
+        s.id === "s-lead"
+          ? "web-slice-2"
+          : ((s as { branch?: string }).branch ?? null),
+    };
   },
   // As zerod's openTargets and openIn (open_in.rs): Finder, the editors found, Xcode for a folder it opens, the
   // terminal app. Nothing opens here: `mockOpened` says what the last openIn asked for.
@@ -1432,19 +3456,30 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return openTargets;
   },
   openIn: (_ws, r) => {
-    if (!openTargets.some((t) => t.id === r.name)) throw new Error(`Zero doesn't open folders in ${r.name} here`);
+    if (!openTargets.some((t) => t.id === r.name))
+      throw new Error(`Zero doesn't open folders in ${r.name} here`);
     opened = { session: String(r.session), name: String(r.name) };
     return null;
   },
   mockOpened: () => opened,
   mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
   // A CLI gone from the machine, or back: curl -d '{"op":"mockFound","cli":"codex","on":false}' 127.0.0.1:5198/op
-  mockFound: (_ws, r) => ((found[String(r.cli)] = r.on !== false), signins(), null),
+  mockFound: (_ws, r) => (
+    (found[String(r.cli)] = r.on !== false), signins(), null
+  ),
   // A task the size of a lead's after a day (mock/huge.ts): `turns` of them seeded, then, with `stream`, a turn after
   // another, a delta every `pace` ms, until `stream: false`.
   mockHuge: (_ws, r) => {
     const turns = Number(r.turns ?? 5000);
-    if (!sessions.has("s-huge")) session("s-huge", "A day's lead", "idle", Array.from({ length: turns }, (_, t) => hugeTurn(t, minutes(turns * 2 - t * 2))).flat());
+    if (!sessions.has("s-huge"))
+      session(
+        "s-huge",
+        "A day's lead",
+        "idle",
+        Array.from({ length: turns }, (_, t) =>
+          hugeTurn(t, minutes(turns * 2 - t * 2))
+        ).flat()
+      );
     hugeStreaming = r.stream === true;
     hugePace = Number(r.pace ?? 20);
     if (hugeStreaming) void streamHuge(sessions.get("s-huge")!);
@@ -1457,9 +3492,26 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   memory: () => memoryShort,
   mockMemory: (_ws, r) => {
     const GB = 1024 ** 3;
-    const group = (name: string, memory: number, processes: number, tasks = false) => ({ name, memory, processes, tasks });
+    const group = (
+      name: string,
+      memory: number,
+      processes: number,
+      tasks = false
+    ) => ({ name, memory, processes, tasks });
     memoryShort = r.short
-      ? { critical: !!r.critical, compressed: 6.2 * GB, swapUsed: 3.1 * GB, swapTotal: 4 * GB, groups: [group("Google Chrome", 9.4 * GB, 41), group("Xcode", 5.2 * GB, 6), group("Docker", 3.8 * GB, 3), group("Slack", 1.6 * GB, 5), group("Zero's tasks", 1.1 * GB, 12, true)] }
+      ? {
+          critical: !!r.critical,
+          compressed: 6.2 * GB,
+          swapUsed: 3.1 * GB,
+          swapTotal: 4 * GB,
+          groups: [
+            group("Google Chrome", 9.4 * GB, 41),
+            group("Xcode", 5.2 * GB, 6),
+            group("Docker", 3.8 * GB, 3),
+            group("Slack", 1.6 * GB, 5),
+            group("Zero's tasks", 1.1 * GB, 12, true),
+          ],
+        }
       : null;
     return null;
   },
@@ -1475,18 +3527,29 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // tells zero.ts (its `limited` event, then the link closed), new links refused until `on` is false.
   mockLimit: (_ws, r) => {
     linkDown = !!r.on;
-    const text = "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
-    if (linkDown) sockets.forEach((s) => (send(s, { event: "limited", text }), s.close()));
+    const text =
+      "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
+    if (linkDown)
+      sockets.forEach((s) => (send(s, { event: "limited", text }), s.close()));
     return null;
   },
   // A check's switch, and `make web`'s (curl -d '{"op":"mockMany","count":250}' 127.0.0.1:5198/op): that many more tasks
   // in Zero's workspace, every tenth with a very long name, one a single unbroken word; reload the page to list them.
   mockMany: (_ws, r) => {
     const count = Number(r.count ?? 250);
-    const long = "Move the whole of the billing service, its invoices, its webhooks and every report that reads them, to the new schema without a minute of downtime";
+    const long =
+      "Move the whole of the billing service, its invoices, its webhooks and every report that reads them, to the new schema without a minute of downtime";
     for (let n = 0; n < count; n++) {
-      const name = n === 5 ? "Supercalifragilisticexpialidocious".repeat(4) : n % 10 === 0 ? `${long} (${n})` : `Task number ${n}`;
-      session(`many-${n}`, name, "idle", [user(`many-${n}-u`, `Do task ${n}.`, minutes(n + 5)), agent(`many-${n}-a`, `Task ${n} is done.`, minutes(n + 4))]);
+      const name =
+        n === 5
+          ? "Supercalifragilisticexpialidocious".repeat(4)
+          : n % 10 === 0
+            ? `${long} (${n})`
+            : `Task number ${n}`;
+      session(`many-${n}`, name, "idle", [
+        user(`many-${n}-u`, `Do task ${n}.`, minutes(n + 5)),
+        agent(`many-${n}-a`, `Task ${n} is done.`, minutes(n + 4)),
+      ]);
     }
     board();
     return count;
@@ -1500,52 +3563,103 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   ...fileOps,
   // zerod forwards no watch to another Mac: its task isn't one here.
-  watchFiles: (ws, r) => (macOf(r.session) ? Promise.reject(new Error("No such task")) : fileOps.watchFiles(ws, r)),
+  watchFiles: (ws, r) =>
+    macOf(r.session)
+      ? Promise.reject(new Error("No such task"))
+      : fileOps.watchFiles(ws, r),
   settings: () => ({
-    ...settings, ...writes, gitPublicKey, terminalApp: settings.terminal || "Terminal",
-    buildCacheTools: [{ tool: "sccache", for: "Rust", found: true }, { tool: "ccache", for: "C and C++", found: false }],
+    ...settings,
+    ...writes,
+    gitPublicKey,
+    terminalApp: settings.terminal || "Terminal",
+    buildCacheTools: [
+      { tool: "sccache", for: "Rust", found: true },
+      { tool: "ccache", for: "C and C++", found: false },
+    ],
   }),
   configure: (_ws, r) => {
-    for (const key of settingKeys) if (r[key] !== undefined) settings[key] = key === "stuck" ? { ...stuckDefaults, ...r.stuck } : r[key];
-    for (const key of ["slackPosts", "linearChanges"] as const) if (typeof r[key] === "boolean") writes[key] = r[key];
+    for (const key of settingKeys)
+      if (r[key] !== undefined)
+        settings[key] =
+          key === "stuck" ? { ...stuckDefaults, ...r.stuck } : r[key];
+    for (const key of ["slackPosts", "linearChanges"] as const)
+      if (typeof r[key] === "boolean") writes[key] = r[key];
     return null;
   },
   mcpServers: () => mcpServers.map(hidden),
   // Settings › Storage and Worktrees (storage.rs): the last walk at once, `walking` for 1.5 s after a change.
-  storage: () => ({ kinds: storageKinds, walkedAt: Date.now(), partial: false, walking: Date.now() < walkUntil }),
+  storage: () => ({
+    kinds: storageKinds,
+    walkedAt: Date.now(),
+    partial: false,
+    walking: Date.now() < walkUntil,
+  }),
   storageClear: (_ws, r) => {
     const row = storageKinds.find((k) => k.kind === r.kind);
     if (!row) throw new Error(`There is no storage kind "${r.kind}"`);
-    if (!row.clear) throw new Error(`Zero does not clear ${r.kind} here: ${row.keeps.why}`);
+    if (!row.clear)
+      throw new Error(`Zero does not clear ${r.kind} here: ${row.keeps.why}`);
     const cleared = { count: row.clear.count, size: row.clear.size };
-    walkAfter(() => Object.assign(row, { count: row.keeps.count, size: row.keeps.size, clear: { ...row.clear, count: 0, size: row.size === null ? null : 0 } }));
-    return { kind: r.kind, cleared, kept: { count: row.keeps.count, why: row.keeps.why } };
+    walkAfter(() =>
+      Object.assign(row, {
+        count: row.keeps.count,
+        size: row.keeps.size,
+        clear: { ...row.clear, count: 0, size: row.size === null ? null : 0 },
+      })
+    );
+    return {
+      kind: r.kind,
+      cleared,
+      kept: { count: row.keeps.count, why: row.keeps.why },
+    };
   },
-  worktrees: () => ({ worktrees, walkedAt: Date.now(), partial: false, walking: Date.now() < walkUntil }),
+  worktrees: () => ({
+    worktrees,
+    walkedAt: Date.now(),
+    partial: false,
+    walking: Date.now() < walkUntil,
+  }),
   worktreeRemove: (_ws, r) => {
     const w = worktrees.find((o) => o.path === r.path);
-    if (!w) throw new Error("This folder is not a worktree that this Zero's tasks used");
-    if (!w.removable || (w.force && !r.force)) throw new Error(w.why ?? "Git could not remove the worktree");
+    if (!w)
+      throw new Error(
+        "This folder is not a worktree that this Zero's tasks used"
+      );
+    if (!w.removable || (w.force && !r.force))
+      throw new Error(w.why ?? "Git could not remove the worktree");
     walkAfter(() => worktrees.splice(worktrees.indexOf(w), 1));
     return { removed: true, branch: w.branch };
   },
   // Agents › Defaults › Git's lookups on GitHub (server.rs git): "nobody" isn't an account.
   gitAccount: (_ws, r) => {
-    const login = String(r.args?.login ?? "").trim().replace(/^@/, "");
-    if (!login || login === "nobody") throw new Error(`GitHub has no account ${login}`);
-    return { login, name: login === "zero-agent" ? "Zero Agent" : login, email: `99+${login}@users.noreply.github.com` };
+    const login = String(r.args?.login ?? "")
+      .trim()
+      .replace(/^@/, "");
+    if (!login || login === "nobody")
+      throw new Error(`GitHub has no account ${login}`);
+    return {
+      login,
+      name: login === "zero-agent" ? "Zero Agent" : login,
+      email: `99+${login}@users.noreply.github.com`,
+    };
   },
-  gitCheck: (_ws, r) => ({ title: r.args?.login === "zero-agent" ? "Zero agents (signing)" : null }),
+  gitCheck: (_ws, r) => ({
+    title: r.args?.login === "zero-agent" ? "Zero agents (signing)" : null,
+  }),
   gitTokenStatus: () => ({ configured: false }),
   // Each account's usage read again (signins.rs read_now), then a signins event.
   readUsage: () => (setTimeout(signins, 30), null),
-  accountActivity: () => ({ hours: activity, accounts: Object.fromEntries(accounts.map((a) => [a.id, a])) }),
+  accountActivity: () => ({
+    hours: activity,
+    accounts: Object.fromEntries(accounts.map((a) => [a.id, a])),
+  }),
   // A URL server's sign-in page (server.rs mcp_sign_in): it finishes in a browser on zerod's machine.
   mcpSignIn: (_ws, r) => {
     const server = mcpServers.find((s) => s.id === r.args?.server);
     if (!server?.url) throw new Error("Which server?");
     // The mock's sign-in finishes at once: the row says so when the list is read again.
-    if ("signedIn" in server) Object.assign(server, { signedIn: true, waiting: false, notNow: false });
+    if ("signedIn" in server)
+      Object.assign(server, { signedIn: true, waiting: false, notNow: false });
     return { page: `https://mcp.example/authorize?server=${server.id}` };
   },
   // As mcp_servers.rs save: a name, a command or a URL; a Keychain or command value never kept; a file value left out
@@ -1553,14 +3667,32 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   saveMcpServer: (_ws, r) => {
     const server = { ...r.server, name: String(r.server?.name ?? "").trim() };
     if (!server.name) throw new Error("A server needs a name");
-    if (!String(server.command ?? "").trim() && !String(server.url ?? "").trim()) throw new Error("A server runs a command or is at a URL");
+    if (
+      !String(server.command ?? "").trim() &&
+      !String(server.url ?? "").trim()
+    )
+      throw new Error("A server runs a command or is at a URL");
     const kept = mcpServers.find((s) => s.id === server.id);
     for (const field of ["env", "headers"])
       server[field] = (server[field] ?? []).map((v: Json) =>
-        v.from !== "file" ? { ...v, value: null } : v.value ? v : { ...v, value: kept?.[field].find((o: Json) => o.name === v.name && o.from === "file")?.value ?? null },
+        v.from !== "file"
+          ? { ...v, value: null }
+          : v.value
+            ? v
+            : {
+                ...v,
+                value:
+                  kept?.[field].find(
+                    (o: Json) => o.name === v.name && o.from === "file"
+                  )?.value ?? null,
+              }
       );
     if (!server.id) {
-      const base = server.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "server";
+      const base =
+        server.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "server";
       let [id, n] = [base, 2];
       while (mcpServers.some((s) => s.id === id)) id = `${base}-${n++}`;
       mcpServers.push({ ...server, id });
@@ -1581,17 +3713,26 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   integrations: () => integrations,
   linearTeams: () => integrations,
   // Linear's OAuth page; the checks finish it (finishLinear, as the user on Linear's page).
-  connectLinear: () => ({ url: "https://linear.example/oauth/authorize?client_id=zero" }),
+  connectLinear: () => ({
+    url: "https://linear.example/oauth/authorize?client_id=zero",
+  }),
   finishLinear: () => ((integrations.linear = "Acme"), null),
   disconnectLinear: () => ((integrations.linear = null), integrations),
   // A pasted user token: "xoxp-good" connects a second workspace, anything else is refused as Slack refuses it.
   connectSlack: (_ws, r) => {
-    if (r.token !== "xoxp-good") throw new Error("Slack auth.test: invalid_auth");
-    if (!integrations.slack.some((t: Json) => t.team.id === "T2")) integrations.slack.push({ team: { id: "T2", name: "Side project", domain: "side" }, channels: [] });
+    if (r.token !== "xoxp-good")
+      throw new Error("Slack auth.test: invalid_auth");
+    if (!integrations.slack.some((t: Json) => t.team.id === "T2"))
+      integrations.slack.push({
+        team: { id: "T2", name: "Side project", domain: "side" },
+        channels: [],
+      });
     return integrations;
   },
   disconnectSlack: (_ws, r) => {
-    integrations.slack = integrations.slack.filter((t: Json) => t.team.id !== r.team);
+    integrations.slack = integrations.slack.filter(
+      (t: Json) => t.team.id !== r.team
+    );
     return integrations;
   },
   refreshSlack: () => integrations,
@@ -1602,33 +3743,51 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   upload: (_ws, r) => keep(r.name, r.data),
   uploadPart: (_ws, r) => {
-    parts.set(r.upload, [...(parts.get(r.upload) ?? []), Buffer.from(r.data, "base64")]);
+    parts.set(r.upload, [
+      ...(parts.get(r.upload) ?? []),
+      Buffer.from(r.data, "base64"),
+    ]);
     return null;
   },
   uploadDone: (_ws, r) => {
     const whole = Buffer.concat(parts.get(r.upload) ?? []);
     parts.delete(r.upload);
-    if (whole.length !== r.size) throw new Error("The upload's parts don't make its size");
+    if (whole.length !== r.size)
+      throw new Error("The upload's parts don't make its size");
     return keep(r.name, whole.toString("base64"));
   },
   image: (_ws, r) => {
     // The huge task's screenshots: one picture under many paths, each fetched (and decoded) on its own, as real ones are.
-    if (String(r.path).startsWith(SHOTS)) return (shot ??= png(1600, 1000).toString("base64"));
+    if (String(r.path).startsWith(SHOTS))
+      return (shot ??= png(1600, 1000).toString("base64"));
     const data = files.get(r.path);
     if (!data) throw new Error("Not a file a device may read");
     return data;
   },
   hello: () => ({ version: 1, relay: relayed, bridge: true }),
   board: () => leads().map(row),
-  list: (_ws, r) => [...sessions.values()].filter((s) => !s.device).map(summary).concat(r.macs ? macSummaries() : []),
+  list: (_ws, r) =>
+    [...sessions.values()]
+      .filter((s) => !s.device)
+      .map(summary)
+      .concat(r.macs ? macSummaries() : []),
   spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
   // An agent's ask or note, as the CLI's socket takes it (`zero note`, `zero ask`).
   create: (_ws, r) => {
     // An ask is about the agent's words just before it in this turn (about.rs `automatic`).
-    const items: Json[] = sessions.get(r.ask.agent.name.replace(/^zerod-/, ""))?.items ?? [];
-    const turn = items.slice(items.findLastIndex((i) => i.kind.type === "user") + 1);
-    const words = turn.findLast((i) => i.kind.type === "agent" && i.kind.text.trim());
-    if (r.ask.kind !== "note" && words) r.ask.about ??= { item: words.id, title: words.kind.text.split("\n")[0].slice(0, 60) };
+    const items: Json[] =
+      sessions.get(r.ask.agent.name.replace(/^zerod-/, ""))?.items ?? [];
+    const turn = items.slice(
+      items.findLastIndex((i) => i.kind.type === "user") + 1
+    );
+    const words = turn.findLast(
+      (i) => i.kind.type === "agent" && i.kind.text.trim()
+    );
+    if (r.ask.kind !== "note" && words)
+      r.ask.about ??= {
+        item: words.id,
+        title: words.kind.text.split("\n")[0].slice(0, 60),
+      };
     asks.push(r.ask);
     everyone({ event: "ask", ask: r.ask });
     board();
@@ -1647,7 +3806,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   unarchive: (_ws, r) => {
-    const back = shelf.filter((a) => a.session.id === r.session || a.with === r.session);
+    const back = shelf.filter(
+      (a) => a.session.id === r.session || a.with === r.session
+    );
     if (!back.length) throw new Error(`Nothing archived as ${r.session}`);
     for (const a of back) sessions.set(a.session.id, a.session);
     shelf = shelf.filter((a) => !back.includes(a));
@@ -1658,36 +3819,75 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     shelf
       .filter((a) => !a.with)
       .sort((a, b) => b.at - a.at)
-      .map((a) => ({ id: a.session.id, task: a.session.label, at: a.at, workspace: a.session.workspace, workers: shelf.filter((w) => w.with === a.session.id).length, parent: a.session.parent ?? null })),
+      .map((a) => ({
+        id: a.session.id,
+        task: a.session.label,
+        at: a.at,
+        workspace: a.session.workspace,
+        workers: shelf.filter((w) => w.with === a.session.id).length,
+        parent: a.session.parent ?? null,
+      })),
   // A lead's issue row set (`zero issue TICKET state "…" --needs --pr --field`).
   issue: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error(`No session ${r.session}`);
     const before = (s.issues ?? []).find((i: Json) => i.ticket === r.ticket);
-    const kept = { needs: r.needs ?? (["you", "over"].includes(r.state) ? before?.needs : undefined), pr: r.pr ?? before?.pr, fields: before?.fields ?? [] };
+    const kept = {
+      needs:
+        r.needs ??
+        (["you", "over"].includes(r.state) ? before?.needs : undefined),
+      pr: r.pr ?? before?.pr,
+      fields: before?.fields ?? [],
+    };
     for (const field of r.fields ?? []) {
       const [name, value] = field.split("=").map((w: string) => w.trim());
       const had = kept.fields.some((f: Json) => f.name === name);
-      if (!value) kept.fields = kept.fields.filter((f: Json) => f.name !== name);
-      else kept.fields = had ? kept.fields.map((f: Json) => (f.name === name ? { name, value } : f)) : [...kept.fields, { name, value }];
+      if (!value)
+        kept.fields = kept.fields.filter((f: Json) => f.name !== name);
+      else
+        kept.fields = had
+          ? kept.fields.map((f: Json) =>
+              f.name === name ? { name, value } : f
+            )
+          : [...kept.fields, { name, value }];
     }
-    change(s, { type: "issue", issue: issue(r.ticket, r.state, r.text ?? "", now(), kept, before) });
+    change(s, {
+      type: "issue",
+      issue: issue(r.ticket, r.state, r.text ?? "", now(), kept, before),
+    });
     return null;
   },
   // A task becomes this lead's worker (`zero adopt`), or a worker a task of its own (`zero detach`).
   adopt: (_ws, r) => {
-    if (sessions.get(r.thread)?.parent) throw new Error("It has a lead already: a task adopts only a task of its own");
+    if (sessions.get(r.thread)?.parent)
+      throw new Error(
+        "It has a lead already: a task adopts only a task of its own"
+      );
     return lead(r.thread, r.session);
   },
   detach: (_ws, r) => lead(r.thread, undefined),
   workspaces: (_ws, r) => (r.device ? macWorkspaces(r.device) : workspaces),
   // As workspaces.rs: a new one's id from its name, Zero keeps its name and stays; a removed one's tasks go to Zero.
   saveWorkspace: (_ws, r) => {
-    const w = { glyph: "", color: "", ...r.workspace, name: String(r.workspace?.name ?? "").trim() };
+    const w = {
+      glyph: "",
+      color: "",
+      ...r.workspace,
+      name: String(r.workspace?.name ?? "").trim(),
+    };
     if (!w.name) throw new Error("A workspace needs a name");
-    if (r.new) callerId(w.id, /^[a-z0-9-]{1,64}$/.test(String(w.id)), workspaces.some((x) => x.id === w.id));
+    if (r.new)
+      callerId(
+        w.id,
+        /^[a-z0-9-]{1,64}$/.test(String(w.id)),
+        workspaces.some((x) => x.id === w.id)
+      );
     if (!w.id) {
-      const base = w.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "-").replace(/^-+|-+$/g, "") || "workspace";
+      const base =
+        w.name
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, "-")
+          .replace(/^-+|-+$/g, "") || "workspace";
       let [id, n] = [base, 2];
       while (workspaces.some((x) => x.id === id)) id = `${base}-${n++}`;
       w.id = id;
@@ -1704,14 +3904,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const at = workspaces.findIndex((x) => x.id === r.workspace);
     if (at < 0) throw new Error(`No workspace ${r.workspace}`);
     workspaces.splice(at, 1);
-    for (const t of sessions.values()) if (t.workspace === r.workspace && !t.device) t.workspace = "zero";
+    for (const t of sessions.values())
+      if (t.workspace === r.workspace && !t.device) t.workspace = "zero";
     workspacesChanged();
     board();
     return null;
   },
   reorderWorkspaces: (_ws, r) => {
     if (!Array.isArray(r.order)) throw new Error("In which order?");
-    const named = (r.order as string[]).flatMap((id, i, all) => (all.indexOf(id) === i ? workspaces.filter((w) => w.id === id) : []));
+    const named = (r.order as string[]).flatMap((id, i, all) =>
+      all.indexOf(id) === i ? workspaces.filter((w) => w.id === id) : []
+    );
     const ordered = [...named, ...workspaces.filter((w) => !named.includes(w))];
     workspaces.splice(0, workspaces.length, ...ordered);
     workspacesChanged();
@@ -1721,7 +3924,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const t = sessions.get(r.session);
     if (!t) throw new Error("No such session");
     const to = r.workspace || "zero";
-    if (!workspaces.some((w) => w.id === to)) throw new Error(`No workspace ${to}`);
+    if (!workspaces.some((w) => w.id === to))
+      throw new Error(`No workspace ${to}`);
     if (t.workspace !== to) change(t, { type: "placed", workspace: to });
     board();
     return null;
@@ -1739,9 +3943,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // The details pane: what a task follows, unfollowed (some, or all); what it left running, stopped (some, or all).
-  following: (_ws, r) => follows.filter((f) => !r.session || f.session === r.session),
+  following: (_ws, r) =>
+    follows.filter((f) => !r.session || f.session === r.session),
   unfollow: (_ws, r) => {
-    const gone = follows.filter((f) => f.session === r.session && (r.all === true || r.topics?.includes(f.topic)));
+    const gone = follows.filter(
+      (f) =>
+        f.session === r.session &&
+        (r.all === true || r.topics?.includes(f.topic))
+    );
     gone.forEach((f) => follows.splice(follows.indexOf(f), 1));
     everyone({ event: "following" });
     return { removed: gone.length };
@@ -1750,24 +3959,40 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const mine = left[r.session];
     if (!mine) return { stopped: 0 };
     const things: string[] | undefined = r.args?.things;
-    const stopped = mine.things.filter((t: Json) => !things || things.includes(t.id));
+    const stopped = mine.things.filter(
+      (t: Json) => !things || things.includes(t.id)
+    );
     mine.things = mine.things.filter((t: Json) => !stopped.includes(t));
     if (!mine.things.length) delete left[r.session];
     everyone({ event: "left", tasks: left });
     return { stopped: stopped.length };
   },
-  inbox: (ws, r) => (send(ws, { event: "asks", asks: [...asks, ...(r.macs ? macAsks() : [])], offline: [], reachable: [] }), null),
+  inbox: (ws, r) => (
+    send(ws, {
+      event: "asks",
+      asks: [...asks, ...(r.macs ? macAsks() : [])],
+      offline: [],
+      reachable: [],
+    }),
+    null
+  ),
   recent: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
-    return { conversation: { ...s, items: s.items.slice(-40) }, earlier: Math.max(0, s.items.length - 40) };
+    return {
+      conversation: { ...s, items: s.items.slice(-40) },
+      earlier: Math.max(0, s.items.length - 40),
+    };
   },
   items: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
     const end = s.items.findIndex((i) => i.id === r.before);
     const from = r.from ? s.items.findIndex((i) => i.id === r.from) : -1;
-    return s.items.slice(from >= 0 && from < end ? from : Math.max(0, end - (r.limit ?? 60)), end);
+    return s.items.slice(
+      from >= 0 && from < end ? from : Math.max(0, end - (r.limit ?? 60)),
+      end
+    );
   },
   // A window of the items (pages.rs `window`): from an item, or after one, `limit` of them, with how many before and after.
   window: (_ws, r) => {
@@ -1777,7 +4002,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (at < 0) return { items: [], earlier: 0, later: 0 };
     const start = r.from ? at : at + 1;
     const end = Math.min(start + (r.limit ?? 60), s.items.length);
-    return { items: s.items.slice(start, end), earlier: start, later: s.items.length - end };
+    return {
+      items: s.items.slice(start, end),
+      earlier: start,
+      later: s.items.length - end,
+    };
   },
   // The user's own messages, each with the final answer of its turn (pages.rs `outline`).
   outline: (_ws, r) => {
@@ -1787,8 +4016,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       if (i.kind.type !== "user" || /^<!-- from: /.test(i.kind.text)) return [];
       const turn = s.items.slice(n + 1);
       const next = turn.findIndex((t) => t.kind.type === "user");
-      const answer = (next < 0 ? turn : turn.slice(0, next)).find((t) => t.kind.type === "agent" && t.kind.finalAnswer)?.kind.text;
-      return [{ id: i.id, text: i.kind.text.slice(0, 300), answer: answer?.slice(0, 400) ?? null }];
+      const answer = (next < 0 ? turn : turn.slice(0, next)).find(
+        (t) => t.kind.type === "agent" && t.kind.finalAnswer
+      )?.kind.text;
+      return [
+        {
+          id: i.id,
+          text: i.kind.text.slice(0, 300),
+          answer: answer?.slice(0, 400) ?? null,
+        },
+      ];
     });
   },
   // The task's CLI in the terminal on zerod's machine, and back (daemon/terminals.rs): here, only the change.
@@ -1796,11 +4033,18 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   setCwd: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
-    if (!/^\/Users\/you\/Zero\/[^/]+$/.test(s.cwd)) throw new Error("Only a task in a folder of its own in ~/Zero moves to a project");
-    if (!(r.cwd in disk) || r.cwd === s.cwd) throw new Error(`${r.cwd} isn't a folder to move it to`);
-    if (["working", "waiting", "starting"].includes(s.status)) throw new Error("It's in a turn: move it once the turn ends");
+    if (!/^\/Users\/you\/Zero\/[^/]+$/.test(s.cwd))
+      throw new Error(
+        "Only a task in a folder of its own in ~/Zero moves to a project"
+      );
+    if (!(r.cwd in disk) || r.cwd === s.cwd)
+      throw new Error(`${r.cwd} isn't a folder to move it to`);
+    if (["working", "waiting", "starting"].includes(s.status))
+      throw new Error("It's in a turn: move it once the turn ends");
     delete disk[s.cwd];
-    disk[`${home}/Zero`] = disk[`${home}/Zero`].filter((name) => `${home}/Zero/${name}` !== s.cwd);
+    disk[`${home}/Zero`] = disk[`${home}/Zero`].filter(
+      (name) => `${home}/Zero/${name}` !== s.cwd
+    );
     s.cwd = r.cwd;
     change(s, { type: "moved", cwd: r.cwd });
     return null;
@@ -1828,10 +4072,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   queue: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
-    const queued = { id: r.item ?? `q-${now()}`, text: r.text, ...(r.images?.length && { images: r.images }) };
+    const queued = {
+      id: r.item ?? `q-${now()}`,
+      text: r.text,
+      ...(r.images?.length && { images: r.images }),
+    };
     s.held = false;
     // Paused, it waits for Resume.
-    if (!s.paused && !["working", "waiting", "starting"].includes(s.status)) post(s, r.text, r.images, queued.id);
+    if (!s.paused && !["working", "waiting", "starting"].includes(s.status))
+      post(s, r.text, r.images, queued.id);
     else s.queue = [...(s.queue ?? []), queued];
     board();
     return queued;
@@ -1839,9 +4088,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   unqueue: (_ws, r) => {
     const s = sessions.get(r.session);
     const gone = s?.queue?.find((q: Json) => q.id === r.item);
-    if (!s || !gone) throw new Error("It isn't queued: Zero sent it on already");
+    if (!s || !gone)
+      throw new Error("It isn't queued: Zero sent it on already");
     // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
-    if (/can't unqueue/i.test(gone.text)) throw new Error("its agent isn't answering");
+    if (/can't unqueue/i.test(gone.text))
+      throw new Error("its agent isn't answering");
     s.queue = s.queue.filter((q: Json) => q !== gone);
     if (!s.queue.length) s.held = false;
     board();
@@ -1885,10 +4136,20 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   loop: (_ws, r) => loopOf(findLoop(r.name)),
   saveLoop: (_ws, r) => {
     const name = String(r.name ?? "");
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60) throw new Error(`${name} isn't a loop's name`);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60)
+      throw new Error(`${name} isn't a loop's name`);
     let l = mockLoops.find((x) => x.name === name);
     if (r.new && l) throw new Error("That id is taken");
-    if (!l) mockLoops.push((l = { name, description: "", body: "", workspace: String(r.workspace ?? "zero"), uses: [] }));
+    if (!l)
+      mockLoops.push(
+        (l = {
+          name,
+          description: "",
+          body: "",
+          workspace: String(r.workspace ?? "zero"),
+          uses: [],
+        })
+      );
     l.description = String(r.description ?? "").trim();
     l.body = String(r.body ?? "");
     everyone({ event: "loops" });
@@ -1906,8 +4167,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         case "list": {
           const query = String(args.query ?? "").toLowerCase();
           return shelved
-            .filter((i) => !query || `${i.note}\n${i.task ?? ""}\n${i.artifact}`.toLowerCase().includes(query))
-            .sort((a, b) => Number(a.done) - Number(b.done) || b.saved - a.saved)
+            .filter(
+              (i) =>
+                !query ||
+                `${i.note}\n${i.task ?? ""}\n${i.artifact}`
+                  .toLowerCase()
+                  .includes(query)
+            )
+            .sort(
+              (a, b) => Number(a.done) - Number(b.done) || b.saved - a.saved
+            )
             .map(({ artifact, ...i }) => i);
         }
         case "view":
@@ -1918,7 +4187,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           const item = laterItem(args.item);
           if (args.done !== undefined) item.done = args.done;
           if (args.keep) item.suggested = false;
-          if (args.note !== undefined) item.note = String(args.note).trim() || item.note;
+          if (args.note !== undefined)
+            item.note = String(args.note).trim() || item.note;
           item.updated = seconds(now());
           return item;
         }
@@ -1938,7 +4208,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   saveForLater: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error(`No session ${r.session}`);
-    const item = saveLater({ note: s.label, artifact: "", from: s.id, task: s.label, asked: true, resume: s.id });
+    const item = saveLater({
+      note: s.label,
+      artifact: "",
+      from: s.id,
+      task: s.label,
+      asked: true,
+      resume: s.id,
+    });
     s.savedForLater = true;
     board();
     everyone({ event: "later" });
@@ -1956,10 +4233,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   projectFolders: () => projects,
   addProjectFolder: (_ws, r) => {
     const path = String(r.cwd ?? "").replace(/(.)\/+$/, "$1");
-    if (!path.startsWith("/")) throw new Error("A project is a folder by its full path");
+    if (!path.startsWith("/"))
+      throw new Error("A project is a folder by its full path");
     if (!(path in disk)) throw new Error(`No folder at ${r.cwd}`);
-    if (path === "/") throw new Error("Not the whole disk: a project is a folder in it");
-    if (path.split("/").includes(".zero")) throw new Error("Zero's own folder isn't a project");
+    if (path === "/")
+      throw new Error("Not the whole disk: a project is a folder in it");
+    if (path.split("/").includes(".zero"))
+      throw new Error("Zero's own folder isn't a project");
     const name = String(r.name ?? "").trim() || path.split("/").pop()!;
     const kept = projects.find((p) => p.path === path);
     if (kept) kept.name = name;
@@ -1967,34 +4247,87 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return projects;
   },
   browseFolders: (_ws, r) => {
-    const path = r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/, "$1");
+    const path =
+      r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/, "$1");
     if (!path.startsWith("/")) throw new Error("A folder by its full path");
     if (path.split("/").includes("..")) throw new Error("A path without ..");
     if (!(path in disk)) throw new Error(`Not a folder: ${r.cwd}`);
-    if (path !== home && !path.startsWith(`${home}/`)) throw new Error("Only folders in your home folder");
-    if (path.slice(home.length).split("/").some((part) => part.startsWith("."))) throw new Error("A hidden folder isn't listed");
-    return { path, folders: disk[path].filter((name) => !name.startsWith(".")) };
+    if (path !== home && !path.startsWith(`${home}/`))
+      throw new Error("Only folders in your home folder");
+    if (
+      path
+        .slice(home.length)
+        .split("/")
+        .some((part) => part.startsWith("."))
+    )
+      throw new Error("A hidden folder isn't listed");
+    return {
+      path,
+      folders: disk[path].filter((name) => !name.startsWith(".")),
+    };
   },
   claudeModels: () => [
-    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
-    { value: "opus", displayName: "Opus 5.5", description: "For complex work", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
-    { value: "sonnet", displayName: "Sonnet 5.5", description: "For everyday tasks", supportedEffortLevels: ["low", "medium", "high"] },
-    { value: "haiku", displayName: "Haiku 5.5", description: "Fastest", supportedEffortLevels: [] },
+    {
+      value: "default",
+      displayName: "Default (recommended)",
+      description: "Opus 5.5",
+      supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+    },
+    {
+      value: "opus",
+      displayName: "Opus 5.5",
+      description: "For complex work",
+      supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+    },
+    {
+      value: "sonnet",
+      displayName: "Sonnet 5.5",
+      description: "For everyday tasks",
+      supportedEffortLevels: ["low", "medium", "high"],
+    },
+    {
+      value: "haiku",
+      displayName: "Haiku 5.5",
+      description: "Fastest",
+      supportedEffortLevels: [],
+    },
   ],
   agentModels: (_ws, r) =>
     !setUp(r.provider)
       ? []
       : r.provider === "codex"
-      ? [{ id: "gpt-6.1", name: "GPT-6.1", levels: ["low", "medium", "high"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })), defaultLevel: "medium" }]
-      : [
-          { id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" },
-          ...(stress
-            ? [
-                { id: "openrouter/an-unusually-long-model-name-from-a-provider-preview-2026-11-30", name: "an-unusually-long-model-name-from-a-provider-preview-2026-11-30", provider: "openrouter" },
-                ...Array.from({ length: 22 }, (_, n) => ({ id: `openrouter/model-${n + 1}`, name: `model-${n + 1}`, provider: "openrouter" })),
-              ]
-            : []),
-        ],
+        ? [
+            {
+              id: "gpt-6.1",
+              name: "GPT-6.1",
+              levels: ["low", "medium", "high"].map((id) => ({
+                id,
+                name: id[0].toUpperCase() + id.slice(1),
+              })),
+              defaultLevel: "medium",
+            },
+          ]
+        : [
+            {
+              id: "opencode-go/glm-5.3",
+              name: "glm-5.3",
+              provider: "opencode-go",
+            },
+            ...(stress
+              ? [
+                  {
+                    id: "openrouter/an-unusually-long-model-name-from-a-provider-preview-2026-11-30",
+                    name: "an-unusually-long-model-name-from-a-provider-preview-2026-11-30",
+                    provider: "openrouter",
+                  },
+                  ...Array.from({ length: 22 }, (_, n) => ({
+                    id: `openrouter/model-${n + 1}`,
+                    name: `model-${n + 1}`,
+                    provider: "openrouter",
+                  })),
+                ]
+              : []),
+          ],
   // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
   switch: (_ws, r) => {
     const s = sessions.get(r.session);
@@ -2002,13 +4335,28 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (s.status === "working") {
       // Each one given replaces what was kept, and is dropped when it's what the task has already.
       const next = { ...s.next };
-      if (r.provider && r.provider !== s.provider) (next.provider = r.provider), (next.model = r.model ?? undefined), (next.effort = undefined);
+      if (r.provider && r.provider !== s.provider)
+        (next.provider = r.provider),
+          (next.model = r.model ?? undefined),
+          (next.effort = undefined);
       else if (r.model) next.model = r.model !== s.model ? r.model : undefined;
       if (r.effort) next.effort = r.effort !== s.effort ? r.effort : undefined;
       s.next = next;
       board();
-    } else if (r.provider && r.provider !== s.provider) change(s, { type: "switched", provider: r.provider, model: r.model ?? null, effort: r.effort ?? null });
-    else change(s, { type: "thread", thread: s.id, model: r.model, effort: r.effort });
+    } else if (r.provider && r.provider !== s.provider)
+      change(s, {
+        type: "switched",
+        provider: r.provider,
+        model: r.model ?? null,
+        effort: r.effort ?? null,
+      });
+    else
+      change(s, {
+        type: "thread",
+        thread: s.id,
+        model: r.model,
+        effort: r.effort,
+      });
     return null;
   },
   // As send.rs set_advisor: mid-turn kept for the next turn ("" for none, dropped when it's the one it has); between
@@ -2019,9 +4367,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const advisor = r.advisor || null;
     if (s.status === "working") {
       const { advisor: _, ...rest } = s.next ?? {};
-      s.next = advisor === (s.advisor ?? null) ? rest : { ...rest, advisor: advisor ?? "" };
+      s.next =
+        advisor === (s.advisor ?? null)
+          ? rest
+          : { ...rest, advisor: advisor ?? "" };
       board();
-    } else if (advisor !== (s.advisor ?? null)) change(s, { type: "advised", advisor });
+    } else if (advisor !== (s.advisor ?? null))
+      change(s, { type: "advised", advisor });
     return null;
   },
   setPermissions: (_ws, r) => {
@@ -2029,58 +4381,123 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!s) throw new Error("No such session");
     if (s.status === "working") {
       const { permissions, ...rest } = s.next ?? {};
-      s.next = r.permissions === s.permissions ? rest : { ...rest, permissions: r.permissions };
+      s.next =
+        r.permissions === s.permissions
+          ? rest
+          : { ...rest, permissions: r.permissions };
       board();
-    } else if (r.permissions !== s.permissions) change(s, { type: "permitted", permissions: r.permissions });
+    } else if (r.permissions !== s.permissions)
+      change(s, { type: "permitted", permissions: r.permissions });
     return null;
   },
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
   signIns: () => {
-    for (const [id, f] of Object.entries(failed)) if (secs(now()) - f.at >= 600) delete failed[id];
+    for (const [id, f] of Object.entries(failed))
+      if (secs(now()) - f.at >= 600) delete failed[id];
     // The Claude accounts signed in by /login keep their sign-in in the Keychain (zerod's sandbox says so).
-    const note = { reason: "Its sign-in is in the Keychain, so its tasks can read the Keychain.", cure: "Run claude setup-token and add the token." };
-    const keychainOpen = { signins: Object.fromEntries(accounts.filter((a) => a.kind === "claudeHome" && !a.pending).map((a) => [a.id, note])) };
+    const note = {
+      reason:
+        "Its sign-in is in the Keychain, so its tasks can read the Keychain.",
+      cure: "Run claude setup-token and add the token.",
+    };
+    const keychainOpen = {
+      signins: Object.fromEntries(
+        accounts
+          .filter((a) => a.kind === "claudeHome" && !a.pending)
+          .map((a) => [a.id, note])
+      ),
+    };
     // As zerod's `found` (signins.rs clis_found): each CLI on the PATH or not; a check takes one away (mockFound).
-    return { signins: accounts, defaults, usage, refused, lastTurn, failed, keychainOpen, ...(old ? {} : { found }) };
+    return {
+      signins: accounts,
+      defaults,
+      usage,
+      refused,
+      lastTurn,
+      failed,
+      keychainOpen,
+      ...(old ? {} : { found }),
+    };
   },
   // As server/signins.rs, with stand-in values: Claude's setup-token takes "good-code"; Codex's device code is finished
   // by the checks (finishCodex, as the user on ChatGPT's page). No token is ever in an answer or event.
   claudeToken: (_ws, r) => {
-    const { id } = pendingSignIn("claude", "token", String(r.signin?.label ?? "").trim() || "Claude");
+    const { id } = pendingSignIn(
+      "claude",
+      "token",
+      String(r.signin?.label ?? "").trim() || "Claude"
+    );
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?code=true" };
   },
   // Claude Code's /login: done once the user signs in on its page (finishClaude, as when the page is on zerod's own
   // machine), or by the code the page shows elsewhere. Its account takes the email Claude Code reports, unless named.
   claudeSignIn: (_ws, r) => {
-    const { id } = pendingSignIn("claude", "claudeHome", String(r.signin?.label ?? "").trim() || "Claude");
+    const { id } = pendingSignIn(
+      "claude",
+      "claudeHome",
+      String(r.signin?.label ?? "").trim() || "Claude"
+    );
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?login=true" };
   },
   finishClaude: () => {
-    for (const a of accounts.filter((a) => a.kind === "claudeHome" && a.pending)) awaitingCode.delete(a.id), endSignIn(a.id, loggedIn(a));
+    for (const a of accounts.filter(
+      (a) => a.kind === "claudeHome" && a.pending
+    ))
+      awaitingCode.delete(a.id), endSignIn(a.id, loggedIn(a));
     return null;
   },
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
-    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed)) throw new Error("That isn't a sign-in code: paste the one line the page shows");
-    if (!awaitingCode.delete(id)) throw new Error("No sign-in is waiting for a code");
+    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed))
+      throw new Error(
+        "That isn't a sign-in code: paste the one line the page shows"
+      );
+    if (!awaitingCode.delete(id))
+      throw new Error("No sign-in is waiting for a code");
     const a = accounts.find((a) => a.id === id);
     const login = a?.kind === "claudeHome";
-    const reason = login ? "Claude Code didn't sign in" : "Claude Code's sign-in ended without a token";
-    setTimeout(() => endSignIn(id, typed !== "good-code" ? undefined : login && a ? loggedIn(a) : {}, reason), 400);
+    const reason = login
+      ? "Claude Code didn't sign in"
+      : "Claude Code's sign-in ended without a token";
+    setTimeout(
+      () =>
+        endSignIn(
+          id,
+          typed !== "good-code" ? undefined : login && a ? loggedIn(a) : {},
+          reason
+        ),
+      400
+    );
     return null;
   },
   codexSignIn: (_ws, r) => {
-    if (!r.signin?.device) throw new Error("codexSignIn isn't open to this device: only its device code is");
-    const { id } = pendingSignIn("codex", "codexHome", String(r.signin.label ?? "").trim() || "Codex");
-    return { id, page: "https://auth.example/codex/device", code: "WXYZ-12345" };
+    if (!r.signin?.device)
+      throw new Error(
+        "codexSignIn isn't open to this device: only its device code is"
+      );
+    const { id } = pendingSignIn(
+      "codex",
+      "codexHome",
+      String(r.signin.label ?? "").trim() || "Codex"
+    );
+    return {
+      id,
+      page: "https://auth.example/codex/device",
+      code: "WXYZ-12345",
+    };
   },
   finishCodex: () => {
     // A label given at the start stays; one still called Codex takes its email (signins.rs name_accounts).
-    for (const a of accounts.filter((a) => a.cli === "codex" && a.pending && a.id !== "x-new"))
-      endSignIn(a.id, { ...(a.label === "Codex" && { label: "you@chatgpt.example" }), plan: "plus" });
+    for (const a of accounts.filter(
+      (a) => a.cli === "codex" && a.pending && a.id !== "x-new"
+    ))
+      endSignIn(a.id, {
+        ...(a.label === "Codex" && { label: "you@chatgpt.example" }),
+        plan: "plus",
+      });
     return null;
   },
   // The op proposed to zerod for a browser's Rename (Beta daemon 2): only the label changes.
@@ -2095,8 +4512,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   saveSignIn: (_ws, r) => {
     const { cli, kind, label, variable, value } = r.signin ?? {};
-    if (kind !== "apiKey" || cli === "codex") throw new Error("A browser saves an API key only: sign other accounts in by their CLI's own flow");
-    const signin: Account = { id: `s-${++signinIds}`, cli, kind, label, ...(variable && { variable }) };
+    if (kind !== "apiKey" || cli === "codex")
+      throw new Error(
+        "A browser saves an API key only: sign other accounts in by their CLI's own flow"
+      );
+    const signin: Account = {
+      id: `s-${++signinIds}`,
+      cli,
+      kind,
+      label,
+      ...(variable && { variable }),
+    };
     if (!String(value ?? "").trim()) throw new Error("Which key?");
     accounts.push(signin);
     signins();
@@ -2113,7 +4539,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   defaultSignIn: (_ws, r) => {
     const { cli, id } = r.signin ?? {};
-    if (!accounts.some((a) => a.id === id && a.cli === cli && !a.pending)) throw new Error(`No sign-in ${id}`);
+    if (!accounts.some((a) => a.id === id && a.cli === cli && !a.pending))
+      throw new Error(`No sign-in ${id}`);
     defaults[cli] = id;
     signins();
     return null;
@@ -2124,8 +4551,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!s) throw new Error("No such session");
     const to = accounts.find((a) => a.id === r.signin && !a.pending);
     if (!to) throw new Error(`No sign-in ${r.signin}`);
-    if (to.cli !== s.provider) throw new Error(`${to.label} is a ${to.cli} account: this task runs ${s.provider}`);
-    if (s.status === "working" || s.status === "waiting") throw new Error("Claude Code is working; stop its turn first");
+    if (to.cli !== s.provider)
+      throw new Error(
+        `${to.label} is a ${to.cli} account: this task runs ${s.provider}`
+      );
+    if (s.status === "working" || s.status === "waiting")
+      throw new Error("Claude Code is working; stop its turn first");
     if (s.signin !== to.id) change(s, { type: "signedIn", signin: to.id });
     return null;
   },
@@ -2133,9 +4564,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // on zerod's own machine, open 5 minutes.
   mockAllowAsk: () => {
     const ask = {
-      id: `allow-${now()}`, kind: "approve", title: "Allow changing your Zero account's password?",
+      id: `allow-${now()}`,
+      kind: "approve",
+      title: "Allow changing your Zero account's password?",
       body: "Safari on iOS, through the relay, asks to change the password of you@work.example. Allow it only if you did this yourself. Answer it in Zero's page on its own machine.",
-      options: ["Allow", "Don't allow"], state: "waiting", output: "", onThisMachine: true, agent: { name: "Zero" }, createdAt: iso(now()), expiresAt: iso(now() + 300_000),
+      options: ["Allow", "Don't allow"],
+      state: "waiting",
+      output: "",
+      onThisMachine: true,
+      agent: { name: "Zero" },
+      createdAt: iso(now()),
+      expiresAt: iso(now() + 300_000),
     };
     asks.push(ask);
     everyone({ event: "ask", ask });
@@ -2144,10 +4583,28 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A check's switch: an agent's proposed MCP server (inbox.rs mcp_ask), as zerod words it, its env names without values.
   mockMcpAsk: () => {
     const ask = {
-      id: `ask-mcp-${now()}`, kind: "approve", title: "Add the MCP server Sentry?", body: "To read the crash reports, in the Acme Web workspace.",
-      command: "npx -y @sentry/mcp-server", options: ["Add it", "Reject", "Something else…"], state: "waiting", output: "",
-      mcp: { id: "", name: "Sentry", command: "npx", args: ["-y", "@sentry/mcp-server"], url: null, env: [{ name: "SENTRY_TOKEN", value: null, from: "keychain" }], headers: [], workspaces: ["acme"], enabled: true, lazy: false },
-      agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(now()),
+      id: `ask-mcp-${now()}`,
+      kind: "approve",
+      title: "Add the MCP server Sentry?",
+      body: "To read the crash reports, in the Acme Web workspace.",
+      command: "npx -y @sentry/mcp-server",
+      options: ["Add it", "Reject", "Something else…"],
+      state: "waiting",
+      output: "",
+      mcp: {
+        id: "",
+        name: "Sentry",
+        command: "npx",
+        args: ["-y", "@sentry/mcp-server"],
+        url: null,
+        env: [{ name: "SENTRY_TOKEN", value: null, from: "keychain" }],
+        headers: [],
+        workspaces: ["acme"],
+        enabled: true,
+        lazy: false,
+      },
+      agent: { name: "zerod-s-dark", host: "mac" },
+      createdAt: iso(now()),
     };
     asks.push(ask);
     everyone({ event: "ask", ask });
@@ -2158,12 +4615,19 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   choose: (_ws, r) => {
     // The account's Allow (mock/account.ts), refused as any ask on this machine; taken, it answers the oldest open one.
     if (String(r.ask).startsWith("account-allow-")) {
-      if (!answerHere) throw new Error("Answer it in Zero's page on its own machine");
-      return accountOps.accountAllow(_ws, { answer: r.option === 0 ? "allow" : "refuse" }).then(() => null);
+      if (!answerHere)
+        throw new Error("Answer it in Zero's page on its own machine");
+      return accountOps
+        .accountAllow(_ws, { answer: r.option === 0 ? "allow" : "refuse" })
+        .then(() => null);
     }
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.onThisMachine && !answerHere) throw new Error("Answer it in Zero's page on its own machine");
-    if (ask?.mcp && !answerHere) throw new Error("An MCP server is approved in Zero's page on its own machine");
+    if (ask?.onThisMachine && !answerHere)
+      throw new Error("Answer it in Zero's page on its own machine");
+    if (ask?.mcp && !answerHere)
+      throw new Error(
+        "An MCP server is approved in Zero's page on its own machine"
+      );
     const s = ask?.request && sessions.get(askTask(ask));
     const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
     if (!approval) return answer(r.ask, ask?.options[r.option]);
@@ -2173,7 +4637,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   answerAsk: (_ws, r) => answer(r.ask, r.text),
   // A finished ask off the Inbox (inbox.rs `dismiss`): one still open stays.
   dismiss: (_ws, r) => {
-    const at = asks.findIndex((a) => a.id === r.ask && a.state !== "waiting" && a.state !== "running");
+    const at = asks.findIndex(
+      (a) => a.id === r.ask && a.state !== "waiting" && a.state !== "running"
+    );
     if (at >= 0) asks.splice(at, 1), everyone({ event: "removed", ask: r.ask });
     return null;
   },
@@ -2186,13 +4652,18 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Esc after an answer: the card waits again (what the mock already told the task stays said).
   takeBack: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.state !== "answered") throw new Error("That answer can't be taken back now");
+    if (ask?.state !== "answered")
+      throw new Error("That answer can't be taken back now");
     Object.assign(ask, { state: "waiting", answer: null, answeredAt: null });
     everyone({ event: "ask", ask });
     return null;
   },
   // Zero for Chrome's link, as zerod's own page makes it (BrowsersSettings).
-  pairExtension: () => ({ link: `zero://pair?relay=&mac=mac-self-0000&key=AAAA&code=${CODE}`, code: CODE, until: Math.round(now() / 1000) + 300 }),
+  pairExtension: () => ({
+    link: `zero://pair?relay=&mac=mac-self-0000&key=AAAA&code=${CODE}`,
+    code: CODE,
+    until: Math.round(now() / 1000) + 300,
+  }),
 };
 
 let answerHere = true;
@@ -2201,9 +4672,17 @@ const askTask = (ask: Json) => ask.agent.name.replace("zerod-", "");
 // The inbox's copy of a task's approval, as bridge.rs makes it: answering either settles both.
 function copy(s: Session, approval: Json, at = now()) {
   const ask = {
-    id: `perm-${approval.id}`, kind: "permission", title: approval.command ? "Allow this command?" : approval.title, body: approval.reason ?? "",
-    options: approval.choices.map((c: Json) => c.label), command: approval.command, request: approval.id, state: "waiting", output: "",
-    agent: { name: `zerod-${s.id}`, host: "mac" }, createdAt: iso(at),
+    id: `perm-${approval.id}`,
+    kind: "permission",
+    title: approval.command ? "Allow this command?" : approval.title,
+    body: approval.reason ?? "",
+    options: approval.choices.map((c: Json) => c.label),
+    command: approval.command,
+    request: approval.id,
+    state: "waiting",
+    output: "",
+    agent: { name: `zerod-${s.id}`, host: "mac" },
+    createdAt: iso(at),
   };
   asks.push(ask);
   return ask;
@@ -2212,7 +4691,9 @@ function copy(s: Session, approval: Json, at = now()) {
 function settle(s: Session, approval: Json, choice: string) {
   s.approvals = s.approvals.filter((a: Json) => a !== approval);
   change(s, { type: "resolved", approval: approval.id });
-  const copied = asks.find((a) => a.request === approval.id && a.state === "waiting");
+  const copied = asks.find(
+    (a) => a.request === approval.id && a.state === "waiting"
+  );
   if (copied) {
     asks.splice(asks.indexOf(copied), 1);
     everyone({ event: "removed", ask: copied.id });
@@ -2222,14 +4703,22 @@ function settle(s: Session, approval: Json, choice: string) {
 
 function answer(id: string, said: string) {
   const ask = asks.find((a) => a.id === id);
-  if (!ask || ask.state !== "waiting") throw new Error("That ask isn't waiting");
+  if (!ask || ask.state !== "waiting")
+    throw new Error("That ask isn't waiting");
   if (ask.kind === "run" && said === "Run") return void run(ask);
   ask.state = "answered";
   ask.answer = said;
   ask.answeredAt = iso(now());
   everyone({ event: "ask", ask });
   const s = sessions.get(askTask(ask))!;
-  change(s, { type: "item", item: user(`g-${now()}`, `<!-- from: zero -->\nThe user answered your ask ${id} ("${ask.title}"): ${said}`, now()) });
+  change(s, {
+    type: "item",
+    item: user(
+      `g-${now()}`,
+      `<!-- from: zero -->\nThe user answered your ask ${id} ("${ask.title}"): ${said}`,
+      now()
+    ),
+  });
   turn(s, `You chose ${said}.`);
   return null;
 }
@@ -2240,128 +4729,242 @@ async function run(ask: Json) {
   ask.state = "running";
   ask.output ??= "";
   everyone({ event: "ask", ask });
-  const said = /printf '([^']*)'/.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ?? "";
+  const said =
+    /printf '([^']*)'/.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ??
+    "";
   for (const line of said.split(/(?<=\n)/).filter(Boolean)) {
     await sleep(300);
     ask.output += line;
     everyone({ event: "output", ask: ask.id, chunk: line });
   }
-  const until = now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
+  const until =
+    now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
   while (now() < until && !ask.stopped) await sleep(100);
   // Stopped by the user (cancelRun): answered, its output kept, no exit code.
-  if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "stopped", answeredAt: iso(now()) });
-  else Object.assign(ask, { state: "answered", answer: "Run", answeredAt: iso(now()), exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
+  if (ask.stopped)
+    Object.assign(ask, {
+      state: "answered",
+      answer: "Run",
+      status: "stopped",
+      answeredAt: iso(now()),
+    });
+  else
+    Object.assign(ask, {
+      state: "answered",
+      answer: "Run",
+      answeredAt: iso(now()),
+      exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0),
+    });
   everyone({ event: "ask", ask });
   // zerod's word to the task on how it ended (inbox.rs `delivery`): the conversation's line for it.
-  const printed = ask.output.trim() ? `Last of its output:\n\`\`\`\n${ask.output.trim()}\n\`\`\`` : "It printed nothing.";
+  const printed = ask.output.trim()
+    ? `Last of its output:\n\`\`\`\n${ask.output.trim()}\n\`\`\``
+    : "It printed nothing.";
   const told = ask.stopped
     ? `The user stopped your command ${ask.id} (\`${ask.command}\`) while it ran. ${printed}`
     : `The user ran your command ${ask.id} (\`${ask.command}\`). ${ask.exitCode ? `It FAILED with exit ${ask.exitCode}.` : "It succeeded (exit 0)."} ${printed}`;
   const s = sessions.get(askTask(ask));
-  if (s) change(s, { type: "item", item: user(`g-${now()}`, `<!-- from: zero -->\n${told}`, now()) });
+  if (s)
+    change(s, {
+      type: "item",
+      item: user(`g-${now()}`, `<!-- from: zero -->\n${told}`, now()),
+    });
 }
 
-type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge: string; key?: string };
+type Socket = {
+  proved: boolean;
+  subscribed: boolean;
+  origin: string;
+  challenge: string;
+  key?: string;
+};
 
-const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const bytes = (base64: string) =>
+  Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 // zerod's check: a paired key's ECDSA P-256 signature over the challenge, bound to this use and the page's origin.
 async function proves(r: Json, data: Socket) {
-  if (r.op !== "auth" || typeof r.key !== "string" || typeof r.signature !== "string" || !keys.has(r.key)) return false;
+  if (
+    r.op !== "auth" ||
+    typeof r.key !== "string" ||
+    typeof r.signature !== "string" ||
+    !keys.has(r.key)
+  )
+    return false;
   try {
-    const key = await crypto.subtle.importKey("raw", bytes(r.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    const message = new TextEncoder().encode(`zero web auth v1\n${data.origin}\n${data.challenge}`);
-    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, bytes(r.signature), message);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      bytes(r.key),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"]
+    );
+    const message = new TextEncoder().encode(
+      `zero web auth v1\n${data.origin}\n${data.challenge}`
+    );
+    return await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      key,
+      bytes(r.signature),
+      message
+    );
   } catch {
     return false;
   }
 }
 
 // Imported (lib/mock.test.ts), it serves nothing.
-if (import.meta.main) Bun.serve<Socket>({
-  port: Number(process.env.MOCK_PORT ?? 5198),
-  hostname: "127.0.0.1",
-  async fetch(req, server) {
-    const path = new URL(req.url).pathname;
-    // How to get a new code, as zerod answers it (web.rs `again`): never a code.
-    if (path === "/pair" && req.method === "GET") return Response.json({ restart: "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock", code: "cat ~/.zero/code" });
-    if (path === "/pair" && req.method === "POST") {
-      const { code, key, name } = (await req.json()) as { code: string; key: string; name?: string };
-      const valid = await crypto.subtle.importKey("raw", bytes(String(key ?? "")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(
-        () => true,
-        () => false,
-      );
-      if (!valid) return Response.json({ error: "That isn't a P-256 public key." }, { status: 400 });
-      if (tries >= 5) return Response.json({ error: "That code was used or has expired. Start zerod serve again for a new one." }, { status: 410 });
-      if (String(code).replace(/[\s-]/g, "") !== CODE) {
-        tries++;
-        return Response.json({ error: "That code isn't right." }, { status: 403 });
+if (import.meta.main)
+  Bun.serve<Socket>({
+    port: Number(process.env.MOCK_PORT ?? 5198),
+    hostname: "127.0.0.1",
+    async fetch(req, server) {
+      const path = new URL(req.url).pathname;
+      // How to get a new code, as zerod answers it (web.rs `again`): never a code.
+      if (path === "/pair" && req.method === "GET")
+        return Response.json({
+          restart: 'echo \'{"op":"restart"}\' | nc -U ~/.zero/zerod.sock',
+          code: "cat ~/.zero/code",
+        });
+      if (path === "/pair" && req.method === "POST") {
+        const { code, key, name } = (await req.json()) as {
+          code: string;
+          key: string;
+          name?: string;
+        };
+        const valid = await crypto.subtle
+          .importKey(
+            "raw",
+            bytes(String(key ?? "")),
+            { name: "ECDSA", namedCurve: "P-256" },
+            false,
+            ["verify"]
+          )
+          .then(
+            () => true,
+            () => false
+          );
+        if (!valid)
+          return Response.json(
+            { error: "That isn't a P-256 public key." },
+            { status: 400 }
+          );
+        if (tries >= 5)
+          return Response.json(
+            {
+              error:
+                "That code was used or has expired. Start zerod serve again for a new one.",
+            },
+            { status: 410 }
+          );
+        if (String(code).replace(/[\s-]/g, "") !== CODE) {
+          tries++;
+          return Response.json(
+            { error: "That code isn't right." },
+            { status: 403 }
+          );
+        }
+        keys.add(key);
+        pairedAt.set(key, now());
+        if (name) names.set(key, String(name).slice(0, 60));
+        told("added", names.get(key) ?? "Browser");
+        return Response.json({ paired: true });
       }
-      keys.add(key);
-      pairedAt.set(key, now());
-      if (name) names.set(key, String(name).slice(0, 60));
-      told("added", names.get(key) ?? "Browser");
-      return Response.json({ paired: true });
-    }
-    if (path.startsWith("/api/auth/")) return accountServer(req, path.slice("/api/auth".length));
-    // The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
-    // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
-    if (path === "/version.json") {
-      const built = Bun.file(`${import.meta.dir}/../dist/version.json`);
-      const own = new URL(req.url).port === String(server.port);
-      return !liveBuild && own && (await built.exists()) ? new Response(built) : Response.json({ build: liveBuild || "dev" }, { headers: { "cache-control": "no-store" } });
-    }
-    const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
-    // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
-    // its own socket. Answered as that socket answers.
-    if (path === "/now") return Response.json({ now: now(), epoch });
-    if (path === "/op" && req.method === "POST") {
-      const r = (await req.json()) as Json;
-      try {
-        return Response.json({ ok: true, result: await ops[r.op](null, r) });
-      } catch (e) {
-        return Response.json({ ok: false, error: String(e) });
+      if (path.startsWith("/api/auth/"))
+        return accountServer(req, path.slice("/api/auth".length));
+      // The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
+      // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
+      if (path === "/version.json") {
+        const built = Bun.file(`${import.meta.dir}/../dist/version.json`);
+        const own = new URL(req.url).port === String(server.port);
+        return !liveBuild && own && (await built.exists())
+          ? new Response(built)
+          : Response.json(
+              { build: liveBuild || "dev" },
+              { headers: { "cache-control": "no-store" } }
+            );
       }
-    }
-    const origin = req.headers.get("origin") ?? "";
-    if (path === "/ws" && linkDown) return new Response("Zero isn't running", { status: 503 });
-    if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;
-    // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
-    const file = Bun.file(`${import.meta.dir}/../dist${path}`);
-    return new Response(path !== "/" && (await file.exists()) ? file : Bun.file(`${import.meta.dir}/../dist/index.html`));
-  },
-  websocket: {
-    open(ws) {
-      sockets.add(ws);
-      send(ws, { event: "challenge", challenge: ws.data.challenge });
-    },
-    close(ws) {
-      sockets.delete(ws);
-    },
-    async message(ws, raw) {
-      const r = JSON.parse(String(raw));
-      if (!ws.data.proved) {
-        if (await proves(r, ws.data)) return (ws.data.proved = true), (ws.data.key = r.key), send(ws, { event: "authed" });
-        send(ws, { event: "refused", error: "This browser isn't paired." });
-        return ws.close();
+      const challenge = Array.from(
+        crypto.getRandomValues(new Uint8Array(32)),
+        (b) => b.toString(16).padStart(2, "0")
+      ).join("");
+      // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
+      // its own socket. Answered as that socket answers.
+      if (path === "/now") return Response.json({ now: now(), epoch });
+      if (path === "/op" && req.method === "POST") {
+        const r = (await req.json()) as Json;
+        try {
+          return Response.json({ ok: true, result: await ops[r.op](null, r) });
+        } catch (e) {
+          return Response.json({ ok: false, error: String(e) });
+        }
       }
-      const reply = (result: unknown) => send(ws, { id: r.id, ok: true, result });
-      const refuse = (error: string) => send(ws, { id: r.id, ok: false, error });
-      if (silent.has(r.op)) return;
-      const op = ops[r.op];
-      // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
-      if (!op) return refuse(`The mock has no ${r.op} (mock/server.ts)`);
-      if (old && newOps.includes(r.op)) return refuse(`Unknown op ${r.op}`);
-      const away = awayFor(r);
-      if (away) return refuse(away);
-      // Some ops answer later (the account's, which sign): each is answered once it has.
-      (slow.ms ? new Promise((ready) => setTimeout(ready, slow.ms)) : Promise.resolve())
-        .then(() => {
-          if (slow.fail.includes(r.op)) throw new Error(`The mock refused ${r.op}`);
-          return op(ws, r);
+      const origin = req.headers.get("origin") ?? "";
+      if (path === "/ws" && linkDown)
+        return new Response("Zero isn't running", { status: 503 });
+      if (
+        path === "/ws" &&
+        server.upgrade(req, {
+          data: { proved: false, subscribed: false, origin, challenge },
         })
-        .then(reply, (e) => refuse(e instanceof Error ? e.message : String(e)));
+      )
+        return;
+      // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
+      const file = Bun.file(`${import.meta.dir}/../dist${path}`);
+      return new Response(
+        path !== "/" && (await file.exists())
+          ? file
+          : Bun.file(`${import.meta.dir}/../dist/index.html`)
+      );
     },
-  },
-});
-if (import.meta.main) console.log(`Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`);
+    websocket: {
+      open(ws) {
+        sockets.add(ws);
+        send(ws, { event: "challenge", challenge: ws.data.challenge });
+      },
+      close(ws) {
+        sockets.delete(ws);
+      },
+      async message(ws, raw) {
+        const r = JSON.parse(String(raw));
+        if (!ws.data.proved) {
+          if (await proves(r, ws.data))
+            return (
+              (ws.data.proved = true),
+              (ws.data.key = r.key),
+              send(ws, { event: "authed" })
+            );
+          send(ws, { event: "refused", error: "This browser isn't paired." });
+          return ws.close();
+        }
+        const reply = (result: unknown) =>
+          send(ws, { id: r.id, ok: true, result });
+        const refuse = (error: string) =>
+          send(ws, { id: r.id, ok: false, error });
+        if (silent.has(r.op)) return;
+        const op = ops[r.op];
+        // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
+        if (!op) return refuse(`The mock has no ${r.op} (mock/server.ts)`);
+        if (old && newOps.includes(r.op)) return refuse(`Unknown op ${r.op}`);
+        const away = awayFor(r);
+        if (away) return refuse(away);
+        // Some ops answer later (the account's, which sign): each is answered once it has.
+        (slow.ms
+          ? new Promise((ready) => setTimeout(ready, slow.ms))
+          : Promise.resolve()
+        )
+          .then(() => {
+            if (slow.fail.includes(r.op))
+              throw new Error(`The mock refused ${r.op}`);
+            return op(ws, r);
+          })
+          .then(reply, (e) =>
+            refuse(e instanceof Error ? e.message : String(e))
+          );
+      },
+    },
+  });
+if (import.meta.main)
+  console.log(
+    `Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`
+  );

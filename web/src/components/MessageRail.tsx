@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { layout, type Mark, pointAt } from "../lib/outline";
 import { zero } from "../lib/zero";
 import { firstLine, plain } from "../lib/plain";
@@ -10,14 +16,30 @@ const lengths = [24, 17, 13];
 const inset = 18;
 const wide = inset + 40;
 
-const md = typeof window === "undefined" ? ({ matches: false } as MediaQueryList) : matchMedia("(min-width: 768px)");
-const onWidth = (change: () => void) => (md.addEventListener?.("change", change), () => md.removeEventListener?.("change", change));
+const md =
+  typeof window === "undefined"
+    ? ({ matches: false } as MediaQueryList)
+    : matchMedia("(min-width: 768px)");
+const onWidth = (change: () => void) => (
+  md.addEventListener?.("change", change),
+  () => md.removeEventListener?.("change", change)
+);
 
 // Every message of the user's, loaded or not (zerod's `outline`), down the conversation's left edge, as the Mac's
 // MessageRail: a tick each (one for a run when there are many), bright for the turns on screen; under the pointer a
 // card with the message and the answer it got; a click goes to it. Read again when `version` changes (a message sent,
 // an answer in).
-export function MessageRail({ session, version, scroller, go }: { session: string; version: string; scroller: RefObject<HTMLDivElement | null>; go: (id: string) => void }) {
+export function MessageRail({
+  session,
+  version,
+  scroller,
+  go,
+}: {
+  session: string;
+  version: string;
+  scroller: RefObject<HTMLDivElement | null>;
+  go: (id: string) => void;
+}) {
   const [marks, setMarks] = useState<Mark[]>([]);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(0);
@@ -28,11 +50,18 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
   const onCard = useRef(false);
 
   // Hidden below md (a phone): not read there at all.
-  const shown = useSyncExternalStore(onWidth, () => md.matches, () => false);
+  const shown = useSyncExternalStore(
+    onWidth,
+    () => md.matches,
+    () => false
+  );
   useEffect(() => {
     if (!shown) return;
     let live = true;
-    zero.outline(session).then((got) => live && setMarks(got), () => {});
+    zero.outline(session).then(
+      (got) => live && setMarks(got),
+      () => {}
+    );
     return () => void (live = false);
   }, [session, version, shown]);
 
@@ -51,16 +80,33 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
     const read = () => {
       frame = 0;
       const view = el.getBoundingClientRect();
-      const starts = [...el.querySelectorAll<HTMLElement>("[data-user][id]")].map((s) => [s.id, s.getBoundingClientRect().top] as const);
-      const next = new Set(starts.filter(([, top], i) => top < view.bottom && (starts[i + 1]?.[1] ?? Infinity) > view.top).map(([id]) => id));
-      setVisible((was) => (was.size === next.size && [...next].every((id) => was.has(id)) ? was : next));
+      const starts = [
+        ...el.querySelectorAll<HTMLElement>("[data-user][id]"),
+      ].map((s) => [s.id, s.getBoundingClientRect().top] as const);
+      const next = new Set(
+        starts
+          .filter(
+            ([, top], i) =>
+              top < view.bottom && (starts[i + 1]?.[1] ?? Infinity) > view.top
+          )
+          .map(([id]) => id)
+      );
+      setVisible((was) =>
+        was.size === next.size && [...next].every((id) => was.has(id))
+          ? was
+          : next
+      );
     };
     const soon = () => void (frame ||= requestAnimationFrame(read));
     soon();
     el.addEventListener("scroll", soon, { passive: true });
     const watch = new ResizeObserver(() => (setPage(el.clientWidth), soon()));
     watch.observe(el);
-    return () => (cancelAnimationFrame(frame), el.removeEventListener("scroll", soon), watch.disconnect());
+    return () => (
+      cancelAnimationFrame(frame),
+      el.removeEventListener("scroll", soon),
+      watch.disconnect()
+    );
   }, [scroller, marks]);
 
   // Only in the column's left margin, with 8 px to its words (they start 36 px into it): no tick covers them.
@@ -70,7 +116,10 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
   const mark = at && marks[at.mark];
   // In the margin left of the conversation's column where there's room, so it covers none of its words.
   const margin = (page - Math.min(832, page - 72)) / 2 - wide - 12;
-  const width = Math.max(160, Math.min(320, Math.max(240, margin), page - wide - 12));
+  const width = Math.max(
+    160,
+    Math.min(320, Math.max(240, margin), page - wide - 12)
+  );
   // It answers the pointer only left of the column's words.
   const reach = Math.min(wide, words);
   return (
@@ -79,21 +128,38 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
       ref={setBox}
       aria-hidden
       data-rail
-      onPointerMove={(e) => !onCard.current && setAt(pointAt(e.clientY - e.currentTarget.getBoundingClientRect().top, placed))}
+      onPointerMove={(e) =>
+        !onCard.current &&
+        setAt(
+          pointAt(
+            e.clientY - e.currentTarget.getBoundingClientRect().top,
+            placed
+          )
+        )
+      }
       // A moment to cross to the card; it stays while the pointer's on it.
-      onPointerLeave={() => setTimeout(() => !onCard.current && setAt(null), 200)}
+      onPointerLeave={() =>
+        setTimeout(() => !onCard.current && setAt(null), 200)
+      }
       onClick={() => mark && go(mark.id)}
       className="absolute top-10 bottom-10 left-0 z-10 max-md:hidden"
       style={{ width: reach }}
     >
       {placed.groups.map(([start, end], tick) => {
         const distance = at ? Math.abs(at.tick - tick) : 3;
-        const bright = at ? at.tick === tick : marks.slice(start, end).some((m) => visible.has(m.id));
+        const bright = at
+          ? at.tick === tick
+          : marks.slice(start, end).some((m) => visible.has(m.id));
         return (
           <span
             key={marks[start].id}
             className="absolute h-[1.5px] rounded-full bg-ink transition-[width,opacity] duration-[120ms] ease-out"
-            style={{ left: inset, top: placed.top + placed.pitch * (tick + 0.5) - 0.75, width: lengths[distance] ?? 10, opacity: bright ? 0.85 : 0.25 }}
+            style={{
+              left: inset,
+              top: placed.top + placed.pitch * (tick + 0.5) - 0.75,
+              width: lengths[distance] ?? 10,
+              opacity: bright ? 0.85 : 0.25,
+            }}
           />
         );
       })}
@@ -103,10 +169,23 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
           onPointerEnter={() => (onCard.current = true)}
           onPointerLeave={() => (onCard.current = false)}
           className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
-          style={{ left: wide, top: Math.min(Math.max(placed.top + placed.pitch * (at.tick + 0.5), 60), height - 60), width }}
+          style={{
+            left: wide,
+            top: Math.min(
+              Math.max(placed.top + placed.pitch * (at.tick + 0.5), 60),
+              height - 60
+            ),
+            width,
+          }}
         >
-          <p className="truncate text-[13.5px] font-semibold">{plain(firstLine(mark.text))}</p>
-          {mark.answer && <p className="line-clamp-3 text-[13px] text-muted">{plain(mark.answer.replace(/\n/g, " "))}</p>}
+          <p className="truncate text-[13.5px] font-semibold">
+            {plain(firstLine(mark.text))}
+          </p>
+          {mark.answer && (
+            <p className="line-clamp-3 text-[13px] text-muted">
+              {plain(mark.answer.replace(/\n/g, " "))}
+            </p>
+          )}
         </div>
       )}
     </div>

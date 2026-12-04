@@ -1,16 +1,37 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { canKeep, committed, keep, keepsPlain, moved, newKey, type Pairing, privateKeyOf } from "./remote-link";
+import {
+  canKeep,
+  committed,
+  keep,
+  keepsPlain,
+  moved,
+  newKey,
+  type Pairing,
+  privateKeyOf,
+} from "./remote-link";
 
 // A pairing kept the old way: a plain X25519 CryptoKey (desktop browsers before the wrap).
 async function made(): Promise<Pairing> {
-  const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-  const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
-  return { relay: "wss://relay", mac: "m", macKey: "k", privateKey: pair.privateKey, publicKey: btoa(String.fromCharCode(...raw)) };
+  const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
+  const raw = new Uint8Array(
+    await crypto.subtle.exportKey("raw", pair.publicKey)
+  );
+  return {
+    relay: "wss://relay",
+    mac: "m",
+    macKey: "k",
+    privateKey: pair.privateKey,
+    publicKey: btoa(String.fromCharCode(...raw)),
+  };
 }
 
 // A store as IndexedDB would be after the write: `back` is what a read then gives.
-const store = (back: (kept: Pairing) => Pairing | undefined | Promise<never>) => {
+const store = (
+  back: (kept: Pairing) => Pairing | undefined | Promise<never>
+) => {
   let kept: Pairing | undefined;
   return {
     put: async (value: Pairing) => void (kept = value),
@@ -19,22 +40,49 @@ const store = (back: (kept: Pairing) => Pairing | undefined | Promise<never>) =>
 };
 
 test("a pairing kept and read back with a working key is kept", async () => {
-  expect(await keep(await made(), store((kept) => kept))).toBeNull();
+  expect(
+    await keep(
+      await made(),
+      store((kept) => kept)
+    )
+  ).toBeNull();
 });
 
 test("a pairing the browser's storage gives back empty, with no error, isn't kept", async () => {
   // WebKit in a WKWebView host: the write succeeds, and the read gives nothing (the iPhone fault).
-  expect(await keep(await made(), store(() => undefined))).toMatch(/couldn't keep the key it joined with/);
+  expect(
+    await keep(
+      await made(),
+      store(() => undefined)
+    )
+  ).toMatch(/couldn't keep the key it joined with/);
 });
 
 test("a pairing read back as another, or with a key that no longer works, isn't kept", async () => {
   const other = await made();
-  expect(await keep(await made(), store(() => other))).toMatch(/couldn't keep/);
-  expect(await keep(await made(), store((kept) => ({ ...kept, privateKey: {} as CryptoKey })))).toMatch(/couldn't keep/);
+  expect(
+    await keep(
+      await made(),
+      store(() => other)
+    )
+  ).toMatch(/couldn't keep/);
+  expect(
+    await keep(
+      await made(),
+      store((kept) => ({ ...kept, privateKey: {} as CryptoKey }))
+    )
+  ).toMatch(/couldn't keep/);
 });
 
 test("a read that fails says why", async () => {
-  expect(await keep(await made(), store(() => Promise.reject(new Error("DataCloneError: the key can't be read"))))).toMatch(/DataCloneError: the key can't be read/);
+  expect(
+    await keep(
+      await made(),
+      store(() =>
+        Promise.reject(new Error("DataCloneError: the key can't be read"))
+      )
+    )
+  ).toMatch(/DataCloneError: the key can't be read/);
 });
 
 test("a write is done only once its transaction is: its request's success alone isn't enough", async () => {
@@ -58,7 +106,12 @@ test("a write is done only once its transaction is: its request's success alone 
 // A scratch store: `back` as the read gives it; `removed` once the entry is dropped.
 const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
   let kept: Pairing | undefined;
-  const s = { removed: false, put: async (value: Pairing) => void (kept = value), read: async () => back(kept!), remove: async () => void (s.removed = true) };
+  const s = {
+    removed: false,
+    put: async (value: Pairing) => void (kept = value),
+    read: async () => back(kept!),
+    remove: async () => void (s.removed = true),
+  };
   return s;
 };
 
@@ -75,12 +128,37 @@ test("a browser that gives the throwaway key back empty can't; the entry is drop
 });
 
 test("a browser whose storage fails can't", async () => {
-  expect(await canKeep({ put: () => Promise.reject(new Error("QuotaExceededError")), read: async () => undefined, remove: async () => {} }, true)).toBe(false);
+  expect(
+    await canKeep(
+      {
+        put: () => Promise.reject(new Error("QuotaExceededError")),
+        read: async () => undefined,
+        remove: async () => {},
+      },
+      true
+    )
+  ).toBe(false);
 });
 
-const unbase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const unbase64 = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const dh = async (key: CryptoKey, publicKey: string) =>
-  new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: await crypto.subtle.importKey("raw", unbase64(publicKey), { name: "X25519" }, false, []) }, key, 256));
+  new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: "X25519",
+        public: await crypto.subtle.importKey(
+          "raw",
+          unbase64(publicKey),
+          { name: "X25519" },
+          false,
+          []
+        ),
+      },
+      key,
+      256
+    )
+  );
 
 test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-GCM key and ciphertext", async () => {
   const { publicKey, kept, privateKey } = await newKey(false);
@@ -91,13 +169,29 @@ test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-G
   expect(wrap.iv.length).toBe(12);
   expect(privateKey.extractable).toBe(false);
   // Unwrapped on a later load: the same key, still not extractable, agreeing with a peer as the first handle does.
-  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, ...kept };
+  const pairing: Pairing = {
+    relay: "r",
+    mac: "m",
+    macKey: "k",
+    publicKey,
+    ...kept,
+  };
   const unwrapped = await privateKeyOf(pairing);
   expect(unwrapped.extractable).toBe(false);
-  const peer = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-  const peerPublic = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", peer.publicKey))));
-  expect(await dh(unwrapped, peerPublic)).toEqual(await dh(privateKey, peerPublic));
-  expect(await dh(peer.privateKey, publicKey)).toEqual(await dh(unwrapped, peerPublic));
+  const peer = (await crypto.subtle.generateKey({ name: "X25519" }, false, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
+  const peerPublic = btoa(
+    String.fromCharCode(
+      ...new Uint8Array(await crypto.subtle.exportKey("raw", peer.publicKey))
+    )
+  );
+  expect(await dh(unwrapped, peerPublic)).toEqual(
+    await dh(privateKey, peerPublic)
+  );
+  expect(await dh(peer.privateKey, publicKey)).toEqual(
+    await dh(unwrapped, peerPublic)
+  );
   // Each key its own IV.
   expect((await newKey(false)).kept.wrap!.iv).not.toEqual(wrap.iv);
 });
@@ -105,7 +199,11 @@ test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-G
 // A scratch store for the probe: `back` as the read gives it.
 const probing = (back: (kept: Pairing) => Pairing | undefined) => {
   let kept: Pairing | undefined;
-  return { put: async (value: Pairing) => void (kept = value), read: async () => back(kept!), remove: async () => {} };
+  return {
+    put: async (value: Pairing) => void (kept = value),
+    read: async () => back(kept!),
+    remove: async () => {},
+  };
 };
 
 test("a browser whose probe keeps a plain key stores no AES key and no wrapped bytes: the key stays non-extractable", async () => {
@@ -125,44 +223,84 @@ test("a browser whose probe gives the plain key back empty (WebKit today) keeps 
 
 test("a wrapped pairing kept and read back is kept; one whose ciphertext comes back changed isn't", async () => {
   const { publicKey, kept } = await newKey(false);
-  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, ...kept };
-  expect(await keep(pairing, store((kept) => kept))).toBeNull();
+  const pairing: Pairing = {
+    relay: "r",
+    mac: "m",
+    macKey: "k",
+    publicKey,
+    ...kept,
+  };
+  expect(
+    await keep(
+      pairing,
+      store((kept) => kept)
+    )
+  ).toBeNull();
   const bent = new Uint8Array(kept.wrap!.wrapped.slice(0));
   bent[0] ^= 1;
-  expect(await keep(pairing, store((kept) => ({ ...kept, wrap: { ...kept.wrap!, wrapped: bent.buffer } })))).toMatch(/couldn't keep/);
+  expect(
+    await keep(
+      pairing,
+      store((kept) => ({
+        ...kept,
+        wrap: { ...kept.wrap!, wrapped: bent.buffer },
+      }))
+    )
+  ).toMatch(/couldn't keep/);
 });
 
 test("a pairing kept the old way still reads, its key as it was", async () => {
   const old = await made();
   expect(await privateKeyOf(old)).toBe(old.privateKey!);
-  expect(await keep(old, store((kept) => kept))).toBeNull();
+  expect(
+    await keep(
+      old,
+      store((kept) => kept)
+    )
+  ).toBeNull();
 });
 
 test("the relay key's private half is never exported: only public halves, as raw bytes", () => {
   for (const file of ["remote-link.ts", "remote.ts", "join.ts"]) {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-    for (const call of source.match(/exportKey\([^)]*\)/g) ?? []) expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/);
+    for (const call of source.match(/exportKey\([^)]*\)/g) ?? [])
+      expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/);
   }
 });
 
 test("a pairing the browser can't use names the step its host has", async () => {
   const { again } = await import("./remote-link");
-  expect(again("console.withzero.dev")).toBe("Join it again with your Secret Key");
+  expect(again("console.withzero.dev")).toBe(
+    "Join it again with your Secret Key"
+  );
   expect(again("local.console.withzero.dev")).toBe("Pair it again");
   expect(again("zero.localhost")).toBe("Pair it again");
 });
 
 test("a pairing kept on the retired beta relay is read on the production one", () => {
-  const kept = { relay: "wss://beta-relay.withzero.dev", mac: "m", macKey: "k", publicKey: "p" };
-  expect(moved({ ...kept, previous: kept })).toEqual({ ...kept, relay: "wss://relay.withzero.dev", previous: { ...kept, relay: "wss://relay.withzero.dev" } });
-  expect(moved({ ...kept, relay: "wss://relay.example" })?.relay).toBe("wss://relay.example");
+  const kept = {
+    relay: "wss://beta-relay.withzero.dev",
+    mac: "m",
+    macKey: "k",
+    publicKey: "p",
+  };
+  expect(moved({ ...kept, previous: kept })).toEqual({
+    ...kept,
+    relay: "wss://relay.withzero.dev",
+    previous: { ...kept, relay: "wss://relay.withzero.dev" },
+  });
+  expect(moved({ ...kept, relay: "wss://relay.example" })?.relay).toBe(
+    "wss://relay.example"
+  );
   expect(moved(undefined)).toBeUndefined();
 });
 
 test("the Noise wasm's fetch that failed is asked again: one blip isn't kept for good", async () => {
   const { askedOnce } = await import("./remote-link");
   let asked = 0;
-  const read = askedOnce(async () => (++asked < 3 ? Promise.reject(new TypeError("Failed to fetch")) : "wasm"));
+  const read = askedOnce(async () =>
+    ++asked < 3 ? Promise.reject(new TypeError("Failed to fetch")) : "wasm"
+  );
   await expect(read()).rejects.toThrow("Failed to fetch");
   await expect(read()).rejects.toThrow("Failed to fetch");
   expect(await read()).toBe("wasm");
@@ -174,10 +312,16 @@ test("the Noise wasm's fetch that failed is asked again: one blip isn't kept for
 // The relay's limit, in its exact words (apps/relay/relay.js `spent`): the words, and the next 00:00 UTC.
 test("the relay's daily limit is read from its words; another 1008 is not a limit", async () => {
   const { relayLimit } = await import("./remote-link");
-  const spent = "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
+  const spent =
+    "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
   const now = Date.parse("2026-12-04T21:30:00Z");
-  expect(relayLimit(spent, now)).toEqual({ text: spent, until: Date.parse("2026-12-05T00:00:00Z") });
-  expect(relayLimit(spent, Date.parse("2026-12-04T00:00:00Z"))?.until).toBe(Date.parse("2026-12-05T00:00:00Z"));
+  expect(relayLimit(spent, now)).toEqual({
+    text: spent,
+    until: Date.parse("2026-12-05T00:00:00Z"),
+  });
+  expect(relayLimit(spent, Date.parse("2026-12-04T00:00:00Z"))?.until).toBe(
+    Date.parse("2026-12-05T00:00:00Z")
+  );
   expect(relayLimit("2 phones at once at most", now)).toBeNull();
   expect(relayLimit("Mac reconnected", now)).toBeNull();
 });

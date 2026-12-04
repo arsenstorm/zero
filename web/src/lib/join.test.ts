@@ -20,12 +20,28 @@ test("a join no machine answers ends with why, so it can be tried again", async 
   const real = globalThis.WebSocket;
   globalThis.WebSocket = Silent as unknown as typeof WebSocket;
   WAIT.answer = 50;
-  const raw = async (key: CryptoKey) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", key))));
-  const noise = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
-  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign"])) as CryptoKeyPair;
-  const machine = { relay: "wss://relay.example", mac: "m", noise: await raw(noise.publicKey), signing: await raw(signing.publicKey) };
+  const raw = async (key: CryptoKey) =>
+    btoa(
+      String.fromCharCode(
+        ...new Uint8Array(await crypto.subtle.exportKey("raw", key))
+      )
+    );
+  const noise = (await crypto.subtle.generateKey({ name: "X25519" }, true, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
+  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+    "sign",
+  ])) as CryptoKeyPair;
+  const machine = {
+    relay: "wss://relay.example",
+    mac: "m",
+    noise: await raw(noise.publicKey),
+    signing: await raw(signing.publicKey),
+  };
   try {
-    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/didn't answer/);
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
+      /didn't answer/
+    );
   } finally {
     globalThis.WebSocket = real;
     WAIT.answer = 20_000;
@@ -49,20 +65,41 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
   }
   const real = { socket: globalThis.WebSocket, fetch: globalThis.fetch };
   globalThis.WebSocket = Refused as unknown as typeof WebSocket;
-  const raw = async (key: CryptoKey) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", key))));
-  const noise = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
-  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign"])) as CryptoKeyPair;
-  const machine = { relay: "wss://relay.example", mac: "m", noise: await raw(noise.publicKey), signing: await raw(signing.publicKey) };
+  const raw = async (key: CryptoKey) =>
+    btoa(
+      String.fromCharCode(
+        ...new Uint8Array(await crypto.subtle.exportKey("raw", key))
+      )
+    );
+  const noise = (await crypto.subtle.generateKey({ name: "X25519" }, true, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
+  const signing = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+    "sign",
+  ])) as CryptoKeyPair;
+  const machine = {
+    relay: "wss://relay.example",
+    mac: "m",
+    noise: await raw(noise.publicKey),
+    signing: await raw(signing.publicKey),
+  };
   const asked: string[] = [];
   try {
     // The wasm's own fetch passes; the relay's status is the stub's.
     const stub = (status: (url: string) => Promise<Response>) =>
-      (globalThis.fetch = ((url: string | URL, init?: RequestInit) => (String(url).endsWith("/status") ? status(String(url)) : real.fetch(url, init))) as typeof fetch);
+      (globalThis.fetch = ((url: string | URL, init?: RequestInit) =>
+        String(url).endsWith("/status")
+          ? status(String(url))
+          : real.fetch(url, init)) as typeof fetch);
     stub(async (url) => (asked.push(url), new Response(null)));
-    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/wouldn't link to that machine/);
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
+      /wouldn't link to that machine/
+    );
     expect(asked).toEqual(["https://relay.example/status"]);
     stub(() => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/check this device's connection/);
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
+      /check this device's connection/
+    );
   } finally {
     Object.assign(globalThis, { WebSocket: real.socket, fetch: real.fetch });
   }
@@ -81,7 +118,8 @@ test("a backup code typed as the Secret Key, and the reverse: each says which se
   }
   expect(codeProblem(code)).toBeNull();
   expect(codeProblem("anything else")).toBeNull();
-  for (const typed of [key, "z1 23456a"]) expect(codeProblem(typed)).toStartWith("That is your Secret Key");
+  for (const typed of [key, "z1 23456a"])
+    expect(codeProblem(typed)).toStartWith("That is your Secret Key");
 });
 
 // The page left while the key was made: the ask never reaches the machine's inbox.
@@ -99,7 +137,18 @@ test("an ask given up before it dials opens no socket", async () => {
   const stop = new AbortController();
   stop.abort();
   try {
-    await expect(joinByAsk({ relay: "wss://relay.example", mac: "m", noise: "AAAA", signing: "AAAA" }, () => {}, stop.signal)).rejects.toThrow(/Cancel|abort/i);
+    await expect(
+      joinByAsk(
+        {
+          relay: "wss://relay.example",
+          mac: "m",
+          noise: "AAAA",
+          signing: "AAAA",
+        },
+        () => {},
+        stop.signal
+      )
+    ).rejects.toThrow(/Cancel|abort/i);
     expect(opened).toBe(0);
   } finally {
     globalThis.WebSocket = real;
@@ -122,7 +171,17 @@ test("a machine listed with a key that is no key ends at once, saying so", async
   WAIT.answer = 300;
   const began = Date.now();
   try {
-    await expect(joinByKey({ relay: "wss://relay.example", mac: "m", noise: "not base64 !!", signing: "%%%" }, makeSecretKey())).rejects.toThrow(/isn't the one your account lists/);
+    await expect(
+      joinByKey(
+        {
+          relay: "wss://relay.example",
+          mac: "m",
+          noise: "not base64 !!",
+          signing: "%%%",
+        },
+        makeSecretKey()
+      )
+    ).rejects.toThrow(/isn't the one your account lists/);
     expect(Date.now() - began).toBeLessThan(250);
   } finally {
     globalThis.WebSocket = real;

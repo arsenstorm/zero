@@ -3,7 +3,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { levelsOf, providerName } from "../lib/models";
 import { useZero } from "../lib/zero";
 import { Mark } from "./Mark";
-import { type AccountPick, advisorsOf, type Group, type Row } from "./ModelSelector";
+import {
+  type AccountPick,
+  advisorsOf,
+  type Group,
+  type Row,
+} from "./ModelSelector";
 import { Icon } from "./ui/icon";
 import { card, line } from "./ui/look";
 
@@ -40,8 +45,10 @@ export function Picker({
   const [query, setQuery] = useState("");
   // The row the details are for: the highlighted one, kept as the pointer leaves the list for the details.
   const [shownKey, setShownKey] = useState(currentKey);
-  const shown = groups.flatMap((g) => g.items).find((r) => r.key === shownKey) ?? current;
-  const coarse = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+  const shown =
+    groups.flatMap((g) => g.items).find((r) => r.key === shownKey) ?? current;
+  const coarse =
+    typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
   const aim = useAim();
 
   return (
@@ -50,10 +57,18 @@ export function Picker({
       value={current}
       isItemEqualToValue={(a: Row, b: Row) => a.key === b.key}
       itemToStringLabel={(row: Row) => row.name}
-      filter={(row: Row, q: string) => `${row.name} ${providerName[row.provider] ?? row.provider}`.toLowerCase().includes(q.trim().toLowerCase())}
+      filter={(row: Row, q: string) =>
+        `${row.name} ${providerName[row.provider] ?? row.provider}`
+          .toLowerCase()
+          .includes(q.trim().toLowerCase())
+      }
       inputValue={query}
       onInputValueChange={(value, details) => {
-        if (details.reason === "input-change" || details.reason === "input-clear") setQuery(value);
+        if (
+          details.reason === "input-change" ||
+          details.reason === "input-clear"
+        )
+          setQuery(value);
       }}
       open={open}
       onOpenChange={(next, details) => {
@@ -79,7 +94,13 @@ export function Picker({
     >
       <Combobox.Trigger {...trigger}>{children}</Combobox.Trigger>
       <Combobox.Portal>
-        <Combobox.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-50">
+        <Combobox.Positioner
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          collisionPadding={8}
+          className="z-50"
+        >
           <Combobox.Popup
             initialFocus={!coarse}
             className={`${card} flex max-h-none w-[560px] beside:max-h-(--available-height) max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 stacked:w-[calc(100vw-16px)] stacked:flex-col`}
@@ -102,7 +123,11 @@ export function Picker({
                 className="h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px]"
               >
                 {(group: Group) => (
-                  <Combobox.Group key={group.value} items={group.items} className="[&+&]:mt-1.5">
+                  <Combobox.Group
+                    key={group.value}
+                    items={group.items}
+                    className="[&+&]:mt-1.5"
+                  >
                     <Combobox.GroupLabel className="flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium text-muted select-none">
                       <Mark provider={group.provider} className="size-3" />
                       {group.value}
@@ -117,8 +142,14 @@ export function Picker({
                           data-shown={row.key === shown.key || undefined}
                           className="relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-shown:bg-menu-hover data-shown:text-menu-hot data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
                         >
-                          <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                          {row.model?.provider && <span className="shrink-0 text-[12px] text-muted">{row.model.provider}</span>}
+                          <span className="min-w-0 flex-1 truncate">
+                            {row.name}
+                          </span>
+                          {row.model?.provider && (
+                            <span className="shrink-0 text-[12px] text-muted">
+                              {row.model.provider}
+                            </span>
+                          )}
                           <Combobox.ItemIndicator className="ml-2 shrink-0 text-menu-icon">
                             <Icon name="check" className="size-4" />
                           </Combobox.ItemIndicator>
@@ -129,7 +160,16 @@ export function Picker({
                 )}
               </Combobox.List>
             </div>
-            <Details row={shown} current={current} effort={effort} advisor={advising} account={account} pick={pickRow} pickAdvisor={pickAdvisor} ref={aim.pane} />
+            <Details
+              row={shown}
+              current={current}
+              effort={effort}
+              advisor={advising}
+              account={account}
+              pick={pickRow}
+              pickAdvisor={pickAdvisor}
+              ref={aim.pane}
+            />
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>
@@ -160,25 +200,43 @@ function Details({
 }) {
   const models = useZero((s) => s.models[row.provider]) ?? [];
   const accounts = useZero((s) => s.accounts);
-  const levels = row.model?.noEffort ? [] : levelsOf(row.provider, models, row.id);
+  const levels = row.model?.noEffort
+    ? []
+    : levelsOf(row.provider, models, row.id);
   const isCurrent = row.key === current.key;
   // Its effort: the one in use on the current model, else the model's own default.
   // Claude Code names no default level; it runs at high (the Mac's choices say so too).
-  const level = isCurrent && levels.some((l) => l.id === effort) ? effort : (row.model?.defaultLevel ?? (row.provider === "claude" ? "high" : undefined));
-  const mine = accounts?.signins.filter((a) => a.cli === row.provider && !a.pending) ?? [];
+  const level =
+    isCurrent && levels.some((l) => l.id === effort)
+      ? effort
+      : (row.model?.defaultLevel ??
+        (row.provider === "claude" ? "high" : undefined));
+  const mine =
+    accounts?.signins.filter((a) => a.cli === row.provider && !a.pending) ?? [];
   // Another agent's accounts only where they can be picked for it (New task's `others`): a task changes its own agent's.
-  const showAccounts = account && mine.length > 1 && (row.provider === current.provider || !!account.others);
+  const showAccounts =
+    account &&
+    mine.length > 1 &&
+    (row.provider === current.provider || !!account.others);
   const advisors = pickAdvisor ? advisorsOf(row) : [];
   // Its advisor: the current model's; another has none until it's picked.
   const advised = isCurrent ? advisor : "";
-  const signin = (row.provider === current.provider ? account?.signin : account?.others?.(row.provider)) ?? accounts?.defaults[row.provider] ?? null;
+  const signin =
+    (row.provider === current.provider
+      ? account?.signin
+      : account?.others?.(row.provider)) ??
+    accounts?.defaults[row.provider] ??
+    null;
   return (
     <div
       ref={ref}
       aria-label={`${row.name} details`}
       className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto beside:h-[368px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0"
     >
-      <p className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]" title={row.name}>
+      <p
+        className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]"
+        title={row.name}
+      >
         {row.name}
       </p>
       <p className="flex items-center gap-1.5 text-[12px] text-muted">
@@ -191,8 +249,14 @@ function Details({
           </>
         )}
       </p>
-      {row.model?.detail && <p className="mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-menu-text text-pretty">{row.model.detail}</p>}
-      {row.model?.context && <p className="text-[12px] text-muted">{row.model.context}</p>}
+      {row.model?.detail && (
+        <p className="mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-menu-text text-pretty">
+          {row.model.detail}
+        </p>
+      )}
+      {row.model?.context && (
+        <p className="text-[12px] text-muted">{row.model.context}</p>
+      )}
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <>
           <div className={`${line} mx-[-16px] mt-3`} />
@@ -203,7 +267,11 @@ function Details({
           <span aria-hidden className="text-[13px] text-menu-text">
             Effort
           </span>
-          <div role="radiogroup" aria-label="Effort" className="flex rounded-lg bg-menu-hover p-0.5">
+          <div
+            role="radiogroup"
+            aria-label="Effort"
+            className="flex rounded-lg bg-menu-hover p-0.5"
+          >
             {levels.map((l) => (
               <button
                 key={l.id}
@@ -226,7 +294,12 @@ function Details({
           <span aria-hidden className="text-[13px] text-menu-text">
             Advisor
           </span>
-          <div role="radiogroup" aria-label="Advisor" title="A stronger model it consults mid-turn" className="flex rounded-lg bg-menu-hover p-0.5">
+          <div
+            role="radiogroup"
+            aria-label="Advisor"
+            title="A stronger model it consults mid-turn"
+            className="flex rounded-lg bg-menu-hover p-0.5"
+          >
             {[{ id: "", name: "None" }, ...advisors].map((a) => (
               <button
                 key={a.id}
@@ -249,9 +322,13 @@ function Details({
           </span>
           <div
             role="radiogroup"
-            aria-label={account.busy ? "Account, off until its turn ends" : "Account"}
+            aria-label={
+              account.busy ? "Account, off until its turn ends" : "Account"
+            }
             aria-disabled={account.busy || undefined}
-            title={account.busy ? "Stop its turn to change the account" : undefined}
+            title={
+              account.busy ? "Stop its turn to change the account" : undefined
+            }
             className="flex flex-col"
           >
             {mine.map((a) => (
@@ -261,14 +338,20 @@ function Details({
                 role="radio"
                 aria-checked={a.id === signin}
                 disabled={account.busy}
-                onClick={() => a.id !== signin && account.onChange(a.id, row.provider)}
+                onClick={() =>
+                  a.id !== signin && account.onChange(a.id, row.provider)
+                }
                 className="-mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-menu-text transition-colors duration-150 not-disabled:hover:bg-menu-hover disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
               >
                 <span className="min-w-0 flex-1 truncate">
                   {a.label}
-                  {a.plan && <span className="text-muted capitalize"> · {a.plan}</span>}
+                  {a.plan && (
+                    <span className="text-muted capitalize"> · {a.plan}</span>
+                  )}
                 </span>
-                {a.id === signin && <Icon name="check" className="size-3.5 text-menu-icon" />}
+                {a.id === signin && (
+                  <Icon name="check" className="size-3.5 text-menu-icon" />
+                )}
               </button>
             ))}
           </div>
@@ -278,9 +361,9 @@ function Details({
   );
 }
 
-
 // The Mac's names for the levels: "xhigh" reads Extra high.
-const effortName = (id: string, name: string) => (id === "xhigh" ? "Extra high" : name);
+const effortName = (id: string, name: string) =>
+  id === "xhigh" ? "Extra high" : name;
 
 // As the Mac's selector aims (Selector.swift `aim`): a pointer heading for the details pane crosses rows on its way, and
 // those don't take the details from the row it left. A highlight while it heads there waits; one where it rests, or
@@ -299,7 +382,15 @@ function useAim() {
       last.current = { x: e.clientX, y: e.clientY };
       if (!box || !from) return void (heading.current = false);
       // Inside the triangle from where it was to the pane's near edge: heading for it.
-      heading.current = e.clientX > from.x && inside(e.clientX, e.clientY, from, { x: box.left, y: box.top }, { x: box.left, y: box.bottom });
+      heading.current =
+        e.clientX > from.x &&
+        inside(
+          e.clientX,
+          e.clientY,
+          from,
+          { x: box.left, y: box.top },
+          { x: box.left, y: box.bottom }
+        );
     },
     // Left the list (for the pane, most often): a highlight still waiting never shows.
     leave: () => clearTimeout(timer.current),
@@ -313,7 +404,8 @@ function useAim() {
 
 type Point = { x: number; y: number };
 function inside(x: number, y: number, a: Point, b: Point, c: Point) {
-  const side = (p: Point, q: Point) => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);
+  const side = (p: Point, q: Point) =>
+    (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);
   const [d1, d2, d3] = [side(a, b), side(b, c), side(c, a)];
   return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
 }

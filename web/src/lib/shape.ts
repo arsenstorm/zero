@@ -2,11 +2,20 @@
 // bones were (a skeleton of another size makes the page jump).
 import { useEffect, useState } from "react";
 
-export function useShape(name: string, now: string | number | null | undefined, first: string): string {
+export function useShape(
+  name: string,
+  now: string | number | null | undefined,
+  first: string
+): string {
   const key = `zero.shape:${name}`;
-  const [was] = useState(() => (typeof localStorage !== "undefined" && localStorage.getItem(key)) || first);
+  const [was] = useState(
+    () =>
+      (typeof localStorage !== "undefined" && localStorage.getItem(key)) ||
+      first
+  );
   useEffect(() => {
-    if (now != null && now !== "" && now !== 0) localStorage.setItem(key, String(now));
+    if (now != null && now !== "" && now !== 0)
+      localStorage.setItem(key, String(now));
   }, [now, key]);
   return was;
 }
@@ -16,7 +25,8 @@ export function useShape(name: string, now: string | number | null | undefined, 
 export function useCount(name: string, now: number | null | undefined): number {
   const key = `zero.count:${name}`;
   const [was] = useState(() => {
-    const kept = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+    const kept =
+      typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
     return Number(kept) || 0;
   });
   useEffect(() => {

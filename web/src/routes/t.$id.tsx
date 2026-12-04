@@ -44,14 +44,30 @@ import {
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
 // Opened by a send on a paused task: loaded then.
-const ResumeDialog = lazy(() => import("../components/ResumeDialog").then((m) => ({ default: m.ResumeDialog })));
+const ResumeDialog = lazy(() =>
+  import("../components/ResumeDialog").then((m) => ({
+    default: m.ResumeDialog,
+  }))
+);
 
 // A link in a line of words: medium, on a dashed underline (as Later's).
-const goneLink = "font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4";
+const goneLink =
+  "font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4";
 
 // Until a task's items come, Skullet draws two turns in its shape: a message of the user's, an answer's lines.
-const said = (id: string, text: string): TaskConversation["items"][number] => ({ id, kind: { type: "user", text }, status: "done" });
-const answer = (id: string, text: string): TaskConversation["items"][number] => ({ id, kind: { type: "agent", text, finalAnswer: true }, status: "done" });
+const said = (id: string, text: string): TaskConversation["items"][number] => ({
+  id,
+  kind: { type: "user", text },
+  status: "done",
+});
+const answer = (
+  id: string,
+  text: string
+): TaskConversation["items"][number] => ({
+  id,
+  kind: { type: "agent", text, finalAnswer: true },
+  status: "done",
+});
 const sampleConversation: TaskConversation = {
   id: "",
   provider: "claude",
@@ -61,7 +77,10 @@ const sampleConversation: TaskConversation = {
   seq: 0,
   items: [
     said("s1", "A message of the user's, a line or so long."),
-    answer("s2", "An answer's first line, which runs on for a while.\n\nA second paragraph, about as long as the first one is, with a few more words."),
+    answer(
+      "s2",
+      "An answer's first line, which runs on for a while.\n\nA second paragraph, about as long as the first one is, with a few more words."
+    ),
     said("s3", "A shorter message."),
     answer("s4", "Another answer, a line and a half long, before it ends."),
   ],
@@ -88,20 +107,37 @@ function TaskPage() {
   // copy stays, as the web draws no card of its own for those.
   const approvals = conversation?.approvals ?? [];
   const open = asks.filter(
-    (a) => askTask(a) === id && inInbox(a, ran) && !approvals.some((p) => p.id === a.request),
+    (a) =>
+      askTask(a) === id &&
+      inInbox(a, ran) &&
+      !approvals.some((p) => p.id === a.request)
   );
   const mine = sending.filter((s) => s.session === id);
   const rows = useZero((s) => s.rows);
   const queuing = useZero((s) => s.queuing);
   const steering = useZero((s) => s.steering);
-  const { queued, held } = queueOf({ rows, queuing, steering }, id, conversation?.items);
+  const { queued, held } = queueOf(
+    { rows, queuing, steering },
+    id,
+    conversation?.items
+  );
   // Said for the task it happened on: the page stays as the task changes (lib/kept.ts).
   const [saidHere, setSaidHere] = useState<Kept<string>>(null);
   const queueError = forTask(saidHere, id);
-  const setQueueError = (text: string | null) => setSaidHere(text === null ? null : { id, value: text });
-  const said = (what: string) => (e: unknown) => setQueueError(`Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`);
+  const setQueueError = (text: string | null) =>
+    setSaidHere(text === null ? null : { id, value: text });
+  const said = (what: string) => (e: unknown) =>
+    setQueueError(
+      `Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`
+    );
   const back = (item: { text: string; images?: string[] }) =>
-    composer.current?.put(item.text, (item.images ?? []).map((path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) })));
+    composer.current?.put(
+      item.text,
+      (item.images ?? []).map((path) => ({
+        path,
+        preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`),
+      }))
+    );
   // Queued without waiting for zerod's word, as the Mac does: the box is free for the next one at once. Refused, the
   // words come back to the box.
   function queue(text: string, images: string[], previews: string[]) {
@@ -119,13 +155,25 @@ function TaskPage() {
   const typed = useRef<(text: string) => void>(() => {});
   const draft = useMemo(() => {
     const kept = taskDraft(id);
-    return { ...kept, set: (text: string) => (kept.set(text), typed.current(text)) };
+    return {
+      ...kept,
+      set: (text: string) => (kept.set(text), typed.current(text)),
+    };
   }, [id]);
-  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; quote: (text: string) => void; take: (text: string) => void; focus: () => void }>(null);
+  const composer = useRef<{
+    put: (text: string, images: { path: string; preview?: string }[]) => void;
+    quote: (text: string) => void;
+    take: (text: string) => void;
+    focus: () => void;
+  }>(null);
   // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
   // out of the box if it's still as it came back.
   const navigate = useNavigate();
-  const [undoable, setUndoable] = useState<{ undo?: string | null; conversation: boolean; text: string } | null>(null);
+  const [undoable, setUndoable] = useState<{
+    undo?: string | null;
+    conversation: boolean;
+    text: string;
+  } | null>(null);
   // Its 6 s wait while the pointer or the focus is on it, and start again as they leave.
   const [holding, setHolding] = useState(false);
   useEffect(() => {
@@ -153,10 +201,12 @@ function TaskPage() {
     const done = undoable;
     setUndoable(null);
     if (!done) return;
-    zero.unrewind(id, done.undo, done.conversation).then(
-      () => done.conversation && composer.current?.take(done.text),
-      said("undo"),
-    );
+    zero
+      .unrewind(id, done.undo, done.conversation)
+      .then(
+        () => done.conversation && composer.current?.take(done.text),
+        said("undo")
+      );
   }
   // A branch's message, waiting for its page: in the box to send there.
   useEffect(() => {
@@ -177,14 +227,24 @@ function TaskPage() {
       await zero.call("unqueue", { session: id, item: item.id });
       return true;
     } catch (e) {
-      if (!sentOn(e)) setQueueError(`Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`);
+      if (!sentOn(e))
+        setQueueError(
+          `Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`
+        );
       return false;
     }
   }
   // Words and their images into the box, each image's preview fetched when this browser has none.
   async function withImages(item: { text: string; images?: string[] }) {
     const images = await Promise.all(
-      (item.images ?? []).map(async (path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) ?? (await zero.image(path, MESSAGE_SIDE, conversation?.device).catch(() => undefined)) })),
+      (item.images ?? []).map(async (path) => ({
+        path,
+        preview:
+          zero.seen.get(`${MESSAGE_SIDE} ${path}`) ??
+          (await zero
+            .image(path, MESSAGE_SIDE, conversation?.device)
+            .catch(() => undefined)),
+      }))
     );
     composer.current?.put(item.text, images);
   }
@@ -205,13 +265,15 @@ function TaskPage() {
   const missing = forTask(gone, id);
   useEffect(() => {
     setGone(null);
-    if (status === "ready") zero.recent(id).catch((e: Error) => setGone({ id, value: e.message }));
+    if (status === "ready")
+      zero.recent(id).catch((e: Error) => setGone({ id, value: e.message }));
   }, [id, status]);
   // Archived while open (from the Mac, or another tab): its conversation leaves the store, and so does the page.
   const loaded = useRef<string | null>(null);
   useEffect(() => {
     if (conversation) loaded.current = id;
-    else if (loaded.current === id && status === "ready") setGone({ id, value: "it was archived." });
+    else if (loaded.current === id && status === "ready")
+      setGone({ id, value: "it was archived." });
   }, [id, status, !conversation]);
 
   const own = tasks.find((t) => t.id === id);
@@ -225,29 +287,48 @@ function TaskPage() {
   // The relay's daily limit, in its words.
   const limited = useZero((s) => s.limited?.text);
   const since = own?.since ? stamp(own.since * 1000) : null;
-  const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
+  const name =
+    row?.task ??
+    (conversation ? taskName(conversation) : own ? nameOf(own) : "");
   // In both bars: held while it loads, said when Zero can't open it.
   const title = name || (missing ? "No such task" : null);
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
-  const state = row ? shownState(row) : lead && member ? workerState(lead, member) : undefined;
-  const working = conversation?.status === "working" || conversation?.status === "starting";
+  const state = row
+    ? shownState(row)
+    : lead && member
+      ? workerState(lead, member)
+      : undefined;
+  const working =
+    conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
   // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.
   const paused = state === "paused";
   typed.current = (text) => {
     zero.markSeen(id);
-    if (!text || conversation?.status !== "offline" || paused || away || lost || Date.now() - warmed.current < 60_000) return;
+    if (
+      !text ||
+      conversation?.status !== "offline" ||
+      paused ||
+      away ||
+      lost ||
+      Date.now() - warmed.current < 60_000
+    )
+      return;
     warmed.current = Date.now();
     zero.call("resume", { session: id }).catch(() => {});
   };
   // A message of the user's its CLI holds, not yet read by the model: Stop lets it start the next turn.
-  const waiting = !!conversation?.items.some((i) => heldMessage(i, conversation.items));
+  const waiting = !!conversation?.items.some((i) =>
+    heldMessage(i, conversation.items)
+  );
   // The docked ask card lies over the conversation's end: its height is kept under the last row, and it sinks as the
   // page is scrolled up (the foot's `--below`).
   const foot = useRef<HTMLDivElement>(null);
   const [dockRoom, setDockRoom] = useState(0);
-  const [asking, setAsking] = useState<((choice: "resume" | "queue" | null) => void) | null>(null);
+  const [asking, setAsking] = useState<
+    ((choice: "resume" | "queue" | null) => void) | null
+  >(null);
   const resuming = useRef(false);
   const askResume = () =>
     new Promise<boolean>((done) =>
@@ -255,27 +336,40 @@ function TaskPage() {
         setAsking(null);
         resuming.current = choice === "resume";
         done(!!choice);
-      }),
+      })
     );
   const resume = () => zero.call("unpause", { sessions: [id] });
   // Queued first: zerod's Resume gives the agent what came meanwhile, then the message.
   function sendPaused(text: string, images: string[], previews: string[]) {
     setQueueError(null);
-    zero.queue(id, text, images, previews).then(() => resuming.current && resume()).catch((e) => {
-      back({ text, images });
-      said("queue")(e);
-    });
+    zero
+      .queue(id, text, images, previews)
+      .then(() => resuming.current && resume())
+      .catch((e) => {
+        back({ text, images });
+        said("queue")(e);
+      });
     return Promise.resolve();
   }
-  const menu = conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />;
+  const menu = conversation && (
+    <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />
+  );
   // Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
   const workspaces = useZero((s) => s.workspaces);
   const place = row?.workspace ?? own?.workspace ?? "zero";
   const crumbs = lead
-    ? [<CrumbLink key="lead" to="/t/$id" params={{ id: lead.session }}>{lead.task}</CrumbLink>]
+    ? [
+        <CrumbLink key="lead" to="/t/$id" params={{ id: lead.session }}>
+          {lead.task}
+        </CrumbLink>,
+      ]
     : macName
       ? [macName]
-      : [<CrumbLink key="space" to="/">{workspaces.find((w) => w.id === place)?.name ?? "Zero"}</CrumbLink>];
+      : [
+          <CrumbLink key="space" to="/">
+            {workspaces.find((w) => w.id === place)?.name ?? "Zero"}
+          </CrumbLink>,
+        ];
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -294,25 +388,61 @@ function TaskPage() {
           menu={menu}
           trail={<TaskSteps id={id} />}
         />
-        {(conversation ? !(away && !conversation.items.length) : !away && !missing) ? (
+        {(
+          conversation
+            ? !(away && !conversation.items.length)
+            : !away && !missing
+        ) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <Skeleton data={conversation ?? null} sample={sampleConversation} label="Loading the conversation" className={fills}>
+            <Skeleton
+              data={conversation ?? null}
+              sample={sampleConversation}
+              label="Loading the conversation"
+              className={fills}
+            >
               {(shown) => (
-                <Quoting.Provider value={(text) => composer.current?.quote(text)}>
-                  <Conversation conversation={shown} sending={mine} rewinds={away ? undefined : rewinds} endRoom={dockRoom} onBelow={(px) => foot.current?.style.setProperty("--below", `${px}px`)} />
+                <Quoting.Provider
+                  value={(text) => composer.current?.quote(text)}
+                >
+                  <Conversation
+                    conversation={shown}
+                    sending={mine}
+                    rewinds={away ? undefined : rewinds}
+                    endRoom={dockRoom}
+                    onBelow={(px) =>
+                      foot.current?.style.setProperty("--below", `${px}px`)
+                    }
+                  />
                 </Quoting.Provider>
               )}
             </Skeleton>
-            {conversation?.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
+            {conversation?.issues?.length ? (
+              <IssueStrip key={id} issues={conversation.issues} />
+            ) : null}
           </div>
         ) : away ? (
-          <EmptyState fill ghost={false} title={`${macName} is offline`} detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`} />
+          <EmptyState
+            fill
+            ghost={false}
+            title={`${macName} is offline`}
+            detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
+          />
         ) : missing ? (
-          <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
+          <p
+            role="alert"
+            className="flex-1 px-6 pt-10 text-center text-[15px] text-muted"
+          >
             {taskGone(missing) ? (
               <>
-                This task isn't here any more. It may be in <Link to="/archived" className={goneLink}>Archived tasks</Link> or in{" "}
-                <Link to="/later" className={goneLink}>Later</Link>.
+                This task isn't here any more. It may be in{" "}
+                <Link to="/archived" className={goneLink}>
+                  Archived tasks
+                </Link>{" "}
+                or in{" "}
+                <Link to="/later" className={goneLink}>
+                  Later
+                </Link>
+                .
               </>
             ) : (
               <>Zero can't open this task: {missing}</>
@@ -321,16 +451,32 @@ function TaskPage() {
         ) : null}
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
-          <div ref={foot} style={{ "--dock": `${dockRoom}px` } as React.CSSProperties} className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4">
+          <div
+            ref={foot}
+            style={{ "--dock": `${dockRoom}px` } as React.CSSProperties}
+            className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4"
+          >
             {/* Never hidden while it drives: Stop and Hand back are the user's brake (the lead's rule). */}
             {conversation && !away && !conversation.device && (
               <BrowserStrip
                 session={id}
                 fail={said("pass that to the browser for")}
-                over={open.length || approvals.length ? (queued.length > 0 || held || paused ? "narrow card" : "card") : "composer"}
+                over={
+                  open.length || approvals.length
+                    ? queued.length > 0 || held || paused
+                      ? "narrow card"
+                      : "card"
+                    : "composer"
+                }
               />
             )}
-            <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
+            <AskCard
+              asks={open}
+              approvals={approvals}
+              session={id}
+              said={
+                conversation?.items.findLast((i) => i.kind.type === "agent")?.id
+              }
               strip={queued.length > 0 || held || paused}
               onRoom={setDockRoom}
             />
@@ -361,45 +507,90 @@ function TaskPage() {
                 />
               )}
               {undoable && (
-                <div className="relative" onPointerEnter={() => setHolding(true)} onPointerLeave={() => setHolding(false)} onFocus={() => setHolding(true)} onBlur={() => setHolding(false)}>
-                  <Notice text="Rewound" action="Undo" onAction={undoRewind} className="absolute -top-10 left-1/2 -translate-x-1/2" />
+                <div
+                  className="relative"
+                  onPointerEnter={() => setHolding(true)}
+                  onPointerLeave={() => setHolding(false)}
+                  onFocus={() => setHolding(true)}
+                  onBlur={() => setHolding(false)}
+                >
+                  <Notice
+                    text="Rewound"
+                    action="Undo"
+                    onAction={undoRewind}
+                    className="absolute -top-10 left-1/2 -translate-x-1/2"
+                  />
                 </div>
               )}
               {conversation?.terminal ? (
                 <InTerminal conversation={conversation} machine={macName} />
               ) : (
-              <Composer
-                ref={composer}
-                key={id}
-                draft={draft}
-                label="Message"
-                tight
-                stopTip={waiting ? "Stop. Your waiting message starts the next turn" : undefined}
-                offline={lost && !away ? `${limited ?? "Can't reach your machine."} What you type stays here` : undefined}
-                placeholder={
-                  away
-                    ? `${macName} is offline${since ? ` since ${since}` : ""}`
-                    : paused
-                      ? "Send to resume it, or queue your message"
-                      : busy
-                        ? conversation?.provider === "opencode" ? "OpenCode answers one message at a time" : "Steer it while it works"
-                        : "Reply"
-                }
-                disabled={away}
-                onSend={paused ? sendPaused : (text, images, previews) => zero.send(id, text, images, previews)}
-                onQueue={busy && !away && !paused ? queue : undefined}
-                confirm={paused ? askResume : undefined}
-                upload={away ? undefined : (file) => zero.upload(file, conversation?.device)}
-                session={away || !conversation ? undefined : id}
-                onStop={busy && !away ? () => zero.interrupt(id) : undefined}
-              >
-                {conversation && !away && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
-                {!conversation && !away && <ChipsSkeleton sample={["A model", "Auto"]} label="Loading the task's model" />}
-              </Composer>
+                <Composer
+                  ref={composer}
+                  key={id}
+                  draft={draft}
+                  label="Message"
+                  tight
+                  stopTip={
+                    waiting
+                      ? "Stop. Your waiting message starts the next turn"
+                      : undefined
+                  }
+                  offline={
+                    lost && !away
+                      ? `${limited ?? "Can't reach your machine."} What you type stays here`
+                      : undefined
+                  }
+                  placeholder={
+                    away
+                      ? `${macName} is offline${since ? ` since ${since}` : ""}`
+                      : paused
+                        ? "Send to resume it, or queue your message"
+                        : busy
+                          ? conversation?.provider === "opencode"
+                            ? "OpenCode answers one message at a time"
+                            : "Steer it while it works"
+                          : "Reply"
+                  }
+                  disabled={away}
+                  onSend={
+                    paused
+                      ? sendPaused
+                      : (text, images, previews) =>
+                          zero.send(id, text, images, previews)
+                  }
+                  onQueue={busy && !away && !paused ? queue : undefined}
+                  confirm={paused ? askResume : undefined}
+                  upload={
+                    away
+                      ? undefined
+                      : (file) => zero.upload(file, conversation?.device)
+                  }
+                  session={away || !conversation ? undefined : id}
+                  onStop={busy && !away ? () => zero.interrupt(id) : undefined}
+                >
+                  {conversation && !away && (
+                    <RunAs
+                      conversation={conversation}
+                      busy={busy}
+                      next={busy ? (row ?? member)?.next : undefined}
+                      failed={setQueueError}
+                    />
+                  )}
+                  {!conversation && !away && (
+                    <ChipsSkeleton
+                      sample={["A model", "Auto"]}
+                      label="Loading the task's model"
+                    />
+                  )}
+                </Composer>
               )}
               {asking && (
                 <Suspense>
-                  <ResumeDialog choose={asking} focus={() => composer.current?.focus()} />
+                  <ResumeDialog
+                    choose={asking}
+                    focus={() => composer.current?.focus()}
+                  />
                 </Suspense>
               )}
             </div>
@@ -426,11 +617,20 @@ function RunAs({
   next?: BoardRow["next"];
   failed: (problem: string | null) => void;
 }) {
-  const keptModel = next?.provider !== undefined || next?.model !== undefined || next?.effort !== undefined || next?.advisor !== undefined;
+  const keptModel =
+    next?.provider !== undefined ||
+    next?.model !== undefined ||
+    next?.effort !== undefined ||
+    next?.advisor !== undefined;
   // Another agent kept for the next turn: its model, not this one's.
   const provider = next?.provider ?? c.provider;
-  const model = next?.model ?? (next?.provider === undefined ? c.model : undefined);
-  const effort = next?.effort ?? (next?.provider === undefined && next?.model === undefined ? c.effort : undefined);
+  const model =
+    next?.model ?? (next?.provider === undefined ? c.model : undefined);
+  const effort =
+    next?.effort ??
+    (next?.provider === undefined && next?.model === undefined
+      ? c.effort
+      : undefined);
   const permissions = next?.permissions ?? c.permissions ?? "auto";
   // Its own agent, and those of the take-over agents this machine can start (lib/agents.ts): none other, no other group.
   const ready = useZero((s) => s.status === "ready");
@@ -438,10 +638,16 @@ function RunAs({
     if (ready) for (const p of takeOver) zero.models(p);
   }, [ready]);
   const can = useZero((s) => startable(s).join());
-  const offered = agents.filter((p) => p === c.provider || (takeOver.includes(p) && can.split(",").includes(p)));
+  const offered = agents.filter(
+    (p) =>
+      p === c.provider || (takeOver.includes(p) && can.split(",").includes(p))
+  );
   // Kept for the next turn while one runs ("" kept is none).
   const advisor = next?.advisor ?? c.advisor ?? "";
-  const said = (e: unknown) => failed(`Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`);
+  const said = (e: unknown) =>
+    failed(
+      `Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`
+    );
   // Each pick clears what a refused one said.
   const pick = (change: Promise<unknown>) => {
     failed(null);
@@ -455,14 +661,23 @@ function RunAs({
         model={model}
         effort={effort}
         pending={keptModel}
-        account={{ signin: c.signin, busy, onChange: (id) => pick(zero.switchAccount(c.id, id)) }}
+        account={{
+          signin: c.signin,
+          busy,
+          onChange: (id) => pick(zero.switchAccount(c.id, id)),
+        }}
         onModel={(p, m, e) => pick(zero.switchModel(c.id, p, m, e ?? null))}
         // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
         onEffort={(e) => pick(zero.switchModel(c.id, provider, null, e))}
         advisor={advisor}
         onAdvisor={(a) => pick(zero.setAdvisor(c.id, a || null))}
       />
-      <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => pick(zero.setPermissions(c.id, p))} />
+      <PermissionsPick
+        provider={c.provider}
+        value={permissions}
+        pending={next?.permissions !== undefined}
+        onChange={(p) => pick(zero.setPermissions(c.id, p))}
+      />
     </>
   );
 }

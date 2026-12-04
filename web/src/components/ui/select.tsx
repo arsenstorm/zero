@@ -7,28 +7,44 @@ import { card, line, pill, row } from "./look";
 const Select = SelectPrimitive.Root;
 
 // A quiet pill in a toolbar (the composer's row): the chosen value and a chevron.
-function SelectTrigger({ className, children, ...props }: SelectPrimitive.Trigger.Props) {
+function SelectTrigger({
+  className,
+  children,
+  ...props
+}: SelectPrimitive.Trigger.Props) {
   return (
-    <SelectPrimitive.Trigger
-      className={cn(pill, className)}
-      {...props}
-    >
+    <SelectPrimitive.Trigger className={cn(pill, className)} {...props}>
       {children}
       {/* None in the composer's row on a phone, as the iPhone's chips: the row fits. */}
-      <Icon name="chevron-down" className="size-3.5 max-md:in-data-picks:hidden" />
+      <Icon
+        name="chevron-down"
+        className="size-3.5 max-md:in-data-picks:hidden"
+      />
     </SelectPrimitive.Trigger>
   );
 }
 
 function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
-  return <SelectPrimitive.Value className={cn("truncate", className)} {...props} />;
+  return (
+    <SelectPrimitive.Value className={cn("truncate", className)} {...props} />
+  );
 }
 
 // Under its trigger, as the Mac's menus open, not over it as macOS's own pop-up buttons do.
-function SelectContent({ className, children, ...props }: SelectPrimitive.Popup.Props) {
+function SelectContent({
+  className,
+  children,
+  ...props
+}: SelectPrimitive.Popup.Props) {
   return (
     <SelectPrimitive.Portal>
-      <SelectPrimitive.Positioner side="bottom" align="start" sideOffset={6} alignItemWithTrigger={false} className="z-50">
+      <SelectPrimitive.Positioner
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        alignItemWithTrigger={false}
+        className="z-50"
+      >
         <SelectPrimitive.Popup className={cn(card, className)} {...props}>
           <SelectPrimitive.List>{children}</SelectPrimitive.List>
         </SelectPrimitive.Popup>
@@ -37,10 +53,16 @@ function SelectContent({ className, children, ...props }: SelectPrimitive.Popup.
   );
 }
 
-function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Props) {
+function SelectItem({
+  className,
+  children,
+  ...props
+}: SelectPrimitive.Item.Props) {
   return (
     <SelectPrimitive.Item className={cn(row, "pr-2", className)} {...props}>
-      <SelectPrimitive.ItemText className="flex-1">{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText className="flex-1">
+        {children}
+      </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="ml-6">
         <Icon name="check" className="size-4 text-menu-icon" />
       </SelectPrimitive.ItemIndicator>
@@ -49,17 +71,30 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
 }
 
 // A section of the list under its title, as the Mac's selector has them ("Claude Code", "Codex").
-function SelectGroup({ label, children }: { label: string; children: React.ReactNode }) {
+function SelectGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <SelectPrimitive.Group className="[&+&]:mt-1.5">
-      <SelectPrimitive.GroupLabel className="flex h-7 items-center px-2 text-[12px] font-medium text-muted select-none">{label}</SelectPrimitive.GroupLabel>
+      <SelectPrimitive.GroupLabel className="flex h-7 items-center px-2 text-[12px] font-medium text-muted select-none">
+        {label}
+      </SelectPrimitive.GroupLabel>
       {children}
     </SelectPrimitive.Group>
   );
 }
 
-function SelectSeparator({ className, ...props }: SelectPrimitive.Separator.Props) {
-  return <SelectPrimitive.Separator className={cn(line, className)} {...props} />;
+function SelectSeparator({
+  className,
+  ...props
+}: SelectPrimitive.Separator.Props) {
+  return (
+    <SelectPrimitive.Separator className={cn(line, className)} {...props} />
+  );
 }
 
 // What the user picked, alone: Base UI also reports a change with no reason (its hidden input's, as a controlled value
@@ -70,4 +105,13 @@ const picked =
     if (value !== null && details.reason !== "none") pick(value);
   };
 
-export { picked, Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue };
+export {
+  picked,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+};

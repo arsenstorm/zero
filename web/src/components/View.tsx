@@ -5,13 +5,19 @@ import { Icon } from "./ui/icon";
 export type View = "grid" | "list";
 const KEY = "zero.view";
 export function useView() {
-  const [view, set] = useState<View>(() => (localStorage.getItem(KEY) === "list" ? "list" : "grid"));
-  return [view, (next: View) => (localStorage.setItem(KEY, next), set(next))] as const;
+  const [view, set] = useState<View>(() =>
+    localStorage.getItem(KEY) === "list" ? "list" : "grid"
+  );
+  return [
+    view,
+    (next: View) => (localStorage.setItem(KEY, next), set(next)),
+  ] as const;
 }
 
 const dots =
   "after:absolute after:-inset-1.5 md:after:hidden absolute flex size-8 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:bg-selected hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-7";
-const focus = "ring-(--focus) ring-inset has-[a:focus-visible,button[data-cover]:focus-visible]:ring-2";
+const focus =
+  "ring-(--focus) ring-inset has-[a:focus-visible,button[data-cover]:focus-visible]:ring-2";
 
 // The same item in either view: its classes only. `cover` is the link or button over the whole item.
 export const views = {
@@ -39,12 +45,23 @@ export const views = {
 };
 
 // A page's small action, by its icon; what it does on hover.
-export const iconButton = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8";
+export const iconButton =
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8";
 
 // Grid or list: two icons in one well, the one shown raised.
-export function ViewToggle({ view, set }: { view: View; set: (view: View) => void }) {
+export function ViewToggle({
+  view,
+  set,
+}: {
+  view: View;
+  set: (view: View) => void;
+}) {
   return (
-    <div role="group" aria-label="View" className="flex shrink-0 gap-0.5 rounded-lg bg-well p-0.5">
+    <div
+      role="group"
+      aria-label="View"
+      className="flex shrink-0 gap-0.5 rounded-lg bg-well p-0.5"
+    >
       {(["grid", "list"] as const).map((v) => (
         <button
           key={v}
@@ -55,7 +72,10 @@ export function ViewToggle({ view, set }: { view: View; set: (view: View) => voi
           onClick={() => set(v)}
           className="relative flex size-10 items-center justify-center rounded-md text-muted max-md:after:absolute max-md:after:-inset-0.5 transition-colors duration-150 hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink md:size-7"
         >
-          <Icon name={v === "grid" ? "grid" : "unordered-list"} className="size-4" />
+          <Icon
+            name={v === "grid" ? "grid" : "unordered-list"}
+            className="size-4"
+          />
         </button>
       ))}
     </div>
@@ -67,5 +87,7 @@ export const searchField =
   "flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-3 text-muted has-disabled:opacity-50 has-focus-visible:ring-[1.5px] has-focus-visible:ring-ink/70 md:ml-auto md:h-8 md:w-[280px] md:flex-none";
 
 // A page's name where its heading was, as the first of a trail.
-export const crumbs = "flex h-8 min-w-0 items-center gap-1.5 text-[15px] font-medium";
-export const crumb = "truncate rounded text-muted transition-colors duration-150 hover:text-ink";
+export const crumbs =
+  "flex h-8 min-w-0 items-center gap-1.5 text-[15px] font-medium";
+export const crumb =
+  "truncate rounded text-muted transition-colors duration-150 hover:text-ink";

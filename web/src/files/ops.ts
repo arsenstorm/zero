@@ -4,22 +4,77 @@ import { useEffect, useRef } from "react";
 import { mirrored } from "../lib/network";
 import { useZero, zero } from "../lib/zero";
 
-export type Status = "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange";
-export type ChangeRow = { path: string; status: Status; from?: string; insertions: number; deletions: number; binary: boolean };
+export type Status =
+  | "added"
+  | "modified"
+  | "deleted"
+  | "renamed"
+  | "copied"
+  | "typechange";
+export type ChangeRow = {
+  path: string;
+  status: Status;
+  from?: string;
+  insertions: number;
+  deletions: number;
+  binary: boolean;
+};
 export type Changes =
-  | { repo: true; folder: string; head: string | null; files: ChangeRow[]; turn: { item: string; files: ChangeRow[] } | null; more?: boolean }
+  | {
+      repo: true;
+      folder: string;
+      head: string | null;
+      files: ChangeRow[];
+      turn: { item: string; files: ChangeRow[] } | null;
+      more?: boolean;
+    }
   | { repo: false; folder: string };
 export type Base = "head" | "turn";
-export type FileDiff = { path: string; from?: string; status: Status; oldText?: string; newText?: string; patch?: string; binary?: true; tooLarge?: true };
-export type Entry = { name: string; kind: "dir" | "file" | "link"; size: number; ignored?: true; status?: Status };
+export type FileDiff = {
+  path: string;
+  from?: string;
+  status: Status;
+  oldText?: string;
+  newText?: string;
+  patch?: string;
+  binary?: true;
+  tooLarge?: true;
+};
+export type Entry = {
+  name: string;
+  kind: "dir" | "file" | "link";
+  size: number;
+  ignored?: true;
+  status?: Status;
+};
 export type Folder = { path: string; entries: Entry[]; more?: number };
-export type FileText = { path: string; size: number; at: number; text?: string; more?: number; binary?: true };
+export type FileText = {
+  path: string;
+  size: number;
+  at: number;
+  text?: string;
+  more?: number;
+  binary?: true;
+};
 
-export const taskChanges = (session: string) => zero.call("taskChanges", { session }) as Promise<Changes>;
-export const fileDiff = (session: string, path: string, base: Base) => zero.call("fileDiff", { session, path, base }) as Promise<FileDiff>;
-export const folder = (session: string, path: string, ignored = false, at?: number) =>
-  zero.call("folder", { session, path, ignored, ...(at && { at }) }) as Promise<Folder>;
-export const file = (session: string, path: string, at?: number) => zero.call("file", { session, path, ...(at && { at }) }) as Promise<FileText>;
+export const taskChanges = (session: string) =>
+  zero.call("taskChanges", { session }) as Promise<Changes>;
+export const fileDiff = (session: string, path: string, base: Base) =>
+  zero.call("fileDiff", { session, path, base }) as Promise<FileDiff>;
+export const folder = (
+  session: string,
+  path: string,
+  ignored = false,
+  at?: number
+) =>
+  zero.call("folder", {
+    session,
+    path,
+    ignored,
+    ...(at && { at }),
+  }) as Promise<Folder>;
+export const file = (session: string, path: string, at?: number) =>
+  zero.call("file", { session, path, ...(at && { at }) }) as Promise<FileText>;
 
 // The task's files as they change: `changed(paths)` on each `files` event (paths [] when HEAD or the turn moved), and
 // once on every connection, as what changed while away was missed. Another Mac's task isn't watched from here (zerod
@@ -30,7 +85,9 @@ export function useFiles(session: string, changed: (paths: string[]) => void) {
   const latest = useRef(changed);
   latest.current = changed;
   const theirs = mirrored(session);
-  const turn = useZero((s) => (theirs ? s.conversations[session]?.status : undefined));
+  const turn = useZero((s) =>
+    theirs ? s.conversations[session]?.status : undefined
+  );
   const busy = turn === "working" || turn === "starting";
   useEffect(() => {
     if (theirs && status === "ready" && !busy) latest.current([]);
@@ -42,7 +99,10 @@ export function useFiles(session: string, changed: (paths: string[]) => void) {
       if (of === session) latest.current(paths ?? []);
     };
     zero.events.addEventListener("files", heard);
-    zero.call("watchFiles", { session }).then(() => latest.current([]), () => {});
+    zero.call("watchFiles", { session }).then(
+      () => latest.current([]),
+      () => {}
+    );
     return () => {
       zero.events.removeEventListener("files", heard);
       zero.call("unwatchFiles", { session }).catch(() => {});

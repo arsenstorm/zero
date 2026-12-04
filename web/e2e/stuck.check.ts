@@ -6,7 +6,12 @@ import { installPage } from "./fake-browser";
 
 const port = 48864;
 const page = `http://127.0.0.1:${port}`;
-const mock = Bun.spawn(["bun", "mock/server.ts"], { cwd: `${import.meta.dir}/..`, env: { ...process.env, MOCK_PORT: String(port) }, stdout: "pipe", stderr: "inherit" });
+const mock = Bun.spawn(["bun", "mock/server.ts"], {
+  cwd: `${import.meta.dir}/..`,
+  env: { ...process.env, MOCK_PORT: String(port) },
+  stdout: "pipe",
+  stderr: "inherit",
+});
 afterAll(() => mock.kill());
 
 async function pairingCode() {
@@ -20,9 +25,13 @@ async function pairingCode() {
   reader.releaseLock();
   return out.match(/Pairing code: (\d+)/)![1];
 }
-const op = (body: Record<string, unknown>) => fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+const op = (body: Record<string, unknown>) =>
+  fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
+    (r) => r.json()
+  );
 const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) if (Date.now() > end) throw new Error("Not in time");
+  for (const end = Date.now() + ms; !done(); await Bun.sleep(20))
+    if (Date.now() > end) throw new Error("Not in time");
 };
 let code = "";
 
@@ -35,10 +44,15 @@ test("a call waiting on a socket that is replaced is refused", async () => {
   await zero.pair(code);
   await until(() => zero.state.status === "ready", 5000);
   await op({ op: "mockSilent", ops: ["settings"] });
-  const waiting = zero.call("settings").then(() => "answered", (e: Error) => e.message);
+  const waiting = zero.call("settings").then(
+    () => "answered",
+    (e: Error) => e.message
+  );
   // Paired again: open() replaces the socket.
   await zero.pair(code);
-  expect(await Promise.race([waiting, Bun.sleep(2000).then(() => "still waiting")])).toBe("Zero closed the connection");
+  expect(
+    await Promise.race([waiting, Bun.sleep(2000).then(() => "still waiting")])
+  ).toBe("Zero closed the connection");
   await op({ op: "mockSilent", ops: [] });
   await until(() => zero.state.status === "ready", 5000);
 }, 20_000);

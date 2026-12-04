@@ -1,5 +1,11 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   addPasskey,
@@ -45,7 +51,13 @@ import "./emergency-kit.css";
 import { AccountCard, accountPage, useAccountServed } from "./AccountCard";
 import { Logo } from "./Logo";
 import { Confirm, Frame, Row, Section } from "./Settings";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 import { host, Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
@@ -61,10 +73,12 @@ import { stamp } from "../lib/timeline";
 function Statement() {
   return (
     <p className="text-[13px] text-pretty text-muted md:text-xs">
-      This page's code can read your Secret Key while it shows it or you type it.{" "}
+      This page's code can read your Secret Key while it shows it or you type
+      it.{" "}
       {BUILD ? (
         <>
-          This page is build <span className="font-mono text-ink">{BUILD}</span>.
+          This page is build <span className="font-mono text-ink">{BUILD}</span>
+          .
         </>
       ) : (
         "This page is a development build."
@@ -95,17 +109,40 @@ function useAllow() {
   const turn = useRef(0);
   /** `then` runs only while the page still waits on this step; errors other than the Mac's no go to `fail`; Cancel
    *  calls `cancelled`. */
-  function run<T>(work: (hold: Hold) => Promise<T>, then: (result: T) => void, fail: (e: Error) => void, cancelled?: () => void) {
+  function run<T>(
+    work: (hold: Hold) => Promise<T>,
+    then: (result: T) => void,
+    fail: (e: Error) => void,
+    cancelled?: () => void
+  ) {
     const mine = ++turn.current;
     const current = () => turn.current === mine;
     const stop = new AbortController();
-    const cancel = () => (stop.abort(), (turn.current += 1), setHeld(null), setPending(false), cancelled?.());
+    const cancel = () => (
+      stop.abort(),
+      (turn.current += 1),
+      setHeld(null),
+      setPending(false),
+      cancelled?.()
+    );
     setHeld(null);
     setPending(true);
     // An Allow zerod refuses keeps the step waiting (it can still be allowed on the machine), its reason under it.
-    const waiting = (cancellable: boolean, allowing?: () => Promise<string | null>) => {
-      const held = { waiting: true as const, cancel: cancellable ? cancel : undefined };
-      const allow = allowing && (() => void allowing().then((refused) => current() && refused && setHeld({ ...held, allow, refused })));
+    const waiting = (
+      cancellable: boolean,
+      allowing?: () => Promise<string | null>
+    ) => {
+      const held = {
+        waiting: true as const,
+        cancel: cancellable ? cancel : undefined,
+      };
+      const allow =
+        allowing &&
+        (() =>
+          void allowing().then(
+            (refused) =>
+              current() && refused && setHeld({ ...held, allow, refused })
+          ));
       return current() && setHeld({ ...held, allow });
     };
     const answered = () => current() && setHeld(null);
@@ -115,10 +152,15 @@ function useAllow() {
         if (!current()) return;
         setPending(false);
         const said = notAllowed(e.message);
-        if (said) return setHeld({ said, again: () => run(work, then, fail, cancelled), dismiss: () => setHeld(null) });
+        if (said)
+          return setHeld({
+            said,
+            again: () => run(work, then, fail, cancelled),
+            dismiss: () => setHeld(null),
+          });
         setHeld(null);
         fail(e);
-      },
+      }
     );
   }
   return { held, pending, run };
@@ -126,36 +168,48 @@ function useAllow() {
 
 function AllowLine({ held }: { held: Held }) {
   const line = (
-    <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8">
+    <div
+      role="status"
+      className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8"
+    >
       {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
       <span className="min-w-0 truncate">
-        {"waiting" in held ? (held.allow ? "The machine asks you to allow this." : "Allow this in Zero on the machine itself.") : held.said}
+        {"waiting" in held
+          ? held.allow
+            ? "The machine asks you to allow this."
+            : "Allow this in Zero on the machine itself."
+          : held.said}
       </span>
-      {"waiting" in held
-        ? (held.allow || held.cancel) && (
-            <span className="flex shrink-0">
-              {held.allow && (
-                <button type="button" onClick={held.allow} className={ghost}>
-                  Allow
-                </button>
-              )}
-              {held.cancel && (
-                <button type="button" onClick={held.cancel} className={ghost}>
-                  Cancel
-                </button>
-              )}
-            </span>
-          )
-        : (
-            <span className="flex shrink-0">
-              <button type="button" onClick={held.again} className={ghost}>
-                Try again
+      {"waiting" in held ? (
+        (held.allow || held.cancel) && (
+          <span className="flex shrink-0">
+            {held.allow && (
+              <button type="button" onClick={held.allow} className={ghost}>
+                Allow
               </button>
-              <button type="button" onClick={held.dismiss} aria-label="Dismiss" className={ghost}>
-                <Icon name="xmark" className="size-4" />
+            )}
+            {held.cancel && (
+              <button type="button" onClick={held.cancel} className={ghost}>
+                Cancel
               </button>
-            </span>
-          )}
+            )}
+          </span>
+        )
+      ) : (
+        <span className="flex shrink-0">
+          <button type="button" onClick={held.again} className={ghost}>
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={held.dismiss}
+            aria-label="Dismiss"
+            className={ghost}
+          >
+            <Icon name="xmark" className="size-4" />
+          </button>
+        </span>
+      )}
     </div>
   );
   if (!("waiting" in held) || !held.refused) return line;
@@ -187,18 +241,35 @@ function fromLink(hash: string): Step | null {
   const fields = new URLSearchParams(hash.replace(/^#/, ""));
   const verify = fields.get("verify");
   const reset = fields.get("reset");
-  return verify ? { kind: "verify", token: verify } : reset ? { kind: "reset", token: reset } : null;
+  return verify
+    ? { kind: "verify", token: verify }
+    : reset
+      ? { kind: "reset", token: reset }
+      : null;
 }
 
 // /account opened from a mail, outside the app's frame (no rail, no sidebar): one centred column under Zero's mark.
-function Alone({ title, error, back, children }: { title: string; error?: string | null; back?: { to: string; label: string }; children: ReactNode }) {
+function Alone({
+  title,
+  error,
+  back,
+  children,
+}: {
+  title: string;
+  error?: string | null;
+  back?: { to: string; label: string };
+  children: ReactNode;
+}) {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-[560px] flex-col gap-8 px-4 pt-[max(24px,12vh)] pb-10">
         <div className="flex flex-col gap-2">
           {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
           {back && (
-            <Link to={back.to} className="flex h-11 items-center gap-1 self-start text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-7">
+            <Link
+              to={back.to}
+              className="flex h-11 items-center gap-1 self-start text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-7"
+            >
               <Icon name="chevron-right" className="size-3.5 rotate-180" />
               {back.label}
             </Link>
@@ -227,8 +298,15 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     session().then(
       // No one signed in: sign-up first, unless there is something to say (then it was a sign-in that ended), or the
       // link asked for sign-in (#in: the pairing page's "Sign in to join your machines").
-      (who) => (setError(null), setStep(who ? { kind: "in", who, note } : { kind: "out", mode: first ?? (note ? "in" : "up"), note })),
-      (e: Error) => setError(e.message),
+      (who) => (
+        setError(null),
+        setStep(
+          who
+            ? { kind: "in", who, note }
+            : { kind: "out", mode: first ?? (note ? "in" : "up"), note }
+        )
+      ),
+      (e: Error) => setError(e.message)
     );
   // From the router's location, so a link opened in a tab already on this page (only its fragment changes) counts too.
   const hash = useRouterState({ select: (s) => s.location.hash });
@@ -236,7 +314,11 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   useEffect(() => {
     if (!served) return;
     const link = fromLink(hash);
-    if (!link) return void (step ?? refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined));
+    if (!link)
+      return void (
+        step ??
+        refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined)
+      );
     setStep(link);
     // Read once, then taken off the address.
     navigate({ to: ".", hash: "", replace: true });
@@ -247,7 +329,11 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   // anything answers at its address.
   const [unreached, setUnreached] = useState(false);
   useEffect(() => {
-    if (served === false) fetch("/api/auth/ok", { cache: "no-store" }).then(() => setUnreached(false), () => setUnreached(true));
+    if (served === false)
+      fetch("/api/auth/ok", { cache: "no-store" }).then(
+        () => setUnreached(false),
+        () => setUnreached(true)
+      );
   }, [served]);
   if (served === false)
     return (
@@ -255,14 +341,21 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
         {unreached ? (
           <div className="flex flex-col items-start gap-3">
             <p role="alert" className="text-sm text-pretty text-red">
-              Zero couldn't reach the account server. Check this device's connection, then try again.
+              Zero couldn't reach the account server. Check this device's
+              connection, then try again.
             </p>
-            <button type="button" onClick={() => location.reload()} className={button}>
+            <button
+              type="button"
+              onClick={() => location.reload()}
+              className={button}
+            >
               Try again
             </button>
           </div>
         ) : (
-          <p className="text-sm text-muted">This page has no account server: open Zero's console to sign up.</p>
+          <p className="text-sm text-muted">
+            This page has no account server: open Zero's console to sign up.
+          </p>
         )}
       </Shell>
     );
@@ -271,12 +364,24 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   const signedIn = () =>
     session().then((who) => {
       setError(null);
-      setStep(who ? { kind: "in", who } : { kind: "out", mode: "in", note: "The account server took your sign-in, but this browser kept no session. Allow cookies for this site, then sign in again." });
+      setStep(
+        who
+          ? { kind: "in", who }
+          : {
+              kind: "out",
+              mode: "in",
+              note: "The account server took your sign-in, but this browser kept no session. Allow cookies for this site, then sign in again.",
+            }
+      );
     });
   return (
     <Shell title={accountPage.title} error={error} back={back}>
       {/* Until the session is known, Skullet draws the sign-up form's shape, so the page doesn't jump when it lands. */}
-      <Skeleton data={step ?? (error ? out : null)} sample={out} label="Loading your account">
+      <Skeleton
+        data={step ?? (error ? out : null)}
+        sample={out}
+        label="Loading your account"
+      >
         {(step) => (
           <div className="flex flex-col gap-8">
             {step.kind === "out" && (
@@ -289,27 +394,90 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                 code={(code, email) => setStep({ kind: "code", code, email })}
               />
             )}
-            {step.kind === "check" && <CheckMail email={step.email} why={step.why} back={() => setStep({ kind: "out", mode: "in" })} />}
-            {step.kind === "verify" && <Verify token={step.token} done={(note) => refresh(note)} />}
-            {step.kind === "reset" && <Reset token={step.token} done={() => setStep({ kind: "out", mode: "in", note: "Your password is set, and every session is signed out. Sign in with it." })} />}
-            {step.kind === "code" && <ShowCode code={step.code} email={step.email} noKey={step.noKey} done={signedIn} />}
+            {step.kind === "check" && (
+              <CheckMail
+                email={step.email}
+                why={step.why}
+                back={() => setStep({ kind: "out", mode: "in" })}
+              />
+            )}
+            {step.kind === "verify" && (
+              <Verify token={step.token} done={(note) => refresh(note)} />
+            )}
+            {step.kind === "reset" && (
+              <Reset
+                token={step.token}
+                done={() =>
+                  setStep({
+                    kind: "out",
+                    mode: "in",
+                    note: "Your password is set, and every session is signed out. Sign in with it.",
+                  })
+                }
+              />
+            )}
+            {step.kind === "code" && (
+              <ShowCode
+                code={step.code}
+                email={step.email}
+                noKey={step.noKey}
+                done={signedIn}
+              />
+            )}
             {step.kind === "key" && (
-              <ShowKey secretKey={step.key} email={step.email} done={() => (step.after === "in" ? refresh() : setStep({ kind: "passkey", email: step.email }))} />
+              <ShowKey
+                secretKey={step.key}
+                email={step.email}
+                done={() =>
+                  step.after === "in"
+                    ? refresh()
+                    : setStep({ kind: "passkey", email: step.email })
+                }
+              />
             )}
             {step.kind === "passkey" && (
-              <OfferPasskey email={step.email} done={(code) => (code ? setStep({ kind: "code", code, email: step.email }) : refresh())} />
+              <OfferPasskey
+                email={step.email}
+                done={(code) =>
+                  code
+                    ? setStep({ kind: "code", code, email: step.email })
+                    : refresh()
+                }
+              />
             )}
             {step.kind === "in" && (
               <SignedIn
                 who={step.who}
                 note={step.note}
                 out={() => setStep({ kind: "out", mode: "in" })}
-                newKey={(key, after) => setStep({ kind: "key", key, email: step.who.user.email, after })}
-                newCode={(code, noKey) => setStep({ kind: "code", code, email: step.who.user.email, noKey })}
-                join={(machine) => setStep({ kind: "join", who: step.who, machine })}
+                newKey={(key, after) =>
+                  setStep({
+                    kind: "key",
+                    key,
+                    email: step.who.user.email,
+                    after,
+                  })
+                }
+                newCode={(code, noKey) =>
+                  setStep({
+                    kind: "code",
+                    code,
+                    email: step.who.user.email,
+                    noKey,
+                  })
+                }
+                join={(machine) =>
+                  setStep({ kind: "join", who: step.who, machine })
+                }
               />
             )}
-            {step.kind === "join" && <Join machine={step.machine} statement={<Statement />} back={() => setStep({ kind: "in", who: step.who })} />}
+            {step.kind === "join" && (
+              <Join
+                machine={step.machine}
+                statement={<Statement />}
+                back={() => setStep({ kind: "in", who: step.who })}
+              />
+            )}
           </div>
         )}
       </Skeleton>
@@ -320,12 +488,14 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
 const intro: Record<Mode, string> = {
   up: "One account for your machines, from any browser. Your machines join it after you sign up.",
   in: "Sign in to see your machines and passkeys.",
-  forgot: "We send a link to set a new password. An account with a passkey signs in with it, or with its backup code.",
+  forgot:
+    "We send a link to set a new password. An account with a passkey signs in with it, or with its backup code.",
   backup: "Your backup code signs you in once. A new one is shown then.",
 };
 
 // Sign up, sign in (a password or a passkey), ask for a reset link, or sign in with the backup code. None needs a Mac.
-const quiet = "h-11 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
+const quiet =
+  "h-11 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
 
 function SignedOut({
   first,
@@ -354,9 +524,12 @@ function SignedOut({
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email"));
     const secret = String(form.get("password") ?? "");
-    if (mode === "up") return run(async () => (await signUp(email, secret), check(email, "up")));
-    if (mode === "in") return run(async () => (await signIn(email, secret), await signedIn()));
-    if (mode === "forgot") return run(async () => (await askReset(email), check(email, "reset")));
+    if (mode === "up")
+      return run(async () => (await signUp(email, secret), check(email, "up")));
+    if (mode === "in")
+      return run(async () => (await signIn(email, secret), await signedIn()));
+    if (mode === "forgot")
+      return run(async () => (await askReset(email), check(email, "reset")));
     // A Secret Key typed here never leaves the page (lib/join codeProblem).
     const typed = String(form.get("code"));
     const wrong = codeProblem(typed);
@@ -367,7 +540,15 @@ function SignedOut({
     <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
       {note && <p className="text-sm text-pretty">{note}</p>}
       <p className="text-sm text-pretty text-muted">{intro[mode]}</p>
-      <input name="email" type="email" required autoComplete="username" placeholder="E-mail" aria-label="E-mail" className={field} />
+      <input
+        name="email"
+        type="email"
+        required
+        autoComplete="username"
+        placeholder="E-mail"
+        aria-label="E-mail"
+        className={field}
+      />
       {(mode === "up" || mode === "in") && (
         <input
           key={mode}
@@ -376,44 +557,97 @@ function SignedOut({
           required
           minLength={mode === "up" ? 12 : undefined}
           autoComplete={mode === "up" ? "new-password" : "current-password"}
-          placeholder={mode === "up" ? "Password, 12 characters or more" : "Password"}
+          placeholder={
+            mode === "up" ? "Password, 12 characters or more" : "Password"
+          }
           aria-label="Password"
           className={field}
         />
       )}
       {mode === "backup" && (
-        <input name="code" required autoComplete="off" spellCheck={false} placeholder="ZB-…" aria-label="Backup code" className={`${field} font-mono`} />
+        <input
+          name="code"
+          required
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="ZB-…"
+          aria-label="Backup code"
+          className={`${field} font-mono`}
+        />
       )}
       <Alert said={error} />
       <div className="flex flex-wrap items-center gap-2">
         {mode === "in" && (
-          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), await signedIn()))} className={`${primary} flex items-center gap-1.5`}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => (await signInWithPasskey(), await signedIn()))
+            }
+            className={`${primary} flex items-center gap-1.5`}
+          >
             <Icon name="key" className="size-4" />
             Use a passkey
           </button>
         )}
-        <button type="submit" disabled={busy} className={mode === "in" ? button : primary}>
-          {busy ? { up: "Signing up…", in: "Signing in…", forgot: "Sending…", backup: "Signing in…" }[mode] : { up: "Sign up", in: "Sign in", forgot: "Send link", backup: "Sign in with code" }[mode]}
+        <button
+          type="submit"
+          disabled={busy}
+          className={mode === "in" ? button : primary}
+        >
+          {busy
+            ? {
+                up: "Signing up…",
+                in: "Signing in…",
+                forgot: "Sending…",
+                backup: "Signing in…",
+              }[mode]
+            : {
+                up: "Sign up",
+                in: "Sign in",
+                forgot: "Send link",
+                backup: "Sign in with code",
+              }[mode]}
         </button>
       </div>
       {/* The other ways in, one quiet line under the form's own buttons. */}
       <div className="flex flex-wrap gap-x-4 pt-1">
         {mode !== "in" && mode !== "up" && (
-          <button type="button" disabled={busy} onClick={() => to("in")} className={quiet}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => to("in")}
+            className={quiet}
+          >
             Sign in
           </button>
         )}
         {mode !== "up" && mode !== "forgot" && (
-          <button type="button" disabled={busy} onClick={() => to("forgot")} className={quiet}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => to("forgot")}
+            className={quiet}
+          >
             Forgot password
           </button>
         )}
         {mode !== "up" && mode !== "backup" && (
-          <button type="button" disabled={busy} onClick={() => to("backup")} className={quiet}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => to("backup")}
+            className={quiet}
+          >
             Use a backup code
           </button>
         )}
-        <button type="button" disabled={busy} onClick={() => to(mode === "up" ? "in" : "up")} className={quiet}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => to(mode === "up" ? "in" : "up")}
+          className={quiet}
+        >
           {mode === "up" ? "I have an account" : "Make an account"}
         </button>
       </div>
@@ -422,7 +656,15 @@ function SignedOut({
 }
 
 // After sign-up or a reset ask: the same words whether or not the e-mail has an account.
-function CheckMail({ email, why, back }: { email: string; why: "up" | "reset"; back: () => void }) {
+function CheckMail({
+  email,
+  why,
+  back,
+}: {
+  email: string;
+  why: "up" | "reset";
+  back: () => void;
+}) {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -438,7 +680,17 @@ function CheckMail({ email, why, back }: { email: string; why: "up" | "reset"; b
       <Alert said={error} />
       <div className="flex gap-2">
         {why === "up" && (
-          <button type="button" disabled={sent} onClick={() => sendAgain(email).then(() => setSent(true), (e: Error) => setError(e.message))} className={button}>
+          <button
+            type="button"
+            disabled={sent}
+            onClick={() =>
+              sendAgain(email).then(
+                () => setSent(true),
+                (e: Error) => setError(e.message)
+              )
+            }
+            className={button}
+          >
             {sent ? "Sent again" : "Send it again"}
           </button>
         )}
@@ -452,17 +704,27 @@ function CheckMail({ email, why, back }: { email: string; why: "up" | "reset"; b
 
 // A confirm link: a sign-up's asks for its password (so a sign-up someone else made with this e-mail stays
 // unconfirmed); an e-mail change's goes at once.
-function Verify({ token, done }: { token: string; done: (note?: string) => void }) {
+function Verify({
+  token,
+  done,
+}: {
+  token: string;
+  done: (note?: string) => void;
+}) {
   const changing = changingEmail(token);
   const [busy, setBusy] = useState(changing);
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>, note?: string) =>
     work.then(
       () => done(note),
-      (e: Error) => (setError(e.message), setBusy(false)),
+      (e: Error) => (setError(e.message), setBusy(false))
     );
   useEffect(() => {
-    if (changing) run(confirmEmail(token), "Confirmed. If you changed your e-mail, open the link sent to the new address next.");
+    if (changing)
+      run(
+        confirmEmail(token),
+        "Confirmed. If you changed your e-mail, open the link sent to the new address next."
+      );
   }, []);
   // An e-mail change confirms at once: a line while it does, so the page isn't blank.
   if (changing)
@@ -475,14 +737,36 @@ function Verify({ token, done }: { token: string; done: (note?: string) => void 
     );
   return (
     <form
-      onSubmit={(e) => (e.preventDefault(), setBusy(true), setError(null), run(confirmEmail(token, String(new FormData(e.currentTarget).get("password")))))}
+      onSubmit={(e) => (
+        e.preventDefault(),
+        setBusy(true),
+        setError(null),
+        run(
+          confirmEmail(
+            token,
+            String(new FormData(e.currentTarget).get("password"))
+          )
+        )
+      )}
       className="flex max-w-sm flex-col gap-3"
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Confirm your e-mail</h2>
-        <p className="text-sm text-pretty text-muted">Type the password you signed up with. If you didn't sign up, close this page.</p>
+        <p className="text-sm text-pretty text-muted">
+          Type the password you signed up with. If you didn't sign up, close
+          this page.
+        </p>
       </div>
-      <input name="password" type="password" required autoFocus autoComplete="current-password" placeholder="Password" aria-label="Password" className={field} />
+      <input
+        name="password"
+        type="password"
+        required
+        autoFocus
+        autoComplete="current-password"
+        placeholder="Password"
+        aria-label="Password"
+        className={field}
+      />
       <Alert said={error} />
       <div>
         <button type="submit" disabled={busy} className={primary}>
@@ -502,15 +786,30 @@ function Reset({ token, done }: { token: string; done: () => void }) {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        resetPassword(token, String(new FormData(e.currentTarget).get("password"))).then(done, (e: Error) => (setError(e.message), setBusy(false)));
+        resetPassword(
+          token,
+          String(new FormData(e.currentTarget).get("password"))
+        ).then(done, (e: Error) => (setError(e.message), setBusy(false)));
       }}
       className="flex max-w-sm flex-col gap-3"
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Set a new password</h2>
-        <p className="text-sm text-pretty text-muted">Every session of your account is signed out then.</p>
+        <p className="text-sm text-pretty text-muted">
+          Every session of your account is signed out then.
+        </p>
       </div>
-      <input name="password" type="password" required minLength={12} autoFocus autoComplete="new-password" placeholder="New password, 12 characters or more" aria-label="New password" className={field} />
+      <input
+        name="password"
+        type="password"
+        required
+        minLength={12}
+        autoFocus
+        autoComplete="new-password"
+        placeholder="New password, 12 characters or more"
+        aria-label="New password"
+        className={field}
+      />
       <Alert said={error} />
       <div>
         <button type="submit" disabled={busy} className={primary}>
@@ -541,7 +840,7 @@ function useKept(kit: string, file: string) {
   const copy = (value: string) =>
     (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(
       () => (setKept(true), setCopied(true), setRefused(false)),
-      () => setRefused(true),
+      () => setRefused(true)
     );
   const said = refused ? (
     <p role="alert" className="text-sm text-pretty text-red">
@@ -554,14 +853,22 @@ function useKept(kit: string, file: string) {
     <pre id="emergency-kit" className="hidden">
       {kit}
     </pre>,
-    document.body,
+    document.body
   );
   return { kept, setKept, copied, save, copy, print, page, said };
 }
 
 // The Secret Key, once: made here, never sent. A browser joins the account's machines with it. Copy gives the key
 // itself and is the main action; the Emergency Kit (a text file with the key) is a second way to keep it.
-function ShowKey({ secretKey, email, done }: { secretKey: string; email: string; done: () => void }) {
+function ShowKey({
+  secretKey,
+  email,
+  done,
+}: {
+  secretKey: string;
+  email: string;
+  done: () => void;
+}) {
   const kit = [
     "Zero Emergency Kit",
     "",
@@ -577,22 +884,38 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
   return (
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">Secret Key: joins a browser to your machines</h2>
+        <h2 className="text-[15px] font-semibold">
+          Secret Key: joins a browser to your machines
+        </h2>
         <p className="text-sm text-pretty text-muted">
-          A browser joins your machines with this key. Signing in to your account never does. Zero shows it only now and keeps no copy: keep it in your password
-          manager.
+          A browser joins your machines with this key. Signing in to your
+          account never does. Zero shows it only now and keeps no copy: keep it
+          in your password manager.
         </p>
       </div>
-      <output aria-label="Secret Key" onCopy={() => k.setKept(true)} className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all">
+      <output
+        aria-label="Secret Key"
+        onCopy={() => k.setKept(true)}
+        className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all"
+      >
         {secretKey}
       </output>
       <div className="flex flex-wrap items-center gap-2">
         {/* The icon turns to a check, so the row doesn't shift. */}
-        <button type="button" onClick={() => k.copy(secretKey)} className={`${primary} flex items-center gap-1.5`}>
+        <button
+          type="button"
+          onClick={() => k.copy(secretKey)}
+          className={`${primary} flex items-center gap-1.5`}
+        >
           <Icon name={k.copied ? "check" : "copy"} className="size-4" />
           Copy Secret Key
         </button>
-        <button type="button" onClick={k.save} title="A text file with this key, your e-mail and this page's address" className={ghost}>
+        <button
+          type="button"
+          onClick={k.save}
+          title="A text file with this key, your e-mail and this page's address"
+          className={ghost}
+        >
           Save Emergency Kit
         </button>
         <button type="button" onClick={k.print} className={ghost}>
@@ -600,7 +923,13 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
         </button>
       </div>
       <div>
-        <button type="button" disabled={!k.kept} title={k.kept ? undefined : "Copy, save or print it first"} onClick={done} className={button}>
+        <button
+          type="button"
+          disabled={!k.kept}
+          title={k.kept ? undefined : "Copy, save or print it first"}
+          onClick={done}
+          className={button}
+        >
           I kept it
         </button>
       </div>
@@ -614,7 +943,17 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
 // The backup code, once: the way back into an account with a passkey (reset by e-mail is off there). The server
 // keeps only its hash; it signs in once, and a new one is shown then. `noKey`: the account has no machine yet, so no
 // Secret Key was made: said, so this code isn't taken for it.
-function ShowCode({ code, email, noKey, done }: { code: string; email: string; noKey?: boolean; done: () => void }) {
+function ShowCode({
+  code,
+  email,
+  noKey,
+  done,
+}: {
+  code: string;
+  email: string;
+  noKey?: boolean;
+  done: () => void;
+}) {
   const kit = [
     "Zero backup code",
     "",
@@ -629,15 +968,28 @@ function ShowCode({ code, email, noKey, done }: { code: string; email: string; n
   return (
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">Backup code: signs you in if you lose your passkey</h2>
+        <h2 className="text-[15px] font-semibold">
+          Backup code: signs you in if you lose your passkey
+        </h2>
         <p className="text-sm text-pretty text-muted">
-          It does not join a machine: only your Secret Key does, and that one starts with Z1-. This code works once, and a new one is shown then. Your account has a
-          passkey, so a reset by e-mail is off. Zero shows the code only now.
+          It does not join a machine: only your Secret Key does, and that one
+          starts with Z1-. This code works once, and a new one is shown then.
+          Your account has a passkey, so a reset by e-mail is off. Zero shows
+          the code only now.
         </p>
-        {noKey && <p className="text-sm text-pretty text-muted">Your account has no Secret Key yet: it is made and shown when you add your first machine.</p>}
+        {noKey && (
+          <p className="text-sm text-pretty text-muted">
+            Your account has no Secret Key yet: it is made and shown when you
+            add your first machine.
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-1 self-start rounded-lg bg-well py-1 pr-1 pl-3">
-        <output aria-label="Backup code" onCopy={() => k.setKept(true)} className="min-w-0 py-1 font-mono text-[13px] break-all select-all">
+        <output
+          aria-label="Backup code"
+          onCopy={() => k.setKept(true)}
+          className="min-w-0 py-1 font-mono text-[13px] break-all select-all"
+        >
           {code}
         </output>
         <button
@@ -651,7 +1003,13 @@ function ShowCode({ code, email, noKey, done }: { code: string; email: string; n
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={!k.kept} title={k.kept ? undefined : "Copy, save or print it first"} onClick={done} className={primary}>
+        <button
+          type="button"
+          disabled={!k.kept}
+          title={k.kept ? undefined : "Copy, save or print it first"}
+          onClick={done}
+          className={primary}
+        >
           I kept it
         </button>
         <button type="button" onClick={k.save} className={ghost}>
@@ -674,7 +1032,11 @@ type Asking = { mode: "any" | "strong"; retry: () => void };
 function useSensitive(setError: (said: string | null) => void) {
   const [asking, setAsking] = useState<Asking | null>(null);
   /** Runs `work`; if the server asks who it is, the dialog asks, then runs it again. */
-  function run<T>(work: () => Promise<T>, then: (result: T) => void, fail: (e: Error) => void = (e) => setError(e.message)) {
+  function run<T>(
+    work: () => Promise<T>,
+    then: (result: T) => void,
+    fail: (e: Error) => void = (e) => setError(e.message)
+  ) {
     setError(null);
     work().then(then, (e: Error) => {
       const mode = again(e);
@@ -687,15 +1049,27 @@ function useSensitive(setError: (said: string | null) => void) {
 
 /** Adds a passkey while `stop` holds; its dialog goes when it ends. Cancelled, any answer after is dropped: the
  *  server's ask for a sign-in again too. */
-const addingWith = (setAdding: (f: (now: AbortController | null) => AbortController | null) => void) => (stop: AbortController) =>
-  addPasskey(stop.signal)
-    .catch((e: Error) => {
-      throw stop.signal.aborted ? new Error("cancelled") : e;
-    })
-    .finally(() => setAdding((now) => (now === stop ? null : now)));
+const addingWith =
+  (
+    setAdding: (
+      f: (now: AbortController | null) => AbortController | null
+    ) => void
+  ) =>
+  (stop: AbortController) =>
+    addPasskey(stop.signal)
+      .catch((e: Error) => {
+        throw stop.signal.aborted ? new Error("cancelled") : e;
+      })
+      .finally(() => setAdding((now) => (now === stop ? null : now)));
 
 // After the Secret Key: a passkey or a security key, so a password isn't the only way in.
-function OfferPasskey({ email, done }: { email: string; done: (code?: string) => void }) {
+function OfferPasskey({
+  email,
+  done,
+}: {
+  email: string;
+  done: (code?: string) => void;
+}) {
   const [adding, setAdding] = useState<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sensitive = useSensitive(setError);
@@ -706,38 +1080,81 @@ function OfferPasskey({ email, done }: { email: string; done: (code?: string) =>
     sensitive.run(
       () => adding_(stop),
       (r) => done(r.backupCode),
-      (e) => stop.signal.aborted || setError(e.message),
+      (e) => stop.signal.aborted || setError(e.message)
     );
   }
   return (
     <div className="flex max-w-lg flex-col gap-4">
-      {adding && !sensitive.asking && <Adding cancel={() => (adding.abort(), setAdding(null))} />}
+      {adding && !sensitive.asking && (
+        <Adding cancel={() => (adding.abort(), setAdding(null))} />
+      )}
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">Add a passkey or a security key</h2>
-        <p className="text-sm text-pretty text-muted">Sign in with your fingerprint, your face or a key on your keyring. It can't be phished.</p>
+        <h2 className="text-[15px] font-semibold">
+          Add a passkey or a security key
+        </h2>
+        <p className="text-sm text-pretty text-muted">
+          Sign in with your fingerprint, your face or a key on your keyring. It
+          can't be phished.
+        </p>
       </div>
       <Alert said={error} />
       <div className="flex gap-2">
-        <button type="button" disabled={!!adding} onClick={add} className={primary}>
+        <button
+          type="button"
+          disabled={!!adding}
+          onClick={add}
+          className={primary}
+        >
           Add passkey or security key
         </button>
-        <button type="button" disabled={!!adding} onClick={() => done()} className={button}>
+        <button
+          type="button"
+          disabled={!!adding}
+          onClick={() => done()}
+          className={button}
+        >
           Not now
         </button>
       </div>
       {sensitive.asking && (
-        <Again email={email} {...sensitive.asking} passkey={false} onClose={() => (sensitive.setAsking(null), setAdding(null))} />
+        <Again
+          email={email}
+          {...sensitive.asking}
+          passkey={false}
+          onClose={() => (sensitive.setAsking(null), setAdding(null))}
+        />
       )}
     </div>
   );
 }
 
 const sampleLists: { machines: Machine[]; keys: Passkey[] } = {
-  machines: [{ signing: "sample", noise: "", mac: "00000000", relay: "https://relay.example" }],
-  keys: [{ id: "sample", deviceType: "multiDevice", createdAt: "2026-01-01", backedUp: true }],
+  machines: [
+    {
+      signing: "sample",
+      noise: "",
+      mac: "00000000",
+      relay: "https://relay.example",
+    },
+  ],
+  keys: [
+    {
+      id: "sample",
+      deviceType: "multiDevice",
+      createdAt: "2026-01-01",
+      backedUp: true,
+    },
+  ],
 };
 
-type Ask = "password" | "email" | "code" | "delete" | "key" | "set" | { remove: Passkey };
+type Ask =
+  | "password"
+  | "email"
+  | "code"
+  | "delete"
+  | "key"
+  | "set"
+  | { remove: Passkey };
 
 function SignedIn({
   who,
@@ -756,7 +1173,10 @@ function SignedIn({
 }) {
   const status = useZero((s) => s.status);
   const ready = status === "ready";
-  const [listed, setListed] = useState<{ machines: Machine[]; keys: Passkey[] } | null>(null);
+  const [listed, setListed] = useState<{
+    machines: Machine[];
+    keys: Passkey[];
+  } | null>(null);
   const [mac, setMac] = useState<string | null>(null);
   // Whether this browser is paired with a machine at all: by a relay pairing, or connected (paired by code).
   const [kept, setKept] = useState<boolean | null>(null);
@@ -769,12 +1189,13 @@ function SignedIn({
   const [acting, setActing] = useState<string | null>(null);
   const allow = useAllow();
   const sensitive = useSensitive(setError);
-  const held = (what: string) => (acting === what && allow.held ? <AllowLine held={allow.held} /> : null);
+  const held = (what: string) =>
+    acting === what && allow.held ? <AllowLine held={allow.held} /> : null;
   const email = who.user.email;
   const load = () =>
     Promise.all([machines(), passkeys()]).then(
       ([m, keys]) => setListed({ machines: m, keys }),
-      (e: Error) => setError(e.message),
+      (e: Error) => setError(e.message)
     );
   useEffect(() => {
     load();
@@ -793,8 +1214,11 @@ function SignedIn({
     setAdding(stop);
     sensitive.run(
       () => adding_(stop),
-      (r) => (r.backupCode ? newCode(r.backupCode, listed?.machines.length === 0) : load()),
-      (e) => stop.signal.aborted || setError(e.message),
+      (r) =>
+        r.backupCode
+          ? newCode(r.backupCode, listed?.machines.length === 0)
+          : load(),
+      (e) => stop.signal.aborted || setError(e.message)
     );
   }
   const keysCount = listed?.keys.length ?? 0;
@@ -807,9 +1231,12 @@ function SignedIn({
   // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
   // Not while a browser paired by code is still connecting: Join would show for a moment on a page that is in.
   const joinable = paired === false && status === "pairing";
-  const canAttach = ready && !thisMac && (!!id || listed?.machines.length === 0);
+  const canAttach =
+    ready && !thisMac && (!!id || listed?.machines.length === 0);
   // Attached, and the key not yet kept: a retry keeps that key, never attaches again.
-  const made = useRef<{ first: boolean; network: string; key: string } | null>(null);
+  const made = useRef<{ first: boolean; network: string; key: string } | null>(
+    null
+  );
   // This Mac's network: its signing key, from its row. A wrong one is safe: zerod checks E under its own key.
   const network = thisMac?.signing ?? made.current?.network;
   // A Mac other than the account's first keeps no Secret Key until the user types theirs here (accounts-plan 3c).
@@ -819,9 +1246,18 @@ function SignedIn({
     setError(null);
     const work = (hold: Hold) =>
       (async () => {
-        made.current ??= { ...(await attachThisMac(email, hold)), key: makeSecretKey() };
+        made.current ??= {
+          ...(await attachThisMac(email, hold)),
+          key: makeSecretKey(),
+        };
         // The first machine makes the Secret Key: the Mac keeps its public half, so the key the user saves admits.
-        if (made.current.first) await keepSecretKey(symbolsOf(made.current.key)!, made.current.network, email, hold);
+        if (made.current.first)
+          await keepSecretKey(
+            symbolsOf(made.current.key)!,
+            made.current.network,
+            email,
+            hold
+          );
         return made.current;
       })();
     allow.run(
@@ -829,19 +1265,30 @@ function SignedIn({
       (done) => {
         if (done.first) return newKey(done.key, keysCount ? "in" : "passkey");
         load();
-        keptHere().then((k) => (setHere(k), k && !k.secretKey && setAsk("set")));
+        keptHere().then(
+          (k) => (setHere(k), k && !k.secretKey && setAsk("set"))
+        );
       },
       (e) => {
-        if (again(e)) return sensitive.setAsking({ mode: again(e)!, retry: attach });
-        setError(otherAccount(e.message) ? "This machine is in another Zero account. Sign in to that account to add it." : e.message);
-      },
+        if (again(e))
+          return sensitive.setAsking({ mode: again(e)!, retry: attach });
+        setError(
+          otherAccount(e.message)
+            ? "This machine is in another Zero account. Sign in to that account to add it."
+            : e.message
+        );
+      }
     );
   }
   function renew() {
     const key = makeSecretKey();
     setActing("key");
     setError(null);
-    allow.run((hold) => keepSecretKey(symbolsOf(key)!, network!, email, hold), () => newKey(key, "in"), (e) => setError(e.message));
+    allow.run(
+      (hold) => keepSecretKey(symbolsOf(key)!, network!, email, hold),
+      () => newKey(key, "in"),
+      (e) => setError(e.message)
+    );
   }
   // The account's Secret Key, typed: E for this Mac's network. Through the relay a first one is kept at once.
   function set(typed: string) {
@@ -851,11 +1298,17 @@ function SignedIn({
     setError(null);
     allow.run(
       (hold) => keepSecretKey(symbolsOf(typed)!, network!, email, hold),
-      () => (setHere((h) => h && { ...h, secretKey: true }), setSaid("This machine keeps your Secret Key now. Browsers join it with that key.")),
-      (e) => setError(e.message),
+      () => (
+        setHere((h) => h && { ...h, secretKey: true }),
+        setSaid(
+          "This machine keeps your Secret Key now. Browsers join it with that key."
+        )
+      ),
+      (e) => setError(e.message)
     );
   }
-  const strongIn = who.session.method === "passkey" || who.session.method === "backup";
+  const strongIn =
+    who.session.method === "passkey" || who.session.method === "backup";
   return (
     <>
       {said && (
@@ -867,9 +1320,19 @@ function SignedIn({
       {/* What this browser has and lacks, in words (lib/account standing): nobody has to guess the next step. */}
       {listed && paired !== null && (
         <Section title="Where you are">
-          {standing({ email, machines: listed.machines.length, paired, mine: !!thisMac, keeps: here ? here.secretKey : null }).map((r) => (
+          {standing({
+            email,
+            machines: listed.machines.length,
+            paired,
+            mine: !!thisMac,
+            keeps: here ? here.secretKey : null,
+          }).map((r) => (
             <Row key={r.name} title={r.name} detail={r.detail}>
-              <span className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}>{r.ok ? "Done" : "Not yet"}</span>
+              <span
+                className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}
+              >
+                {r.ok ? "Done" : "Not yet"}
+              </span>
             </Row>
           ))}
         </Section>
@@ -878,33 +1341,68 @@ function SignedIn({
         <Row title={email} detail="Signed in">
           {/* Under the e-mail on a phone: beside it, the e-mail is cut to a few letters. */}
           <span className="flex shrink-0 gap-2 max-md:basis-full max-md:pt-1.5">
-            <button type="button" onClick={() => setAsk("email")} className={control}>
+            <button
+              type="button"
+              onClick={() => setAsk("email")}
+              className={control}
+            >
               Change e-mail
             </button>
-            <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={control}>
+            <button
+              type="button"
+              onClick={() =>
+                signOut().then(out, (e: Error) => setError(e.message))
+              }
+              className={control}
+            >
               Sign out
             </button>
           </span>
         </Row>
-        <Row title="Password" detail={strongIn ? "Set a new one: you signed in with a passkey or backup code." : "Change it with your current one."}>
-          <button type="button" onClick={() => setAsk("password")} className={control}>
+        <Row
+          title="Password"
+          detail={
+            strongIn
+              ? "Set a new one: you signed in with a passkey or backup code."
+              : "Change it with your current one."
+          }
+        >
+          <button
+            type="button"
+            onClick={() => setAsk("password")}
+            className={control}
+          >
             Change password
           </button>
         </Row>
         {keysCount > 0 && (
-          <Row title="Backup code" detail="Signs you in once if you lose your passkeys.">
-            <button type="button" onClick={() => setAsk("code")} className={control}>
+          <Row
+            title="Backup code"
+            detail="Signs you in once if you lose your passkeys."
+          >
+            <button
+              type="button"
+              onClick={() => setAsk("code")}
+              className={control}
+            >
               New backup code
             </button>
           </Row>
         )}
-        <Row title="Secret Key" detail="A new machine joins your machines with it.">
+        <Row
+          title="Secret Key"
+          detail="A new machine joins your machines with it."
+        >
           {held("key") ?? (
             <button
               type="button"
               // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
               disabled={!network || allow.pending}
-              title={network ? undefined : "Open this page in a browser that is in a machine of this account"}
+              title={
+                network
+                  ? undefined
+                  : "Open this page in a browser that is in a machine of this account"
+              }
               onClick={() => setAsk("key")}
               className={control}
             >
@@ -914,7 +1412,11 @@ function SignedIn({
         </Row>
       </Section>
       {/* Until both lists land, Skullet draws one row of each. */}
-      <Skeleton data={listed ?? (error ? { machines: [], keys: [] } : null)} sample={sampleLists} label="Loading machines and passkeys">
+      <Skeleton
+        data={listed ?? (error ? { machines: [], keys: [] } : null)}
+        sample={sampleLists}
+        label="Loading machines and passkeys"
+      >
         {(listed) => (
           <div className="flex flex-col gap-8">
             <Section title="Machines">
@@ -928,30 +1430,53 @@ function SignedIn({
                   {m === thisMac &&
                     keyless &&
                     (held("set") ?? (
-                      <button type="button" disabled={allow.pending} onClick={() => setAsk("set")} className={control}>
+                      <button
+                        type="button"
+                        disabled={allow.pending}
+                        onClick={() => setAsk("set")}
+                        className={control}
+                      >
                         Set Secret Key
                       </button>
                     ))}
                   {joinable && (
-                    <button type="button" onClick={() => join(m)} className={primary}>
+                    <button
+                      type="button"
+                      onClick={() => join(m)}
+                      className={primary}
+                    >
                       Join
                     </button>
                   )}
                 </Row>
               ))}
               {canAttach && (
-                <Row title="This machine" detail={`Paired with this browser, not in your account yet.${listed.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}>
+                <Row
+                  title="This machine"
+                  detail={`Paired with this browser, not in your account yet.${listed.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
+                >
                   {held("attach") ?? (
-                    <button type="button" disabled={allow.pending} onClick={attach} className={primary}>
+                    <button
+                      type="button"
+                      disabled={allow.pending}
+                      onClick={attach}
+                      className={primary}
+                    >
                       Add to account
                     </button>
                   )}
                 </Row>
               )}
               {!listed.machines.length && !canAttach && (
-                <Row title="No machine is in your account yet" detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then.">
+                <Row
+                  title="No machine is in your account yet"
+                  detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then."
+                >
                   {paired === false && (
-                    <Link to="/" className={`${primary} flex shrink-0 items-center`}>
+                    <Link
+                      to="/"
+                      className={`${primary} flex shrink-0 items-center`}
+                    >
                       Pair this browser
                     </Link>
                   )}
@@ -961,24 +1486,52 @@ function SignedIn({
             <Section
               title="Passkeys and security keys"
               accessory={
-                <button type="button" disabled={!!adding} onClick={add} className={ghost}>
+                <button
+                  type="button"
+                  disabled={!!adding}
+                  onClick={add}
+                  className={ghost}
+                >
                   <Icon name="plus" className="size-4" />
                   Add
                 </button>
               }
             >
               {listed.keys.map((k) => (
-                <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${stamp(Date.parse(k.createdAt))}`}>
-                  <button type="button" onClick={() => setAsk({ remove: k })} aria-label="Remove" className={ghost}>
+                <Row
+                  key={k.id}
+                  title={
+                    k.deviceType === "multiDevice" ? "Passkey" : "Security key"
+                  }
+                  detail={`Added ${stamp(Date.parse(k.createdAt))}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setAsk({ remove: k })}
+                    aria-label="Remove"
+                    className={ghost}
+                  >
                     <Icon name="trash" className="size-4" />
                   </button>
                 </Row>
               ))}
-              {!listed.keys.length && <Row title="None yet" detail="Your password is the only way in." />}
+              {!listed.keys.length && (
+                <Row
+                  title="None yet"
+                  detail="Your password is the only way in."
+                />
+              )}
             </Section>
             <Section title="Delete account">
-              <Row title="Delete your Zero account" detail="Your machines keep their data and their Secret Key.">
-                <button type="button" onClick={() => setAsk("delete")} className={dangerSoft}>
+              <Row
+                title="Delete your Zero account"
+                detail="Your machines keep their data and their Secret Key."
+              >
+                <button
+                  type="button"
+                  onClick={() => setAsk("delete")}
+                  className={dangerSoft}
+                >
                   Delete
                 </button>
               </Row>
@@ -987,18 +1540,52 @@ function SignedIn({
         )}
       </Skeleton>
       <Statement />
-      {adding && !sensitive.asking && <Adding cancel={() => (adding.abort(), setAdding(null))} />}
+      {adding && !sensitive.asking && (
+        <Adding cancel={() => (adding.abort(), setAdding(null))} />
+      )}
       {sensitive.asking && (
-        <Again email={email} {...sensitive.asking} passkey={keysCount > 0} onClose={() => (sensitive.setAsking(null), setAdding(null))} cancelled={load} />
+        <Again
+          email={email}
+          {...sensitive.asking}
+          passkey={keysCount > 0}
+          onClose={() => (sensitive.setAsking(null), setAdding(null))}
+          cancelled={load}
+        />
       )}
       {ask === "password" && (
         <FormDialog
           title={strongIn ? "Set a new password" : "Change password"}
           detail="Every other session is signed out then."
           action="Change password"
-          fields={strongIn ? [["newPassword", "New password, 12 characters or more", "new-password"]] : [["currentPassword", "Current password", "current-password"], ["newPassword", "New password, 12 characters or more", "new-password"]]}
+          fields={
+            strongIn
+              ? [
+                  [
+                    "newPassword",
+                    "New password, 12 characters or more",
+                    "new-password",
+                  ],
+                ]
+              : [
+                  ["currentPassword", "Current password", "current-password"],
+                  [
+                    "newPassword",
+                    "New password, 12 characters or more",
+                    "new-password",
+                  ],
+                ]
+          }
           onClose={() => setAsk(null)}
-          run={(f) => sensitive.run(() => changePassword(f.newPassword, strongIn ? undefined : f.currentPassword), () => setSaid("Your password is changed."))}
+          run={(f) =>
+            sensitive.run(
+              () =>
+                changePassword(
+                  f.newPassword,
+                  strongIn ? undefined : f.currentPassword
+                ),
+              () => setSaid("Your password is changed.")
+            )
+          }
         />
       )}
       {ask === "email" && (
@@ -1008,7 +1595,15 @@ function SignedIn({
           action="Send link"
           fields={[["newEmail", "New e-mail", "email"]]}
           onClose={() => setAsk(null)}
-          run={(f) => sensitive.run(() => changeEmail(f.newEmail), () => setSaid(`Open the link we sent to ${email}, then the one sent to ${f.newEmail}.`))}
+          run={(f) =>
+            sensitive.run(
+              () => changeEmail(f.newEmail),
+              () =>
+                setSaid(
+                  `Open the link we sent to ${email}, then the one sent to ${f.newEmail}.`
+                )
+            )
+          }
         />
       )}
       {ask === "code" && (
@@ -1017,7 +1612,11 @@ function SignedIn({
           detail="The one you kept stops working."
           action="Make new code"
           onClose={() => setAsk(null)}
-          run={async () => sensitive.run(newBackupCode, (r) => newCode(r.code, listed?.machines.length === 0))}
+          run={async () =>
+            sensitive.run(newBackupCode, (r) =>
+              newCode(r.code, listed?.machines.length === 0)
+            )
+          }
         />
       )}
       {ask === "delete" && (
@@ -1061,8 +1660,14 @@ function SignedIn({
           // Gone from the list at once; refused (or the sign-in again given up), the list is read again and says why.
           run={async () => {
             const gone = ask.remove.id;
-            setListed((l) => l && { ...l, keys: l.keys.filter((k) => k.id !== gone) });
-            sensitive.run(() => removePasskey(gone), load, (e) => (setError(e.message), load()));
+            setListed(
+              (l) => l && { ...l, keys: l.keys.filter((k) => k.id !== gone) }
+            );
+            sensitive.run(
+              () => removePasskey(gone),
+              load,
+              (e) => (setError(e.message), load())
+            );
           }}
         />
       )}
@@ -1088,15 +1693,26 @@ function FormDialog({
 }) {
   // What had focus as this opened (the row's button): read before the first field takes it (autoFocus), which the
   // dialog would otherwise take for the opener, and lose focus to the page on closing.
-  const opener = useRef(typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
+  const opener = useRef(
+    typeof document === "undefined"
+      ? null
+      : (document.activeElement as HTMLElement | null)
+  );
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={opener} className="w-[min(400px,calc(100vw-2rem))]">
+      <DialogContent
+        finalFocus={opener}
+        className="w-[min(400px,calc(100vw-2rem))]"
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
-            run(Object.fromEntries(fields.map(([name]) => [name, String(form.get(name))])));
+            run(
+              Object.fromEntries(
+                fields.map(([name]) => [name, String(form.get(name))])
+              )
+            );
             onClose();
           }}
           className="flex flex-col gap-4"
@@ -1141,10 +1757,15 @@ function Adding({ cancel }: { cancel: () => void }) {
       <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="flex items-center gap-2">
-            <Icon name="loader" className="size-4 shrink-0 animate-spin text-muted" />
+            <Icon
+              name="loader"
+              className="size-4 shrink-0 animate-spin text-muted"
+            />
             Adding a passkey
           </DialogTitle>
-          <DialogDescription>Finish in your browser or your password manager.</DialogDescription>
+          <DialogDescription>
+            Finish in your browser or your password manager.
+          </DialogDescription>
         </div>
         <div className="flex justify-end">
           <DialogClose className={button}>Cancel</DialogClose>
@@ -1157,7 +1778,21 @@ function Adding({ cancel }: { cancel: () => void }) {
 // Who it is, again: the server takes a sensitive change only from a sign-in under 10 minutes old, and once the account
 // has a passkey, only from a passkey or backup-code sign-in for the strong ones.
 // `cancelled`: given up, not answered (a change shown at once is read again).
-function Again({ email, mode, passkey, retry, onClose, cancelled }: { email: string; mode: "any" | "strong"; passkey: boolean; retry: () => void; onClose: () => void; cancelled?: () => void }) {
+function Again({
+  email,
+  mode,
+  passkey,
+  retry,
+  onClose,
+  cancelled,
+}: {
+  email: string;
+  mode: "any" | "strong";
+  passkey: boolean;
+  retry: () => void;
+  onClose: () => void;
+  cancelled?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => (
@@ -1165,14 +1800,28 @@ function Again({ email, mode, passkey, retry, onClose, cancelled }: { email: str
     setError(null),
     work.then(
       () => (onClose(), retry()),
-      (e: Error) => (setError(e.message), setBusy(false)),
+      (e: Error) => (setError(e.message), setBusy(false))
     )
   );
   const strong = mode === "strong";
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && (onClose(), cancelled?.())}>
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !busy && (onClose(), cancelled?.())}
+    >
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
-        <form onSubmit={(e) => (e.preventDefault(), run(signIn(email, String(new FormData(e.currentTarget).get("password")))))} className="flex flex-col gap-4">
+        <form
+          onSubmit={(e) => (
+            e.preventDefault(),
+            run(
+              signIn(
+                email,
+                String(new FormData(e.currentTarget).get("password"))
+              )
+            )
+          )}
+          className="flex flex-col gap-4"
+        >
           <div className="flex flex-col gap-1.5">
             <DialogTitle>Confirm it's you</DialogTitle>
             <DialogDescription>
@@ -1183,8 +1832,24 @@ function Again({ email, mode, passkey, retry, onClose, cancelled }: { email: str
           </div>
           {!strong && (
             <>
-              <input type="email" name="email" value={email} readOnly hidden autoComplete="username" />
-              <input name="password" type="password" required autoFocus autoComplete="current-password" placeholder="Password" aria-label="Password" className={field} />
+              <input
+                type="email"
+                name="email"
+                value={email}
+                readOnly
+                hidden
+                autoComplete="username"
+              />
+              <input
+                name="password"
+                type="password"
+                required
+                autoFocus
+                autoComplete="current-password"
+                placeholder="Password"
+                aria-label="Password"
+                className={field}
+              />
             </>
           )}
           <Alert said={error} />
@@ -1193,7 +1858,12 @@ function Again({ email, mode, passkey, retry, onClose, cancelled }: { email: str
               Cancel
             </DialogClose>
             {(strong || passkey) && (
-              <button type="button" disabled={busy} onClick={() => run(signInWithPasskey())} className={strong ? primary : button}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => run(signInWithPasskey())}
+                className={strong ? primary : button}
+              >
                 Use a passkey
               </button>
             )}

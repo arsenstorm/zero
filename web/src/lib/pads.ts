@@ -1,10 +1,32 @@
 // Scratchpads, as zerod keeps them (pads.rs): Markdown notes in folders, shared with every agent, read and changed by
 // the `pad` op's tools (PROTOCOL.md).
 
-export type PadSummary = { id: string; title: string; folder: string; link: string; updated: number; workspace: string };
-export type PadSection = { slug: string; title: string; level: number; line: number };
-export type Pad = PadSummary & { content: string; revision: string; sections: PadSection[] };
-export type PadMatch = { id: string; title: string; section?: string; line: number; text: string };
+export type PadSummary = {
+  id: string;
+  title: string;
+  folder: string;
+  link: string;
+  updated: number;
+  workspace: string;
+};
+export type PadSection = {
+  slug: string;
+  title: string;
+  level: number;
+  line: number;
+};
+export type Pad = PadSummary & {
+  content: string;
+  revision: string;
+  sections: PadSection[];
+};
+export type PadMatch = {
+  id: string;
+  title: string;
+  section?: string;
+  line: number;
+  text: string;
+};
 export type PadList = { pads: PadSummary[]; folders: string[] };
 
 // A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
@@ -21,13 +43,24 @@ export function sectionsOf(text: string): PadSection[] {
   let fenced = false;
   text.split("\n").forEach((line, index) => {
     const trimmed = line.trimStart();
-    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) return void (fenced = !fenced);
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~"))
+      return void (fenced = !fenced);
     const level = /^#{1,6} /.exec(line)?.[0].length;
     if (fenced || !level) return;
     const title = line.slice(level).trim().replace(/#+$/, "").trim();
     const base = slugOf(title);
-    const repeats = found.filter((s) => s.slug === base || (s.slug.startsWith(`${base}-`) && /^\d+$/.test(s.slug.slice(base.length + 1)))).length;
-    found.push({ slug: repeats ? `${base}-${repeats}` : base, title, level: level - 1, line: index + 1 });
+    const repeats = found.filter(
+      (s) =>
+        s.slug === base ||
+        (s.slug.startsWith(`${base}-`) &&
+          /^\d+$/.test(s.slug.slice(base.length + 1)))
+    ).length;
+    found.push({
+      slug: repeats ? `${base}-${repeats}` : base,
+      title,
+      level: level - 1,
+      line: index + 1,
+    });
   });
   return found;
 }
@@ -40,30 +73,62 @@ export function padHref(href: string) {
 
 // A bare zero://pad/… address in Markdown's tree made a link, as GFM makes a bare https:// one (its trailing
 // punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
-type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
+type MdNode = {
+  type: string;
+  value?: string;
+  url?: string;
+  children?: MdNode[];
+};
 export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {
-  if (!node.children || node.type === "link" || node.type === "linkReference") return;
+  if (!node.children || node.type === "link" || node.type === "linkReference")
+    return;
   node.children = node.children.flatMap((child) => {
-    if (child.type !== "text" || !child.value) return (linkAddresses(child), [child]);
+    if (child.type !== "text" || !child.value)
+      return (linkAddresses(child), [child]);
     const parts = child.value.split(address);
     if (parts.length === 1) return [child];
-    return parts.flatMap<MdNode>((value, i) => (!value ? [] : i % 2 ? [{ type: "link", url: value, children: [{ type: "text", value }] }] : [{ type: "text", value }]));
+    return parts.flatMap<MdNode>((value, i) =>
+      !value
+        ? []
+        : i % 2
+          ? [{ type: "link", url: value, children: [{ type: "text", value }] }]
+          : [{ type: "text", value }]
+    );
   });
 }
 
 // An @name in a pad's text (not one in an address or a word: the Mac's pattern) marked for Prose, which draws it as a
 // token when a loop has that name. A remark plugin, beside padAddresses.
 export const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/;
-type Mention = MdNode & { data?: { hName: string; hProperties: Record<string, string> } };
+type Mention = MdNode & {
+  data?: { hName: string; hProperties: Record<string, string> };
+};
 export const loopMentions = () => (tree: MdNode) => markMentions(tree);
 function markMentions(node: MdNode) {
-  if (!node.children || node.type === "link" || node.type === "linkReference") return;
+  if (!node.children || node.type === "link" || node.type === "linkReference")
+    return;
   node.children = node.children.flatMap<Mention>((child) => {
-    if (child.type !== "text" || !child.value) return (markMentions(child), [child]);
+    if (child.type !== "text" || !child.value)
+      return (markMentions(child), [child]);
     const parts = child.value.split(mention);
     if (parts.length === 1) return [child];
-    return parts.flatMap<Mention>((value, i) => (!value ? [] : i % 2 ? [{ type: "text", value, data: { hName: "span", hProperties: { dataLoop: value.slice(1) } } }] : [{ type: "text", value }]));
+    return parts.flatMap<Mention>((value, i) =>
+      !value
+        ? []
+        : i % 2
+          ? [
+              {
+                type: "text",
+                value,
+                data: {
+                  hName: "span",
+                  hProperties: { dataLoop: value.slice(1) },
+                },
+              },
+            ]
+          : [{ type: "text", value }]
+    );
   });
 }

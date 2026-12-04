@@ -3,5 +3,9 @@
 // no origin, is refused with 403 before it is passed on. zerod is not changed.
 export const devHost = (port: number) => `zero.localhost:${port}`;
 
-export const fromPage = (headers: { host?: string; origin?: string }, port: number) =>
-  headers.host === devHost(port) && headers.origin === `http://${devHost(port)}`;
+export const fromPage = (
+  headers: { host?: string; origin?: string },
+  port: number
+) =>
+  headers.host === devHost(port) &&
+  headers.origin === `http://${devHost(port)}`;

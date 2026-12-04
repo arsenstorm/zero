@@ -1,7 +1,14 @@
 // Loops, as zerod keeps them (loops.rs): named instructions an agent follows when a message names one as @name.
 
 export type LoopUse = { session: string; role: string; at: number };
-export type Loop = { name: string; description: string; body: string; workspace: string; children: string[]; uses: LoopUse[] };
+export type Loop = {
+  name: string;
+  description: string;
+  body: string;
+  workspace: string;
+  children: string[];
+  uses: LoopUse[];
+};
 
 // The longest name, as the Mac's LoopName.most.
 const MOST = 60;
@@ -29,6 +36,12 @@ export function findLoops(loops: Loop[], query: string) {
   const q = query.trim().toLowerCase().replace(/^@/, "");
   const name = slug(q);
   return loops
-    .filter((l) => !q || l.name.includes(q) || (!!name && l.name.includes(name)) || l.description.toLowerCase().includes(q))
+    .filter(
+      (l) =>
+        !q ||
+        l.name.includes(q) ||
+        (!!name && l.name.includes(name)) ||
+        l.description.toLowerCase().includes(q)
+    )
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

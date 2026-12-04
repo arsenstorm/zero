@@ -1,7 +1,21 @@
 import { Anchor } from "./ui/anchor";
 import { openTab } from "../lib/links";
-import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
+import {
+  type ComponentProps,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   archiveChoices,
   archiveOf,
@@ -32,19 +46,61 @@ import { useWorkspaceMenu } from "./WorkspaceMenu";
 
 import { PhoneBar } from "./PhoneBar";
 import { LinkLine } from "./Sidebar";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
-import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
+import {
+  picked,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
+import {
+  Sidebar,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "./ui/sidebar";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { accountPage, useAccountServed } from "./ZeroAccount";
-import { button, control, dangerSoft, field, ghost, group, more, primary, surface } from "./ui/look";
+import {
+  button,
+  control,
+  dangerSoft,
+  field,
+  ghost,
+  group,
+  more,
+  primary,
+  surface,
+} from "./ui/look";
 import { session } from "../lib/account";
 import { useShape } from "../lib/shape";
-import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
+import {
+  pageTitles,
+  search,
+  setting,
+  type SettingId,
+  slug,
+} from "../lib/settingsIndex";
 import { keys, pressed } from "../lib/keys";
 
 // Settings, as the Mac's pages have them, for what zerod lets a paired browser read and set: zerod's own settings,
@@ -53,22 +109,64 @@ import { keys, pressed } from "../lib/keys";
 
 // Settings' pages in three groups: Zero's own, the machines it reaches, what it connects to. The agents' accounts and
 // defaults are the Agents page's (/agents).
-const page = (to: keyof typeof pageTitles, icon: IconName | null) => ({ to, title: pageTitles[to], icon });
+const page = (to: keyof typeof pageTitles, icon: IconName | null) => ({
+  to,
+  title: pageTitles[to],
+  icon,
+});
 export const groups = [
-  { title: "Zero", pages: [page("/settings/general", "gear"), page("/settings/workspaces", "suitcase"), page("/settings/inbox", "inbox"), page("/settings/storage", "server"), page("/settings/worktrees", "code-branch"), page("/settings/shortcuts", "keyboard")] },
-  { title: "Machines", pages: [page("/settings/devices", "mobile"), page("/settings/browsers", "globe")] },
-  { title: "Connections", pages: [page("/settings/mcp", "plug"), page("/settings/github", "github"), page("/settings/linear", null), page("/settings/slack", "slack")] },
+  {
+    title: "Zero",
+    pages: [
+      page("/settings/general", "gear"),
+      page("/settings/workspaces", "suitcase"),
+      page("/settings/inbox", "inbox"),
+      page("/settings/storage", "server"),
+      page("/settings/worktrees", "code-branch"),
+      page("/settings/shortcuts", "keyboard"),
+    ],
+  },
+  {
+    title: "Machines",
+    pages: [
+      page("/settings/devices", "mobile"),
+      page("/settings/browsers", "globe"),
+    ],
+  },
+  {
+    title: "Connections",
+    pages: [
+      page("/settings/mcp", "plug"),
+      page("/settings/github", "github"),
+      page("/settings/linear", null),
+      page("/settings/slack", "slack"),
+    ],
+  },
 ];
 export const firstPage = groups[0].pages[0].to;
 
 // Linear isn't in Nucleo: its mark, cut from the Mac's tile (as IntegrationsView does), drawn in the text's colour.
 function LinearMark() {
-  return <span aria-hidden className="size-4 shrink-0 bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]" style={{ maskImage: `url(${linearMark})` }} />;
+  return (
+    <span
+      aria-hidden
+      className="size-4 shrink-0 bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]"
+      style={{ maskImage: `url(${linearMark})` }}
+    />
+  );
 }
 
 // A page's icon, the same in the sidebar and the phone's list: the services' marks filled, as theirs are.
 function PageIcon({ icon }: { icon: IconName | null }) {
-  return icon ? <Icon name={icon} fill={icon === "github" || icon === "slack" ? "glyph" : "outline"} className="size-4 shrink-0" /> : <LinearMark />;
+  return icon ? (
+    <Icon
+      name={icon}
+      fill={icon === "github" || icon === "slack" ? "glyph" : "outline"}
+      className="size-4 shrink-0"
+    />
+  ) : (
+    <LinearMark />
+  );
 }
 
 // The Zero account, where this page has an account server: its e-mail, or that no one is signed in. Null without a
@@ -77,13 +175,25 @@ function useAccountLine() {
   const served = useAccountServed();
   const [line, setLine] = useState<string>();
   useEffect(() => {
-    if (served) session().then((s) => setLine(s?.user.email ?? "Not signed in"), () => setLine("Zero account"));
+    if (served)
+      session().then(
+        (s) => setLine(s?.user.email ?? "Not signed in"),
+        () => setLine("Zero account")
+      );
   }, [served]);
   return served ? (line ?? accountPage.title) : null;
 }
 
 // The search's field, the sidebar's and the phone list's, as the pads' sidebar has it: Esc or × clears it.
-function SearchField({ query, setQuery, onKeyDown }: { query: string; setQuery: (query: string) => void; onKeyDown: (e: KeyboardEvent) => void }) {
+function SearchField({
+  query,
+  setQuery,
+  onKeyDown,
+}: {
+  query: string;
+  setQuery: (query: string) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+}) {
   return (
     <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted md:h-[30px]">
       <Icon name="magnifier" className="size-[13px] shrink-0" />
@@ -100,7 +210,13 @@ function SearchField({ query, setQuery, onKeyDown }: { query: string; setQuery: 
         className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {query && (
-        <button type="button" aria-label="Clear" title="Clear" onClick={() => setQuery("")} className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink">
+        <button
+          type="button"
+          aria-label="Clear"
+          title="Clear"
+          onClick={() => setQuery("")}
+          className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink"
+        >
           <Icon name="xmark" className="size-3" />
         </button>
       )}
@@ -117,16 +233,35 @@ function useSearch() {
   const results = found.flatMap((f) => f.entries);
   const picked = results[Math.min(at, results.length - 1)];
   useEffect(() => {
-    document.querySelector("[data-picked]")?.scrollIntoView({ block: "nearest" });
+    document
+      .querySelector("[data-picked]")
+      ?.scrollIntoView({ block: "nearest" });
   }, [picked]);
   const onKeyDown = (e: KeyboardEvent) => {
-    const step = pressed(e, keys.searchAfter.chord) ? 1 : pressed(e, keys.searchBefore.chord) ? -1 : 0;
-    if (step) setAt(Math.max(0, Math.min(results.length - 1, results.indexOf(picked) + step)));
-    else if (pressed(e, keys.searchOpen.chord) && picked) void navigate({ to: picked.page, hash: slug(picked.title) });
+    const step = pressed(e, keys.searchAfter.chord)
+      ? 1
+      : pressed(e, keys.searchBefore.chord)
+        ? -1
+        : 0;
+    if (step)
+      setAt(
+        Math.max(
+          0,
+          Math.min(results.length - 1, results.indexOf(picked) + step)
+        )
+      );
+    else if (pressed(e, keys.searchOpen.chord) && picked)
+      void navigate({ to: picked.page, hash: slug(picked.title) });
     else return;
     e.preventDefault();
   };
-  return { query, setQuery: (q: string) => (setQuery(q), setAt(0)), found, picked, onKeyDown };
+  return {
+    query,
+    setQuery: (q: string) => (setQuery(q), setAt(0)),
+    found,
+    picked,
+    onKeyDown,
+  };
 }
 
 // Settings' own sidebar (as the Inbox has its own): the search, the account, then the groups; while a search is typed,
@@ -137,14 +272,22 @@ export function SettingsSidebar() {
   const { query, setQuery, found, picked, onKeyDown } = useSearch();
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
-      <SidebarMenuButton tooltip={title} isActive={path === to} render={<Link to={to} />}>
+      <SidebarMenuButton
+        tooltip={title}
+        isActive={path === to}
+        render={<Link to={to} />}
+      >
         <PageIcon icon={icon} />
         {title}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
   return (
-    <Sidebar collapsible="icon" render={<nav aria-label="Settings" />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
+    <Sidebar
+      collapsible="icon"
+      render={<nav aria-label="Settings" />}
+      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
+    >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
         {/* As the tasks' and the Inbox's sidebars: said here while the link to the machine is down. */}
@@ -160,8 +303,14 @@ export function SettingsSidebar() {
               <SidebarGroupLabel>{pageTitles[page]}</SidebarGroupLabel>
               <SidebarMenu>
                 {entries.map((e) => (
-                  <SidebarMenuItem key={e.id} data-picked={e === picked || undefined}>
-                    <SidebarMenuButton isActive={e === picked} render={<Link to={e.page} hash={slug(e.title)} />}>
+                  <SidebarMenuItem
+                    key={e.id}
+                    data-picked={e === picked || undefined}
+                  >
+                    <SidebarMenuButton
+                      isActive={e === picked}
+                      render={<Link to={e.page} hash={slug(e.title)} />}
+                    >
                       <span className="truncate">{e.title}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -176,15 +325,22 @@ export function SettingsSidebar() {
         <>
           {account !== null && (
             <SidebarGroup>
-              <SidebarMenu>{item(accountPage.to, account, "circle-user")}</SidebarMenu>
+              <SidebarMenu>
+                {item(accountPage.to, account, "circle-user")}
+              </SidebarMenu>
             </SidebarGroup>
           )}
           {/* The first group sits as close under the search as the first group of its results: `first:` never held, the
               group being no first child. */}
           {groups.map((g, i) => (
-            <SidebarGroup key={g.title} className={i || account !== null ? "mt-3" : undefined}>
+            <SidebarGroup
+              key={g.title}
+              className={i || account !== null ? "mt-3" : undefined}
+            >
               <SidebarGroupLabel>{g.title}</SidebarGroupLabel>
-              <SidebarMenu>{g.pages.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
+              <SidebarMenu>
+                {g.pages.map((p) => item(p.to, p.title, p.icon))}
+              </SidebarMenu>
             </SidebarGroup>
           ))}
         </>
@@ -198,9 +354,20 @@ export function SettingsList() {
   const account = useAccountLine();
   const { query, setQuery, found, picked, onKeyDown } = useSearch();
   // The picked result's fill reaches past the column's edge, its text where the others' is.
-  const link = (key: string, to: string, title: string, icon?: IconName | null, hash?: string, on = false) => (
+  const link = (
+    key: string,
+    to: string,
+    title: string,
+    icon?: IconName | null,
+    hash?: string,
+    on = false
+  ) => (
     <li key={key} data-picked={on || undefined}>
-      <Link to={to} hash={hash} className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "-mx-3 rounded-lg bg-selected px-3" : ""}`}>
+      <Link
+        to={to}
+        hash={hash}
+        className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "-mx-3 rounded-lg bg-selected px-3" : ""}`}
+      >
         {icon !== undefined && <PageIcon icon={icon} />}
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <Icon name="chevron-right" className="size-4 text-muted" />
@@ -216,7 +383,16 @@ export function SettingsList() {
         found.length ? (
           found.map(({ page, entries }) => (
             <Section key={page} title={pageTitles[page]}>
-              {entries.map((e) => link(e.id, e.page, e.title, undefined, slug(e.title), e === picked))}
+              {entries.map((e) =>
+                link(
+                  e.id,
+                  e.page,
+                  e.title,
+                  undefined,
+                  slug(e.title),
+                  e === picked
+                )
+              )}
             </Section>
           ))
         ) : (
@@ -224,7 +400,11 @@ export function SettingsList() {
         )
       ) : (
         <>
-          {account !== null && <ul className={rows}>{link(accountPage.to, accountPage.to, account, "circle-user")}</ul>}
+          {account !== null && (
+            <ul className={rows}>
+              {link(accountPage.to, accountPage.to, account, "circle-user")}
+            </ul>
+          )}
           {groups.map((g) => (
             <Section key={g.title} title={g.title}>
               {g.pages.map((p) => link(p.to, p.to, p.title, p.icon))}
@@ -238,7 +418,13 @@ export function SettingsList() {
 
 // A page: its title (on a phone, back to Settings' list), and an error said once at its top.
 // What a page says once: its error, and where a read was refused, the way to make it again.
-export function Said({ error, retry }: { error?: string | null; retry?: () => void }) {
+export function Said({
+  error,
+  retry,
+}: {
+  error?: string | null;
+  retry?: () => void;
+}) {
   if (!error) return null;
   if (!retry)
     return (
@@ -251,7 +437,11 @@ export function Said({ error, retry }: { error?: string | null; retry?: () => vo
       <span role="alert" className="min-w-0 text-pretty">
         {error}
       </span>
-      <button type="button" onClick={retry} className={`${control} shrink-0 text-ink`}>
+      <button
+        type="button"
+        onClick={retry}
+        className={`${control} shrink-0 text-ink`}
+      >
         Try again
       </button>
     </div>
@@ -259,13 +449,30 @@ export function Said({ error, retry }: { error?: string | null; retry?: () => vo
 }
 
 // `retry`: the page's read was refused and it has nothing to show; Try again makes it again.
-export function Frame({ title, error, retry, back, children }: { title: string; error?: string | null; retry?: () => void; back?: { to: string; label: string }; children: ReactNode }) {
+export function Frame({
+  title,
+  error,
+  retry,
+  back,
+  children,
+}: {
+  title: string;
+  error?: string | null;
+  retry?: () => void;
+  back?: { to: string; label: string };
+  children: ReactNode;
+}) {
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={title} back={back ?? { to: "/settings", label: "Settings" }} />
+      <PhoneBar
+        title={title}
+        back={back ?? { to: "/settings", label: "Settings" }}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">{title}</h1>
+          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
+            {title}
+          </h1>
           <Said error={error} retry={retry} />
           {children}
         </div>
@@ -277,7 +484,8 @@ export function Frame({ title, error, retry, back, children }: { title: string; 
 // A section's rows: one card (look's group).
 export const rows = group;
 // A section's heading over its card: its title in ink, an action (Add) at its end.
-export const heading = "flex min-h-8 items-center justify-between gap-3 px-1 md:px-0";
+export const heading =
+  "flex min-h-8 items-center justify-between gap-3 px-1 md:px-0";
 export const headingText = "text-sm font-semibold";
 
 // Whether the page's address points at this anchor (a search result opened): lit for a moment, scrolled to. Rows
@@ -288,21 +496,36 @@ function useLit(anchor: string | undefined, also?: string[]) {
   const hash = useSyncExternalStore(
     (changed) => router?.subscribe("onResolved", changed) ?? (() => {}),
     () => router?.state.location.hash ?? "",
-    () => "",
+    () => ""
   );
   const lit = !!anchor && (hash === anchor || !!also?.includes(hash));
   useEffect(() => {
-    if (lit) document.getElementById(anchor!)?.scrollIntoView({ block: "center" });
+    if (lit)
+      document.getElementById(anchor!)?.scrollIntoView({ block: "center" });
   }, [lit, anchor]);
   return lit;
 }
 
 // `hides`: the titles of rows it has only sometimes: a search result for one not drawn now lands on the section.
-export function Section({ title, accessory, hides, children }: { title: string; accessory?: ReactNode; hides?: string[]; children: ReactNode }) {
+export function Section({
+  title,
+  accessory,
+  hides,
+  children,
+}: {
+  title: string;
+  accessory?: ReactNode;
+  hides?: string[];
+  children: ReactNode;
+}) {
   const anchor = slug(title);
   const lit = useLit(anchor, hides?.map(slug));
   return (
-    <section id={anchor} aria-label={title} className="flex scroll-mt-6 flex-col gap-2">
+    <section
+      id={anchor}
+      aria-label={title}
+      className="flex scroll-mt-6 flex-col gap-2"
+    >
       <div className={`${heading} ${lit ? "lit" : ""}`}>
         <h2 className={headingText}>{title}</h2>
         {accessory}
@@ -316,18 +539,39 @@ export function Section({ title, accessory, hides, children }: { title: string; 
 
 // A setting's row: its name and line (the index's, given its `setting`), its control at the end. Its anchor is its
 // name's. The rest (a row menu's handlers) on its li.
-export function Row({ setting: id, title, detail, children, ...rest }: { setting?: SettingId; title?: ReactNode; detail?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"li">, "title">) {
+export function Row({
+  setting: id,
+  title,
+  detail,
+  children,
+  ...rest
+}: {
+  setting?: SettingId;
+  title?: ReactNode;
+  detail?: ReactNode;
+  children?: ReactNode;
+} & Omit<ComponentProps<"li">, "title">) {
   const named = id ? setting(id) : undefined;
   const name = title ?? named?.title;
   const line = detail ?? named?.detail;
   const anchor = typeof name === "string" ? slug(name) : undefined;
   const lit = useLit(anchor);
   return (
-    <li {...rest} id={anchor} className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}>
+    <li
+      {...rest}
+      id={anchor}
+      className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}
+    >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* Whole on a phone, on two lines if it must: cut there, a setting's name is a few letters and "…". */}
-        <span className="text-[15px] font-medium text-pretty max-md:wrap-anywhere md:truncate md:text-sm">{name}</span>
-        {line && <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">{line}</span>}
+        <span className="text-[15px] font-medium text-pretty max-md:wrap-anywhere md:truncate md:text-sm">
+          {name}
+        </span>
+        {line && (
+          <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">
+            {line}
+          </span>
+        )}
       </div>
       {children}
     </li>
@@ -335,11 +579,28 @@ export function Row({ setting: id, title, detail, children, ...rest }: { setting
 }
 
 // The page's destructive action: its last row, apart from the rest, a red-tinted button.
-export function DangerRow({ title, detail, action, onClick, disabled }: { title: string; detail?: string; action: string; onClick: () => void; disabled?: boolean }) {
+export function DangerRow({
+  title,
+  detail,
+  action,
+  onClick,
+  disabled,
+}: {
+  title: string;
+  detail?: string;
+  action: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
   return (
     <ul className={rows}>
       <Row title={title} detail={detail}>
-        <button type="button" disabled={disabled} onClick={onClick} className={dangerSoft}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onClick}
+          className={dangerSoft}
+        >
           {action}
         </button>
       </Row>
@@ -349,7 +610,19 @@ export function DangerRow({ title, detail, action, onClick, disabled }: { title:
 
 // A name edited in its row: Return or leaving the field saves it (when changed), Esc puts it back. Focused a frame
 // late: a menu's Rename hands focus back to its ⋯ as it closes.
-export function InlineName({ value, label, save, done, max = 64 }: { value: string; label: string; save: (name: string) => void; done: () => void; max?: number }) {
+export function InlineName({
+  value,
+  label,
+  save,
+  done,
+  max = 64,
+}: {
+  value: string;
+  label: string;
+  save: (name: string) => void;
+  done: () => void;
+  max?: number;
+}) {
   const [name, setName] = useState(value);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -374,7 +647,7 @@ export function InlineName({ value, label, save, done, max = 64 }: { value: stri
       onBlur={() => finish(true)}
       onKeyDown={(e) => {
         if (e.key === "Enter") finish(true);
-        else if (e.key === "Escape") (e.preventDefault(), finish(false));
+        else if (e.key === "Escape") e.preventDefault(), finish(false);
       }}
       ref={input}
       autoComplete="off"
@@ -384,7 +657,19 @@ export function InlineName({ value, label, save, done, max = 64 }: { value: stri
 }
 
 // Off, its track the stroke's grey, so it shows on a card as on the page.
-export function Switch({ on, label, onChange, disabled, title }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean; title?: string }) {
+export function Switch({
+  on,
+  label,
+  onChange,
+  disabled,
+  title,
+}: {
+  on: boolean;
+  label: string;
+  onChange: (on: boolean) => void;
+  disabled?: boolean;
+  title?: string;
+}) {
   return (
     <button
       type="button"
@@ -397,17 +682,40 @@ export function Switch({ on, label, onChange, disabled, title }: { on: boolean; 
       // A finger's 44 px around its 34 by 20, on touch.
       className="relative h-5 w-[34px] shrink-0 rounded-full bg-stroke transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 aria-checked:bg-knob md:after:hidden"
     >
-      <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-page transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`} />
+      <span
+        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-page transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`}
+      />
     </button>
   );
 }
 
 // One of a few values, its title shown.
-export function Choice<T extends string | number>({ label, value, choices, onChange }: { label: string; value: T; choices: [string, T][]; onChange: (value: T) => void }) {
-  const items = Object.fromEntries(choices.map(([title, v]) => [String(v), title]));
+export function Choice<T extends string | number>({
+  label,
+  value,
+  choices,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  choices: [string, T][];
+  onChange: (value: T) => void;
+}) {
+  const items = Object.fromEntries(
+    choices.map(([title, v]) => [String(v), title])
+  );
   return (
-    <Select items={items} value={String(value)} onValueChange={picked((v) => onChange(choices.find(([, c]) => String(c) === v)![1]))}>
-      <SelectTrigger aria-label={label} className={`${control} justify-between`}>
+    <Select
+      items={items}
+      value={String(value)}
+      onValueChange={picked((v) =>
+        onChange(choices.find(([, c]) => String(c) === v)![1])
+      )}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={`${control} justify-between`}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -422,7 +730,17 @@ export function Choice<T extends string | number>({ label, value, choices, onCha
 }
 
 // A text setting, saved when Return is pressed or the field is left, and only when it changed.
-export function TextSetting({ label, kept, placeholder, save }: { label: string; kept: string; placeholder?: string; save: (text: string) => Promise<boolean> }) {
+export function TextSetting({
+  label,
+  kept,
+  placeholder,
+  save,
+}: {
+  label: string;
+  kept: string;
+  placeholder?: string;
+  save: (text: string) => Promise<boolean>;
+}) {
   const [text, setText] = useState(kept);
   useEffect(() => setText(kept), [kept]);
   // Refused, what was typed stays in the field (the guess undone would put the kept value back over it), to send again.
@@ -431,7 +749,8 @@ export function TextSetting({ label, kept, placeholder, save }: { label: string;
     if (typed !== kept && !(await save(typed))) setText(typed);
   };
   return (
-    <input data-1p-ignore
+    <input
+      data-1p-ignore
       aria-label={label}
       value={text}
       placeholder={placeholder}
@@ -451,19 +770,30 @@ export function useSettings() {
   const settings = useZero((s) => s.settings);
   const [error, setError] = useState<string | null>(null);
   // A read that lands clears the line: a refusal before the link was back isn't said for good.
-  const read = () => void outcome(zero.loadSettings(), "read the settings", setError);
+  const read = () =>
+    void outcome(zero.loadSettings(), "read the settings", setError);
   useEffect(() => {
     if (status === "ready") read();
   }, [status]);
   /** Whether zerod took it: its refusal is the page's error. */
-  const change = (given: SettingsChange) => outcome(zero.configure(given), "save it", setError);
+  const change = (given: SettingsChange) =>
+    outcome(zero.configure(given), "save it", setError);
   // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
-  return { settings, error, change, retry: error && !settings ? read : undefined };
+  return {
+    settings,
+    error,
+    change,
+    retry: error && !settings ? read : undefined,
+  };
 }
 
 // Until zerod answers, Skullet draws a page's own rows in their shape: unset settings read as zerod's defaults, and a
 // connection as one made.
-const connectionsSample: Integrations = { github: "someone", linear: "A workspace", slack: [{ team: { id: "T", name: "A workspace", domain: "a-workspace" } }] };
+const connectionsSample: Integrations = {
+  github: "someone",
+  linear: "A workspace",
+  slack: [{ team: { id: "T", name: "A workspace", domain: "a-workspace" } }],
+};
 
 // Settings › Inbox: how long an answer can be taken back, and when an ask with no expiry of its own expires.
 export function InboxSettings() {
@@ -471,28 +801,36 @@ export function InboxSettings() {
   return (
     <Frame title="Inbox" error={error} retry={retry}>
       <NotificationsSection />
-      {!retry && <Skeleton data={settings} sample={{}} label="Loading the settings">
-      {(settings) => (
-        <Section title="Answers">
-          <Row setting="undoAnswer">
-            <Choice
-              label="Undo an answer"
-              value={takeBackOf(settings)}
-              choices={takeBackChoices(takeBackOf(settings)).map((s) => [takeBackTitle(s), s])}
-              onChange={(takeBack) => change({ takeBack })}
-            />
-          </Row>
-          <Row setting="askExpiry">
-            <Choice
-              label="Unanswered asks expire after"
-              value={ttlOf(settings)}
-              choices={ttlChoices(ttlOf(settings)).map((m) => [duration(m), m])}
-              onChange={(minutes) => change({ ttl: minutes * 60 })}
-            />
-          </Row>
-        </Section>
+      {!retry && (
+        <Skeleton data={settings} sample={{}} label="Loading the settings">
+          {(settings) => (
+            <Section title="Answers">
+              <Row setting="undoAnswer">
+                <Choice
+                  label="Undo an answer"
+                  value={takeBackOf(settings)}
+                  choices={takeBackChoices(takeBackOf(settings)).map((s) => [
+                    takeBackTitle(s),
+                    s,
+                  ])}
+                  onChange={(takeBack) => change({ takeBack })}
+                />
+              </Row>
+              <Row setting="askExpiry">
+                <Choice
+                  label="Unanswered asks expire after"
+                  value={ttlOf(settings)}
+                  choices={ttlChoices(ttlOf(settings)).map((m) => [
+                    duration(m),
+                    m,
+                  ])}
+                  onChange={(minutes) => change({ ttl: minutes * 60 })}
+                />
+              </Row>
+            </Section>
+          )}
+        </Skeleton>
       )}
-      </Skeleton>}
     </Frame>
   );
 }
@@ -507,7 +845,8 @@ function NotificationsSection() {
     on: "When a task needs you, finishes or gets stuck, while you're away from this page.",
     off: "Turned off in this browser.",
     ask: "When a task needs you, finishes or gets stuck, while you're away from this page. The browser asks you first.",
-    blocked: "The browser blocks them for this page: allow them in its site settings, left of the address.",
+    blocked:
+      "The browser blocks them for this page: allow them in its site settings, left of the address.",
     unsupported: "This browser can't show notifications.",
   };
   const change = (on: boolean) => {
@@ -518,7 +857,14 @@ function NotificationsSection() {
   return (
     <Section title="Notifications">
       <Row setting="notifications" detail={detail[permission]}>
-        <Switch label="Show notifications" on={permission === "on"} onChange={change} disabled={asking || permission === "blocked" || permission === "unsupported"} />
+        <Switch
+          label="Show notifications"
+          on={permission === "on"}
+          onChange={change}
+          disabled={
+            asking || permission === "blocked" || permission === "unsupported"
+          }
+        />
       </Row>
     </Section>
   );
@@ -541,9 +887,17 @@ export function AgentDefaults() {
 }
 
 // The folded rows, by anchor: a search result for one of them opens the fold.
-const advancedRows = (["subagents", "compactWindow", "buildCache", "placesCommand"] as const).map((id) => slug(setting(id).title));
+const advancedRows = (
+  ["subagents", "compactWindow", "buildCache", "placesCommand"] as const
+).map((id) => slug(setting(id).title));
 
-function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<boolean> }) {
+function Agents({
+  settings,
+  change,
+}: {
+  settings: ZeroSettings;
+  change: (given: SettingsChange) => Promise<boolean>;
+}) {
   const [advanced, setAdvanced] = useState(false);
   const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
@@ -554,19 +908,44 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
   return (
     <div className="flex flex-col gap-8">
-      <Section title="Tasks" hides={stuck.when === "never" ? [setting("stuckThresholds").title] : undefined}>
+      <Section
+        title="Tasks"
+        hides={
+          stuck.when === "never"
+            ? [setting("stuckThresholds").title]
+            : undefined
+        }
+      >
         <Row setting="archiveDone">
-          <Choice label="Archive done tasks" value={archiveOf(settings)} choices={archiveChoices} onChange={(archiveCompleted) => change({ archiveCompleted })} />
+          <Choice
+            label="Archive done tasks"
+            value={archiveOf(settings)}
+            choices={archiveChoices}
+            onChange={(archiveCompleted) => change({ archiveCompleted })}
+          />
         </Row>
         <Row setting="plainAnswers">
-          <Switch label="Plain answers" on={settings.plainAnswers ?? true} onChange={(plainAnswers) => change({ plainAnswers })} />
+          <Switch
+            label="Plain answers"
+            on={settings.plainAnswers ?? true}
+            onChange={(plainAnswers) => change({ plainAnswers })}
+          />
         </Row>
         <Row setting="stuckCommands">
-          <Choice label="When a command looks stuck" value={stuck.when} choices={stuckWhen} onChange={(when) => change({ stuck: { ...stuck, when } })} />
+          <Choice
+            label="When a command looks stuck"
+            value={stuck.when}
+            choices={stuckWhen}
+            onChange={(when) => change({ stuck: { ...stuck, when } })}
+          />
         </Row>
         {stuck.when !== "never" && (
           <Row setting="stuckThresholds" detail={thresholdsLine(stuck)}>
-            <button type="button" onClick={() => setThresholds(true)} className={control}>
+            <button
+              type="button"
+              onClick={() => setThresholds(true)}
+              className={control}
+            >
               Change
             </button>
           </Row>
@@ -585,36 +964,69 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
               className={`flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-hover md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[15px] font-medium md:text-sm">Advanced</span>
-                <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">Settings you rarely need.</span>
+                <span className="text-[15px] font-medium md:text-sm">
+                  Advanced
+                </span>
+                <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">
+                  Settings you rarely need.
+                </span>
               </span>
-              <Icon name="chevron-right" className={`size-4 shrink-0 text-muted transition-transform duration-150 ${advanced ? "rotate-90" : ""}`} />
+              <Icon
+                name="chevron-right"
+                className={`size-4 shrink-0 text-muted transition-transform duration-150 ${advanced ? "rotate-90" : ""}`}
+              />
             </button>
           </li>
           {advanced && (
             <>
               <Row setting="subagents">
-                <Switch label="Let agents use their own subagents" on={settings.subagents ?? false} onChange={(subagents) => change({ subagents })} />
+                <Switch
+                  label="Let agents use their own subagents"
+                  on={settings.subagents ?? false}
+                  onChange={(subagents) => change({ subagents })}
+                />
               </Row>
               <Row setting="compactWindow">
-                <CompactWindow kept={settings.compactWindow ?? 0} save={(compactWindow) => change({ compactWindow })} />
+                <CompactWindow
+                  kept={settings.compactWindow ?? 0}
+                  save={(compactWindow) => change({ compactWindow })}
+                />
               </Row>
               <Row setting="buildCache">
                 {missing.map((t) => (
-                  <span key={t.tool} title={`${t.for} needs it: brew install ${t.tool}`} className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange">
+                  <span
+                    key={t.tool}
+                    title={`${t.for} needs it: brew install ${t.tool}`}
+                    className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange"
+                  >
                     Needs {t.tool}
                   </span>
                 ))}
-                <Switch label="Shared build cache" on={settings.buildCache ?? false} onChange={(buildCache) => change({ buildCache })} />
+                <Switch
+                  label="Shared build cache"
+                  on={settings.buildCache ?? false}
+                  onChange={(buildCache) => change({ buildCache })}
+                />
               </Row>
               <Row setting="placesCommand">
-                <TextSetting label="Task places command" kept={settings.places ?? ""} placeholder="Command" save={(places) => change({ places })} />
+                <TextSetting
+                  label="Task places command"
+                  kept={settings.places ?? ""}
+                  placeholder="Command"
+                  save={(places) => change({ places })}
+                />
               </Row>
             </>
           )}
         </ul>
       </section>
-      {thresholds && <Thresholds kept={stuck} onClose={() => setThresholds(false)} save={(given) => change({ stuck: given })} />}
+      {thresholds && (
+        <Thresholds
+          kept={stuck}
+          onClose={() => setThresholds(false)}
+          save={(given) => change({ stuck: given })}
+        />
+      )}
     </div>
   );
 }
@@ -623,7 +1035,13 @@ const thresholdsLine = (s: Stuck) =>
   `${s.hungMinutes} min with no output, or ${s.times}× its usual time.${s.never.length ? ` Never stopped: ${s.never.join(", ")}.` : ""}`;
 
 // Off (the CLIs' own size), a common size, or one typed ("350k").
-function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) => void }) {
+function CompactWindow({
+  kept,
+  save,
+}: {
+  kept: number;
+  save: (tokens: number) => void;
+}) {
   const [other, setOther] = useState(false);
   const [text, setText] = useState("");
   const typed = other || (kept > 0 && !compactSizes.includes(kept));
@@ -639,12 +1057,19 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
   };
   return (
     // With its field, under the row's name on a phone: beside it, the name is cut to a few letters.
-    <div className={`flex shrink-0 items-center gap-1.5 ${typed ? "max-md:basis-full max-md:justify-end max-md:pt-2" : ""}`}>
+    <div
+      className={`flex shrink-0 items-center gap-1.5 ${typed ? "max-md:basis-full max-md:justify-end max-md:pt-2" : ""}`}
+    >
       {typed && (
-        <input data-1p-ignore
+        <input
+          data-1p-ignore
           aria-label="Context size"
           aria-invalid={wrong}
-          title={wrong ? "A whole number of tokens, such as 350k or 350000" : undefined}
+          title={
+            wrong
+              ? "A whole number of tokens, such as 350k or 350000"
+              : undefined
+          }
           value={text}
           placeholder="350k"
           onChange={(e) => (setText(e.target.value), setWrong(false))}
@@ -657,7 +1082,11 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
       <Choice
         label="Summarise conversations at"
         value={typed ? -1 : kept}
-        choices={[["CLI's default", 0], ...compactSizes.map((s): [string, number] => [`${s / 1000}k`, s]), ["Other", -1]]}
+        choices={[
+          ["CLI's default", 0],
+          ...compactSizes.map((s): [string, number] => [`${s / 1000}k`, s]),
+          ["Other", -1],
+        ]}
         onChange={(chosen) => {
           setOther(chosen === -1);
           if (chosen !== -1) save(chosen);
@@ -668,10 +1097,19 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
 }
 
 // When a command counts as stuck, and the ones Zero never stops: sent whole.
-function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck) => void; onClose: () => void }) {
+function Thresholds({
+  kept,
+  save,
+  onClose,
+}: {
+  kept: Stuck;
+  save: (stuck: Stuck) => void;
+  onClose: () => void;
+}) {
   const [stuck, setStuck] = useState(kept);
   const [never, setNever] = useState(kept.never.join(", "));
-  const minutes = (values: number[], prefix = "") => values.map((m): [string, number] => [`${prefix}${m} min`, m]);
+  const minutes = (values: number[], prefix = "") =>
+    values.map((m): [string, number] => [`${prefix}${m} min`, m]);
   function submit(e: FormEvent) {
     e.preventDefault();
     save({
@@ -700,19 +1138,45 @@ function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck)
           {line(
             "Hung after",
             "No output and no CPU for this long.",
-            <Choice label="Hung after" value={stuck.hungMinutes} choices={minutes([1, 3, 5, 10, 15])} onChange={(hungMinutes) => setStuck({ ...stuck, hungMinutes })} />,
+            <Choice
+              label="Hung after"
+              value={stuck.hungMinutes}
+              choices={minutes([1, 3, 5, 10, 15])}
+              onChange={(hungMinutes) => setStuck({ ...stuck, hungMinutes })}
+            />
           )}
           {line(
             "Past its usual time",
             "How many times its usual time, and never sooner than the least.",
             <div className="flex gap-1">
-              <Choice label="Times its usual time" value={stuck.times} choices={[2, 3, 5, 10].map((t): [string, number] => [`${t}×`, t])} onChange={(times) => setStuck({ ...stuck, times })} />
-              <Choice label="At least" value={stuck.floorMinutes} choices={minutes([1, 3, 5, 10, 30], "at least ")} onChange={(floorMinutes) => setStuck({ ...stuck, floorMinutes })} />
-            </div>,
+              <Choice
+                label="Times its usual time"
+                value={stuck.times}
+                choices={[2, 3, 5, 10].map((t): [string, number] => [
+                  `${t}×`,
+                  t,
+                ])}
+                onChange={(times) => setStuck({ ...stuck, times })}
+              />
+              <Choice
+                label="At least"
+                value={stuck.floorMinutes}
+                choices={minutes([1, 3, 5, 10, 30], "at least ")}
+                onChange={(floorMinutes) =>
+                  setStuck({ ...stuck, floorMinutes })
+                }
+              />
+            </div>
           )}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Never stop commands containing
-            <input data-1p-ignore value={never} onChange={(e) => setNever(e.target.value)} placeholder="migrate, deploy" className={field} />
+            <input
+              data-1p-ignore
+              value={never}
+              onChange={(e) => setNever(e.target.value)}
+              placeholder="migrate, deploy"
+              className={field}
+            />
           </label>
           <div className="flex justify-end gap-2">
             <DialogClose type="button" className={button}>
@@ -732,8 +1196,16 @@ function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck)
 // project folders New task offers.
 // As many rows as each list had the last time (kept in this browser; the rail keeps the workspaces' count too): what
 // loads lands where the bones were.
-const sampleWorkspaces = (n: number): Workspace[] => Array.from({ length: n }, (_, i) => ({ id: `sample-${i}`, name: i % 2 ? "Another workspace" : "A workspace" }));
-const sampleProjects = (n: number): Project[] => Array.from({ length: n }, (_, i) => ({ name: "a-project", path: `~/Code/a-project-${i}` }));
+const sampleWorkspaces = (n: number): Workspace[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: `sample-${i}`,
+    name: i % 2 ? "Another workspace" : "A workspace",
+  }));
+const sampleProjects = (n: number): Project[] =>
+  Array.from({ length: n }, (_, i) => ({
+    name: "a-project",
+    path: `~/Code/a-project-${i}`,
+  }));
 
 export function WorkspacesSettings() {
   const status = useZero((s) => s.status);
@@ -748,84 +1220,136 @@ export function WorkspacesSettings() {
   useEffect(() => {
     if (status !== "ready") return;
     setNoProjects(false);
-    zero.projectFolders().catch((e: Error) => (setNoProjects(true), setError(`Zero couldn't list the projects: ${e.message}`)));
+    zero
+      .projectFolders()
+      .catch(
+        (e: Error) => (
+          setNoProjects(true),
+          setError(`Zero couldn't list the projects: ${e.message}`)
+        )
+      );
   }, [status]);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
       () => setError(null),
-      (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`),
+      (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`)
     );
   // A project removed took its ⋯, and focus with it: on to the first project left, else to Add workspace.
   const nextProject = () =>
-    requestAnimationFrame(() => (document.querySelector<HTMLElement>("#projects button[aria-label^='More for']") ?? document.querySelector<HTMLElement>("#in-the-rail a"))?.focus());
+    requestAnimationFrame(() =>
+      (
+        document.querySelector<HTMLElement>(
+          "#projects button[aria-label^='More for']"
+        ) ?? document.querySelector<HTMLElement>("#in-the-rail a")
+      )?.focus()
+    );
   return (
     <Frame title="Workspaces" error={error}>
-      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={sampleWorkspaces(railBones)} label="Loading the workspaces">
-      {(workspaces) => (
-      <Section
-        title="In the rail"
-        accessory={
-          <Link to="/workspaces/new" className={ghost}>
-            <Icon name="plus" className="size-4" />
-            Add workspace
-          </Link>
-        }
+      <Skeleton
+        data={status === "ready" || workspaces.length ? workspaces : null}
+        sample={sampleWorkspaces(railBones)}
+        label="Loading the workspaces"
       >
-        {workspaces.map((w) => {
-          const items = menu.items(w);
-          return (
-            <RowMenu key={w.id} items={items}>
-              <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
-                <WorkspaceMark workspace={w} selected={false} />
-                <span className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm" title={w.name}>
-                  {w.name}
-                </span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger aria-label={`More for ${w.name}`} className={more}>
-                    <Icon name="dots" className="size-4" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">{items}</DropdownMenuContent>
-                </DropdownMenu>
-              </li>
-            </RowMenu>
-          );
-        })}
-      </Section>
-      )}
+        {(workspaces) => (
+          <Section
+            title="In the rail"
+            accessory={
+              <Link to="/workspaces/new" className={ghost}>
+                <Icon name="plus" className="size-4" />
+                Add workspace
+              </Link>
+            }
+          >
+            {workspaces.map((w) => {
+              const items = menu.items(w);
+              return (
+                <RowMenu key={w.id} items={items}>
+                  <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
+                    <WorkspaceMark workspace={w} selected={false} />
+                    <span
+                      className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm"
+                      title={w.name}
+                    >
+                      {w.name}
+                    </span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={`More for ${w.name}`}
+                        className={more}
+                      >
+                        <Icon name="dots" className="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {items}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                </RowMenu>
+              );
+            })}
+          </Section>
+        )}
       </Skeleton>
-      {!(noProjects && !projects) && <Skeleton data={projects} sample={sampleProjects(projectBones)} label="Loading the projects">
-      {(projects) => (
-      <Section title="Projects">
-        {projects.map((p) => {
-          const items = (
-            <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path)).then(nextProject)}>
-              <Icon name="trash" />
-              Remove from Zero
-            </DropdownMenuItem>
-          );
-          return (
-            <RowMenu key={p.path} items={items}>
-              <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[15px] font-medium md:text-sm">{p.name}</span>
-                  <span className="truncate font-mono text-[13px] text-muted md:text-xs" title={p.path}>
-                    {p.path}
-                  </span>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger aria-label={`More for ${p.name}`} className={more}>
-                    <Icon name="dots" className="size-4" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">{items}</DropdownMenuContent>
-                </DropdownMenu>
-              </li>
-            </RowMenu>
-          );
-        })}
-        {!projects.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
-      </Section>
+      {!(noProjects && !projects) && (
+        <Skeleton
+          data={projects}
+          sample={sampleProjects(projectBones)}
+          label="Loading the projects"
+        >
+          {(projects) => (
+            <Section title="Projects">
+              {projects.map((p) => {
+                const items = (
+                  <DropdownMenuItem
+                    title="The folder itself stays"
+                    onClick={() =>
+                      run("remove it", zero.removeProjectFolder(p.path)).then(
+                        nextProject
+                      )
+                    }
+                  >
+                    <Icon name="trash" />
+                    Remove from Zero
+                  </DropdownMenuItem>
+                );
+                return (
+                  <RowMenu key={p.path} items={items}>
+                    <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-[15px] font-medium md:text-sm">
+                          {p.name}
+                        </span>
+                        <span
+                          className="truncate font-mono text-[13px] text-muted md:text-xs"
+                          title={p.path}
+                        >
+                          {p.path}
+                        </span>
+                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          aria-label={`More for ${p.name}`}
+                          className={more}
+                        >
+                          <Icon name="dots" className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {items}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </li>
+                  </RowMenu>
+                );
+              })}
+              {!projects.length && (
+                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+                  None yet: add one in New task's folder pick
+                </li>
+              )}
+            </Section>
+          )}
+        </Skeleton>
       )}
-      </Skeleton>}
       {menu.dialogs}
     </Frame>
   );
@@ -839,20 +1363,36 @@ function useConnections() {
   const run = <T,>(what: string, work: Promise<T>) =>
     work.then(
       (v) => (setError(null), v),
-      (e: Error) => void setError(`Zero couldn't ${what}: ${e.message}`),
+      (e: Error) => void setError(`Zero couldn't ${what}: ${e.message}`)
     );
   const read = () => void run("read the connections", zero.loadIntegrations());
   useEffect(() => {
     if (status === "ready") read();
   }, [status]);
   // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
-  return { integrations, error, run, retry: error && !integrations ? read : undefined };
+  return {
+    integrations,
+    error,
+    run,
+    retry: error && !integrations ? read : undefined,
+  };
 }
 
 // The card of a service not connected yet: what it's for, and how to connect it.
-function ConnectCard({ title, pitch, children }: { title: string; pitch: string; children: ReactNode }) {
+function ConnectCard({
+  title,
+  pitch,
+  children,
+}: {
+  title: string;
+  pitch: string;
+  children: ReactNode;
+}) {
   return (
-    <section aria-label={`Connect ${title}`} className={`${surface} flex flex-col items-center gap-3 px-6 py-8 text-center`}>
+    <section
+      aria-label={`Connect ${title}`}
+      className={`${surface} flex flex-col items-center gap-3 px-6 py-8 text-center`}
+    >
       <h2 className="text-[17px] font-semibold">Connect {title}</h2>
       <p className="max-w-[380px] text-sm text-pretty text-muted">{pitch}</p>
       {children}
@@ -862,11 +1402,28 @@ function ConnectCard({ title, pitch, children }: { title: string; pitch: string;
 
 // Whether agents may write through a connection, each write still the user's to approve. Changed while connected, the
 // service needs a step of its own, said once.
-function AgentWrites({ setting, title, after, service, connected }: { setting: "slackPosts" | "linearChanges"; title: string; after: string; service: string; connected: boolean }) {
+function AgentWrites({
+  setting,
+  title,
+  after,
+  service,
+  connected,
+}: {
+  setting: "slackPosts" | "linearChanges";
+  title: string;
+  after: string;
+  service: string;
+  connected: boolean;
+}) {
   const { settings, error, retry } = useSettings();
   const [told, setTold] = useState(false);
   // No error line of its own under the page's: a refusal goes to the Rail's (zero.fail), and no dialog follows it.
-  const change = (given: SettingsChange) => outcome(zero.configure(given), "save it", (said) => said && zero.fail(said));
+  const change = (given: SettingsChange) =>
+    outcome(
+      zero.configure(given),
+      "save it",
+      (said) => said && zero.fail(said)
+    );
   // The settings' read refused: said, with Try again, in place of a switch that can't say why it is off.
   if (retry) return <Said error={error} retry={retry} />;
   return (
@@ -876,7 +1433,11 @@ function AgentWrites({ setting, title, after, service, connected }: { setting: "
           label={title}
           on={settings?.[setting] ?? false}
           disabled={!settings}
-          onChange={(on) => change({ [setting]: on }).then((saved) => saved && connected && setTold(true))}
+          onChange={(on) =>
+            change({ [setting]: on }).then(
+              (saved) => saved && connected && setTold(true)
+            )
+          }
         />
       </Row>
       {told && (
@@ -901,30 +1462,50 @@ export function GitHubSettings() {
   const [checking, setChecking] = useState(false);
   return (
     <Frame title="GitHub" error={error} retry={retry}>
-      {!retry && <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
-      {(integrations) => integrations.github ? (
-        <Section title="Connection">
-          <Row title={`Connected as ${integrations.github}`} detail="Through the GitHub CLI on Zero's machine, signed in as it already is." />
-        </Section>
-      ) : (
-        <ConnectCard title="GitHub" pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns.">
-          <p className="text-sm">
-            Run <code className="rounded bg-well px-1.5 py-0.5 font-mono text-[13px]">gh auth login</code> in a terminal on Zero's machine.
-          </p>
-          <button
-            type="button"
-            disabled={checking}
-            onClick={() => {
-              setChecking(true);
-              run("check", zero.loadIntegrations()).finally(() => setChecking(false));
-            }}
-            className={primary}
-          >
-            {checking ? "Checking…" : "Check again"}
-          </button>
-        </ConnectCard>
+      {!retry && (
+        <Skeleton
+          data={integrations}
+          sample={connectionsSample}
+          label="Loading the connection"
+        >
+          {(integrations) =>
+            integrations.github ? (
+              <Section title="Connection">
+                <Row
+                  title={`Connected as ${integrations.github}`}
+                  detail="Through the GitHub CLI on Zero's machine, signed in as it already is."
+                />
+              </Section>
+            ) : (
+              <ConnectCard
+                title="GitHub"
+                pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns."
+              >
+                <p className="text-sm">
+                  Run{" "}
+                  <code className="rounded bg-well px-1.5 py-0.5 font-mono text-[13px]">
+                    gh auth login
+                  </code>{" "}
+                  in a terminal on Zero's machine.
+                </p>
+                <button
+                  type="button"
+                  disabled={checking}
+                  onClick={() => {
+                    setChecking(true);
+                    run("check", zero.loadIntegrations()).finally(() =>
+                      setChecking(false)
+                    );
+                  }}
+                  className={primary}
+                >
+                  {checking ? "Checking…" : "Check again"}
+                </button>
+              </ConnectCard>
+            )
+          }
+        </Skeleton>
       )}
-      </Skeleton>}
     </Frame>
   );
 }
@@ -938,7 +1519,10 @@ export function LinearSettings() {
   const [disconnecting, setDisconnecting] = useState(false);
   useEffect(() => {
     if (!waiting || integrations?.linear) return setWaiting(null);
-    const again = setInterval(() => zero.loadIntegrations().catch(() => {}), 2000);
+    const again = setInterval(
+      () => zero.loadIntegrations().catch(() => {}),
+      2000
+    );
     const enough = setTimeout(() => setWaiting(null), 5 * 60_000);
     return () => (clearInterval(again), clearTimeout(enough));
   }, [waiting, integrations?.linear]);
@@ -951,23 +1535,40 @@ export function LinearSettings() {
   }
   return (
     <Frame title="Linear" error={error} retry={retry}>
-      {!retry && <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
-      {(integrations) => integrations.linear ? (
-        <Section title="Connection">
-          <Row title={`Connected to ${integrations.linear}`} detail="Kept on Zero's machine." />
-        </Section>
-      ) : (
-        <ConnectCard title="Linear" pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes.">
-          <button type="button" onClick={connect} className={primary}>
-            {waiting ? "Open Linear again" : "Connect"}
-          </button>
-          {/* Its line kept, so the card is as high before and while it waits. */}
-          <p role="status" className="min-h-[18px] text-[13px] leading-[18px] text-muted">
-            {waiting ? "Waiting for you to finish in Linear…" : ""}
-          </p>
-        </ConnectCard>
+      {!retry && (
+        <Skeleton
+          data={integrations}
+          sample={connectionsSample}
+          label="Loading the connection"
+        >
+          {(integrations) =>
+            integrations.linear ? (
+              <Section title="Connection">
+                <Row
+                  title={`Connected to ${integrations.linear}`}
+                  detail="Kept on Zero's machine."
+                />
+              </Section>
+            ) : (
+              <ConnectCard
+                title="Linear"
+                pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes."
+              >
+                <button type="button" onClick={connect} className={primary}>
+                  {waiting ? "Open Linear again" : "Connect"}
+                </button>
+                {/* Its line kept, so the card is as high before and while it waits. */}
+                <p
+                  role="status"
+                  className="min-h-[18px] text-[13px] leading-[18px] text-muted"
+                >
+                  {waiting ? "Waiting for you to finish in Linear…" : ""}
+                </p>
+              </ConnectCard>
+            )
+          }
+        </Skeleton>
       )}
-      </Skeleton>}
       <AgentWrites
         setting="linearChanges"
         title="Let agents make changes"
@@ -976,7 +1577,12 @@ export function LinearSettings() {
         after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
       />
       {integrations?.linear && (
-        <DangerRow title="Disconnect Linear" detail="Issue ids stop opening in Linear, and agents stop hearing its changes." action="Disconnect" onClick={() => setDisconnecting(true)} />
+        <DangerRow
+          title="Disconnect Linear"
+          detail="Issue ids stop opening in Linear, and agents stop hearing its changes."
+          action="Disconnect"
+          onClick={() => setDisconnecting(true)}
+        />
       )}
       {disconnecting && (
         <Confirm
@@ -992,45 +1598,80 @@ export function LinearSettings() {
 }
 
 // Why a token can't be pasted here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
-const relayedToken = "Paste a token in Zero on the machine itself: a token isn't sent through the relay";
+const relayedToken =
+  "Paste a token in Zero on the machine itself: a token isn't sent through the relay";
 
 export function SlackSettings() {
   const { integrations, error, run, retry } = useConnections();
   const relayed = useZero((s) => s.relayed);
   const [connecting, setConnecting] = useState(false);
-  const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(null);
+  const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(
+    null
+  );
   const connect = (
-    <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={primary}>
+    <button
+      type="button"
+      disabled={relayed}
+      title={relayed ? relayedToken : undefined}
+      onClick={() => setConnecting(true)}
+      className={primary}
+    >
       Connect
     </button>
   );
   return (
     <Frame title="Slack" error={error} retry={retry}>
-      {!retry && <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
-      {(integrations) => integrations.slack.length ? (
-        <Section
-          title="Workspaces"
-          accessory={
-            <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={ghost}>
-              <Icon name="plus" className="size-4" />
-              Connect Slack
-            </button>
-          }
+      {!retry && (
+        <Skeleton
+          data={integrations}
+          sample={connectionsSample}
+          label="Loading the connection"
         >
-          {integrations.slack.map(({ team }) => (
-            <Row key={team.id} title={team.name} detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}>
-              <button type="button" aria-label={`Disconnect ${team.name}`} onClick={() => setDisconnecting(team)} className={control}>
-                Disconnect
-              </button>
-            </Row>
-          ))}
-        </Section>
-      ) : (
-        <ConnectCard title="Slack" pitch="Channels and threads in messages open in Slack, and agents can follow them to hear replies.">
-          {connect}
-        </ConnectCard>
+          {(integrations) =>
+            integrations.slack.length ? (
+              <Section
+                title="Workspaces"
+                accessory={
+                  <button
+                    type="button"
+                    disabled={relayed}
+                    title={relayed ? relayedToken : undefined}
+                    onClick={() => setConnecting(true)}
+                    className={ghost}
+                  >
+                    <Icon name="plus" className="size-4" />
+                    Connect Slack
+                  </button>
+                }
+              >
+                {integrations.slack.map(({ team }) => (
+                  <Row
+                    key={team.id}
+                    title={team.name}
+                    detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Disconnect ${team.name}`}
+                      onClick={() => setDisconnecting(team)}
+                      className={control}
+                    >
+                      Disconnect
+                    </button>
+                  </Row>
+                ))}
+              </Section>
+            ) : (
+              <ConnectCard
+                title="Slack"
+                pitch="Channels and threads in messages open in Slack, and agents can follow them to hear replies."
+              >
+                {connect}
+              </ConnectCard>
+            )
+          }
+        </Skeleton>
       )}
-      </Skeleton>}
       <AgentWrites
         setting="slackPosts"
         title="Let agents post"
@@ -1078,19 +1719,38 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col gap-1.5">
             <DialogTitle>Connect Slack</DialogTitle>
             <DialogDescription>
-              Zero reads channels, messages and names, and posts only if you let agents. Each workspace gets Zero's own Slack app.
+              Zero reads channels, messages and names, and posts only if you let
+              agents. Each workspace gets Zero's own Slack app.
             </DialogDescription>
           </div>
           <div className="flex flex-col gap-1.5 text-sm">
-            <span className="text-muted">1. Make Zero's app in the workspace: Create, then Install to Workspace.</span>
-            <Anchor href={slackAppUrl(posts)} className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
+            <span className="text-muted">
+              1. Make Zero's app in the workspace: Create, then Install to
+              Workspace.
+            </span>
+            <Anchor
+              href={slackAppUrl(posts)}
+              className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted"
+            >
               Open Slack
-              <Icon name="arrow-up-right" className="ml-0.5 inline size-3.5 align-[-2px]" />
+              <Icon
+                name="arrow-up-right"
+                className="ml-0.5 inline size-3.5 align-[-2px]"
+              />
             </Anchor>
           </div>
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">2. Paste its User OAuth Token.</span>
-            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="xoxp-…" autoComplete="off" spellCheck={false} autoFocus className={`${field} font-mono`} />
+            <input
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="xoxp-…"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              className={`${field} font-mono`}
+            />
           </label>
           {error && (
             <p role="alert" className="text-sm text-red">
@@ -1101,7 +1761,11 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
             <DialogClose type="button" disabled={busy} className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={busy || !token.trim()} className={primary}>
+            <button
+              type="submit"
+              disabled={busy || !token.trim()}
+              className={primary}
+            >
               Connect
             </button>
           </div>

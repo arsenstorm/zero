@@ -11,14 +11,24 @@ import { type LaterItem, useZero, zero } from "../lib/zero";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 
-export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
+export const Route = createFileRoute("/later/$id")({
+  component: LaterItemPage,
+});
 
 const sample: LaterItem = {
-  id: "", note: "A note about what's to be done", artifact: "A line of what's behind it, about as long as one is.", links: [], files: [],
-  created: 0, done: false, suggested: false, link: "",
+  id: "",
+  note: "A note about what's to be done",
+  artifact: "A line of what's behind it, about as long as one is.",
+  links: [],
+  files: [],
+  created: 0,
+  done: false,
+  suggested: false,
+  link: "",
 };
 
-const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[12px] font-medium text-muted";
+const pill =
+  "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[12px] font-medium text-muted";
 
 // One item in full, as the Mac's: its note, the task it came from and when, its one main action (Resume task for a task
 // saved whole, else Start a task from this), Keep for a suggestion, Done, and its removal: Dismiss a suggestion, Put back
@@ -48,7 +58,7 @@ function Item({ id }: { id: string }) {
       (e: Error) => {
         setItem(null);
         setMissing(e.message);
-      },
+      }
     );
   }, [status, id, listed]);
 
@@ -58,15 +68,32 @@ function Item({ id }: { id: string }) {
   const suggested = mine?.suggested ?? item?.suggested;
   const waiting = !!item?.resume && !done;
   // Keep, Done, Dismiss, Put back and Delete are its ⋯'s, as its row's in the list; the page keeps its one main action.
-  const menu = item && <LaterMenu item={{ ...item, done: !!done, suggested: !!suggested }} />;
+  const menu = item && (
+    <LaterMenu item={{ ...item, done: !!done, suggested: !!suggested }} />
+  );
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} actions={menu} />
-      <TopBar crumbs={[<CrumbLink key="later" to="/later">Later</CrumbLink>]} title={missing ? "Note" : (item?.note ?? null)} menu={menu} />
+      <PhoneBar
+        title="Later"
+        back={{ to: "/later", label: "Later" }}
+        actions={menu}
+      />
+      <TopBar
+        crumbs={[
+          <CrumbLink key="later" to="/later">
+            Later
+          </CrumbLink>,
+        ]}
+        title={missing ? "Note" : (item?.note ?? null)}
+        menu={menu}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
           {missing ? (
-            <p role="alert" className="pt-10 text-center text-[15px] text-muted">
+            <p
+              role="alert"
+              className="pt-10 text-center text-[15px] text-muted"
+            >
               Zero can't open this note: {missing}
             </p>
           ) : (
@@ -75,27 +102,46 @@ function Item({ id }: { id: string }) {
               {(item) => (
                 <article aria-label={item.note} className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
-                    <h1 className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
+                    <h1
+                      className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted line-through decoration-faint" : ""}`}
+                    >
+                      {item.note}
+                    </h1>
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                       {item.from && item.task && !waiting && (
                         <>
-                          <Link to="/t/$id" params={{ id: item.from }} title="Open the task it came from" className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
+                          <Link
+                            to="/t/$id"
+                            params={{ id: item.from }}
+                            title="Open the task it came from"
+                            className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
+                          >
                             {/* A resumed task's name is the title: the link says what became of it (C-3). */}
                             {item.resume ? "Resumed" : item.task}
                           </Link>
                           <span aria-hidden>·</span>
                         </>
                       )}
-                      <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
-                        {suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
+                      <time
+                        dateTime={new Date(item.created * 1000).toISOString()}
+                        className="tabular-nums"
+                      >
+                        {suggested && !done ? "Suggested" : "Saved"}{" "}
+                        {stamp(item.created * 1000)}
                       </time>
-                      {done && !item.resume && <span className={pill}>Done</span>}
+                      {done && !item.resume && (
+                        <span className={pill}>Done</span>
+                      )}
                       {waiting && <span className={pill}>Task</span>}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {waiting ? (
-                      <button type="button" onClick={() => resume(item, navigate)} className={primary}>
+                      <button
+                        type="button"
+                        onClick={() => resume(item, navigate)}
+                        className={primary}
+                      >
                         Resume task
                       </button>
                     ) : (
@@ -112,12 +158,18 @@ function Item({ id }: { id: string }) {
                     )}
                   </div>
                   {item.links.length > 0 && (
-                    <ul aria-label="Links" className="flex flex-col gap-0.5 text-sm">
+                    <ul
+                      aria-label="Links"
+                      className="flex flex-col gap-0.5 text-sm"
+                    >
                       {item.links.map((link) => (
                         // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
                         <li key={link} className="truncate pb-1">
                           {/^https?:\/\//.test(link) ? (
-                            <Anchor href={link} className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
+                            <Anchor
+                              href={link}
+                              className="font-medium underline decoration-dashed decoration-faint underline-offset-4"
+                            >
                               {link}
                             </Anchor>
                           ) : (
@@ -128,7 +180,10 @@ function Item({ id }: { id: string }) {
                     </ul>
                   )}
                   {item.files.length > 0 && (
-                    <ul aria-label="Files" className="flex flex-col gap-1 text-sm text-muted">
+                    <ul
+                      aria-label="Files"
+                      className="flex flex-col gap-1 text-sm text-muted"
+                    >
                       {item.files.map((file) => (
                         <li key={file} className="truncate">
                           {file.slice(file.lastIndexOf("/") + 1)}

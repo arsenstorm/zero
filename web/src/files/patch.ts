@@ -4,16 +4,27 @@
 export type Change = { path: string; kind: string; diff: string };
 export type DiffInput =
   | { patch: string }
-  | { old: { name: string; contents: string }; new: { name: string; contents: string }; snippet: boolean };
+  | {
+      old: { name: string; contents: string };
+      new: { name: string; contents: string };
+      snippet: boolean;
+    };
 
 export function diffInput({ path, kind, diff }: Change): DiffInput {
   const lines = diff.replace(/\n$/, "").split("\n");
-  if (lines.some((l) => l.startsWith("@@"))) return { patch: headed(diff, path) };
+  if (lines.some((l) => l.startsWith("@@")))
+    return { patch: headed(diff, path) };
   const file = (contents: string) => ({ name: path, contents });
-  if (kind === "add" || kind === "create") return { old: file(""), new: file(diff), snippet: false };
-  if (kind === "delete") return { old: file(diff), new: file(""), snippet: false };
+  if (kind === "add" || kind === "create")
+    return { old: file(""), new: file(diff), snippet: false };
+  if (kind === "delete")
+    return { old: file(diff), new: file(""), snippet: false };
   if (diff && lines.every((l) => l.startsWith("-") || l.startsWith("+"))) {
-    const side = (mark: string) => lines.filter((l) => l.startsWith(mark)).map((l) => `${l.slice(1)}\n`).join("");
+    const side = (mark: string) =>
+      lines
+        .filter((l) => l.startsWith(mark))
+        .map((l) => `${l.slice(1)}\n`)
+        .join("");
     return { old: file(side("-")), new: file(side("+")), snippet: true };
   }
   return { old: file(""), new: file(diff), snippet: true };
@@ -24,7 +35,8 @@ export function diffInput({ path, kind, diff }: Change): DiffInput {
 export function headed(patch: string, path: string): string {
   const text = patch.endsWith("\n") ? patch : `${patch}\n`;
   if (/^diff --git /m.test(text)) return text;
-  if (/^--- a\//m.test(text) && /^\+\+\+ b\//m.test(text)) return `diff --git a/${path} b/${path}\n${text}`;
+  if (/^--- a\//m.test(text) && /^\+\+\+ b\//m.test(text))
+    return `diff --git a/${path} b/${path}\n${text}`;
   if (/^--- /m.test(text) && /^\+\+\+ /m.test(text)) return text;
   return `--- ${path}\n+++ ${path}\n${text}`;
 }
@@ -34,6 +46,10 @@ export function counts({ kind, diff }: Change) {
   if (!diff) return { added: 0, removed: 0 };
   const lines = diff.replace(/\n$/, "").split("\n");
   const marked = (mark: RegExp) => lines.filter((l) => mark.test(l)).length;
-  if ((kind === "add" || kind === "create") && !lines.some((l) => l.startsWith("@@"))) return { added: lines.length, removed: 0 };
+  if (
+    (kind === "add" || kind === "create") &&
+    !lines.some((l) => l.startsWith("@@"))
+  )
+    return { added: lines.length, removed: 0 };
   return { added: marked(/^\+(?!\+\+ )/), removed: marked(/^-(?!-- )/) };
 }

@@ -8,13 +8,30 @@ function Broken({ error }: ErrorComponentProps) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Something went wrong" />
-      <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-16 text-center">
+      <div
+        role="alert"
+        className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-16 text-center"
+      >
         <div className="flex flex-col items-center gap-0.5">
-          <h2 className="text-[15px] font-medium md:text-sm">This page couldn't be shown</h2>
-          <p className="max-w-[320px] text-[13px] text-pretty wrap-anywhere text-muted">{error instanceof Error ? error.message : String(error)}</p>
+          <h2 className="text-[15px] font-medium md:text-sm">
+            This page couldn't be shown
+          </h2>
+          <p className="max-w-[320px] text-[13px] text-pretty wrap-anywhere text-muted">
+            {error instanceof Error ? error.message : String(error)}
+          </p>
         </div>
         {/* A file gone: the reload that reads past the cache (a cached copy of a missing file would come back). */}
-        <button type="button" onClick={() => (window.zeroGuard?.missing(error instanceof Error ? error.message : String(error)) ? window.zeroGuard.reload() : location.reload())} className={primary}>
+        <button
+          type="button"
+          onClick={() =>
+            window.zeroGuard?.missing(
+              error instanceof Error ? error.message : String(error)
+            )
+              ? window.zeroGuard.reload()
+              : location.reload()
+          }
+          className={primary}
+        >
           Reload
         </button>
       </div>
@@ -23,7 +40,12 @@ function Broken({ error }: ErrorComponentProps) {
 }
 
 export function getRouter() {
-  return createRouter({ routeTree, scrollRestoration: false, defaultPreload: false, defaultErrorComponent: Broken });
+  return createRouter({
+    routeTree,
+    scrollRestoration: false,
+    defaultPreload: false,
+    defaultErrorComponent: Broken,
+  });
 }
 
 // A page's code gone from the server (a new version published since this one loaded) is public/guard.js's: it reads

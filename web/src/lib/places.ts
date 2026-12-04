@@ -30,16 +30,32 @@ const task = (path: string) => path.match(/^\/t\/([^/]+)/)?.[1];
 const fresh = (path: string) => path === "/" || path === "/new";
 // What a page does to its workspace's kept place: a task takes it; New task clears it. A phone's "/" is the tasks'
 // list, where the workspace is picked: it keeps what was, or no workspace there would ever open its task.
-export function placeAt(path: string, phone: boolean): { task: string } | "new" | null {
+export function placeAt(
+  path: string,
+  phone: boolean
+): { task: string } | "new" | null {
   const open = task(path);
-  return open ? { task: open } : path === "/new" || (path === "/" && !phone) ? "new" : null;
+  return open
+    ? { task: open }
+    : path === "/new" || (path === "/" && !phone)
+      ? "new"
+      : null;
 }
 
 // Where picking a workspace goes: null, nowhere (it's shown, at its task or New task); else its kept task while that
 // is still on the board and still its own, else New task. A kept task that isn't there is passed over, not forgotten.
-export function whereTo(picked: string, here: { workspace: string; path: string }, kept: Kept, lists: Lists): { task: string } | "new" | null {
+export function whereTo(
+  picked: string,
+  here: { workspace: string; path: string },
+  kept: Kept,
+  lists: Lists
+): { task: string } | "new" | null {
   const open = task(here.path);
-  if (picked === here.workspace && (fresh(here.path) || (open && spaceOf(open, lists) === picked))) return null;
+  if (
+    picked === here.workspace &&
+    (fresh(here.path) || (open && spaceOf(open, lists) === picked))
+  )
+    return null;
   const last = kept[picked];
   return last && spaceOf(last, lists) === picked ? { task: last } : "new";
 }
@@ -54,7 +70,11 @@ export const kept = (): Kept => {
 };
 function keep(workspace: string, id: string | null) {
   const { [workspace]: was, ...rest } = kept();
-  if ((was ?? null) !== id) localStorage.setItem(KEY, JSON.stringify(id ? { ...rest, [workspace]: id } : rest));
+  if ((was ?? null) !== id)
+    localStorage.setItem(
+      KEY,
+      JSON.stringify(id ? { ...rest, [workspace]: id } : rest)
+    );
 }
 
 // A workspace picked (the rail, a phone's selector): one history entry, to its kept place. The workspace shown changes
@@ -63,10 +83,16 @@ export function usePick() {
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (workspace: string) => {
-    const to = whereTo(workspace, { workspace: zero.state.workspace, path }, kept(), zero.state);
+    const to = whereTo(
+      workspace,
+      { workspace: zero.state.workspace, path },
+      kept(),
+      zero.state
+    );
     if (!to) return;
     if (to === "new") navigate({ to: "/", state: { workspace } });
-    else navigate({ to: "/t/$id", params: { id: to.task }, state: { workspace } });
+    else
+      navigate({ to: "/t/$id", params: { id: to.task }, state: { workspace } });
   };
 }
 
@@ -75,7 +101,9 @@ export function usePick() {
 // workspace shown (New task's own picker changes it in place), so Back and a reload return to it.
 export function Places() {
   // The page drawn, not the one still loading: the list changes with the page, not ahead of it.
-  const at = useRouterState({ select: (s) => s.resolvedLocation ?? s.location });
+  const at = useRouterState({
+    select: (s) => s.resolvedLocation ?? s.location,
+  });
   const current = useZero((s) => s.workspace);
   const open = task(at.pathname);
   const own = useZero((s) => (open ? spaceOf(open, s) : null));
@@ -91,10 +119,20 @@ export function Places() {
     if (open) {
       if (own) keep(own, open);
     } else if (fresh(at.pathname)) {
-      if (placeAt(at.pathname, matchMedia("(max-width: 767px)").matches) === "new") keep(current, null);
+      if (
+        placeAt(at.pathname, matchMedia("(max-width: 767px)").matches) === "new"
+      )
+        keep(current, null);
       // Not while another page is on its way: the mark is this entry's, not the next one's.
       if (marked !== current && router.state.location.href === at.href)
-        router.navigate({ to: at.pathname as "/", replace: true, search: true, hash: true, resetScroll: false, state: (s) => ({ ...s, workspace: current }) });
+        router.navigate({
+          to: at.pathname as "/",
+          replace: true,
+          search: true,
+          hash: true,
+          resetScroll: false,
+          state: (s) => ({ ...s, workspace: current }),
+        });
     }
   }, [entry, own, current, open, marked]);
   return null;

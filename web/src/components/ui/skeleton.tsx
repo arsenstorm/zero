@@ -18,17 +18,37 @@ let read = false;
 export const useRead = () => useZero((s) => (read ||= s.status === "ready"));
 
 // For a list that scrolls inside a flex column: Skullet's two wrappers pass the column's height down to it.
-export const fills = "flex min-h-0 flex-1 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-1 [&>[skullet-pane]]:flex-col";
+export const fills =
+  "flex min-h-0 flex-1 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-1 [&>[skullet-pane]]:flex-col";
 
 // A page (a scratchpad, a loop) until its list is read and the first opens: its title, the line under it, its text.
-export function PageSkeleton({ label, className = "" }: { label: string; className?: string }) {
+export function PageSkeleton({
+  label,
+  className = "",
+}: {
+  label: string;
+  className?: string;
+}) {
   return (
-    <Skeleton data={null} sample={["A line of text, about as long as one is.", "A longer line of text, which runs on for a while before it ends.", "A shorter line."]} label={label} className={className}>
+    <Skeleton
+      data={null}
+      sample={[
+        "A line of text, about as long as one is.",
+        "A longer line of text, which runs on for a while before it ends.",
+        "A shorter line.",
+      ]}
+      label={label}
+      className={className}
+    >
       {(lines) => (
         <article className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 pt-5 md:px-6 md:pt-9">
           <header className="flex flex-col gap-1.5">
-            <h1 className="text-[28px] leading-tight font-semibold">A page's title</h1>
-            <p className="h-[22px] text-[13px] text-muted">Edited Nov 30, 11:00 AM</p>
+            <h1 className="text-[28px] leading-tight font-semibold">
+              A page's title
+            </h1>
+            <p className="h-[22px] text-[13px] text-muted">
+              Edited Nov 30, 11:00 AM
+            </p>
           </header>
           {lines.map((line) => (
             <p key={line} className="text-[15px]">
@@ -42,7 +62,13 @@ export function PageSkeleton({ label, className = "" }: { label: string; classNa
 }
 
 // A composer's chips until what they show is read: a pill of each sample's words, where the chips will be.
-export function ChipsSkeleton({ sample, label }: { sample: string[]; label: string }) {
+export function ChipsSkeleton({
+  sample,
+  label,
+}: {
+  sample: string[];
+  label: string;
+}) {
   return (
     <Skeleton data={null} sample={sample} label={label} className="min-w-0">
       {(chips) => (

@@ -8,12 +8,17 @@ import { devHost, fromPage } from "./src/lib/door";
 
 // In dev, the WebSocket goes to whatever serves zerod's side: the mock (bun mock) or a zerod (ZERO_URL).
 // MOCK_PORT and WEB_PORT move both, so two tasks' checks can run side by side.
-const target = process.env.ZERO_URL ?? `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
+const target =
+  process.env.ZERO_URL ?? `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 const port = Number(process.env.WEB_PORT ?? 5199);
 // A zerod (`make web-live`) takes only its own name and origin: the proxy presents them, behind `door`, and the dev
 // page signs that origin (lib/zero.ts sign).
-const daemon = process.env.ZERO_URL ? `http://${devHost(Number(new URL(process.env.ZERO_URL).port))}` : null;
-const asDaemon = daemon ? { changeOrigin: true, headers: { origin: daemon } } : {};
+const daemon = process.env.ZERO_URL
+  ? `http://${devHost(Number(new URL(process.env.ZERO_URL).port))}`
+  : null;
+const asDaemon = daemon
+  ? { changeOrigin: true, headers: { origin: daemon } }
+  : {};
 
 // Before the proxy: a socket or a pairing from any page but the dev page's own is refused here, so no other page gets
 // zerod's origin. The socket's path is changed as well, so neither the proxy nor Vite's own socket takes it.
@@ -26,7 +31,12 @@ const door: Plugin = {
       socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
     });
     server.middlewares.use((req, res, next) => {
-      if (req.method !== "POST" || !req.url?.startsWith("/pair") || fromPage(req.headers, port)) return next();
+      if (
+        req.method !== "POST" ||
+        !req.url?.startsWith("/pair") ||
+        fromPage(req.headers, port)
+      )
+        return next();
       res.statusCode = 403;
       res.end("Not this page's origin");
     });
@@ -36,15 +46,24 @@ const door: Plugin = {
 // `virtual:nucleo/<name>-<fill>`: one of Nucleo's icons as SVG, from the private zero-private repo beside this one, as
 // the apps take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't
 // read the var() it carries.
-const icons = process.env.ZERO_PRIVATE ?? fileURLToPath(new URL("../../zero-private/icons/macos", import.meta.url));
+const icons =
+  process.env.ZERO_PRIVATE ??
+  fileURLToPath(new URL("../../zero-private/icons/macos", import.meta.url));
 // /version.json beside the build: the entry script's file name, which changes with any of the page's code. The page
 // compares it with the entry script it loaded, and offers the update when they differ (src/lib/version.ts).
 const version: Plugin = {
   name: "zero-version",
   generateBundle(_options, bundle) {
     if (this.environment?.name !== "client") return;
-    const entry = Object.values(bundle).find((file) => file.type === "chunk" && file.isEntry);
-    if (entry) this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build: entry.fileName.split("/").pop() }) });
+    const entry = Object.values(bundle).find(
+      (file) => file.type === "chunk" && file.isEntry
+    );
+    if (entry)
+      this.emitFile({
+        type: "asset",
+        fileName: "version.json",
+        source: JSON.stringify({ build: entry.fileName.split("/").pop() }),
+      });
   },
 };
 
@@ -54,7 +73,12 @@ const nucleo: Plugin = {
   load(id) {
     if (!id.startsWith("\0virtual:nucleo/")) return;
     const file = `${icons}/${id.slice("\0virtual:nucleo/".length)}.svg`;
-    const svg = existsSync(file) ? readFileSync(file, "utf8").replaceAll("var(--nucleo-stroke-width, 1.5)", "1.5") : null;
+    const svg = existsSync(file)
+      ? readFileSync(file, "utf8").replaceAll(
+          "var(--nucleo-stroke-width, 1.5)",
+          "1.5"
+        )
+      : null;
     return `export default ${JSON.stringify(svg)};`;
   },
 };
@@ -67,13 +91,45 @@ const lucide: Plugin = {
   load(id) {
     if (id !== "\0virtual:lucide") return;
     // Both tables: the first screen's (icon.tsx) and the rest (icons-later.ts).
-    const table = ["icon.tsx", "icons-later.ts"].map((file) => readFileSync(fileURLToPath(new URL(`./src/components/ui/${file}`, import.meta.url)), "utf8")).join("\n");
-    const has = new Map([...table.matchAll(/^import (\w+) from "virtual:nucleo\/([\w-]+)";$/gm)].map(([, name, file]) => [name, existsSync(`${icons}/${file}.svg`)]));
-    const names = [...new Set([...table.matchAll(/^import \{([^}]+)\} from "virtual:lucide";$/gm)].flatMap((m) => m[1].split(",").map((name) => name.trim()).filter(Boolean)))];
-    const rows = [...table.matchAll(/\[\s*(\w+),\s*(\w+|null),\s*(\w+|null),?\s*\]/g)];
-    const drawn = new Set(rows.filter(([, , outline, glyph]) => !has.get(outline) && !has.get(glyph)).map(([, name]) => name));
+    const table = ["icon.tsx", "icons-later.ts"]
+      .map((file) =>
+        readFileSync(
+          fileURLToPath(
+            new URL(`./src/components/ui/${file}`, import.meta.url)
+          ),
+          "utf8"
+        )
+      )
+      .join("\n");
+    const has = new Map(
+      [
+        ...table.matchAll(/^import (\w+) from "virtual:nucleo\/([\w-]+)";$/gm),
+      ].map(([, name, file]) => [name, existsSync(`${icons}/${file}.svg`)])
+    );
+    const names = [
+      ...new Set(
+        [
+          ...table.matchAll(/^import \{([^}]+)\} from "virtual:lucide";$/gm),
+        ].flatMap((m) =>
+          m[1]
+            .split(",")
+            .map((name) => name.trim())
+            .filter(Boolean)
+        )
+      ),
+    ];
+    const rows = [
+      ...table.matchAll(/\[\s*(\w+),\s*(\w+|null),\s*(\w+|null),?\s*\]/g),
+    ];
+    const drawn = new Set(
+      rows
+        .filter(([, , outline, glyph]) => !has.get(outline) && !has.get(glyph))
+        .map(([, name]) => name)
+    );
     // A name the table's rows don't account for stays real: an icon missing is worse than 300 bytes.
-    const real = names.filter((name) => drawn.has(name) || !rows.some(([, row]) => row === name));
+    const real = names.filter(
+      (name) => drawn.has(name) || !rows.some(([, row]) => row === name)
+    );
     const none = names.filter((name) => !real.includes(name));
     return `export { ${real.join(", ")} } from "lucide-react";\nconst none = () => null;\nexport { ${none.map((name) => `none as ${name}`).join(", ")} };`;
   },
@@ -81,7 +137,10 @@ const lucide: Plugin = {
 
 export default defineConfig(({ command }) => ({
   // The dev page's origin, for the dev server alone: a build never holds it (package.json's build checks).
-  define: command === "serve" && daemon ? { "import.meta.env.VITE_ZERO_ORIGIN": JSON.stringify(daemon) } : {},
+  define:
+    command === "serve" && daemon
+      ? { "import.meta.env.VITE_ZERO_ORIGIN": JSON.stringify(daemon) }
+      : {},
   server: {
     port,
     strictPort: true,
@@ -89,7 +148,12 @@ export default defineConfig(({ command }) => ({
     host: "127.0.0.1",
     // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build. /api/auth: the
     // mock's account server (its `mockAccount` op turns it on), never zerod's. /version.json: the mock's (`mockVersion`).
-    proxy: { "/ws": { target, ws: true, ...asDaemon }, "/pair": { target, ...asDaemon }, ...(process.env.ZERO_CHECKS && { "/op": { target } }), ...(!daemon && { "/api/auth": { target }, "/version.json": { target } }) },
+    proxy: {
+      "/ws": { target, ws: true, ...asDaemon },
+      "/pair": { target, ...asDaemon },
+      ...(process.env.ZERO_CHECKS && { "/op": { target } }),
+      ...(!daemon && { "/api/auth": { target }, "/version.json": { target } }),
+    },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),
@@ -103,8 +167,20 @@ export default defineConfig(({ command }) => ({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
       // The diffs' languages: a subset of Shiki's 240 (src/files/shiki-langs.ts), else the build carries them all.
-      "shiki/langs": fileURLToPath(new URL("./src/files/shiki-langs.ts", import.meta.url)),
+      "shiki/langs": fileURLToPath(
+        new URL("./src/files/shiki-langs.ts", import.meta.url)
+      ),
     },
   },
-  plugins: [...(daemon ? [door] : []), version, nucleo, lucide, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
+  plugins: [
+    ...(daemon ? [door] : []),
+    version,
+    nucleo,
+    lucide,
+    tailwindcss(),
+    tanstackStart({
+      spa: { enabled: true, prerender: { outputPath: "/index.html" } },
+    }),
+    react(),
+  ],
 }));

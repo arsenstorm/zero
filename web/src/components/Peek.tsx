@@ -23,7 +23,19 @@ export type Seen = {
 
 // The Mac's TaskPeek: beside the sidebar, 4 px above the row's top, while the pointer rests on the row or on the card
 // (a pointer's only: touch has none); a click on it opens the task. Drawn in place, at once, on a menu's card.
-export default function Peek({ seen, top, onEnter, onLeave, onOpen }: { seen: Seen; top: number; onEnter: () => void; onLeave: () => void; onOpen: () => void }) {
+export default function Peek({
+  seen,
+  top,
+  onEnter,
+  onLeave,
+  onOpen,
+}: {
+  seen: Seen;
+  top: number;
+  onEnter: () => void;
+  onLeave: () => void;
+  onOpen: () => void;
+}) {
   const below = top > innerHeight - 260;
   // One line, as in the sidebar: a long name glides to its end while the card shows.
   const title = useRef<HTMLSpanElement>(null);
@@ -35,44 +47,90 @@ export default function Peek({ seen, top, onEnter, onLeave, onOpen }: { seen: Se
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
       onClick={onOpen}
-      style={below ? { bottom: Math.max(8, innerHeight - top - 30) } : { top: Math.max(8, top - 4) }}
+      style={
+        below
+          ? { bottom: Math.max(8, innerHeight - top - 30) }
+          : { top: Math.max(8, top - 4) }
+      }
       className="fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border border-menu-stroke bg-menu px-3.5 py-3 text-menu-text shadow-float max-md:hidden"
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span ref={title} className="truncate text-[13px] font-semibold">{plain(seen.title)}</span>
-          {seen.calling && <span className="text-[12px] text-muted">{seen.calling}</span>}
+          <span ref={title} className="truncate text-[13px] font-semibold">
+            {plain(seen.title)}
+          </span>
+          {seen.calling && (
+            <span className="text-[12px] text-muted">{seen.calling}</span>
+          )}
         </div>
         <StatePill state={seen.state} />
       </div>
       {seen.state === "handed" && seen.needs ? (
-        <p className="line-clamp-3 text-[13px] text-muted">For you: {plain(seen.needs)}</p>
+        <p className="line-clamp-3 text-[13px] text-muted">
+          For you: {plain(seen.needs)}
+        </p>
       ) : (
         <>
-          {seen.now && <p className="line-clamp-3 text-[13px] text-muted">{plain(seen.now)}</p>}
+          {seen.now && (
+            <p className="line-clamp-3 text-[13px] text-muted">
+              {plain(seen.now)}
+            </p>
+          )}
           {seen.needs && (
-            <Line icon="hand-holding-box" glyph>For you: {plain(seen.needs)}</Line>
+            <Line icon="hand-holding-box" glyph>
+              For you: {plain(seen.needs)}
+            </Line>
           )}
         </>
       )}
       {seen.asks.slice(0, 3).map((ask) => (
-        <Line key={ask.id} icon={ask.kind === "run" ? "terminal" : "circle-question"} mono={ask.kind === "run" && !!ask.command}>
+        <Line
+          key={ask.id}
+          icon={ask.kind === "run" ? "terminal" : "circle-question"}
+          mono={ask.kind === "run" && !!ask.command}
+        >
           {ask.kind === "run" && ask.command ? ask.command : plain(ask.title)}
         </Line>
       ))}
-      {seen.asks.length > 3 && <span className="text-[12px] text-faint">and {seen.asks.length - 3} more asks</span>}
-      {!!seen.queued && <Line icon="clock">{`${seen.queued} queued${seen.held ? ", held" : ""}`}</Line>}
-      {!!seen.wakes && <Line icon="clock">Wakes {stamp(seen.wakes * 1000)}</Line>}
+      {seen.asks.length > 3 && (
+        <span className="text-[12px] text-faint">
+          and {seen.asks.length - 3} more asks
+        </span>
+      )}
+      {!!seen.queued && (
+        <Line icon="clock">{`${seen.queued} queued${seen.held ? ", held" : ""}`}</Line>
+      )}
+      {!!seen.wakes && (
+        <Line icon="clock">Wakes {stamp(seen.wakes * 1000)}</Line>
+      )}
     </div>
   );
 }
 
 // A line under the card's words: its icon level with its first line, two lines at most.
-function Line({ icon, glyph, mono, children }: { icon: IconName; glyph?: boolean; mono?: boolean; children: ReactNode }) {
+function Line({
+  icon,
+  glyph,
+  mono,
+  children,
+}: {
+  icon: IconName;
+  glyph?: boolean;
+  mono?: boolean;
+  children: ReactNode;
+}) {
   return (
     <span className="flex items-start gap-1.5 text-[13px] text-muted">
-      <Icon name={icon} fill={glyph ? "glyph" : undefined} className="mt-[3.5px] size-3" />
-      <span className={`line-clamp-2 min-w-0 wrap-anywhere ${mono ? "font-mono text-[12px]" : ""}`}>{children}</span>
+      <Icon
+        name={icon}
+        fill={glyph ? "glyph" : undefined}
+        className="mt-[3.5px] size-3"
+      />
+      <span
+        className={`line-clamp-2 min-w-0 wrap-anywhere ${mono ? "font-mono text-[12px]" : ""}`}
+      >
+        {children}
+      </span>
     </span>
   );
 }

@@ -1,9 +1,25 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Children, cloneElement, lazy, type ReactElement, type ReactNode, type RefObject, Suspense, useRef, useState } from "react";
+import {
+  Children,
+  cloneElement,
+  lazy,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useRef,
+  useState,
+} from "react";
 import { copy } from "../lib/copy";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { primary } from "./ui/look";
 
@@ -12,18 +28,37 @@ import { primary } from "./ui/look";
 // focus comes to a row or its ⋯, or a button goes down on one (`ahead`).
 const parts = () => import("./TaskMenuParts");
 const ahead = () => void parts();
-const reads = { onPointerOverCapture: ahead, onFocusCapture: ahead, onPointerDownCapture: ahead };
+const reads = {
+  onPointerOverCapture: ahead,
+  onFocusCapture: ahead,
+  onPointerDownCapture: ahead,
+};
 const TaskItems = lazy(() => parts().then((m) => ({ default: m.TaskItems })));
-const TaskDialogs = lazy(() => parts().then((m) => ({ default: m.TaskDialogs })));
-if (typeof window !== "undefined") (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(ahead);
+const TaskDialogs = lazy(() =>
+  parts().then((m) => ({ default: m.TaskDialogs }))
+);
+if (typeof window !== "undefined")
+  (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
+    ahead
+  );
 
-export type Asking = { kind: "archive" | "rename" | "restart" | "pair" } | { kind: "move"; to: { path: string; name: string; files: number } };
+export type Asking =
+  | { kind: "archive" | "rename" | "restart" | "pair" }
+  | { kind: "move"; to: { path: string; name: string; files: number } };
 export type Ask = (asking: Asking) => void;
 export type Fail = (said: string) => void;
 
 // A task's menu in its title bar, as the Mac's (TasksSidebar.swift TaskMenu): the task itself, then what its agent does,
 // then copying it, then putting it away. A worker's has no Later of its own, and leaves its lead instead of moving.
-export function TaskMenu({ id, name, workers }: { id: string; name: string; workers: number }) {
+export function TaskMenu({
+  id,
+  name,
+  workers,
+}: {
+  id: string;
+  name: string;
+  workers: number;
+}) {
   const more = useRef<HTMLButtonElement>(null);
   const dialogs = useTaskDialogs(id, name, workers, more);
   return (
@@ -38,9 +73,7 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
         >
           <Icon name="dots" className="size-[18px] md:size-[15px]" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {dialogs.items}
-        </DropdownMenuContent>
+        <DropdownMenuContent align="end">{dialogs.items}</DropdownMenuContent>
       </DropdownMenu>
       {dialogs.shown}
     </>
@@ -49,23 +82,51 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
 
 // A Skeleton's walk can hand the row on as an array of one: the first child is cloned, as RowMenu reads it.
 /** The same menu on a task's row (the sidebar's, All tasks', a lead's workers): right-click, Shift+F10, a long press. */
-export function TaskRowMenu({ id, name, workers = 0, children }: { id: string; name: string; workers?: number; children: ReactElement }) {
+export function TaskRowMenu({
+  id,
+  name,
+  workers = 0,
+  children,
+}: {
+  id: string;
+  name: string;
+  workers?: number;
+  children: ReactElement;
+}) {
   const dialogs = useTaskDialogs(id, name, workers);
   return (
     <>
-      <RowMenu items={dialogs.items}>{cloneElement(Children.toArray(children)[0] as ReactElement, reads)}</RowMenu>
+      <RowMenu items={dialogs.items}>
+        {cloneElement(Children.toArray(children)[0] as ReactElement, reads)}
+      </RowMenu>
       {dialogs.shown}
     </>
   );
 }
 
 /** A row that stands for a task without being its list's (the Inbox's): Open task and Copy link, then the row's own `more`. */
-export function TaskLinkMenu({ id, children, more }: { id: string; children: ReactElement; more?: ReactNode }) {
+export function TaskLinkMenu({
+  id,
+  children,
+  more,
+}: {
+  id: string;
+  children: ReactElement;
+  more?: ReactNode;
+}) {
   const navigate = useNavigate();
   const items = (
     <>
-      <DropdownMenuItem onClick={() => navigate({ to: "/t/$id", params: { id } })}><Icon name="arrow-up-right" />Open task</DropdownMenuItem>
-      <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}><Icon name="link" />Copy link</DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => navigate({ to: "/t/$id", params: { id } })}
+      >
+        <Icon name="arrow-up-right" />
+        Open task
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>
+        <Icon name="link" />
+        Copy link
+      </DropdownMenuItem>
       {more && (
         <>
           <DropdownMenuSeparator />
@@ -79,7 +140,12 @@ export function TaskLinkMenu({ id, children, more }: { id: string; children: Rea
 
 // The menu's items and the dialogs they open, apart from them: a menu's rows go as it closes. `back`: where the focus
 // goes after (the ⋯; on a row, the browser's default).
-function useTaskDialogs(id: string, name: string, workers: number, back?: RefObject<HTMLElement | null>) {
+function useTaskDialogs(
+  id: string,
+  name: string,
+  workers: number,
+  back?: RefObject<HTMLElement | null>
+) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const items = (
@@ -91,7 +157,15 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
     <>
       {asking && (
         <Suspense fallback={null}>
-          <TaskDialogs id={id} name={name} workers={workers} back={back} asking={asking} setAsking={setAsking} fail={setFailed} />
+          <TaskDialogs
+            id={id}
+            name={name}
+            workers={workers}
+            back={back}
+            asking={asking}
+            setAsking={setAsking}
+            fail={setFailed}
+          />
         </Suspense>
       )}
       <Failed said={failed} back={back} onClose={() => setFailed(null)} />
@@ -101,10 +175,21 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
 }
 
 /** An op a menu started, refused: said in a dialog, as nothing else on the page shows it. */
-export function Failed({ said, back, onClose }: { said: string | null; back?: RefObject<HTMLElement | null>; onClose: () => void }) {
+export function Failed({
+  said,
+  back,
+  onClose,
+}: {
+  said: string | null;
+  back?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   return (
     <Dialog open={!!said} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
+      <DialogContent
+        finalFocus={back}
+        className="w-[min(340px,calc(100vw-2rem))]"
+      >
         <DialogTitle>Something went wrong</DialogTitle>
         <p role="alert" className="text-sm text-muted [overflow-wrap:anywhere]">
           {said}

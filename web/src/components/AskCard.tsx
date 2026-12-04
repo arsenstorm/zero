@@ -1,7 +1,21 @@
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Approval, type Ask, answersHere, askTask, useZero, zero } from "../lib/zero";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  type Approval,
+  type Ask,
+  answersHere,
+  askTask,
+  useZero,
+  zero,
+} from "../lib/zero";
 import { ApprovalChanges } from "../files/ChangeStep";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
@@ -9,14 +23,29 @@ import { dockOrder } from "../lib/dock";
 import { Linked } from "./Prose";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
-const wantsWords = (option: string) => option.endsWith("…") || option.endsWith("...");
+const wantsWords = (option: string) =>
+  option.endsWith("…") || option.endsWith("...");
 
 // What the task waits on, one at a time ("1 of 3"), answered in place: the provider's approvals first (the agent is
 // held on them), then its asks: an option, the words an option asks for, or a reply where there are no options.
 // `said`: the conversation's last words from the agent, which an ask about them needn't link back to. `strip`: the
 // queue's strip sits between it and the composer.
 // `onRoom`: told the height it takes over the page's end (0 with no card), for the conversation to keep under its last row.
-export function AskCard({ asks, approvals, session, said, strip, onRoom }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string; strip?: boolean; onRoom?: (px: number) => void }) {
+export function AskCard({
+  asks,
+  approvals,
+  session,
+  said,
+  strip,
+  onRoom,
+}: {
+  asks: Ask[];
+  approvals: Approval[];
+  session: string;
+  said?: string;
+  strip?: boolean;
+  onRoom?: (px: number) => void;
+}) {
   const [index, setIndex] = useState(0);
   const cards = dockOrder(asks, approvals);
   // A card come to a page already open rises from behind the composer (the Mac's Foot.rise); there as the page
@@ -27,8 +56,18 @@ export function AskCard({ asks, approvals, session, said, strip, onRoom }: { ask
   useLayoutEffect(() => {
     const before = was.current;
     was.current = { session, has };
-    if (!has || !before || before.session !== session || before.has || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    dock.current?.firstElementChild?.animate([{ translate: "0 100%" }, { translate: "0 0" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    if (
+      !has ||
+      !before ||
+      before.session !== session ||
+      before.has ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    dock.current?.firstElementChild?.animate(
+      [{ translate: "0 100%" }, { translate: "0 0" }],
+      { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+    );
   }, [session, has]);
   const room = useRef(onRoom);
   room.current = onRoom;
@@ -48,11 +87,23 @@ export function AskCard({ asks, approvals, session, said, strip, onRoom }: { ask
   if (!card) return null;
   const pager = cards.length > 1 && (
     <span className="flex shrink-0 items-center gap-0.5 text-[13px] text-muted tabular-nums">
-      <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className={turn}>
+      <button
+        type="button"
+        aria-label="Previous ask"
+        disabled={at === 0}
+        onClick={() => setIndex(at - 1)}
+        className={turn}
+      >
         <Icon name="chevron-right" className="rotate-180 size-4" />
       </button>
       {at + 1} of {cards.length}
-      <button type="button" aria-label="Next ask" disabled={at === cards.length - 1} onClick={() => setIndex(at + 1)} className={turn}>
+      <button
+        type="button"
+        aria-label="Next ask"
+        disabled={at === cards.length - 1}
+        onClick={() => setIndex(at + 1)}
+        className={turn}
+      >
         <Icon name="chevron-right" className="size-4" />
       </button>
     </span>
@@ -66,9 +117,24 @@ export function AskCard({ asks, approvals, session, said, strip, onRoom }: { ask
     // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least) and its tuck; past it, it scrolls inside.
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
     // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
-    <div ref={dock} className={`${strip ? "px-9 md:px-16" : "px-6 md:px-12"} pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip`}>
-      <section aria-label="Ask" className="pointer-events-auto flex translate-y-[min(var(--below,0px),calc(100%-66px))] hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9">
-        {"ask" in card ? <One key={card.id} ask={card.ask} said={said} docked pager={pager} /> : <Allow key={card.id} approval={card.approval} session={session} pager={pager} />}
+    <div
+      ref={dock}
+      className={`${strip ? "px-9 md:px-16" : "px-6 md:px-12"} pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip`}
+    >
+      <section
+        aria-label="Ask"
+        className="pointer-events-auto flex translate-y-[min(var(--below,0px),calc(100%-66px))] hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9"
+      >
+        {"ask" in card ? (
+          <One key={card.id} ask={card.ask} said={said} docked pager={pager} />
+        ) : (
+          <Allow
+            key={card.id}
+            approval={card.approval}
+            session={session}
+            pager={pager}
+          />
+        )}
       </section>
     </div>
   );
@@ -82,13 +148,17 @@ const TUCK = 28;
 const tight = "gap-2 px-4 py-3";
 // "1 of 3" at the end of the title's line. Its buttons are 24 px to see; their tap area reaches up into the card's
 // padding, not down onto the line under them.
-const turn = "relative flex size-6 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-x-2 before:-top-3 before:-bottom-1 hover:bg-hover disabled:opacity-30";
+const turn =
+  "relative flex size-6 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-x-2 before:-top-3 before:-bottom-1 hover:bg-hover disabled:opacity-30";
 
 // An answer given from inside a card (its row focused): the next ask's first row takes the focus as it comes, so the
 // next answer doesn't start again from the top of the page. When: a card that comes later has nothing to do with it.
 let carried = 0;
 // Only from the keyboard (a visible focus): a click focuses a row in Chrome too, and a stray Enter would then answer.
-const remember = () => (carried = document.activeElement?.matches("[data-ask] :focus-visible") ? Date.now() : 0);
+const remember = () =>
+  (carried = document.activeElement?.matches("[data-ask] :focus-visible")
+    ? Date.now()
+    : 0);
 
 // The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
 // run's button shows only once it starts. `on` false (a card that approves, carriesFocus): no control takes the focus,
@@ -97,8 +167,14 @@ function useCarried<T extends HTMLElement>(on = true) {
   const ref = useRef<T>(null);
   useEffect(() => {
     if (!on) return;
-    const lost = !document.activeElement || document.activeElement === document.body;
-    if (ref.current && !(ref.current as HTMLElement & { disabled?: boolean }).disabled && lost && Date.now() - carried < 3000) {
+    const lost =
+      !document.activeElement || document.activeElement === document.body;
+    if (
+      ref.current &&
+      !(ref.current as HTMLElement & { disabled?: boolean }).disabled &&
+      lost &&
+      Date.now() - carried < 3000
+    ) {
       carried = 0;
       ref.current.focus();
     }
@@ -108,8 +184,10 @@ function useCarried<T extends HTMLElement>(on = true) {
 
 // A card that approves: the carried focus goes to its heading, which a key does nothing on, so the next Tab goes on
 // from the card (not from the page's top) and Run or Allow still needs its own Tab and Enter.
-const useCarriedHeading = (card: Parameters<typeof carriesFocus>[0]) => useCarried<HTMLHeadingElement>(!carriesFocus(card));
-const heading = "rounded-sm text-[15px] font-semibold text-balance outline-offset-2";
+const useCarriedHeading = (card: Parameters<typeof carriesFocus>[0]) =>
+  useCarried<HTMLHeadingElement>(!carriesFocus(card));
+const heading =
+  "rounded-sm text-[15px] font-semibold text-balance outline-offset-2";
 
 // A pick in flight: its row shows a spinner; refused, the error shows and the rows come back.
 // `id`: the ask's or approval's. Answered, its card goes at once (zero.guess); refused, it comes back, and the store
@@ -147,26 +225,47 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
 }
 
 // The Mac's ApprovalCard: "Allow this command?", the agent's reason, the command, and the provider's choices.
-function Allow({ approval, session, pager }: { approval: Approval; session: string; pager?: ReactNode }) {
+function Allow({
+  approval,
+  session,
+  pager,
+}: {
+  approval: Approval;
+  session: string;
+  pager?: ReactNode;
+}) {
   const { picked, error, act } = usePick(approval.id);
   const pick = (index: number) => {
-    if (picked === null) act(index, () => zero.decide(session, approval.id, approval.choices[index].id));
+    if (picked === null)
+      act(index, () =>
+        zero.decide(session, approval.id, approval.choices[index].id)
+      );
   };
   useNumberKeys(approval.choices.length, pick);
   const title = useCarriedHeading(approval);
   const question = approval.command
     ? "Allow this command?"
     : approval.changes.length
-      ? approval.changes.length === 1 ? "Allow this change?" : "Allow these changes?"
-      : approval.title.endsWith("?") ? approval.title : `${approval.title}?`;
-  const reason = approval.reason?.trim() && !approval.title.toLowerCase().includes(approval.reason.trim().toLowerCase()) ? approval.reason.trim() : null;
+      ? approval.changes.length === 1
+        ? "Allow this change?"
+        : "Allow these changes?"
+      : approval.title.endsWith("?")
+        ? approval.title
+        : `${approval.title}?`;
+  const reason =
+    approval.reason?.trim() &&
+    !approval.title.toLowerCase().includes(approval.reason.trim().toLowerCase())
+      ? approval.reason.trim()
+      : null;
   // Its question and choices always in view: only the lines of what it would run give way, folded, and scroll in their
   // box.
   return (
     <div data-ask className={`flex min-h-0 flex-col ${tight}`}>
       <div className="flex shrink-0 flex-col gap-0.5">
         <div className="flex items-start justify-between gap-2">
-          <h2 ref={title} tabIndex={-1} className={heading}>{question}</h2>
+          <h2 ref={title} tabIndex={-1} className={heading}>
+            {question}
+          </h2>
           {pager}
         </div>
         {reason && <Why text={reason} />}
@@ -178,7 +277,13 @@ function Allow({ approval, session, pager }: { approval: Approval; session: stri
       <ol className="flex shrink-0 flex-col gap-1.5 pointer-coarse:gap-2">
         {approval.choices.map((choice, index) => (
           <li key={choice.id}>
-            <Row tight carry={carriesFocus(approval)} number={index + 1} picked={picked} onClick={() => pick(index)}>
+            <Row
+              tight
+              carry={carriesFocus(approval)}
+              number={index + 1}
+              picked={picked}
+              onClick={() => pick(index)}
+            >
               <span className="text-[15px]">{choice.label}</span>
             </Row>
           </li>
@@ -198,10 +303,17 @@ function Allow({ approval, session, pager }: { approval: Approval; session: stri
 // Drawn left to right whatever its characters are: the order on the card is the order of the bytes.
 function Whole({ text, docked }: { text: string; docked?: boolean }) {
   return (
-    <pre aria-label="Command" className={`shrink-0 rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}>
+    <pre
+      aria-label="Command"
+      className={`shrink-0 rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
+    >
       {text.split("\n").map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lines of a text that never changes
-        <span key={index} dir="ltr" className="block border-l-2 border-transparent pl-4 -indent-4 whitespace-break-spaces break-all [unicode-bidi:bidi-override]">
+        <span
+          key={index}
+          dir="ltr"
+          className="block border-l-2 border-transparent pl-4 -indent-4 whitespace-break-spaces break-all [unicode-bidi:bidi-override]"
+        >
           {line || " "}
         </span>
       ))}
@@ -226,7 +338,10 @@ function Folded({ title, text }: { title?: string; text: string }) {
   return (
     <div className="flex min-h-0 flex-col gap-1.5 rounded-xl border border-stroke bg-sunk py-2.5">
       {title && (
-        <p className="shrink-0 truncate px-3 text-[13px] font-medium" title={title}>
+        <p
+          className="shrink-0 truncate px-3 text-[13px] font-medium"
+          title={title}
+        >
           {title}
         </p>
       )}
@@ -255,7 +370,25 @@ function Folded({ title, text }: { title?: string; text: string }) {
 
 // A numbered row, as the question card's options; `keyed` false, one no digit picks, it draws none (nor past 9).
 // `tight`: docked, a row is a line: what picking it means follows its words, and falls under them where it can't.
-function Row({ number, keyed = true, picked, off, tight, carry, onClick, children }: { number: number; keyed?: boolean; picked: number | null; off?: boolean; tight?: boolean; carry?: boolean; onClick: () => void; children: ReactNode }) {
+function Row({
+  number,
+  keyed = true,
+  picked,
+  off,
+  tight,
+  carry,
+  onClick,
+  children,
+}: {
+  number: number;
+  keyed?: boolean;
+  picked: number | null;
+  off?: boolean;
+  tight?: boolean;
+  carry?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   const ref = useCarried<HTMLButtonElement>(carry);
   return (
     <button
@@ -265,9 +398,21 @@ function Row({ number, keyed = true, picked, off, tight, carry, onClick, childre
       disabled={picked !== null || off}
       className={`flex w-full items-start gap-3 rounded-xl bg-selected px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
     >
-      {keyed && number <= 9 && <Key number={number} chosen={picked === number - 1} />}
-      <span className={`flex min-w-0 flex-1 ${tight ? "flex-wrap items-baseline gap-x-2" : "flex-col gap-0.5"}`}>{children}</span>
-      {picked === number - 1 && <Icon name="loader" label="Sending" className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />}
+      {keyed && number <= 9 && (
+        <Key number={number} chosen={picked === number - 1} />
+      )}
+      <span
+        className={`flex min-w-0 flex-1 ${tight ? "flex-wrap items-baseline gap-x-2" : "flex-col gap-0.5"}`}
+      >
+        {children}
+      </span>
+      {picked === number - 1 && (
+        <Icon
+          name="loader"
+          label="Sending"
+          className="mt-0.5 size-4 shrink-0 animate-spin text-muted"
+        />
+      )}
     </button>
   );
 }
@@ -275,20 +420,42 @@ function Row({ number, keyed = true, picked, off, tight, carry, onClick, childre
 // An ask answered in place: its question, what it would run (and a run's output so far), its options or a reply box.
 // In the inbox, `task` names the task it came from.
 // `docked`: above a task's composer, with the pager of the asks beside it.
-export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: string; said?: string; docked?: boolean; pager?: ReactNode }) {
+export function One({
+  ask,
+  task,
+  said,
+  docked,
+  pager,
+}: {
+  ask: Ask;
+  task?: string;
+  said?: string;
+  docked?: boolean;
+  pager?: ReactNode;
+}) {
   const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
   // An account change asked for through the relay, and an agent's MCP server, are answered on zerod's own machine
   // or in a browser paired with it before they were asked: read-only elsewhere.
   const relayed = useZero((s) => s.relayed) ?? false;
   const pairedAt = useZero((s) => s.pairedAt);
-  const here = !(ask.onThisMachine || ask.mcp) || answersHere(ask, { relayed, pairedAt });
+  const here =
+    !(ask.onThisMachine || ask.mcp) || answersHere(ask, { relayed, pairedAt });
   // Closed by its time: its rows go off until zerod takes it away, so a live Allow never shows after it ended.
   // A run waits as long as any ask: no clock on it.
-  const left = useLeft(ask.onThisMachine && ask.kind !== "run" && ask.state === "waiting" ? ask.expiresAt : undefined);
+  const left = useLeft(
+    ask.onThisMachine && ask.kind !== "run" && ask.state === "waiting"
+      ? ask.expiresAt
+      : undefined
+  );
   const ended = left === 0;
   // zerod's body ends with the sentence the card says in its place (below).
-  const body = ask.onThisMachine ? ask.body.replace(/\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/, "") : ask.body;
+  const body = ask.onThisMachine
+    ? ask.body.replace(
+        /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/,
+        ""
+      )
+    : ask.body;
 
   const pick = (index: number) => {
     if (picked !== null || ended) return;
@@ -307,21 +474,31 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
   const live = ask.kind === "run" && ask.state !== "waiting";
 
   const notes = (index: number) =>
-    [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
+    [
+      ask.consequences?.[index],
+      index === 0 && ask.why ? `Recommended: ${ask.why}` : null,
+    ].filter((n): n is string => !!n);
 
   const state = (
     <>
       {live && <RunPill ask={ask} />}
       {left !== null && (
-        <span role="timer" className="w-[86px] shrink-0 pt-0.5 text-right text-[13px] text-muted tabular-nums">
-          {ended ? "Ended" : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+        <span
+          role="timer"
+          className="w-[86px] shrink-0 pt-0.5 text-right text-[13px] text-muted tabular-nums"
+        >
+          {ended
+            ? "Ended"
+            : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
         </span>
       )}
     </>
   );
   // What it's about, as on the Mac: a link to those words in its conversation, unless they're just above.
   const about = ask.about && ask.about.item !== said && (
-    <p className={`flex min-w-0 items-baseline gap-1.5 text-[13px] text-muted ${docked ? "flex-[1_1_8rem]" : ""}`}>
+    <p
+      className={`flex min-w-0 items-baseline gap-1.5 text-[13px] text-muted ${docked ? "flex-[1_1_8rem]" : ""}`}
+    >
       About
       <Link
         to="/t/$id"
@@ -341,14 +518,20 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
   const lock = <Icon name="lock" className="mt-px size-3.5 shrink-0" />;
 
   return (
-    <div data-ask className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}>
+    <div
+      data-ask
+      className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
+    >
       {docked && live ? (
         // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
         // it printed. Smaller than the card that asked, so starting it moves nothing up.
         <div className="flex items-center gap-2">
           <h2 className="sr-only">{ask.title}</h2>
           <RunPill ask={ask} />
-          <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={ask.command ?? ask.title}>
+          <span
+            className="min-w-0 flex-1 truncate font-mono text-[13px]"
+            title={ask.command ?? ask.title}
+          >
             {(ask.command ?? ask.title).split("\n")[0]}
           </span>
           <Stop ask={ask} quiet />
@@ -358,7 +541,9 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
         <div className="flex flex-col gap-0.5">
           {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 ref={title} tabIndex={-1} className={heading}>{ask.title}</h2>
+            <h2 ref={title} tabIndex={-1} className={heading}>
+              {ask.title}
+            </h2>
             {about}
             <span className="ml-auto flex shrink-0 items-center gap-2 self-center empty:hidden">
               {state}
@@ -370,22 +555,36 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
       ) : (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
-            <h2 ref={title} tabIndex={-1} className={heading}>{ask.title}</h2>
+            <h2 ref={title} tabIndex={-1} className={heading}>
+              {ask.title}
+            </h2>
             {state}
           </div>
           {task && <p className="truncate text-sm text-muted">{task}</p>}
           {about}
-          {body && <p className="text-sm leading-relaxed text-muted text-pretty wrap-anywhere whitespace-pre-wrap"><Linked text={body} /></p>}
+          {body && (
+            <p className="text-sm leading-relaxed text-muted text-pretty wrap-anywhere whitespace-pre-wrap">
+              <Linked text={body} />
+            </p>
+          )}
         </div>
       )}
       {live ? (
         <Run ask={ask} docked={docked} />
       ) : (
         <>
-          {ask.command && (ask.kind === "run" ? <Whole text={ask.command} docked={docked} /> : <Folded text={ask.command} />)}
+          {ask.command &&
+            (ask.kind === "run" ? (
+              <Whole text={ask.command} docked={docked} />
+            ) : (
+              <Folded text={ask.command} />
+            ))}
           {!docked && ask.kind === "run" && ask.terms && (
             <p className="flex items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
-              <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
+              <span
+                aria-hidden
+                className="mt-px flex size-5 shrink-0 items-center justify-center"
+              >
                 <Icon name="lock" className="size-4" />
               </span>
               {ask.terms}
@@ -394,7 +593,8 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
           {ask.output && <Folded title="Output" text={ask.output} />}
         </>
       )}
-      {ask.state !== "waiting" ? null : docked && (ask.kind === "run" || !here) ? (
+      {ask.state !== "waiting" ? null : docked &&
+        (ask.kind === "run" || !here) ? (
         // One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
         // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
         // past the whole of it.
@@ -406,7 +606,9 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
             </p>
           )}
           {!here ? (
-            <p className={`flex items-start gap-1.5 text-xs text-muted text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}>
+            <p
+              className={`flex items-start gap-1.5 text-xs text-muted text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
+            >
               {!(ask.kind === "run" && ask.terms) && lock}
               {onlyThere}
             </p>
@@ -415,22 +617,38 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
               {/* The option that asks for words opens into its box, the others still there to pick. */}
               {typing !== null && (
                 <div className="basis-full">
-                  <Words placeholder={ask.options[typing]} busy={picked === typing} onSend={(text) => act(typing, () => zero.answer(ask.id, typing, text))} />
+                  <Words
+                    placeholder={ask.options[typing]}
+                    busy={picked === typing}
+                    onSend={(text) =>
+                      act(typing, () => zero.answer(ask.id, typing, text))
+                    }
+                  />
                 </div>
               )}
-              <Answers options={ask.options} open={typing} picked={picked} pick={pick} />
+              <Answers
+                options={ask.options}
+                open={typing}
+                picked={picked}
+                pick={pick}
+              />
             </>
           )}
         </div>
       ) : !here ? (
         <p className="flex items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-[15px] text-muted">
-          <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
+          <span
+            aria-hidden
+            className="mt-px flex size-5 shrink-0 items-center justify-center"
+          >
             <Icon name="lock" className="size-4" />
           </span>
           {onlyThere}
         </p>
       ) : ask.options.length > 0 ? (
-        <ol className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}>
+        <ol
+          className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
+        >
           {ask.options.map((option, index) =>
             typing === index ? (
               <li key={option}>
@@ -438,13 +656,27 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
                   number={keyed ? index + 1 : undefined}
                   placeholder={option}
                   busy={picked === index}
-                  onSend={(text) => act(index, () => zero.answer(ask.id, index, text))}
+                  onSend={(text) =>
+                    act(index, () => zero.answer(ask.id, index, text))
+                  }
                 />
               </li>
             ) : (
               <li key={option}>
-                <Row tight={docked} carry={carriesFocus(ask)} number={index + 1} keyed={keyed} picked={picked} off={ended} onClick={() => pick(index)}>
-                  <span className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}>{option}</span>
+                <Row
+                  tight={docked}
+                  carry={carriesFocus(ask)}
+                  number={index + 1}
+                  keyed={keyed}
+                  picked={picked}
+                  off={ended}
+                  onClick={() => pick(index)}
+                >
+                  <span
+                    className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
+                  >
+                    {option}
+                  </span>
                   {notes(index).map((note) => (
                     <span key={note} className="text-[13px] text-muted">
                       {note}
@@ -452,11 +684,15 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
                   ))}
                 </Row>
               </li>
-            ),
+            )
           )}
         </ol>
       ) : (
-        <Words placeholder="Reply" busy={picked !== null} onSend={(text) => act(null, () => zero.reply(ask.id, text))} />
+        <Words
+          placeholder="Reply"
+          busy={picked !== null}
+          onSend={(text) => act(null, () => zero.reply(ask.id, text))}
+        />
       )}
       {error && (
         <p role="alert" className="text-sm text-red">
@@ -484,7 +720,10 @@ function Why({ text }: { text: string }) {
   }, [text, all]);
   return (
     <div className="flex items-baseline gap-2">
-      <p ref={words} className={`min-w-0 flex-1 text-sm text-muted wrap-anywhere ${all ? "text-pretty whitespace-pre-wrap" : "line-clamp-1"}`}>
+      <p
+        ref={words}
+        className={`min-w-0 flex-1 text-sm text-muted wrap-anywhere ${all ? "text-pretty whitespace-pre-wrap" : "line-clamp-1"}`}
+      >
         <Linked text={text} />
       </p>
       {(cut || all) && (
@@ -504,7 +743,17 @@ function Why({ text }: { text: string }) {
 // A docked run's answers, as buttons on one line: Run last, where the hand ends; the option that asks for words
 // named without its "…". No numbers: no key picks a run.
 // `open`: the option whose words box is open above them, left out here.
-function Answers({ options, open, picked, pick }: { options: string[]; open: number | null; picked: number | null; pick: (index: number) => void }) {
+function Answers({
+  options,
+  open,
+  picked,
+  pick,
+}: {
+  options: string[];
+  open: number | null;
+  picked: number | null;
+  pick: (index: number) => void;
+}) {
   const button = (index: number) => (
     <button
       key={options[index]}
@@ -520,7 +769,9 @@ function Answers({ options, open, picked, pick }: { options: string[]; open: num
   );
   return (
     <div className="flex max-w-full flex-wrap justify-end gap-1">
-      {options.slice(1).map((_, index) => index + 1 !== open && button(index + 1))}
+      {options
+        .slice(1)
+        .map((_, index) => index + 1 !== open && button(index + 1))}
       {options.length > 0 && button(0)}
     </div>
   );
@@ -529,7 +780,10 @@ function Answers({ options, open, picked, pick }: { options: string[]; open: num
 // The seconds an ask that closes on its own has left, each second; null for one that doesn't.
 function useLeft(at: string | undefined) {
   const until = at ? Date.parse(at) : Number.NaN;
-  const count = () => (Number.isNaN(until) ? null : Math.max(0, Math.round((until - Date.now()) / 1000)));
+  const count = () =>
+    Number.isNaN(until)
+      ? null
+      : Math.max(0, Math.round((until - Date.now()) / 1000));
   const [left, setLeft] = useState(count);
   useEffect(() => {
     setLeft(count());
@@ -583,7 +837,10 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
   return (
     <>
       {error && (
-        <p role="alert" className={`text-[13px] text-red ${quiet ? "shrink-0" : "-mt-2"}`}>
+        <p
+          role="alert"
+          className={`text-[13px] text-red ${quiet ? "shrink-0" : "-mt-2"}`}
+        >
           Zero couldn't stop it: {error}
         </p>
       )}
@@ -636,23 +893,39 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
   );
 }
 
-function Words({ number, placeholder, busy, onSend }: { number?: number; placeholder: string; busy: boolean; onSend: (text: string) => void }) {
+function Words({
+  number,
+  placeholder,
+  busy,
+  onSend,
+}: {
+  number?: number;
+  placeholder: string;
+  busy: boolean;
+  onSend: (text: string) => void;
+}) {
   const [text, setText] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (text.trim() && !busy) onSend(text.trim());
   };
   return (
-    <form onSubmit={submit} className="flex items-center gap-3 rounded-xl bg-selected py-1.5 pr-1.5 pl-3">
+    <form
+      onSubmit={submit}
+      className="flex items-center gap-3 rounded-xl bg-selected py-1.5 pr-1.5 pl-3"
+    >
       {number && <Key number={number} chosen={false} />}
-      <input data-1p-ignore
+      <input
+        data-1p-ignore
         aria-label={placeholder.replace(/…|\.\.\.$/, "")}
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={placeholder}
         // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
         // the keyboard would rise over the card.
-        autoFocus={number !== undefined || !matchMedia("(pointer: coarse)").matches}
+        autoFocus={
+          number !== undefined || !matchMedia("(pointer: coarse)").matches
+        }
         className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px] pointer-coarse:text-base"
       />
       <button

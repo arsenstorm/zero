@@ -7,7 +7,14 @@ export { from, type Part, parts, spoken, stamp, toolName } from "./words";
 
 export type Block =
   | { type: "user"; item: Item }
-  | { type: "work"; id: string; items: Item[]; start?: number; end?: number; live: boolean }
+  | {
+      type: "work";
+      id: string;
+      items: Item[];
+      start?: number;
+      end?: number;
+      live: boolean;
+    }
   | { type: "answer"; item: Item }
   | { type: "step"; item: Item };
 
@@ -17,12 +24,23 @@ export function blocks(items: Item[], working: boolean): Block[] {
   let start: number | undefined;
   const flush = (end: number | undefined, live: boolean) => {
     if (!work.length) return;
-    out.push({ type: "work", id: `work-${work[0].id}`, items: work, start: start ?? at(work[0]), end: end ?? at(work[work.length - 1]), live });
+    out.push({
+      type: "work",
+      id: `work-${work[0].id}`,
+      items: work,
+      start: start ?? at(work[0]),
+      end: end ?? at(work[work.length - 1]),
+      live,
+    });
     work = [];
   };
   // The messages given to the agent: a held event (a paused task's) gives way to the later one it went in.
   items = advised(items);
-  const given = items.flatMap((item, at) => (item.kind.type === "user" && from(item.kind.text) ? [{ at, text: item.kind.text }] : []));
+  const given = items.flatMap((item, at) =>
+    item.kind.type === "user" && from(item.kind.text)
+      ? [{ at, text: item.kind.text }]
+      : []
+  );
   for (const [index, original] of items.entries()) {
     let item = original;
     const words = heldWords(item);
@@ -30,8 +48,19 @@ export function blocks(items: Item[], working: boolean): Block[] {
       if (given.some((g) => g.at > index && g.text.includes(words))) continue;
       // Held events in a row are one message, as zerod joins them: one turn, a row per part.
       const last = out.at(-1);
-      if (!work.length && last?.type === "user" && last.item.id.startsWith("held-") && last.item.kind.type === "user") {
-        out[out.length - 1] = { type: "user", item: { ...last.item, kind: { type: "user", text: `${last.item.kind.text}\n\n${words}` } } };
+      if (
+        !work.length &&
+        last?.type === "user" &&
+        last.item.id.startsWith("held-") &&
+        last.item.kind.type === "user"
+      ) {
+        out[out.length - 1] = {
+          type: "user",
+          item: {
+            ...last.item,
+            kind: { type: "user", text: `${last.item.kind.text}\n\n${words}` },
+          },
+        };
         continue;
       }
       item = { ...item, kind: { type: "user", text: words } };
@@ -44,7 +73,11 @@ export function blocks(items: Item[], working: boolean): Block[] {
     } else if (kind.type === "agent" && kind.finalAnswer) {
       // Ending on an ask: the words just before it are the reasoning behind the question, shown in full above it
       // rather than folded with the commands. Only words that are the work's last.
-      const before = /\[zero: asked[^\]]*\]\s*$/.test(kind.text) && work.at(-1)?.kind.type === "agent" ? work.pop() : undefined;
+      const before =
+        /\[zero: asked[^\]]*\]\s*$/.test(kind.text) &&
+        work.at(-1)?.kind.type === "agent"
+          ? work.pop()
+          : undefined;
       flush(at(item), false);
       if (before) out.push({ type: "answer", item: before });
       out.push({ type: "answer", item });
@@ -61,7 +94,8 @@ export function blocks(items: Item[], working: boolean): Block[] {
     }
   }
   // Working with nothing to show yet: the live line anyway, so it never looks stuck.
-  if (working && !work.length && out.length) out.push({ type: "work", id: "work-live", items: [], start, live: true });
+  if (working && !work.length && out.length)
+    out.push({ type: "work", id: "work-live", items: [], start, live: true });
   flush(undefined, working);
   return out;
 }
@@ -70,23 +104,38 @@ const at = (item: Item) => item.at ?? undefined;
 
 // An event zerod held for a paused task (send.rs `tell_as`): its words whole, as they'll be delivered, so it reads as
 // a given message does. A held notice without a from-line stays a notice.
-const heldWords = (item: Item) => (item.id.startsWith("held-") && item.kind.type === "notice" && !item.kind.error && from(item.kind.text) ? item.kind.text : null);
+const heldWords = (item: Item) =>
+  item.id.startsWith("held-") &&
+  item.kind.type === "notice" &&
+  !item.kind.error &&
+  from(item.kind.text)
+    ? item.kind.text
+    : null;
 
 // Whether words run right to left, by their first strong letter (the Mac's Bidi.rightToLeft).
-export const rightToLeft = (text: string) => /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u.test(text);
+export const rightToLeft = (text: string) =>
+  /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u.test(text);
 
 // A step as one line, for the live turn's latest (the Mac's StepLine): what it is, on one line whatever its kind.
 // `strong`: its first words, drawn medium (a tool's name).
-export function stepWords(item: Item): { strong?: string; text: string; mono?: boolean } {
+export function stepWords(item: Item): {
+  strong?: string;
+  text: string;
+  mono?: boolean;
+} {
   const k = item.kind;
   const first = (text: string) => text.split("\n").find((l) => l.trim()) ?? "";
   switch (k.type) {
     case "command":
-      return k.description ? { text: k.description } : { text: `$ ${commandLine(k.command)}`, mono: true };
+      return k.description
+        ? { text: k.description }
+        : { text: `$ ${commandLine(k.command)}`, mono: true };
     case "tool":
       return { strong: toolName(k.name), text: toolDetail(k.detail) };
     case "fileChange":
-      return { text: `Edited ${k.changes.map((c) => c.path.split("/").pop()).join(", ")}` };
+      return {
+        text: `Edited ${k.changes.map((c) => c.path.split("/").pop()).join(", ")}`,
+      };
     case "table":
       return { text: k.title || `A table of ${k.rows.length}` };
     case "user":
@@ -101,8 +150,17 @@ export function stepWords(item: Item): { strong?: string; text: string; mono?: b
 export function toolDetail(raw: string) {
   try {
     const object = JSON.parse(raw);
-    if (!object || typeof object !== "object" || Array.isArray(object)) return raw;
-    const values = Object.values(object).flatMap((v) => (typeof v === "string" ? [v] : typeof v === "number" ? [String(v)] : Array.isArray(v) ? [v.join(", ")] : []));
+    if (!object || typeof object !== "object" || Array.isArray(object))
+      return raw;
+    const values = Object.values(object).flatMap((v) =>
+      typeof v === "string"
+        ? [v]
+        : typeof v === "number"
+          ? [String(v)]
+          : Array.isArray(v)
+            ? [v.join(", ")]
+            : []
+    );
     return values.sort((a, b) => [...a].length - [...b].length).join(" · ");
   } catch {
     return raw;
@@ -112,7 +170,11 @@ export function toolDetail(raw: string) {
 // "2m 37s", "45s", "1h 3m" (the Mac's Took.length).
 export function lasted(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  return s < 60
+    ? `${s}s`
+    : s < 3600
+      ? `${Math.floor(s / 60)}m ${s % 60}s`
+      : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
 // "Worked for 2m 37s"; finished, a zero tail is dropped ("8m"); live, both parts kept so the width holds.
@@ -124,18 +186,28 @@ export function took(verb: string, seconds: number | undefined, live = false) {
 }
 
 // A task's name as the Mac gives it: its label, its title, its first message's first five words, else where it runs.
-export function taskName(c: { label?: string | null; title?: string | null; items: Item[]; provider: string; cwd: string }) {
+export function taskName(c: {
+  label?: string | null;
+  title?: string | null;
+  items: Item[];
+  provider: string;
+  cwd: string;
+}) {
   if (c.label) return c.label;
   if (c.title) return c.title;
-  for (const item of c.items) if (item.kind.type === "user") {
-    const gist = gistOf(item.kind.text);
-    if (gist) return gist;
-  }
+  for (const item of c.items)
+    if (item.kind.type === "user") {
+      const gist = gistOf(item.kind.text);
+      if (gist) return gist;
+    }
   return `${c.provider} in ${c.cwd.split("/").pop()}`;
 }
 
 function gistOf(prompt: string) {
-  const words = (prompt.split("\n")[0] ?? "").split(" ").map((w) => w.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "")).filter(Boolean);
+  const words = (prompt.split("\n")[0] ?? "")
+    .split(" ")
+    .map((w) => w.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, ""))
+    .filter(Boolean);
   if (words.length < 3) return null;
   const kept = words.slice(0, 5).join(" ");
   return kept[0].toUpperCase() + kept.slice(1) + (words.length > 5 ? "…" : "");
@@ -145,10 +217,19 @@ function gistOf(prompt: string) {
 // the agent ("The user ran your command ID (`…`). It FAILED with exit 1. Last of its output: …"), drawn for the user
 // as one line: the ask's name and what came of it.
 const openings = [
-  "The user ran your command ", "The user stopped your command ", "Zero stopped your command ", "The user rejected your command ",
-  "The user answered your ask ", "The user declined your ask ", "The user approved your ask ", "Your ask ",
+  "The user ran your command ",
+  "The user stopped your command ",
+  "Zero stopped your command ",
+  "The user rejected your command ",
+  "The user answered your ask ",
+  "The user declined your ask ",
+  "The user approved your ask ",
+  "Your ask ",
 ];
-const opens = (line: string) => openings.some((o) => line.startsWith(o)) && (!line.startsWith("Your ask ") || line.includes(" expired without an answer"));
+const opens = (line: string) =>
+  openings.some((o) => line.startsWith(o)) &&
+  (!line.startsWith("Your ask ") ||
+    line.includes(" expired without an answer"));
 
 // Two delivered as one message (the agent busy when both came), one each: split at a line that starts one, never
 // inside a fence (a command's output).
@@ -167,38 +248,94 @@ export function notices(text: string): string[] {
 // `name`: the command's first line, or the ask's title. `outcome`: the Mac's words (Ask.runEnd, an option's own
 // words), and "timed out", which the Mac lacked. `tone`: a failed run red, a lost one orange. `output`: what the run
 // printed, or the words that came with the answer; null when there is nothing to open.
-export type AskNotice = { id: string; name: string; command: boolean; outcome: string; tone?: "red" | "orange"; output: string | null };
+export type AskNotice = {
+  id: string;
+  name: string;
+  command: boolean;
+  outcome: string;
+  tone?: "red" | "orange";
+  output: string | null;
+};
 export function askNotice(notice: string): AskNotice | null {
   const quoted = (open: string, close: string) => {
     const start = notice.indexOf(open);
     const end = start < 0 ? -1 : notice.indexOf(close, start + open.length);
     if (end < 0) return null;
-    return { id: notice.slice(0, start).split(" ").at(-1) ?? "", words: notice.slice(start + open.length, end), rest: notice.slice(end + close.length) };
+    return {
+      id: notice.slice(0, start).split(" ").at(-1) ?? "",
+      words: notice.slice(start + open.length, end),
+      rest: notice.slice(end + close.length),
+    };
   };
   const ran = notice.startsWith("The user ran your command ");
   const stopped = notice.startsWith("The user stopped your command ");
   const timedOut = notice.startsWith("Zero stopped your command ");
-  if (ran || stopped || timedOut || notice.startsWith("The user rejected your command ")) {
+  if (
+    ran ||
+    stopped ||
+    timedOut ||
+    notice.startsWith("The user rejected your command ")
+  ) {
     const q = quoted(" (`", "`)");
     if (!q) return null;
     const fence = /```\n([\s\S]*?)\n?```\s*$/.exec(q.rest);
     const lost = q.rest.includes("Zero lost track of it");
     const failed = /It FAILED with exit (-?\d+)/.exec(q.rest)?.[1];
-    const outcome = lost ? "lost" : stopped ? "stopped" : timedOut ? "timed out" : !ran ? "declined" : failed ? `ran, exited ${failed}` : "ran";
+    const outcome = lost
+      ? "lost"
+      : stopped
+        ? "stopped"
+        : timedOut
+          ? "timed out"
+          : !ran
+            ? "declined"
+            : failed
+              ? `ran, exited ${failed}`
+              : "ran";
     // A lost run's line says what to do; a rejection's, the user's reason.
     const said = q.rest.replace(/^[\s:,.]+/, "").trim();
-    const output = fence ? fence[1] : lost ? "Check what it did before running it again." : !ran && !stopped && !timedOut && said ? said : null;
-    return { id: q.id, name: q.words.split("\n")[0], command: true, outcome, tone: lost ? "orange" : failed ? "red" : undefined, output };
+    const output = fence
+      ? fence[1]
+      : lost
+        ? "Check what it did before running it again."
+        : !ran && !stopped && !timedOut && said
+          ? said
+          : null;
+    return {
+      id: q.id,
+      name: q.words.split("\n")[0],
+      command: true,
+      outcome,
+      tone: lost ? "orange" : failed ? "red" : undefined,
+      output,
+    };
   }
   const q = quoted(' ("', '")');
   if (!q) return null;
   const name = q.words || "Ask";
   if (notice.startsWith("The user answered your ask ")) {
     const [first, ...more] = q.rest.replace(/^: /, "").split("\n");
-    return { id: q.id, name, command: false, outcome: first, output: more.join("\n").trim() || null };
+    return {
+      id: q.id,
+      name,
+      command: false,
+      outcome: first,
+      output: more.join("\n").trim() || null,
+    };
   }
-  if (notice.startsWith("The user declined your ask ")) return { id: q.id, name, command: false, outcome: "declined", output: q.rest.replace(/^[\s:,.]+/, "").trim() || null };
-  if (notice.startsWith("Your ask ") && notice.includes(" expired without an answer")) return { id: q.id, name, command: false, outcome: "expired", output: null };
+  if (notice.startsWith("The user declined your ask "))
+    return {
+      id: q.id,
+      name,
+      command: false,
+      outcome: "declined",
+      output: q.rest.replace(/^[\s:,.]+/, "").trim() || null,
+    };
+  if (
+    notice.startsWith("Your ask ") &&
+    notice.includes(" expired without an answer")
+  )
+    return { id: q.id, name, command: false, outcome: "expired", output: null };
   return null;
 }
 
@@ -207,25 +344,49 @@ export function askNotice(notice: string): AskNotice | null {
 // from when the step began. `own`: the task's own asks (not a provider approval's copy, a note or a message).
 export function askOf(item: Item, own: Ask[]): Ask | null {
   const kind = item.kind;
-  if (kind.type !== "command" || !/\bzero (run|ask|approve)\b/.test(kind.command)) return null;
+  if (
+    kind.type !== "command" ||
+    !/\bzero (run|ask|approve)\b/.test(kind.command)
+  )
+    return null;
   const id = /ask ([a-z0-9]{6})/.exec(kind.output)?.[1];
-  const named = id ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`)) : undefined;
+  const named = id
+    ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`))
+    : undefined;
   if (named) return named;
   const since = (item.at ?? 0) - 5000;
-  const made = own.filter((a) => Date.parse(a.createdAt ?? "") >= since && kind.command.includes((a.kind === "run" ? a.command : null) ?? a.title));
-  return made.sort((a, b) => Date.parse(a.createdAt ?? "") - Date.parse(b.createdAt ?? ""))[0] ?? null;
+  const made = own.filter(
+    (a) =>
+      Date.parse(a.createdAt ?? "") >= since &&
+      kind.command.includes((a.kind === "run" ? a.command : null) ?? a.title)
+  );
+  return (
+    made.sort(
+      (a, b) => Date.parse(a.createdAt ?? "") - Date.parse(b.createdAt ?? "")
+    )[0] ?? null
+  );
 }
 
 // What became of an ask, after " · " on its step's line: the Mac's words (AgentAskCard.answered), and "timed out".
 export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
-  if (ask.state === "waiting" || ask.state === "pending") return { words: "waiting on you" };
+  if (ask.state === "waiting" || ask.state === "pending")
+    return { words: "waiting on you" };
   if (ask.state === "running") return { words: "running" };
-  if (ask.state === "declined" || ask.state === "expired") return { words: ask.state };
-  if (ask.kind !== "run") return { words: (ask.choice != null ? ask.options[ask.choice] : null) ?? ask.answer ?? "answered" };
+  if (ask.state === "declined" || ask.state === "expired")
+    return { words: ask.state };
+  if (ask.kind !== "run")
+    return {
+      words:
+        (ask.choice != null ? ask.options[ask.choice] : null) ??
+        ask.answer ??
+        "answered",
+    };
   if (ask.status === "lost") return { words: "lost", tone: "orange" };
   if (ask.status === "stopped") return { words: "stopped" };
   if (ask.status === "timeout") return { words: "timed out" };
-  return ask.exitCode ? { words: `ran, exited ${ask.exitCode}`, tone: "red" } : { words: "ran" };
+  return ask.exitCode
+    ? { words: `ran, exited ${ask.exitCode}`, tone: "red" }
+    : { words: "ran" };
 }
 
 // A command as its step's row says it (the Mac's CommandText.line): the line that says something. A leading
@@ -233,7 +394,10 @@ export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
 // with it.
 const heredoc = /\s*<<-?\s*['"]?\w+['"]?/;
 export function commandLine(command: string) {
-  const lines = command.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = command
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   if (!lines.length) return "";
   const first = lines[0].replace(/^cd\s+\S+\s*&&\s*/, "");
   if (!heredoc.test(first)) return first;
@@ -243,44 +407,77 @@ export function commandLine(command: string) {
 
 // A given message as the conversation shows it, a row each: its parts, Zero's own split into its notices.
 export const givenRows = (first: string, text: string): Part[] =>
-  parts(first, text).flatMap((p) => (p.from === "zero" ? notices(p.text).map((n) => ({ from: "zero", text: n })) : [p]));
+  parts(first, text).flatMap((p) =>
+    p.from === "zero"
+      ? notices(p.text).map((n) => ({ from: "zero", text: n }))
+      : [p]
+  );
 
 // A worker's report line (heard.rs) as its name and what it says after it, split at the earliest state named.
 const states = [
-  " is waiting on the user's answer", " is waiting on a background run", " is waiting:", " finished:", " failed:", " looks stuck:",
-  " hit a usage limit", " is blocked:", " stopped: its process ended", " stopped without an answer",
+  " is waiting on the user's answer",
+  " is waiting on a background run",
+  " is waiting:",
+  " finished:",
+  " failed:",
+  " looks stuck:",
+  " hit a usage limit",
+  " is blocked:",
+  " stopped: its process ended",
+  " stopped without an answer",
 ];
 export function worker(text: string): { name: string; says: string } | null {
   if (!text.startsWith("Worker ")) return null;
   const line = text.split("\n")[0];
-  const at = Math.min(...states.map((s) => line.indexOf(s)).filter((i) => i >= 0));
-  return Number.isFinite(at) ? { name: line.slice(7, at), says: line.slice(at + 1) } : null;
+  const at = Math.min(
+    ...states.map((s) => line.indexOf(s)).filter((i) => i >= 0)
+  );
+  return Number.isFinite(at)
+    ? { name: line.slice(7, at), says: line.slice(at + 1) }
+    : null;
 }
 
 // Zero's word that the task moved under a lead, or that a lead took a worker on (adopt.rs): what to say, the other
 // task's name and id.
-export function moved(text: string): { says: string; name: string; id: string } | null {
+export function moved(
+  text: string
+): { says: string; name: string; id: string } | null {
   const named = (says: string, task: string) => {
     const open = task.lastIndexOf(" (");
-    return open < 0 ? null : { says, name: task.slice(0, open), id: task.slice(open + 2) };
+    return open < 0
+      ? null
+      : { says, name: task.slice(0, open), id: task.slice(open + 2) };
   };
   const took = text.indexOf(") took this task on: you're its worker now");
   if (took >= 0) return named("Moved under", text.slice(0, took));
   const under = text.indexOf(" moved this task under ");
   const end = text.indexOf("): you're its worker now");
-  if (under >= 0 && end > under) return named("Moved under", text.slice(under + 23, end));
+  if (under >= 0 && end > under)
+    return named("Moved under", text.slice(under + 23, end));
   const gave = text.indexOf(" gave you a worker: ");
-  const from = gave < 0 ? -1 : text.indexOf("). Its reports come to you from now on", gave);
+  const from =
+    gave < 0
+      ? -1
+      : text.indexOf("). Its reports come to you from now on", gave);
   return from < 0 ? null : named("Took on", text.slice(gave + 20, from));
 }
 
 // A row of the conversation (the Mac's TimelineRow): a block, or turns Zero started that changed nothing for the user,
 // folded into one.
-export type Row = { type: "block"; block: Block } | { type: "quiet"; id: string; blocks: Block[]; turns: number };
+export type Row =
+  | { type: "block"; block: Block }
+  | { type: "quiet"; id: string; blocks: Block[]; turns: number };
 const idOf = (b: Block) => (b.type === "work" ? b.id : b.item.id);
-const givenOf = (b: Block) => (b.type === "user" && b.item.kind.type === "user" ? from(b.item.kind.text) : null);
-const says = (b: Block) => b.type === "answer" && b.item.kind.type === "agent" && !!spoken(b.item.kind.text).trim();
-const changes = /\bzero (run|ask|approve|issue)\b|\bzero_(run|ask|approve|issue)\b|\[zero: asked/;
+const givenOf = (b: Block) =>
+  b.type === "user" && b.item.kind.type === "user"
+    ? from(b.item.kind.text)
+    : null;
+const says = (b: Block) =>
+  b.type === "answer" &&
+  b.item.kind.type === "agent" &&
+  !!spoken(b.item.kind.text).trim();
+const changes =
+  /\bzero (run|ask|approve|issue)\b|\bzero_(run|ask|approve|issue)\b|\[zero: asked/;
 
 // A turn a worker's report or an event started that asked the user nothing and set no issue row.
 function quiet(turn: Block[]) {
@@ -288,12 +485,32 @@ function quiet(turn: Block[]) {
   if (!given) return false;
   const own = givenRows(given.from, given.text);
   // The user's own answer to an ask, passed on by Zero, and a worker taken on: theirs to see, bare.
-  if (own.some((r) => r.from === "zero" && (askNotice(r.text) || r.text.includes(" gave you a worker: ")))) return false;
+  if (
+    own.some(
+      (r) =>
+        r.from === "zero" &&
+        (askNotice(r.text) || r.text.includes(" gave you a worker: "))
+    )
+  )
+    return false;
   if (turn.some((b) => b.type === "work" && b.live)) return false;
-  const items = turn.slice(1).flatMap((b) => (b.type === "work" ? b.items : [b.item]));
+  const items = turn
+    .slice(1)
+    .flatMap((b) => (b.type === "work" ? b.items : [b.item]));
   return !items.some((i) => {
     const k = i.kind;
-    return k.type === "table" || changes.test(k.type === "command" ? k.command : k.type === "tool" ? k.name : k.type === "agent" ? k.text : "");
+    return (
+      k.type === "table" ||
+      changes.test(
+        k.type === "command"
+          ? k.command
+          : k.type === "tool"
+            ? k.name
+            : k.type === "agent"
+              ? k.text
+              : ""
+      )
+    );
   });
 }
 
@@ -308,13 +525,27 @@ export function rows(blocks: Block[]): Row[] {
   const out: Row[] = [];
   let folded: Block[][] = [];
   const fold = () => {
-    const shown = (t: Block[]) => Math.max(1, (givenOf(t[0]) ? givenRows(givenOf(t[0])!.from, givenOf(t[0])!.text) : []).length);
+    const shown = (t: Block[]) =>
+      Math.max(
+        1,
+        (givenOf(t[0])
+          ? givenRows(givenOf(t[0])!.from, givenOf(t[0])!.text)
+          : []
+        ).length
+      );
     const count = folded.reduce((n, t) => n + shown(t), 0);
     const last = folded.at(-1)?.[0];
     // One turn, one notice alone: shown bare.
-    if (count === 1 && folded.length === 1 && folded[0].length === 1) out.push({ type: "block", block: folded[0][0] });
+    if (count === 1 && folded.length === 1 && folded[0].length === 1)
+      out.push({ type: "block", block: folded[0][0] });
     // Named by its last turn: older pages coming in above add turns at its start, and it stays the same row.
-    else if (last) out.push({ type: "quiet", id: `quiet-${idOf(last)}`, blocks: folded.flat(), turns: count });
+    else if (last)
+      out.push({
+        type: "quiet",
+        id: `quiet-${idOf(last)}`,
+        blocks: folded.flat(),
+        turns: count,
+      });
     folded = [];
   };
   turns.forEach((turn, index) => {
@@ -323,7 +554,9 @@ export function rows(blocks: Block[]): Row[] {
       if (words < 0) return void folded.push(turn);
       folded.push(turn.slice(0, words));
       fold();
-      out.push(...turn.slice(words).map((block): Row => ({ type: "block", block })));
+      out.push(
+        ...turn.slice(words).map((block): Row => ({ type: "block", block }))
+      );
       return;
     }
     fold();
@@ -338,8 +571,10 @@ export function rows(blocks: Block[]): Row[] {
 export function quietWords(names: string[], turns: number, zeroOnly: boolean) {
   const each = [...new Set(names)];
   if (!each.length) return turns === 1 ? "An update" : `${turns} updates`;
-  if (each.length === 1 && zeroOnly) return turns === 1 ? "A note from Zero" : `${turns} notes from Zero`;
-  if (each.length === 1) return `${each[0]} reported back${turns === 1 ? "" : ` ${turns} times`}`;
+  if (each.length === 1 && zeroOnly)
+    return turns === 1 ? "A note from Zero" : `${turns} notes from Zero`;
+  if (each.length === 1)
+    return `${each[0]} reported back${turns === 1 ? "" : ` ${turns} times`}`;
   return `${turns} updates from ${each[0]} and ${each.length === 2 ? each[1] : "others"}`;
 }
 
@@ -361,34 +596,64 @@ export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
 
 // The user's own last message, when its turn failed or a limit stopped it and nothing answered it since (the Mac's
 // `unanswered`): its id, why, and what Zero does next. `time` says a moment as the page does.
-export function unanswered(c: Troubled, time: (at: number) => string = (at) => stamp(at)): { id: string; what: string; again?: string } | null {
+export function unanswered(
+  c: Troubled,
+  time: (at: number) => string = (at) => stamp(at)
+): { id: string; what: string; again?: string } | null {
   const why = trouble(c);
   if (why !== "failed" && why !== "limited") return null;
   for (const item of c.items.toReversed()) {
     const k = item.kind;
     if (k.type === "agent" && k.finalAnswer) return null;
     if (k.type !== "user" || from(k.text)) continue;
-    if (why === "failed") return { id: item.id, what: c.failure?.message ?? "the turn failed", again: c.failure?.again };
+    if (why === "failed")
+      return {
+        id: item.id,
+        what: c.failure?.message ?? "the turn failed",
+        again: c.failure?.again,
+      };
     // At a limit: when it resets, Zero carries it on a minute later (zerod's after_reset).
     const reset = c.usage?.resetsAt;
-    return { id: item.id, what: "the usage limit is reached", again: reset ? `Zero carries it on once it resets, at ${time((reset + 60) * 1000)}.` : undefined };
+    return {
+      id: item.id,
+      what: "the usage limit is reached",
+      again: reset
+        ? `Zero carries it on once it resets, at ${time((reset + 60) * 1000)}.`
+        : undefined,
+    };
   }
   return null;
 }
 
 // Stuck or out of usage, said at the end of the work (the Mac's `health`): the callout's label and words.
-export function health(c: Troubled, time: (at: number) => string = (at) => stamp(at)): { label: string; text: string } | null {
+export function health(
+  c: Troubled,
+  time: (at: number) => string = (at) => stamp(at)
+): { label: string; text: string } | null {
   const why = trouble(c);
-  if (why === "stuck") return { label: "Stuck", text: c.stalled || "It has stopped making progress." };
+  if (why === "stuck")
+    return {
+      label: "Stuck",
+      text: c.stalled || "It has stopped making progress.",
+    };
   if (why !== "limited") return null;
   const reset = c.usage?.resetsAt;
-  return { label: "Usage limit", text: `The provider's usage limit is reached.${reset ? ` Resets ${time(reset * 1000)}.` : ""}` };
+  return {
+    label: "Usage limit",
+    text: `The provider's usage limit is reached.${reset ? ` Resets ${time(reset * 1000)}.` : ""}`,
+  };
 }
 
 // A callout's label and words: a notice that names itself ("Blocked: the words") gives the label; the rest say Error.
 export function labelled(text: string): [string, string] {
   const colon = text.indexOf(":");
-  if (colon >= 0 && colon <= 24 && !text.slice(0, colon).includes("\n") && text[colon + 1] === " ") return [text.slice(0, colon), text.slice(colon + 1).trim()];
+  if (
+    colon >= 0 &&
+    colon <= 24 &&
+    !text.slice(0, colon).includes("\n") &&
+    text[colon + 1] === " "
+  )
+    return [text.slice(0, colon), text.slice(colon + 1).trim()];
   return ["Error", text];
 }
 
@@ -396,7 +661,8 @@ export function labelled(text: string): [string, string] {
 // Mac's Advice.folded): the newer advisors' advice comes back encrypted, so what the agent took from it is all there
 // is to show. Thinking may come between the step and the line, nothing else.
 const MARK = "Advisor:";
-export const isAdvisor = (name: string) => name === "advisor" || name === "advisor-took";
+export const isAdvisor = (name: string) =>
+  name === "advisor" || name === "advisor-took";
 export function advised(items: Item[]): Item[] {
   const out: Item[] = [];
   let waiting: number | null = null;
@@ -421,7 +687,14 @@ export function advised(items: Item[]): Item[] {
         if (words.startsWith(MARK)) {
           const line = words.split("\n")[0];
           const step = out[waiting];
-          out[waiting] = { ...step, kind: { type: "tool", name: "advisor-took", detail: line.slice(MARK.length).trim() } };
+          out[waiting] = {
+            ...step,
+            kind: {
+              type: "tool",
+              name: "advisor-took",
+              detail: line.slice(MARK.length).trim(),
+            },
+          };
           waiting = null;
           const rest = words.slice(line.length).trim();
           if (!rest) continue;
@@ -458,7 +731,20 @@ export function shellWords(line: string) {
 
 // A `zero` command the agent ran, named for what it did (the Mac's AgentIcons.step); null for the rest (asks have
 // their own line, lookups stay commands). Shown so only once it succeeded.
-export type ZeroStep = { did: "spawn" | "send" | "note" | "issue" | "later" | "follow" | "watch" | "done" | "blocked"; words: string; detail: string };
+export type ZeroStep = {
+  did:
+    | "spawn"
+    | "send"
+    | "note"
+    | "issue"
+    | "later"
+    | "follow"
+    | "watch"
+    | "done"
+    | "blocked";
+  words: string;
+  detail: string;
+};
 export function zeroStep(command: string): ZeroStep | null {
   const words = shellWords(command);
   if (words.length < 2 || words[0] !== "zero") return null;
@@ -468,33 +754,68 @@ export function zeroStep(command: string): ZeroStep | null {
   for (let i = 0; i < args.length && args[i] !== "--"; i++) {
     if (!args[i].startsWith("--")) positional.push(args[i]);
     else {
-      const next = i + 1 < args.length && !args[i + 1].startsWith("--") ? args[i + 1] : undefined;
+      const next =
+        i + 1 < args.length && !args[i + 1].startsWith("--")
+          ? args[i + 1]
+          : undefined;
       flags[args[i].slice(2)] = next ?? "";
       if (next !== undefined) i++;
     }
   }
   const first = positional[0] ?? "";
-  const short = (url: string) => /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/.exec(url)?.slice(1).reduce((a, p, n) => a + (n === 1 ? "/" : n === 2 ? "#" : "") + p, "") ?? url;
+  const short = (url: string) =>
+    /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/
+      .exec(url)
+      ?.slice(1)
+      .reduce((a, p, n) => a + (n === 1 ? "/" : n === 2 ? "#" : "") + p, "") ??
+    url;
   switch (words[1]) {
     case "spawn":
-      return { did: "spawn", words: "Started a worker", detail: flags.label ?? first };
+      return {
+        did: "spawn",
+        words: "Started a worker",
+        detail: flags.label ?? first,
+      };
     case "send":
       return first ? { did: "send", words: "Wrote to", detail: first } : null;
     case "note":
       return { did: "note", words: "Noted", detail: first };
     case "issue":
-      return positional.length >= 2 ? { did: "issue", words: `${positional[0]} → ${positional[1]}`, detail: positional.slice(2).join(" ") } : null;
+      return positional.length >= 2
+        ? {
+            did: "issue",
+            words: `${positional[0]} → ${positional[1]}`,
+            detail: positional.slice(2).join(" "),
+          }
+        : null;
     case "later":
-      return first === "save" ? { did: "later", words: "Saved for later", detail: positional.slice(1).join(" ") } : null;
+      return first === "save"
+        ? {
+            did: "later",
+            words: "Saved for later",
+            detail: positional.slice(1).join(" "),
+          }
+        : null;
     case "follow":
-      return first ? { did: "follow", words: "Followed", detail: short(first) } : null;
+      return first
+        ? { did: "follow", words: "Followed", detail: short(first) }
+        : null;
     case "watch": {
       const dash = args.indexOf("--");
-      if (dash >= 0) return { did: "watch", words: "Watching", detail: args.slice(dash + 1).join(" ") };
-      return flags.file !== undefined ? { did: "watch", words: "Watching", detail: flags.file } : null;
+      if (dash >= 0)
+        return {
+          did: "watch",
+          words: "Watching",
+          detail: args.slice(dash + 1).join(" "),
+        };
+      return flags.file !== undefined
+        ? { did: "watch", words: "Watching", detail: flags.file }
+        : null;
     }
     case "done":
-      return flags.ask === undefined ? { did: "done", words: "Done", detail: first } : null;
+      return flags.ask === undefined
+        ? { did: "done", words: "Done", detail: first }
+        : null;
     case "blocked":
       return { did: "blocked", words: "Blocked", detail: first };
     default:
@@ -508,37 +829,82 @@ export function toolArgs(raw: string): { key: string; value: string }[] {
   try {
     const object = JSON.parse(raw);
     if (object && typeof object === "object" && !Array.isArray(object))
-      return Object.entries(object).map(([key, v]) => ({ key, value: typeof v === "string" ? v : typeof v === "number" ? String(v) : JSON.stringify(v) }));
+      return Object.entries(object).map(([key, v]) => ({
+        key,
+        value:
+          typeof v === "string"
+            ? v
+            : typeof v === "number"
+              ? String(v)
+              : JSON.stringify(v),
+      }));
   } catch {}
   return raw ? [{ key: "", value: raw }] : [];
 }
-export const toolLink = (raw: string) => toolArgs(raw).find((a) => a.key && /^https?:\/\//.test(a.value))?.value ?? null;
+export const toolLink = (raw: string) =>
+  toolArgs(raw).find((a) => a.key && /^https?:\/\//.test(a.value))?.value ??
+  null;
 
 // A cell of a table an agent handed over (`zero table`), as the Mac draws it (TableCell): a risk column's grade with
 // the gaps behind it, a state as the board's, a dash for nothing, or words.
-export type Cell = { type: "risk"; level: "low" | "medium" | "high"; gaps: string } | { type: "state"; state: string } | { type: "empty" } | { type: "text"; text: string };
+export type Cell =
+  | { type: "risk"; level: "low" | "medium" | "high"; gaps: string }
+  | { type: "state"; state: string }
+  | { type: "empty" }
+  | { type: "text"; text: string };
 const named: Record<string, string> = {
-  "needs you": "needsYou", needsyou: "needsYou", blocked: "waiting", waiting: "waiting", "over to you": "handed", handed: "handed", trouble: "trouble",
-  "in trouble": "trouble", failed: "trouble", stuck: "trouble", working: "working", done: "done", completed: "done", merged: "done", replied: "answered",
-  answered: "answered", idle: "idle", offline: "offline",
+  "needs you": "needsYou",
+  needsyou: "needsYou",
+  blocked: "waiting",
+  waiting: "waiting",
+  "over to you": "handed",
+  handed: "handed",
+  trouble: "trouble",
+  "in trouble": "trouble",
+  failed: "trouble",
+  stuck: "trouble",
+  working: "working",
+  done: "done",
+  completed: "done",
+  merged: "done",
+  replied: "answered",
+  answered: "answered",
+  idle: "idle",
+  offline: "offline",
 };
 export function tableCell(text: string, column: string): Cell {
   if (/risk/i.test(column)) {
     let rest = text.trim();
     const colon = rest.indexOf(":");
-    if (colon >= 0 && /risk/i.test(rest.slice(0, colon))) rest = rest.slice(colon + 1).trim();
-    const level = (["low", "medium", "high"] as const).find((l) => rest.toLowerCase().startsWith(l));
-    if (level && !/^\p{L}/u.test(rest.slice(level.length))) return { type: "risk", level, gaps: rest.slice(level.length).replace(/^[.,;:—– ]+|[.,;:—– ]+$/g, "") };
+    if (colon >= 0 && /risk/i.test(rest.slice(0, colon)))
+      rest = rest.slice(colon + 1).trim();
+    const level = (["low", "medium", "high"] as const).find((l) =>
+      rest.toLowerCase().startsWith(l)
+    );
+    if (level && !/^\p{L}/u.test(rest.slice(level.length)))
+      return {
+        type: "risk",
+        level,
+        gaps: rest.slice(level.length).replace(/^[.,;:—– ]+|[.,;:—– ]+$/g, ""),
+      };
   }
   const state = named[text.trim().toLowerCase()];
   if (state) return { type: "state", state };
-  return ["", "-", "—", "–"].includes(text) ? { type: "empty" } : { type: "text", text };
+  return ["", "-", "—", "–"].includes(text)
+    ? { type: "empty" }
+    : { type: "text", text };
 }
 
 // zerod's message to an agent about what it follows (following.rs `format`), read back for the conversation (the
 // Mac's FollowEvents): each thing followed, under its line (`topic  —  title`, its link on the next), and its events,
 // two spaces in, their words and link four.
-export type Followed = { topic: string; name: string; title: string; url?: string; events: { summary: string; body: string; url?: string; mine: boolean }[] };
+export type Followed = {
+  topic: string;
+  name: string;
+  title: string;
+  url?: string;
+  events: { summary: string; body: string; url?: string; mine: boolean }[];
+};
 const ECHO = " (you: possibly your own action echoing back)";
 export function followed(text: string): Followed[] {
   const [head, ...lines] = text.split("\n");
@@ -555,13 +921,26 @@ export function followed(text: string): Followed[] {
       else event.body += (event.body ? "\n" : "") + words;
     } else if (line.startsWith("  ")) {
       const mine = words.endsWith(ECHO);
-      group?.events.push({ summary: mine ? words.slice(0, -ECHO.length) : words, body: "", mine });
-    } else if (group && !group.events.length && words.startsWith("http")) group.url = words;
+      group?.events.push({
+        summary: mine ? words.slice(0, -ECHO.length) : words,
+        body: "",
+        mine,
+      });
+    } else if (group && !group.events.length && words.startsWith("http"))
+      group.url = words;
     else {
       const [topic, ...title] = words.split("  —  ");
       const parts = topic.split("/");
       // What it is, short: a pull request as `repo#123`, anything else by its last part.
-      groups.push({ topic, name: parts.length === 4 && parts[0] === "github" ? `${parts[2]}#${parts[3]}` : (parts.at(-1) ?? topic), title: title.join("  —  "), events: [] });
+      groups.push({
+        topic,
+        name:
+          parts.length === 4 && parts[0] === "github"
+            ? `${parts[2]}#${parts[3]}`
+            : (parts.at(-1) ?? topic),
+        title: title.join("  —  "),
+        events: [],
+      });
     }
   }
   return groups;
@@ -570,13 +949,20 @@ export function followed(text: string): Followed[] {
 // Out of usage: the agents the task can carry on with, each a "Continue with <name>" button. Those that read Zero's
 // record natively (Claude Code resumes it, Codex imports it), other than its own, that this machine can really start
 // (`can`: lib/agents `startable`). None: no button, the callout keeps its words.
-export const carryOns = (provider: string, can: string[]) => ["claude", "codex"].filter((p) => p !== provider && can.includes(p));
+export const carryOns = (provider: string, can: string[]) =>
+  ["claude", "codex"].filter((p) => p !== provider && can.includes(p));
 
 // The height the page holds (its min-height, 0 for none) after what's docked over its end changed height (`was` to
 // `now`, px). `held`: what it holds already; `natural`: its own height now, the new room in it. A card leaving or
 // shrinking while the page is at its end: the page stays as tall as it was, so the words keep their place. One coming
 // or growing fills what's held first, so they don't move up either; once the page outgrows it, nothing is held.
-export function heldHeight(held: number, natural: number, was: number, now: number, pinned: boolean) {
+export function heldHeight(
+  held: number,
+  natural: number,
+  was: number,
+  now: number,
+  pinned: boolean
+) {
   const before = Math.max(held, natural + (was - now));
   const next = now < was && pinned ? before : held;
   return next > natural ? next : 0;
@@ -585,14 +971,25 @@ export function heldHeight(held: number, natural: number, was: number, now: numb
 // While a turn is live and the page is at its end, the page never gets shorter: its lines while live (a step's line,
 // "Thinking…") are taller than what they become, and the words above would come back down for a few frames. The
 // height to hold: the tallest it reached. Kept after the turn (room the next rows fill), until it is given back.
-export const liveFloor = (floor: number, height: number, live: boolean, pinned: boolean) => (live && pinned ? Math.max(floor, height) : floor);
+export const liveFloor = (
+  floor: number,
+  height: number,
+  live: boolean,
+  pinned: boolean
+) => (live && pinned ? Math.max(floor, height) : floor);
 
 // A conversation's page holds a window of it (the rest read again as it scrolls there): past `most` turns held, only
 // `keep` are kept, the newest (`end`) or the oldest, whole turns from a message of anyone's. The items kept, [from, to);
 // null while there are few enough.
 export const WINDOW = { most: 80, keep: 60 };
-export function kept(items: Item[], end: boolean, { most, keep } = WINDOW): [number, number] | null {
-  const starts = items.flatMap((item, n) => (item.kind.type === "user" ? [n] : []));
+export function kept(
+  items: Item[],
+  end: boolean,
+  { most, keep } = WINDOW
+): [number, number] | null {
+  const starts = items.flatMap((item, n) =>
+    item.kind.type === "user" ? [n] : []
+  );
   if (starts.length <= most) return null;
   return end ? [starts[starts.length - keep], items.length] : [0, starts[keep]];
 }

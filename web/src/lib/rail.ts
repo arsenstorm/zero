@@ -18,7 +18,12 @@ export type UsageWindow = {
 };
 
 // An account's usage (model.rs Usage): `limited` until `resetsAt`; `noLimits` for a plan without windows (an API key's).
-export type Usage = { limited: boolean; resetsAt?: number | null; windows: UsageWindow[]; noLimits?: boolean };
+export type Usage = {
+  limited: boolean;
+  resetsAt?: number | null;
+  windows: UsageWindow[];
+  noLimits?: boolean;
+};
 
 // signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, when a
 // turn last ended on it, and why one that went without signing in failed (kept ten minutes; `at` in seconds).
@@ -31,14 +36,19 @@ export type Accounts = {
   failed: Record<string, { cli: string; reason: string; at: number }>;
   /** zerod with its sandbox on: the Claude accounts whose sign-in is in the Keychain, so their tasks can read it,
    *  each with why and what to do; `fallback` when Claude has no account and its tasks run on the user's own. */
-  keychainOpen?: { signins?: Record<string, KeychainNote>; fallback?: KeychainNote };
+  keychainOpen?: {
+    signins?: Record<string, KeychainNote>;
+    fallback?: KeychainNote;
+  };
   /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
   found?: Partial<Record<string, boolean>>;
 };
 export type KeychainNote = { reason: string; cure: string };
 
 // signIns' answer with what an older zerod leaves out filled in empty.
-export const accountsOf = (answer: Partial<Accounts> | null | undefined): Accounts => ({
+export const accountsOf = (
+  answer: Partial<Accounts> | null | undefined
+): Accounts => ({
   signins: answer?.signins ?? [],
   defaults: answer?.defaults ?? {},
   usage: answer?.usage ?? {},
@@ -51,10 +61,12 @@ export const accountsOf = (answer: Partial<Accounts> | null | undefined): Accoun
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.
 export type Level = "normal" | "high" | "critical";
-export const level = (used: number): Level => (used >= 0.9 ? "critical" : used >= 0.7 ? "high" : "normal");
+export const level = (used: number): Level =>
+  used >= 0.9 ? "critical" : used >= 0.7 ? "high" : "normal";
 
 // A window's share while it hasn't reset (at most all of it), none once it has.
-export const windowUsed = (window: UsageWindow, now: number) => ((window.resetsAt ?? Infinity) > now ? Math.min(1, window.used) : 0);
+export const windowUsed = (window: UsageWindow, now: number) =>
+  (window.resetsAt ?? Infinity) > now ? Math.min(1, window.used) : 0;
 
 // An account's fullest window: the one that stops it first; level, the week.
 export function fullest(usage: Usage, now: number): UsageWindow | undefined {
@@ -63,14 +75,16 @@ export function fullest(usage: Usage, now: number): UsageWindow | undefined {
     if (!best) best = w;
     else {
       const [x, y] = [windowUsed(best, now), windowUsed(w, now)];
-      if (y > x || (y === x && best.name !== "7 days" && w.name === "7 days")) best = w;
+      if (y > x || (y === x && best.name !== "7 days" && w.name === "7 days"))
+        best = w;
     }
   }
   return best;
 }
 
 // At its limit until its reset (one not known: until a read says otherwise).
-export const limited = (usage: Usage, now: number) => usage.limited && (usage.resetsAt ?? Infinity) > now;
+export const limited = (usage: Usage, now: number) =>
+  usage.limited && (usage.resetsAt ?? Infinity) > now;
 
 // An account's fullest window's share; all of it while it's at its limit, whatever the figures say.
 export function used(usage: Usage, now: number) {
@@ -81,19 +95,26 @@ export function used(usage: Usage, now: number) {
 
 // How old its figures are, said once over half an hour: its oldest window's read.
 export function stale(usage: Usage, now: number): string | null {
-  const reads = usage.windows.map((w) => w.readAt).filter((r): r is number => r != null);
+  const reads = usage.windows
+    .map((w) => w.readAt)
+    .filter((r): r is number => r != null);
   if (!reads.length) return null;
   const read = Math.min(...reads);
   if (now - read <= 30 * 60) return null;
   const minutes = Math.floor((now - read) / 60);
-  return minutes < 60 ? `Read ${minutes} min ago` : minutes < 48 * 60 ? `Read ${Math.floor(minutes / 60)} h ago` : `Read ${Math.floor(minutes / 1440)} days ago`;
+  return minutes < 60
+    ? `Read ${minutes} min ago`
+    : minutes < 48 * 60
+      ? `Read ${Math.floor(minutes / 60)} h ago`
+      : `Read ${Math.floor(minutes / 1440)} days ago`;
 }
 
 // When a window resets, at a glance (the Mac's UsageMeter.resets): how long until within a day, else its day and time.
 export function resets(at: number, now: number) {
   const minutes = Math.floor(Math.max(0, at - now) / 60);
   if (minutes < 60) return `Resets in ${Math.max(1, minutes)}m`;
-  if (minutes < 24 * 60) return `Resets in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  if (minutes < 24 * 60)
+    return `Resets in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   return `Resets ${new Date(at * 1000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
 }
 
@@ -102,12 +123,19 @@ export function usageDetails(usage: Usage, now: number) {
   if (usage.noLimits) return "No plan limits";
   const clock = (at: number) => stamp(at * 1000, now * 1000);
   return [
-    ...(limited(usage, now) ? [`At its limit${usage.resetsAt ? ` until ${clock(usage.resetsAt)}` : ""}`] : []),
+    ...(limited(usage, now)
+      ? [
+          `At its limit${usage.resetsAt ? ` until ${clock(usage.resetsAt)}` : ""}`,
+        ]
+      : []),
     ...["5 hours", "7 days"].flatMap((name) => {
       const w = usage.windows.find((x) => x.name === name);
       if (!w) return [];
-      const live = w.resetsAt && w.resetsAt > now ? ` · resets ${clock(w.resetsAt)}` : "";
-      return [`${name === "7 days" ? "Week" : "5 h"} · ${Math.round(windowUsed(w, now) * 100)}% used${live}`];
+      const live =
+        w.resetsAt && w.resetsAt > now ? ` · resets ${clock(w.resetsAt)}` : "";
+      return [
+        `${name === "7 days" ? "Week" : "5 h"} · ${Math.round(windowUsed(w, now) * 100)}% used${live}`,
+      ];
     }),
     ...[stale(usage, now)].filter((s) => s !== null),
   ].join("\n");
@@ -115,15 +143,24 @@ export function usageDetails(usage: Usage, now: number) {
 
 // Every account with something to show (figures, a limit, or a plan without limits): the most recently used first, then
 // the most used; those at a limit last.
-export function shown(accounts: Accounts, now: number): { signin: SignIn; usage: Usage }[] {
+export function shown(
+  accounts: Accounts,
+  now: number
+): { signin: SignIn; usage: Usage }[] {
   const rows = accounts.signins.flatMap((signin) => {
     const usage = accounts.usage[signin.id];
-    return usage && (usage.windows.length || limited(usage, now) || usage.noLimits) ? [{ signin, usage }] : [];
+    return usage &&
+      (usage.windows.length || limited(usage, now) || usage.noLimits)
+      ? [{ signin, usage }]
+      : [];
   });
   return rows.sort((a, b) => {
     const [fullA, fullB] = [used(a.usage, now) >= 1, used(b.usage, now) >= 1];
     if (fullA !== fullB) return fullA ? 1 : -1;
-    const [x, y] = [accounts.lastTurn[a.signin.id] ?? -Infinity, accounts.lastTurn[b.signin.id] ?? -Infinity];
+    const [x, y] = [
+      accounts.lastTurn[a.signin.id] ?? -Infinity,
+      accounts.lastTurn[b.signin.id] ?? -Infinity,
+    ];
     return x !== y ? y - x : used(b.usage, now) - used(a.usage, now);
   });
 }
@@ -131,8 +168,14 @@ export function shown(accounts: Accounts, now: number): { signin: SignIn; usage:
 // A rail tile dragged (the Mac's Rail): `step` px from one tile to the next. Where it would land now, past each tile
 // whose middle it has crossed; how far another tile makes way meanwhile; and the order once it is let go.
 export const STEP = 38;
-export const dropAt = (from: number, dy: number, count: number, step = STEP) => Math.min(Math.max(from + Math.round(dy / step), 0), count - 1);
-export const makesWay = (i: number, from: number, to: number, step = STEP) => (from < to && i > from && i <= to ? -step : to < from && i >= to && i < from ? step : 0);
+export const dropAt = (from: number, dy: number, count: number, step = STEP) =>
+  Math.min(Math.max(from + Math.round(dy / step), 0), count - 1);
+export const makesWay = (i: number, from: number, to: number, step = STEP) =>
+  from < to && i > from && i <= to
+    ? -step
+    : to < from && i >= to && i < from
+      ? step
+      : 0;
 export function movedTo<T>(ids: T[], from: number, to: number): T[] {
   const out = [...ids];
   out.splice(to, 0, ...out.splice(from, 1));
@@ -140,23 +183,42 @@ export function movedTo<T>(ids: T[], from: number, to: number): T[] {
 }
 
 // A long name cut in its middle, its start and end kept (the Mac's usage card): the end tells two accounts apart.
-export const middle = (text: string, most = 26) => (text.length <= most ? text : `${text.slice(0, Math.ceil((most - 1) / 2))}…${text.slice(-Math.floor((most - 1) / 2))}`);
+export const middle = (text: string, most = 26) =>
+  text.length <= most
+    ? text
+    : `${text.slice(0, Math.ceil((most - 1) / 2))}…${text.slice(-Math.floor((most - 1) / 2))}`;
 
 // Shown accounts by agent: the agents in the order their first account comes.
 export function byCli<T extends { signin: SignIn }>(rows: T[]): T[][] {
   const groups = new Map<string, T[]>();
-  for (const row of rows) groups.set(row.signin.cli, [...(groups.get(row.signin.cli) ?? []), row]);
+  for (const row of rows)
+    groups.set(row.signin.cli, [...(groups.get(row.signin.cli) ?? []), row]);
   return [...groups.values()];
 }
 
 // A workspace's dot on the rail: a task in it needs the user, its own or a worker's (Bar.swift needsYouDot).
 export const needsYouIn = (rows: BoardRow[], workspace: string) =>
-  rows.some((r) => (r.workspace ?? "zero") === workspace && (r.state === "needsYou" || r.own === "needsYou"));
+  rows.some(
+    (r) =>
+      (r.workspace ?? "zero") === workspace &&
+      (r.state === "needsYou" || r.own === "needsYou")
+  );
 
 // The Inbox's answered asks, newest answer first. zerod keeps an answered ask a day (inbox.rs `window`), and each
 // agent's latest; the inbox's events carry them. Never a note or a message: zerod's own status notes ("Working",
 // "Offline") come answered, and nothing waited on the user there.
 export const answered = (asks: Ask[]) =>
   asks
-    .filter((a) => a.kind !== "note" && a.kind !== "message" && (a.state === "answered" || a.state === "declined" || a.state === "expired"))
-    .sort((a, b) => Date.parse(b.answeredAt ?? b.createdAt ?? "") - Date.parse(a.answeredAt ?? a.createdAt ?? ""));
+    .filter(
+      (a) =>
+        a.kind !== "note" &&
+        a.kind !== "message" &&
+        (a.state === "answered" ||
+          a.state === "declined" ||
+          a.state === "expired")
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(b.answeredAt ?? b.createdAt ?? "") -
+        Date.parse(a.answeredAt ?? a.createdAt ?? "")
+    );

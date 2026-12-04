@@ -12,7 +12,11 @@ import { field, primary } from "./ui/look";
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
 export function Pairing() {
-  return pairScreen(location.hostname, { served: false }) === "code" ? <WithCode /> : <WithLink />;
+  return pairScreen(location.hostname, { served: false }) === "code" ? (
+    <WithCode />
+  ) : (
+    <WithLink />
+  );
 }
 
 // How to get a new code, as zerod says it (`GET /pair`): the command that restarts it, and the one that reads the
@@ -23,14 +27,28 @@ function WithLink() {
   const refused = useZero((s) => s.refused);
   // With an account server beside the page (the console): who is signed in, whose machines this browser can join.
   // `none`: signed in, and the account lists no machine: no Secret Key was made yet, so Join has nothing to ask for.
-  const [account, setAccount] = useState<{ served: boolean; email?: string; none?: boolean } | null>(null);
+  const [account, setAccount] = useState<{
+    served: boolean;
+    email?: string;
+    none?: boolean;
+  } | null>(null);
   useEffect(() => {
     // An account server that hangs leaves no blank page: after 4 s the screen is drawn as with none answering (a
     // console still leads to Sign in), and the answer, when it comes, takes its place.
-    const late = setTimeout(() => setAccount((now) => now ?? { served: false }), 4000);
+    const late = setTimeout(
+      () => setAccount((now) => now ?? { served: false }),
+      4000
+    );
     accountServed().then(async (served) => {
-      const email = served ? (await session().catch(() => null))?.user.email : undefined;
-      const none = email ? await machines().then((m) => m.length === 0, () => false) : false;
+      const email = served
+        ? (await session().catch(() => null))?.user.email
+        : undefined;
+      const none = email
+        ? await machines().then(
+            (m) => m.length === 0,
+            () => false
+          )
+        : false;
       setAccount({ served, email, none });
     });
     return () => clearTimeout(late);
@@ -38,7 +56,10 @@ function WithLink() {
   // A browser that can't keep the key pairs and joins in vain: said first, the ways in disabled in place.
   const cant = useKeeps() === false;
   const first = cant && (
-    <p role="alert" className="text-[15px] leading-relaxed text-pretty text-red">
+    <p
+      role="alert"
+      className="text-[15px] leading-relaxed text-pretty text-red"
+    >
       {CANT_KEEP}
     </p>
   );
@@ -51,8 +72,13 @@ function WithLink() {
   const hosted = location.host === "console.withzero.dev";
   const pair = (
     <>
-      <p className="text-[15px] leading-relaxed text-muted text-pretty">On the machine where Zero runs, start it on the relay:</p>
-      <Command text="zerod serve --relay wss://relay.withzero.dev" label="Copy the command" />
+      <p className="text-[15px] leading-relaxed text-muted text-pretty">
+        On the machine where Zero runs, start it on the relay:
+      </p>
+      <Command
+        text="zerod serve --relay wss://relay.withzero.dev"
+        label="Copy the command"
+      />
       <p className="text-[15px] leading-relaxed text-muted text-pretty">
         {hosted
           ? "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."
@@ -70,7 +96,9 @@ function WithLink() {
       <main className="flex min-h-dvh items-center justify-center bg-page px-6">
         <div className="flex w-full max-w-sm flex-col gap-3">
           <Logo className="size-9" />
-          <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
+          <h1 className="text-[28px] leading-tight font-semibold text-balance">
+            Pair this browser with Zero
+          </h1>
           {first}
           {pair}
           {alert}
@@ -79,23 +107,34 @@ function WithLink() {
     );
   // A console: the account first, with why this browser is here again; zerod's command only after, for a machine
   // at hand.
-  const disabled = cn(primary, "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9");
+  const disabled = cn(
+    primary,
+    "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9"
+  );
   return (
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
-        <h1 className="text-[28px] leading-tight font-semibold text-balance">{account.none ? "Pair your first machine" : "Join your machines"}</h1>
+        <h1 className="text-[28px] leading-tight font-semibold text-balance">
+          {account.none ? "Pair your first machine" : "Join your machines"}
+        </h1>
         {first}
         <p className="text-[15px] leading-relaxed text-muted text-pretty">
           {account.email && account.none ? (
             <>
-              You're signed in as <span className="font-medium text-ink">{account.email}</span>. No machine is in your account yet, so there is no Secret Key
-              yet. Pair this browser with your machine by a link. Then add the machine on your account page: your Secret Key is made and shown then.
+              You're signed in as{" "}
+              <span className="font-medium text-ink">{account.email}</span>. No
+              machine is in your account yet, so there is no Secret Key yet.
+              Pair this browser with your machine by a link. Then add the
+              machine on your account page: your Secret Key is made and shown
+              then.
             </>
           ) : account.email ? (
             <>
-              You're signed in as <span className="font-medium text-ink">{account.email}</span>. Join one of your account's machines with your
-              Secret Key, or ask on a machine already in.
+              You're signed in as{" "}
+              <span className="font-medium text-ink">{account.email}</span>.
+              Join one of your account's machines with your Secret Key, or ask
+              on a machine already in.
             </>
           ) : (
             "Sign in to your Zero account, then join one of its machines with your Secret Key, or ask on a machine already in."
@@ -107,12 +146,24 @@ function WithLink() {
             {account.email ? "Join a machine" : "Sign in"}
           </span>
         ) : (
-          <Link to="/account" hash={account.email ? undefined : "in"} className={cn(primary, "mt-1 flex h-11 items-center justify-center md:h-9")}>
+          <Link
+            to="/account"
+            hash={account.email ? undefined : "in"}
+            className={cn(
+              primary,
+              "mt-1 flex h-11 items-center justify-center md:h-9"
+            )}
+          >
             {account.email ? "Join a machine" : "Sign in"}
           </Link>
         )}
-        <section aria-label="Pair by a link" className="mt-3 flex flex-col gap-3 border-t border-line pt-5">
-          <h2 className="text-[15px] font-semibold">{account.none ? "Pair by a link" : "Or pair by a link"}</h2>
+        <section
+          aria-label="Pair by a link"
+          className="mt-3 flex flex-col gap-3 border-t border-line pt-5"
+        >
+          <h2 className="text-[15px] font-semibold">
+            {account.none ? "Pair by a link" : "Or pair by a link"}
+          </h2>
           {pair}
         </section>
       </div>
@@ -126,7 +177,9 @@ function PasteLink({ cant }: { cant: boolean }) {
   const [wrong, setWrong] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const query = String(new FormData(event.currentTarget).get("link") ?? "").trim().match(/^zero:\/\/pair\?(.+)$/)?.[1];
+    const query = String(new FormData(event.currentTarget).get("link") ?? "")
+      .trim()
+      .match(/^zero:\/\/pair\?(.+)$/)?.[1];
     if (!query) return setWrong(true);
     location.hash = query;
     location.reload();
@@ -148,7 +201,12 @@ function PasteLink({ cant }: { cant: boolean }) {
           onChange={() => setWrong(false)}
           className={`${field} min-w-0 flex-1 font-mono`}
         />
-        <button type="submit" disabled={cant} title={cant ? CANT_KEEP : undefined} className={cn(primary, "h-11 md:h-9")}>
+        <button
+          type="submit"
+          disabled={cant}
+          title={cant ? CANT_KEEP : undefined}
+          className={cn(primary, "h-11 md:h-9")}
+        >
           Pair
         </button>
       </div>
@@ -201,10 +259,13 @@ function WithCode() {
       <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col gap-3">
           <Logo className="size-9" />
-          <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
+          <h1 className="text-[28px] leading-tight font-semibold text-balance">
+            Pair this browser with Zero
+          </h1>
           <p className="text-[15px] leading-relaxed text-muted text-pretty">
-            Type the code that <code className="font-mono text-[0.9em] text-ink">zerod serve</code> printed in your
-            terminal. This browser keeps the pairing.
+            Type the code that{" "}
+            <code className="font-mono text-[0.9em] text-ink">zerod serve</code>{" "}
+            printed in your terminal. This browser keeps the pairing.
           </p>
         </div>
         <div className="flex flex-col gap-2">
@@ -243,16 +304,21 @@ function WithCode() {
         <div className="flex min-h-[150px] flex-col gap-2 text-sm text-muted">
           {again && (
             <>
-            <p className="text-pretty">No code, or it expired? Restart Zero:</p>
-            <Command text={again.restart} label="Copy the restart command" />
-            {again.code ? (
-              <>
-                <p>Then read the new code:</p>
-                <Command text={again.code} label="Copy the command for the code" />
-              </>
-            ) : (
-              <p>Then type the new code it prints.</p>
-            )}
+              <p className="text-pretty">
+                No code, or it expired? Restart Zero:
+              </p>
+              <Command text={again.restart} label="Copy the restart command" />
+              {again.code ? (
+                <>
+                  <p>Then read the new code:</p>
+                  <Command
+                    text={again.code}
+                    label="Copy the command for the code"
+                  />
+                </>
+              ) : (
+                <p>Then type the new code it prints.</p>
+              )}
             </>
           )}
         </div>
@@ -266,7 +332,9 @@ function Command({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
-      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre text-ink select-all">{text}</code>
+      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre text-ink select-all">
+        {text}
+      </code>
       <button
         type="button"
         aria-label={label}
@@ -274,7 +342,9 @@ function Command({ text, label }: { text: string; label: string }) {
         onClick={() =>
           navigator.clipboard
             ?.writeText(text)
-            .then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))
+            .then(
+              () => (setCopied(true), setTimeout(() => setCopied(false), 1500))
+            )
             .catch(() => {})
         }
         className="relative flex size-8 shrink-0 after:absolute after:-inset-1.5 md:after:hidden items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"

@@ -26,18 +26,32 @@ export type Pairing = {
 
 // The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
 export const again = (hostname: string) =>
-  /^console\.withzero\.dev$/.test(hostname) ? "Join it again with your Secret Key" : "Pair it again";
+  /^console\.withzero\.dev$/.test(hostname)
+    ? "Join it again with your Secret Key"
+    : "Pair it again";
 
 // Tab to link, and back.
 // `ping`: whether this side sees the pairing (a SharedWorker may not see the tab's storage: WKWebView), answered `pong`.
 // `drop`: the link itself closed (a tab gave up on it: answers that never came), so the next open makes a new one.
-export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" } | { type: "ping" } | { type: "drop" };
+export type ToLink =
+  | { type: "open" }
+  | { type: "line"; text: string }
+  | { type: "close" }
+  | { type: "ping" }
+  | { type: "drop" };
 // `limited`: the relay's own words, refusing this Mac's link for the rest of the day (relayLimit).
-export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string; limited?: string } | { type: "pong"; paired: boolean };
+export type FromLink =
+  | { type: "up" }
+  | { type: "line"; text: string }
+  | { type: "down"; refused?: string; limited?: string }
+  | { type: "pong"; paired: boolean };
 
 /** The relay's daily limit (apps/relay/relay.js `spent`, a close 1008 or a text frame): its words, and the next 00:00
  *  UTC they name, when no link is tried. Null for any other words (another 1008: "2 phones at once at most"). */
-export function relayLimit(said: string, now = Date.now()): { text: string; until: number } | null {
+export function relayLimit(
+  said: string,
+  now = Date.now()
+): { text: string; until: number } | null {
   if (!/through the relay are used: .* after 00:00 UTC/.test(said)) return null;
   const until = new Date(now);
   until.setUTCHours(24, 0, 0, 0);
@@ -67,17 +81,30 @@ function db(): Promise<IDBDatabase> {
 
 /** The request's result once its transaction is committed: a page that navigates on the request's success alone can
  * leave with the write undone (WebKit aborts it). */
-export function committed<T>(tx: IDBTransaction, request: IDBRequest): Promise<T> {
+export function committed<T>(
+  tx: IDBTransaction,
+  request: IDBRequest
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     tx.oncomplete = () => resolve(request.result as T);
-    tx.onabort = tx.onerror = () => reject(request.error ?? tx.error ?? new Error("The browser's storage didn't keep it"));
+    tx.onabort = tx.onerror = () =>
+      reject(
+        request.error ??
+          tx.error ??
+          new Error("The browser's storage didn't keep it")
+      );
   });
 }
 
-async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest): Promise<T> {
+async function run<T>(
+  mode: IDBTransactionMode,
+  act: (store: IDBObjectStore) => IDBRequest
+): Promise<T> {
   const open = await db();
   const tx = open.transaction("keys", mode);
-  return committed<T>(tx, act(tx.objectStore("keys"))).finally(() => open.close());
+  return committed<T>(tx, act(tx.objectStore("keys"))).finally(() =>
+    open.close()
+  );
 }
 
 // The beta relay retired at the cut (2026-12-03): the same Mac, by the same id and key, answers on the production one.
@@ -85,16 +112,24 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
 export const moved = (kept: Pairing | undefined): Pairing | undefined =>
   kept && {
     ...kept,
-    relay: kept.relay.replace(/^wss:\/\/beta-relay\.withzero\.dev\b/, "wss://relay.withzero.dev"),
+    relay: kept.relay.replace(
+      /^wss:\/\/beta-relay\.withzero\.dev\b/,
+      "wss://relay.withzero.dev"
+    ),
     ...(kept.previous && { previous: moved(kept.previous) }),
   };
 
 export const pairing = {
   // `read` says why a read failed; `get` takes that as none.
-  read: () => run<Pairing | undefined>("readonly", (store) => store.get(STORE)).then(moved),
+  read: () =>
+    run<Pairing | undefined>("readonly", (store) => store.get(STORE)).then(
+      moved
+    ),
   get: () => pairing.read().catch(() => undefined),
-  put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, STORE)),
-  remove: () => run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
+  put: (value: Pairing) =>
+    run<void>("readwrite", (store) => store.put(value, STORE)),
+  remove: () =>
+    run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
 };
 
 /**
@@ -104,33 +139,74 @@ export const pairing = {
  * the page's origin can unwrap it as extractable and export the private half for good, where a plain one can only be
  * used while the page runs. The strict CSP (no inline or foreign script) and removing the browser in Devices bound it.
  */
-export type Wrapped = { aes: CryptoKey; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer };
+export type Wrapped = {
+  aes: CryptoKey;
+  iv: Uint8Array<ArrayBuffer>;
+  wrapped: ArrayBuffer;
+};
 
-const base64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+const base64 = (buffer: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buffer)));
 
 /**
  * A new X25519 key: its public half, a non-extractable handle to use now, and what is kept of it. Plain and not
  * extractable wherever the browser keeps that (`plain`, keepsPlain's answer); wrapped only where it doesn't, its
  * extractable handle going only to wrapKey, then dropped.
  */
-export async function newKey(plain: boolean | Promise<boolean> = keepsPlainHere()): Promise<{ publicKey: string; privateKey: CryptoKey; kept: Pick<Pairing, "privateKey" | "wrap"> }> {
+export async function newKey(
+  plain: boolean | Promise<boolean> = keepsPlainHere()
+): Promise<{
+  publicKey: string;
+  privateKey: CryptoKey;
+  kept: Pick<Pairing, "privateKey" | "wrap">;
+}> {
   const wrapping = !(await plain);
   let made: CryptoKeyPair;
   try {
-    made = (await crypto.subtle.generateKey({ name: "X25519" }, wrapping, ["deriveBits"])) as CryptoKeyPair;
+    made = (await crypto.subtle.generateKey({ name: "X25519" }, wrapping, [
+      "deriveBits",
+    ])) as CryptoKeyPair;
   } catch {
-    throw new Error("This browser can't make a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari.");
+    throw new Error(
+      "This browser can't make a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari."
+    );
   }
-  const publicKey = base64(await crypto.subtle.exportKey("raw", made.publicKey));
-  if (!wrapping) return { publicKey, privateKey: made.privateKey, kept: { privateKey: made.privateKey } };
-  const aes = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]);
+  const publicKey = base64(
+    await crypto.subtle.exportKey("raw", made.publicKey)
+  );
+  if (!wrapping)
+    return {
+      publicKey,
+      privateKey: made.privateKey,
+      kept: { privateKey: made.privateKey },
+    };
+  const aes = await crypto.subtle.generateKey(
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["wrapKey", "unwrapKey"]
+  );
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const wrap = { aes, iv, wrapped: await crypto.subtle.wrapKey("pkcs8", made.privateKey, aes, { name: "AES-GCM", iv }) };
+  const wrap = {
+    aes,
+    iv,
+    wrapped: await crypto.subtle.wrapKey("pkcs8", made.privateKey, aes, {
+      name: "AES-GCM",
+      iv,
+    }),
+  };
   return { publicKey, privateKey: await unwrapped(wrap), kept: { wrap } };
 }
 
 const unwrapped = ({ aes, iv, wrapped }: Wrapped) =>
-  crypto.subtle.unwrapKey("pkcs8", wrapped, aes, { name: "AES-GCM", iv }, { name: "X25519" }, false, ["deriveBits"]);
+  crypto.subtle.unwrapKey(
+    "pkcs8",
+    wrapped,
+    aes,
+    { name: "AES-GCM", iv },
+    { name: "X25519" },
+    false,
+    ["deriveBits"]
+  );
 
 /** The pairing's private key, not extractable: as kept, or unwrapped. */
 export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
@@ -139,26 +215,41 @@ export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
   throw new Error("This browser's pairing has no key");
 }
 
-const KEEP = "This browser couldn't keep the key it joined with, so it can't stay in";
+const KEEP =
+  "This browser couldn't keep the key it joined with, so it can't stay in";
 
 /** Said first wherever a browser would pair or join, when canKeep says no. */
-export const FORGOTTEN = "Your machine has forgotten this browser: it was removed in Devices, or it joined and didn't come back within 10 minutes. Join or pair it again";
-export const CANT_KEEP = "This browser can't keep Zero's key, so it can't stay paired with your machines.";
+export const FORGOTTEN =
+  "Your machine has forgotten this browser: it was removed in Devices, or it joined and didn't come back within 10 minutes. Join or pair it again";
+export const CANT_KEEP =
+  "This browser can't keep Zero's key, so it can't stay paired with your machines.";
 
 // The probes' throwaway entries, beside the pairing.
 const scratch = (name: string) => ({
-  put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, name)),
+  put: (value: Pairing) =>
+    run<void>("readwrite", (store) => store.put(value, name)),
   read: () => run<Pairing | undefined>("readonly", (store) => store.get(name)),
-  remove: () => run<void>("readwrite", (store) => store.delete(name)).catch(() => {}),
+  remove: () =>
+    run<void>("readwrite", (store) => store.delete(name)).catch(() => {}),
 });
 type Scratch = Pick<typeof pairing, "put" | "read" | "remove">;
 
 // A throwaway pairing kept, read back and used, past 3 s with no answer not; its entry dropped either way (not waited
 // for: storage that hung would hang there too).
-async function tried(store: Scratch, make: () => Promise<Pairing>): Promise<boolean> {
+async function tried(
+  store: Scratch,
+  make: () => Promise<Pairing>
+): Promise<boolean> {
   try {
-    const late = new Promise<string>((done) => setTimeout(() => done("late"), 3000));
-    return (await Promise.race([make().then((value) => keep(value, store)), late])) === null;
+    const late = new Promise<string>((done) =>
+      setTimeout(() => done("late"), 3000)
+    );
+    return (
+      (await Promise.race([
+        make().then((value) => keep(value, store)),
+        late,
+      ])) === null
+    );
   } catch {
     return false;
   } finally {
@@ -167,10 +258,20 @@ async function tried(store: Scratch, make: () => Promise<Pairing>): Promise<bool
 }
 
 /** Whether this browser keeps a plain non-extractable X25519 key (WebKit today doesn't): the probe newKey heeds. */
-export async function keepsPlain(store: Scratch = scratch("plain-test")): Promise<boolean> {
+export async function keepsPlain(
+  store: Scratch = scratch("plain-test")
+): Promise<boolean> {
   return tried(store, async () => {
-    const made = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-    return { relay: "", mac: "", macKey: "", publicKey: base64(await crypto.subtle.exportKey("raw", made.publicKey)), privateKey: made.privateKey };
+    const made = (await crypto.subtle.generateKey({ name: "X25519" }, false, [
+      "deriveBits",
+    ])) as CryptoKeyPair;
+    return {
+      relay: "",
+      mac: "",
+      macKey: "",
+      publicKey: base64(await crypto.subtle.exportKey("raw", made.publicKey)),
+      privateKey: made.privateKey,
+    };
   });
 }
 
@@ -181,7 +282,10 @@ const keepsPlainHere = () => (plainHere ??= keepsPlain());
  * Whether this browser keeps Zero's key at all, before anyone signs in or pairs: a throwaway one kept the way newKey
  * would keep it here, read back, used and dropped. The test decides, never the browser's name.
  */
-export const canKeep = (store: Scratch = scratch("keep-test"), plain: boolean | Promise<boolean> = keepsPlainHere()) =>
+export const canKeep = (
+  store: Scratch = scratch("keep-test"),
+  plain: boolean | Promise<boolean> = keepsPlainHere()
+) =>
   tried(store, async () => {
     const { publicKey, kept } = await newKey(plain);
     return { relay: "", mac: "", macKey: "", publicKey, ...kept };
@@ -193,26 +297,48 @@ export const keepsKeys = () => (keeps ??= canKeep());
 
 // The key kept works: unwrapped (or as kept before the wrap), one X25519 with its own public half.
 async function usable(kept: Pairing) {
-  const own = await crypto.subtle.importKey("raw", bytes(kept.publicKey), { name: "X25519" }, false, []);
-  return (await crypto.subtle.deriveBits({ name: "X25519", public: own }, await privateKeyOf(kept), 256)).byteLength === 32;
+  const own = await crypto.subtle.importKey(
+    "raw",
+    bytes(kept.publicKey),
+    { name: "X25519" },
+    false,
+    []
+  );
+  return (
+    (
+      await crypto.subtle.deriveBits(
+        { name: "X25519", public: own },
+        await privateKeyOf(kept),
+        256
+      )
+    ).byteLength === 32
+  );
 }
 
 /**
  * A join's pairing kept, then read back with its key used, before anything relies on it: null once it is, else why
  * not. WebKit, as Chrome on iPhone has it, can take the write and give nothing back, without an error.
  */
-export async function keep(value: Pairing, store: Pick<typeof pairing, "put" | "read"> = pairing): Promise<string | null> {
+export async function keep(
+  value: Pairing,
+  store: Pick<typeof pairing, "put" | "read"> = pairing
+): Promise<string | null> {
   try {
     await store.put(value);
     const back = await store.read();
-    if (back?.publicKey === value.publicKey && (await usable(back).catch(() => false))) return null;
+    if (
+      back?.publicKey === value.publicKey &&
+      (await usable(back).catch(() => false))
+    )
+      return null;
     return `${KEEP}: its storage gave it back ${back ? "changed" : "empty"}`;
   } catch (error) {
     return `${KEEP}: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
-const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const bytes = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 // The wasm, fetched once; an instance of it per link (it keeps one session).
 // ponytail: new URL so a build without web/noise/out still builds; pairing through a relay then says it can't.
@@ -230,8 +356,12 @@ export function askedOnce<T>(make: () => Promise<T>): () => Promise<T> {
 
 const module = askedOnce(() =>
   fetch(wasm)
-    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("No Noise wasm here"))))
-    .then((buffer) => WebAssembly.compile(buffer)),
+    .then((response) =>
+      response.ok
+        ? response.arrayBuffer()
+        : Promise.reject(new Error("No Noise wasm here"))
+    )
+    .then((buffer) => WebAssembly.compile(buffer))
 );
 
 export type Exports = {
@@ -244,15 +374,28 @@ export type Exports = {
   noise_seal(at: number, len: number): number;
   noise_open(at: number, len: number): number;
   // A join (join.ts): the admit key, P and the code stay inside the wasm.
-  noise_join_start(publicKey: number, ephemeral: number, pinned: number, network: number, way: number): number;
+  noise_join_start(
+    publicKey: number,
+    ephemeral: number,
+    pinned: number,
+    network: number,
+    way: number
+  ): number;
   noise_join_second(at: number, len: number): number;
-  noise_join_third(se: number, name: number, nameLen: number, symbols: number, symbolsLen: number): number;
+  noise_join_third(
+    se: number,
+    name: number,
+    nameLen: number,
+    symbols: number,
+    symbolsLen: number
+  ): number;
   noise_join_code(): number;
   noise_join_endorsed(at: number, len: number): number;
 };
 
 export async function session(): Promise<Exports> {
-  return (await WebAssembly.instantiate(await module(), {})).exports as unknown as Exports;
+  return (await WebAssembly.instantiate(await module(), {}))
+    .exports as unknown as Exports;
 }
 
 class Link {
@@ -263,7 +406,9 @@ class Link {
   // The link's request id to the tab's port and its own id.
   private asked = new Map<number, { port: MessagePort; id: unknown }>();
 
-  constructor(private readonly tell: (message: FromLink, to?: MessagePort) => void) {}
+  constructor(
+    private readonly tell: (message: FromLink, to?: MessagePort) => void
+  ) {}
 
   private put(data: Uint8Array) {
     const x = this.x!;
@@ -274,17 +419,27 @@ class Link {
 
   private out(len: number) {
     if (len < 0) return null;
-    return new Uint8Array(this.x!.memory.buffer, this.x!.noise_out(), len).slice();
+    return new Uint8Array(
+      this.x!.memory.buffer,
+      this.x!.noise_out(),
+      len
+    ).slice();
   }
 
   // `bare`: the hello without the code, by the key alone (a second try, below).
   async open(bare = false) {
     const kept = await pairing.read().catch((error: Error) => error);
-    if (kept instanceof Error) return this.down(`This browser couldn't read its pairing: ${kept.message}. ${again(location.hostname)}`);
+    if (kept instanceof Error)
+      return this.down(
+        `This browser couldn't read its pairing: ${kept.message}. ${again(location.hostname)}`
+      );
     if (!kept) return this.down("This browser has no relay pairing");
     // Final, said on the Pair screen: a key that won't unwrap won't later either.
     const key = await privateKeyOf(kept).catch((error: Error) => error);
-    if (key instanceof Error) return this.down(`This browser couldn't use the key it paired with: ${key.message}. ${again(location.hostname)}`);
+    if (key instanceof Error)
+      return this.down(
+        `This browser couldn't use the key it paired with: ${key.message}. ${again(location.hostname)}`
+      );
     try {
       this.x = await session();
     } catch (error) {
@@ -294,7 +449,13 @@ class Link {
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     let step = 0;
-    const hello = new TextEncoder().encode(JSON.stringify({ name: browserName(navigator.userAgent), kind: "browser", ...(kept.code && !bare ? { code: kept.code } : {}) }));
+    const hello = new TextEncoder().encode(
+      JSON.stringify({
+        name: browserName(navigator.userAgent),
+        kind: "browser",
+        ...(kept.code && !bare ? { code: kept.code } : {}),
+      })
+    );
     socket.onopen = () => {
       const [publicKey] = this.put(bytes(kept.publicKey));
       const [ephemeral] = this.put(crypto.getRandomValues(new Uint8Array(32)));
@@ -311,10 +472,28 @@ class Link {
       if (step === 0) {
         step = 1;
         const re = this.out(this.x!.noise_second(...this.put(frame)));
-        if (!re) return this.down("That isn't the Zero this browser paired with", kept);
-        const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-        const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, key, 256));
-        socket.send(this.out(this.x!.noise_third(this.put(se)[0], ...this.put(hello)))!);
+        if (!re)
+          return this.down(
+            "That isn't the Zero this browser paired with",
+            kept
+          );
+        const theirs = await crypto.subtle.importKey(
+          "raw",
+          re,
+          { name: "X25519" },
+          false,
+          []
+        );
+        const se = new Uint8Array(
+          await crypto.subtle.deriveBits(
+            { name: "X25519", public: theirs },
+            key,
+            256
+          )
+        );
+        socket.send(
+          this.out(this.x!.noise_third(this.put(se)[0], ...this.put(hello)))!
+        );
         // Paired once zerod answers: it closes a link it won't serve without a word.
         step = 2;
         return this.say({ id: 0, op: "hello" });
@@ -333,10 +512,16 @@ class Link {
     // `forgotten` (heard), drops it. With a code offered, one more try by the key alone tells a code not taken.
     socket.onclose = (event) => {
       if (this.ended || this.socket !== socket) return;
-      if (event.code === 1008 && relayLimit(event.reason)) return this.limit(event.reason);
+      if (event.code === 1008 && relayLimit(event.reason))
+        return this.limit(event.reason);
       const pairing = !this.up && step === 2 && !!kept.code;
       if (pairing && !bare) return void this.open(true);
-      this.down(pairing ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+      this.down(
+        pairing
+          ? "Zero didn't take that pair link: it was used, or has expired"
+          : undefined,
+        kept
+      );
     };
   }
 
@@ -350,7 +535,11 @@ class Link {
     // zerod's word, sealed after the handshake, for a key it doesn't know: a pair link's code not taken, or this
     // browser removed (in Devices, or a join never seen again).
     if (message.forgotten === true && !this.up) {
-      if (kept.code) return this.down("Zero didn't take that pair link: it was used, or has expired", kept);
+      if (kept.code)
+        return this.down(
+          "Zero didn't take that pair link: it was used, or has expired",
+          kept
+        );
       return this.forgotten(kept);
     }
     if (message.id === 0 && !this.up) {
@@ -358,10 +547,14 @@ class Link {
       if (kept.code) await settled(kept);
       return this.tell({ type: "up" });
     }
-    const asked = typeof message.id === "number" ? this.asked.get(message.id) : undefined;
+    const asked =
+      typeof message.id === "number" ? this.asked.get(message.id) : undefined;
     if (asked) {
       this.asked.delete(message.id as number);
-      return this.tell({ type: "line", text: JSON.stringify({ ...message, id: asked.id }) }, asked.port);
+      return this.tell(
+        { type: "line", text: JSON.stringify({ ...message, id: asked.id }) },
+        asked.port
+      );
     }
     if (message.event === "board") this.board = text;
     if (typeof message.event === "string") this.tell({ type: "line", text });
@@ -371,7 +564,11 @@ class Link {
   private board: string | null = null;
 
   private say(request: Record<string, unknown>) {
-    const all = this.out(this.x!.noise_seal(...this.put(new TextEncoder().encode(JSON.stringify(request)))));
+    const all = this.out(
+      this.x!.noise_seal(
+        ...this.put(new TextEncoder().encode(JSON.stringify(request)))
+      )
+    );
     if (!all) return this.socket?.close();
     const view = new DataView(all.buffer);
     for (let at = 0; at < all.length; ) {
@@ -390,7 +587,8 @@ class Link {
       return;
     }
     if (!this.up) return;
-    if (request.op === "subscribe" && this.board) port.postMessage({ type: "line", text: this.board } satisfies FromLink);
+    if (request.op === "subscribe" && this.board)
+      port.postMessage({ type: "line", text: this.board } satisfies FromLink);
     const id = ++this.next;
     this.asked.set(id, { port, id: request.id });
     this.say({ ...request, id });
@@ -411,7 +609,9 @@ class Link {
     this.socket?.close();
     void pairing
       .get()
-      .then((now) => (now?.publicKey === kept.publicKey ? pairing.remove() : undefined))
+      .then((now) =>
+        now?.publicKey === kept.publicKey ? pairing.remove() : undefined
+      )
       .finally(() => this.tell({ type: "down", refused: FORGOTTEN }));
   }
 
@@ -430,7 +630,8 @@ class Link {
     this.ended = true;
     const final = !!refused && !this.up && (!kept || !!kept.code);
     this.socket?.close();
-    const told = () => this.tell({ type: "down", refused: final ? refused : undefined });
+    const told = () =>
+      this.tell({ type: "down", refused: final ? refused : undefined });
     if (final && kept) void refusedCode(kept).finally(told);
     else told();
   }
@@ -439,7 +640,13 @@ class Link {
 // The code taken: the pairing kept without it (and without the one before), if it is still this one.
 async function settled(kept: Pairing) {
   const now = await pairing.get();
-  if (now?.publicKey === kept.publicKey && now.code) await pairing.put({ ...now, code: undefined, pairedBy: now.code, previous: undefined });
+  if (now?.publicKey === kept.publicKey && now.code)
+    await pairing.put({
+      ...now,
+      code: undefined,
+      pairedBy: now.code,
+      previous: undefined,
+    });
 }
 
 // The code refused: its pairing goes, and the one that worked before it comes back. A pairing already settled (by
@@ -467,8 +674,12 @@ export function serve(port: MessagePort) {
     if (message.type === "close") return void ports.delete(port);
     if (message.type === "drop") return void link?.drop();
     if (message.type === "ping") {
-      const pong = (paired: boolean) => port.postMessage({ type: "pong", paired } satisfies FromLink);
-      return void pairing.read().then((kept) => pong(!!kept), () => pong(false));
+      const pong = (paired: boolean) =>
+        port.postMessage({ type: "pong", paired } satisfies FromLink);
+      return void pairing.read().then(
+        (kept) => pong(!!kept),
+        () => pong(false)
+      );
     }
     if (message.type === "line") return link?.ask(port, message.text);
     if (link?.up) return port.postMessage({ type: "up" } satisfies FromLink);

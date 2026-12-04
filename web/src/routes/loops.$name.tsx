@@ -20,7 +20,14 @@ function LoopPage() {
   return <LoopView key={name} name={name} />;
 }
 
-const sample: Loop = { name: "a-loop", description: "What this loop is for, in a line", body: "A line of a loop, about as long as one is.\n\nAnother line.\n", workspace: "", children: [], uses: [] };
+const sample: Loop = {
+  name: "a-loop",
+  description: "What this loop is for, in a line",
+  body: "A line of a loop, about as long as one is.\n\nAnother line.\n",
+  workspace: "",
+  children: [],
+  uses: [],
+};
 
 // One loop, as the Mac's LoopEditor: its description and words, written 600 ms after the last keystroke, one write at a
 // time; the loops it names and the sessions that ran it under them. A `loops` event reads it again: taken whole when
@@ -38,7 +45,9 @@ function LoopView({ name }: { name: string }) {
   const typed = useRef({ description: "", text: "" });
   const writing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const unsaved = () => typed.current.description !== saved.current.description || typed.current.text !== saved.current.text;
+  const unsaved = () =>
+    typed.current.description !== saved.current.description ||
+    typed.current.text !== saved.current.text;
 
   const took = (got: Loop) => {
     saved.current = { description: got.description, text: got.body };
@@ -49,7 +58,8 @@ function LoopView({ name }: { name: string }) {
   };
   // Opened from another workspace (a link), the rail goes to the loop's, so the list beside it and New task follow.
   useEffect(() => {
-    if (loop?.workspace && loop.workspace !== zero.state.workspace) zero.showWorkspace(loop.workspace);
+    if (loop?.workspace && loop.workspace !== zero.state.workspace)
+      zero.showWorkspace(loop.workspace);
   }, [loop?.name, loop?.workspace]);
 
   // Read on the first "ready", again on each `loops` event and after a reconnect. Its fields are taken only when
@@ -58,12 +68,15 @@ function LoopView({ name }: { name: string }) {
   const read = () =>
     zero.loop(name).then(
       (got) => {
-        const same = got.description === typed.current.description.trim() && got.body === typed.current.text;
-        if (!loaded.current || !(unsaved() || writing.current || same)) took(got);
+        const same =
+          got.description === typed.current.description.trim() &&
+          got.body === typed.current.text;
+        if (!loaded.current || !(unsaved() || writing.current || same))
+          took(got);
         else setLoop(got);
         loaded.current = true;
       },
-      (e) => setMissing(errorText(e)),
+      (e) => setMissing(errorText(e))
     );
   const loaded = useRef(false);
   useEffect(() => {
@@ -106,7 +119,13 @@ function LoopView({ name }: { name: string }) {
       if (!unsaved() || writing.current) return;
       clearTimeout(timer.current);
       // Refused (the link down): the page is gone, so the Rail says the text wasn't saved.
-      zero.saveLoop(name, typed.current.description, typed.current.text).catch((e) => zero.fail(`Zero couldn't save @${name} as you left it: ${errorText(e)}`));
+      zero
+        .saveLoop(name, typed.current.description, typed.current.text)
+        .catch((e) =>
+          zero.fail(
+            `Zero couldn't save @${name} as you left it: ${errorText(e)}`
+          )
+        );
       saved.current = { ...typed.current };
     };
     addEventListener("pagehide", flush);
@@ -117,27 +136,54 @@ function LoopView({ name }: { name: string }) {
     return (
       <div className="flex h-full flex-col">
         <PhoneBar title="Loop" back={{ to: "/loops", label: "Loops" }} />
-        <TopBar crumbs={[<CrumbLink key="loops" to="/loops">Loops</CrumbLink>]} title={`@${name}`} />
-        <p role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted">Zero can't open this loop: {missing}</p>
+        <TopBar
+          crumbs={[
+            <CrumbLink key="loops" to="/loops">
+              Loops
+            </CrumbLink>,
+          ]}
+          title={`@${name}`}
+        />
+        <p
+          role="alert"
+          className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted"
+        >
+          Zero can't open this loop: {missing}
+        </p>
       </div>
     );
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title={`@${name}`} back={{ to: "/loops", label: "Loops" }} />
-      <TopBar crumbs={[<CrumbLink key="loops" to="/loops">Loops</CrumbLink>]} title={`@${name}`} />
+      <TopBar
+        crumbs={[
+          <CrumbLink key="loops" to="/loops">
+            Loops
+          </CrumbLink>,
+        ]}
+        title={`@${name}`}
+      />
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={loop} sample={sample} label="Loading the loop">
           {(l) => (
             <article className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
               <header className="flex flex-col gap-1.5">
                 <div className="flex items-start gap-3">
-                  <h1 className="line-clamp-2 min-w-0 flex-1 text-[28px] leading-tight font-semibold break-all">@{l.name}</h1>
-                  <button type="button" onClick={() => copyName(l.name)} title={`Copy @${l.name} to name it in a message`} className={`${ghost} mt-0.5 max-md:hidden`}>
+                  <h1 className="line-clamp-2 min-w-0 flex-1 text-[28px] leading-tight font-semibold break-all">
+                    @{l.name}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => copyName(l.name)}
+                    title={`Copy @${l.name} to name it in a message`}
+                    className={`${ghost} mt-0.5 max-md:hidden`}
+                  >
                     <Icon name="copy" className="size-4" />
                     Copy name
                   </button>
                 </div>
-                <input data-1p-ignore
+                <input
+                  data-1p-ignore
                   aria-label="Description"
                   placeholder="What this loop is for, in a line"
                   value={loop ? description : l.description}
@@ -147,7 +193,11 @@ function LoopView({ name }: { name: string }) {
                   className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
                 />
                 {/* Its room kept: a failed save never pushes the text down while the user types. */}
-                <p role="alert" title={problem ?? undefined} className="h-5 truncate text-sm text-red">
+                <p
+                  role="alert"
+                  title={problem ?? undefined}
+                  className="h-5 truncate text-sm text-red"
+                >
                   {problem}
                 </p>
               </header>
@@ -160,7 +210,9 @@ function LoopView({ name }: { name: string }) {
                 spellCheck
                 className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
               />
-              {(l.children.length > 0 || l.uses.length > 0) && <Footer loop={l} />}
+              {(l.children.length > 0 || l.uses.length > 0) && (
+                <Footer loop={l} />
+              )}
             </article>
           )}
         </Skeleton>
@@ -180,7 +232,11 @@ function Footer({ loop }: { loop: Loop }) {
           <ul className="flex flex-wrap gap-1.5">
             {loop.children.map((child) => (
               <li key={child} className="min-w-0">
-                <Link to="/loops/$name" params={{ name: child }} className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10">
+                <Link
+                  to="/loops/$name"
+                  params={{ name: child }}
+                  className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10"
+                >
                   @{child}
                 </Link>
               </li>
@@ -199,7 +255,11 @@ function Footer({ loop }: { loop: Loop }) {
                 <Use key={i} use={use} />
               ))}
           </ul>
-          {hidden > 0 && <p className="text-[12px] text-faint">{hidden === 1 ? "1 more run" : `${hidden} more runs`}</p>}
+          {hidden > 0 && (
+            <p className="text-[12px] text-faint">
+              {hidden === 1 ? "1 more run" : `${hidden} more runs`}
+            </p>
+          )}
         </section>
       )}
     </footer>
@@ -210,7 +270,9 @@ function Footer({ loop }: { loop: Loop }) {
 // state or none, so the footer never moves as a task is put away.
 function Use({ use }: { use: LoopUse }) {
   const row = useZero((s) => s.rows.find((r) => r.session === use.session));
-  const member = useZero((s) => s.rows.flatMap((r) => r.team ?? []).find((m) => m.session === use.session));
+  const member = useZero((s) =>
+    s.rows.flatMap((r) => r.team ?? []).find((m) => m.session === use.session)
+  );
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   // Still in Zero's lists: a link to it; put away, its name as the Inbox says it, in words.
@@ -221,7 +283,12 @@ function Use({ use }: { use: LoopUse }) {
     <li className="flex h-[22px] items-center gap-2 text-[13px]">
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {known ? (
-          <Link to="/t/$id" params={{ id: use.session }} title={title} className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
+          <Link
+            to="/t/$id"
+            params={{ id: use.session }}
+            title={title}
+            className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted"
+          >
             {firstLine(title)}
           </Link>
         ) : (
@@ -229,8 +296,12 @@ function Use({ use }: { use: LoopUse }) {
         )}
         <span className="shrink-0 text-[12px] text-muted">{use.role}</span>
       </span>
-      <span className="w-[120px] shrink-0 max-md:hidden">{state && <StatePill state={state} />}</span>
-      <span className="shrink-0 text-[12px] text-muted tabular-nums">{stamp(use.at)}</span>
+      <span className="w-[120px] shrink-0 max-md:hidden">
+        {state && <StatePill state={state} />}
+      </span>
+      <span className="shrink-0 text-[12px] text-muted tabular-nums">
+        {stamp(use.at)}
+      </span>
     </li>
   );
 }

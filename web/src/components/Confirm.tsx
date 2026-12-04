@@ -1,9 +1,27 @@
 import { useRef, useState } from "react";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 import { button, danger } from "./ui/look";
 
 // Asked first, a destructive step; its error said in the dialog.
-export function Confirm({ title, detail, action, run, onClose }: { title: string; detail: string; action: string; run: () => Promise<unknown>; onClose: () => void }) {
+export function Confirm({
+  title,
+  detail,
+  action,
+  run,
+  onClose,
+}: {
+  title: string;
+  detail: string;
+  action: string;
+  run: () => Promise<unknown>;
+  onClose: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Opened on Cancel, by name and not by its place in the dialog: Return never does the destructive step unread.
@@ -20,9 +38,14 @@ export function Confirm({ title, detail, action, run, onClose }: { title: string
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent initialFocus={cancel} className="w-[min(360px,calc(100vw-2rem))]">
+      <DialogContent
+        initialFocus={cancel}
+        className="w-[min(360px,calc(100vw-2rem))]"
+      >
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2 wrap-anywhere">{title}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            {title}
+          </DialogTitle>
           <DialogDescription>{detail}</DialogDescription>
         </div>
         {error && (

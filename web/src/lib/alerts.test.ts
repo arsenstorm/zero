@@ -2,10 +2,19 @@ import { expect, test } from "bun:test";
 import { announced, changes, needingYou, ownAsk, brief } from "./alerts";
 import type { Ask, BoardRow } from "./zero";
 
-const row = (session: string, state: BoardRow["state"], more: Partial<BoardRow> = {}): BoardRow => ({ session, task: `Task ${session}`, state, asks: [], ...more });
+const row = (
+  session: string,
+  state: BoardRow["state"],
+  more: Partial<BoardRow> = {}
+): BoardRow => ({ session, task: `Task ${session}`, state, asks: [], ...more });
 
 test("a task coming to need the user, finish or get stuck is told; work and idle are not", () => {
-  const old = [row("a", "working"), row("b", "working"), row("c", "working"), row("d", "idle")];
+  const old = [
+    row("a", "working"),
+    row("b", "working"),
+    row("c", "working"),
+    row("d", "idle"),
+  ];
   const now = [
     row("a", "needsYou", { asks: [{ id: "q1", title: "Ship it?" }] }),
     row("b", "done", { now: "Merged" }),
@@ -33,28 +42,50 @@ test("what stood when the page opened, and a reply to a turn Zero started, are n
   const said = announced(first);
   // A moment's work on an event, then back to done: nothing new.
   expect(changes([row("a", "working")], first, said).alerts).toEqual([]);
-  expect(changes([row("q", "working")], [row("q", "answered", { quiet: true })], said).alerts).toEqual([]);
+  expect(
+    changes(
+      [row("q", "working")],
+      [row("q", "answered", { quiet: true })],
+      said
+    ).alerts
+  ).toEqual([]);
 });
 
 test("a worker's ask is its lead's, and counts in the title", () => {
-  const lead = row("l", "needsYou", { own: "working", asks: [{ id: "w1", title: "Allow rm?" }] });
+  const lead = row("l", "needsYou", {
+    own: "working",
+    asks: [{ id: "w1", title: "Allow rm?" }],
+  });
   const { alerts } = changes([row("l", "working")], [lead], new Map());
   expect(alerts.map((a) => a.body)).toEqual(["A worker needs you: Allow rm?"]);
   expect(needingYou([lead, row("x", "done")])).toBe(1);
 });
 
 test("markdown is read plain and short", () => {
-  expect(brief("## Done\n- **Merged** [PR](https://x)\n```\ncode\n```\n`ok`")).toBe("Done · Merged PR · code · ok");
+  expect(
+    brief("## Done\n- **Merged** [PR](https://x)\n```\ncode\n```\n`ok`")
+  ).toBe("Done · Merged PR · code · ok");
   expect(brief("a".repeat(300)).length).toBe(200);
 });
 
 test("an ask is told as its own only when no Zero task asked it, and never a note", () => {
   const ask = (name: string, more: Partial<Ask> = {}): Ask =>
-    ({ id: "a", kind: "choice", title: "Go?", body: "", options: [], state: "waiting", agent: { name }, ...more }) as Ask;
+    ({
+      id: "a",
+      kind: "choice",
+      title: "Go?",
+      body: "",
+      options: [],
+      state: "waiting",
+      agent: { name },
+      ...more,
+    }) as Ask;
   const tasks = (id: string) => id === "t1";
   expect(ownAsk(ask("terminal-1"), tasks)).toBe(true);
   expect(ownAsk(ask("zerod-t1"), tasks)).toBe(false);
-  expect(ownAsk(ask("zerod-x", { agent: { name: "zerod-x", ref: "t1" } }), tasks)).toBe(false);
+  expect(
+    ownAsk(ask("zerod-x", { agent: { name: "zerod-x", ref: "t1" } }), tasks)
+  ).toBe(false);
   expect(ownAsk(ask("terminal-1", { kind: "note" }), tasks)).toBe(false);
   expect(ownAsk(ask("terminal-1", { state: "answered" }), tasks)).toBe(false);
 });

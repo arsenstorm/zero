@@ -1,4 +1,16 @@
-import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  lazy,
+  type ReactNode,
+  type Ref,
+  Suspense,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { insertAt } from "../lib/add";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import { suggestions, take, type Word, wordAt } from "../lib/suggest";
@@ -10,7 +22,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // The + menu, loaded as it first opens: not on the first screen.
 const AddMenu = lazy(() => import("./AddMenu"));
-import { compact, FILES, kindOf, LARGEST, nameOf, namedIn, naming, removed, shifted, tokenOf, takes, typeOf } from "../lib/tokens";
+import {
+  compact,
+  FILES,
+  kindOf,
+  LARGEST,
+  nameOf,
+  namedIn,
+  naming,
+  removed,
+  shifted,
+  tokenOf,
+  takes,
+  typeOf,
+} from "../lib/tokens";
 import { FileTile } from "./FileTile";
 import { keys, pressed } from "../lib/keys";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
@@ -39,8 +64,16 @@ export function Composer({
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
-  onSend: (text: string, images: string[], previews: string[]) => Promise<unknown>;
-  onQueue?: (text: string, images: string[], previews: string[]) => Promise<unknown>;
+  onSend: (
+    text: string,
+    images: string[],
+    previews: string[]
+  ) => Promise<unknown>;
+  onQueue?: (
+    text: string,
+    images: string[],
+    previews: string[]
+  ) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
   // Stop's tip, when it says more than "Stop" (a message of the user's waits in the CLI).
   stopTip?: string;
@@ -49,12 +82,22 @@ export function Composer({
   // `put`: words (and kept images, by path and preview) back into the box, before what's written there.
   // `take`: those words out of the box again, if it still holds just them (a rewind undone).
   // `quote`: words after what's written there, a blank line between (the Mac's DraftBox.quote).
-  ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void; quote: (text: string) => void; take: (text: string) => void; focus: () => void }>;
+  ref?: Ref<{
+    put: (text: string, images: { path: string; preview?: string }[]) => void;
+    quote: (text: string) => void;
+    take: (text: string) => void;
+    focus: () => void;
+  }>;
   autoFocus?: boolean;
   children?: ReactNode;
   label: string;
   // Where the words are kept beyond this box: a box that replaces it starts from them, the caret at their end.
-  draft?: { get: () => string; set: (text: string) => void; images?: () => string[]; setImages?: (paths: string[]) => void };
+  draft?: {
+    get: () => string;
+    set: (text: string) => void;
+    images?: () => string[];
+    setImages?: (paths: string[]) => void;
+  };
   // Where given, files of any kind come in by paste, drop or the attach button, each kept on the Mac at once.
   upload?: (file: File) => Promise<string>;
   // A task's box: its folder's files and folders can go in by path (the + menu).
@@ -67,7 +110,9 @@ export function Composer({
   tight?: boolean;
 }) {
   // A draft's attachments each have their token in its words (one kept before the tokens gets them).
-  const [text, setTextHere] = useState(() => naming(draft?.get() ?? "", (draft?.images?.() ?? []).map(kindOfPath)));
+  const [text, setTextHere] = useState(() =>
+    naming(draft?.get() ?? "", (draft?.images?.() ?? []).map(kindOfPath))
+  );
   const setText = (next: string) => {
     setTextHere(next);
     draft?.set(next);
@@ -80,7 +125,12 @@ export function Composer({
   // Words from the + menu, at the caret; the box focused after them.
   function insert(words: string) {
     const el = box.current;
-    const put = insertAt(text, el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length, words);
+    const put = insertAt(
+      text,
+      el?.selectionStart ?? text.length,
+      el?.selectionEnd ?? text.length,
+      words
+    );
     setText(put.text);
     setAdding(false);
     requestAnimationFrame(() => {
@@ -88,7 +138,9 @@ export function Composer({
       box.current?.setSelectionRange(put.caret, put.caret);
     });
   }
-  const [files, setFiles] = useState<Attached[]>(() => (draft?.images?.() ?? []).map((path) => byPath(path)));
+  const [files, setFiles] = useState<Attached[]>(() =>
+    (draft?.images?.() ?? []).map((path) => byPath(path))
+  );
   // The draft's images, by the paths they're kept under (one still uploading isn't kept yet).
   const paths = files.flatMap((a) => (a.path ? [a.path] : [])).join("\n");
   useEffect(() => draft?.setImages?.(paths ? paths.split("\n") : []), [paths]);
@@ -97,7 +149,15 @@ export function Composer({
   useEffect(() => {
     for (const a of files) {
       if (a.preview || !a.path || kindOf(a.file.type) !== "Image") continue;
-      zero.image(a.path, MESSAGE_SIDE).then((preview) => setFiles((all) => all.map((b) => (b.id === a.id && !b.preview ? { ...b, preview } : b))), () => {});
+      zero.image(a.path, MESSAGE_SIDE).then(
+        (preview) =>
+          setFiles((all) =>
+            all.map((b) =>
+              b.id === a.id && !b.preview ? { ...b, preview } : b
+            )
+          ),
+        () => {}
+      );
     }
   }, [paths]);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -150,19 +210,43 @@ export function Composer({
     const all = [...list];
     if (!upload) return false;
     const large = all.find((file) => file.size > LARGEST);
-    if (all.length) setRefused(all.some((file) => !takes(file.type)) ? ONLY : large ? tooLarge(large.name) : null);
-    const taken = all.filter((file) => file.size <= LARGEST && takes(file.type));
+    if (all.length)
+      setRefused(
+        all.some((file) => !takes(file.type))
+          ? ONLY
+          : large
+            ? tooLarge(large.name)
+            : null
+      );
+    const taken = all.filter(
+      (file) => file.size <= LARGEST && takes(file.type)
+    );
     if (!taken.length) return false;
     const added = taken.map((file) => {
       const id = crypto.randomUUID();
       const kept = upload(file);
-      const settle = (change: Partial<Attached>) => setFiles((all) => all.map((a) => (a.id === id ? { ...a, ...change } : a)));
-      kept.then((path) => settle({ path }), (e) => settle({ error: e instanceof Error ? e.message : String(e) }));
-      return { id, file, preview: kindOf(file.type) === "File" ? "" : URL.createObjectURL(file), kept };
+      const settle = (change: Partial<Attached>) =>
+        setFiles((all) =>
+          all.map((a) => (a.id === id ? { ...a, ...change } : a))
+        );
+      kept.then(
+        (path) => settle({ path }),
+        (e) => settle({ error: e instanceof Error ? e.message : String(e) })
+      );
+      return {
+        id,
+        file,
+        preview: kindOf(file.type) === "File" ? "" : URL.createObjectURL(file),
+        kept,
+      };
     });
     setFiles((all) => [...all, ...added]);
     // Each leaves its token in the words at the caret: the sentence there is about it.
-    insert(added.map((a, i) => tokenOf(files.length + i + 1, kindOf(a.file.type))).join(" "));
+    insert(
+      added
+        .map((a, i) => tokenOf(files.length + i + 1, kindOf(a.file.type)))
+        .join(" ")
+    );
     return true;
   }
   function remove(id: string) {
@@ -176,13 +260,20 @@ export function Composer({
   const named = namedIn(text);
   const shown = files.flatMap((a, i) => (named.has(i + 1) ? [a] : []));
   const failed = files.find((a) => a.error);
-  const problem = error ?? refused ?? (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
-  const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
-  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+  const problem =
+    error ??
+    refused ??
+    (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
+  const touch =
+    typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+  const mac =
+    typeof navigator !== "undefined" &&
+    /Mac|iPhone|iPad/.test(navigator.userAgent);
 
   useLayoutEffect(() => {
     const el = box.current;
-    if (el && autoFocus && !touch && el.value) el.setSelectionRange(el.value.length, el.value.length);
+    if (el && autoFocus && !touch && el.value)
+      el.setSelectionRange(el.value.length, el.value.length);
   }, []);
 
   // The Mac's height while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
@@ -228,17 +319,32 @@ export function Composer({
       const active = document.activeElement;
       if (e.defaultPrevented || !el || el.readOnly) return;
       const goes = keyGoes(
-        { key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, composing: e.isComposing },
         {
-          field: !!(e.target as HTMLElement).closest?.(FIELDS) || !!active?.closest(FIELDS),
+          key: e.key,
+          meta: e.metaKey,
+          ctrl: e.ctrlKey,
+          alt: e.altKey,
+          composing: e.isComposing,
+        },
+        {
+          field:
+            !!(e.target as HTMLElement).closest?.(FIELDS) ||
+            !!active?.closest(FIELDS),
           control: !!active?.matches(CONTROLS),
           cover: !!document.querySelector(COVERS),
           draft: !!el.value,
           picks: document.querySelectorAll("[data-ask] ol > li").length,
-        },
+        }
       );
       // Backspace with nothing to delete does nothing at all (no browser Back).
-      if (e.key === "Backspace" && goes === "nothing" && !el.value && !document.querySelector(COVERS) && !(e.target as HTMLElement).closest?.(FIELDS)) return void e.preventDefault();
+      if (
+        e.key === "Backspace" &&
+        goes === "nothing" &&
+        !el.value &&
+        !document.querySelector(COVERS) &&
+        !(e.target as HTMLElement).closest?.(FIELDS)
+      )
+        return void e.preventDefault();
       if (goes !== "composer") return;
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
@@ -255,7 +361,13 @@ export function Composer({
     put(words, images) {
       const back = images.map(({ path, preview }) => byPath(path, preview));
       // Their images before those attached here: these tokens count on from them.
-      const put = givenBack(naming(words, images.map(({ path }) => kindOfPath(path))), shifted(text, back.length));
+      const put = givenBack(
+        naming(
+          words,
+          images.map(({ path }) => kindOfPath(path))
+        ),
+        shifted(text, back.length)
+      );
       given.current = put;
       setText(put);
       setFiles((all) => [...back, ...all]);
@@ -269,7 +381,13 @@ export function Composer({
     },
   }));
 
-  const button = sendButton({ text, files: shown.length, sending, queue: !!onQueue, off: disabled ? placeholder : offline });
+  const button = sendButton({
+    text,
+    files: shown.length,
+    sending,
+    queue: !!onQueue,
+    off: disabled ? placeholder : offline,
+  });
 
   async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
@@ -290,12 +408,22 @@ export function Composer({
       setText("");
       setFiles([]);
       // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
-      await go(words, paths, sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : "")));
+      await go(
+        words,
+        paths,
+        sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : ""))
+      );
     } catch (e) {
       // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
       // image not kept), the box is as it was.
       if (emptied) {
-        setText(afterRefusal(words, shifted(box.current?.value ?? "", sent.length), emptied));
+        setText(
+          afterRefusal(
+            words,
+            shifted(box.current?.value ?? "", sent.length),
+            emptied
+          )
+        );
         setFiles((now) => keptWith(sent, now));
       }
       setError(e instanceof Error ? e.message : String(e));
@@ -309,10 +437,20 @@ export function Composer({
     <form
       onSubmit={submit}
       // The whole card focuses the words, as the Mac's: its buttons, fields and tiles keep their own clicks.
-      onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, textarea, li, [role=combobox]") && box.current?.focus()}
-      onDragOver={(e) => upload && e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onClick={(e) =>
+        !(e.target as HTMLElement).closest(
+          "button, a, input, textarea, li, [role=combobox]"
+        ) && box.current?.focus()
+      }
+      onDragOver={(e) =>
+        upload && e.dataTransfer.types.includes("Files") && e.preventDefault()
+      }
       // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
-      onDragEnter={(e) => upload && e.dataTransfer.types.includes("Files") && setDropping((n) => n + 1)}
+      onDragEnter={(e) =>
+        upload &&
+        e.dataTransfer.types.includes("Files") &&
+        setDropping((n) => n + 1)
+      }
       onDragLeave={() => setDropping((n) => Math.max(0, n - 1))}
       onDrop={(e) => {
         setDropping(0);
@@ -325,22 +463,42 @@ export function Composer({
       {shown.length > 0 && (
         <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
           {shown.map((a) => (
-            <li key={a.id} className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`} title={a.error ?? a.file.name}>
+            <li
+              key={a.id}
+              className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
+              title={a.error ?? a.file.name}
+            >
               {kindOf(a.file.type) === "File" ? (
                 // A draft's, by its path: no size to say.
                 <FileTile name={a.file.name} size={a.file.size || undefined} />
               ) : kindOf(a.file.type) === "Video" ? (
                 <VideoTile src={a.preview} />
+              ) : // Not come yet (a draft's, by its path): its place kept, no broken image.
+              a.preview ? (
+                <img
+                  src={a.preview}
+                  alt={a.file.name}
+                  className="size-full rounded-[10px] border border-stroke object-cover"
+                />
               ) : (
-                // Not come yet (a draft's, by its path): its place kept, no broken image.
-                a.preview ? <img src={a.preview} alt={a.file.name} className="size-full rounded-[10px] border border-stroke object-cover" /> : <span role="img" aria-label={a.file.name} className="block size-full rounded-[10px] border border-stroke bg-selected" />
+                <span
+                  role="img"
+                  aria-label={a.file.name}
+                  className="block size-full rounded-[10px] border border-stroke bg-selected"
+                />
               )}
               {!a.path && !a.error && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-                  <Icon name="loader" label="Uploading" className="size-4 animate-spin text-white" />
+                  <Icon
+                    name="loader"
+                    label="Uploading"
+                    className="size-4 animate-spin text-white"
+                  />
                 </span>
               )}
-              {a.error && <span className="absolute inset-0 rounded-[10px] ring-2 ring-red ring-inset" />}
+              {a.error && (
+                <span className="absolute inset-0 rounded-[10px] ring-2 ring-red ring-inset" />
+              )}
               <button
                 type="button"
                 aria-label={`Remove ${a.file.name}`}
@@ -360,19 +518,24 @@ export function Composer({
         onChange={(e) => (setText(e.target.value), look(e.target))}
         onSelect={(e) => look(e.currentTarget)}
         // The list is read ahead, so it draws whole as "@" is typed.
-        onFocus={() => void (!zero.state.loops && zero.loopsList().catch(() => {}))}
+        onFocus={() =>
+          void (!zero.state.loops && zero.loopsList().catch(() => {}))
+        }
         onBlur={() => setWord(null)}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={suggesting}
         aria-controls={suggesting ? listId : undefined}
-        aria-activedescendant={suggesting && offered.length ? `${listId}-${at}` : undefined}
+        aria-activedescendant={
+          suggesting && offered.length ? `${listId}-${at}` : undefined
+        }
         onPaste={(e) => {
           // As the Mac: files copied are attached (their names come as words too), but an image beside other
           // words, as a spreadsheet's cells copy, pastes the words.
           const pasted = [...e.clipboardData.files];
           const words = e.clipboardData.getData("text/plain");
-          if (words && !pasted.every((file) => words.includes(file.name))) return;
+          if (words && !pasted.every((file) => words.includes(file.name)))
+            return;
           if (attach(pasted)) e.preventDefault();
         }}
         onKeyDown={(e) => {
@@ -380,9 +543,21 @@ export function Composer({
           if (suggesting && !e.nativeEvent.isComposing) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              return setSelected(Math.max(0, Math.min(offered.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))));
+              return setSelected(
+                Math.max(
+                  0,
+                  Math.min(
+                    offered.length - 1,
+                    at + (e.key === "ArrowDown" ? 1 : -1)
+                  )
+                )
+              );
             }
-            if (offered.length && ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !e.shiftKey && !e.altKey))) {
+            if (
+              offered.length &&
+              ((e.key === "Tab" && !e.shiftKey) ||
+                (e.key === "Enter" && !e.shiftKey && !e.altKey))
+            ) {
               e.preventDefault();
               return pick(at);
             }
@@ -393,7 +568,11 @@ export function Composer({
             }
           }
           const now = pressed(e, keys.sendNow.chord);
-          if ((now || pressed(e, keys.send.chord)) && !e.nativeEvent.isComposing && !touch) {
+          if (
+            (now || pressed(e, keys.send.chord)) &&
+            !e.nativeEvent.isComposing &&
+            !touch
+          ) {
             e.preventDefault();
             submit(undefined, now);
           }
@@ -437,7 +616,15 @@ export function Composer({
             </PopoverTrigger>
             <PopoverContent side="top" sideOffset={8} className="p-1.5">
               <Suspense>
-                <AddMenu session={session} images={upload ? () => (setAdding(false), picker.current?.click()) : undefined} insert={insert} />
+                <AddMenu
+                  session={session}
+                  images={
+                    upload
+                      ? () => (setAdding(false), picker.current?.click())
+                      : undefined
+                  }
+                  insert={insert}
+                />
               </Suspense>
             </PopoverContent>
           </Popover>
@@ -472,20 +659,43 @@ export function Composer({
           <Tooltip>
             <TooltipTrigger
               // The button's own disabled: the trigger's prop would only keep the tip shut.
-              render={<button type="submit" disabled={button.disabled} title={disabled ? button.label : undefined} />}
+              render={
+                <button
+                  type="submit"
+                  disabled={button.disabled}
+                  title={disabled ? button.label : undefined}
+                />
+              }
               aria-label={button.label}
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
             >
               {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
-              <Icon name="paper-plane" fill="glyph" className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]" />
+              <Icon
+                name="paper-plane"
+                fill="glyph"
+                className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]"
+              />
             </TooltipTrigger>
             <TooltipContent>
-              {disabled ? button.label : onQueue ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now` : `Send ${mac ? "↩" : "Enter"}`}
+              {disabled
+                ? button.label
+                : onQueue
+                  ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
+                  : `Send ${mac ? "↩" : "Enter"}`}
             </TooltipContent>
           </Tooltip>
         )}
       </div>
-      {suggesting && <Suggestions id={listId} items={offered} selected={at} loading={loadingLoops} pick={pick} hover={setSelected} />}
+      {suggesting && (
+        <Suggestions
+          id={listId}
+          items={offered}
+          selected={at}
+          loading={loadingLoops}
+          pick={pick}
+          hover={setSelected}
+        />
+      )}
       {dropping > 0 && (
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] bg-composer/90 text-[13px] font-medium text-blue ring-[1.5px] ring-blue ring-inset dark:text-ink dark:ring-ink">
           Drop to attach
@@ -500,13 +710,24 @@ function VideoTile({ src }: { src: string }) {
   const [seconds, setSeconds] = useState<number | null>(null);
   return (
     <>
-      <video src={src} muted playsInline preload="metadata" onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setSeconds(e.currentTarget.duration)} className="size-full rounded-[10px] border border-stroke object-cover" />
+      <video
+        src={src}
+        muted
+        playsInline
+        preload="metadata"
+        onLoadedMetadata={(e) =>
+          Number.isFinite(e.currentTarget.duration) &&
+          setSeconds(e.currentTarget.duration)
+        }
+        className="size-full rounded-[10px] border border-stroke object-cover"
+      />
       <span className="pointer-events-none absolute inset-0 m-auto flex size-[30px] items-center justify-center rounded-full bg-black/55 text-white">
         <Icon name="media-play" fill="glyph" className="size-[13px]" />
       </span>
       {seconds !== null && (
         <span className="pointer-events-none absolute right-[5px] bottom-[5px] rounded-full bg-black/55 px-[5px] py-px text-[10px] font-semibold text-white tabular-nums">
-          {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, "0")}
+          {Math.floor(seconds / 60)}:
+          {String(Math.floor(seconds % 60)).padStart(2, "0")}
         </span>
       )}
     </>
@@ -514,15 +735,29 @@ function VideoTile({ src }: { src: string }) {
 }
 
 const ONLY = "Only images and videos";
-const tooLarge = (name: string) => `${name} is over 1 GB: it goes to the Mac in parts, and that would take 15 minutes or more.`;
+const tooLarge = (name: string) =>
+  `${name} is over 1 GB: it goes to the Mac in parts, and that would take 15 minutes or more.`;
 
 // A file taken for the message: an image's or video's preview at once, its path once kept on the Mac.
-type Attached = { id: string; file: File; preview: string; kept: Promise<string>; path?: string; error?: string };
+type Attached = {
+  id: string;
+  file: File;
+  preview: string;
+  kept: Promise<string>;
+  path?: string;
+  error?: string;
+};
 const kindOfPath = (path: string) => kindOf(typeOf(nameOf(path)));
 // One already kept on the machine, known by its path: given back to the box, or a draft's.
 const byPath = (path: string, preview?: string): Attached => {
   const name = nameOf(path);
-  return { id: crypto.randomUUID(), file: new File([], name, { type: typeOf(name) }), preview: preview ?? "", kept: Promise.resolve(path), path };
+  return {
+    id: crypto.randomUUID(),
+    file: new File([], name, { type: typeOf(name) }),
+    preview: preview ?? "",
+    kept: Promise.resolve(path),
+    path,
+  };
 };
 
 // Which ends of the picks row hide a pick: those fade.

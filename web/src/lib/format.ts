@@ -11,5 +11,8 @@ export const formatting: (Shortcut & { chord: Chord })[] = [
   { does: "Numbered list", chord: { code: "Digit7", mod: true, shift: true } },
   { does: "Bulleted list", chord: { code: "Digit8", mod: true, shift: true } },
   { does: "Checklist", chord: { code: "Digit9", mod: true, shift: true } },
-  ...[1, 2, 3].map((n) => ({ does: `Heading ${n}`, chord: { code: `Digit${n}`, mod: true, alt: true } as Chord })),
+  ...[1, 2, 3].map((n) => ({
+    does: `Heading ${n}`,
+    chord: { code: `Digit${n}`, mod: true, alt: true } as Chord,
+  })),
 ];

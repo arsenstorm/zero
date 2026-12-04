@@ -1,8 +1,18 @@
 // Files that likely hold secrets, by name: the web shows their names but not their contents until the user asks (a
 // screen in a café, a shared screen). The Mac app hides none; zerod refuses only folders of credentials (files.rs
 // CREDENTIALS), which never reach here. Examples and templates of them hold none, so they show.
-const NAMES = new Set([".netrc", ".npmrc", ".pypirc", ".git-credentials", ".htpasswd", ".pgpass", "credentials", "credentials.json"]);
-const EXTENSIONS = /\.(pem|key|p12|pfx|jks|keystore|kdbx|tfvars|secret|secrets)$/i;
+const NAMES = new Set([
+  ".netrc",
+  ".npmrc",
+  ".pypirc",
+  ".git-credentials",
+  ".htpasswd",
+  ".pgpass",
+  "credentials",
+  "credentials.json",
+]);
+const EXTENSIONS =
+  /\.(pem|key|p12|pfx|jks|keystore|kdbx|tfvars|secret|secrets)$/i;
 const SAMPLE = /\.(example|sample|template|dist|defaults?)$/i;
 
 export function secretLooking(path: string): boolean {

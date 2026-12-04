@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { keys } from "./keys";
-import { href, rank, search, settingsIndex, shortcutGroups } from "./settingsIndex";
+import {
+  href,
+  rank,
+  search,
+  settingsIndex,
+  shortcutGroups,
+} from "./settingsIndex";
 
 const entry = (id: string) => settingsIndex.find((e) => e.id === id)!;
 
@@ -32,11 +38,20 @@ test("an entry lands on its row's anchor", () => {
 test("every entry's row is on a page", () => {
   const dir = join(import.meta.dir, "..");
   const code = ["components", "routes"]
-    .flatMap((d) => readdirSync(join(dir, d)).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(join(dir, d, f), "utf8")))
+    .flatMap((d) =>
+      readdirSync(join(dir, d))
+        .filter((f) => f.endsWith(".tsx"))
+        .map((f) => readFileSync(join(dir, d, f), "utf8"))
+    )
     .join("\n");
   const missing = settingsIndex
     .filter((e) => e.page !== "/settings/shortcuts")
-    .filter((e) => ![`setting="${e.id}"`, `setting("${e.id}")`, `"${e.title}"`].some((said) => code.includes(said)));
+    .filter(
+      (e) =>
+        ![`setting="${e.id}"`, `setting("${e.id}")`, `"${e.title}"`].some(
+          (said) => code.includes(said)
+        )
+    );
   expect(missing.map((e) => e.id)).toEqual([]);
 });
 
@@ -44,5 +59,9 @@ test("Shortcuts lists every key in the table", () => {
   const listed = new Set(shortcutGroups.flatMap(([, list]) => list));
   // closePane's pane (FilesPanel) is unmounted until the diff comes back: list it again then.
   const unlisted = ["closePane"];
-  expect(Object.entries(keys).filter(([name, s]) => !listed.has(s) && !unlisted.includes(name)).map(([name]) => name)).toEqual([]);
+  expect(
+    Object.entries(keys)
+      .filter(([name, s]) => !listed.has(s) && !unlisted.includes(name))
+      .map(([name]) => name)
+  ).toEqual([]);
 });

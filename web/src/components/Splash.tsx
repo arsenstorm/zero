@@ -23,7 +23,12 @@ export function Splash() {
     }
     if (phase !== "on") return;
     // The account's page needs no zerod; pairing and offline have pages of their own.
-    if (status !== "connecting" || location.pathname === "/account" || location.pathname === "/diag") return setPhase("leaving");
+    if (
+      status !== "connecting" ||
+      location.pathname === "/account" ||
+      location.pathname === "/diag"
+    )
+      return setPhase("leaving");
     const late = setTimeout(() => setPhase("leaving"), longest);
     return () => clearTimeout(late);
   }, [status, phase]);
@@ -36,13 +41,33 @@ export function Splash() {
       onTransitionEnd={(e) => e.target === e.currentTarget && setPhase("gone")}
       className="group fixed inset-0 z-50 flex items-center justify-center bg-sidebar transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0 md:bg-shell"
     >
-      <svg viewBox={viewBox} aria-hidden="true" className="size-12 text-ink" fill="none" stroke="currentColor" strokeLinejoin="round">
+      <svg
+        viewBox={viewBox}
+        aria-hidden="true"
+        className="size-12 text-ink"
+        fill="none"
+        stroke="currentColor"
+        strokeLinejoin="round"
+      >
         <path d={shape} strokeWidth={20} className="opacity-[0.18]" />
         {shapes.map((d, i) => (
           // Still for reduced motion: the mark alone, filled.
-          <path key={i} d={d} pathLength={1} strokeWidth={30} strokeLinecap="round" className="splash-trace motion-reduce:hidden" />
+          <path
+            key={i}
+            d={d}
+            pathLength={1}
+            strokeWidth={30}
+            strokeLinecap="round"
+            className="splash-trace motion-reduce:hidden"
+          />
         ))}
-        <path d={shape} fillRule="evenodd" fill="currentColor" stroke="none" className="opacity-0 transition-opacity duration-150 group-data-leaving:opacity-100 motion-reduce:opacity-100" />
+        <path
+          d={shape}
+          fillRule="evenodd"
+          fill="currentColor"
+          stroke="none"
+          className="opacity-0 transition-opacity duration-150 group-data-leaving:opacity-100 motion-reduce:opacity-100"
+        />
       </svg>
     </div>
   );

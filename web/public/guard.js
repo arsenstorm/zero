@@ -26,7 +26,10 @@
   const asset = (address) => {
     try {
       const url = new URL(String(address), location.href);
-      return url.origin === location.origin && url.pathname.startsWith("/assets/") ? url.href : null;
+      return url.origin === location.origin &&
+        url.pathname.startsWith("/assets/")
+        ? url.href
+        : null;
     } catch {
       return null;
     }
@@ -42,7 +45,11 @@
     };
     setTimeout(go, 4000);
     try {
-      Promise.all([location.href, ...files].map((file) => fetch(file, { cache: "reload" }).catch(() => {}))).then(go, go);
+      Promise.all(
+        [location.href, ...files].map((file) =>
+          fetch(file, { cache: "reload" }).catch(() => {})
+        )
+      ).then(go, go);
     } catch {
       go();
     }
@@ -81,7 +88,8 @@
     title.textContent = "Zero couldn't load this page";
     set(title, { font: "600 17px/1.4 system-ui, sans-serif", margin: "0" });
     const words = document.createElement("p");
-    words.textContent = "A new version of Zero was published, and this page's files are gone. Reload to get the new version. What you typed in a task is kept.";
+    words.textContent =
+      "A new version of Zero was published, and this page's files are gone. Reload to get the new version. What you typed in a task is kept.";
     set(words, { margin: "0", maxWidth: "360px", opacity: "0.7" });
     const button = document.createElement("button");
     button.type = "button";
@@ -103,25 +111,33 @@
       reload(files);
     });
     page.append(title, words, button);
-    const show = () => page.isConnected || document.documentElement.append(page);
+    const show = () =>
+      page.isConnected || document.documentElement.append(page);
     show();
     try {
-      new MutationObserver(show).observe(document.documentElement, { childList: true });
+      new MutationObserver(show).observe(document.documentElement, {
+        childList: true,
+      });
     } catch {}
     button.focus();
   }
 
-  const missing = /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/i;
-  const named = (message) => (String(message).match(/https?:\/\/\S+/g) ?? []).map(asset).filter(Boolean);
+  const missing =
+    /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/i;
+  const named = (message) =>
+    (String(message).match(/https?:\/\/\S+/g) ?? []).map(asset).filter(Boolean);
   // A script or stylesheet tag of the page's own that didn't load (a missing file answered as HTML is refused too).
   addEventListener(
     "error",
     (event) => {
       const tag = event.target;
-      const file = tag && (tag.tagName === "SCRIPT" || tag.tagName === "LINK") ? asset(tag.src || tag.href) : null;
+      const file =
+        tag && (tag.tagName === "SCRIPT" || tag.tagName === "LINK")
+          ? asset(tag.src || tag.href)
+          : null;
       if (file) failed([file]);
     },
-    true,
+    true
   );
   // A stylesheet that "loaded" with no rule in it: a missing one answered as HTML, which a browser takes without an
   // error where the answer doesn't forbid it.
@@ -139,11 +155,16 @@
     document.querySelectorAll('link[rel="stylesheet"]').forEach(hollow);
   } catch {}
   // A lazy chunk (Vite's own event), and an import nobody caught.
-  addEventListener("vite:preloadError", (event) => failed(named(event.payload && event.payload.message)));
+  addEventListener("vite:preloadError", (event) =>
+    failed(named(event.payload && event.payload.message))
+  );
   addEventListener("unhandledrejection", (event) => {
     const message = event.reason && event.reason.message;
     if (message && missing.test(message)) failed(named(message));
   });
   // For the app's own error screen: whether an error is a file gone, and the reload that reads past the cache.
-  window.zeroGuard = { missing: (message) => missing.test(String(message)), reload: () => (mark(), reload([])) };
+  window.zeroGuard = {
+    missing: (message) => missing.test(String(message)),
+    reload: () => (mark(), reload([])),
+  };
 })();

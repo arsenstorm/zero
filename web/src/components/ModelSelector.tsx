@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { advisorsFor, capital, listed, type Model, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
+import {
+  advisorsFor,
+  capital,
+  listed,
+  type Model,
+  modelName,
+  providerName,
+  readable,
+  rowOf,
+  withAdded,
+} from "../lib/models";
 import { asking, type Provider, useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { Mark } from "./Mark";
@@ -11,7 +21,13 @@ import { pill } from "./ui/look";
 // one card, the details following the highlighted row, a pick that opens at once.
 
 // A model as the list shows it; `id` null is the agent's own default (an agent whose list is empty or not in yet).
-export type Row = { key: string; provider: Provider; id: string | null; name: string; model?: Model };
+export type Row = {
+  key: string;
+  provider: Provider;
+  id: string | null;
+  name: string;
+  model?: Model;
+};
 export type Group = { value: string; provider: Provider; items: Row[] };
 
 export type AccountPick = {
@@ -61,7 +77,10 @@ export function ModelSelector({
   // Asked here once ready: until then, and while the list is out, the chip holds a placeholder, not the agent's name.
   const asked = useRef(false);
   const read = useRead();
-  const loading = !read || lists[provider] === asking || (lists[provider] === undefined && !asked.current);
+  const loading =
+    !read ||
+    lists[provider] === asking ||
+    (lists[provider] === undefined && !asked.current);
   useEffect(() => {
     if (ready) asked.current = true;
     if (ready) for (const p of providers) zero.models(p);
@@ -75,15 +94,40 @@ export function ModelSelector({
 
   const groups: Group[] = providers.map((p) => {
     const list = listed(models(p));
-    const items: Row[] = list.length ? list.map((m) => ({ key: key(p, m.id), provider: p, id: m.id, name: m.name, model: m })) : [{ key: key(p, ""), provider: p, id: null, name: providerName[p] ?? p }];
+    const items: Row[] = list.length
+      ? list.map((m) => ({
+          key: key(p, m.id),
+          provider: p,
+          id: m.id,
+          name: m.name,
+          model: m,
+        }))
+      : [
+          {
+            key: key(p, ""),
+            provider: p,
+            id: null,
+            name: providerName[p] ?? p,
+          },
+        ];
     return { value: providerName[p] ?? p, provider: p, items };
   });
-  const chosen = rowOf(listed(models(provider)), model === "default" ? null : model);
+  const chosen = rowOf(
+    listed(models(provider)),
+    model === "default" ? null : model
+  );
   const currentKey = key(provider, chosen?.id ?? model ?? "");
   // A model not in the list (one Claude Code reported, say) is shown by its name, and listed with the others.
-  let current = groups.flatMap((g) => g.items).find((r) => r.key === currentKey);
+  let current = groups
+    .flatMap((g) => g.items)
+    .find((r) => r.key === currentKey);
   if (!current) {
-    current = { key: currentKey, provider, id: model ?? null, name: modelName(provider, models(provider), model) };
+    current = {
+      key: currentKey,
+      provider,
+      id: model ?? null,
+      name: modelName(provider, models(provider), model),
+    };
     groups.find((g) => g.provider === provider)?.items.push(current);
   }
 
@@ -93,10 +137,12 @@ export function ModelSelector({
     if (row.key === current.key) return level && onEffort(level);
     onModel(row.provider, row.id, level);
   };
-  const pickAdvisor = onAdvisor && ((row: Row, picked: string) => {
-    if (row.key !== current.key) onModel(row.provider, row.id);
-    onAdvisor(picked);
-  });
+  const pickAdvisor =
+    onAdvisor &&
+    ((row: Row, picked: string) => {
+      if (row.key !== current.key) onModel(row.provider, row.id);
+      onAdvisor(picked);
+    });
   const advising = advisorOf(current, advisor);
 
   const trigger = {
@@ -108,16 +154,31 @@ export function ModelSelector({
     <>
       <Mark provider={current.provider} />
       {loading ? (
-        <Skeleton data={null} sample="Opus 5.5" label="Loading the models" className="min-w-0">
+        <Skeleton
+          data={null}
+          sample="Opus 5.5"
+          label="Loading the models"
+          className="min-w-0"
+        >
           {(name) => <span className="truncate">{name}</span>}
         </Skeleton>
       ) : (
         // As the Mac's chip: "Opus 5.5 · High", or advised "Opus 5.5 + Fable" (its effort then in the selector alone).
-        <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : effort ? ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}` : "")}</span>
+        <span className="truncate">
+          {chip(current) +
+            (advising
+              ? ` + ${capital(advising)}`
+              : effort
+                ? ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}`
+                : "")}
+        </span>
       )}
       {/* Kept for the next turn: the Mac's clock after the words. */}
       {pending && <Icon name="clock" className="size-[11px]! text-muted" />}
-      <Icon name="chevron-down" className="size-3.5 max-md:in-data-picks:hidden" />
+      <Icon
+        name="chevron-down"
+        className="size-3.5 max-md:in-data-picks:hidden"
+      />
     </>
   );
   // Until the list's code is in (asked for once the first screen is drawn), the same button; a click before it opens
@@ -125,7 +186,11 @@ export function ModelSelector({
   const Picker = usePicker();
   if (!Picker)
     return (
-      <button type="button" {...trigger} onClick={() => (setOpen(true), void loadPicker())}>
+      <button
+        type="button"
+        {...trigger}
+        onClick={() => (setOpen(true), void loadPicker())}
+      >
         {face}
       </button>
     );
@@ -152,7 +217,8 @@ export function ModelSelector({
 // The list, its search and the details pane: ModelPicker.tsx, loaded once the first screen is drawn (it isn't on it).
 let Picker: typeof import("./ModelPicker").Picker | null = null;
 let picker: Promise<void> | null = null;
-const loadPicker = () => (picker ??= import("./ModelPicker").then((m) => void (Picker = m.Picker)));
+const loadPicker = () =>
+  (picker ??= import("./ModelPicker").then((m) => void (Picker = m.Picker)));
 function usePicker() {
   const [, loaded] = useState(false);
   useEffect(() => {
@@ -162,12 +228,14 @@ function usePicker() {
 }
 
 // A Claude model's advisors, by the model an alias runs; another agent's model has none.
-export const advisorsOf = (row: Row) => (row.provider === "claude" ? advisorsFor(row.model?.resolved ?? row.id) : []);
+export const advisorsOf = (row: Row) =>
+  row.provider === "claude" ? advisorsFor(row.model?.resolved ?? row.id) : [];
 // The advisor in use: one the current model can have, else none.
-const advisorOf = (row: Row, advisor?: string | null) => (advisor && advisorsOf(row).some((a) => a.id === advisor) ? advisor : "");
+const advisorOf = (row: Row, advisor?: string | null) =>
+  advisor && advisorsOf(row).some((a) => a.id === advisor) ? advisor : "";
 
 const key = (provider: Provider, model: string) => `${provider}\t${model}`;
 
-
 // The button's name, as the Mac's chip: the model an alias runs ("Default (recommended)" reads "Opus 5.5").
-const chip = (row: Row) => (row.model?.resolved ? readable(row.model.resolved) : row.name);
+const chip = (row: Row) =>
+  row.model?.resolved ? readable(row.model.resolved) : row.name;

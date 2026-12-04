@@ -10,7 +10,15 @@ import { machineName, onMac, useMacNames } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
 import { Skeleton, useRead } from "../components/ui/skeleton";
-import { type Ask, askTask, errorText, inInbox, taskName, useZero, zero } from "../lib/zero";
+import {
+  type Ask,
+  askTask,
+  errorText,
+  inInbox,
+  taskName,
+  useZero,
+  zero,
+} from "../lib/zero";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
@@ -30,7 +38,9 @@ const columns = "md:grid-cols-[1fr_200px_120px]";
 // A row's ask: a command in mono at the size of the others, as the Mac's.
 const what = (ask: Ask) =>
   ask.kind === "run" && ask.command ? (
-    <span className="truncate font-mono text-[14px] md:text-[13px]">{ask.command.split("\n")[0]}</span>
+    <span className="truncate font-mono text-[14px] md:text-[13px]">
+      {ask.command.split("\n")[0]}
+    </span>
   ) : (
     <span className="truncate">{plain(ask.title)}</span>
   );
@@ -42,7 +52,8 @@ function ended(ask: Ask) {
   if (ask.kind === "run" && ask.status === "lost") return "Lost";
   if (ask.kind === "run" && ask.status === "stopped") return "Stopped";
   if (ask.kind === "run" && ask.status === "timeout") return "Timed out";
-  if (ask.kind === "run") return ask.exitCode ? `Ran, exited ${ask.exitCode}` : "Ran";
+  if (ask.kind === "run")
+    return ask.exitCode ? `Ran, exited ${ask.exitCode}` : "Ran";
   return null;
 }
 
@@ -56,11 +67,20 @@ function InboxPage() {
   const read = useRead();
   const tasks = useZero((s) => s.tasks);
   const [picked, setPicked] = useState<string | null>(null);
-  const name = (id: string | null | undefined, ask?: Ask) => taskName(id ?? "", rows, tasks, ask?.agent.label ?? "");
+  const name = (id: string | null | undefined, ask?: Ask) =>
+    taskName(id ?? "", rows, tasks, ask?.agent.label ?? "");
   const devices = useMacNames();
-  const task = (ask: Ask) => onMac(name(askTask(ask), ask), ask.device, devices);
+  const task = (ask: Ask) =>
+    onMac(name(askTask(ask), ask), ask.device, devices);
   // The Agent column: the task's name, its Mac's after it, quieter.
-  const agent = (ask: Ask) => <OnMac name={name(askTask(ask), ask)} mac={ask.device ? machineName(ask.device, devices) : null} className="text-sm text-muted" quiet="text-faint" />;
+  const agent = (ask: Ask) => (
+    <OnMac
+      name={name(askTask(ask), ask)}
+      mac={ask.device ? machineName(ask.device, devices) : null}
+      className="text-sm text-muted"
+      quiet="text-faint"
+    />
+  );
 
   if (search.show === "answered") {
     const done = answered(all);
@@ -78,7 +98,11 @@ function InboxPage() {
                   >
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
                       {what(ask)}
-                      {ended(ask) && <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[12px] text-muted md:text-xs">{ended(ask)}</span>}
+                      {ended(ask) && (
+                        <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[12px] text-muted md:text-xs">
+                          {ended(ask)}
+                        </span>
+                      )}
                     </span>
                     {agent(ask)}
                     <When at={ask.answeredAt ?? ask.createdAt} />
@@ -87,17 +111,30 @@ function InboxPage() {
               </li>
             ))}
           </Table>
+        ) : read ? (
+          <EmptyState
+            className="mt-6 md:-mx-4"
+            title="Nothing answered yet"
+            detail="What you answer or approve shows here."
+          />
         ) : (
-          read ? <EmptyState className="mt-6 md:-mx-4" title="Nothing answered yet" detail="What you answer or approve shows here." /> : <Loading />
+          <Loading />
         )}
       </Page>
     );
   }
 
-  const asks = all.filter((a) => inInbox(a, ran) && (!search.agent || askTask(a) === search.agent));
+  const asks = all.filter(
+    (a) => inInbox(a, ran) && (!search.agent || askTask(a) === search.agent)
+  );
   const open = asks.find((a) => a.id === picked) ?? asks[0];
   return (
-    <Page title={search.agent ? plain(name(search.agent)) || "A task" : "Waiting on you"} sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}>
+    <Page
+      title={
+        search.agent ? plain(name(search.agent)) || "A task" : "Waiting on you"
+      }
+      sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}
+    >
       {asks.length ? (
         <Table label="Waiting on you" header={asks.length > 1}>
           {asks.map((ask) =>
@@ -119,50 +156,103 @@ function InboxPage() {
                   </button>
                 </AskRow>
               </li>
-            ),
+            )
           )}
         </Table>
+      ) : read ? (
+        <EmptyState
+          className="mt-6 md:-mx-4"
+          title="You're all caught up"
+          detail="Agents' questions and approvals land here."
+        />
       ) : (
-        read ? <EmptyState className="mt-6 md:-mx-4" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
+        <Loading />
       )}
     </Page>
   );
 }
 
 // An answered ask's row: a link to its task, or the row alone when it has none.
-function Row({ task, className, children }: { task?: string | null; className: string; children: React.ReactNode }) {
+function Row({
+  task,
+  className,
+  children,
+}: {
+  task?: string | null;
+  className: string;
+  children: React.ReactNode;
+}) {
   return task ? (
     <Link to="/t/$id" params={{ id: task }} className={className}>
       {children}
     </Link>
   ) : (
-    <div className={className.replace(/ (hover|active):bg-hover/g, "")}>{children}</div>
+    <div className={className.replace(/ (hover|active):bg-hover/g, "")}>
+      {children}
+    </div>
   );
 }
 
 // An ask's row: its task's Open task and Copy link on right-click; answered, Remove from Inbox too (the Mac's Delete on
 // a finished card), gone at once.
-function AskRow({ ask, children, remove = false }: { ask: Ask; children: ReactElement; remove?: boolean }) {
+function AskRow({
+  ask,
+  children,
+  remove = false,
+}: {
+  ask: Ask;
+  children: ReactElement;
+  remove?: boolean;
+}) {
   const task = askTask(ask);
   const off = remove && (
-    <DropdownMenuItem onClick={() => zero.call("dismiss", { ask: ask.id }).catch((e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`))}>
+    <DropdownMenuItem
+      onClick={() =>
+        zero
+          .call("dismiss", { ask: ask.id })
+          .catch((e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`))
+      }
+    >
       <Icon name="xmark" />
       Remove from Inbox
     </DropdownMenuItem>
   );
-  if (task) return <TaskLinkMenu id={task} more={off}>{children}</TaskLinkMenu>;
+  if (task)
+    return (
+      <TaskLinkMenu id={task} more={off}>
+        {children}
+      </TaskLinkMenu>
+    );
   return off ? <RowMenu items={off}>{children}</RowMenu> : children;
 }
 
 // `sub`: a list other than what waits on the user (Answered, one agent's), named in the phone's bar after "Inbox", as
 // the heading doesn't show there; back goes to the Inbox.
-function Page({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+function Page({
+  title,
+  sub,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex h-full flex-col">
-      {sub ? <PhoneBar lead="Inbox" title={sub} back={{ to: "/inbox", label: "Inbox" }} /> : <PhoneBar title="Inbox" />}
+      {sub ? (
+        <PhoneBar
+          lead="Inbox"
+          title={sub}
+          back={{ to: "/inbox", label: "Inbox" }}
+        />
+      ) : (
+        <PhoneBar title="Inbox" />
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-[832px] flex-col px-3 pt-6 pb-10 md:px-9 md:pt-10">
-          <h1 className="px-2 text-[28px] leading-tight font-semibold max-md:hidden md:px-0">{title}</h1>
+          <h1 className="px-2 text-[28px] leading-tight font-semibold max-md:hidden md:px-0">
+            {title}
+          </h1>
           {children}
         </div>
       </div>
@@ -170,11 +260,25 @@ function Page({ title, sub, children }: { title: string; sub?: string; children:
   );
 }
 
-function Table({ label, header = true, children }: { label: string; header?: boolean; children: React.ReactNode }) {
+function Table({
+  label,
+  header = true,
+  children,
+}: {
+  label: string;
+  header?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <section aria-label={label} className="mt-6 overflow-hidden rounded-2xl border border-stroke md:-mx-4 max-md:mt-0">
+    <section
+      aria-label={label}
+      className="mt-6 overflow-hidden rounded-2xl border border-stroke md:-mx-4 max-md:mt-0"
+    >
       {header && (
-        <div aria-hidden className={`grid h-[29px] items-center gap-4 border-b border-stroke px-4 text-[13px] text-muted max-md:hidden md:text-xs ${columns}`}>
+        <div
+          aria-hidden
+          className={`grid h-[29px] items-center gap-4 border-b border-stroke px-4 text-[13px] text-muted max-md:hidden md:text-xs ${columns}`}
+        >
           <span>Ask</span>
           <span>Agent</span>
           <span>When</span>
@@ -188,14 +292,27 @@ function Table({ label, header = true, children }: { label: string; header?: boo
 // Until zerod has listed the asks: a table of three rows, where they will be.
 function Loading() {
   return (
-    <Skeleton data={null} sample={["An agent's question", "A command to approve", "Another question"]} label="Loading the asks">
+    <Skeleton
+      data={null}
+      sample={[
+        "An agent's question",
+        "A command to approve",
+        "Another question",
+      ]}
+      label="Loading the asks"
+    >
       {(lines) => (
         <Table label="Waiting on you">
           {lines.map((line) => (
-            <li key={line} className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 text-[15px] md:h-[41px] md:py-0 md:text-sm ${columns}`}>
+            <li
+              key={line}
+              className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 text-[15px] md:h-[41px] md:py-0 md:text-sm ${columns}`}
+            >
               <span>{line}</span>
               <span className="text-sm text-muted">A task's name</span>
-              <span className="text-sm text-muted max-md:hidden">Nov 30, 2:57 PM</span>
+              <span className="text-sm text-muted max-md:hidden">
+                Nov 30, 2:57 PM
+              </span>
             </li>
           ))}
         </Table>
@@ -205,5 +322,9 @@ function Loading() {
 }
 
 function When({ at }: { at?: string | null }) {
-  return <span className="truncate text-sm whitespace-nowrap text-muted tabular-nums max-md:hidden">{at ? stamp(Date.parse(at)) : ""}</span>;
+  return (
+    <span className="truncate text-sm whitespace-nowrap text-muted tabular-nums max-md:hidden">
+      {at ? stamp(Date.parse(at)) : ""}
+    </span>
+  );
 }

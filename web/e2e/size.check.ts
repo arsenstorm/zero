@@ -7,16 +7,36 @@ import { gzipSync } from "node:zlib";
 const BUDGET = 345;
 // bun test sets NODE_ENV=test, which would build React for development.
 const web = `${import.meta.dir}/..`;
-const icons = process.env.ZERO_PRIVATE ?? `${web}/../../zero-private/icons/macos`;
+const icons =
+  process.env.ZERO_PRIVATE ?? `${web}/../../zero-private/icons/macos`;
 
-test.skipIf(!existsSync(icons))(`the first load is at most ${BUDGET} KiB gzip`, async () => {
-  const built = Bun.spawnSync(["bun", "run", "build"], { cwd: web, env: { ...process.env, NODE_ENV: "production", ZERO_PRIVATE: icons }, stderr: "pipe" });
-  expect(built.exitCode, built.stderr.toString()).toBe(0);
-  const html = await Bun.file(`${web}/dist/index.html`).text();
-  const files = [...new Set([...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]))];
-  let bytes = 0;
-  for (const file of files) bytes += gzipSync(await Bun.file(`${web}/dist${file}`).bytes(), { level: 9 }).length;
-  const kib = bytes / 1024;
-  console.log(`first load: ${kib.toFixed(1)} KiB gzip, ${files.length} files`);
-  expect(kib).toBeLessThanOrEqual(BUDGET);
-}, 120_000);
+test.skipIf(!existsSync(icons))(
+  `the first load is at most ${BUDGET} KiB gzip`,
+  async () => {
+    const built = Bun.spawnSync(["bun", "run", "build"], {
+      cwd: web,
+      env: { ...process.env, NODE_ENV: "production", ZERO_PRIVATE: icons },
+      stderr: "pipe",
+    });
+    expect(built.exitCode, built.stderr.toString()).toBe(0);
+    const html = await Bun.file(`${web}/dist/index.html`).text();
+    const files = [
+      ...new Set(
+        [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)].map(
+          (m) => m[1]
+        )
+      ),
+    ];
+    let bytes = 0;
+    for (const file of files)
+      bytes += gzipSync(await Bun.file(`${web}/dist${file}`).bytes(), {
+        level: 9,
+      }).length;
+    const kib = bytes / 1024;
+    console.log(
+      `first load: ${kib.toFixed(1)} KiB gzip, ${files.length} files`
+    );
+    expect(kib).toBeLessThanOrEqual(BUDGET);
+  },
+  120_000
+);

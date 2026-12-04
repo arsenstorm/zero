@@ -21,7 +21,9 @@ test("only /version.json's own shape is an answer: never a page's HTML, an error
 
 test("the loaded build is its entry script's file name", () => {
   expect(buildOf("/assets/index-W_Ws6SuJ.js")).toBe("index-W_Ws6SuJ.js");
-  expect(buildOf("https://console.withzero.dev/assets/index-a.js?x=1")).toBe("index-a.js");
+  expect(buildOf("https://console.withzero.dev/assets/index-a.js?x=1")).toBe(
+    "index-a.js"
+  );
   expect(buildOf(null)).toBeNull();
 });
 

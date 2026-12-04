@@ -4,7 +4,10 @@ export function fades(el: HTMLElement | null) {
   if (!el) return;
   const update = () => {
     el.toggleAttribute("data-above", el.scrollTop > 0.5);
-    el.toggleAttribute("data-below", el.scrollTop + el.clientHeight < el.scrollHeight - 0.5);
+    el.toggleAttribute(
+      "data-below",
+      el.scrollTop + el.clientHeight < el.scrollHeight - 0.5
+    );
   };
   update();
   el.addEventListener("scroll", update, { passive: true });

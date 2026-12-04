@@ -1,4 +1,69 @@
-import { Menu, ArrowLeft, ArrowUpRight, BadgeCheck, ListChecks, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, Clock, Code, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, Globe, GraduationCap, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, Smartphone, Sparkles, Square, SquarePen, Terminal, TriangleAlert, WandSparkles, X, Zap } from "virtual:lucide";
+import {
+  Menu,
+  ArrowLeft,
+  ArrowUpRight,
+  BadgeCheck,
+  ListChecks,
+  BookOpen,
+  Bookmark,
+  Bot,
+  Brain,
+  Briefcase,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
+  CircleCheck,
+  CircleMinus,
+  CirclePause,
+  CircleQuestionMark,
+  Clock,
+  Code,
+  Crown,
+  Ellipsis,
+  Eye,
+  Flame,
+  Folder,
+  GitBranch,
+  Globe,
+  GraduationCap,
+  Hand,
+  HandPlatter,
+  Heart,
+  Hourglass,
+  House,
+  Image,
+  Inbox,
+  KeyRound,
+  Layers,
+  LoaderCircle,
+  Lock,
+  MessageSquareCheck,
+  Monitor,
+  Moon,
+  NotepadText,
+  Pen,
+  Plus,
+  Power,
+  Puzzle,
+  Repeat,
+  Rocket,
+  Search,
+  Send,
+  Server,
+  Settings,
+  Shield,
+  Smartphone,
+  Sparkles,
+  Square,
+  SquarePen,
+  Terminal,
+  TriangleAlert,
+  WandSparkles,
+  X,
+  Zap,
+} from "virtual:lucide";
 import type { LucideIcon } from "lucide-react";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { icons as more } from "./icons-later";
@@ -114,16 +179,16 @@ import loader from "virtual:nucleo/loader-outline";
 // The icons the first screen draws, in the forms it draws them (the rest in icons-later.ts). Each: [Lucide's, Nucleo
 // outline, glyph].
 const icons = {
-  "repeat": [Repeat, repeat, null],
+  repeat: [Repeat, repeat, null],
   "arrow-left": [ArrowLeft, arrowLeft, null],
   "list-checkbox": [ListChecks, listCheckbox, null],
   "menu-2": [Menu, menu2, null],
   "badge-check": [BadgeCheck, badgeCheck, badgeCheckGlyph],
   "bolt-lightning": [Zap, boltLightning, boltLightningGlyph],
   "book-open": [BookOpen, bookOpen, bookOpenGlyph],
-  "bookmark": [Bookmark, bookmark, bookmarkGlyph],
-  "brain": [Brain, brain, brainGlyph],
-  "check": [Check, check, null],
+  bookmark: [Bookmark, bookmark, bookmarkGlyph],
+  brain: [Brain, brain, brainGlyph],
+  check: [Check, check, null],
   "chevron-down": [ChevronDown, chevronDown, null],
   "chevron-expand-y": [ChevronsUpDown, chevronExpandY, null],
   "chevron-right": [ChevronRight, chevronRight, null],
@@ -132,52 +197,52 @@ const icons = {
   "circle-pause": [CirclePause, circlePause, circlePauseGlyph],
   "circle-question": [CircleQuestionMark, circleQuestion, null],
   "city-building": [Building2, cityBuilding, cityBuildingGlyph],
-  "clock": [Clock, clock, null],
-  "code": [Code, code, codeGlyph],
+  clock: [Clock, clock, null],
+  code: [Code, code, codeGlyph],
   "code-branch": [GitBranch, codeBranch, codeBranchGlyph],
-  "compose": [SquarePen, compose, null],
+  compose: [SquarePen, compose, null],
   "arrow-up-right": [ArrowUpRight, arrowUpRight, null],
-  "crown": [Crown, crown, crownGlyph],
-  "dots": [Ellipsis, dots, null],
-  "eye": [Eye, eye, eyeGlyph],
-  "fire": [Flame, fire, fireGlyph],
-  "folder": [Folder, folder, folderGlyph],
-  "gear": [Settings, gear, gearGlyph],
-  "globe": [Globe, globe, globeGlyph],
+  crown: [Crown, crown, crownGlyph],
+  dots: [Ellipsis, dots, null],
+  eye: [Eye, eye, eyeGlyph],
+  fire: [Flame, fire, fireGlyph],
+  folder: [Folder, folder, folderGlyph],
+  gear: [Settings, gear, gearGlyph],
+  globe: [Globe, globe, globeGlyph],
   "graduation-cap": [GraduationCap, graduationCap, graduationCapGlyph],
   "hand-3": [Hand, hand3, hand3Glyph],
   "hand-holding-box": [HandPlatter, null, handHoldingBoxGlyph],
-  "heart": [Heart, heart, heartGlyph],
-  "hourglass": [Hourglass, hourglass, hourglassGlyph],
+  heart: [Heart, heart, heartGlyph],
+  hourglass: [Hourglass, hourglass, hourglassGlyph],
   "house-4": [House, house4, house4Glyph],
-  "image": [Image, image, null],
-  "inbox": [Inbox, inbox, inboxGlyph],
-  "key": [KeyRound, key, keyGlyph],
-  "layers": [Layers, layers, layersGlyph],
-  "lock": [Lock, lock, lockGlyph],
-  "magnifier": [Search, magnifier, magnifierGlyph],
+  image: [Image, image, null],
+  inbox: [Inbox, inbox, inboxGlyph],
+  key: [KeyRound, key, keyGlyph],
+  layers: [Layers, layers, layersGlyph],
+  lock: [Lock, lock, lockGlyph],
+  magnifier: [Search, magnifier, magnifierGlyph],
   "media-stop": [Square, null, mediaStopGlyph],
   "message-check": [MessageSquareCheck, messageCheck, messageCheckGlyph],
-  "mobile": [Smartphone, mobile, mobileGlyph],
-  "monitor": [Monitor, monitor, monitorGlyph],
-  "moon": [Moon, moon, moonGlyph],
+  mobile: [Smartphone, mobile, mobileGlyph],
+  monitor: [Monitor, monitor, monitorGlyph],
+  moon: [Moon, moon, moonGlyph],
   "note-3": [NotepadText, note3, note3Glyph],
   "paper-plane": [Send, paperPlane, paperPlaneGlyph],
-  "pen": [Pen, pen, null],
-  "plus": [Plus, plus, null],
+  pen: [Pen, pen, null],
+  plus: [Plus, plus, null],
   "power-off": [Power, powerOff, powerOffGlyph],
   "puzzle-piece": [Puzzle, puzzlePiece, puzzlePieceGlyph],
-  "robot": [Bot, robot, robotGlyph],
-  "rocket": [Rocket, rocket, rocketGlyph],
-  "server": [Server, server, serverGlyph],
-  "shield": [Shield, shield, shieldGlyph],
-  "sparkle": [Sparkles, sparkle, sparkleGlyph],
-  "suitcase": [Briefcase, suitcase, suitcaseGlyph],
-  "terminal": [Terminal, terminal, terminalGlyph],
+  robot: [Bot, robot, robotGlyph],
+  rocket: [Rocket, rocket, rocketGlyph],
+  server: [Server, server, serverGlyph],
+  shield: [Shield, shield, shieldGlyph],
+  sparkle: [Sparkles, sparkle, sparkleGlyph],
+  suitcase: [Briefcase, suitcase, suitcaseGlyph],
+  terminal: [Terminal, terminal, terminalGlyph],
   "triangle-warning": [TriangleAlert, triangleWarning, triangleWarningGlyph],
   "wand-sparkle": [WandSparkles, wandSparkle, wandSparkleGlyph],
-  "xmark": [X, xmark, null],
-  "loader": [LoaderCircle, loader, null],
+  xmark: [X, xmark, null],
+  loader: [LoaderCircle, loader, null],
 } satisfies Record<string, [LucideIcon, string | null, string | null]>;
 
 // The rest, as the app starts: the root route waits for them on any page but home, and a menu opens later than this.
@@ -187,11 +252,14 @@ export const laterIcons = import("./icons-later").then((m) => {
   later = m.icons;
   for (const tell of told) tell();
 });
-const subscribe = (tell: () => void) => (told.add(tell), () => told.delete(tell));
+const subscribe = (tell: () => void) => (
+  told.add(tell), () => told.delete(tell)
+);
 const loaded = () => later !== null;
 
 export type IconName = keyof typeof icons | keyof typeof more;
-export const isIcon = (name: string): name is IconName => name in icons || (!!later && name in later);
+export const isIcon = (name: string): name is IconName =>
+  name in icons || (!!later && name in later);
 
 // Nucleo's 18 px grid and Lucide's 24 both drawn at the size given, a 1.5 stroke on one and 2 on the other: they draw as
 // heavy. `fill`: "glyph" for the filled form where Nucleo has one; either form stands in for a missing other. `className`
@@ -201,20 +269,51 @@ export const isIcon = (name: string): name is IconName => name in icons || (!!la
 // which read as marks beside their words at 16 px; everywhere else, outlines.
 export const IconFill = createContext<"outline" | "glyph">("outline");
 
-export function Icon({ name, fill: asked, className = "", label }: { name: IconName; fill?: "outline" | "glyph"; className?: string; label?: string }) {
+export function Icon({
+  name,
+  fill: asked,
+  className = "",
+  label,
+}: {
+  name: IconName;
+  fill?: "outline" | "glyph";
+  className?: string;
+  label?: string;
+}) {
   const around = useContext(IconFill);
   const fill = asked ?? around;
   const ready = useSyncExternalStore(subscribe, loaded, loaded);
-  const first = (icons as Partial<Record<IconName, (typeof icons)[keyof typeof icons]>>)[name];
-  const rest = ready ? (later as Partial<Record<IconName, (typeof more)[keyof typeof more]>>)[name] : undefined;
+  const first = (
+    icons as Partial<Record<IconName, (typeof icons)[keyof typeof icons]>>
+  )[name];
+  const rest = ready
+    ? (later as Partial<Record<IconName, (typeof more)[keyof typeof more]>>)[
+        name
+      ]
+    : undefined;
   const outline = first?.[1] ?? rest?.[1] ?? null;
   const glyph = first?.[2] ?? rest?.[2] ?? null;
   const svg = fill === "glyph" ? (glyph ?? outline) : (outline ?? glyph);
   const size = /(^|\s|:)size-/.test(className) ? "" : "size-[1em]";
-  const said = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };
-  if (svg) return <span {...said} className={`inline-block shrink-0 [&>svg]:size-full ${size} ${className}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+  const said = label
+    ? { role: "img", "aria-label": label }
+    : { "aria-hidden": true };
+  if (svg)
+    return (
+      <span
+        {...said}
+        className={`inline-block shrink-0 [&>svg]:size-full ${size} ${className}`}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+    );
   const Lucide = first?.[0] ?? rest?.[0];
   // Not here yet (a menu opened as the app starts): its place kept, drawn when it comes.
-  if (!Lucide) return <span {...said} className={`inline-block shrink-0 ${size} ${className}`} />;
+  if (!Lucide)
+    return (
+      <span
+        {...said}
+        className={`inline-block shrink-0 ${size} ${className}`}
+      />
+    );
   return <Lucide {...said} className={`shrink-0 ${size} ${className}`} />;
 }

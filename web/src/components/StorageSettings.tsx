@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { bytes } from "../lib/details";
-import { amount, byProject, clearConfirm, kindNames, removeConfirm, type Storage, type StorageKind, type Worktree, type Worktrees } from "../lib/storage";
+import {
+  amount,
+  byProject,
+  clearConfirm,
+  kindNames,
+  removeConfirm,
+  type Storage,
+  type StorageKind,
+  type Worktree,
+  type Worktrees,
+} from "../lib/storage";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
@@ -36,7 +46,7 @@ function useWalk<T extends { walking: boolean }>(op: string) {
           if (!live) return;
           setError(`Zero couldn't read it: ${errorText(e)}`);
           timer = setTimeout(read, 3000);
-        },
+        }
       );
     void changing.current.finally(read);
     return () => {
@@ -44,7 +54,11 @@ function useWalk<T extends { walking: boolean }>(op: string) {
       clearTimeout(timer);
     };
   }, [op, asked, ready]);
-  const change = (guess: (d: T) => T, run: Promise<unknown>, failed: string) => {
+  const change = (
+    guess: (d: T) => T,
+    run: Promise<unknown>,
+    failed: string
+  ) => {
     // Over any change still landing, so a second one doesn't bring the first back.
     const before = over.current;
     over.current = before ? (d) => guess(before(d)) : guess;
@@ -59,8 +73,18 @@ function useWalk<T extends { walking: boolean }>(op: string) {
 }
 
 // While zerod walks, the last numbers stay and this says so; a walk out of time says its sizes are short.
-function Walking({ walking, partial }: { walking: boolean; partial?: boolean }) {
-  const line = walking ? "Counting…" : partial ? "Some sizes weren't counted in time" : null;
+function Walking({
+  walking,
+  partial,
+}: {
+  walking: boolean;
+  partial?: boolean;
+}) {
+  const line = walking
+    ? "Counting…"
+    : partial
+      ? "Some sizes weren't counted in time"
+      : null;
   return line && <span className="text-[13px] text-muted">{line}</span>;
 }
 
@@ -74,7 +98,8 @@ function OnlyThere({ what }: { what: string }) {
 const sampleWhy: Record<string, string> = {
   transcripts: "Active tasks use them",
   archived: "You delete an archived task from the archive",
-  snapshots: "Active tasks rewind with them, or another Zero on this machine made them",
+  snapshots:
+    "Active tasks rewind with them, or another Zero on this machine made them",
   uploads: "An active task uses them, or they are less than one hour old",
   media: "An active task uses them, or they are less than one hour old",
   logs: "Active tasks write them, or Zero wrote them in the last week",
@@ -85,7 +110,10 @@ const sampleStorage: Storage = {
     kind,
     count: 1,
     size: 100 << 20,
-    clear: kind === "transcripts" || kind === "archived" ? null : { count: 1, size: 1 << 20 },
+    clear:
+      kind === "transcripts" || kind === "archived"
+        ? null
+        : { count: 1, size: 1 << 20 },
     keeps: { count: 1, size: 1 << 20, why: sampleWhy[kind] },
   })),
 };
@@ -97,24 +125,59 @@ export function StorageSettings() {
   const [clearing, setClearing] = useState<StorageKind | null>(null);
   const clear = (row: StorageKind) => {
     const gone = row.clear!;
-    const less = (a: number | null, b: number | null) => (a === null || b === null ? a : Math.max(0, a - b));
+    const less = (a: number | null, b: number | null) =>
+      a === null || b === null ? a : Math.max(0, a - b);
     change(
-      (d) => ({ ...d, kinds: d.kinds.map((k) => (k.kind === row.kind ? { ...k, count: Math.max(0, k.count - gone.count), size: less(k.size, gone.size), clear: { count: 0, size: gone.size === null ? null : 0 } } : k)) }),
+      (d) => ({
+        ...d,
+        kinds: d.kinds.map((k) =>
+          k.kind === row.kind
+            ? {
+                ...k,
+                count: Math.max(0, k.count - gone.count),
+                size: less(k.size, gone.size),
+                clear: { count: 0, size: gone.size === null ? null : 0 },
+              }
+            : k
+        ),
+      }),
       zero.call("storageClear", { kind: row.kind }),
-      "Zero couldn't clear it",
+      "Zero couldn't clear it"
     );
   };
   return (
     <Frame title="Storage" error={error}>
-      {relayed && <OnlyThere what="Clear these in Zero on the machine itself: they aren't cleared through the relay." />}
-      <Skeleton data={data?.kinds.length ? data : undefined} sample={sampleStorage} label="Counting what Zero keeps">
+      {relayed && (
+        <OnlyThere what="Clear these in Zero on the machine itself: they aren't cleared through the relay." />
+      )}
+      <Skeleton
+        data={data?.kinds.length ? data : undefined}
+        sample={sampleStorage}
+        label="Counting what Zero keeps"
+      >
         {(s) => (
-          <Section title="What Zero keeps" accessory={<Walking walking={s.walking} partial={s.partial} />}>
+          <Section
+            title="What Zero keeps"
+            accessory={<Walking walking={s.walking} partial={s.partial} />}
+          >
             {s.kinds.map((row) => (
-              <Row key={row.kind} title={kindNames[row.kind]?.[0] ?? row.kind} detail={row.keeps.why}>
-                <span className="shrink-0 text-sm text-muted tabular-nums">{amount(row, row.kind)}</span>
+              <Row
+                key={row.kind}
+                title={kindNames[row.kind]?.[0] ?? row.kind}
+                detail={row.keeps.why}
+              >
+                <span className="shrink-0 text-sm text-muted tabular-nums">
+                  {amount(row, row.kind)}
+                </span>
                 {row.clear && !relayed && (
-                  <button type="button" disabled={!row.clear.count} title={row.clear.count ? undefined : "Nothing to clear now"} aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`} onClick={() => setClearing(row)} className={control}>
+                  <button
+                    type="button"
+                    disabled={!row.clear.count}
+                    title={row.clear.count ? undefined : "Nothing to clear now"}
+                    aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`}
+                    onClick={() => setClearing(row)}
+                    className={control}
+                  >
                     Clear
                   </button>
                 )}
@@ -123,7 +186,14 @@ export function StorageSettings() {
           </Section>
         )}
       </Skeleton>
-      {clearing && <Confirm {...clearConfirm(clearing)} action="Clear" onClose={() => setClearing(null)} run={async () => clear(clearing)} />}
+      {clearing && (
+        <Confirm
+          {...clearConfirm(clearing)}
+          action="Clear"
+          onClose={() => setClearing(null)}
+          run={async () => clear(clearing)}
+        />
+      )}
     </Frame>
   );
 }
@@ -140,12 +210,33 @@ const shapeOf = (list: Worktree[]) => {
   return JSON.stringify(
     list.map((w, n) => {
       const project = `${masked(w.project)}${projects.indexOf(w.project)}`;
-      const inside = w.path.startsWith(`${w.project}/`) ? w.path.slice(w.project.length) : `/${w.path}`;
-      return { ...w, path: `${project}${masked(inside)}${n}`, project, branch: w.branch == null ? w.branch : masked(w.branch), tasks: [] };
-    }),
+      const inside = w.path.startsWith(`${w.project}/`)
+        ? w.path.slice(w.project.length)
+        : `/${w.path}`;
+      return {
+        ...w,
+        path: `${project}${masked(inside)}${n}`,
+        project,
+        branch: w.branch == null ? w.branch : masked(w.branch),
+        tasks: [],
+      };
+    })
   );
 };
-const firstShape = shapeOf([1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "An active task uses it" })));
+const firstShape = shapeOf(
+  [1, 2, 3].map((n) => ({
+    path: `/repo/.claude/worktrees/fix-${n}`,
+    project: "/repo",
+    branch: `fix-${n}`,
+    tasks: [],
+    size: 1 << 20,
+    dirty: false,
+    unpushed: 0,
+    removable: false,
+    force: false,
+    why: "An active task uses it",
+  }))
+);
 function sampleWorktrees(shape: string): Worktrees {
   const read = (kept: string) => JSON.parse(kept) as Worktree[];
   let rows: Worktree[];
@@ -157,7 +248,8 @@ function sampleWorktrees(shape: string): Worktrees {
   return { walking: false, worktrees: rows };
 }
 
-const state = "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted";
+const state =
+  "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted";
 
 // Settings › Worktrees: the linked worktrees of the repos Zero's tasks ran in, by project; an archived task's alone can go.
 export function WorktreesSettings() {
@@ -165,41 +257,92 @@ export function WorktreesSettings() {
   const { data, error, change } = useWalk<Worktrees>("worktrees");
   const [removing, setRemoving] = useState<Worktree | null>(null);
   const remove = (w: Worktree) =>
-    change((d) => ({ ...d, worktrees: d.worktrees.filter((o) => o.path !== w.path) }), zero.call("worktreeRemove", { path: w.path, force: w.force || w.unpushed === null }), "Zero couldn't remove it");
-  const shown = data && (data.worktrees.length || !data.walking) ? data : undefined;
-  const shape = useShape("worktrees", shown && shown.worktrees.length ? shapeOf(shown.worktrees) : null, firstShape);
+    change(
+      (d) => ({
+        ...d,
+        worktrees: d.worktrees.filter((o) => o.path !== w.path),
+      }),
+      zero.call("worktreeRemove", {
+        path: w.path,
+        force: w.force || w.unpushed === null,
+      }),
+      "Zero couldn't remove it"
+    );
+  const shown =
+    data && (data.worktrees.length || !data.walking) ? data : undefined;
+  const shape = useShape(
+    "worktrees",
+    shown && shown.worktrees.length ? shapeOf(shown.worktrees) : null,
+    firstShape
+  );
   return (
     <Frame title="Worktrees" error={error}>
-      {relayed && <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />}
-      <Skeleton data={shown} sample={sampleWorktrees(shape)} label="Finding the worktrees">
+      {relayed && (
+        <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />
+      )}
+      <Skeleton
+        data={shown}
+        sample={sampleWorktrees(shape)}
+        label="Finding the worktrees"
+      >
         {(d) =>
           d.worktrees.length ? (
             <div className="flex flex-col gap-8">
               {byProject(d.worktrees).map(([project, list], i) => (
-              <Section key={project} title={project.split("/").pop() || project} accessory={i === 0 && <Walking walking={d.walking} partial={d.partial} />}>
-                {list.map((w) => {
-                  const folder = w.path.startsWith(`${project}/`) ? w.path.slice(project.length + 1) : w.path;
-                  return (
-                    <Row key={w.path} title={w.branch ?? "Detached HEAD"} detail={w.why ? `${folder} · ${w.why}` : folder}>
-                      {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
-                      <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
-                        {w.dirty && <span className={state}>Uncommitted</span>}
-                      {!!w.unpushed && <span className={state}>{w.unpushed} unpushed</span>}
-                      {w.size !== null && <span className="shrink-0 text-sm text-muted tabular-nums">{bytes(w.size)}</span>}
-                      {w.removable && !relayed && (
-                        <button type="button" aria-label={`Remove ${w.branch ?? folder}`} onClick={() => setRemoving(w)} className={control}>
-                          Remove
-                        </button>
-                      )}
-                      </span>
-                    </Row>
-                  );
-                })}
-              </Section>
+                <Section
+                  key={project}
+                  title={project.split("/").pop() || project}
+                  accessory={
+                    i === 0 && (
+                      <Walking walking={d.walking} partial={d.partial} />
+                    )
+                  }
+                >
+                  {list.map((w) => {
+                    const folder = w.path.startsWith(`${project}/`)
+                      ? w.path.slice(project.length + 1)
+                      : w.path;
+                    return (
+                      <Row
+                        key={w.path}
+                        title={w.branch ?? "Detached HEAD"}
+                        detail={w.why ? `${folder} · ${w.why}` : folder}
+                      >
+                        {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
+                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
+                          {w.dirty && (
+                            <span className={state}>Uncommitted</span>
+                          )}
+                          {!!w.unpushed && (
+                            <span className={state}>{w.unpushed} unpushed</span>
+                          )}
+                          {w.size !== null && (
+                            <span className="shrink-0 text-sm text-muted tabular-nums">
+                              {bytes(w.size)}
+                            </span>
+                          )}
+                          {w.removable && !relayed && (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${w.branch ?? folder}`}
+                              onClick={() => setRemoving(w)}
+                              className={control}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </span>
+                      </Row>
+                    );
+                  })}
+                </Section>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted">No worktrees: the projects Zero's tasks ran in have only their main checkout.</p>
+            <p className="text-sm text-muted">
+              No worktrees: the projects Zero's tasks ran in have only their
+              main checkout.
+            </p>
           )
         }
       </Skeleton>
@@ -211,7 +354,11 @@ export function WorktreesSettings() {
           run={async () => {
             remove(removing);
             // Its row and its button go, and focus with them: on to the next worktree's Remove.
-            requestAnimationFrame(() => document.querySelector<HTMLElement>("button[aria-label^='Remove ']")?.focus());
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>("button[aria-label^='Remove ']")
+                ?.focus()
+            );
           }}
         />
       )}

@@ -10,7 +10,16 @@ import { StateIcon } from "./StateIcon";
 import { TaskLinkMenu } from "./TaskMenu";
 import { Icon } from "./ui/icon";
 import { Skeleton, useRead } from "./ui/skeleton";
-import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
+import {
+  Sidebar,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "./ui/sidebar";
 
 // The Inbox's own sidebar, as the Mac's: what waits on the user, what they answered, and each agent with asks waiting.
 export function InboxSidebar() {
@@ -18,7 +27,9 @@ export function InboxSidebar() {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const devices = useMacNames();
-  const open = useRouterState({ select: (s) => s.location.search as { show?: string; agent?: string } });
+  const open = useRouterState({
+    select: (s) => s.location.search as { show?: string; agent?: string },
+  });
 
   const ran = useZero((s) => s.ran);
   // Nothing read yet: the agents' rows hold their place.
@@ -43,10 +54,18 @@ export function InboxSidebar() {
     }
     return "idle" as const;
   };
-  const place = open.agent ? "agent" : open.show === "answered" ? "answered" : "waiting";
+  const place = open.agent
+    ? "agent"
+    : open.show === "answered"
+      ? "answered"
+      : "waiting";
 
   return (
-    <Sidebar collapsible="icon" render={<nav aria-label="Inbox" />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
+    <Sidebar
+      collapsible="icon"
+      render={<nav aria-label="Inbox" />}
+      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
+    >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Inbox</h1>
         <LinkLine />
@@ -54,16 +73,38 @@ export function InboxSidebar() {
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Waiting on you" isActive={place === "waiting"} render={<Link to="/inbox" search={{}} aria-current={place === "waiting" ? "page" : undefined} />}>
+            <SidebarMenuButton
+              tooltip="Waiting on you"
+              isActive={place === "waiting"}
+              render={
+                <Link
+                  to="/inbox"
+                  search={{}}
+                  aria-current={place === "waiting" ? "page" : undefined}
+                />
+              }
+            >
               <Icon name="hand-3" className="size-[17px]" />
               Waiting on you
             </SidebarMenuButton>
-            {pending.length > 0 && <SidebarMenuBadge>{pending.length}</SidebarMenuBadge>}
+            {pending.length > 0 && (
+              <SidebarMenuBadge>{pending.length}</SidebarMenuBadge>
+            )}
           </SidebarMenuItem>
           {/* Until the first read, in its place: its page holds its own. */}
           {(!read || answered(asks).length > 0) && (
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Answered" isActive={place === "answered"} render={<Link to="/inbox" search={{ show: "answered" }} aria-current={place === "answered" ? "page" : undefined} />}>
+              <SidebarMenuButton
+                tooltip="Answered"
+                isActive={place === "answered"}
+                render={
+                  <Link
+                    to="/inbox"
+                    search={{ show: "answered" }}
+                    aria-current={place === "answered" ? "page" : undefined}
+                  />
+                }
+              >
                 <Icon name="circle-check" className="size-[17px]" />
                 Answered
               </SidebarMenuButton>
@@ -77,36 +118,67 @@ export function InboxSidebar() {
             <SidebarGroupLabel>Agents</SidebarGroupLabel>
           </SidebarGroup>
           {loading ? (
-            <Skeleton data={null} sample={["A task's name", "A longer task's name", "A task's name too"]} label="Loading the agents" className="px-2.5">
+            <Skeleton
+              data={null}
+              sample={[
+                "A task's name",
+                "A longer task's name",
+                "A task's name too",
+              ]}
+              label="Loading the agents"
+              className="px-2.5"
+            >
               {(names) => (
                 <SidebarMenu>
                   {names.map((n) => (
                     <SidebarMenuItem key={n}>
-                      <SidebarMenuButton className="pr-[42px] pl-[39px]">{n}</SidebarMenuButton>
+                      <SidebarMenuButton className="pr-[42px] pl-[39px]">
+                        {n}
+                      </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
               )}
             </Skeleton>
           ) : (
-          <SidebarMenu ref={fades} aria-label="Agents" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-            {[...agents].map(([id, count]) => (
-              <SidebarMenuItem key={id}>
-                <TaskLinkMenu id={id}>
-                  <SidebarMenuButton
-                    tooltip={plain(onMac(name(id), tasks.find((t) => t.id === id)?.device, devices))}
-                    isActive={open.agent === id}
-                    render={<Link to="/inbox" search={{ agent: id }} aria-current={open.agent === id ? "page" : undefined} />}
-                    className="pr-[42px] pl-[39px]"
-                  >
-                    <OnMac name={name(id)} mac={mac(id)} className="flex-1 icons:sr-only" />
-                    <StateIcon state={state(id)} />
-                  </SidebarMenuButton>
-                </TaskLinkMenu>
-                <SidebarMenuBadge>{count}</SidebarMenuBadge>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
+            <SidebarMenu
+              ref={fades}
+              aria-label="Agents"
+              className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3"
+            >
+              {[...agents].map(([id, count]) => (
+                <SidebarMenuItem key={id}>
+                  <TaskLinkMenu id={id}>
+                    <SidebarMenuButton
+                      tooltip={plain(
+                        onMac(
+                          name(id),
+                          tasks.find((t) => t.id === id)?.device,
+                          devices
+                        )
+                      )}
+                      isActive={open.agent === id}
+                      render={
+                        <Link
+                          to="/inbox"
+                          search={{ agent: id }}
+                          aria-current={open.agent === id ? "page" : undefined}
+                        />
+                      }
+                      className="pr-[42px] pl-[39px]"
+                    >
+                      <OnMac
+                        name={name(id)}
+                        mac={mac(id)}
+                        className="flex-1 icons:sr-only"
+                      />
+                      <StateIcon state={state(id)} />
+                    </SidebarMenuButton>
+                  </TaskLinkMenu>
+                  <SidebarMenuBadge>{count}</SidebarMenuBadge>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
           )}
         </>
       )}

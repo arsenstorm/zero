@@ -62,7 +62,9 @@
   --purple: oklch(0.6 0.25 310);
   --green: oklch(0.53 0.15 150);
   --focus: oklch(0.2 0 0 / 0.55);
-  --shadow: 0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -8px oklch(0 0 0 / 0.1);
+  --shadow:
+    0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04),
+    0 8px 24px -8px oklch(0 0 0 / 0.1);
   --menu: rgb(255 255 255);
   --menu-stroke: rgb(228 228 228);
   --menu-line: rgb(247 247 247);
@@ -70,7 +72,9 @@
   --menu-text: rgb(47 47 49);
   --menu-icon: rgb(91 92 94);
   --menu-hot: rgb(27 27 27);
-  --float: 0 6px 18px rgb(0 0 0 / 0.02), 0 3px 9px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.04);
+  --float:
+    0 6px 18px rgb(0 0 0 / 0.02), 0 3px 9px rgb(0 0 0 / 0.04),
+    0 1px 1px rgb(0 0 0 / 0.04);
   --rail-hover: rgb(226 226 226);
   --chip: rgb(237 237 237);
   --thumb: rgb(161 161 170 / 0.7);
@@ -129,7 +133,9 @@
 }
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+    sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --color-shell: var(--shell);
   --color-sidebar: var(--sidebar);
@@ -363,7 +369,13 @@ textarea {
   initial-value: 0px;
 }
 .fades {
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-above),
+    #000 calc(100% - var(--fade-below)),
+    transparent
+  );
 }
 /* A setting a search opened: lit, then fading back (Settings.tsx's useLit). A shadow of the same fill widens it past the
    row's flat edges without moving its text. */
@@ -380,7 +392,9 @@ textarea {
 
 @media (prefers-reduced-motion: no-preference) {
   .fades {
-    transition: --fade-above 150ms ease-out, --fade-below 150ms ease-out;
+    transition:
+      --fade-above 150ms ease-out,
+      --fade-below 150ms ease-out;
   }
 }
 .fades[data-above] {

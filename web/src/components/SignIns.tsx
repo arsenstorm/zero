@@ -1,11 +1,24 @@
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { useShape } from "../lib/shape";
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
-import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
+import {
+  errorText,
+  type Provider,
+  type SignIn,
+  useZero,
+  zero,
+} from "../lib/zero";
 import { Mark } from "./Mark";
 import { EmptyState } from "./EmptyState";
 import { NameDialog } from "./Pads";
@@ -13,9 +26,21 @@ import { Skeleton } from "./ui/skeleton";
 import { heading, headingText, rows, Said } from "./Settings";
 
 import { AccountUsage, UsageTiles } from "./Usage";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { button, danger, field, ghost, primary } from "./ui/look";
 
 // The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
@@ -25,10 +50,22 @@ import { button, danger, field, ghost, primary } from "./ui/look";
 // A part of the Agents page: its title.
 export const partTitle = "text-[20px] font-semibold";
 
-const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+const link =
+  "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 
 // One account an agent, for the skeleton's shape.
-const sampleOf = (clis: string) => accountsOf({ signins: clis.split(",").map((cli, i) => ({ id: `${cli}-${i}`, cli, kind: "", label: "you@example.com", plan: "Pro plan" })) });
+const sampleOf = (clis: string) =>
+  accountsOf({
+    signins: clis
+      .split(",")
+      .map((cli, i) => ({
+        id: `${cli}-${i}`,
+        cli,
+        kind: "",
+        label: "you@example.com",
+        plan: "Pro plan",
+      })),
+  });
 
 const agents: { cli: Provider; title: string }[] = [
   { cli: "claude", title: "Claude Code" },
@@ -47,11 +84,13 @@ const openCode = [
 // How an account is added: Claude Code's /login (as the Mac's Sign in with Claude), its year-long setup-token, Codex's
 // device code, or a key (for OpenCode, which provider's).
 type Flow = "login" | "token" | "codex";
-type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
+type Way =
+  | { flow: Flow }
+  | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
 
 // Why a key can't be typed here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
-const relayedKey = "Type a key in Zero on the machine itself: a key isn't sent through the relay";
-
+const relayedKey =
+  "Type a key in Zero on the machine itself: a key isn't sent through the relay";
 
 // Under its name: what kind of account it is, as the Mac says it.
 function detail(signin: SignIn) {
@@ -69,7 +108,13 @@ export function Accounts() {
   const status = useZero((s) => s.status);
   const accounts = useZero((s) => s.accounts);
   // The agents of the accounts there were the last time, in their order: the skeleton has their sections and rows.
-  const sample = sampleOf(useShape("accounts", accounts?.signins.map((s) => s.cli).join(","), "claude,codex,opencode"));
+  const sample = sampleOf(
+    useShape(
+      "accounts",
+      accounts?.signins.map((s) => s.cli).join(","),
+      "claude,codex,opencode"
+    )
+  );
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
@@ -78,14 +123,15 @@ export function Accounts() {
   // Where focus goes once an account is removed: its own ⋯ went with it.
   const add = useRef<HTMLButtonElement>(null);
   // A change that lands clears the line a refusal before it left.
-  const said = (what: string) => (work: Promise<unknown>) => void outcome(work, what, setError);
+  const said = (what: string) => (work: Promise<unknown>) =>
+    void outcome(work, what, setError);
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
     zero.signIns().then(
       () => setError(null),
-      (e: Error) => setError(`Zero couldn't list them: ${e.message}`),
+      (e: Error) => setError(`Zero couldn't list them: ${e.message}`)
     );
     // As the Mac's: each account's usage read now, not when next due.
     zero.readUsage().catch(() => {});
@@ -105,19 +151,30 @@ export function Accounts() {
     <>
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Accounts</h2>
-        <button ref={add} type="button" onClick={(e) => (from(e.currentTarget), setAdding(true))} className={ghost}>
+        <button
+          ref={add}
+          type="button"
+          onClick={(e) => (from(e.currentTarget), setAdding(true))}
+          className={ghost}
+        >
           <Icon name="plus" className="size-4" />
           Add account
         </button>
       </div>
-      {adding && <AddCard finalFocus={opener} onClose={() => setAdding(false)} />}
+      {adding && (
+        <AddCard finalFocus={opener} onClose={() => setAdding(false)} />
+      )}
       {error && (
         <p role="alert" className="text-sm text-red">
           {error}
         </p>
       )}
       {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
-      <Skeleton data={accounts ?? (error ? accountsOf(null) : null)} sample={sample} label="Loading accounts">
+      <Skeleton
+        data={accounts ?? (error ? accountsOf(null) : null)}
+        sample={sample}
+        label="Loading accounts"
+      >
         {(listed) => (
           <div className="flex flex-col gap-8">
             {agents.map(({ cli, title }) => {
@@ -125,7 +182,11 @@ export function Accounts() {
               // An agent with no account has no section: Add account is where one starts.
               if (!mine.length) return null;
               return (
-                <section key={cli} aria-label={title} className="flex flex-col gap-1">
+                <section
+                  key={cli}
+                  aria-label={title}
+                  className="flex flex-col gap-1"
+                >
                   <div className={heading}>
                     <h2 className={`${headingText} flex items-center gap-2`}>
                       <Mark provider={cli} className="size-4" />
@@ -149,13 +210,35 @@ export function Accounts() {
                 </section>
               );
             })}
-            {!listed.signins.length && <EmptyState card title="No accounts yet" detail="Add one to sign an agent in, or to give it an API key." />}
+            {!listed.signins.length && (
+              <EmptyState
+                card
+                title="No accounts yet"
+                detail="Add one to sign an agent in, or to give it an API key."
+              />
+            )}
           </div>
         )}
       </Skeleton>
 
-      {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} run={(work) => ((opener.current = add.current), said("remove it")(work))} />}
-      {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} run={said("rename it")} />}
+      {removing && (
+        <RemoveAccount
+          signin={removing}
+          finalFocus={opener}
+          onClose={() => setRemoving(null)}
+          run={(work) => (
+            (opener.current = add.current), said("remove it")(work)
+          )}
+        />
+      )}
+      {renaming && (
+        <RenameAccount
+          signin={renaming}
+          finalFocus={opener}
+          onClose={() => setRenaming(null)}
+          run={said("rename it")}
+        />
+      )}
     </>
   );
 }
@@ -176,13 +259,34 @@ const about: Record<Provider, string> = {
 
 // The sheet Add account and Add model share: the card's fill, a 6 px inset, its title and Close in a row, panels under.
 // Locked, it is left by what is in it alone (a form's Cancel): Esc or a click outside would lose what was typed.
-export function Sheet({ title, mark, locked, width, finalFocus, onClose, children }: { title: string; mark?: Provider; locked?: boolean; width: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
+export function Sheet({
+  title,
+  mark,
+  locked,
+  width,
+  finalFocus,
+  onClose,
+  children,
+}: {
+  title: string;
+  mark?: Provider;
+  locked?: boolean;
+  width: string;
+  finalFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <Dialog open onOpenChange={(open) => !open && !locked && onClose()}>
-      <DialogContent finalFocus={finalFocus} className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}>
+      <DialogContent
+        finalFocus={finalFocus}
+        className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}
+      >
         <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
           {mark && <Mark provider={mark} className="size-4" />}
-          <DialogTitle className="min-w-0 flex-1 truncate text-sm">{title}</DialogTitle>
+          <DialogTitle className="min-w-0 flex-1 truncate text-sm">
+            {title}
+          </DialogTitle>
           {!locked && (
             <button
               type="button"
@@ -200,63 +304,118 @@ export function Sheet({ title, mark, locked, width, finalFocus, onClose, childre
   );
 }
 
-function AddCard({ finalFocus, onClose }: { finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function AddCard({
+  finalFocus,
+  onClose,
+}: {
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   const relayed = useZero((s) => s.relayed);
-  const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(null);
+  const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(
+    null
+  );
   const [agent, setAgent] = useState<Provider>("claude");
-  const signIn: Partial<Record<Provider, Way>> = { claude: { flow: relayed ? "token" : "login" }, codex: { flow: "codex" } };
-  const keyed: Partial<Record<Provider, Way>> = { claude: { flow: "key", cli: "claude" }, opencode: { flow: "key", cli: "opencode", provider: openCode[0] } };
+  const signIn: Partial<Record<Provider, Way>> = {
+    claude: { flow: relayed ? "token" : "login" },
+    codex: { flow: "codex" },
+  };
+  const keyed: Partial<Record<Provider, Way>> = {
+    claude: { flow: "key", cli: "claude" },
+    opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
+  };
   return (
     // A way's own form has its Cancel, which also ends a sign-in under way.
-    <Sheet title={picked ? titles[picked.cli] : "Add account"} mark={picked?.cli} locked={!!picked} width="w-[min(660px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
-        {picked ? (
-          <div className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}>
-            <AddAccount way={picked.way} onClose={onClose} />
-          </div>
-        ) : (
-          <>
-            {/* The agent picked first (Claude Code at the start), as one of three; then its one or two ways under them,
+    <Sheet
+      title={picked ? titles[picked.cli] : "Add account"}
+      mark={picked?.cli}
+      locked={!!picked}
+      width="w-[min(660px,calc(100vw-2rem))]"
+      finalFocus={finalFocus}
+      onClose={onClose}
+    >
+      {picked ? (
+        <div
+          className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}
+        >
+          <AddAccount way={picked.way} onClose={onClose} />
+        </div>
+      ) : (
+        <>
+          {/* The agent picked first (Claude Code at the start), as one of three; then its one or two ways under them,
                 in a row that is always there, so nothing moves. */}
-            <div role="radiogroup" aria-label="Agent" className="grid gap-1.5 md:grid-cols-3">
-              {agents.map(({ cli, title }) => (
-                <button
-                  key={cli}
-                  type="button"
-                  role="radio"
-                  aria-checked={cli === agent}
-                  onClick={() => setAgent(cli)}
-                  className={`${panel} flex items-center gap-3 p-3.5 text-left ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.98] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:flex-col md:items-start`}
-                >
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-well">
-                    <Mark provider={cli} className="size-5" />
+          <div
+            role="radiogroup"
+            aria-label="Agent"
+            className="grid gap-1.5 md:grid-cols-3"
+          >
+            {agents.map(({ cli, title }) => (
+              <button
+                key={cli}
+                type="button"
+                role="radio"
+                aria-checked={cli === agent}
+                onClick={() => setAgent(cli)}
+                className={`${panel} flex items-center gap-3 p-3.5 text-left ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.98] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:flex-col md:items-start`}
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-well">
+                  <Mark provider={cli} className="size-5" />
+                </span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-medium">{title}</span>
+                  <span className="text-[13px] text-pretty text-muted">
+                    {about[cli]}
                   </span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-sm font-medium">{title}</span>
-                    <span className="text-[13px] text-pretty text-muted">{about[cli]}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-            {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
-            <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
-              {keyed[agent] && (
-                <button type="button" disabled={relayed} title={relayed ? relayedKey : undefined} onClick={() => setPicked({ cli: agent, way: keyed[agent]! })} className={signIn[agent] ? button : primary}>
-                  Use an API key
-                </button>
-              )}
-              {signIn[agent] && (
-                <button type="button" onClick={() => setPicked({ cli: agent, way: signIn[agent]! })} className={primary}>
-                  Sign in
-                </button>
-              )}
-            </div>
-          </>
-        )}
+                </span>
+              </button>
+            ))}
+          </div>
+          {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
+          <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
+            {keyed[agent] && (
+              <button
+                type="button"
+                disabled={relayed}
+                title={relayed ? relayedKey : undefined}
+                onClick={() => setPicked({ cli: agent, way: keyed[agent]! })}
+                className={signIn[agent] ? button : primary}
+              >
+                Use an API key
+              </button>
+            )}
+            {signIn[agent] && (
+              <button
+                type="button"
+                onClick={() => setPicked({ cli: agent, way: signIn[agent]! })}
+                className={primary}
+              >
+                Sign in
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </Sheet>
   );
 }
 
-function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; rename: (from: HTMLElement | null) => void; remove: (from: HTMLElement | null) => void }) {
+function Row({
+  signin,
+  isDefault,
+  usage,
+  now,
+  makeDefault,
+  rename,
+  remove,
+}: {
+  signin: SignIn;
+  isDefault: boolean;
+  usage?: Usage;
+  now: number;
+  makeDefault: () => void;
+  rename: (from: HTMLElement | null) => void;
+  remove: (from: HTMLElement | null) => void;
+}) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -268,11 +427,19 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
             <Icon name="pen" />
             Rename
           </DropdownMenuItem>
-          {!isDefault && <DropdownMenuItem onClick={makeDefault}><Icon name="circle-check" />Make default</DropdownMenuItem>}
+          {!isDefault && (
+            <DropdownMenuItem onClick={makeDefault}>
+              <Icon name="circle-check" />
+              Make default
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem onClick={() => remove(more.current)}><Icon name={signin.pending ? "xmark" : "trash"} />{signin.pending ? "Stop signing in" : "Remove"}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => remove(more.current)}>
+        <Icon name={signin.pending ? "xmark" : "trash"} />
+        {signin.pending ? "Stop signing in" : "Remove"}
+      </DropdownMenuItem>
     </>
   );
   return (
@@ -290,13 +457,19 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
             className="flex h-full min-w-0 flex-1 items-center gap-3 text-left outline-none"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
+              <span
+                className="truncate text-[15px] font-medium md:text-sm"
+                title={signin.label}
+              >
                 {signin.label}
               </span>
               <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
                 {signin.pending ? (
                   <>
-                    <Icon name="loader" className="size-3 shrink-0 animate-spin" />
+                    <Icon
+                      name="loader"
+                      className="size-3 shrink-0 animate-spin"
+                    />
                     Signing in…
                   </>
                 ) : (
@@ -304,15 +477,29 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
                 )}
               </span>
             </span>
-            {usage && limited(usage, now) && <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">At its limit</span>}
+            {usage && limited(usage, now) && (
+              <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">
+                At its limit
+              </span>
+            )}
             {isDefault && !signin.pending && (
-              <span title="New tasks run as it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+              <span
+                title="New tasks run as it unless you pick another"
+                className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted"
+              >
                 Default
               </span>
             )}
-            {!signin.pending && <Icon name="chevron-right" className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} />}
+            {!signin.pending && (
+              <Icon
+                name="chevron-right"
+                className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+              />
+            )}
           </button>
-          {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
+          {!signin.pending && (
+            <AccountUsage cli={signin.cli} usage={usage} now={now} />
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               ref={more}
@@ -348,7 +535,8 @@ export function Models() {
   // Where focus goes once a model is removed: its own ⋯ went with it.
   const add = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = () => void outcome(zero.loadSettings(), "read your models", setError);
+  const read = () =>
+    void outcome(zero.loadSettings(), "read your models", setError);
   useEffect(() => {
     if (status === "ready") read();
   }, [status]);
@@ -357,58 +545,132 @@ export function Models() {
     <>
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Models</h2>
-        <button ref={add} type="button" onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))} className={ghost}>
+        <button
+          ref={add}
+          type="button"
+          onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))}
+          className={ghost}
+        >
           <Icon name="plus" className="size-4" />
           Add model
         </button>
       </div>
       {/* Until zerod says them, a row in its shape; none added, a line as high as a row. */}
       <Said error={retry ? error : null} retry={retry} />
-      {!retry && <Skeleton data={settings} sample={{ models: [{ cli: "claude" as Provider, id: "claude-model-id", name: "Model name" }] }} label="Loading models">
-        {(loaded) => {
-          const models = loaded.models ?? [];
-          return (
-            models.length ? <ul aria-label="Models you added" className={rows}>
-              {models.map((model) => (
-                <ModelRow
-                  key={`${model.cli} ${model.id}`}
-                  model={model}
-                  note={availability(model, accounts?.signins.filter((s) => s.cli === model.cli) ?? [], accounts?.refused ?? {})}
-                  remove={(el) => ((opener.current = el), setRemoving(model))}
-                />
-              ))}
-            </ul> : <EmptyState card title="No models added" detail="Add one that an agent does not list yet." />
-          );
-        }}
-      </Skeleton>}
-      {adding && <AddModel added={added} finalFocus={opener} onClose={() => setAdding(false)} />}
-      {removing && <RemoveModel model={removing} added={added ?? []} finalFocus={opener} gone={() => (opener.current = add.current)} onClose={() => setRemoving(null)} />}
+      {!retry && (
+        <Skeleton
+          data={settings}
+          sample={{
+            models: [
+              {
+                cli: "claude" as Provider,
+                id: "claude-model-id",
+                name: "Model name",
+              },
+            ],
+          }}
+          label="Loading models"
+        >
+          {(loaded) => {
+            const models = loaded.models ?? [];
+            return models.length ? (
+              <ul aria-label="Models you added" className={rows}>
+                {models.map((model) => (
+                  <ModelRow
+                    key={`${model.cli} ${model.id}`}
+                    model={model}
+                    note={availability(
+                      model,
+                      accounts?.signins.filter((s) => s.cli === model.cli) ??
+                        [],
+                      accounts?.refused ?? {}
+                    )}
+                    remove={(el) => ((opener.current = el), setRemoving(model))}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                card
+                title="No models added"
+                detail="Add one that an agent does not list yet."
+              />
+            );
+          }}
+        </Skeleton>
+      )}
+      {adding && (
+        <AddModel
+          added={added}
+          finalFocus={opener}
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {removing && (
+        <RemoveModel
+          model={removing}
+          added={added ?? []}
+          finalFocus={opener}
+          gone={() => (opener.current = add.current)}
+          onClose={() => setRemoving(null)}
+        />
+      )}
     </>
   );
 }
 
 // Said only when no account of its agent can use it (signIns' `refused`, as their provider said when a task tried):
 // refused by some, its tasks run as the others and the row says nothing.
-function availability(model: CustomModel, accounts: SignIn[], refused: Record<string, string[]>) {
-  return accounts.length && accounts.every((a) => refused[a.id]?.includes(model.id)) ? "None of your accounts can use it" : null;
+function availability(
+  model: CustomModel,
+  accounts: SignIn[],
+  refused: Record<string, string[]>
+) {
+  return accounts.length &&
+    accounts.every((a) => refused[a.id]?.includes(model.id))
+    ? "None of your accounts can use it"
+    : null;
 }
 
 // A model the user added for this agent: its name in the pickers, its id, and who can't use it.
-function ModelRow({ model, note, remove }: { model: CustomModel; note: string | null; remove: (from: HTMLElement | null) => void }) {
+function ModelRow({
+  model,
+  note,
+  remove,
+}: {
+  model: CustomModel;
+  note: string | null;
+  remove: (from: HTMLElement | null) => void;
+}) {
   const more = useRef<HTMLButtonElement>(null);
-  const items = <DropdownMenuItem onClick={() => remove(more.current)}><Icon name="trash" />Remove</DropdownMenuItem>;
+  const items = (
+    <DropdownMenuItem onClick={() => remove(more.current)}>
+      <Icon name="trash" />
+      Remove
+    </DropdownMenuItem>
+  );
   return (
     <RowMenu items={items}>
       <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">
         <Mark provider={model.cli} className="size-4" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[15px] font-medium md:text-sm" title={model.name}>
+          <span
+            className="truncate text-[15px] font-medium md:text-sm"
+            title={model.name}
+          >
             {model.name}
           </span>
-          <span className="truncate font-mono text-xs text-muted" title={model.id}>
+          <span
+            className="truncate font-mono text-xs text-muted"
+            title={model.id}
+          >
             {model.id}
           </span>
-          {note && <span className="text-[13px] text-pretty text-muted md:text-xs">{note}</span>}
+          {note && (
+            <span className="text-[13px] text-pretty text-muted md:text-xs">
+              {note}
+            </span>
+          )}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -430,11 +692,21 @@ const examples: Record<Provider, [string, string]> = {
   codex: ["gpt-5.5-codex", "GPT-5.5 Codex"],
   opencode: ["provider/model", "Model name"],
 };
-const titles = Object.fromEntries(agents.map((a) => [a.cli, a.title])) as Record<Provider, string>;
+const titles = Object.fromEntries(
+  agents.map((a) => [a.cli, a.title])
+) as Record<Provider, string>;
 
 // A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
 // device, listed in the pickers after the CLI's own. The same id again replaces it.
-function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undefined; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function AddModel({
+  added,
+  finalFocus,
+  onClose,
+}: {
+  added: CustomModel[] | undefined;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   const [cli, setCli] = useState<Provider>("claude");
   const [id, setId] = useState("");
   // The name follows the id (guessName) until the user types one.
@@ -446,7 +718,10 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undef
     e.preventDefault();
     const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
     const list = withModel(added, model);
-    if (!list) return setError("Zero hasn't read your models yet. Wait for the list, then add it again.");
+    if (!list)
+      return setError(
+        "Zero hasn't read your models yet. Wait for the list, then add it again."
+      );
     setBusy(true);
     setError(null);
     try {
@@ -459,12 +734,22 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undef
   }
   // A field as the agents above it: the well's fill, the same corners and height, the picked one's outline in focus.
   const label = "flex flex-col gap-1.5 text-[13px] font-medium text-muted";
-  const input = "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm pointer-coarse:text-base";
+  const input =
+    "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm pointer-coarse:text-base";
   return (
-    <Sheet title="Add model" width="w-[min(440px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
+    <Sheet
+      title="Add model"
+      width="w-[min(440px,calc(100vw-2rem))]"
+      finalFocus={finalFocus}
+      onClose={onClose}
+    >
       <form onSubmit={save} className="flex flex-col">
         <div className={`${panel} flex flex-col gap-4 p-4`}>
-          <div role="radiogroup" aria-label="Agent" className="grid grid-cols-3 gap-1.5">
+          <div
+            role="radiogroup"
+            aria-label="Agent"
+            className="grid grid-cols-3 gap-1.5"
+          >
             {agents.map((a) => (
               <button
                 key={a.cli}
@@ -481,11 +766,27 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undef
           </div>
           <label className={label}>
             Model ID
-            <input value={id} onChange={(e) => setId(e.target.value)} placeholder={examples[cli][0]} autoFocus autoComplete="off" data-1p-ignore spellCheck={false} className={`${input} font-mono`} />
+            <input
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+              placeholder={examples[cli][0]}
+              autoFocus
+              autoComplete="off"
+              data-1p-ignore
+              spellCheck={false}
+              className={`${input} font-mono`}
+            />
           </label>
           <label className={label}>
             Model name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={examples[cli][1]} autoComplete="off" data-1p-ignore className={input} />
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={examples[cli][1]}
+              autoComplete="off"
+              data-1p-ignore
+              className={input}
+            />
           </label>
           {error && (
             <p role="alert" className="text-sm text-red">
@@ -494,10 +795,19 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undef
           )}
         </div>
         <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
-          <button type="button" disabled={busy} onClick={onClose} className={button}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className={button}
+          >
             Cancel
           </button>
-          <button type="submit" disabled={busy || !id.trim()} className={primary}>
+          <button
+            type="submit"
+            disabled={busy || !id.trim()}
+            className={primary}
+          >
             Add
           </button>
         </div>
@@ -508,32 +818,65 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undef
 
 // An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
 // Renamed at once (zero.guess); a refusal in the page's error line.
-function RenameAccount({ signin, finalFocus, onClose, run }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; run: (work: Promise<unknown>) => void }) {
+function RenameAccount({
+  signin,
+  finalFocus,
+  onClose,
+  run,
+}: {
+  signin: SignIn;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  run: (work: Promise<unknown>) => void;
+}) {
   // zerod's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
   return (
-    <NameDialog finalFocus={finalFocus}
+    <NameDialog
+      finalFocus={finalFocus}
       title={unnamed ? "Whose account is this?" : "Rename"}
       label={unnamed ? "Save" : "Rename"}
       value={unnamed ? "" : signin.label}
       // As the Mac asks it: whose, so its e-mail is the likely answer.
       placeholder="Its e-mail, or a name"
       onClose={onClose}
-      save={async (label) => run(zero.call("renameSignIn", { signin: { id: signin.id, label } }))}
+      save={async (label) =>
+        run(zero.call("renameSignIn", { signin: { id: signin.id, label } }))
+      }
     />
   );
 }
 
 // Removing an added model, asked first: tasks can't start on it until it's added again.
-function RemoveModel({ model, added, finalFocus, gone, onClose }: { model: CustomModel; added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; gone: () => void; onClose: () => void }) {
+function RemoveModel({
+  model,
+  added,
+  finalFocus,
+  gone,
+  onClose,
+}: {
+  model: CustomModel;
+  added: CustomModel[];
+  finalFocus: RefObject<HTMLElement | null>;
+  gone: () => void;
+  onClose: () => void;
+}) {
   return (
-    <FormDialog finalFocus={finalFocus}
+    <FormDialog
+      finalFocus={finalFocus}
       title={`Remove ${model.name}?`}
       description="Tasks can't start on it until it's added again."
       action="Remove"
       danger
       ready
-      submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => !(m.cli === model.cli && m.id === model.id))).then(gone))}
+      submit={(e) => (
+        e.preventDefault(),
+        zero
+          .setModels(
+            added.filter((m) => !(m.cli === model.cli && m.id === model.id))
+          )
+          .then(gone)
+      )}
       onClose={onClose}
     />
   );
@@ -576,11 +919,18 @@ function FormDialog({
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent finalFocus={finalFocus} className="w-[min(380px,calc(100vw-2rem))]">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="w-[min(380px,calc(100vw-2rem))]"
+      >
         <form onSubmit={run} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <DialogTitle className="line-clamp-2 wrap-anywhere">{title}</DialogTitle>
-            {description && <DialogDescription>{description}</DialogDescription>}
+            <DialogTitle className="line-clamp-2 wrap-anywhere">
+              {title}
+            </DialogTitle>
+            {description && (
+              <DialogDescription>{description}</DialogDescription>
+            )}
           </div>
           {children}
           {error && (
@@ -592,7 +942,11 @@ function FormDialog({
             <DialogClose type="button" disabled={busy} className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={busy || !ready} className={red ? danger : primary}>
+            <button
+              type="submit"
+              disabled={busy || !ready}
+              className={red ? danger : primary}
+            >
               {action}
             </button>
           </div>
@@ -604,18 +958,37 @@ function FormDialog({
 
 // Remove, asked first: its tasks can't restart as it. It goes from the list at once (zero.guess); refused, it comes back
 // and the page says why.
-function RemoveAccount({ signin, finalFocus, onClose, run }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; run: (work: Promise<unknown>) => void }) {
+function RemoveAccount({
+  signin,
+  finalFocus,
+  onClose,
+  run,
+}: {
+  signin: SignIn;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  run: (work: Promise<unknown>) => void;
+}) {
   function remove() {
     run(zero.deleteSignIn(signin.id));
     onClose();
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={finalFocus} className="w-[min(360px,calc(100vw-2rem))]">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="w-[min(360px,calc(100vw-2rem))]"
+      >
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2 wrap-anywhere">{signin.pending ? `Stop signing in ${signin.label}?` : `Remove ${signin.label}?`}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            {signin.pending
+              ? `Stop signing in ${signin.label}?`
+              : `Remove ${signin.label}?`}
+          </DialogTitle>
           <DialogDescription>
-            {signin.pending ? "It goes from the list. Start again to sign it in." : "Its tasks can't restart as it, and it has to be signed in again to come back."}
+            {signin.pending
+              ? "It goes from the list. Start again to sign it in."
+              : "Its tasks can't restart as it, and it has to be signed in again to come back."}
           </DialogDescription>
         </div>
         <div className="flex justify-end gap-2">
@@ -633,7 +1006,8 @@ function RemoveAccount({ signin, finalFocus, onClose, run }: { signin: SignIn; f
 type Started = { id: string; page: string | null; code?: string | null };
 
 function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
-  if (way.flow === "key") return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
+  if (way.flow === "key")
+    return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
@@ -654,11 +1028,19 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   // Attempt 0 asks the name: a token's, which zerod can't name. Claude Code's /login and Codex's sign-in start at
   // once, each account named by its email.
   const [attempt, setAttempt] = useState(flow === "token" ? 0 : 1);
-  const listed = useZero((s) => s.accounts?.signins.find((a) => a.id === started?.id));
+  const listed = useZero((s) =>
+    s.accounts?.signins.find((a) => a.id === started?.id)
+  );
   const done = !!started && !!listed && !listed.pending;
   const gone = !!started && !listed;
-  const reason = useZero((s) => (started ? s.accounts?.failed[started.id]?.reason : undefined));
-  const failed = problem ?? (gone ? `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.` : null);
+  const reason = useZero((s) =>
+    started ? s.accounts?.failed[started.id]?.reason : undefined
+  );
+  const failed =
+    problem ??
+    (gone
+      ? `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.`
+      : null);
 
   // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
   // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
@@ -681,20 +1063,31 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     setRefused(null);
     const stale = () => closed.current || begun.current !== attempt;
     const name = label.trim() || undefined;
-    (flow === "login" ? zero.claudeSignIn(name) : flow === "token" ? zero.claudeToken(name) : zero.codexDevice(name))
+    (flow === "login"
+      ? zero.claudeSignIn(name)
+      : flow === "token"
+        ? zero.claudeToken(name)
+        : zero.codexDevice(name)
+    )
       .then(async (answer) => {
         if (stale()) return void zero.deleteSignIn(answer.id).catch(() => {});
         // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
         await zero.signIns();
         setStarted(answer);
-        if (!answer.page) setProblem(claude ? "Claude Code didn't show its sign-in page." : "Codex didn't show its sign-in page and code.");
+        if (!answer.page)
+          setProblem(
+            claude
+              ? "Claude Code didn't show its sign-in page."
+              : "Codex didn't show its sign-in page and code."
+          );
       })
       .catch((e: Error) => !stale() && setProblem(e.message));
   }, [flow, attempt]);
 
   // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
   function drop() {
-    if (started && listed?.pending) zero.deleteSignIn(started.id).catch(() => {});
+    if (started && listed?.pending)
+      zero.deleteSignIn(started.id).catch(() => {});
   }
   function close() {
     drop();
@@ -719,7 +1112,10 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   async function copy() {
     if (!started?.code) return;
     // The check only for a copy that was made: refused (or no clipboard here), the code is still there to select.
-    const made = await (navigator.clipboard?.writeText(started.code).then(() => true, () => false) ?? false);
+    const made = await (navigator.clipboard?.writeText(started.code).then(
+      () => true,
+      () => false
+    ) ?? false);
     if (!made) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
@@ -730,146 +1126,190 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const naming = attempt === 0;
   return (
     <>
-        <div className="flex flex-col gap-1.5">
-          <h4 className={sheetTitle}>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</h4>
-          <p className={sheetSays}>
-            {flow === "login"
-              ? "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it."
-              : flow === "token"
-                ? "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it."
-                : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it."}
-          </p>
-        </div>
-        {naming ? (
-          <form
-            id="sign-in-name"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAttempt(1);
-            }}
-          >
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Name
-              <input data-1p-ignore value={label} onChange={(e) => setLabel(e.target.value)} placeholder={claude ? "Claude" : "Codex"} autoFocus className={field} />
-            </label>
-          </form>
-        ) : done ? (
-          <p role="status" className="flex items-center gap-2 text-sm">
-            <Icon name="check" className="size-4 text-green" />
-            Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
-          </p>
-        ) : failed ? (
-          <p role="alert" className="text-sm text-red">
-            {failed}
-          </p>
-        ) : !started ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted">
-            <Icon name="loader" className="size-4 animate-spin" />
-            Starting {claude ? "Claude Code" : "Codex"}…
-          </p>
-        ) : null}
-        {waiting && (
-          <ol className="flex flex-col gap-4 text-sm">
+      <div className="flex flex-col gap-1.5">
+        <h4 className={sheetTitle}>
+          {flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}
+        </h4>
+        <p className={sheetSays}>
+          {flow === "login"
+            ? "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it."
+            : flow === "token"
+              ? "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it."
+              : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it."}
+        </p>
+      </div>
+      {naming ? (
+        <form
+          id="sign-in-name"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setAttempt(1);
+          }}
+        >
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Name
+            <input
+              data-1p-ignore
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={claude ? "Claude" : "Codex"}
+              autoFocus
+              className={field}
+            />
+          </label>
+        </form>
+      ) : done ? (
+        <p role="status" className="flex items-center gap-2 text-sm">
+          <Icon name="check" className="size-4 text-green" />
+          Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
+        </p>
+      ) : failed ? (
+        <p role="alert" className="text-sm text-red">
+          {failed}
+        </p>
+      ) : !started ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <Icon name="loader" className="size-4 animate-spin" />
+          Starting {claude ? "Claude Code" : "Codex"}…
+        </p>
+      ) : null}
+      {waiting && (
+        <ol className="flex flex-col gap-4 text-sm">
+          <li className="flex flex-col gap-1.5">
+            <span className="text-muted">
+              {flow === "login"
+                ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
+                : `1. Sign in on ${name}'s page, in a new tab.`}
+            </span>
+            <Anchor href={started.page!} className={`self-start ${link}`}>
+              Open {name}'s sign-in page
+            </Anchor>
+          </li>
+          {flow === "codex" ? (
             <li className="flex flex-col gap-1.5">
-              <span className="text-muted">
-                {flow === "login"
-                  ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
-                  : `1. Sign in on ${name}'s page, in a new tab.`}
-              </span>
-              <Anchor href={started.page!} className={`self-start ${link}`}>
-                Open {name}'s sign-in page
-              </Anchor>
-            </li>
-            {flow === "codex" ? (
-              <li className="flex flex-col gap-1.5">
-                <span className="text-muted">2. Type this code there.</span>
-                <div className="flex items-center gap-2">
-                  <code aria-label="Code to type" className="rounded-lg bg-well px-3 py-1.5 font-mono text-lg tracking-wider select-all">
-                    {started.code}
-                  </code>
-                  <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy the code"} title="Copy the code" className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8">
-                    {copied ? <Icon name="check" className="size-4" /> : <Icon name="copy" className="size-4" />}
-                  </button>
-                </div>
-                <span role="status" className="flex items-center gap-2 text-muted">
-                  <Icon name="loader" className="size-3.5 animate-spin" />
-                  Waiting for you to sign in…
-                </span>
-              </li>
-            ) : (
-              <li>
-                <form onSubmit={send} className="flex flex-col gap-1.5">
-                  <label htmlFor="sign-in-code" className="text-muted">
-                    {flow === "login" ? "2. If Claude's page shows a code, paste it here." : "2. Paste the code Claude shows."}
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="sign-in-code"
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      disabled={sent}
-                      autoComplete="off"
-                      spellCheck={false}
-                      autoFocus
-                      className={`${field} min-w-0 flex-1 font-mono`}
-                    />
-                    <button type="submit" disabled={sent || sending || !code.trim()} className={primary}>
-                      Send
-                    </button>
-                  </div>
-                  {refused && (
-                    <span role="alert" className="text-red">
-                      {refused}
-                    </span>
-                  )}
-                  {(sent || flow === "login") && (
-                    <span role="status" className="flex items-center gap-2 text-muted">
-                      <Icon name="loader" className="size-3.5 animate-spin" />
-                      {sent ? "Checking the code…" : "Waiting for you to sign in…"}
-                    </span>
-                  )}
-                </form>
-              </li>
-            )}
-          </ol>
-        )}
-        <div className="flex justify-end gap-2">
-          {done ? (
-            <button type="button" onClick={onClose} autoFocus className={primary}>
-              Done
-            </button>
-          ) : (
-            <>
-              <button type="button" onClick={close} className={button}>
-                Cancel
-              </button>
-              {naming && (
-                <button type="submit" form="sign-in-name" className={primary}>
-                  Continue
-                </button>
-              )}
-              {failed && (
+              <span className="text-muted">2. Type this code there.</span>
+              <div className="flex items-center gap-2">
+                <code
+                  aria-label="Code to type"
+                  className="rounded-lg bg-well px-3 py-1.5 font-mono text-lg tracking-wider select-all"
+                >
+                  {started.code}
+                </code>
                 <button
                   type="button"
-                  onClick={() => {
-                    drop();
-                    setAttempt(attempt + 1);
-                  }}
-                  className={primary}
+                  onClick={copy}
+                  aria-label={copied ? "Copied" : "Copy the code"}
+                  title="Copy the code"
+                  className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
                 >
-                  Try again
+                  {copied ? (
+                    <Icon name="check" className="size-4" />
+                  ) : (
+                    <Icon name="copy" className="size-4" />
+                  )}
                 </button>
-              )}
-            </>
+              </div>
+              <span
+                role="status"
+                className="flex items-center gap-2 text-muted"
+              >
+                <Icon name="loader" className="size-3.5 animate-spin" />
+                Waiting for you to sign in…
+              </span>
+            </li>
+          ) : (
+            <li>
+              <form onSubmit={send} className="flex flex-col gap-1.5">
+                <label htmlFor="sign-in-code" className="text-muted">
+                  {flow === "login"
+                    ? "2. If Claude's page shows a code, paste it here."
+                    : "2. Paste the code Claude shows."}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="sign-in-code"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    disabled={sent}
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoFocus
+                    className={`${field} min-w-0 flex-1 font-mono`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={sent || sending || !code.trim()}
+                    className={primary}
+                  >
+                    Send
+                  </button>
+                </div>
+                {refused && (
+                  <span role="alert" className="text-red">
+                    {refused}
+                  </span>
+                )}
+                {(sent || flow === "login") && (
+                  <span
+                    role="status"
+                    className="flex items-center gap-2 text-muted"
+                  >
+                    <Icon name="loader" className="size-3.5 animate-spin" />
+                    {sent
+                      ? "Checking the code…"
+                      : "Waiting for you to sign in…"}
+                  </span>
+                )}
+              </form>
+            </li>
           )}
-        </div>
+        </ol>
+      )}
+      <div className="flex justify-end gap-2">
+        {done ? (
+          <button type="button" onClick={onClose} autoFocus className={primary}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={close} className={button}>
+              Cancel
+            </button>
+            {naming && (
+              <button type="submit" form="sign-in-name" className={primary}>
+                Continue
+              </button>
+            )}
+            {failed && (
+              <button
+                type="button"
+                onClick={() => {
+                  drop();
+                  setAttempt(attempt + 1);
+                }}
+                className={primary}
+              >
+                Try again
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </>
   );
 }
 
 // An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zerod takes it only on its own
 // machine, keeps it in a file only the user reads, and never shows it again.
-function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; onClose: () => void }) {
+function KeyForm({
+  cli,
+  provider: first,
+  onClose,
+}: {
+  cli: Provider;
+  provider?: (typeof openCode)[number];
+  onClose: () => void;
+}) {
   // OpenCode's key: whose, picked here.
   const [provider, setProvider] = useState(first);
   const [label, setLabel] = useState("");
@@ -882,7 +1322,12 @@ function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: 
     setBusy(true);
     setError(null);
     try {
-      await zero.saveKey({ cli, label: label.trim() || (provider?.name ?? title), variable: provider?.variable, value: key.trim() });
+      await zero.saveKey({
+        cli,
+        label: label.trim() || (provider?.name ?? title),
+        variable: provider?.variable,
+        value: key.trim(),
+      });
       onClose();
     } catch (e) {
       setError(`Zero couldn't save it: ${errorText(e)}`);
@@ -894,13 +1339,26 @@ function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: 
       <div className="flex flex-col gap-1.5">
         <h4 className={sheetTitle}>{title}</h4>
         <p className={sheetSays}>
-          {provider ? `Given to OpenCode as ${provider.variable}.` : "Billed per use."} Zero keeps it on its machine and never shows it again.
+          {provider
+            ? `Given to OpenCode as ${provider.variable}.`
+            : "Billed per use."}{" "}
+          Zero keeps it on its machine and never shows it again.
         </p>
       </div>
       {provider && (
-        <div role="group" aria-label="Provider" className="flex flex-wrap gap-1.5">
+        <div
+          role="group"
+          aria-label="Provider"
+          className="flex flex-wrap gap-1.5"
+        >
           {openCode.map((p) => (
-            <button key={p.name} type="button" aria-pressed={p === provider} onClick={() => setProvider(p)} className={`${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`}>
+            <button
+              key={p.name}
+              type="button"
+              aria-pressed={p === provider}
+              onClick={() => setProvider(p)}
+              className={`${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`}
+            >
               {p.name}
             </button>
           ))}
@@ -908,11 +1366,25 @@ function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: 
       )}
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Name
-        <input data-1p-ignore value={label} onChange={(e) => setLabel(e.target.value)} placeholder={provider?.name ?? title} autoFocus className={field} />
+        <input
+          data-1p-ignore
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder={provider?.name ?? title}
+          autoFocus
+          className={field}
+        />
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Key
-        <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} className={`${field} font-mono`} />
+        <input
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          className={`${field} font-mono`}
+        />
       </label>
       {error && (
         <p role="alert" className="text-sm text-red">
@@ -920,10 +1392,19 @@ function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: 
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" disabled={busy} onClick={onClose} className={button}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onClose}
+          className={button}
+        >
           Cancel
         </button>
-        <button type="submit" disabled={busy || !key.trim()} className={primary}>
+        <button
+          type="submit"
+          disabled={busy || !key.trim()}
+          className={primary}
+        >
           Save
         </button>
       </div>

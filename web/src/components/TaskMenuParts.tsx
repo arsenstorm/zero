@@ -5,15 +5,43 @@ import { goesWith } from "../lib/board";
 import { copy, copyLater, titleLink } from "../lib/copy";
 import { capital } from "../lib/models";
 import { bytes } from "../lib/details";
-import { lastOpenIn, none, openIcon, openIn, openOrder, openTargets } from "../lib/open-in";
-import { type BoardState, errorText, markWaits, nameOf, placeOf, teamOf, useZero, zero } from "../lib/zero";
+import {
+  lastOpenIn,
+  none,
+  openIcon,
+  openIn,
+  openOrder,
+  openTargets,
+} from "../lib/open-in";
+import {
+  type BoardState,
+  errorText,
+  markWaits,
+  nameOf,
+  placeOf,
+  teamOf,
+  useZero,
+  zero,
+} from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
 import type { Ask, Asking, Fail } from "./TaskMenu";
 import { WorkspaceGlyph } from "./WorkspaceMark";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "./ui/dropdown-menu";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+} from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
 
@@ -31,13 +59,21 @@ Where is this task now? Answer in two or three lines, then post the same as a Ze
 // The states the user may set when its agent can't know (the last of it was the user's own work).
 const settable: BoardState[] = ["done", "waiting", "blocked"];
 
-
 // A folder zerod made for a task started without a project: its own, in ~/Zero (Projects.isTaskFolder).
 // ponytail: the home read from the path's shape (/Users/x or /home/x); zerod checks it again on setCwd.
-const ownFolder = (cwd?: string) => !!cwd && /^\/(Users|home)\/[^/]+\/Zero\/[^/]+$/.test(cwd);
+const ownFolder = (cwd?: string) =>
+  !!cwd && /^\/(Users|home)\/[^/]+\/Zero\/[^/]+$/.test(cwd);
 
 // The items, mounted only while a menu is open: a sidebar of rows reads nothing until one is.
-export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
+export function TaskItems({
+  id,
+  ask,
+  fail,
+}: {
+  id: string;
+  ask: Ask;
+  fail: Fail;
+}) {
   const navigate = useNavigate();
   const router = useRouter();
   const rows = useZero((s) => s.rows);
@@ -49,16 +85,30 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
   const lead = rows.find((r) => r.session === (placeOf(tasks, id)?.lead ?? id));
   const row = rows.find((r) => r.session === id);
   // Paused by the user: its own state on its row, or a worker's on its lead's.
-  const paused = row ? row.own === "paused" : lead?.team?.find((m) => m.session === id)?.state === "paused";
-  const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
+  const paused = row
+    ? row.own === "paused"
+    : lead?.team?.find((m) => m.session === id)?.state === "paused";
+  const state = row
+    ? (row.own ?? row.state)
+    : lead?.team?.find((m) => m.session === id)?.state;
   const title = row?.task ?? (own ? nameOf(own) : id);
   const link = `${location.origin}/t/${id}`;
   // Its ticket rides on its summary too (zerod sends a task whole but for its items), so a row never opened has it.
-  const ticket = conversation?.ticket ?? (own as { ticket?: string | null } | undefined)?.ticket;
+  const ticket =
+    conversation?.ticket ??
+    (own as { ticket?: string | null } | undefined)?.ticket;
   const status = conversation?.status;
-  const turn = status === "working" || status === "waiting" || status === "starting";
+  const turn =
+    status === "working" || status === "waiting" || status === "starting";
   // Leads it could go under: the other leads of its machine and workspace (a task joins a tree at its lead).
-  const leads = worker ? [] : rows.filter((r) => r.session !== id && (r.device ?? null) === (row?.device ?? null) && (r.workspace ?? "zero") === (row?.workspace ?? "zero"));
+  const leads = worker
+    ? []
+    : rows.filter(
+        (r) =>
+          r.session !== id &&
+          (r.device ?? null) === (row?.device ?? null) &&
+          (r.workspace ?? "zero") === (row?.workspace ?? "zero")
+      );
   const others = rows.some((r) => r.session !== id);
   // Out of its own ~/Zero folder into a project of zerod's machine (a joined Mac's projects are its own).
   const movable = !worker && !row?.device && ownFolder(conversation?.cwd);
@@ -75,16 +125,26 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
   // "Open in": the apps on zerod's machine its folder opens in. A window opens there, so only zerod's own page offers
   // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts).
   const relayed = useZero((s) => s.relayed);
-  const places = openOrder(use(!relayed && !row?.device ? openTargets(id) : none), lastOpenIn());
+  const places = openOrder(
+    use(!relayed && !row?.device ? openTargets(id) : none),
+    lastOpenIn()
+  );
   const path = conversation?.cwd ?? own?.cwd;
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
-  const act = (what: string, op: string, fields: Record<string, unknown> = {}) => () =>
-    zero.call(op, { session: id, ...fields }).catch((e) => fail(`Zero couldn't ${what}: ${errorText(e)}`));
+  const act =
+    (what: string, op: string, fields: Record<string, unknown> = {}) =>
+    () =>
+      zero
+        .call(op, { session: id, ...fields })
+        .catch((e) => fail(`Zero couldn't ${what}: ${errorText(e)}`));
   // Its files go with it: asked first when it has any (the Mac's MoveDialog), moved at once when it has none.
   async function moveTo(project: { path: string; name: string }) {
     const listed = await folder(id, "", true).catch(() => null);
-    const files = listed ? listed.entries.filter((e) => e.name !== ".git").length + (listed.more ?? 0) : 1;
+    const files = listed
+      ? listed.entries.filter((e) => e.name !== ".git").length +
+        (listed.more ?? 0)
+      : 1;
     if (!files) return act("move it", "setCwd", { cwd: project.path })();
     ask({ kind: "move", to: { ...project, files } });
   }
@@ -105,7 +165,14 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             // One that wouldn't show now says why on hover: never picked to show nothing.
             const waits = state === s ? null : markWaits(rows, id, s);
             return (
-              <DropdownMenuItem key={s} disabled={!!waits} title={waits ?? undefined} data-current={state === s || undefined} className="[&_svg]:text-current!" onClick={act("set its status", "setStatus", { state: s })}>
+              <DropdownMenuItem
+                key={s}
+                disabled={!!waits}
+                title={waits ?? undefined}
+                data-current={state === s || undefined}
+                className="[&_svg]:text-current!"
+                onClick={act("set its status", "setStatus", { state: s })}
+              >
                 <span aria-hidden className="contents">
                   <StateIcon state={s} />
                 </span>
@@ -123,12 +190,35 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             <Icon name="layers" />
             Workspace
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
+          <DropdownMenuContent
+            side="right"
+            align="start"
+            sideOffset={4}
+            className="max-h-80 max-w-72 overflow-y-auto"
+          >
             {workspaces.map((w) => {
-              const here = w.id === (row?.workspace ?? own?.workspace ?? "zero");
+              const here =
+                w.id === (row?.workspace ?? own?.workspace ?? "zero");
               return (
-                <DropdownMenuItem key={w.id} data-current={here || undefined} onClick={here ? undefined : () => zero.placeInWorkspace(id, w.id).catch((e) => fail(`Zero couldn't move it: ${errorText(e)}`))}>
-                  <WorkspaceGlyph glyph={w.glyph} fill="glyph" className="size-4 shrink-0 text-menu-icon" />
+                <DropdownMenuItem
+                  key={w.id}
+                  data-current={here || undefined}
+                  onClick={
+                    here
+                      ? undefined
+                      : () =>
+                          zero
+                            .placeInWorkspace(id, w.id)
+                            .catch((e) =>
+                              fail(`Zero couldn't move it: ${errorText(e)}`)
+                            )
+                  }
+                >
+                  <WorkspaceGlyph
+                    glyph={w.glyph}
+                    fill="glyph"
+                    className="size-4 shrink-0 text-menu-icon"
+                  />
                   <span className="truncate">{w.name}</span>
                   {here && <Icon name="check" className="ml-auto" />}
                 </DropdownMenuItem>
@@ -138,7 +228,9 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
         </DropdownMenuSub>
       )}
       {worker ? (
-        <DropdownMenuItem onClick={act("detach it", "setParent", { args: { parent: null } })}>
+        <DropdownMenuItem
+          onClick={act("detach it", "setParent", { args: { parent: null } })}
+        >
           <Icon name="link-slash" />
           Detach from lead
         </DropdownMenuItem>
@@ -149,9 +241,19 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
               <Icon name="unordered-list" />
               Move under
             </DropdownMenuSubTrigger>
-            <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
+            <DropdownMenuContent
+              side="right"
+              align="start"
+              sideOffset={4}
+              className="max-h-80 max-w-72 overflow-y-auto"
+            >
               {leads.map((r) => (
-                <DropdownMenuItem key={r.session} onClick={act("move it", "setParent", { args: { parent: r.session } })}>
+                <DropdownMenuItem
+                  key={r.session}
+                  onClick={act("move it", "setParent", {
+                    args: { parent: r.session },
+                  })}
+                >
                   <span className="truncate">{r.task}</span>
                 </DropdownMenuItem>
               ))}
@@ -165,9 +267,18 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             <Icon name="folder" />
             Move to project
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
+          <DropdownMenuContent
+            side="right"
+            align="start"
+            sideOffset={4}
+            className="max-h-80 max-w-72 overflow-y-auto"
+          >
             {(projects ?? []).map((p) => (
-              <DropdownMenuItem key={p.path} onClick={() => moveTo(p)} title={p.path}>
+              <DropdownMenuItem
+                key={p.path}
+                onClick={() => moveTo(p)}
+                title={p.path}
+              >
                 <Icon name="folder" />
                 <span className="truncate">{p.name}</span>
               </DropdownMenuItem>
@@ -175,7 +286,11 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             {!!projects?.length && <DropdownMenuSeparator />}
             <DropdownMenuItem
               onClick={() =>
-                zero.addProjectFolder(conversation!.cwd).catch((e) => fail(`Zero couldn't make it a project: ${errorText(e)}`))
+                zero
+                  .addProjectFolder(conversation!.cwd)
+                  .catch((e) =>
+                    fail(`Zero couldn't make it a project: ${errorText(e)}`)
+                  )
               }
             >
               <Icon name="folder-plus" />
@@ -191,22 +306,34 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={act("ask it", "notify", { text: statusCheck, from: "zero" })}>
+      <DropdownMenuItem
+        onClick={act("ask it", "notify", { text: statusCheck, from: "zero" })}
+      >
         <Icon name="message-check" />
         Ask for a status update
       </DropdownMenuItem>
       {paused ? (
-        <DropdownMenuItem onClick={act("resume it", "unpause", { sessions: [id] })}>
+        <DropdownMenuItem
+          onClick={act("resume it", "unpause", { sessions: [id] })}
+        >
           <Icon name="media-play" />
           Resume
         </DropdownMenuItem>
       ) : (
         <>
-          <DropdownMenuItem onClick={act("pause it", "pause", { sessions: [id] })}>
+          <DropdownMenuItem
+            onClick={act("pause it", "pause", { sessions: [id] })}
+          >
             <Icon name="circle-pause" />
             Pause
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={turn ? () => ask({ kind: "restart" }) : act("restart its agent", "restartAgent")}>
+          <DropdownMenuItem
+            onClick={
+              turn
+                ? () => ask({ kind: "restart" })
+                : act("restart its agent", "restartAgent")
+            }
+          >
             <Icon name="arrow-rotate-clockwise" />
             Restart agent
           </DropdownMenuItem>
@@ -236,11 +363,29 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             <Icon name="file-link" />
             Copy title as link
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.whole(id).then((c) => t.lastAnswer(c.items))), "It has no answer yet to copy.")}>
+          <DropdownMenuItem
+            onClick={() =>
+              copyLater(
+                texts().then((t) =>
+                  t.whole(id).then((c) => t.lastAnswer(c.items))
+                ),
+                "It has no answer yet to copy."
+              )
+            }
+          >
             <Icon name="quote" />
             Copy last answer
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.whole(id).then((c) => t.markdown(title, c.items))), "")}>
+          <DropdownMenuItem
+            onClick={() =>
+              copyLater(
+                texts().then((t) =>
+                  t.whole(id).then((c) => t.markdown(title, c.items))
+                ),
+                ""
+              )
+            }
+          >
             <Icon name="file-content" />
             Copy conversation as Markdown
           </DropdownMenuItem>
@@ -256,7 +401,21 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
               Copy branch name
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.taskPrompt(id, title, row ?? lead?.team?.find((m) => m.session === id), row?.issues)), "")}>
+          <DropdownMenuItem
+            onClick={() =>
+              copyLater(
+                texts().then((t) =>
+                  t.taskPrompt(
+                    id,
+                    title,
+                    row ?? lead?.team?.find((m) => m.session === id),
+                    row?.issues
+                  )
+                ),
+                ""
+              )
+            }
+          >
             <Icon name="wand-sparkle" />
             Copy as prompt
           </DropdownMenuItem>
@@ -270,7 +429,14 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
           </DropdownMenuSubTrigger>
           <DropdownMenuContent side="right" align="start" sideOffset={4}>
             {places.map((t) => (
-              <DropdownMenuItem key={t.id} onClick={() => openIn(id, t).catch((e) => fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`))}>
+              <DropdownMenuItem
+                key={t.id}
+                onClick={() =>
+                  openIn(id, t).catch((e) =>
+                    fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
+                  )
+                }
+              >
                 <Icon name={openIcon[t.kind]} />
                 {t.name}
               </DropdownMenuItem>
@@ -293,12 +459,27 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             // open, as the task leaves; from a row's menu the page open stays, the notice on it. Still there when zerod
             // answers: the id goes in, or a refusal takes the notice back (the task's row is back already).
             const at = Date.now();
-            const here = () => router.state.location.state.savedForLater?.at === at;
+            const here = () =>
+              router.state.location.state.savedForLater?.at === at;
             const stays = !goesWith(router.state.location.pathname, id, tasks);
-            const say = (saved: { id: string; at: number } | undefined, replace: boolean) =>
+            const say = (
+              saved: { id: string; at: number } | undefined,
+              replace: boolean
+            ) =>
               stays
-                ? router.navigate({ to: router.state.location.pathname as "/", search: true, hash: true, replace: true, resetScroll: false, state: (s) => ({ ...s, savedForLater: saved }) })
-                : navigate({ to: "/", replace, state: saved ? { savedForLater: saved } : {} });
+                ? router.navigate({
+                    to: router.state.location.pathname as "/",
+                    search: true,
+                    hash: true,
+                    replace: true,
+                    resetScroll: false,
+                    state: (s) => ({ ...s, savedForLater: saved }),
+                  })
+                : navigate({
+                    to: "/",
+                    replace,
+                    state: saved ? { savedForLater: saved } : {},
+                  });
             say({ id: "", at }, false);
             zero.call("saveForLater", { session: id }).then(
               (item) => {
@@ -308,7 +489,7 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
               (e) => {
                 if (here()) say(undefined, true);
                 zero.fail(`Zero couldn't save it for later: ${errorText(e)}`);
-              },
+              }
             );
           }}
         >
@@ -326,7 +507,23 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
 
 // The dialogs the items open, apart from them: a menu's rows go as it closes. `back`: where the focus goes after (the ⋯;
 // on a row, the browser's default). Mounted while one is asked for.
-export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }: { id: string; name: string; workers: number; back?: RefObject<HTMLElement | null>; asking: Asking; setAsking: (asking: Asking | null) => void; fail: Fail }) {
+export function TaskDialogs({
+  id,
+  name,
+  workers,
+  back,
+  asking,
+  setAsking,
+  fail,
+}: {
+  id: string;
+  name: string;
+  workers: number;
+  back?: RefObject<HTMLElement | null>;
+  asking: Asking;
+  setAsking: (asking: Asking | null) => void;
+  fail: Fail;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -334,7 +531,14 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
   // What the task and its workers left running (zerod's left.rs), asked about as it's archived.
   const all = useZero((s) => s.left);
   const tasks = useZero((s) => s.tasks);
-  const left = asking.kind === "archive" ? [id, ...teamOf(tasks, id).map((t) => t.id)].flatMap((session) => (all?.[session]?.things.length ? [[session, all[session]] as const] : [])) : [];
+  const left =
+    asking.kind === "archive"
+      ? [id, ...teamOf(tasks, id).map((t) => t.id)].flatMap((session) =>
+          all?.[session]?.things.length
+            ? [[session, all[session]] as const]
+            : []
+        )
+      : [];
   const [stopLeft, setStopLeft] = useState(true);
   // Opened on Cancel, as before the box was there: Return never ticks or archives unasked.
   const cancel = useRef<HTMLButtonElement>(null);
@@ -354,13 +558,18 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
       setBusy(false);
     }
   }
-  const close = (open: boolean) => !open && !busy && (setAsking(null), setError(null));
+  const close = (open: boolean) =>
+    !open && !busy && (setAsking(null), setError(null));
   // Gone from the lists at once (zero.guess), so home at once when its page (or a worker's) is the one open: from a
   // row's menu, the page open stays. Refused, it comes back, and the Rail says why, as this menu may have gone with
   // its row.
   function archive() {
     setAsking(null);
-    const leaves = goesWith(router.state.location.pathname, id, zero.state.tasks);
+    const leaves = goesWith(
+      router.state.location.pathname,
+      id,
+      zero.state.tasks
+    );
     // What it and its workers left running is stopped first, unless unticked (the Mac's ArchiveDialog).
     const stopping = stopLeft ? left.map(([session]) => session) : [];
     Promise.all(stopping.map((session) => zero.call("stopLeft", { session })))
@@ -371,18 +580,44 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
 
   return (
     <>
-      {kind === "rename" && <NameDialog title="Rename" label="Rename" value={name} finalFocus={back} onClose={() => setAsking(null)} save={async (label) => void zero.rename(id, label).catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`))} />}
+      {kind === "rename" && (
+        <NameDialog
+          title="Rename"
+          label="Rename"
+          value={name}
+          finalFocus={back}
+          onClose={() => setAsking(null)}
+          save={async (label) =>
+            void zero
+              .rename(id, label)
+              .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`))
+          }
+        />
+      )}
 
-      <Dialog open={kind === "archive" || kind === "restart" || kind === "move"} onOpenChange={close}>
+      <Dialog
+        open={kind === "archive" || kind === "restart" || kind === "move"}
+        onOpenChange={close}
+      >
         {/* Closed, the focus goes back to `back`: the menu item that opened it is gone. */}
-        <DialogContent initialFocus={cancel} finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
+        <DialogContent
+          initialFocus={cancel}
+          finalFocus={back}
+          className="w-[min(340px,calc(100vw-2rem))]"
+        >
           <div className="flex flex-col gap-1.5">
             {kind === "move" && moving ? (
               <>
                 {/* The folder named once, in the title, cut at 2 lines: never a dialog grown by a long name. */}
-                <DialogTitle className="line-clamp-2 wrap-anywhere">Move to “{moving.name}”?</DialogTitle>
+                <DialogTitle className="line-clamp-2 wrap-anywhere">
+                  Move to “{moving.name}”?
+                </DialogTitle>
                 <DialogDescription>
-                  Its {moving.files === 1 ? "file goes" : `${moving.files} files go`} with it. If a file there has the same name, nothing moves.
+                  Its{" "}
+                  {moving.files === 1
+                    ? "file goes"
+                    : `${moving.files} files go`}{" "}
+                  with it. If a file there has the same name, nothing moves.
                 </DialogDescription>
               </>
             ) : kind === "restart" ? (
@@ -392,9 +627,15 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
               </>
             ) : (
               <>
-                <DialogTitle className="line-clamp-2 wrap-anywhere">Archive “{name}”?</DialogTitle>
+                <DialogTitle className="line-clamp-2 wrap-anywhere">
+                  Archive “{name}”?
+                </DialogTitle>
                 <DialogDescription>
-                  {workers === 0 ? "" : workers === 1 ? "Its worker goes with it. " : `Its ${workers} workers go with it. `}
+                  {workers === 0
+                    ? ""
+                    : workers === 1
+                      ? "Its worker goes with it. "
+                      : `Its ${workers} workers go with it. `}
                   Bring {workers ? "them" : "it"} back from Archived tasks.
                 </DialogDescription>
               </>
@@ -403,25 +644,51 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
           {left.length > 0 && (
             <div className="flex flex-col gap-1.5 text-[13px]">
               <label className="flex min-h-6 items-center gap-2">
-                <input type="checkbox" checked={stopLeft} onChange={(e) => setStopLeft(e.target.checked)} className="size-4 shrink-0 accent-knob" />
+                <input
+                  type="checkbox"
+                  checked={stopLeft}
+                  onChange={(e) => setStopLeft(e.target.checked)}
+                  className="size-4 shrink-0 accent-knob"
+                />
                 Stop what {left.length > 1 ? "they" : "it"} left running too
               </label>
               <ul className="flex flex-col gap-1 pl-6 text-[12px] text-muted">
-                {left.flatMap(([, l]) => l.things).map((t) => (
-                  <li key={t.id} className="flex items-center gap-1.5">
-                    <Icon name={t.kind === "process" ? "terminal" : t.kind === "simulator" ? "mobile" : "layers"} className="size-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate" title={t.name}>
-                      {t.name || "A process"}
-                    </span>
-                    {t.memory > 0 && <span className="shrink-0 tabular-nums">{bytes(t.memory)}</span>}
-                  </li>
-                ))}
+                {left
+                  .flatMap(([, l]) => l.things)
+                  .map((t) => (
+                    <li key={t.id} className="flex items-center gap-1.5">
+                      <Icon
+                        name={
+                          t.kind === "process"
+                            ? "terminal"
+                            : t.kind === "simulator"
+                              ? "mobile"
+                              : "layers"
+                        }
+                        className="size-3.5 shrink-0"
+                      />
+                      <span className="min-w-0 flex-1 truncate" title={t.name}>
+                        {t.name || "A process"}
+                      </span>
+                      {t.memory > 0 && (
+                        <span className="shrink-0 tabular-nums">
+                          {bytes(t.memory)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
               </ul>
             </div>
           )}
           {error && (
             <p role="alert" className="text-sm text-red">
-              Zero couldn't {kind === "move" ? "move it" : kind === "restart" ? "restart it" : "archive it"}: {error}
+              Zero couldn't{" "}
+              {kind === "move"
+                ? "move it"
+                : kind === "restart"
+                  ? "restart it"
+                  : "archive it"}
+              : {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
@@ -433,27 +700,54 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
               disabled={busy}
               onClick={() =>
                 kind === "move" && moving
-                  ? confirm(() => zero.call("setCwd", { session: id, cwd: moving.path }))
+                  ? confirm(() =>
+                      zero.call("setCwd", { session: id, cwd: moving.path })
+                    )
                   : kind === "restart"
                     ? confirm(() => zero.call("restartAgent", { session: id }))
                     : archive()
               }
               className={primary}
             >
-              {kind === "move" ? "Move" : kind === "restart" ? "Restart" : "Archive"}
+              {kind === "move"
+                ? "Move"
+                : kind === "restart"
+                  ? "Restart"
+                  : "Archive"}
             </button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {kind === "pair" && <PairDialog id={id} name={name} finalFocus={back} onClose={() => setAsking(null)} pick={(other) => zero.call("introduce", { session: id, args: { other } })} />}
-
+      {kind === "pair" && (
+        <PairDialog
+          id={id}
+          name={name}
+          finalFocus={back}
+          onClose={() => setAsking(null)}
+          pick={(other) =>
+            zero.call("introduce", { session: id, args: { other } })
+          }
+        />
+      )}
     </>
   );
 }
 
 // Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).
-function PairDialog({ id, name, finalFocus, onClose, pick }: { id: string; name: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; pick: (other: string) => Promise<unknown> }) {
+function PairDialog({
+  id,
+  name,
+  finalFocus,
+  onClose,
+  pick,
+}: {
+  id: string;
+  name: string;
+  finalFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  pick: (other: string) => Promise<unknown>;
+}) {
   const others = useZero((s) => s.rows).filter((r) => r.session !== id);
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -471,12 +765,22 @@ function PairDialog({ id, name, finalFocus, onClose, pick }: { id: string; name:
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent finalFocus={finalFocus} className="w-[min(440px,calc(100vw-2rem))]">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="w-[min(440px,calc(100vw-2rem))]"
+      >
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Work with another task</DialogTitle>
-          <DialogDescription>{name} and the task you pick each hear about the other and how to reach it, and settle between them what they can.</DialogDescription>
+          <DialogDescription>
+            {name} and the task you pick each hear about the other and how to
+            reach it, and settle between them what they can.
+          </DialogDescription>
         </div>
-        <div role="listbox" aria-label="Tasks" className="-mx-1 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-1">
+        <div
+          role="listbox"
+          aria-label="Tasks"
+          className="-mx-1 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-1"
+        >
           {others.map((r) => (
             <button
               key={r.session}
@@ -487,7 +791,9 @@ function PairDialog({ id, name, finalFocus, onClose, pick }: { id: string; name:
               className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm hover:bg-hover aria-selected:bg-selected md:h-[30px]"
             >
               <span className="min-w-0 flex-1 truncate">{r.task}</span>
-              {chosen === r.session && <Icon name="check" className="size-3.5" />}
+              {chosen === r.session && (
+                <Icon name="check" className="size-3.5" />
+              )}
             </button>
           ))}
         </div>
@@ -500,7 +806,12 @@ function PairDialog({ id, name, finalFocus, onClose, pick }: { id: string; name:
           <DialogClose disabled={busy} className={button}>
             Cancel
           </DialogClose>
-          <button type="button" disabled={!chosen || busy} onClick={go} className={primary}>
+          <button
+            type="button"
+            disabled={!chosen || busy}
+            onClick={go}
+            className={primary}
+          >
             Work together
           </button>
         </div>

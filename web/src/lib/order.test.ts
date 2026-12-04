@@ -1,11 +1,34 @@
 import { expect, test } from "bun:test";
 import type { Machine } from "./network";
-import { begun, byOrder, heldAt, holdOf, taskOrder, type View, walked } from "./order";
+import {
+  begun,
+  byOrder,
+  heldAt,
+  holdOf,
+  taskOrder,
+  type View,
+  walked,
+} from "./order";
 import type { BoardRow } from "./zero";
 
-const row = (session: string, state: BoardRow["state"], at: number, more: Partial<BoardRow> = {}): BoardRow => ({ session, task: session, state, at, asks: [], ...more });
-const task = (id: string, parent?: string) => ({ id, provider: "claude" as const, cwd: "/x", parent });
-const view = (more: Partial<View> = {}): View => ({ sort: "state", opened: new Set(), folded: new Set(), ...more });
+const row = (
+  session: string,
+  state: BoardRow["state"],
+  at: number,
+  more: Partial<BoardRow> = {}
+): BoardRow => ({ session, task: session, state, at, asks: [], ...more });
+const task = (id: string, parent?: string) => ({
+  id,
+  provider: "claude" as const,
+  cwd: "/x",
+  parent,
+});
+const view = (more: Partial<View> = {}): View => ({
+  sort: "state",
+  opened: new Set(),
+  folded: new Set(),
+  ...more,
+});
 
 const rows = [
   row("idle-old", "idle", 1),
@@ -14,27 +37,82 @@ const rows = [
   row("elsewhere", "needsYou", 4, { workspace: "acme" }),
   row("theirs", "working", 5, { device: "mini" }),
 ];
-const tasks = [task("needs"), task("w-b", "needs"), task("w-a", "needs"), task("deep", "w-a")];
-const mini: Machine = { key: "mini", name: "Mini", away: false, since: null, limitedUntil: null, places: [{ workspace: "", name: null, leads: [rows[4]] }] };
+const tasks = [
+  task("needs"),
+  task("w-b", "needs"),
+  task("w-a", "needs"),
+  task("deep", "w-a"),
+];
+const mini: Machine = {
+  key: "mini",
+  name: "Mini",
+  away: false,
+  since: null,
+  limitedUntil: null,
+  places: [{ workspace: "", name: null, leads: [rows[4]] }],
+};
 
 test("this workspace's leads by urgency, newest first within one; other workspaces out", () => {
-  expect(taskOrder({ rows, tasks, others: [], workspace: "zero", view: view() })).toEqual(["needs", "idle-new", "idle-old"]);
+  expect(
+    taskOrder({ rows, tasks, others: [], workspace: "zero", view: view() })
+  ).toEqual(["needs", "idle-new", "idle-old"]);
 });
 
 test("by name when sorted so", () => {
-  expect(taskOrder({ rows, tasks, others: [], workspace: "zero", view: view({ sort: "name" }) })).toEqual(["idle-new", "idle-old", "needs"]);
+  expect(
+    taskOrder({
+      rows,
+      tasks,
+      others: [],
+      workspace: "zero",
+      view: view({ sort: "name" }),
+    })
+  ).toEqual(["idle-new", "idle-old", "needs"]);
 });
 
 test("a lead's workers under it when opened or holding the open task; a worker's worker never", () => {
-  const opened = taskOrder({ rows, tasks, others: [], workspace: "zero", view: view({ opened: new Set(["needs"]) }) });
+  const opened = taskOrder({
+    rows,
+    tasks,
+    others: [],
+    workspace: "zero",
+    view: view({ opened: new Set(["needs"]) }),
+  });
   expect(opened).toEqual(["needs", "w-a", "w-b", "idle-new", "idle-old"]);
-  expect(taskOrder({ rows, tasks, others: [], workspace: "zero", view: view(), holding: "needs" })).toEqual(opened);
+  expect(
+    taskOrder({
+      rows,
+      tasks,
+      others: [],
+      workspace: "zero",
+      view: view(),
+      holding: "needs",
+    })
+  ).toEqual(opened);
 });
 
 test("another machine's after this one's; a folded machine's out", () => {
-  expect(taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view() })).toEqual(["needs", "idle-new", "idle-old", "theirs"]);
-  expect(taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view({ folded: new Set(["here"]) }) })).toEqual(["theirs"]);
-  expect(taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view({ folded: new Set(["mini"]) }) })).toEqual(["needs", "idle-new", "idle-old"]);
+  expect(
+    taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view() })
+  ).toEqual(["needs", "idle-new", "idle-old", "theirs"]);
+  expect(
+    taskOrder({
+      rows,
+      tasks,
+      others: [mini],
+      workspace: "zero",
+      view: view({ folded: new Set(["here"]) }),
+    })
+  ).toEqual(["theirs"]);
+  expect(
+    taskOrder({
+      rows,
+      tasks,
+      others: [mini],
+      workspace: "zero",
+      view: view({ folded: new Set(["mini"]) }),
+    })
+  ).toEqual(["needs", "idle-new", "idle-old"]);
 });
 
 test("stepping goes through the order as it stood when the task opened, not the one opening it changed", () => {
@@ -47,16 +125,54 @@ test("stepping goes through the order as it stood when the task opened, not the 
   expect(walked(kept, ["e", "a", "d", "b"], "b")).toEqual(["a", "b", "d", "e"]);
   // Another task opened: its own walk, from the live list.
   expect(walked(kept, ["a", "c", "d", "b"], "c")).toEqual(["a", "c", "d", "b"]);
-  expect(begun(kept, ["a", "c", "d", "b"], "c")).toEqual({ order: ["a", "c", "d", "b"], at: "c" });
+  expect(begun(kept, ["a", "c", "d", "b"], "c")).toEqual({
+    order: ["a", "c", "d", "b"],
+    at: "c",
+  });
   // Not listed yet (the list still loading): nothing begun.
   expect(begun(null, [], "a")).toBeNull();
   expect(walked(null, ["a", "b"], "a")).toEqual(["a", "b"]);
 });
 
 test("states rank as zerod's board orders them; names as the Finder's", () => {
-  const all = (["offline", "idle", "done", "read", "paused", "waiting", "answered", "handed", "inTerminal", "working", "blocked", "trouble", "needsYou"] as const).map((s) => row(s, s, 1));
-  expect(all.sort(byOrder("state")).map((r) => r.state)).toEqual(["needsYou", "trouble", "blocked", "working", "inTerminal", "handed", "answered", "waiting", "paused", "read", "done", "idle", "offline"]);
-  expect(["Task 10", "Task 2", "task 1"].map((t) => row(t, "idle", 1)).sort(byOrder("name")).map((r) => r.task)).toEqual(["task 1", "Task 2", "Task 10"]);
+  const all = (
+    [
+      "offline",
+      "idle",
+      "done",
+      "read",
+      "paused",
+      "waiting",
+      "answered",
+      "handed",
+      "inTerminal",
+      "working",
+      "blocked",
+      "trouble",
+      "needsYou",
+    ] as const
+  ).map((s) => row(s, s, 1));
+  expect(all.sort(byOrder("state")).map((r) => r.state)).toEqual([
+    "needsYou",
+    "trouble",
+    "blocked",
+    "working",
+    "inTerminal",
+    "handed",
+    "answered",
+    "waiting",
+    "paused",
+    "read",
+    "done",
+    "idle",
+    "offline",
+  ]);
+  expect(
+    ["Task 10", "Task 2", "task 1"]
+      .map((t) => row(t, "idle", 1))
+      .sort(byOrder("name"))
+      .map((r) => r.task)
+  ).toEqual(["task 1", "Task 2", "Task 10"]);
 });
 
 test("the open task's row holds the place it had when it opened", () => {
@@ -64,22 +180,61 @@ test("the open task's row holds the place it had when it opened", () => {
   // b opened second in the list; read, it sorted to the end: held second.
   const held = holdOf(null, ["a", "b", "c", "d"], "b");
   expect(held).toEqual({ id: "b", index: 1 });
-  expect(heldAt(list(["a", "c", "d", "b"]), held).map((r) => r.session)).toEqual(["a", "b", "c", "d"]);
+  expect(
+    heldAt(list(["a", "c", "d", "b"]), held).map((r) => r.session)
+  ).toEqual(["a", "b", "c", "d"]);
   // Still open (or a worker of its opened): the same hold. The list shorter than its place: at the end.
   expect(holdOf(held, ["a", "c", "d", "b"], "b")).toBe(held);
   expect(heldAt(list(["b"]), held).map((r) => r.session)).toEqual(["b"]);
   // Another task opens: the first takes its own place, the new one is held where it is.
-  expect(holdOf(held, ["a", "c", "d", "b"], "d")).toEqual({ id: "d", index: 2 });
+  expect(holdOf(held, ["a", "c", "d", "b"], "d")).toEqual({
+    id: "d",
+    index: 2,
+  });
   // No task open, or one not in this list: nothing held, the list as sorted.
   expect(holdOf(held, ["a"], null)).toBeNull();
   expect(holdOf(null, ["a"], "z")).toBeNull();
-  expect(heldAt(list(["a", "b"]), null).map((r) => r.session)).toEqual(["a", "b"]);
+  expect(heldAt(list(["a", "b"]), null).map((r) => r.session)).toEqual([
+    "a",
+    "b",
+  ]);
 });
 
 test("the steps list the held row where the sidebar shows it", () => {
   const two = [row("first", "answered", 2), row("second", "answered", 1)];
-  expect(taskOrder({ rows: two, tasks: [], others: [], workspace: "zero", view: view(), lead: "second" })).toEqual(["first", "second"]);
-  const read = [row("first", "answered", 2), row("second", "read", 1), row("third", "waiting", 3)];
-  expect(taskOrder({ rows: read, tasks: [], others: [], workspace: "zero", view: view(), lead: "second" })).toEqual(["first", "second", "third"]);
-  expect(taskOrder({ rows: read, tasks: [], others: [], workspace: "zero", view: view(), lead: "third" })).toEqual(["first", "third", "second"]);
+  expect(
+    taskOrder({
+      rows: two,
+      tasks: [],
+      others: [],
+      workspace: "zero",
+      view: view(),
+      lead: "second",
+    })
+  ).toEqual(["first", "second"]);
+  const read = [
+    row("first", "answered", 2),
+    row("second", "read", 1),
+    row("third", "waiting", 3),
+  ];
+  expect(
+    taskOrder({
+      rows: read,
+      tasks: [],
+      others: [],
+      workspace: "zero",
+      view: view(),
+      lead: "second",
+    })
+  ).toEqual(["first", "second", "third"]);
+  expect(
+    taskOrder({
+      rows: read,
+      tasks: [],
+      others: [],
+      workspace: "zero",
+      view: view(),
+      lead: "third",
+    })
+  ).toEqual(["first", "third", "second"]);
 });

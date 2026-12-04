@@ -3,4 +3,5 @@
 // on the next, and an answer late for a task left behind changes nothing on the one open.
 export type Kept<T> = { id: string; value: T } | null;
 
-export const forTask = <T>(kept: Kept<T>, id: string): T | null => (kept && kept.id === id ? kept.value : null);
+export const forTask = <T>(kept: Kept<T>, id: string): T | null =>
+  kept && kept.id === id ? kept.value : null;

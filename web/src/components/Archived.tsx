@@ -24,20 +24,25 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
     if (status === "ready")
       zero.loadArchived().then(
         () => setError(null),
-        (e: Error) => setError(e.message),
+        (e: Error) => setError(e.message)
       );
   }, [status]);
   const ops: Ops = {
     unarchive: (id) => {
       setRefused(({ [id]: _was, ...rest }) => rest);
-      zero.unarchive(id).catch((e: Error) => setRefused((all) => ({ ...all, [id]: e.message })));
+      zero
+        .unarchive(id)
+        .catch((e: Error) =>
+          setRefused((all) => ({ ...all, [id]: e.message }))
+        );
     },
     refused: (id) => refused[id],
   };
 
   return (
     <>
-      <input data-1p-ignore
+      <input
+        data-1p-ignore
         type="search"
         aria-label="Search archived tasks"
         placeholder="Search"
@@ -47,14 +52,24 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
         autoComplete="off"
         className="h-11 rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:h-9 md:text-sm pointer-coarse:text-base"
       />
-      <div className={fills ? "-mx-1 min-h-0 flex-1 overflow-y-auto px-1" : undefined}>
+      <div
+        className={
+          fills ? "-mx-1 min-h-0 flex-1 overflow-y-auto px-1" : undefined
+        }
+      >
         {error ? (
           <p role="alert" className="text-sm text-red">
             Zero couldn't list them: {error}
           </p>
         ) : (
-          <Skeleton data={archived} sample={sample} label="Loading archived tasks">
-            {(list) => <List archived={list} search={search.trim()} ops={ops} />}
+          <Skeleton
+            data={archived}
+            sample={sample}
+            label="Loading archived tasks"
+          >
+            {(list) => (
+              <List archived={list} search={search.trim()} ops={ops} />
+            )}
           </Skeleton>
         )}
       </div>
@@ -63,10 +78,19 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
 }
 
 // Over the page, from the Tasks menu on a wider screen: 520 by 460, as the Mac's, the list scrolling in it.
-export default function ArchivedDialog({ finalFocus, onClose }: { finalFocus?: React.RefObject<HTMLElement | null>; onClose: () => void }) {
+export default function ArchivedDialog({
+  finalFocus,
+  onClose,
+}: {
+  finalFocus?: React.RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent finalFocus={finalFocus} className="h-[min(460px,calc(100dvh-2rem))] w-[min(520px,calc(100vw-2rem))]">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="h-[min(460px,calc(100dvh-2rem))] w-[min(520px,calc(100vw-2rem))]"
+      >
         <DialogTitle>Archived tasks</DialogTitle>
         <ArchivedTasks fills />
         <div className="flex justify-end">
@@ -79,18 +103,42 @@ export default function ArchivedDialog({ finalFocus, onClose }: { finalFocus?: R
 
 // Closed workers, folded away until asked for.
 // Until the list comes, Skullet draws three rows' bars in its shape.
-const sample: Archived[] = [1, 2, 3].map((n) => ({ id: `${n}`, task: "An archived task's name", at: 0, workers: 0 }));
+const sample: Archived[] = [1, 2, 3].map((n) => ({
+  id: `${n}`,
+  task: "An archived task's name",
+  at: 0,
+  workers: 0,
+}));
 
 // Unarchive goes at once (zero.guess); refused, the row comes back saying why.
-type Ops = { unarchive: (id: string) => void; refused: (id: string) => string | undefined };
+type Ops = {
+  unarchive: (id: string) => void;
+  refused: (id: string) => string | undefined;
+};
 
-function List({ archived, search, ops }: { archived: Archived[]; search: string; ops: Ops }) {
+function List({
+  archived,
+  search,
+  ops,
+}: {
+  archived: Archived[];
+  search: string;
+  ops: Ops;
+}) {
   const shown = foundIn(archived, search);
   const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
-  if (!shown.length) return <p className="pt-6 text-center text-sm text-faint">{archived.length ? "No archived task matches" : "Nothing archived"}</p>;
+  if (!shown.length)
+    return (
+      <p className="pt-6 text-center text-sm text-faint">
+        {archived.length ? "No archived task matches" : "Nothing archived"}
+      </p>
+    );
   return (
-    <ul aria-label="Archived tasks" className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke">
+    <ul
+      aria-label="Archived tasks"
+      className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke"
+    >
       {search
         ? shown.map((a) => <Row key={a.id} task={a} ops={ops} />)
         : shown
@@ -102,7 +150,11 @@ function List({ archived, search, ops }: { archived: Archived[]; search: string;
                   <Row task={a} ops={ops} bare />
                   {under.length > 0 && (
                     <div className="border-t border-stroke">
-                      <Folded title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`} workers={under} ops={ops} />
+                      <Folded
+                        title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`}
+                        workers={under}
+                        ops={ops}
+                      />
                     </div>
                   )}
                 </li>
@@ -110,19 +162,43 @@ function List({ archived, search, ops }: { archived: Archived[]; search: string;
             })}
       {!search && orphans.length > 0 && (
         <li>
-          <Folded title={orphans.length === 1 ? "1 worker of an open task" : `${orphans.length} workers of open tasks`} workers={orphans} ops={ops} />
+          <Folded
+            title={
+              orphans.length === 1
+                ? "1 worker of an open task"
+                : `${orphans.length} workers of open tasks`
+            }
+            workers={orphans}
+            ops={ops}
+          />
         </li>
       )}
     </ul>
   );
 }
 
-function Folded({ title, workers, ops }: { title: string; workers: Archived[]; ops: Ops }) {
+function Folded({
+  title,
+  workers,
+  ops,
+}: {
+  title: string;
+  workers: Archived[];
+  ops: Ops;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover active:bg-hover md:h-8">
-        <Icon name="chevron-right" className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover active:bg-hover md:h-8"
+      >
+        <Icon
+          name="chevron-right"
+          className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+        />
         {title}
       </button>
       {open && (
@@ -137,26 +213,43 @@ function Folded({ title, workers, ops }: { title: string; workers: Archived[]; o
 }
 
 // One archived task: its name, when it went (or what it last heard while archived), and Unarchive.
-function Row({ task, ops, bare }: { task: Archived; ops: Ops; bare?: boolean }) {
+function Row({
+  task,
+  ops,
+  bare,
+}: {
+  task: Archived;
+  ops: Ops;
+  bare?: boolean;
+}) {
   const workspaces = useZero((s) => s.workspaces);
   const error = ops.refused(task.id);
   const details = [
     stamp(task.at),
     task.workers ? workerCount(task.workers) : null,
     workspaces.find((w) => w.id === task.workspace)?.name,
-  ].filter(Boolean).join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const Tag = bare ? "div" : "li";
   return (
     <Tag className="flex min-h-14 items-center gap-3 px-4 py-2">
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[15px] font-medium md:text-sm">{task.task}</span>
+        <span className="truncate text-[15px] font-medium md:text-sm">
+          {task.task}
+        </span>
         {error ? (
           <span role="alert" className="text-[13px] text-red">
             {error}
           </span>
         ) : (
-          <span className="truncate text-[13px] text-muted tabular-nums" title={task.quiet ? details : undefined}>
-            {task.quiet && task.quietAt ? `${task.quiet} · ${stamp(task.quietAt)}` : details}
+          <span
+            className="truncate text-[13px] text-muted tabular-nums"
+            title={task.quiet ? details : undefined}
+          >
+            {task.quiet && task.quietAt
+              ? `${task.quiet} · ${stamp(task.quietAt)}`
+              : details}
           </span>
         )}
       </div>

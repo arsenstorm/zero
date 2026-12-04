@@ -7,7 +7,15 @@ import { TaskItem } from "@tiptap/extension-list";
 import type { Node as DocNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { type Editor, EditorContent, NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import {
+  type Editor,
+  EditorContent,
+  NodeViewContent,
+  type NodeViewProps,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  useEditor,
+} from "@tiptap/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { docOf, PadImage, padNodes, textOf } from "../lib/padDoc";
 import { address, mention, slugOf } from "../lib/pads";
@@ -18,11 +26,20 @@ import { Picture, TickBox } from "./Prose";
 function TaskView({ node, updateAttributes }: NodeViewProps) {
   const checked = !!node.attrs.checked;
   return (
-    <NodeViewWrapper className={`flex items-baseline ${checked ? "text-faint" : ""}`}>
+    <NodeViewWrapper
+      className={`flex items-baseline ${checked ? "text-faint" : ""}`}
+    >
       {/* The space after the box is the one the read text has there ("[ ] words"), kept as wide (in the style: the
           editor's own sheet folds the spaces of what isn't written in). */}
-      <span contentEditable={false} style={{ whiteSpace: "pre" }} className="shrink-0 text-ink select-none">
-        <TickBox checked={checked} tick={() => updateAttributes({ checked: !checked })} />{" "}
+      <span
+        contentEditable={false}
+        style={{ whiteSpace: "pre" }}
+        className="shrink-0 text-ink select-none"
+      >
+        <TickBox
+          checked={checked}
+          tick={() => updateAttributes({ checked: !checked })}
+        />{" "}
       </span>
       <NodeViewContent className="min-w-0 flex-1" />
     </NodeViewWrapper>
@@ -48,22 +65,48 @@ function shown(doc: DocNode, folded: string) {
       const base = slugOf(node.textContent.trim());
       const repeats = slugs.filter((s) => s === base).length;
       slugs.push(base);
-      found.push(Decoration.node(pos, end, { id: repeats ? `${base}-${repeats}` : base }));
+      found.push(
+        Decoration.node(pos, end, { id: repeats ? `${base}-${repeats}` : base })
+      );
     }
     if (node.type.name === "codeBlock") {
-      if (node.attrs.language) found.push(Decoration.node(pos, end, { "data-language": node.attrs.language }));
+      if (node.attrs.language)
+        found.push(
+          Decoration.node(pos, end, { "data-language": node.attrs.language })
+        );
       return false;
     }
-    if (!node.isText || !node.text || node.marks.some((m) => m.type.name === "link" || m.type.name === "code")) return;
-    for (const m of node.text.matchAll(new RegExp(address, "g"))) found.push(Decoration.inline(pos + m.index, pos + m.index + m[0].length, { nodeName: "a", href: m[0] }));
+    if (
+      !node.isText ||
+      !node.text ||
+      node.marks.some((m) => m.type.name === "link" || m.type.name === "code")
+    )
+      return;
+    for (const m of node.text.matchAll(new RegExp(address, "g")))
+      found.push(
+        Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
+          nodeName: "a",
+          href: m[0],
+        })
+      );
     for (const m of node.text.matchAll(new RegExp(mention, "g")))
-      if (zero.state.loops?.some((l) => l.name === m[0].slice(1))) found.push(Decoration.inline(pos + m.index, pos + m.index + m[0].length, { class: "font-medium text-token" }));
+      if (zero.state.loops?.some((l) => l.name === m[0].slice(1)))
+        found.push(
+          Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
+            class: "font-medium text-token",
+          })
+        );
   });
   const only = doc.childCount === 1 ? doc.firstChild : null;
-  if (only?.isTextblock && !only.content.size) found.push(Decoration.node(0, only.nodeSize, { class: "pad-empty", "data-placeholder": "Write here…" }));
+  if (only?.isTextblock && !only.content.size)
+    found.push(
+      Decoration.node(0, only.nodeSize, {
+        class: "pad-empty",
+        "data-placeholder": "Write here…",
+      })
+    );
   return DecorationSet.create(doc, found);
 }
-
 
 export type PadEditorProps = {
   /** The pad's Markdown, without its folded title line. */
@@ -88,13 +131,23 @@ export default function PadEditor(props: PadEditorProps) {
   const on = useRef(props);
   on.current = props;
   // The text the document was read from, and that document: what's written is told apart from it (textOf).
-  const base = useRef<{ text: string; doc: DocNode | null }>({ text, doc: null });
+  const base = useRef<{ text: string; doc: DocNode | null }>({
+    text,
+    doc: null,
+  });
   // The text last given to the page: the same text coming back is this editor's own, anything else is read in.
   const sent = useRef(text);
   const made = useRef<Editor | null>(null);
   const extensions = useMemo(
     () => [
-      ...padNodes(TaskItem.extend({ addNodeView: () => ReactNodeViewRenderer(TaskView, { as: "li" }) }), PadImage.extend({ addNodeView: () => ReactNodeViewRenderer(PictureView) })),
+      ...padNodes(
+        TaskItem.extend({
+          addNodeView: () => ReactNodeViewRenderer(TaskView, { as: "li" }),
+        }),
+        PadImage.extend({
+          addNodeView: () => ReactNodeViewRenderer(PictureView),
+        })
+      ),
       Extension.create({
         name: "padShown",
         // The Mac's key for it (Settings › Shortcuts), beside the editor's own.
@@ -112,17 +165,31 @@ export default function PadEditor(props: PadEditorProps) {
                 const list = state.selection.$from.node(-2);
                 // ponytail: only a list of this one bullet (the "- " just typed): the whole list turns, and one with
                 // other bullets would turn them all. Split the list at the item if that is wanted.
-                if (item?.type.name !== "listItem" || list?.type.name !== "bulletList" || list.childCount !== 1) return null;
+                if (
+                  item?.type.name !== "listItem" ||
+                  list?.type.name !== "bulletList" ||
+                  list.childCount !== 1
+                )
+                  return null;
                 const run = chain().deleteRange(range).toggleTaskList();
-                (match[1] === "x" ? run.updateAttributes("taskItem", { checked: true }) : run).run();
+                (match[1] === "x"
+                  ? run.updateAttributes("taskItem", { checked: true })
+                  : run
+                ).run();
               },
             }),
           ];
         },
-        addProseMirrorPlugins: () => [new Plugin({ props: { decorations: (state) => shown(state.doc, on.current.folded) } })],
+        addProseMirrorPlugins: () => [
+          new Plugin({
+            props: {
+              decorations: (state) => shown(state.doc, on.current.folded),
+            },
+          }),
+        ],
       }),
     ],
-    [],
+    []
   );
   const editor = useEditor({
     extensions,
@@ -130,25 +197,48 @@ export default function PadEditor(props: PadEditorProps) {
     immediatelyRender: false,
     autofocus: props.fresh ? "end" : false,
     editorProps: {
-      attributes: { class: "prose-zero pad-text text-[15px] pointer-coarse:text-base outline-none", "aria-label": "Text", spellcheck: "true" },
+      attributes: {
+        class:
+          "prose-zero pad-text text-[15px] pointer-coarse:text-base outline-none",
+        "aria-label": "Text",
+        spellcheck: "true",
+      },
       handleKeyDown: (view, e) => {
         if (e.key === "Escape") return ((view.dom as HTMLElement).blur(), true);
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") return (on.current.link(), true);
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")
+          return (on.current.link(), true);
         return false;
       },
       // A pasted image (a screenshot; not one that came with words): kept on Zero's machine, put at the caret.
       handlePaste: (view, e) => {
-        const image = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+        const image = [...(e.clipboardData?.files ?? [])].find((f) =>
+          f.type.startsWith("image/")
+        );
         const words = e.clipboardData?.getData("text/plain");
         // Words alone (no page's HTML with them), outside code: Markdown, read as the pad's is.
-        if (words && !e.clipboardData?.getData("text/html") && !view.state.selection.$from.parent.type.spec.code) {
+        if (
+          words &&
+          !e.clipboardData?.getData("text/html") &&
+          !view.state.selection.$from.parent.type.spec.code
+        ) {
           const blocks = docOf(words).content ?? [];
-          return !!made.current?.commands.insertContent(blocks.length === 1 && blocks[0].type === "paragraph" ? (blocks[0].content ?? []) : blocks);
+          return !!made.current?.commands.insertContent(
+            blocks.length === 1 && blocks[0].type === "paragraph"
+              ? (blocks[0].content ?? [])
+              : blocks
+          );
         }
         if (!image || words) return false;
         zero.upload(image).then(
-          (src) => view.isDestroyed || view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.nodes.image.create({ src }))),
-          (e: Error) => on.current.fail(`Zero couldn't keep the image: ${e.message}`),
+          (src) =>
+            view.isDestroyed ||
+            view.dispatch(
+              view.state.tr.replaceSelectionWith(
+                view.state.schema.nodes.image.create({ src })
+              )
+            ),
+          (e: Error) =>
+            on.current.fail(`Zero couldn't keep the image: ${e.message}`)
         );
         return true;
       },
@@ -161,7 +251,12 @@ export default function PadEditor(props: PadEditorProps) {
       const was = base.current.doc;
       const now = editor.state.doc;
       if (!was) return;
-      sent.current = textOf(base.current.text, was.childCount, now.toJSON().content ?? [], (a, b) => was.child(a).eq(now.child(b)));
+      sent.current = textOf(
+        base.current.text,
+        was.childCount,
+        now.toJSON().content ?? [],
+        (a, b) => was.child(a).eq(now.child(b))
+      );
       on.current.change(sent.current);
     },
   });
@@ -184,15 +279,23 @@ export default function PadEditor(props: PadEditorProps) {
   const loops = useZero((s) => s.loops);
   const live = useZero((s) => s.status === "ready");
   useEffect(() => {
-    if (live && !zero.state.loops && mention.test(text)) zero.loopsList().catch(() => {});
+    if (live && !zero.state.loops && mention.test(text))
+      zero.loopsList().catch(() => {});
   }, [live]);
-  useEffect(() => void editor?.view.dispatch(editor.state.tr), [loops, props.folded, editor]);
+  useEffect(
+    () => void editor?.view.dispatch(editor.state.tr),
+    [loops, props.folded, editor]
+  );
 
   return (
     // biome-ignore lint/a11y: a link's click; the keys' way to it is the caret and ⌘K.
     <div
       // Not the sidebar's ⌘B.
-      onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b" && e.stopPropagation()}
+      onKeyDown={(e) =>
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "b" &&
+        e.stopPropagation()
+      }
       // A link opens: a pad's here in the page, an address in a tab of its own.
       onClick={(e) => {
         const href = (e.target as Element).closest("a")?.getAttribute("href");

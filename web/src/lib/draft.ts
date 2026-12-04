@@ -13,5 +13,5 @@ export const useDraft = () =>
   useSyncExternalStore(
     (tell) => (told.add(tell), () => told.delete(tell)),
     () => draft,
-    () => null,
+    () => null
   );

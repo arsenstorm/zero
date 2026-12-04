@@ -5,15 +5,35 @@ import type { Provider } from "./zero";
 
 // What Zero does about a command that looks stuck (stuck.rs Settings), sent whole: zerod fills a field left out with its
 // default, so a change sent alone would reset the rest.
-export type Stuck = { when: "tell" | "stop" | "never"; hungMinutes: number; times: number; floorMinutes: number; never: string[] };
-export const stuckDefaults: Stuck = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
+export type Stuck = {
+  when: "tell" | "stop" | "never";
+  hungMinutes: number;
+  times: number;
+  floorMinutes: number;
+  never: string[];
+};
+export const stuckDefaults: Stuck = {
+  when: "tell",
+  hungMinutes: 3,
+  times: 3,
+  floorMinutes: 3,
+  never: [],
+};
 
 // A model the user added for an agent: the pickers list it after the CLI's own.
 export type CustomModel = { cli: Provider; id: string; name: string };
 // The list `configure` gets when one is added (it replaces the whole list; the same id again replaces that model): null
 // while zerod's list was never read, as a list made from nothing would drop every model kept.
-export const withModel = (kept: CustomModel[] | undefined, model: CustomModel) =>
-  kept ? [...kept.filter((m) => !(m.cli === model.cli && m.id === model.id)), model] : null;
+export const withModel = (
+  kept: CustomModel[] | undefined,
+  model: CustomModel
+) =>
+  kept
+    ? [
+        ...kept.filter((m) => !(m.cli === model.cli && m.id === model.id)),
+        model,
+      ]
+    : null;
 
 // `settings`' answer: each unset field is zerod's default (below). Times in seconds.
 export type ZeroSettings = {
@@ -46,26 +66,51 @@ export type ZeroSettings = {
   gitPublicKey?: string;
 };
 
-export type AgentGit = { enabled: boolean; login: string; name: string; email: string; [kept: string]: unknown };
-export const gitOf = (settings: ZeroSettings): AgentGit => ({ enabled: false, login: "", name: "", email: "", ...settings.git });
+export type AgentGit = {
+  enabled: boolean;
+  login: string;
+  name: string;
+  email: string;
+  [kept: string]: unknown;
+};
+export const gitOf = (settings: ZeroSettings): AgentGit => ({
+  enabled: false,
+  login: "",
+  name: "",
+  email: "",
+  ...settings.git,
+});
 
 // What a page sends to `configure`: only the fields that changed (zerod keeps the rest), an off one said as false, 0 or "".
-export type SettingsChange = Partial<Omit<ZeroSettings, "buildCacheTools" | "terminalApp" | "stuck" | "gitPublicKey">> & { stuck?: Stuck };
+export type SettingsChange = Partial<
+  Omit<
+    ZeroSettings,
+    "buildCacheTools" | "terminalApp" | "stuck" | "gitPublicKey"
+  >
+> & { stuck?: Stuck };
 
-export const stuckOf = (settings: ZeroSettings): Stuck => ({ ...stuckDefaults, ...settings.stuck });
+export const stuckOf = (settings: ZeroSettings): Stuck => ({
+  ...stuckDefaults,
+  ...settings.stuck,
+});
 
 // Settings › Inbox (the Mac's words and choices).
 export const takeBackOf = (settings: ZeroSettings) => settings.takeBack ?? 2;
-export const takeBackChoices = (kept: number) => [...new Set([0, 1, 2, 3, 5, kept])].sort((a, b) => a - b);
-export const takeBackTitle = (seconds: number) => (seconds === 0 ? "Off" : `${seconds} s`);
+export const takeBackChoices = (kept: number) =>
+  [...new Set([0, 1, 2, 3, 5, kept])].sort((a, b) => a - b);
+export const takeBackTitle = (seconds: number) =>
+  seconds === 0 ? "Off" : `${seconds} s`;
 
 // An ask's expiry in minutes, as the Mac keeps it: "never" is ten years.
 export const NEVER = 10 * 365 * 1440;
-export const ttlOf = (settings: ZeroSettings) => Math.round((settings.ttl ?? 3600) / 60);
-export const ttlChoices = (kept: number) => [...new Set([15, 60, 240, 1440, NEVER, kept])].sort((a, b) => a - b);
+export const ttlOf = (settings: ZeroSettings) =>
+  Math.round((settings.ttl ?? 3600) / 60);
+export const ttlChoices = (kept: number) =>
+  [...new Set([15, 60, 240, 1440, NEVER, kept])].sort((a, b) => a - b);
 export function duration(minutes: number) {
   if (minutes >= NEVER) return "Never";
-  if (minutes % 1440 === 0) return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
+  if (minutes % 1440 === 0)
+    return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
   if (minutes % 60 === 0) return `${minutes / 60} h`;
   return `${minutes} min`;
 }
@@ -88,7 +133,11 @@ export function tokens(typed: string): number | null {
   const text = typed.trim().toLowerCase();
   const thousands = text.endsWith("k");
   const number = Number(thousands ? text.slice(0, -1) : text);
-  return Number.isInteger(number) && number > 0 ? (thousands ? number * 1000 : number) : null;
+  return Number.isInteger(number) && number > 0
+    ? thousands
+      ? number * 1000
+      : number
+    : null;
 }
 export const stuckWhen: [string, Stuck["when"]][] = [
   ["Tell me", "tell"],
@@ -98,7 +147,11 @@ export const stuckWhen: [string, Stuck["when"]][] = [
 
 // An MCP server (mcp_servers.rs McpServer). A value is kept in the Keychain (the Mac's: a browser can't set one), in
 // Zero's file, or fetched by the server's own command. Listed to a browser without any value (devices.rs hide_values).
-export type McpValue = { name: string; value?: string | null; from?: "keychain" | "command" | "file" };
+export type McpValue = {
+  name: string;
+  value?: string | null;
+  from?: "keychain" | "command" | "file";
+};
 export type McpServer = {
   id: string;
   name: string;
@@ -117,37 +170,87 @@ export type McpServer = {
   waiting?: boolean;
   notNow?: boolean;
 };
-export const blankServer = (): McpServer => ({ id: "", name: "", command: "", args: [], url: null, env: [], headers: [], workspaces: [], enabled: true, lazy: false });
+export const blankServer = (): McpServer => ({
+  id: "",
+  name: "",
+  command: "",
+  args: [],
+  url: null,
+  env: [],
+  headers: [],
+  workspaces: [],
+  enabled: true,
+  lazy: false,
+});
 // What runs it, as its row says it.
-export const invoked = (server: McpServer) => server.url || [server.command ?? "", ...server.args].join(" ").trim();
+export const invoked = (server: McpServer) =>
+  server.url || [server.command ?? "", ...server.args].join(" ").trim();
 // Arguments typed as one line, split on spaces as a shell does: "…" (with \" and \\ in it) and '…' keep their spaces,
 // and join what they touch (--header="X: a b").
 // Last, a quote that is never closed: itself.
 const piece = /"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s"']+|["'])/g;
 export const argsOf = (line: string) =>
-  [...line.matchAll(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+|["'])+/g)].map(([token]) =>
-    [...token.matchAll(piece)].map((m) => m[1]?.replace(/\\(.)/g, "$1") ?? m[2] ?? m[3]).join(""),
+  [...line.matchAll(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+|["'])+/g)].map(
+    ([token]) =>
+      [...token.matchAll(piece)]
+        .map((m) => m[1]?.replace(/\\(.)/g, "$1") ?? m[2] ?? m[3])
+        .join("")
   );
 // The line for arguments as kept: argsOf gives them back as they were.
-export const argsLine = (args: string[]) => args.map((a) => (a && !/[\s"']/.test(a) ? a : `"${a.replace(/[\\"]/g, "\\$&")}"`)).join(" ");
+export const argsLine = (args: string[]) =>
+  args
+    .map((a) =>
+      a && !/[\s"']/.test(a) ? a : `"${a.replace(/[\\"]/g, "\\$&")}"`
+    )
+    .join(" ");
 // What a save sends: a URL's or a command's fields only, and no value kept in the Keychain unless it was there already
 // (zerod drops a Keychain value it's given; only the Mac writes the Keychain).
 export function toSave(server: McpServer, remote: boolean): McpServer {
-  const values = (list: McpValue[]) => list.filter((v) => v.name.trim()).map((v) => ({ ...v, name: v.name.trim(), from: v.from ?? "keychain" }));
+  const values = (list: McpValue[]) =>
+    list
+      .filter((v) => v.name.trim())
+      .map((v) => ({ ...v, name: v.name.trim(), from: v.from ?? "keychain" }));
   return remote
-    ? { ...server, command: null, args: [], env: [], url: server.url?.trim() || null, headers: values(server.headers), lazy: false }
-    : { ...server, url: null, headers: [], command: server.command?.trim() || null, env: values(server.env) };
+    ? {
+        ...server,
+        command: null,
+        args: [],
+        env: [],
+        url: server.url?.trim() || null,
+        headers: values(server.headers),
+        lazy: false,
+      }
+    : {
+        ...server,
+        url: null,
+        headers: [],
+        command: server.command?.trim() || null,
+        env: values(server.env),
+      };
 }
 
 // Connections (server/integrations.rs `state_of`): who each is connected as; never a token.
-export type SlackTeam = { team: { id: string; name: string; domain: string }; channels?: unknown };
-export type Integrations = { github: string | null; linear: string | null; linearTeams?: unknown; slack: SlackTeam[] };
+export type SlackTeam = {
+  team: { id: string; name: string; domain: string };
+  channels?: unknown;
+};
+export type Integrations = {
+  github: string | null;
+  linear: string | null;
+  linearTeams?: unknown;
+  slack: SlackTeam[];
+};
 
 // Slack's page for making Zero's app in a workspace, filled in from its manifest (ZeroCore's Slack.createAppURL), with
 // chat:write only when agents may post.
 export function slackAppUrl(posts: boolean) {
   const manifest = {
-    display_information: { background_color: "#1d1c1d", description: "Lets Zero open channels and threads in Slack, and agents follow them.", name: "Zero" },
+    display_information: {
+      background_color: "#1d1c1d",
+      description:
+        "Lets Zero open channels and threads in Slack, and agents follow them.",
+      name: "Zero",
+    },
     oauth_config: {
       scopes: {
         user: [
@@ -166,7 +269,11 @@ export function slackAppUrl(posts: boolean) {
         ],
       },
     },
-    settings: { org_deploy_enabled: false, socket_mode_enabled: false, token_rotation_enabled: false },
+    settings: {
+      org_deploy_enabled: false,
+      socket_mode_enabled: false,
+      token_rotation_enabled: false,
+    },
   };
   return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(manifest))}`;
 }
@@ -185,22 +292,40 @@ export type Device = {
 };
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
-export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac" | "extension"; at: number };
+export type DeviceNotice = {
+  change: "added" | "removed";
+  name: string;
+  kind: "browser" | "phone" | "mac" | "extension";
+  at: number;
+};
 // Linking another zerod as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
 // check code (`tunnel`; `pairWith` gives the same, as `pairing`).
 export type MacLink = { link: string; code: string; until: number };
 export type MacPairing = { id: string; name: string; check: string };
 // What the other Mac may do on this one. A page grants at most Work: anything else is sent as Work.
 export type MacLevel = "watch" | "work";
-export const macLevel = (level: string): MacLevel => (level === "watch" ? "watch" : "work");
-export type PairLink = { link: string; code: string; until: number; console?: string | null };
+export const macLevel = (level: string): MacLevel =>
+  level === "watch" ? "watch" : "work";
+export type PairLink = {
+  link: string;
+  code: string;
+  until: number;
+  console?: string | null;
+};
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A call for a page with one error line: zerod's refusal said there, the line cleared once a call lands; whether it held. */
-export const outcome = (work: Promise<unknown>, what: string, say: (error: string | null) => void): Promise<boolean> =>
+export const outcome = (
+  work: Promise<unknown>,
+  what: string,
+  say: (error: string | null) => void
+): Promise<boolean> =>
   work.then(
     () => (say(null), true),
-    (e) => (say(`Zero couldn't ${what}: ${text(e)}`), false),
+    (e) => (say(`Zero couldn't ${what}: ${text(e)}`), false)
   );
 /** A restart's refusal, for the page; the connection it closes (zero.ts) is the restart itself. */
-export const restartRefused = (e: unknown) => (text(e) === "Zero closed the connection" ? null : `Zero couldn't restart: ${text(e)}`);
+export const restartRefused = (e: unknown) =>
+  text(e) === "Zero closed the connection"
+    ? null
+    : `Zero couldn't restart: ${text(e)}`;

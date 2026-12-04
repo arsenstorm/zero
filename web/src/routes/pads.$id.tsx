@@ -1,17 +1,40 @@
-import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import type { Editor } from "@tiptap/react";
-import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { copy, PadMenu, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { CrumbLink, TopBar } from "../components/TopBar";
 import { Prose } from "../components/Prose";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
 import { RowMenu } from "../components/ui/context-menu";
 import { Skeleton } from "../components/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../components/ui/tooltip";
 import type { Pad, PadSection } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { errorText, useZero, zero } from "../lib/zero";
@@ -31,8 +54,19 @@ function PadPage() {
   return <PadView key={id} id={id} />;
 }
 
-const sampleText = "A line of a scratchpad, about as long as one is.\n\n## A section\n\nA longer line of a scratchpad's text, which runs on for a while before it ends.\n\n- An item\n- Another item\n";
-const sample: Pad = { id: "", title: "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "", content: sampleText, revision: "", sections: [] };
+const sampleText =
+  "A line of a scratchpad, about as long as one is.\n\n## A section\n\nA longer line of a scratchpad's text, which runs on for a while before it ends.\n\n- An item\n- Another item\n";
+const sample: Pad = {
+  id: "",
+  title: "A scratchpad's title",
+  folder: "",
+  link: "",
+  updated: 0,
+  workspace: "",
+  content: sampleText,
+  revision: "",
+  sections: [],
+};
 // The first line "# <title>" (and the blank line after it): folded away when read, so left out of the text being
 // edited too (the header edits the title), and put back on each write.
 const headOf = (text: string, title: string) => {
@@ -86,16 +120,22 @@ function PadView({ id }: { id: string }) {
   const putBack = () =>
     (zero.pad("restore", { pad: id }) as Promise<unknown>).then(read).then(
       (got) => (took(got), setMissing(null), setProblem(null)),
-      (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`),
+      (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`)
     );
 
   useEffect(() => {
     if (status !== "ready") return;
     read().then(
       // Not over a write since, nor over what's typed on the hover's copy.
-      (got) => (revision.current && (revision.current !== ahead.current || typed.current !== saved.current) ? undefined : took(got)),
+      (got) =>
+        revision.current &&
+        (revision.current !== ahead.current || typed.current !== saved.current)
+          ? undefined
+          : took(got),
       // Not there: the trash is read, in case that is where it is (said below, with Put back).
-      (e: Error) => (setMissing(e.message), void zero.padsList().catch(() => {})),
+      (e: Error) => (
+        setMissing(e.message), void zero.padsList().catch(() => {})
+      )
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
     if (revision.current && typed.current !== saved.current) write();
@@ -105,30 +145,47 @@ function PadView({ id }: { id: string }) {
   // Mac's): taken when nothing here is unsaved; else said, and kept.
   const [polled, setPolled] = useState(0);
   useEffect(() => {
-    const again = setInterval(() => document.visibilityState === "visible" && setPolled((n) => n + 1), 30_000);
+    const again = setInterval(
+      () => document.visibilityState === "visible" && setPolled((n) => n + 1),
+      30_000
+    );
     return () => clearInterval(again);
   }, []);
   useEffect(() => {
     if ((!seen && !polled) || !revision.current || writing.current) return;
     read().then(
       (got) => {
-        if (got.revision === revision.current || got.content === typed.current) return void ((revision.current = got.revision), (saved.current = got.content), setPad(got));
+        if (got.revision === revision.current || got.content === typed.current)
+          return void ((revision.current = got.revision),
+          (saved.current = got.content),
+          setPad(got));
         if (typed.current !== saved.current) return setTheirs(got);
         took(got);
       },
       // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
-      (e: Error) => (setMissing(e.message), void zero.padsList().catch(() => {})),
+      (e: Error) => (
+        setMissing(e.message), void zero.padsList().catch(() => {})
+      )
     );
   }, [seen, polled]);
 
   async function write(force = false) {
     clearTimeout(timer.current);
-    if (writing.current || (held.current && !force) || typed.current === saved.current) return;
+    if (
+      writing.current ||
+      (held.current && !force) ||
+      typed.current === saved.current
+    )
+      return;
     writing.current = true;
     const content = typed.current;
     let failed = false;
     try {
-      const got = (await zero.pad("write", { pad: id, content, ...(force ? {} : { revision: revision.current }) })) as Pad;
+      const got = (await zero.pad("write", {
+        pad: id,
+        content,
+        ...(force ? {} : { revision: revision.current }),
+      })) as Pad;
       revision.current = got.revision;
       saved.current = content;
       setPad(got);
@@ -139,7 +196,8 @@ function PadView({ id }: { id: string }) {
       // Refused: a conflict when it is at another revision now; anything else is said, and the text kept.
       failed = true;
       const now = await read().catch(() => null);
-      if (now && now.revision !== revision.current && now.content !== content) setTheirs(now);
+      if (now && now.revision !== revision.current && now.content !== content)
+        setTheirs(now);
       else setProblem((e as Error).message);
     } finally {
       writing.current = false;
@@ -161,10 +219,21 @@ function PadView({ id }: { id: string }) {
   // Leaving it (another pad, another page, the tab closed) writes what waits at once.
   useEffect(() => {
     const flush = () => {
-      if (typed.current === saved.current || held.current || !revision.current) return;
+      if (typed.current === saved.current || held.current || !revision.current)
+        return;
       clearTimeout(timer.current);
       // Refused (changed elsewhere, the link down): the page is gone, so the Rail says the text wasn't saved.
-      zero.pad("write", { pad: id, content: typed.current, revision: revision.current }).catch((e) => zero.fail(`Zero couldn't save the scratchpad you left: ${errorText(e)}`));
+      zero
+        .pad("write", {
+          pad: id,
+          content: typed.current,
+          revision: revision.current,
+        })
+        .catch((e) =>
+          zero.fail(
+            `Zero couldn't save the scratchpad you left: ${errorText(e)}`
+          )
+        );
       saved.current = typed.current;
       // The next visit draws what was just written, not the text before it.
       const kept = readAhead.get(id);
@@ -188,96 +257,197 @@ function PadView({ id }: { id: string }) {
     jumped.current = hash;
     const heading = document.getElementById(decodeURIComponent(hash));
     heading?.scrollIntoView({ block: "start" });
-    heading?.animate({ backgroundColor: ["var(--selected)", "transparent"] }, { duration: 1200, easing: "ease-out" });
+    heading?.animate(
+      { backgroundColor: ["var(--selected)", "transparent"] },
+      { duration: 1200, easing: "ease-out" }
+    );
   }, [hash, pad?.revision, !!editor]);
 
   // A new pad opens to be written in.
   const fresh = useRef(takeWriteNext(id));
   // The title's line, folded away: not in the editor's text, put back before what it writes.
   const head = pad ? headOf(text, pad.title) : "";
-  const typedIn = (body: string) => change(headOf(typed.current, pad?.title ?? "") + body);
+  const typedIn = (body: string) =>
+    change(headOf(typed.current, pad?.title ?? "") + body);
   // A click under the text: the caret at its end, on a line of its own after a table or a code block.
   const writeAtEnd = () =>
     editor
       ?.chain()
-      .command(({ tr, state }) => (state.doc.lastChild?.type.name === "paragraph" || tr.insert(state.doc.content.size, state.schema.nodes.paragraph.create()), true))
+      .command(
+        ({ tr, state }) => (
+          state.doc.lastChild?.type.name === "paragraph" ||
+            tr.insert(
+              state.doc.content.size,
+              state.schema.nodes.paragraph.create()
+            ),
+          true
+        )
+      )
       .focus("end")
       .run();
-  const read0 = pad && <Prose text={text} sections={pad.sections} fold={pad.title} />;
+  const read0 = pad && (
+    <Prose text={text} sections={pad.sections} fold={pad.title} />
+  );
 
   // Its links, Rename…, the moves and Move to Trash: its row's items, as the list has them.
-  const menu = pad && <PadMenu pad={pad} fail={setProblem} sections={pad.sections} />;
-  const padCrumbs = [<CrumbLink key="pads" to="/pads">Scratchpads</CrumbLink>];
+  const menu = pad && (
+    <PadMenu pad={pad} fail={setProblem} sections={pad.sections} />
+  );
+  const padCrumbs = [
+    <CrumbLink key="pads" to="/pads">
+      Scratchpads
+    </CrumbLink>,
+  ];
   if (missing && !pad)
     return (
       <div className="flex h-full flex-col">
-        <PhoneBar title="Scratchpad" back={{ to: "/pads", label: "Scratchpads" }} />
+        <PhoneBar
+          title="Scratchpad"
+          back={{ to: "/pads", label: "Scratchpads" }}
+        />
         <TopBar crumbs={padCrumbs} title="Scratchpad" />
         {inTrash ? (
-          <p role="status" className="flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px] text-muted">
+          <p
+            role="status"
+            className="flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px] text-muted"
+          >
             This scratchpad is in the Trash.
-            <button type="button" onClick={putBack} className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
+            <button
+              type="button"
+              onClick={putBack}
+              className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
+            >
               Put back
             </button>
           </p>
         ) : (
-          <p role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted">Zero can't open this scratchpad: {missing}</p>
+          <p
+            role="alert"
+            className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted"
+          >
+            Zero can't open this scratchpad: {missing}
+          </p>
         )}
-        {problem && <p role="alert" className="px-6 pb-6 text-center text-sm text-red">{problem}</p>}
+        {problem && (
+          <p role="alert" className="px-6 pb-6 text-center text-sm text-red">
+            {problem}
+          </p>
+        )}
       </div>
     );
   const page = (p: Pad) => (
-            <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
-              <header className="flex flex-col gap-1.5">
-                <div className="flex items-start gap-3">
-                  <Title pad={p} renamed={setPad} fail={setProblem} />
-                </div>
-                {/* Its folder is in the top bar's trail. */}
-                <p className="h-[22px] text-[13px] text-muted">Edited {stamp(p.updated * 1000)}</p>
-              </header>
-              {problem && (
-                <p role="alert" className="text-sm text-red">
-                  {problem}
-                </p>
-              )}
-              {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
-              {pad && inTrash && (
-                <p role="status" className="flex items-center gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-muted">
-                  <span className="min-w-0 flex-1">This scratchpad is in the Trash.</span>
-                  <button type="button" onClick={putBack} className="shrink-0 font-medium text-ink hover:underline">
-                    Put back
-                  </button>
-                </p>
-              )}
-              {pad ? <Toolbar editor={editor} shown={!inTrash && (focused || linking)} linking={linking} setLinking={setLinking} /> : <div className="-my-2 h-11 md:h-9" />}
-              {/* The text: read until the editor is there, then written in, in the same place. */}
-              <TextMenu pad={p}>
-                {(!editor || inTrash) && <div className="prose-zero pad-text text-[15px] pointer-coarse:text-base">{read0 ?? <Prose text={p.content} sections={p.sections} fold={p.title} />}</div>}
-                {pad && !inTrash && (
-                  <Suspense>
-                    <PadEditor text={text.slice(head.length)} folded={head && pad.title} fresh={fresh.current} change={typedIn} fail={setProblem} ready={setEditor} focused={setFocused} link={() => setLinking(true)} />
-                  </Suspense>
-                )}
-              </TextMenu>
-              {/* Under the text: a click writes at its end. */}
-              {pad && !inTrash && <button type="button" aria-label="Write at the end" onClick={writeAtEnd} className="min-h-24 flex-1 cursor-text" />}
-            </article>
+    <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
+      <header className="flex flex-col gap-1.5">
+        <div className="flex items-start gap-3">
+          <Title pad={p} renamed={setPad} fail={setProblem} />
+        </div>
+        {/* Its folder is in the top bar's trail. */}
+        <p className="h-[22px] text-[13px] text-muted">
+          Edited {stamp(p.updated * 1000)}
+        </p>
+      </header>
+      {problem && (
+        <p role="alert" className="text-sm text-red">
+          {problem}
+        </p>
+      )}
+      {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
+      {pad && inTrash && (
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-muted"
+        >
+          <span className="min-w-0 flex-1">
+            This scratchpad is in the Trash.
+          </span>
+          <button
+            type="button"
+            onClick={putBack}
+            className="shrink-0 font-medium text-ink hover:underline"
+          >
+            Put back
+          </button>
+        </p>
+      )}
+      {pad ? (
+        <Toolbar
+          editor={editor}
+          shown={!inTrash && (focused || linking)}
+          linking={linking}
+          setLinking={setLinking}
+        />
+      ) : (
+        <div className="-my-2 h-11 md:h-9" />
+      )}
+      {/* The text: read until the editor is there, then written in, in the same place. */}
+      <TextMenu pad={p}>
+        {(!editor || inTrash) && (
+          <div className="prose-zero pad-text text-[15px] pointer-coarse:text-base">
+            {read0 ?? (
+              <Prose text={p.content} sections={p.sections} fold={p.title} />
+            )}
+          </div>
+        )}
+        {pad && !inTrash && (
+          <Suspense>
+            <PadEditor
+              text={text.slice(head.length)}
+              folded={head && pad.title}
+              fresh={fresh.current}
+              change={typedIn}
+              fail={setProblem}
+              ready={setEditor}
+              focused={setFocused}
+              link={() => setLinking(true)}
+            />
+          </Suspense>
+        )}
+      </TextMenu>
+      {/* Under the text: a click writes at its end. */}
+      {pad && !inTrash && (
+        <button
+          type="button"
+          aria-label="Write at the end"
+          onClick={writeAtEnd}
+          className="min-h-24 flex-1 cursor-text"
+        />
+      )}
+    </article>
   );
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={pad ? pad.title || "Untitled" : "Scratchpad"} back={{ to: "/pads", label: "Scratchpads" }} actions={menu} />
-      <TopBar crumbs={pad?.folder ? [...padCrumbs, pad.folder] : padCrumbs} title={pad ? pad.title || "Untitled" : null} menu={menu} />
+      <PhoneBar
+        title={pad ? pad.title || "Untitled" : "Scratchpad"}
+        back={{ to: "/pads", label: "Scratchpads" }}
+        actions={menu}
+      />
+      <TopBar
+        crumbs={pad?.folder ? [...padCrumbs, pad.folder] : padCrumbs}
+        title={pad ? pad.title || "Untitled" : null}
+        menu={menu}
+      />
       {/* The text fades out under the top bar and at the foot while more is beyond, never cut at a line. */}
-      <div ref={fades} className="fades pad-wait relative min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={fades}
+        className="fades pad-wait relative min-h-0 flex-1 overflow-y-auto"
+      >
         {/* Read before (the pointer was over its row, or an earlier visit): drawn at once, with no skeleton to fade from. */}
-        {direct.current && pad ? page(pad) : (
+        {direct.current && pad ? (
+          page(pad)
+        ) : (
           <Skeleton data={pad} sample={sample} label="Loading the scratchpad">
             {page}
           </Skeleton>
         )}
         {theirs && (
-          <div role="alert" title={problem ?? undefined} className="sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border border-stroke bg-raised px-4 py-3 shadow-float">
-            <span className="min-w-0 flex-1 text-sm">Changed elsewhere while you were typing.</span>
+          <div
+            role="alert"
+            title={problem ?? undefined}
+            className="sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border border-stroke bg-raised px-4 py-3 shadow-float"
+          >
+            <span className="min-w-0 flex-1 text-sm">
+              Changed elsewhere while you were typing.
+            </span>
             <button type="button" onClick={keepMine} className={button}>
               Keep mine
             </button>
@@ -291,36 +461,129 @@ function PadView({ id }: { id: string }) {
   );
 }
 
-const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+const mac =
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 // The formatting bar (the Mac's PadToolbar): each button does what its shortcut does. Laid out in both views, shown
 // while writing, so the text doesn't move as it comes and goes; a button keeps the field's focus and selection.
-type Tool = { icon: IconName; name: string; keys?: string; run?: (editor: Editor) => unknown };
+type Tool = {
+  icon: IconName;
+  name: string;
+  keys?: string;
+  run?: (editor: Editor) => unknown;
+};
 const tools: (Tool | null)[] = [
-  { icon: "text-bold", name: "Bold", keys: "⌘B", run: (e) => e.chain().focus().toggleBold().run() },
-  { icon: "text-italic", name: "Italic", keys: "⌘I", run: (e) => e.chain().focus().toggleItalic().run() },
-  { icon: "text-strikethrough", name: "Strikethrough", keys: "⇧⌘X", run: (e) => e.chain().focus().toggleStrike().run() },
-  { icon: "code", name: "Code", keys: "⌘E", run: (e) => e.chain().focus().toggleCode().run() },
+  {
+    icon: "text-bold",
+    name: "Bold",
+    keys: "⌘B",
+    run: (e) => e.chain().focus().toggleBold().run(),
+  },
+  {
+    icon: "text-italic",
+    name: "Italic",
+    keys: "⌘I",
+    run: (e) => e.chain().focus().toggleItalic().run(),
+  },
+  {
+    icon: "text-strikethrough",
+    name: "Strikethrough",
+    keys: "⇧⌘X",
+    run: (e) => e.chain().focus().toggleStrike().run(),
+  },
+  {
+    icon: "code",
+    name: "Code",
+    keys: "⌘E",
+    run: (e) => e.chain().focus().toggleCode().run(),
+  },
   // No `run`: the bar asks for its address.
   { icon: "link", name: "Link", keys: "⌘K" },
   null,
-  { icon: "heading-1", name: "Heading 1", keys: "⌥⌘1", run: (e) => e.chain().focus().toggleHeading({ level: 1 }).run() },
-  { icon: "heading-2", name: "Heading 2", keys: "⌥⌘2", run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
-  { icon: "heading-3", name: "Heading 3", keys: "⌥⌘3", run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run() },
+  {
+    icon: "heading-1",
+    name: "Heading 1",
+    keys: "⌥⌘1",
+    run: (e) => e.chain().focus().toggleHeading({ level: 1 }).run(),
+  },
+  {
+    icon: "heading-2",
+    name: "Heading 2",
+    keys: "⌥⌘2",
+    run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run(),
+  },
+  {
+    icon: "heading-3",
+    name: "Heading 3",
+    keys: "⌥⌘3",
+    run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run(),
+  },
   null,
-  { icon: "unordered-list", name: "Bulleted list", keys: "⇧⌘8", run: (e) => e.chain().focus().toggleBulletList().run() },
-  { icon: "ordered-list", name: "Numbered list", keys: "⇧⌘7", run: (e) => e.chain().focus().toggleOrderedList().run() },
-  { icon: "checkbox-checked", name: "Checklist", keys: "⇧⌘9", run: (e) => e.chain().focus().toggleTaskList().run() },
-  { icon: "quote", name: "Quote", keys: "⇧⌘B", run: (e) => e.chain().focus().toggleBlockquote().run() },
+  {
+    icon: "unordered-list",
+    name: "Bulleted list",
+    keys: "⇧⌘8",
+    run: (e) => e.chain().focus().toggleBulletList().run(),
+  },
+  {
+    icon: "ordered-list",
+    name: "Numbered list",
+    keys: "⇧⌘7",
+    run: (e) => e.chain().focus().toggleOrderedList().run(),
+  },
+  {
+    icon: "checkbox-checked",
+    name: "Checklist",
+    keys: "⇧⌘9",
+    run: (e) => e.chain().focus().toggleTaskList().run(),
+  },
+  {
+    icon: "quote",
+    name: "Quote",
+    keys: "⇧⌘B",
+    run: (e) => e.chain().focus().toggleBlockquote().run(),
+  },
   null,
-  { icon: "square-code", name: "Code block", keys: "⌥⌘C", run: (e) => e.chain().focus().toggleCodeBlock().run() },
-  { icon: "table", name: "Table", run: (e) => e.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run() },
-  { icon: "minus", name: "Divider", run: (e) => e.chain().focus().setHorizontalRule().run() },
+  {
+    icon: "square-code",
+    name: "Code block",
+    keys: "⌥⌘C",
+    run: (e) => e.chain().focus().toggleCodeBlock().run(),
+  },
+  {
+    icon: "table",
+    name: "Table",
+    run: (e) =>
+      e
+        .chain()
+        .focus()
+        .insertTable({ rows: 2, cols: 2, withHeaderRow: true })
+        .run(),
+  },
+  {
+    icon: "minus",
+    name: "Divider",
+    run: (e) => e.chain().focus().setHorizontalRule().run(),
+  },
 ];
 // ⌘ on a Mac, Ctrl elsewhere, as the shortcuts take them.
-const keysFor = (keys: string) => (mac ? keys : `Ctrl+${keys.replace("⇧", "Shift+").replace("⌥", "Alt+").replace("⌘", "")}`);
+const keysFor = (keys: string) =>
+  mac
+    ? keys
+    : `Ctrl+${keys.replace("⇧", "Shift+").replace("⌥", "Alt+").replace("⌘", "")}`;
 
-function Toolbar({ editor, shown, linking, setLinking }: { editor: Editor | null; shown: boolean; linking: boolean; setLinking: (on: boolean) => void }) {
+function Toolbar({
+  editor,
+  shown,
+  linking,
+  setLinking,
+}: {
+  editor: Editor | null;
+  shown: boolean;
+  linking: boolean;
+  setLinking: (on: boolean) => void;
+}) {
   // The address typed: given to the words selected (or to the link the caret is in); with none selected, written as
   // the link's own words. Empty, the link is taken off.
   const link = (href: string) => {
@@ -328,13 +591,22 @@ function Toolbar({ editor, shown, linking, setLinking }: { editor: Editor | null
     if (!editor) return;
     const chain = editor.chain().focus().extendMarkRange("link");
     if (!href) chain.unsetLink().run();
-    else if (editor.state.selection.empty && !editor.isActive("link")) chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
+    else if (editor.state.selection.empty && !editor.isActive("link"))
+      chain
+        .insertContent({
+          type: "text",
+          text: href,
+          marks: [{ type: "link", attrs: { href } }],
+        })
+        .run();
     else chain.setLink({ href }).run();
   };
   return (
     // Held at the top while the text scrolls under it, as the Mac's sits over its own scroll view; as wide as the
     // widest block under it (a picture bleeds).
-    <div className={`sticky top-0 z-10 -my-2 bg-page transition-opacity duration-150 ease-out md:-mx-4 md:px-4 ${shown ? "" : "invisible opacity-0"}`}>
+    <div
+      className={`sticky top-0 z-10 -my-2 bg-page transition-opacity duration-150 ease-out md:-mx-4 md:px-4 ${shown ? "" : "invisible opacity-0"}`}
+    >
       {linking ? (
         <input
           aria-label="Link address"
@@ -344,38 +616,53 @@ function Toolbar({ editor, shown, linking, setLinking }: { editor: Editor | null
           onBlur={() => setLinking(false)}
           onKeyDown={(e) => {
             if (e.key === "Enter") link(e.currentTarget.value.trim());
-            if (e.key === "Escape") (setLinking(false), editor?.commands.focus());
+            if (e.key === "Escape") setLinking(false), editor?.commands.focus();
           }}
           className="block h-11 w-full bg-transparent text-[15px] outline-none pointer-coarse:text-base placeholder:text-faint md:h-9"
         />
       ) : (
-        <div role="toolbar" aria-label="Formatting" className="-ml-[9px] flex items-center gap-0.5 overflow-x-auto py-1">
+        <div
+          role="toolbar"
+          aria-label="Formatting"
+          className="-ml-[9px] flex items-center gap-0.5 overflow-x-auto py-1"
+        >
           {tools.map((tool, i) =>
-        tool ? (
-          <Tooltip key={tool.name}>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={tool.name}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => editor && (tool.run ? tool.run(editor) : setLinking(true))}
-                  className="relative flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
-                />
-              }
-            >
-              <Icon name={tool.icon} className="size-[15px]" />
-            </TooltipTrigger>
-            <TooltipContent>
-              {tool.name}
-              {tool.keys && <span className="ml-1.5 text-faint">{keysFor(tool.keys)}</span>}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the dividers never move
-          <span key={i} aria-hidden className="mx-[5px] h-4 w-px shrink-0 bg-stroke" />
-        ),
-      )}
+            tool ? (
+              <Tooltip key={tool.name}>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      aria-label={tool.name}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() =>
+                        editor &&
+                        (tool.run ? tool.run(editor) : setLinking(true))
+                      }
+                      className="relative flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
+                    />
+                  }
+                >
+                  <Icon name={tool.icon} className="size-[15px]" />
+                </TooltipTrigger>
+                <TooltipContent>
+                  {tool.name}
+                  {tool.keys && (
+                    <span className="ml-1.5 text-faint">
+                      {keysFor(tool.keys)}
+                    </span>
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the dividers never move
+              <span
+                key={i}
+                aria-hidden
+                className="mx-[5px] h-4 w-px shrink-0 bg-stroke"
+              />
+            )
+          )}
         </div>
       )}
     </div>
@@ -383,7 +670,15 @@ function Toolbar({ editor, shown, linking, setLinking }: { editor: Editor | null
 }
 
 // The title, renamed in place: a click makes it a field, Return or leaving it renames; blank or unchanged, it stays.
-function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; fail: (said: string) => void }) {
+function Title({
+  pad,
+  renamed,
+  fail,
+}: {
+  pad: Pad;
+  renamed: (pad: Pad) => void;
+  fail: (said: string) => void;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = () => {
     const title = draft?.replace(/\s+/g, " ").trim();
@@ -393,11 +688,11 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
     renamed({ ...pad, title });
     (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then(
       (got) => renamed({ ...pad, title: got.title }),
-      (e: Error) => (renamed(pad), fail(e.message)),
+      (e: Error) => (renamed(pad), fail(e.message))
     );
   };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter") (e.preventDefault(), done());
+    if (e.key === "Enter") e.preventDefault(), done();
     if (e.key === "Escape") setDraft(null);
   };
   if (draft !== null)
@@ -417,7 +712,10 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
       />
     );
   return (
-    <h1 className="line-clamp-2 min-w-0 flex-1 cursor-text text-[28px] leading-tight font-semibold" onClick={() => setDraft(pad.title)}>
+    <h1
+      className="line-clamp-2 min-w-0 flex-1 cursor-text text-[28px] leading-tight font-semibold"
+      onClick={() => setDraft(pad.title)}
+    >
       {pad.title || <span className="text-faint">Untitled</span>}
     </h1>
   );
@@ -431,7 +729,9 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   const items = (
     <>
       {section && (
-        <DropdownMenuItem onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}>
+        <DropdownMenuItem
+          onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}
+        >
           <Icon name="link" />
           Copy link to “{section.title}”
         </DropdownMenuItem>
@@ -447,8 +747,19 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
       items={items}
       text
       onOpen={(target, box) => {
-        const heads = [...box.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")];
-        const above = heads.filter((h) => h.contains(target) || h.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
+        const heads = [
+          ...box.querySelectorAll(
+            "h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]"
+          ),
+        ];
+        const above = heads
+          .filter(
+            (h) =>
+              h.contains(target) ||
+              h.compareDocumentPosition(target) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+          )
+          .at(-1);
         setSection(pad.sections.find((s) => s.slug === above?.id));
       }}
     >
@@ -456,4 +767,3 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
     </RowMenu>
   );
 }
-

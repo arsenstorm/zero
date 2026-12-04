@@ -26,12 +26,28 @@ export type Model = {
 
 // A model as each list gives it: Claude Code's `initialize` (zerod's claudeModels, passed through), Codex's cache
 // (agent_models.rs codex) and `opencode models` (agent_models.rs opencode).
-export type ClaudeListed = { value: string; resolvedModel?: string; displayName?: string; description?: string; supportedEffortLevels?: string[] };
-export type CodexListed = { id: string; name: string; detail?: string; levels?: Level[]; defaultLevel?: string };
+export type ClaudeListed = {
+  value: string;
+  resolvedModel?: string;
+  displayName?: string;
+  description?: string;
+  supportedEffortLevels?: string[];
+};
+export type CodexListed = {
+  id: string;
+  name: string;
+  detail?: string;
+  levels?: Level[];
+  defaultLevel?: string;
+};
 export type OpenCodeListed = { id: string; name: string; provider: string };
 export type Permissions = "auto" | "unrestricted";
 
-export const providerName: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
+export const providerName: Record<string, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+};
 
 // Claude's effort levels when Claude Code gives none for a model (PROTOCOL.md), or for a model not in its list.
 const claudeLevels = ["low", "medium", "high", "xhigh", "max"];
@@ -45,44 +61,89 @@ export function catalogue(provider: Provider, list: unknown): Model[] {
       return defined({
         id: m.value,
         name: m.displayName ?? readable(m.value),
-        levels: levels(m.supportedEffortLevels?.length ? m.supportedEffortLevels : claudeLevels),
+        levels: levels(
+          m.supportedEffortLevels?.length
+            ? m.supportedEffortLevels
+            : claudeLevels
+        ),
         noEffort: m.supportedEffortLevels?.length === 0 ? true : undefined,
         detail: m.description,
         resolved: m.resolvedModel,
-        context: (m.resolvedModel ?? m.value).endsWith("[1m]") ? "1M tokens" : undefined,
+        context: (m.resolvedModel ?? m.value).endsWith("[1m]")
+          ? "1M tokens"
+          : undefined,
       });
     });
   return (list as (CodexListed & Partial<OpenCodeListed>)[]).map((m) =>
-    defined({ id: m.id, name: m.name, levels: m.levels ?? [], defaultLevel: m.defaultLevel, detail: m.detail, provider: m.provider }),
+    defined({
+      id: m.id,
+      name: m.name,
+      levels: m.levels ?? [],
+      defaultLevel: m.defaultLevel,
+      detail: m.detail,
+      provider: m.provider,
+    })
   );
 }
 
 // Without the fields a list didn't give.
-const defined = (model: Model): Model => Object.fromEntries(Object.entries(model).filter(([, v]) => v !== undefined)) as Model;
+const defined = (model: Model): Model =>
+  Object.fromEntries(
+    Object.entries(model).filter(([, v]) => v !== undefined)
+  ) as Model;
 
 // The row a task's model is, by its id; a Claude model reported by its full id ("claude-opus-5-5") is the row of the
 // same name. None picked, the agent's first.
 export function rowOf(models: Model[], model?: string | null) {
   if (!model) return models[0];
-  return models.find((m) => m.id === model) ?? models.find((m) => !m.id.startsWith("claude-") && m.name === readable(model));
+  return (
+    models.find((m) => m.id === model) ??
+    models.find(
+      (m) => !m.id.startsWith("claude-") && m.name === readable(model)
+    )
+  );
 }
 
 // A model's effort levels: its row's, else Claude's for a Claude model the list doesn't have.
-export function levelsOf(provider: Provider, models: Model[], model?: string | null): Level[] {
-  return rowOf(models, model)?.levels ?? (provider === "claude" ? levels(claudeLevels) : []);
+export function levelsOf(
+  provider: Provider,
+  models: Model[],
+  model?: string | null
+): Level[] {
+  return (
+    rowOf(models, model)?.levels ??
+    (provider === "claude" ? levels(claudeLevels) : [])
+  );
 }
 const levels = (ids: string[]) => ids.map((id) => ({ id, name: capital(id) }));
 
-export function modelName(provider: Provider, models: Model[], model?: string | null) {
-  return rowOf(models, model)?.name ?? (model ? readable(model) : (providerName[provider] ?? provider));
+export function modelName(
+  provider: Provider,
+  models: Model[],
+  model?: string | null
+) {
+  return (
+    rowOf(models, model)?.name ??
+    (model ? readable(model) : (providerName[provider] ?? provider))
+  );
 }
 
 // A CLI's list with the models the user added in Zero (settings' `models`, ZeroCore's CustomModels.adding): after its
 // own, Claude's with Claude's levels; one the CLI lists itself isn't added twice.
-export function withAdded(provider: Provider, own: Model[], added: { cli: Provider; id: string; name: string }[] = []): Model[] {
+export function withAdded(
+  provider: Provider,
+  own: Model[],
+  added: { cli: Provider; id: string; name: string }[] = []
+): Model[] {
   const extra = added
     .filter((m) => m.cli === provider && !own.some((o) => o.id === m.id))
-    .map((m) => ({ id: m.id, name: m.name, detail: `Added in Zero · ${m.id}`, levels: provider === "claude" ? levels(claudeLevels) : [], ...(provider === "claude" && { defaultLevel: "high" }) }));
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      detail: `Added in Zero · ${m.id}`,
+      levels: provider === "claude" ? levels(claudeLevels) : [],
+      ...(provider === "claude" && { defaultLevel: "high" }),
+    }));
   return extra.length ? [...own, ...extra] : own;
 }
 
@@ -92,8 +153,16 @@ export function readable(id: string) {
   const long = rest.endsWith("[1m]");
   if (long) rest = rest.slice(0, -4);
   const parts = rest.split("-");
-  if (parts[0] !== "claude" || parts.length < 3 || Number.isNaN(Number(parts[2]))) return rest;
-  const version = parts.length > 3 && !Number.isNaN(Number(parts[3])) ? `${parts[2]}.${parts[3]}` : parts[2];
+  if (
+    parts[0] !== "claude" ||
+    parts.length < 3 ||
+    Number.isNaN(Number(parts[2]))
+  )
+    return rest;
+  const version =
+    parts.length > 3 && !Number.isNaN(Number(parts[3]))
+      ? `${parts[2]}.${parts[3]}`
+      : parts[2];
   return `${capital(parts[1])} ${version}${long ? " (1M)" : ""}`;
 }
 
@@ -107,22 +176,46 @@ export function guessName(id: string) {
     .filter(Boolean)
     .reduce((name, part, i) => {
       // A short first word is a family's initials (gpt, glm), and its version hangs on it by a hyphen.
-      const word = i === 0 && /^[a-z]{1,3}$/.test(part) ? part.toUpperCase() : /^[a-z]+$/.test(part) ? capital(part) : part;
-      return name + (name ? (i === 1 && /^\d/.test(part) && /^[A-Z]+$/.test(name) ? "-" : " ") : "") + word;
+      const word =
+        i === 0 && /^[a-z]{1,3}$/.test(part)
+          ? part.toUpperCase()
+          : /^[a-z]+$/.test(part)
+            ? capital(part)
+            : part;
+      return (
+        name +
+        (name
+          ? i === 1 && /^\d/.test(part) && /^[A-Z]+$/.test(name)
+            ? "-"
+            : " "
+          : "") +
+        word
+      );
     }, "");
 }
 
 // The models a Claude model may consult mid-turn (`--advisor`, ZeroCore's ClaudeModels.advisors): Fable, Opus, Sonnet,
 // none weaker than itself. A model of another family, or none named, has none.
 export function advisorsFor(model?: string | null): Level[] {
-  const ranks: Record<string, number> = { mythos: 0, fable: 0, opus: 1, sonnet: 2, haiku: 3 };
+  const ranks: Record<string, number> = {
+    mythos: 0,
+    fable: 0,
+    opus: 1,
+    sonnet: 2,
+    haiku: 3,
+  };
   const lower = (model ?? "").toLowerCase();
-  const rank = Object.entries(ranks).find(([family]) => lower.includes(family))?.[1];
+  const rank = Object.entries(ranks).find(([family]) =>
+    lower.includes(family)
+  )?.[1];
   if (rank === undefined) return [];
-  return ["fable", "opus", "sonnet"].filter((a) => ranks[a] <= rank).map((id) => ({ id, name: capital(id) }));
+  return ["fable", "opus", "sonnet"]
+    .filter((a) => ranks[a] <= rank)
+    .map((id) => ({ id, name: capital(id) }));
 }
 
-export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+export const capital = (word: string) =>
+  word.charAt(0).toUpperCase() + word.slice(1);
 
 // Claude Code's "Default (recommended)" isn't a row of its own, as on the Mac: its aliases are, the one it runs first
 // (none picked is the default, so that row reads as picked).
@@ -130,23 +223,43 @@ export function listed(models: Model[]) {
   const fallback = models.find((m) => m.id === "default");
   if (!fallback || models.length < 2) return models;
   const rest = models.filter((m) => m !== fallback);
-  const runs = rest.findIndex((m) => m.resolved && m.resolved === fallback.resolved);
+  const runs = rest.findIndex(
+    (m) => m.resolved && m.resolved === fallback.resolved
+  );
   return runs > 0 ? [rest[runs], ...rest.filter((_, i) => i !== runs)] : rest;
 }
 
 // The advisor a new task starts with: the one picked, if the model the chip shows can have it (ZeroCore's startAdvisor).
-export function startAdvisor(provider: Provider, models: Model[], model: string | null | undefined, advisor: string) {
+export function startAdvisor(
+  provider: Provider,
+  models: Model[],
+  model: string | null | undefined,
+  advisor: string
+) {
   if (provider !== "claude" || !advisor) return undefined;
   const shown = rowOf(listed(models), model === "default" ? null : model);
-  return advisorsFor(shown?.resolved ?? shown?.id ?? model).some((a) => a.id === advisor) ? advisor : undefined;
+  return advisorsFor(shown?.resolved ?? shown?.id ?? model).some(
+    (a) => a.id === advisor
+  )
+    ? advisor
+    : undefined;
 }
 
 // What the model selector puts in a new task's start request: the model, an effort only the model has (else the
 // agent takes its own) and the advisor startAdvisor keeps.
-export function startOptions(provider: Provider, models: Model[], model: string | null | undefined, effort: string | null | undefined, advisor: string) {
+export function startOptions(
+  provider: Provider,
+  models: Model[],
+  model: string | null | undefined,
+  effort: string | null | undefined,
+  advisor: string
+) {
   return {
     model: model ?? undefined,
-    effort: effort && levelsOf(provider, models, model).some((l) => l.id === effort) ? effort : undefined,
+    effort:
+      effort && levelsOf(provider, models, model).some((l) => l.id === effort)
+        ? effort
+        : undefined,
     advisor: startAdvisor(provider, models, model, advisor),
   };
 }
@@ -154,5 +267,10 @@ export function startOptions(provider: Provider, models: Model[], model: string 
 // The folder a new task starts in: the project kept from last time; none (a new folder in ~/Zero) once zerod's list is
 // read and it isn't there. Before the list is read the kept one is trusted (the lead, 2026-12-04): a message sent at
 // once starts where the last one did, and zerod refuses a folder it doesn't have.
-export const startFolder = (kept: string | null, projects: { path: string }[] | undefined) =>
-  kept && (!projects || projects.some((p) => p.path === kept)) ? kept : undefined;
+export const startFolder = (
+  kept: string | null,
+  projects: { path: string }[] | undefined
+) =>
+  kept && (!projects || projects.some((p) => p.path === kept))
+    ? kept
+    : undefined;

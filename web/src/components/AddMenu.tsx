@@ -8,45 +8,110 @@ import { row } from "./ui/look";
 
 // The composer's + menu, as the Mac's AddMenu: what can go with a message, each with a line about it. Files and
 // folders are the task's own (its folder on the Mac, as the agent reads them); a scratchpad opens a list to find one.
-export default function AddMenu({ session, images, insert }: { session?: string; images?: () => void; insert: (words: string) => void }) {
+export default function AddMenu({
+  session,
+  images,
+  insert,
+}: {
+  session?: string;
+  images?: () => void;
+  insert: (words: string) => void;
+}) {
   const [page, setPage] = useState<"add" | "files" | "pads">("add");
   // Back from a page: the focus on the first row, not lost to the page under the popover.
   const returned = useRef(false);
   const rows = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (page === "add" && returned.current) rows.current?.querySelector("button")?.focus();
+    if (page === "add" && returned.current)
+      rows.current?.querySelector("button")?.focus();
   }, [page]);
   const back = () => ((returned.current = true), setPage("add"));
-  if (page === "files" && session) return <Files session={session} back={back} insert={insert} />;
+  if (page === "files" && session)
+    return <Files session={session} back={back} insert={insert} />;
   if (page === "pads") return <Pads back={back} insert={insert} />;
   return (
     <div ref={rows} className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
-      {images && (FILES ? <Row icon="arrow-up" title="Upload files" detail="Any file from this device" onClick={images} /> : <Row icon="image" title="Images and videos" detail="From this device" onClick={images} />)}
-      {session && <Row icon="file-content" title="Files and folders" detail="From the task's folder, as its path" onClick={() => setPage("files")} />}
-      <Row icon="note-3" title="Scratchpad" detail="Point the agent at one of your pads" onClick={() => setPage("pads")} />
+      {images &&
+        (FILES ? (
+          <Row
+            icon="arrow-up"
+            title="Upload files"
+            detail="Any file from this device"
+            onClick={images}
+          />
+        ) : (
+          <Row
+            icon="image"
+            title="Images and videos"
+            detail="From this device"
+            onClick={images}
+          />
+        ))}
+      {session && (
+        <Row
+          icon="file-content"
+          title="Files and folders"
+          detail="From the task's folder, as its path"
+          onClick={() => setPage("files")}
+        />
+      )}
+      <Row
+        icon="note-3"
+        title="Scratchpad"
+        detail="Point the agent at one of your pads"
+        onClick={() => setPage("pads")}
+      />
     </div>
   );
 }
 
 // Plain buttons in the menu's look: the row's fill on hover and on a key's focus (Base UI marks only its own items).
-const keyed = "hover:bg-menu-hover hover:text-menu-hot focus-visible:bg-menu-hover focus-visible:text-menu-hot";
+const keyed =
+  "hover:bg-menu-hover hover:text-menu-hot focus-visible:bg-menu-hover focus-visible:text-menu-hot";
 
-function Row({ icon, title, detail, onClick }: { icon: IconName; title: string; detail?: string; onClick: () => void }) {
+function Row({
+  icon,
+  title,
+  detail,
+  onClick,
+}: {
+  icon: IconName;
+  title: string;
+  detail?: string;
+  onClick: () => void;
+}) {
   return (
     <button type="button" onClick={onClick} className={`${row} ${keyed}`}>
       <Icon name={icon} />
       <span className="truncate">{title}</span>
-      {detail && <span className="min-w-0 truncate text-[12.5px] text-muted">{detail}</span>}
+      {detail && (
+        <span className="min-w-0 truncate text-[12.5px] text-muted">
+          {detail}
+        </span>
+      )}
     </button>
   );
 }
 
-function Header({ back, children }: { back: () => void; children: React.ReactNode }) {
+function Header({
+  back,
+  children,
+}: {
+  back: () => void;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex h-9 items-center gap-1 pb-1">
       {/* The page before it went with the focus: Back takes it (a field after it takes it instead, where it has one). */}
-      <button type="button" aria-label="Back" title="Back" onClick={back} autoFocus className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot">
+      <button
+        type="button"
+        aria-label="Back"
+        title="Back"
+        onClick={back}
+        autoFocus
+        className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot"
+      >
         <Icon name="chevron-right" className="size-3.5 rotate-180" />
       </button>
       {children}
@@ -55,7 +120,15 @@ function Header({ back, children }: { back: () => void; children: React.ReactNod
 }
 
 // The task's folder, a level at a time: a file or this folder goes in as its path.
-function Files({ session, back, insert }: { session: string; back: () => void; insert: (words: string) => void }) {
+function Files({
+  session,
+  back,
+  insert,
+}: {
+  session: string;
+  back: () => void;
+  insert: (words: string) => void;
+}) {
   const [path, setPath] = useState("");
   const [at, setAt] = useState<Folder | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -65,37 +138,68 @@ function Files({ session, back, insert }: { session: string; back: () => void; i
     setProblem(null);
     listFolder(session, path).then(
       (got) => live && setAt(got),
-      (e) => live && setProblem(`Zero couldn't open it: ${errorText(e)}`),
+      (e) => live && setProblem(`Zero couldn't open it: ${errorText(e)}`)
     );
     return () => void (live = false);
   }, [session, path]);
   const join = (name: string) => (path ? `${path}/${name}` : name);
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
-      <Header key={path} back={path ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/")))) : back}>
-        <span className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium" title={path || undefined}>
+      <Header
+        key={path}
+        back={
+          path
+            ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/"))))
+            : back
+        }
+      >
+        <span
+          className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium"
+          title={path || undefined}
+        >
           {path ? path.slice(path.lastIndexOf("/") + 1) : "The task's folder"}
         </span>
         {path && (
-          <button type="button" onClick={() => insert(mentionOf(path))} className="h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium hover:bg-menu-hover">
+          <button
+            type="button"
+            onClick={() => insert(mentionOf(path))}
+            className="h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium hover:bg-menu-hover"
+          >
             Add this folder
           </button>
         )}
       </Header>
-      <ul aria-label="Files" className="h-[264px] overflow-y-auto overscroll-contain">
-        {problem && <li className="px-2 py-2 text-[13px] text-red">{problem}</li>}
-        {!at && !problem && <li className="px-2 py-2 text-[13px] text-faint">Loading…</li>}
-        {at?.entries.length === 0 && <li className="px-2 py-2 text-[13px] text-faint">Nothing here</li>}
+      <ul
+        aria-label="Files"
+        className="h-[264px] overflow-y-auto overscroll-contain"
+      >
+        {problem && (
+          <li className="px-2 py-2 text-[13px] text-red">{problem}</li>
+        )}
+        {!at && !problem && (
+          <li className="px-2 py-2 text-[13px] text-faint">Loading…</li>
+        )}
+        {at?.entries.length === 0 && (
+          <li className="px-2 py-2 text-[13px] text-faint">Nothing here</li>
+        )}
         {at?.entries.map((e) => (
           <li key={e.name}>
             <button
               type="button"
-              onClick={() => (e.kind === "dir" ? setPath(join(e.name)) : insert(mentionOf(join(e.name))))}
+              onClick={() =>
+                e.kind === "dir"
+                  ? setPath(join(e.name))
+                  : insert(mentionOf(join(e.name)))
+              }
               className={`${row} ${keyed} ${e.ignored ? "opacity-60" : ""}`}
             >
               <Icon name={e.kind === "dir" ? "folder" : "file-content"} />
-              <span className="min-w-0 flex-1 truncate text-left">{e.name}</span>
-              {e.kind === "dir" && <Icon name="chevron-right" className="size-3.5" />}
+              <span className="min-w-0 flex-1 truncate text-left">
+                {e.name}
+              </span>
+              {e.kind === "dir" && (
+                <Icon name="chevron-right" className="size-3.5" />
+              )}
             </button>
           </li>
         ))}
@@ -104,19 +208,29 @@ function Files({ session, back, insert }: { session: string; back: () => void; i
   );
 }
 
-function Pads({ back, insert }: { back: () => void; insert: (words: string) => void }) {
+function Pads({
+  back,
+  insert,
+}: {
+  back: () => void;
+  insert: (words: string) => void;
+}) {
   const list = useZero((s) => s.pads);
   const [query, setQuery] = useState("");
   // Why the list couldn't be read, in its place: never "Loading…" for good.
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    if (!list) zero.padsList().catch((e) => setProblem(`Zero couldn't list them: ${errorText(e)}`));
+    if (!list)
+      zero
+        .padsList()
+        .catch((e) => setProblem(`Zero couldn't list them: ${errorText(e)}`));
   }, []);
   const found = findPads(list?.pads ?? [], query);
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <Header back={back}>
-        <input data-1p-ignore
+        <input
+          data-1p-ignore
           // Not on touch: a phone's keyboard would rise over the list.
           autoFocus={!matchMedia("(pointer: coarse)").matches}
           aria-label="Find a scratchpad"
@@ -132,14 +246,32 @@ function Pads({ back, insert }: { back: () => void; insert: (words: string) => v
           className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
         />
       </Header>
-      <ul aria-label="Scratchpads" className="h-[264px] overflow-y-auto overscroll-contain">
-        {!found.length && <li role={!list && problem ? "alert" : undefined} className={`px-2 py-2 text-[13px] ${!list && problem ? "text-red" : "text-faint"}`}>{list ? "No scratchpad matches" : (problem ?? "Loading…")}</li>}
+      <ul
+        aria-label="Scratchpads"
+        className="h-[264px] overflow-y-auto overscroll-contain"
+      >
+        {!found.length && (
+          <li
+            role={!list && problem ? "alert" : undefined}
+            className={`px-2 py-2 text-[13px] ${!list && problem ? "text-red" : "text-faint"}`}
+          >
+            {list ? "No scratchpad matches" : (problem ?? "Loading…")}
+          </li>
+        )}
         {found.map((p) => (
           <li key={p.id}>
-            <button type="button" onClick={() => insert(padLink(p))} className={`${row} ${keyed}`}>
+            <button
+              type="button"
+              onClick={() => insert(padLink(p))}
+              className={`${row} ${keyed}`}
+            >
               <Icon name="note-3" />
               <span className="truncate">{p.title}</span>
-              {p.folder && <span className="min-w-0 truncate text-[12.5px] text-muted">{p.folder}</span>}
+              {p.folder && (
+                <span className="min-w-0 truncate text-[12.5px] text-muted">
+                  {p.folder}
+                </span>
+              )}
             </button>
           </li>
         ))}

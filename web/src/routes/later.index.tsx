@@ -18,7 +18,10 @@ function LaterPage() {
   const status = useZero((s) => s.status);
   const items = useZero((s) => s.later);
   // As many bones as it had notes the last time; none then, and nothing is drawn until the list is read.
-  const kept = useCount("later", items && items.filter((i) => !i.suggested || i.done).length);
+  const kept = useCount(
+    "later",
+    items && items.filter((i) => !i.suggested || i.done).length
+  );
   const [bones] = useState(() => sample.slice(0, kept));
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -29,7 +32,7 @@ function LaterPage() {
     if (status === "ready")
       zero.laterList().then(
         () => setError(null),
-        (e: Error) => setError(e.message),
+        (e: Error) => setError(e.message)
       );
   }, [status]);
 
@@ -54,7 +57,8 @@ function LaterPage() {
           <div className="flex items-center gap-2 md:hidden">
             <label className={searchField}>
               <Icon name="magnifier" className="size-3.5 shrink-0" />
-              <input data-1p-ignore
+              <input
+                data-1p-ignore
                 type="search"
                 aria-label="Search Later"
                 placeholder="Search Later"
@@ -66,11 +70,18 @@ function LaterPage() {
                 className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
               />
             </label>
-            <button type="button" aria-label="New note" title="New note" onClick={() => setWriting(true)} className={iconButton}>
+            <button
+              type="button"
+              aria-label="New note"
+              title="New note"
+              onClick={() => setWriting(true)}
+              className={iconButton}
+            >
               <Icon name="compose" className="size-4" />
             </button>
           </div>
-          <input data-1p-ignore
+          <input
+            data-1p-ignore
             type="search"
             aria-label="Search Later"
             placeholder="Search"
@@ -86,34 +97,78 @@ function LaterPage() {
             </p>
           ) : !items && !kept ? null : (
             <Skeleton data={items} sample={bones} label="Loading Later">
-              {(list) => <Listed items={list} words={words} unfolded={unfolded} onUnfold={() => setUnfolded(!unfolded)} />}
+              {(list) => (
+                <Listed
+                  items={list}
+                  words={words}
+                  unfolded={unfolded}
+                  onUnfold={() => setUnfolded(!unfolded)}
+                />
+              )}
             </Skeleton>
           )}
         </div>
       </div>
-      <NewNote open={writing} onOpenChange={setWriting} onSaved={(id) => navigate({ to: "/later/$id", params: { id } })} />
+      <NewNote
+        open={writing}
+        onOpenChange={setWriting}
+        onSaved={(id) => navigate({ to: "/later/$id", params: { id } })}
+      />
     </div>
   );
 }
 
 // Until the list comes, Skullet draws its rows' bars in its shape.
-const sample: LaterItem[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `${n}`, note: "A note saved for later", task: "The task it came from", links: [], files: [], created: 0, done: false, suggested: false, link: "" }));
+const sample: LaterItem[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+  id: `${n}`,
+  note: "A note saved for later",
+  task: "The task it came from",
+  links: [],
+  files: [],
+  created: 0,
+  done: false,
+  suggested: false,
+  link: "",
+}));
 
-function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; words: string; unfolded: boolean; onUnfold: () => void }) {
-  const found = items.filter((i) => !words || `${i.note}\n${i.task ?? ""}`.toLowerCase().includes(words));
+function Listed({
+  items,
+  words,
+  unfolded,
+  onUnfold,
+}: {
+  items: LaterItem[];
+  words: string;
+  unfolded: boolean;
+  onUnfold: () => void;
+}) {
+  const found = items.filter(
+    (i) => !words || `${i.note}\n${i.task ?? ""}`.toLowerCase().includes(words)
+  );
   const suggested = found.filter((i) => i.suggested && !i.done);
   const kept = found.filter((i) => !i.suggested || i.done);
   if (!items.length)
     return (
-      <EmptyState title="No notes yet" detail="Tasks you save for later wait here, paused, with the notes agents save for you." />
+      <EmptyState
+        title="No notes yet"
+        detail="Tasks you save for later wait here, paused, with the notes agents save for you."
+      />
     );
-  if (!found.length) return <p className="pt-6 text-center text-sm text-faint">Nothing in Later matches</p>;
+  if (!found.length)
+    return (
+      <p className="pt-6 text-center text-sm text-faint">
+        Nothing in Later matches
+      </p>
+    );
   // Its own gap: inside Skullet's wrapper the page's doesn't reach these.
   return (
     <div className="flex flex-col gap-4">
       {kept.length > 0 && <Items label="Later" items={kept} />}
       {suggested.length > 0 && (
-        <section aria-label="Suggested by agents" className="flex flex-col gap-2">
+        <section
+          aria-label="Suggested by agents"
+          className="flex flex-col gap-2"
+        >
           <button
             type="button"
             aria-expanded={unfolded}
@@ -121,7 +176,10 @@ function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; word
             title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
             className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
           >
-            <Icon name="chevron-down" className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`} />
+            <Icon
+              name="chevron-down"
+              className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`}
+            />
             <span className="flex-1 text-left">Suggested by agents</span>
             <span className="tabular-nums">{suggested.length}</span>
           </button>
@@ -136,7 +194,10 @@ function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; word
 // through and faded.
 function Items({ label, items }: { label: string; items: LaterItem[] }) {
   return (
-    <ul aria-label={label} className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke">
+    <ul
+      aria-label={label}
+      className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke"
+    >
       {items.map((item) => (
         <li key={item.id}>
           <LaterRowMenu item={item}>
@@ -145,10 +206,18 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
               params={{ id: item.id }}
               className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
             >
-              <span className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}>{item.note}</span>
+              <span
+                className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}
+              >
+                {item.note}
+              </span>
               <span className="truncate text-[13px] leading-4 text-muted tabular-nums md:text-xs">
                 {/* A saved task: Task while it waits, Resumed once it is (its name is the line above: C-3). */}
-                {item.resume ? (item.done ? "Resumed" : "Task") : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
+                {item.resume
+                  ? item.done
+                    ? "Resumed"
+                    : "Task"
+                  : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
               </span>
             </Link>
           </LaterRowMenu>

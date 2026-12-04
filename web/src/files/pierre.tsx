@@ -6,7 +6,12 @@ import { useMemo, useRef } from "react";
 import type { ViewProps } from "./Diff";
 import { useTheme } from "../lib/appearance";
 
-export default function Pierre({ shown, split = false, onSelect, selected }: ViewProps) {
+export default function Pierre({
+  shown,
+  split = false,
+  onSelect,
+  selected,
+}: ViewProps) {
   const theme = useTheme();
   const select = useRef(onSelect);
   select.current = onSelect;
@@ -21,11 +26,30 @@ export default function Pierre({ shown, split = false, onSelect, selected }: Vie
         // A snippet's lines (Claude's edit: the text taken out and put in) aren't numbered as in the file.
         disableLineNumbers: snippet,
         enableLineSelection: selecting,
-        onLineSelected: (range: Parameters<NonNullable<ViewProps["onSelect"]>>[0]) => select.current?.(range),
+        onLineSelected: (
+          range: Parameters<NonNullable<ViewProps["onSelect"]>>[0]
+        ) => select.current?.(range),
       }) as const,
-    [theme, split, snippet, selecting],
+    [theme, split, snippet, selecting]
   );
-  if ("file" in shown) return <File file={shown.file} options={options} selectedLines={selected} />;
-  if ("patch" in shown) return <PatchDiff patch={shown.patch} options={options} selectedLines={selected} />;
-  return <MultiFileDiff oldFile={shown.old} newFile={shown.new} options={options} selectedLines={selected} />;
+  if ("file" in shown)
+    return (
+      <File file={shown.file} options={options} selectedLines={selected} />
+    );
+  if ("patch" in shown)
+    return (
+      <PatchDiff
+        patch={shown.patch}
+        options={options}
+        selectedLines={selected}
+      />
+    );
+  return (
+    <MultiFileDiff
+      oldFile={shown.old}
+      newFile={shown.new}
+      options={options}
+      selectedLines={selected}
+    />
+  );
 }

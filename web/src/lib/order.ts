@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { Machine } from "./network";
-import { type BoardRow, type BoardState, type Summary, workersOf } from "./zero";
+import {
+  type BoardRow,
+  type BoardState,
+  type Summary,
+  workersOf,
+} from "./zero";
 
 // The sidebar's list as it stands: its sort and what is folded or opened, kept in this browser and shared, so a task's
 // top bar steps through the same rows in the same order (Sidebar.tsx, TopBar.tsx).
@@ -10,24 +15,47 @@ export type Sort = "state" | "name";
 // zerod's own order of the states (board.rs `State`, most urgent first), which the Mac's list shows as sent; newest
 // first within one. Sorted here too, so a row the page guessed (a task just started, an ask just answered) is in place
 // before zerod's board comes.
-const states: BoardState[] = ["needsYou", "trouble", "blocked", "working", "inTerminal", "handed", "answered", "waiting", "paused", "read", "done", "idle", "offline"];
+const states: BoardState[] = [
+  "needsYou",
+  "trouble",
+  "blocked",
+  "working",
+  "inTerminal",
+  "handed",
+  "answered",
+  "waiting",
+  "paused",
+  "read",
+  "done",
+  "idle",
+  "offline",
+];
 // By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
 const rank = (row: BoardRow) => states.indexOf(row.state);
 // By name as the Finder does: "Task 2" before "Task 10".
 export const byOrder = (sort: Sort) => (a: BoardRow, b: BoardRow) =>
-  sort === "name" ? a.task.localeCompare(b.task, undefined, { numeric: true }) : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+  sort === "name"
+    ? a.task.localeCompare(b.task, undefined, { numeric: true })
+    : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
 
 // The open task's row held where it was when it was opened (the Mac's `BoardRow.kept`): reading it turns Replied to
 // Read, which re-sorts it, and the row just clicked moved away under the pointer. `id`: its lead, so a worker opened
 // under it keeps the hold. It takes its own place once another task opens.
 export type Held = { id: string; index: number } | null;
-export function holdOf(was: Held, ids: string[], lead: string | null | undefined): Held {
+export function holdOf(
+  was: Held,
+  ids: string[],
+  lead: string | null | undefined
+): Held {
   if (!lead) return null;
   if (was?.id === lead) return was;
   const index = ids.indexOf(lead);
   return index < 0 ? null : { id: lead, index };
 }
-export function heldAt<T extends { session: string }>(rows: T[], held: Held): T[] {
+export function heldAt<T extends { session: string }>(
+  rows: T[],
+  held: Held
+): T[] {
   const from = held ? rows.findIndex((r) => r.session === held.id) : -1;
   if (!held || from < 0 || from === held.index) return rows;
   const out = [...rows];
@@ -38,9 +66,20 @@ export function heldAt<T extends { session: string }>(rows: T[], held: Held): T[
 // The hold under way, one for the page: the sidebar and the top bar's steps list the same rows.
 let held: Held = null;
 /** This machine's leads in the workspace shown, sorted, the open task's lead held in place. */
-export function leadsHere(rows: BoardRow[], workspace: string, sort: Sort, lead: string | null | undefined): BoardRow[] {
-  const here = rows.filter((r) => !r.device && (r.workspace ?? "zero") === workspace).sort(byOrder(sort));
-  held = holdOf(held, here.map((r) => r.session), lead);
+export function leadsHere(
+  rows: BoardRow[],
+  workspace: string,
+  sort: Sort,
+  lead: string | null | undefined
+): BoardRow[] {
+  const here = rows
+    .filter((r) => !r.device && (r.workspace ?? "zero") === workspace)
+    .sort(byOrder(sort));
+  held = holdOf(
+    held,
+    here.map((r) => r.session),
+    lead
+  );
   return heldAt(here, held);
 }
 
@@ -62,11 +101,14 @@ export function taskOrder(o: {
   const ids: string[] = [];
   const add = (row: BoardRow) => {
     ids.push(row.session);
-    if (o.view.opened.has(row.session) || o.holding === row.session) for (const w of workersOf(o.tasks, row.session)) ids.push(w.id);
+    if (o.view.opened.has(row.session) || o.holding === row.session)
+      for (const w of workersOf(o.tasks, row.session)) ids.push(w.id);
   };
   if (!(o.others.length && o.view.folded.has("here")))
     leadsHere(o.rows, o.workspace, o.view.sort, o.lead).forEach(add);
-  for (const mac of o.others) if (!o.view.folded.has(mac.key)) for (const place of mac.places) [...place.leads].sort(by).forEach(add);
+  for (const mac of o.others)
+    if (!o.view.folded.has(mac.key))
+      for (const place of mac.places) [...place.leads].sort(by).forEach(add);
   return ids;
 }
 
@@ -80,7 +122,9 @@ const FOLDED = "zero.folded";
 const stored = typeof localStorage !== "undefined";
 const readSet = (key: string) => {
   try {
-    return new Set<string>(stored ? JSON.parse(localStorage.getItem(key) ?? "[]") : []);
+    return new Set<string>(
+      stored ? JSON.parse(localStorage.getItem(key) ?? "[]") : []
+    );
   } catch {
     return new Set<string>();
   }
@@ -88,7 +132,14 @@ const readSet = (key: string) => {
 const none: View = { sort: "state", opened: new Set(), folded: new Set() };
 let view: View | null = null;
 const listeners = new Set<() => void>();
-const current = () => (view ??= stored ? { sort: localStorage.getItem(SORT) === "name" ? "name" : "state", opened: readSet(OPENED), folded: readSet(FOLDED) } : none);
+const current = () =>
+  (view ??= stored
+    ? {
+        sort: localStorage.getItem(SORT) === "name" ? "name" : "state",
+        opened: readSet(OPENED),
+        folded: readSet(FOLDED),
+      }
+    : none);
 const change = (next: View) => {
   view = next;
   for (const l of listeners) l();
@@ -104,11 +155,15 @@ export const useView = () =>
   useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
     current,
-    () => none,
+    () => none
   );
-export const setSort = (sort: Sort) => (localStorage.setItem(SORT, sort), change({ ...current(), sort }));
-export const toggleOpened = (lead: string) => change({ ...current(), opened: flip(current().opened, lead, OPENED) });
-export const toggleFolded = (key: string) => change({ ...current(), folded: flip(current().folded, key, FOLDED) });
+export const setSort = (sort: Sort) => (
+  localStorage.setItem(SORT, sort), change({ ...current(), sort })
+);
+export const toggleOpened = (lead: string) =>
+  change({ ...current(), opened: flip(current().opened, lead, OPENED) });
+export const toggleFolded = (key: string) =>
+  change({ ...current(), folded: flip(current().folded, key, FOLDED) });
 
 // Stepping through the list (⌥↓ and ⌥↑, the top bar's arrows): the order as it stood when the task open was opened. A
 // task opened is marked seen and its row moves in the live list (Replied, read, ranks under Replied, unread); going on
@@ -122,4 +177,5 @@ export function walked(kept: Walk, live: string[], id: string): string[] {
   return [...still, ...live.filter((t) => !still.includes(t))];
 }
 // The walk as a task opens: kept when stepped to (or still open), else begun from the live list, once it lists the task.
-export const begun = (kept: Walk, live: string[], id: string): Walk => (kept?.at === id ? kept : live.includes(id) ? { order: live, at: id } : kept);
+export const begun = (kept: Walk, live: string[], id: string): Walk =>
+  kept?.at === id ? kept : live.includes(id) ? { order: live, at: id } : kept;

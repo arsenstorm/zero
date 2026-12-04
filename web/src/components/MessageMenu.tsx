@@ -3,48 +3,86 @@ import { padTitle, quoted } from "../lib/message";
 import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 
 // Quote in reply: the words into the task's composer, which its page gives (t.$id.tsx).
 export const Quoting = createContext<((text: string) => void) | null>(null);
 
 // On a phone 44 px tall to hit, around the same look.
-const tile = "relative after:absolute after:-inset-y-2 after:inset-x-0 md:after:hidden flex size-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-5";
+const tile =
+  "relative after:absolute after:-inset-y-2 after:inset-x-0 md:after:hidden flex size-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-5";
 
 // Under a message (yours or an answer), as the Mac's MessageBlock: Rewind (yours), Copy, and a menu with Copy, Quote in reply and Save
 // to a scratchpad. Shown on hover, focus or while its menu is open, always on a touch screen; its room is kept, so
 // nothing moves as the pointer passes. The parent is `group/message`.
 // `rewind`: one of yours, gone back to (Rewind.tsx).
-export function MessageActions({ text, rewind }: { text: string; rewind?: () => void }) {
+export function MessageActions({
+  text,
+  rewind,
+}: {
+  text: string;
+  rewind?: () => void;
+}) {
   const quote = useContext(Quoting);
   const [copied, setCopied] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const copy = () =>
     navigator.clipboard?.writeText(text).then(
       () => (setCopied(true), setTimeout(() => setCopied(false), 1500)),
-      () => {},
+      () => {}
     );
   function save() {
     setSaid(null);
-    zero.pad("create", { title: padTitle(text), folder: "Saved", content: text, workspace: zero.state.workspace }).then(
-      // Said for a moment, as Copied is; a failure stays until the next try.
-      () => (setSaid("Saved to Scratchpads › Saved"), setTimeout(() => setSaid(null), 3000)),
-      (e) => setSaid(`Zero couldn't save it: ${errorText(e)}`),
-    );
+    zero
+      .pad("create", {
+        title: padTitle(text),
+        folder: "Saved",
+        content: text,
+        workspace: zero.state.workspace,
+      })
+      .then(
+        // Said for a moment, as Copied is; a failure stays until the next try.
+        () => (
+          setSaid("Saved to Scratchpads › Saved"),
+          setTimeout(() => setSaid(null), 3000)
+        ),
+        (e) => setSaid(`Zero couldn't save it: ${errorText(e)}`)
+      );
   }
   return (
     <>
       <span className="flex items-center opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
         {rewind && (
-          <button type="button" aria-label="Rewind to here" title="Rewind to here (Esc twice)" onClick={rewind} className={tile}>
+          <button
+            type="button"
+            aria-label="Rewind to here"
+            title="Rewind to here (Esc twice)"
+            onClick={rewind}
+            className={tile}
+          >
             <Icon name="undo" className="size-[13px]" />
           </button>
         )}
-        <button type="button" aria-label={copied ? "Copied" : "Copy message"} title="Copy" onClick={copy} className={tile}>
+        <button
+          type="button"
+          aria-label={copied ? "Copied" : "Copy message"}
+          title="Copy"
+          onClick={copy}
+          className={tile}
+        >
           <Icon name={copied ? "check" : "copy"} className="size-[13px]" />
         </button>
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label="Message actions" title="More" className={tile}>
+          <DropdownMenuTrigger
+            aria-label="Message actions"
+            title="More"
+            className={tile}
+          >
             <Icon name="dots" className="size-[13px]" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -76,8 +114,19 @@ export function MessageActions({ text, rewind }: { text: string; rewind?: () => 
 
 /** A message's right-click: Copy message, Copy link to message (`link`: the task's page at it), Rewind to here (yours),
  *  under what the click is on (selected words, a link, an image). A long press selects, as text does. */
-export function MessageRowMenu({ text, link, rewind, children }: { text: string; link?: string; rewind?: () => void; children: ReactElement }) {
-  const copy = (words: string) => navigator.clipboard?.writeText(words).catch(() => {});
+export function MessageRowMenu({
+  text,
+  link,
+  rewind,
+  children,
+}: {
+  text: string;
+  link?: string;
+  rewind?: () => void;
+  children: ReactElement;
+}) {
+  const copy = (words: string) =>
+    navigator.clipboard?.writeText(words).catch(() => {});
   const items = (
     <>
       <DropdownMenuItem onClick={() => copy(text)}>

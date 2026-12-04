@@ -9,16 +9,34 @@ import { answersHere, zero } from "./zero";
 
 const API = "/api/auth";
 
-export type Machine = { signing: string; noise: string; relay: string; mac: string };
-export type Session = { user: { id: string; email: string }; session: { expiresAt: string; method?: string | null } };
-export type Passkey = { id: string; createdAt: string; deviceType: string; backedUp: boolean };
+export type Machine = {
+  signing: string;
+  noise: string;
+  relay: string;
+  mac: string;
+};
+export type Session = {
+  user: { id: string; email: string };
+  session: { expiresAt: string; method?: string | null };
+};
+export type Passkey = {
+  id: string;
+  createdAt: string;
+  deviceType: string;
+  backedUp: boolean;
+};
 
 let served: Promise<boolean> | null = null;
 
 /** Whether this page has an account server beside it: /api/auth/ok answers JSON there, the page's HTML elsewhere. */
 export function accountServed(): Promise<boolean> {
   served ??= fetch(`${API}/ok`, { credentials: "same-origin" })
-    .then(async (r) => r.ok && (r.headers.get("content-type") ?? "").includes("json") && (await r.json()).ok === true)
+    .then(
+      async (r) =>
+        r.ok &&
+        (r.headers.get("content-type") ?? "").includes("json") &&
+        (await r.json()).ok === true
+    )
     .catch(() => false)
     // A no is asked again next time: a weak connection's failure isn't the answer for good.
     .then((ok) => ((served = ok ? served : null), ok));
@@ -28,7 +46,10 @@ export function accountServed(): Promise<boolean> {
 /** The Pair screen for a page with no pairing: zerod's own page takes its code; a console leads to the account,
  *  Join when signed in, Sign in when not (a phone there has no terminal for zerod's command), even while its account
  *  server doesn't answer; elsewhere with no account server, the pair link alone. */
-export const pairScreen = (hostname: string, account: { served: boolean; email?: string }) =>
+export const pairScreen = (
+  hostname: string,
+  account: { served: boolean; email?: string }
+) =>
   /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(hostname)
     ? "code"
     : account.email
@@ -41,7 +62,7 @@ export const pairScreen = (hostname: string, account: { served: boolean; email?:
 export class AccountError extends Error {
   constructor(
     message: string,
-    readonly code?: string,
+    readonly code?: string
   ) {
     super(message);
   }
@@ -49,67 +70,120 @@ export class AccountError extends Error {
 
 /** Codes that a sign-in again fixes: any for the first, only a passkey or backup code for the second. */
 export const again = (e: unknown): "any" | "strong" | null =>
-  e instanceof AccountError ? (e.code === "SESSION_NOT_FRESH" ? "any" : e.code === "PASSKEY_NEEDED" ? "strong" : null) : null;
+  e instanceof AccountError
+    ? e.code === "SESSION_NOT_FRESH"
+      ? "any"
+      : e.code === "PASSKEY_NEEDED"
+        ? "strong"
+        : null
+    : null;
 
-async function api<T>(path: string, init: { body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+async function api<T>(
+  path: string,
+  init: { body?: unknown; headers?: Record<string, string> } = {}
+): Promise<T> {
   const response = await fetch(`${API}${path}`, {
     method: init.body === undefined ? "GET" : "POST",
     credentials: "same-origin",
-    headers: { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
+    headers: {
+      ...(init.body === undefined
+        ? {}
+        : { "content-type": "application/json" }),
+      ...init.headers,
+    },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   }).catch(() => {
     // Offline, or the server down: the browser's own words ("Failed to fetch", "Load failed") say nothing to do.
-    throw new AccountError("Zero couldn't reach the account server: check this device's connection, then try again.");
+    throw new AccountError(
+      "Zero couldn't reach the account server: check this device's connection, then try again."
+    );
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new AccountError(words(response.status, body?.message, body?.code), body?.code);
+  if (!response.ok)
+    throw new AccountError(
+      words(response.status, body?.message, body?.code),
+      body?.code
+    );
   return body as T;
 }
 
 // The server's refusals, in the page's words.
 function words(status: number, said?: string, code?: string) {
-  if (code === "SESSION_NOT_FRESH") return "Sign in again first: you signed in more than 10 minutes ago.";
-  if (code === "PASSKEY_NEEDED") return "Sign in with your passkey or backup code first.";
-  if (code === "EMAIL_NOT_VERIFIED") return "Confirm your e-mail first: open the link we sent you.";
+  if (code === "SESSION_NOT_FRESH")
+    return "Sign in again first: you signed in more than 10 minutes ago.";
+  if (code === "PASSKEY_NEEDED")
+    return "Sign in with your passkey or backup code first.";
+  if (code === "EMAIL_NOT_VERIFIED")
+    return "Confirm your e-mail first: open the link we sent you.";
   if (status === 429) return "Too many tries. Wait a minute, then try again.";
   if (status === 503) return "The account server isn't set up yet.";
-  if (code === "INVALID_EMAIL_OR_PASSWORD" || said === "Invalid email or password") return "That e-mail and password don't match an account.";
+  if (
+    code === "INVALID_EMAIL_OR_PASSWORD" ||
+    said === "Invalid email or password"
+  )
+    return "That e-mail and password don't match an account.";
   if (code === "INVALID_PASSWORD") return "That isn't your current password.";
-  if (code === "PASSWORD_NEEDED") return "That isn't the password you signed up with.";
-  if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED") return "That link has expired or was used. Ask for a new one.";
+  if (code === "PASSWORD_NEEDED")
+    return "That isn't the password you signed up with.";
+  if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED")
+    return "That link has expired or was used. Ask for a new one.";
   // One account per Mac on each account server (its device table): zerod's Allow doesn't change that.
-  if (said === "that machine is on an account already") return "This machine is in another Zero account already.";
-  if (said?.toLowerCase().includes("password too short")) return "Use 12 characters or more for the password.";
-  return said ? `${said.replace(/\.?$/, ".")}` : `The account server said no (${status}).`;
+  if (said === "that machine is on an account already")
+    return "This machine is in another Zero account already.";
+  if (said?.toLowerCase().includes("password too short"))
+    return "Use 12 characters or more for the password.";
+  return said
+    ? `${said.replace(/\.?$/, ".")}`
+    : `The account server said no (${status}).`;
 }
 
 /** A step the Mac may hold for the user's Allow: `waiting` is called once it does (`cancellable` when dropping it here
  *  leaves nothing behind; `allow` when this browser may give the Allow itself: paired with the machine before the
  *  step, zero.ts `answersHere`), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops
  *  before anything reaches the account server. */
-export type Hold = { waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void; answered: () => void; signal: AbortSignal };
+export type Hold = {
+  waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void;
+  answered: () => void;
+  signal: AbortSignal;
+};
 
 /** The Allow given from this browser: null once zerod takes it, else its refusal's words, for the held line (B-46). */
-export const allowFrom = (ask: string) => () => zero.choose(ask, 0).then(
-  () => null,
-  (e: Error) => e.message,
-);
+export const allowFrom = (ask: string) => () =>
+  zero.choose(ask, 0).then(
+    () => null,
+    (e: Error) => e.message
+  );
 
 // A call that zerod may hold for the user's Allow (5 minutes), through the relay: given on its own machine, or in a
 // browser paired with it before the call. The Allow is an inbox ask (approve, on this machine) zerod sends before it
 // waits, to this connection too: one new after the call went out is the sign it waits.
 // ponytail: an Allow another browser opened at the same moment would show the line here too; a call id on the ask if
 // that ever matters.
-async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, cancellable = true): Promise<T> {
+async function mac<T>(
+  op: string,
+  fields: Record<string, unknown>,
+  hold?: Hold,
+  cancellable = true
+): Promise<T> {
   const before = new Set(zero.state.asks.map((a) => a.id));
-  const opened = () => zero.state.asks.find((a) => !before.has(a.id) && a.kind === "approve" && a.onThisMachine && a.state === "waiting");
+  const opened = () =>
+    zero.state.asks.find(
+      (a) =>
+        !before.has(a.id) &&
+        a.kind === "approve" &&
+        a.onThisMachine &&
+        a.state === "waiting"
+    );
   const unwatch =
     hold &&
     zero.subscribe(() => {
       const ask = opened();
       if (!ask) return;
       unwatch?.();
-      hold.waiting(cancellable, answersHere(ask, zero.state) ? allowFrom(ask.id) : undefined);
+      hold.waiting(
+        cancellable,
+        answersHere(ask, zero.state) ? allowFrom(ask.id) : undefined
+      );
     });
   try {
     const answer = (await zero.call(op, fields)) as T;
@@ -125,14 +199,17 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
 /** zerod's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
 export function notAllowed(said: string): string | null {
   if (otherAccount(said)) return null;
-  if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) return "No one allowed it on the machine within 5 minutes.";
-  if (said.endsWith(": not allowed on this Mac")) return "It wasn't allowed on the machine.";
+  if (said.endsWith(": no one allowed it on this Mac within 5 minutes"))
+    return "No one allowed it on the machine within 5 minutes.";
+  if (said.endsWith(": not allowed on this Mac"))
+    return "It wasn't allowed on the machine.";
   return null;
 }
 
 /** An attach refused because this machine is in another account: by zerod (its words, "This Mac is…"), or by the
  * server (the page's, "This machine is…"). */
-export const otherAccount = (said: string) => /^This (Mac|machine) is in another Zero account/.test(said);
+export const otherAccount = (said: string) =>
+  /^This (Mac|machine) is in another Zero account/.test(said);
 
 const address = (email: string) => email.trim().toLowerCase();
 
@@ -140,77 +217,148 @@ export const session = () => api<Session | null>("/get-session");
 
 /** Sign-up: the same answer for a new and a taken e-mail, and no session until the link in the mail is opened. */
 export const signUp = (email: string, password: string) =>
-  api("/sign-up/email", { body: { email: address(email), password, name: "", callbackURL: "/account" } });
+  api("/sign-up/email", {
+    body: {
+      email: address(email),
+      password,
+      name: "",
+      callbackURL: "/account",
+    },
+  });
 /** The confirm link again: the same answer whether or not the e-mail has an account. */
-export const sendAgain = (email: string) => api("/send-verification-email", { body: { email: address(email), callbackURL: "/account" } });
+export const sendAgain = (email: string) =>
+  api("/send-verification-email", {
+    body: { email: address(email), callbackURL: "/account" },
+  });
 /** A confirm link's token (from /account#verify=…): with the sign-up's password, verifies the e-mail and signs in; with
  *  none, confirms an e-mail change. */
 export const confirmEmail = (token: string, password?: string) =>
-  api(`/verify-email?${new URLSearchParams({ token })}`, { headers: password ? { "x-zero-password": password } : {} });
+  api(`/verify-email?${new URLSearchParams({ token })}`, {
+    headers: password ? { "x-zero-password": password } : {},
+  });
 /** Whether a confirm link is an e-mail change's (it needs no password). The token is read, not trusted: the server checks it. */
 export function changingEmail(token: string) {
   try {
-    return Boolean(JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))).updateTo);
+    return Boolean(
+      JSON.parse(
+        atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))
+      ).updateTo
+    );
   } catch {
     return false;
   }
 }
 
-export const signIn = (email: string, password: string) => api("/sign-in/email", { body: { email: address(email), password } });
+export const signIn = (email: string, password: string) =>
+  api("/sign-in/email", { body: { email: address(email), password } });
 export const signOut = () => api("/sign-out", { body: {} });
 export const machines = () => api<Machine[]>("/zero/devices");
 export const passkeys = () => api<Passkey[]>("/passkey/list-user-passkeys");
 
 /** A reset link by e-mail: the same answer whether or not the e-mail has an account, or a passkey. */
-export const askReset = (email: string) => api("/zero/reset/request", { body: { email: address(email) } });
+export const askReset = (email: string) =>
+  api("/zero/reset/request", { body: { email: address(email) } });
 /** A reset link's token (from /account#reset=…) and the new password: every session is signed out. */
-export const resetPassword = (token: string, newPassword: string) => api("/reset-password", { body: { token, newPassword } });
+export const resetPassword = (token: string, newPassword: string) =>
+  api("/reset-password", { body: { token, newPassword } });
 
 /** One sign-in with the e-mail and the backup code: answers the next code, to show once. */
 export const backupSignIn = (email: string, code: string) =>
-  api<{ code: string }>("/zero/backup/sign-in", { body: { email: address(email), code: code.trim() } });
-export const newBackupCode = () => api<{ code: string }>("/zero/backup/new", { body: {} });
+  api<{ code: string }>("/zero/backup/sign-in", {
+    body: { email: address(email), code: code.trim() },
+  });
+export const newBackupCode = () =>
+  api<{ code: string }>("/zero/backup/new", { body: {} });
 
 /** A new password: with the current one, or with none after a passkey or backup-code sign-in. */
-export const changePassword = (newPassword: string, currentPassword?: string) =>
+export const changePassword = (
+  newPassword: string,
+  currentPassword?: string
+) =>
   currentPassword === undefined
     ? api("/zero/password", { body: { newPassword } })
     : api("/change-password", { body: { currentPassword, newPassword } });
 /** A link to the current address first, then one to the new. */
-export const changeEmail = (newEmail: string) => api("/change-email", { body: { newEmail: address(newEmail), callbackURL: "/account" } });
+export const changeEmail = (newEmail: string) =>
+  api("/change-email", {
+    body: { newEmail: address(newEmail), callbackURL: "/account" },
+  });
 export const deleteAccount = () => api("/delete-user", { body: {} });
-export const removePasskey = (id: string) => api("/passkey/delete-passkey", { body: { id } });
+export const removePasskey = (id: string) =>
+  api("/passkey/delete-passkey", { body: { id } });
 
 /** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge. zerod
  *  asks the user first when it is kept in another account. `first` when the account had no machine: the Secret Key is
  *  made then, for this Mac's network (its signing key). */
-export async function attachThisMac(email: string, hold?: Hold): Promise<{ first: boolean; network: string }> {
-  const { challenge } = await api<{ challenge: string }>(`/zero/challenge?${new URLSearchParams({ path: "/zero/devices/attach" })}`);
-  const statement = await mac<Machine & { signature: string }>("accountStatement", { origin: location.origin, email: address(email), challenge }, hold);
-  const { first } = await api<{ first: boolean }>("/zero/devices/attach", { body: { ...statement, challenge } });
+export async function attachThisMac(
+  email: string,
+  hold?: Hold
+): Promise<{ first: boolean; network: string }> {
+  const { challenge } = await api<{ challenge: string }>(
+    `/zero/challenge?${new URLSearchParams({ path: "/zero/devices/attach" })}`
+  );
+  const statement = await mac<Machine & { signature: string }>(
+    "accountStatement",
+    { origin: location.origin, email: address(email), challenge },
+    hold
+  );
+  const { first } = await api<{ first: boolean }>("/zero/devices/attach", {
+    body: { ...statement, challenge },
+  });
   return { first, network: statement.signing };
 }
 
 /** The Secret Key's public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). The
  *  key itself stays here. Replacing one waits for the Mac's Allow, and can't be dropped: the Mac may still keep it. */
-export async function keepSecretKey(symbols: string, network: string, email: string, hold?: Hold) {
-  await mac("accountSecretKey", { ...(await endorsement(symbols, network)), email }, hold, false);
+export async function keepSecretKey(
+  symbols: string,
+  network: string,
+  email: string,
+  hold?: Hold
+) {
+  await mac(
+    "accountSecretKey",
+    { ...(await endorsement(symbols, network)), email },
+    hold,
+    false
+  );
 }
 
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
  *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. */
-export type Kept = { mac: string | null; email: string | null; secretKey: boolean };
-export const keptHere = () => zero.call("accountKept", {}).then((k) => k as Kept, () => null);
+export type Kept = {
+  mac: string | null;
+  email: string | null;
+  secretKey: boolean;
+};
+export const keptHere = () =>
+  zero.call("accountKept", {}).then(
+    (k) => k as Kept,
+    () => null
+  );
 
 /** This Mac's row: by its Mac id (the relay pairing's, else its own `accountKept`), else the account's only machine. */
-export const thisMachine = (listed: Machine[] | undefined, id: string | null | undefined) =>
-  id ? listed?.find((m) => m.mac === id) : listed?.length === 1 ? listed[0] : undefined;
+export const thisMachine = (
+  listed: Machine[] | undefined,
+  id: string | null | undefined
+) =>
+  id
+    ? listed?.find((m) => m.mac === id)
+    : listed?.length === 1
+      ? listed[0]
+      : undefined;
 
 /** What this browser has and lacks on the way from sign-up to a first task, a line each in words: signed in, a machine
  *  in the account, the Secret Key, this browser joined. `paired`: with a machine at all (null: not known yet);
  *  `mine`: that machine is in the account; `keeps`: whether it keeps a Secret Key (null: it doesn't say). */
 export type Standing = { name: string; ok: boolean; detail: string };
-export function standing(at: { email: string; machines: number; paired: boolean | null; mine: boolean; keeps: boolean | null }): Standing[] {
+export function standing(at: {
+  email: string;
+  machines: number;
+  paired: boolean | null;
+  mine: boolean;
+  keeps: boolean | null;
+}): Standing[] {
   const some = at.machines > 0;
   return [
     { name: "Signed in", ok: true, detail: at.email },
@@ -218,7 +366,9 @@ export function standing(at: { email: string; machines: number; paired: boolean 
       name: "A machine in your account",
       ok: some,
       detail: some
-        ? at.machines === 1 ? "1 machine" : `${at.machines} machines`
+        ? at.machines === 1
+          ? "1 machine"
+          : `${at.machines} machines`
         : at.paired
           ? "None yet. This browser is paired with a machine: add it under Machines."
           : "None yet. Pair this browser with your machine first, then add the machine here.",
@@ -247,30 +397,49 @@ export function standing(at: { email: string; machines: number; paired: boolean 
 }
 
 // The browser's own WebAuthn JSON (Chrome 129, Firefox 119, Safari 18.4 and later): no library to keep up.
-type JsonCredential = PublicKeyCredential & { toJSON(): { id: string; response: Record<string, unknown> } };
+type JsonCredential = PublicKeyCredential & {
+  toJSON(): { id: string; response: Record<string, unknown> };
+};
 // Read when called: the prerender has no PublicKeyCredential.
 const Credential = () =>
   PublicKeyCredential as unknown as {
-  parseCreationOptionsFromJSON(o: unknown): PublicKeyCredentialCreationOptions;
-  parseRequestOptionsFromJSON(o: unknown): PublicKeyCredentialRequestOptions;
-};
+    parseCreationOptionsFromJSON(
+      o: unknown
+    ): PublicKeyCredentialCreationOptions;
+    parseRequestOptionsFromJSON(o: unknown): PublicKeyCredentialRequestOptions;
+  };
 
 /** A passkey or a security key (the browser asks which). The account's first answers its first backup code. */
-export async function addPasskey(signal?: AbortSignal): Promise<{ backupCode?: string }> {
+export async function addPasskey(
+  signal?: AbortSignal
+): Promise<{ backupCode?: string }> {
   const options = await api("/passkey/generate-register-options");
   // Closed or refused in the browser's or the password manager's own window: said in the page's words.
-  const credential = (await navigator.credentials.create({ publicKey: Credential().parseCreationOptionsFromJSON(options), signal }).catch((e: Error) => {
-    throw e.name === "NotAllowedError" || e.name === "AbortError" ? new Error("No passkey was made.") : e;
-  })) as JsonCredential | null;
+  const credential = (await navigator.credentials
+    .create({
+      publicKey: Credential().parseCreationOptionsFromJSON(options),
+      signal,
+    })
+    .catch((e: Error) => {
+      throw e.name === "NotAllowedError" || e.name === "AbortError"
+        ? new Error("No passkey was made.")
+        : e;
+    })) as JsonCredential | null;
   if (!credential) throw new Error("No passkey was made.");
-  return api("/passkey/verify-registration", { body: { response: credential.toJSON() } });
+  return api("/passkey/verify-registration", {
+    body: { response: credential.toJSON() },
+  });
 }
 
 export async function signInWithPasskey() {
   const options = await api("/passkey/generate-authenticate-options");
-  const credential = (await navigator.credentials.get({ publicKey: Credential().parseRequestOptionsFromJSON(options) })) as JsonCredential | null;
+  const credential = (await navigator.credentials.get({
+    publicKey: Credential().parseRequestOptionsFromJSON(options),
+  })) as JsonCredential | null;
   if (!credential) throw new Error("No passkey was used.");
-  await api("/passkey/verify-authentication", { body: { response: credential.toJSON() } });
+  await api("/passkey/verify-authentication", {
+    body: { response: credential.toJSON() },
+  });
 }
 
 /** This build's id, for the line that says whose code the page is (set by apps/console/build.sh). */

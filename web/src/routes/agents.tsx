@@ -20,13 +20,21 @@ function AgentsPage() {
     const column = target?.closest<HTMLElement>(".overflow-y-auto");
     if (!target?.parentElement || !column) return;
     // The column only: scrollIntoView would scroll the window too.
-    const keep = () => column.scrollTo({ top: column.scrollTop + target.getBoundingClientRect().top - column.getBoundingClientRect().top - 24 });
+    const keep = () =>
+      column.scrollTo({
+        top:
+          column.scrollTop +
+          target.getBoundingClientRect().top -
+          column.getBoundingClientRect().top -
+          24,
+      });
     const watch = new ResizeObserver(keep);
     watch.observe(target.parentElement);
     const stop = () => watch.disconnect();
     const timer = setTimeout(stop, 2000);
     const by = ["wheel", "touchstart", "keydown"] as const;
-    for (const e of by) addEventListener(e, stop, { once: true, passive: true });
+    for (const e of by)
+      addEventListener(e, stop, { once: true, passive: true });
     return () => {
       stop();
       clearTimeout(timer);
@@ -52,9 +60,24 @@ function AgentsPage() {
 }
 
 // A part with no title has its heading in itself (Accounts, with its Add), or none (Activity).
-function Part({ id, title, label, children }: { id: string; title?: string; label?: string; children: React.ReactNode }) {
+function Part({
+  id,
+  title,
+  label,
+  children,
+}: {
+  id: string;
+  title?: string;
+  label?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section id={id} aria-label={label} aria-labelledby={title && `${id}-title`} className="flex scroll-mt-6 flex-col gap-4">
+    <section
+      id={id}
+      aria-label={label}
+      aria-labelledby={title && `${id}-title`}
+      className="flex scroll-mt-6 flex-col gap-4"
+    >
       {title && (
         <h2 id={`${id}-title`} className={partTitle}>
           {title}
@@ -70,7 +93,10 @@ function Activity() {
   const status = useZero((s) => s.status);
   const [answer, setAnswer] = useState<ActivityAnswer | null>(null);
   useEffect(() => {
-    if (status === "ready") zero.accountActivity().then(setAnswer, () => setAnswer({ hours: {}, accounts: {} }));
+    if (status === "ready")
+      zero
+        .accountActivity()
+        .then(setAnswer, () => setAnswer({ hours: {}, accounts: {} }));
   }, [status]);
   return <ActivityCard answer={answer} />;
 }

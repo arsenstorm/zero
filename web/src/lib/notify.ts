@@ -1,6 +1,14 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type Alert, ASK, announced, askAlert, changes, needingYou, ownAsk } from "./alerts";
+import {
+  type Alert,
+  ASK,
+  announced,
+  askAlert,
+  changes,
+  needingYou,
+  ownAsk,
+} from "./alerts";
 import { type BoardRow, useZero, zero } from "./zero";
 
 // Chrome's notifications from an open page (the Web Notifications API): no service worker, so none while no Zero page
@@ -23,13 +31,13 @@ function permission(): Permission {
 if (typeof navigator !== "undefined")
   navigator.permissions?.query({ name: "notifications" }).then(
     (status) => status.addEventListener("change", changed),
-    () => {},
+    () => {}
   );
 export const usePermission = () =>
   useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
     permission,
-    () => "unsupported" as Permission,
+    () => "unsupported" as Permission
   );
 export async function allow() {
   if (supported()) await Notification.requestPermission();
@@ -47,7 +55,8 @@ function close(tag: string) {
   shown.get(tag)?.close();
   shown.delete(tag);
 }
-export const looking = () => document.visibilityState === "visible" && document.hasFocus();
+export const looking = () =>
+  document.visibilityState === "visible" && document.hasFocus();
 
 // Mounted once, under the router: watches the board and the asks, and keeps the tab's title counting what needs you.
 export function useNotifications() {
@@ -66,7 +75,10 @@ export function useNotifications() {
     let note: Notification;
     // Chrome on Android shows them only through a service worker: its constructor throws there.
     try {
-      note = new Notification(alert.title || "Zero", { body: alert.body, tag: alert.session });
+      note = new Notification(alert.title || "Zero", {
+        body: alert.body,
+        tag: alert.session,
+      });
     } catch {
       return;
     }
@@ -75,7 +87,8 @@ export function useNotifications() {
       note.close();
       navigate({ to });
     };
-    note.onclose = () => shown.get(alert.session) === note && shown.delete(alert.session);
+    note.onclose = () =>
+      shown.get(alert.session) === note && shown.delete(alert.session);
     shown.set(alert.session, note);
   }
 
@@ -93,25 +106,34 @@ export function useNotifications() {
     for (const alert of alerts) {
       // A worker's ask, told as its lead's: the click opens the worker, where its card is.
       const row = rows.find((r) => r.session === alert.session);
-      const worker = row && (row.own ?? row.state) !== "needsYou" ? row.team?.find((m) => m.asks?.length) : undefined;
+      const worker =
+        row && (row.own ?? row.state) !== "needsYou"
+          ? row.team?.find((m) => m.asks?.length)
+          : undefined;
       show(alert, `/t/${worker?.session ?? alert.session}`);
     }
   }, [rows, ready]);
 
   useEffect(() => {
     if (!ready) return;
-    const known = new Set([...zero.state.tasks.map((t) => t.id), ...rows.map((r) => r.session)]);
+    const known = new Set([
+      ...zero.state.tasks.map((t) => t.id),
+      ...rows.map((r) => r.session),
+    ]);
     const open = asks.filter((a) => ownAsk(a, (id) => known.has(id)));
     // Asks waiting when the page opened were there before: told only those that come after.
-    if (!told.current) return void (told.current = new Set(open.map((a) => a.id)));
-    for (const ask of open) if (!told.current.has(ask.id)) {
-      told.current.add(ask.id);
-      show(askAlert(ask), "/inbox");
-    }
-    for (const id of told.current) if (!open.some((a) => a.id === id)) {
-      told.current.delete(id);
-      close(ASK + id);
-    }
+    if (!told.current)
+      return void (told.current = new Set(open.map((a) => a.id)));
+    for (const ask of open)
+      if (!told.current.has(ask.id)) {
+        told.current.add(ask.id);
+        show(askAlert(ask), "/inbox");
+      }
+    for (const id of told.current)
+      if (!open.some((a) => a.id === id)) {
+        told.current.delete(id);
+        close(ASK + id);
+      }
   }, [asks, ready, rows]);
 
   // Seen: the task's page open (its own notification closes), or the inbox (the asks' close).
@@ -121,10 +143,13 @@ export function useNotifications() {
       const id = decodeURIComponent(opened);
       close(id);
       // A worker opened: its lead's notification told of it.
-      const lead = zero.state.rows.find((r) => r.team?.some((m) => m.session === id));
+      const lead = zero.state.rows.find((r) =>
+        r.team?.some((m) => m.session === id)
+      );
       if (lead) close(lead.session);
     }
-    if (path.startsWith("/inbox")) for (const tag of shown.keys()) if (tag.startsWith(ASK)) close(tag);
+    if (path.startsWith("/inbox"))
+      for (const tag of shown.keys()) if (tag.startsWith(ASK)) close(tag);
   }, [path]);
   useEffect(() => {
     const seen = (e: Event) => close((e as CustomEvent<string>).detail);

@@ -18,26 +18,81 @@ export const workspaceColors: Record<string, string> = {
 
 // The Mac's palette of workspace icons (WorkspaceForm.icons), in its order.
 export const workspaceIcons = [
-  "layers", "suitcase", "house-4", "code", "terminal", "rocket", "globe", "shield", "lock", "key", "robot", "server",
-  "folder", "brain", "puzzle-piece", "magnifier", "bolt-lightning", "sparkle", "wand-sparkle", "moon", "code-branch",
-  "paper-plane", "bookmark", "note-3", "eye", "mobile", "monitor", "crown", "fire", "graduation-cap", "heart",
-  "city-building", "book-open",
+  "layers",
+  "suitcase",
+  "house-4",
+  "code",
+  "terminal",
+  "rocket",
+  "globe",
+  "shield",
+  "lock",
+  "key",
+  "robot",
+  "server",
+  "folder",
+  "brain",
+  "puzzle-piece",
+  "magnifier",
+  "bolt-lightning",
+  "sparkle",
+  "wand-sparkle",
+  "moon",
+  "code-branch",
+  "paper-plane",
+  "bookmark",
+  "note-3",
+  "eye",
+  "mobile",
+  "monitor",
+  "crown",
+  "fire",
+  "graduation-cap",
+  "heart",
+  "city-building",
+  "book-open",
 ] as const;
 
-const emoji = (glyph: string) => /\p{Extended_Pictographic}/u.test(glyph) && [...glyph].length <= 2;
+const emoji = (glyph: string) =>
+  /\p{Extended_Pictographic}/u.test(glyph) && [...glyph].length <= 2;
 
 // A workspace's glyph: Zero's mark for none, an emoji as itself, an icon by name (one no longer in the palette draws its
 // first, never a blank).
-export function WorkspaceGlyph({ glyph = "", fill, className }: { glyph?: string; fill: "outline" | "glyph"; className: string }) {
+export function WorkspaceGlyph({
+  glyph = "",
+  fill,
+  className,
+}: {
+  glyph?: string;
+  fill: "outline" | "glyph";
+  className: string;
+}) {
   if (!glyph) return <Logo className={className} />;
-  if (emoji(glyph)) return <span aria-hidden className="text-[16px] leading-none">{glyph}</span>;
-  return <Icon name={isIcon(glyph) ? glyph : workspaceIcons[0]} fill={fill} className={className} />;
+  if (emoji(glyph))
+    return (
+      <span aria-hidden className="text-[16px] leading-none">
+        {glyph}
+      </span>
+    );
+  return (
+    <Icon
+      name={isIcon(glyph) ? glyph : workspaceIcons[0]}
+      fill={fill}
+      className={className}
+    />
+  );
 }
 
 // A workspace in the rail (the Mac's WorkspaceMark): with a colour, its glyph in white on a tile of that colour, lit from
 // the top; without, a grey tile (the stroke's grey as a fill: no outline, the user's call), its glyph darker when shown.
 // The glyph is the filled one when shown.
-export function WorkspaceMark({ workspace, selected }: { workspace: Pick<Workspace, "glyph" | "color">; selected: boolean }) {
+export function WorkspaceMark({
+  workspace,
+  selected,
+}: {
+  workspace: Pick<Workspace, "glyph" | "color">;
+  selected: boolean;
+}) {
   const tint = workspaceColors[workspace.color ?? ""];
   return (
     <span
@@ -45,12 +100,23 @@ export function WorkspaceMark({ workspace, selected }: { workspace: Pick<Workspa
       skullet-block=""
       data-tile=""
       className={`relative flex size-[30px] items-center justify-center rounded-lg transition-colors duration-150 ${
-        tint ? "text-white" : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
+        tint
+          ? "text-white"
+          : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
       }`}
       style={tint ? { backgroundColor: tint } : undefined}
     >
-      {tint && <span aria-hidden className="absolute inset-0 rounded-lg bg-linear-to-b from-white/18 to-transparent" />}
-      <WorkspaceGlyph glyph={workspace.glyph} fill={selected ? "glyph" : "outline"} className="relative size-[17px]" />
+      {tint && (
+        <span
+          aria-hidden
+          className="absolute inset-0 rounded-lg bg-linear-to-b from-white/18 to-transparent"
+        />
+      )}
+      <WorkspaceGlyph
+        glyph={workspace.glyph}
+        fill={selected ? "glyph" : "outline"}
+        className="relative size-[17px]"
+      />
     </span>
   );
 }

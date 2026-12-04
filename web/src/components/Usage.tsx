@@ -3,12 +3,34 @@ import { SkulletProvider } from "skullet/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "./ui/skeleton";
 import { surface } from "./ui/look";
-import { type ActivityAnswer, activityOf, columns, dayKey, shade, tip, weeksIn } from "../lib/activity";
-import { level, limited, resets, stale, type Usage, usageDetails, windowUsed } from "../lib/rail";
+import {
+  type ActivityAnswer,
+  activityOf,
+  columns,
+  dayKey,
+  shade,
+  tip,
+  weeksIn,
+} from "../lib/activity";
+import {
+  level,
+  limited,
+  resets,
+  stale,
+  type Usage,
+  usageDetails,
+  windowUsed,
+} from "../lib/rail";
 import { UsageRing } from "./Rail";
 
 // The Mac's shades: none, then green from faint to full.
-const swatches = ["bg-ink/7", "bg-green/35", "bg-green/55", "bg-green/78", "bg-green"];
+const swatches = [
+  "bg-ink/7",
+  "bg-green/35",
+  "bg-green/55",
+  "bg-green/78",
+  "bg-green",
+];
 const empty: ActivityAnswer = { hours: {}, accounts: {} };
 
 // The Agents page's Activity, under its heading: turns by day, a cell each, as the Mac's ActivityGraph. Its
@@ -28,7 +50,11 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
     return () => watch.disconnect();
   }, []);
   return (
-    <section aria-label="Turns by day" ref={box} className={`flex h-[180px] flex-col gap-2 px-4 py-[18px] ${surface}`}>
+    <section
+      aria-label="Turns by day"
+      ref={box}
+      className={`flex h-[180px] flex-col gap-2 px-4 py-[18px] ${surface}`}
+    >
       <Graph answer={answer} weeks={weeks} />
       {/* The legend is there from the start, as it is: it waits on nothing. */}
       <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
@@ -46,7 +72,13 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
 const shown = { ...together, hold: 0 };
 
 // The days' and months' names are there from the start (the calendar says them); only the cells wait, a block each.
-function Graph({ answer, weeks }: { answer: ActivityAnswer | null; weeks: number }) {
+function Graph({
+  answer,
+  weeks,
+}: {
+  answer: ActivityAnswer | null;
+  weeks: number;
+}) {
   // This card only: its skeleton shows at once and for 150 ms at least, then fades to the cells whole. Elsewhere
   // Skullet holds a skeleton back that long, and data that beats it lands with no fade: here the cells would jump in.
   const [held, setHeld] = useState(true);
@@ -59,15 +91,24 @@ function Graph({ answer, weeks }: { answer: ActivityAnswer | null; weeks: number
   // A month's name over the column it starts in; the first column's only when it has room (its next two the same month).
   const month = (w: number) => {
     const m = cols[w][0].getMonth();
-    if (w === 0) return cols[1][0].getMonth() === m && cols[2][0].getMonth() === m;
+    if (w === 0)
+      return cols[1][0].getMonth() === m && cols[2][0].getMonth() === m;
     return cols[w - 1][0].getMonth() !== m;
   };
   return (
-    <div role="img" aria-label="Turns by day" className="flex h-[122px] shrink-0 gap-[3px] text-muted">
-      <div aria-hidden className="flex w-[23px] shrink-0 flex-col gap-[3px] pt-[17px] text-[9.5px] leading-3">
+    <div
+      role="img"
+      aria-label="Turns by day"
+      className="flex h-[122px] shrink-0 gap-[3px] text-muted"
+    >
+      <div
+        aria-hidden
+        className="flex w-[23px] shrink-0 flex-col gap-[3px] pt-[17px] text-[9.5px] leading-3"
+      >
         {cols[0].map((day, d) => (
           <span key={d} className="h-3">
-            {d % 2 === 1 && day.toLocaleDateString(undefined, { weekday: "short" })}
+            {d % 2 === 1 &&
+              day.toLocaleDateString(undefined, { weekday: "short" })}
           </span>
         ))}
       </div>
@@ -75,20 +116,28 @@ function Graph({ answer, weeks }: { answer: ActivityAnswer | null; weeks: number
         <div aria-hidden className="flex gap-[3px] text-[10px] leading-[14px]">
           {cols.map((col, w) => (
             <span key={w} className="h-[14px] w-3 shrink-0 whitespace-nowrap">
-              {month(w) && col[0].toLocaleDateString(undefined, { month: "short" })}
+              {month(w) &&
+                col[0].toLocaleDateString(undefined, { month: "short" })}
             </span>
           ))}
         </div>
         {/* Elements, not a drawing: Skullet draws one block for a drawing, and a block for each cell marked for it. */}
         <SkulletProvider reveal={shown}>
-          <Skeleton data={held ? null : answer} sample={empty} label="Loading activity">
+          <Skeleton
+            data={held ? null : answer}
+            sample={empty}
+            label="Loading activity"
+          >
             {(a) => {
               const activity = activityOf(a);
               const busiest = Math.max(1, ...activity.totals.values());
               return (
                 <div className="flex gap-[3px]">
                   {cols.map((col, w) => (
-                    <div key={w} className="flex w-3 shrink-0 flex-col gap-[3px]">
+                    <div
+                      key={w}
+                      className="flex w-3 shrink-0 flex-col gap-[3px]"
+                    >
                       {col.map((day, d) =>
                         day > today ? null : (
                           <span
@@ -97,7 +146,7 @@ function Graph({ answer, weeks }: { answer: ActivityAnswer | null; weeks: number
                             title={tip(activity, day)}
                             className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-1 ring-ink/35 ring-inset" : ""}`}
                           />
-                        ),
+                        )
                       )}
                     </div>
                   ))}
@@ -113,8 +162,20 @@ function Graph({ answer, weeks }: { answer: ActivityAnswer | null; weeks: number
 
 // An account's usage in its row, left of •••: its rings (the rail's), its figures in words on hover. Nothing for an
 // account with nothing to show yet, in a slot that keeps its place.
-export function AccountUsage({ cli, usage, now }: { cli: string; usage: Usage | undefined; now: number }) {
-  if (!usage || !(usage.windows.length || limited(usage, now) || usage.noLimits)) return <span aria-hidden className="size-8 shrink-0" />;
+export function AccountUsage({
+  cli,
+  usage,
+  now,
+}: {
+  cli: string;
+  usage: Usage | undefined;
+  now: number;
+}) {
+  if (
+    !usage ||
+    !(usage.windows.length || limited(usage, now) || usage.noLimits)
+  )
+    return <span aria-hidden className="size-8 shrink-0" />;
   const details = usageDetails(usage, now);
   return (
     <span title={details} className="flex shrink-0">
@@ -128,8 +189,16 @@ const bars = { normal: "bg-ink/40", high: "bg-orange", critical: "bg-red" };
 
 // An account opened, under its row (the Mac's AccountDetails): a tile for each window its plan has, what's used, its
 // bar and when it resets; else why there are no figures.
-export function UsageTiles({ usage, now }: { usage: Usage | undefined; now: number }) {
-  const windows = ["5 hours", "7 days"].flatMap((name) => usage?.windows.filter((w) => w.name === name).slice(0, 1) ?? []);
+export function UsageTiles({
+  usage,
+  now,
+}: {
+  usage: Usage | undefined;
+  now: number;
+}) {
+  const windows = ["5 hours", "7 days"].flatMap(
+    (name) => usage?.windows.filter((w) => w.name === name).slice(0, 1) ?? []
+  );
   if (!windows.length)
     return (
       <p className="text-[13px] text-muted">
@@ -147,13 +216,32 @@ export function UsageTiles({ usage, now }: { usage: Usage | undefined; now: numb
         const live = (w.resetsAt ?? Infinity) > now;
         const share = windowUsed(w, now);
         return (
-          <div key={w.name} title={old} className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-well p-3">
-            <span className="text-xs text-muted">{w.name === "7 days" ? "This week" : "Last 5 hours"}</span>
-            <span className={`text-xl font-semibold tabular-nums ${share >= 1 ? "text-red" : ""}`}>{Math.round(share * 100)}%</span>
-            <span className="h-1 overflow-hidden rounded-full bg-hover">
-              <span className={`block h-full rounded-full ${bars[level(share)]}`} style={{ width: `${share * 100}%` }} />
+          <div
+            key={w.name}
+            title={old}
+            className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-well p-3"
+          >
+            <span className="text-xs text-muted">
+              {w.name === "7 days" ? "This week" : "Last 5 hours"}
             </span>
-            <span className="text-[11px] text-muted tabular-nums">{live ? (w.resetsAt ? resets(w.resetsAt, now) : "\u00a0") : "Reset since it was read"}</span>
+            <span
+              className={`text-xl font-semibold tabular-nums ${share >= 1 ? "text-red" : ""}`}
+            >
+              {Math.round(share * 100)}%
+            </span>
+            <span className="h-1 overflow-hidden rounded-full bg-hover">
+              <span
+                className={`block h-full rounded-full ${bars[level(share)]}`}
+                style={{ width: `${share * 100}%` }}
+              />
+            </span>
+            <span className="text-[11px] text-muted tabular-nums">
+              {live
+                ? w.resetsAt
+                  ? resets(w.resetsAt, now)
+                  : "\u00a0"
+                : "Reset since it was read"}
+            </span>
           </div>
         );
       })}

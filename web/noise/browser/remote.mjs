@@ -13,7 +13,13 @@
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -22,9 +28,12 @@ import { chromium, firefox, webkit } from "playwright";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const target = process.env.CARGO_TARGET_DIR ?? join(here, "../target");
-const wasm = readFileSync(join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")).toString("base64");
+const wasm = readFileSync(
+  join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")
+).toString("base64");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features standalone");
+if (!zerod || !existsSync(zerod))
+  throw new Error("ZEROD: the zerod built with --features standalone");
 const [relayPort, inspectorPort] = [48711, 48712];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
@@ -42,13 +51,21 @@ process.on("exit", stop);
 
 /** A child in a process group of its own, its stdout's lines given to `heard` until it returns true. */
 function start(command, args, options, heard) {
-  const child = spawn(command, args, { ...options, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(command, args, {
+    ...options,
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   children.push(child);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${command}: nothing in time`)), 120_000);
+    const timer = setTimeout(
+      () => reject(new Error(`${command}: nothing in time`)),
+      120_000
+    );
     for (const stream of [child.stdout, child.stderr]) {
       createInterface({ input: stream }).on("line", (line) => {
-        if (process.env.VERBOSE) console.error(`[${command.split("/").pop()}] ${line}`);
+        if (process.env.VERBOSE)
+          console.error(`[${command.split("/").pop()}] ${line}`);
         const got = heard(line);
         if (got) {
           clearTimeout(timer);
@@ -60,29 +77,65 @@ function start(command, args, options, heard) {
   });
 }
 
-const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_PATH: join(work, "logs"), XDG_CONFIG_HOME: join(work, "config") };
+const env = {
+  ...process.env,
+  WRANGLER_SEND_METRICS: "false",
+  WRANGLER_LOG_PATH: join(work, "logs"),
+  XDG_CONFIG_HOME: join(work, "config"),
+};
 // RELAY=wss://relay.withzero.dev runs against the deployed relay instead (a few frames a browser).
 const relay = process.env.RELAY ?? `ws://127.0.0.1:${relayPort}`;
 if (!process.env.RELAY) {
   await start(
     "npx",
-    ["-y", "wrangler@latest", "dev", "-c", "wrangler.beta.toml", "--ip", "127.0.0.1", "--port", `${relayPort}`, "--inspector-port", `${inspectorPort}`, "--persist-to", join(work, "state")],
+    [
+      "-y",
+      "wrangler@latest",
+      "dev",
+      "-c",
+      "wrangler.beta.toml",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      `${relayPort}`,
+      "--inspector-port",
+      `${inspectorPort}`,
+      "--persist-to",
+      join(work, "state"),
+    ],
     { cwd: join(root, "apps/relay"), env },
-    (line) => line.includes("Ready on"),
+    (line) => line.includes("Ready on")
   );
 }
 const link = await start(
   zerod,
-  ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
+  [
+    "serve",
+    "--port",
+    "0",
+    "--fake-agent",
+    "--home",
+    join(run, "zerod"),
+    "--socket",
+    join(run, "zerod.sock"),
+    "--relay",
+    relay,
+  ],
   { env: { ...process.env, HOME: run } },
-  (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),
+  (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?"))
 );
-const invite = Object.fromEntries(new URL(link.replace("zero://", "https://x/")).searchParams);
+const invite = Object.fromEntries(
+  new URL(link.replace("zero://", "https://x/")).searchParams
+);
 await onRelay(invite);
 
 /** Until the relay holds zerod's socket: it refuses a phone side before. */
 async function onRelay({ relay, mac }) {
-  for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 250))) {
+  for (
+    const until = Date.now() + 30_000;
+    Date.now() < until;
+    await new Promise((r) => setTimeout(r, 250))
+  ) {
     const opened = await new Promise((resolve) => {
       const ws = new WebSocket(`${relay}/phone/${mac}`);
       ws.onopen = () => (ws.close(), resolve(true));
@@ -96,12 +149,18 @@ async function onRelay({ relay, mac }) {
 // In the page: everything below runs in the browser.
 async function inPage({ wasm, invite, steps }) {
   const bytes = Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0));
-  const unbase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  const unbase64 = (text) =>
+    Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
   const result = { steps: [] };
-  const step = (name, ok, detail) => result.steps.push({ name, ok: !!ok, detail });
+  const step = (name, ok, detail) =>
+    result.steps.push({ name, ok: !!ok, detail });
 
-  const pair = await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
-  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const pair = await crypto.subtle.generateKey({ name: "X25519" }, false, [
+    "deriveBits",
+  ]);
+  const publicKey = new Uint8Array(
+    await crypto.subtle.exportKey("raw", pair.publicKey)
+  );
   step("static key non-extractable", !pair.privateKey.extractable);
 
   /** A Noise session in its own wasm instance, through the relay's /phone side. */
@@ -113,14 +172,22 @@ async function inPage({ wasm, invite, steps }) {
       new Uint8Array(x.memory.buffer, at, data.length).set(data);
       return [at, data.length];
     };
-    const out = (len) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
+    const out = (len) =>
+      len < 0
+        ? null
+        : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice();
     // zerod prints its link before its relay socket is up: the relay refuses a phone side until then.
     let ws;
     for (const until = Date.now() + 15000; ; ) {
       ws = new WebSocket(`${invite.relay}/phone/${invite.mac}`);
-      const opened = await new Promise((resolve) => ((ws.onopen = () => resolve(true)), (ws.onerror = () => resolve(false))));
+      const opened = await new Promise(
+        (resolve) => (
+          (ws.onopen = () => resolve(true)), (ws.onerror = () => resolve(false))
+        )
+      );
       if (opened) break;
-      if (Date.now() > until) throw new Error("The relay never let this page through");
+      if (Date.now() > until)
+        throw new Error("The relay never let this page through");
       await new Promise((r) => setTimeout(r, 250));
     }
     ws.binaryType = "arraybuffer";
@@ -137,7 +204,8 @@ async function inPage({ wasm, invite, steps }) {
     };
     const frame = async (ms = 8000) => {
       const until = Date.now() + ms;
-      while (!frames.length && !closed && Date.now() < until) await new Promise((r) => ((wake = r), setTimeout(r, 100)));
+      while (!frames.length && !closed && Date.now() < until)
+        await new Promise((r) => ((wake = r), setTimeout(r, 100)));
       return frames.shift() ?? null;
     };
     const [p] = put(publicKey);
@@ -151,18 +219,37 @@ async function inPage({ wasm, invite, steps }) {
       ws.close();
       // The session ended inside the wasm: no message 3 (it would carry the code) can be made.
       const [s] = put(new Uint8Array(32));
-      return { refused: "not the pinned key", third: x.noise_third(s, ...put(new Uint8Array(1))) };
+      return {
+        refused: "not the pinned key",
+        third: x.noise_third(s, ...put(new Uint8Array(1))),
+      };
     }
-    const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-    const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, pair.privateKey, 256));
+    const theirs = await crypto.subtle.importKey(
+      "raw",
+      re,
+      { name: "X25519" },
+      false,
+      []
+    );
+    const se = new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: "X25519", public: theirs },
+        pair.privateKey,
+        256
+      )
+    );
     const [s] = put(se);
-    const third = out(x.noise_third(s, ...put(new TextEncoder().encode(JSON.stringify(hello)))));
+    const third = out(
+      x.noise_third(s, ...put(new TextEncoder().encode(JSON.stringify(hello))))
+    );
     ws.send(third);
 
     let next = 0;
     const lines = [];
     const send = (request) => {
-      const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
+      const all = out(
+        x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request))))
+      );
       for (let at = 0; at < all.length; ) {
         const n = new DataView(all.buffer).getUint32(at);
         ws.send(all.slice(at + 4, at + 4 + n));
@@ -207,10 +294,22 @@ async function inPage({ wasm, invite, steps }) {
 
   const pinned = unbase64(invite.key);
   if (steps.includes("pin")) {
-    const wrong = await connect(crypto.getRandomValues(new Uint8Array(32)), { name: "Browser", kind: "browser", code: invite.code });
-    step("a page pinning another key is refused at message 2, no third", wrong.refused === "not the pinned key" && wrong.third === -1, wrong);
+    const wrong = await connect(crypto.getRandomValues(new Uint8Array(32)), {
+      name: "Browser",
+      kind: "browser",
+      code: invite.code,
+    });
+    step(
+      "a page pinning another key is refused at message 2, no third",
+      wrong.refused === "not the pinned key" && wrong.third === -1,
+      wrong
+    );
   }
-  const link = await connect(pinned, { name: "Headless", kind: "browser", ...(steps.includes("pair") ? { code: invite.code } : {}) });
+  const link = await connect(pinned, {
+    name: "Headless",
+    kind: "browser",
+    ...(steps.includes("pair") ? { code: invite.code } : {}),
+  });
   if (link.refused) {
     step("paired", false, link.refused);
     return result;
@@ -221,20 +320,50 @@ async function inPage({ wasm, invite, steps }) {
   await link.call("subscribe", { lazy: true });
   await link.call("inbox");
   const said = (text) => (m) => JSON.stringify(m).includes(text);
-  const started = await link.call("start", { provider: "claude", prompt: "hello from a browser", workspace: "zero" });
+  const started = await link.call("start", {
+    provider: "claude",
+    prompt: "hello from a browser",
+    workspace: "zero",
+  });
   const session = started.result?.session;
   step("starts a task", !!session, started.error);
-  step("reads the reply", !!(await link.until(said("Fake reply to: hello from a browser"))));
+  step(
+    "reads the reply",
+    !!(await link.until(said("Fake reply to: hello from a browser")))
+  );
   const again = await link.call("list");
-  step("the task is listed", JSON.stringify(again.result ?? []).includes(session));
-  step("sends a message", (await link.call("send", { session, text: "please ask me" })).ok);
-  const ask = await link.until((m) => m.event === "ask" && m.ask?.state === "waiting");
+  step(
+    "the task is listed",
+    JSON.stringify(again.result ?? []).includes(session)
+  );
+  step(
+    "sends a message",
+    (await link.call("send", { session, text: "please ask me" })).ok
+  );
+  const ask = await link.until(
+    (m) => m.event === "ask" && m.ask?.state === "waiting"
+  );
   step("an ask comes", !!ask);
-  step("answers it", ask && (await link.call("choose", { ask: ask.ask.id, option: 0 })).ok);
-  step("the agent reads the answer", !!(await link.until(said("You chose Yes."))));
-  const key = await link.call("saveSignIn", { signin: { cli: "claude", kind: "apiKey", label: "Typed", value: "sk-ant-remote-marker" } });
+  step(
+    "answers it",
+    ask && (await link.call("choose", { ask: ask.ask.id, option: 0 })).ok
+  );
+  step(
+    "the agent reads the answer",
+    !!(await link.until(said("You chose Yes.")))
+  );
+  const key = await link.call("saveSignIn", {
+    signin: {
+      cli: "claude",
+      kind: "apiKey",
+      label: "Typed",
+      value: "sk-ant-remote-marker",
+    },
+  });
   step("a typed key is refused", !key.ok, key.error);
-  const slack = await link.call("connectSlack", { token: "xoxp-remote-marker" });
+  const slack = await link.call("connectSlack", {
+    token: "xoxp-remote-marker",
+  });
   step("a Slack token is refused", !slack.ok, slack.error);
   link.close();
   return result;
@@ -263,7 +392,11 @@ for (const kind of [chromium, firefox, webkit]) {
   const steps = ["pin", "pair"];
   let result;
   try {
-    result = await tab.evaluate(inPage, { wasm, invite: first ? invite : await freshInvite(), steps });
+    result = await tab.evaluate(inPage, {
+      wasm,
+      invite: first ? invite : await freshInvite(),
+      steps,
+    });
   } catch (error) {
     result = { steps: [{ name: "ran", ok: false, detail: String(error) }] };
   }
@@ -271,7 +404,9 @@ for (const kind of [chromium, firefox, webkit]) {
   await browser.close();
   for (const s of result.steps) {
     if (!s.ok) failed = true;
-    console.log(`${kind.name()} ${browser.version()}: ${s.ok ? "ok" : "FAILED"} ${s.name}${s.ok || !s.detail ? "" : ` (${JSON.stringify(s.detail)})`}`);
+    console.log(
+      `${kind.name()} ${browser.version()}: ${s.ok ? "ok" : "FAILED"} ${s.name}${s.ok || !s.detail ? "" : ` (${JSON.stringify(s.detail)})`}`
+    );
   }
 }
 
@@ -279,7 +414,11 @@ for (const kind of [chromium, firefox, webkit]) {
 async function freshInvite() {
   // The one before gone first: a second on the same home would find it still running.
   const before = children.filter((child) => child.spawnfile === zerod);
-  children.splice(0, children.length, ...children.filter((child) => !before.includes(child)));
+  children.splice(
+    0,
+    children.length,
+    ...children.filter((child) => !before.includes(child))
+  );
   for (const child of before) {
     if (child.exitCode !== null || child.signalCode !== null) continue;
     const gone = new Promise((resolve) => child.once("exit", resolve));
@@ -290,11 +429,24 @@ async function freshInvite() {
   }
   const link = await start(
     zerod,
-    ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
+    [
+      "serve",
+      "--port",
+      "0",
+      "--fake-agent",
+      "--home",
+      join(run, "zerod"),
+      "--socket",
+      join(run, "zerod.sock"),
+      "--relay",
+      relay,
+    ],
     { env: { ...process.env, HOME: run } },
-    (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),
+    (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?"))
   );
-  const invite = Object.fromEntries(new URL(link.replace("zero://", "https://x/")).searchParams);
+  const invite = Object.fromEntries(
+    new URL(link.replace("zero://", "https://x/")).searchParams
+  );
   await onRelay(invite);
   return invite;
 }

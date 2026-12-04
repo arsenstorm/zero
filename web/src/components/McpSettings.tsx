@@ -1,23 +1,57 @@
 import { Anchor } from "./ui/anchor";
-import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
-import { argsLine, argsOf, blankServer, invoked, type McpServer, type McpValue, outcome, toSave } from "../lib/settings";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  argsLine,
+  argsOf,
+  blankServer,
+  invoked,
+  type McpServer,
+  type McpValue,
+  outcome,
+  toSave,
+} from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
 import { panel, Sheet } from "./SignIns";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { button, field, ghost, more, primary } from "./ui/look";
 
 // A server's values are typed in its sheet: through the relay it isn't added or edited here. zerod takes the rest from
 // a paired browser wherever it is (devices.rs OWN_OPS): on or off, and Delete.
-const relayedEdit = "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay";
+const relayedEdit =
+  "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay";
 
 // Until the list comes, Skullet draws two rows in its shape.
-const sample: McpServer[] = [1, 2].map((n) => ({ ...blankServer(), id: `${n}`, name: "A server", command: "npx", args: ["-y", "an-mcp-server"] }));
+const sample: McpServer[] = [1, 2].map((n) => ({
+  ...blankServer(),
+  id: `${n}`,
+  name: "A server",
+  command: "npx",
+  args: ["-y", "an-mcp-server"],
+}));
 
 // Settings › MCP servers: Zero's own servers, given to every agent it starts (or a workspace's), each on or off.
 export function McpSettings() {
@@ -29,12 +63,23 @@ export function McpSettings() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
-  const [signing, setSigning] = useState<{ name: string; page: string } | null>(null);
+  const [signing, setSigning] = useState<{ name: string; page: string } | null>(
+    null
+  );
   // Where focus goes as the sheet closes, or once a server is deleted (its ⋯ went with it): Add server. Found on the
   // page: Skullet's Skeleton rewrites the elements it is handed, and a ref on one is lost.
   const add = useRef<HTMLElement | null>(null);
-  const toAdd = () => requestAnimationFrame(() => ((add.current = document.querySelector<HTMLElement>("#zero-s-servers button")), add.current?.focus()));
-  const read = () => void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
+  const toAdd = () =>
+    requestAnimationFrame(
+      () => (
+        (add.current = document.querySelector<HTMLElement>(
+          "#zero-s-servers button"
+        )),
+        add.current?.focus()
+      )
+    );
+  const read = () =>
+    void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
   useEffect(() => {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
     if (status === "ready") read();
@@ -43,102 +88,180 @@ export function McpSettings() {
   const retry = error && !servers ? read : undefined;
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
-    const read = () => void (zero.state.status === "ready" && zero.loadMcpServers().catch(() => {}));
+    const read = () =>
+      void (
+        zero.state.status === "ready" && zero.loadMcpServers().catch(() => {})
+      );
     addEventListener("focus", read);
     return () => removeEventListener("focus", read);
   }, []);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
       () => (setError(null), zero.loadMcpServers()),
-      (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`),
+      (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`)
     );
   const signIn = (s: McpServer) =>
     zero.mcpSignIn(s.id).then(
       (page) => setSigning({ name: s.name, page }),
-      (e: Error) => setError(`Zero couldn't start its sign-in: ${e.message}`),
+      (e: Error) => setError(`Zero couldn't start its sign-in: ${e.message}`)
     );
   const where = (server: McpServer) =>
-    server.workspaces.length ? server.workspaces.map((id) => workspaces.find((w) => w.id === id)?.name ?? id).join(", ") : "Every workspace";
+    server.workspaces.length
+      ? server.workspaces
+          .map((id) => workspaces.find((w) => w.id === id)?.name ?? id)
+          .join(", ")
+      : "Every workspace";
   return (
     <Frame title="MCP servers" error={error} retry={retry}>
-      {!retry && <Skeleton data={servers} sample={sample} label="Loading the servers">
-      {(servers) => (
-        <Section
-          title="Zero's servers"
-          accessory={
-            <button type="button" disabled={relayed} title={off} onClick={() => setEditing(blankServer())} className={ghost}>
-              <Icon name="plus" className="size-4" />
-              Add server
-            </button>
-          }
-        >
-          {servers.map((s) => {
-            // Zero signs in to it itself (it says which it does): what it knows of that, beside its name.
-            const needs = !s.signedIn && (s.waiting || s.notNow);
-            const items = (
-              <>
-                <DropdownMenuItem disabled={relayed} title={off} onClick={() => setEditing(s)}>
-                  <Icon name="pen" />
-                  Edit
-                </DropdownMenuItem>
-                {s.command && s.enabled && (
-                  <DropdownMenuItem title="Running tasks start it again with what's saved" onClick={() => run("reload it", zero.reloadMcpServer(s.id))}>
-                    <Icon name="arrow-rotate-clockwise" />
-                    Reload in running tasks
-                  </DropdownMenuItem>
-                )}
-                {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
-                {(s.signedIn || needs) && <DropdownMenuItem onClick={() => signIn(s)}><Icon name="key" />{s.signedIn ? "Reauthenticate" : "Sign in"}</DropdownMenuItem>}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => setDeleting(s)}>
-                  <Icon name="trash" />
-                  Delete
-                </DropdownMenuItem>
-              </>
-            );
-            return (
-              <RowMenu key={s.id} items={items}>
-                <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-3 md:h-[52px] md:py-0">
-                  <ServerMark server={s} site={!relayed} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    {/* On a phone its pills go under its name: beside it, both are cut to a few letters. */}
-                    <span className="flex gap-x-2 gap-y-1 text-[15px] font-medium max-md:flex-col md:items-center md:text-sm">
-                      {/* Its address or command, on hover: the row is its name. */}
-                      <span title={invoked(s)} className="truncate md:max-w-[60%] md:shrink-0">{s.name}</span>
-                      <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate rounded-full bg-well px-2 py-px text-xs font-medium text-muted" title={where(s)}>
-                        {where(s)}
-                      </span>
-                      {needs && (
-                        <span title={s.notNow ? "You said Not now, so Zero asks no more. Tasks can't use it until you sign in." : "Tasks can't use it until you sign in."} className="shrink-0 rounded-full bg-orange/12 px-2 py-px text-xs font-medium text-orange">
-                          Sign-in required
+      {!retry && (
+        <Skeleton data={servers} sample={sample} label="Loading the servers">
+          {(servers) => (
+            <Section
+              title="Zero's servers"
+              accessory={
+                <button
+                  type="button"
+                  disabled={relayed}
+                  title={off}
+                  onClick={() => setEditing(blankServer())}
+                  className={ghost}
+                >
+                  <Icon name="plus" className="size-4" />
+                  Add server
+                </button>
+              }
+            >
+              {servers.map((s) => {
+                // Zero signs in to it itself (it says which it does): what it knows of that, beside its name.
+                const needs = !s.signedIn && (s.waiting || s.notNow);
+                const items = (
+                  <>
+                    <DropdownMenuItem
+                      disabled={relayed}
+                      title={off}
+                      onClick={() => setEditing(s)}
+                    >
+                      <Icon name="pen" />
+                      Edit
+                    </DropdownMenuItem>
+                    {s.command && s.enabled && (
+                      <DropdownMenuItem
+                        title="Running tasks start it again with what's saved"
+                        onClick={() =>
+                          run("reload it", zero.reloadMcpServer(s.id))
+                        }
+                      >
+                        <Icon name="arrow-rotate-clockwise" />
+                        Reload in running tasks
+                      </DropdownMenuItem>
+                    )}
+                    {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
+                    {(s.signedIn || needs) && (
+                      <DropdownMenuItem onClick={() => signIn(s)}>
+                        <Icon name="key" />
+                        {s.signedIn ? "Reauthenticate" : "Sign in"}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => setDeleting(s)}>
+                      <Icon name="trash" />
+                      Delete
+                    </DropdownMenuItem>
+                  </>
+                );
+                return (
+                  <RowMenu key={s.id} items={items}>
+                    <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-3 md:h-[52px] md:py-0">
+                      <ServerMark server={s} site={!relayed} />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        {/* On a phone its pills go under its name: beside it, both are cut to a few letters. */}
+                        <span className="flex gap-x-2 gap-y-1 text-[15px] font-medium max-md:flex-col md:items-center md:text-sm">
+                          {/* Its address or command, on hover: the row is its name. */}
+                          <span
+                            title={invoked(s)}
+                            className="truncate md:max-w-[60%] md:shrink-0"
+                          >
+                            {s.name}
+                          </span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="min-w-0 truncate rounded-full bg-well px-2 py-px text-xs font-medium text-muted"
+                              title={where(s)}
+                            >
+                              {where(s)}
+                            </span>
+                            {needs && (
+                              <span
+                                title={
+                                  s.notNow
+                                    ? "You said Not now, so Zero asks no more. Tasks can't use it until you sign in."
+                                    : "Tasks can't use it until you sign in."
+                                }
+                                className="shrink-0 rounded-full bg-orange/12 px-2 py-px text-xs font-medium text-orange"
+                              >
+                                Sign-in required
+                              </span>
+                            )}
+                          </span>
                         </span>
+                      </div>
+                      {needs && (
+                        <button
+                          type="button"
+                          onClick={() => signIn(s)}
+                          className={`${ghost} max-md:hidden`}
+                        >
+                          Sign in
+                        </button>
                       )}
-                      </span>
-                    </span>
-                  </div>
-                  {needs && (
-                    <button type="button" onClick={() => signIn(s)} className={`${ghost} max-md:hidden`}>
-                      Sign in
-                    </button>
-                  )}
-                  <Switch label={`${s.name} on`} on={s.enabled} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger aria-label={`More for ${s.name}`} className={more}>
-                      <Icon name="dots" className="size-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">{items}</DropdownMenuContent>
-                  </DropdownMenu>
+                      <Switch
+                        label={`${s.name} on`}
+                        on={s.enabled}
+                        onChange={(enabled) =>
+                          run("save it", zero.saveMcpServer({ ...s, enabled }))
+                        }
+                      />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          aria-label={`More for ${s.name}`}
+                          className={more}
+                        >
+                          <Icon name="dots" className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {items}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </li>
+                  </RowMenu>
+                );
+              })}
+              {!servers.length && (
+                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+                  None yet
                 </li>
-              </RowMenu>
-            );
-          })}
-          {!servers.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
-        </Section>
+              )}
+            </Section>
+          )}
+        </Skeleton>
       )}
-      </Skeleton>}
-      {editing && <EditServer kept={editing} finalFocus={add} onClose={() => (setEditing(null), toAdd())} saved={() => zero.loadMcpServers().catch(() => {})} />}
-      {signing && <SignIn {...signing} relayed={relayed} onClose={() => (setSigning(null), void zero.loadMcpServers().catch(() => {}))} />}
+      {editing && (
+        <EditServer
+          kept={editing}
+          finalFocus={add}
+          onClose={() => (setEditing(null), toAdd())}
+          saved={() => zero.loadMcpServers().catch(() => {})}
+        />
+      )}
+      {signing && (
+        <SignIn
+          {...signing}
+          relayed={relayed}
+          onClose={() => (
+            setSigning(null), void zero.loadMcpServers().catch(() => {})
+          )}
+        />
+      )}
       {deleting && (
         <Confirm
           title={`Delete ${deleting.name}?`}
@@ -147,7 +270,10 @@ export function McpSettings() {
           onClose={() => setDeleting(null)}
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
           run={async () => {
-            void zero.deleteMcpServer(deleting.id).then(() => zero.loadMcpServers(), (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+            void zero.deleteMcpServer(deleting.id).then(
+              () => zero.loadMcpServers(),
+              (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`)
+            );
             toAdd();
           }}
         />
@@ -157,7 +283,17 @@ export function McpSettings() {
 }
 
 // A server added or changed: what runs it, its values, and where agents get it.
-function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; saved: () => void }) {
+function EditServer({
+  kept,
+  finalFocus,
+  onClose,
+  saved,
+}: {
+  kept: McpServer;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  saved: () => void;
+}) {
   const workspaces = useZero((s) => s.workspaces);
   const [server, setServer] = useState(kept);
   const [remote, setRemote] = useState(!!kept.url);
@@ -165,7 +301,8 @@ function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; fin
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const values = remote ? server.headers : server.env;
-  const setValues = (list: McpValue[]) => setServer(remote ? { ...server, headers: list } : { ...server, env: list });
+  const setValues = (list: McpValue[]) =>
+    setServer(remote ? { ...server, headers: list } : { ...server, env: list });
   const sent = toSave({ ...server, args: argsOf(args) }, remote);
   const ready = server.name.trim() && (remote ? sent.url : sent.command);
   async function save(e: FormEvent) {
@@ -176,7 +313,9 @@ function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; fin
       saved();
       onClose();
     } catch (e) {
-      setError(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
+      setError(
+        `Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`
+      );
       setBusy(false);
     }
   }
@@ -185,19 +324,45 @@ function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; fin
   const chip = `${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`;
   return (
     // Left by Cancel or Save alone: Esc or a click outside would lose what was typed.
-    <Sheet title={kept.id ? `Edit ${kept.name}` : "Add an MCP server"} locked width="w-[min(480px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
-        <form onSubmit={save} className={`${panel} flex min-h-0 flex-1 flex-col gap-4 p-4`}>
-          <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
+    <Sheet
+      title={kept.id ? `Edit ${kept.name}` : "Add an MCP server"}
+      locked
+      width="w-[min(480px,calc(100vw-2rem))]"
+      finalFocus={finalFocus}
+      onClose={onClose}
+    >
+      <form
+        onSubmit={save}
+        className={`${panel} flex min-h-0 flex-1 flex-col gap-4 p-4`}
+      >
+        <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
           {/* A kept server's name is its id: in the title, not a field. */}
           {!kept.id && (
             <label className={label}>
               Name
-              <input data-1p-ignore value={server.name} onChange={(e) => setServer({ ...server, name: e.target.value })} autoFocus placeholder="Linear" className={field} />
+              <input
+                data-1p-ignore
+                value={server.name}
+                onChange={(e) => setServer({ ...server, name: e.target.value })}
+                autoFocus
+                placeholder="Linear"
+                className={field}
+              />
             </label>
           )}
-          <div role="group" aria-label="Runs" className="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-label="Runs"
+            className="flex flex-wrap gap-1.5"
+          >
             {(["A command", "At a URL"] as const).map((kind, at) => (
-              <button key={kind} type="button" aria-pressed={remote === !!at} onClick={() => setRemote(!!at)} className={chip}>
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={remote === !!at}
+                onClick={() => setRemote(!!at)}
+                className={chip}
+              >
                 {kind}
               </button>
             ))}
@@ -205,24 +370,55 @@ function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; fin
           {remote ? (
             <label className={label}>
               URL
-              <input data-1p-ignore value={server.url ?? ""} onChange={(e) => setServer({ ...server, url: e.target.value })} placeholder="https://mcp.example.com/mcp" spellCheck={false} className={`${field} font-mono`} />
+              <input
+                data-1p-ignore
+                value={server.url ?? ""}
+                onChange={(e) => setServer({ ...server, url: e.target.value })}
+                placeholder="https://mcp.example.com/mcp"
+                spellCheck={false}
+                className={`${field} font-mono`}
+              />
             </label>
           ) : (
             <>
               <label className={label}>
                 Command
-                <input data-1p-ignore value={server.command ?? ""} onChange={(e) => setServer({ ...server, command: e.target.value })} placeholder="npx" spellCheck={false} className={`${field} font-mono`} />
+                <input
+                  data-1p-ignore
+                  value={server.command ?? ""}
+                  onChange={(e) =>
+                    setServer({ ...server, command: e.target.value })
+                  }
+                  placeholder="npx"
+                  spellCheck={false}
+                  className={`${field} font-mono`}
+                />
               </label>
               <label className={label}>
                 Arguments
-                <input data-1p-ignore value={args} onChange={(e) => setArgs(e.target.value)} placeholder="-y @acme/mcp" spellCheck={false} className={`${field} font-mono`} />
+                <input
+                  data-1p-ignore
+                  value={args}
+                  onChange={(e) => setArgs(e.target.value)}
+                  placeholder="-y @acme/mcp"
+                  spellCheck={false}
+                  className={`${field} font-mono`}
+                />
               </label>
               <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium">Start when first used</span>
-                  <span className="text-xs text-muted">Agents see its tools at once; it starts on the first call.</span>
+                  <span className="text-sm font-medium">
+                    Start when first used
+                  </span>
+                  <span className="text-xs text-muted">
+                    Agents see its tools at once; it starts on the first call.
+                  </span>
                 </div>
-                <Switch label="Start when first used" on={server.lazy ?? false} onChange={(lazy) => setServer({ ...server, lazy })} />
+                <Switch
+                  label="Start when first used"
+                  on={server.lazy ?? false}
+                  onChange={(lazy) => setServer({ ...server, lazy })}
+                />
               </div>
             </>
           )}
@@ -230,39 +426,65 @@ function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; fin
             title={remote ? "Headers" : "Environment"}
             values={values}
             setValues={setValues}
-            kept={[...kept.env, ...kept.headers].filter((v) => v.from === "file").map((v) => v.name)}
+            kept={[...kept.env, ...kept.headers]
+              .filter((v) => v.from === "file")
+              .map((v) => v.name)}
           />
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">Workspaces</legend>
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" aria-pressed={!server.workspaces.length} onClick={() => setServer({ ...server, workspaces: [] })} className={chip}>
+              <button
+                type="button"
+                aria-pressed={!server.workspaces.length}
+                onClick={() => setServer({ ...server, workspaces: [] })}
+                className={chip}
+              >
                 Every workspace
               </button>
               {workspaces.map((w) => {
                 const on = server.workspaces.includes(w.id);
                 return (
-                  <button key={w.id} type="button" aria-pressed={on} title={w.name} onClick={() => setServer({ ...server, workspaces: on ? server.workspaces.filter((id) => id !== w.id) : [...server.workspaces, w.id] })} className={`${chip} max-w-full truncate`}>
+                  <button
+                    key={w.id}
+                    type="button"
+                    aria-pressed={on}
+                    title={w.name}
+                    onClick={() =>
+                      setServer({
+                        ...server,
+                        workspaces: on
+                          ? server.workspaces.filter((id) => id !== w.id)
+                          : [...server.workspaces, w.id],
+                      })
+                    }
+                    className={`${chip} max-w-full truncate`}
+                  >
                     {w.name}
                   </button>
                 );
               })}
             </div>
           </fieldset>
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
-          <div className="flex shrink-0 justify-end gap-2">
-            <button type="button" disabled={busy} onClick={onClose} className={button}>
-              Cancel
-            </button>
-            <button type="submit" disabled={!ready || busy} className={primary}>
-              Save
-            </button>
-          </div>
-        </form>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red">
+            {error}
+          </p>
+        )}
+        <div className="flex shrink-0 justify-end gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className={button}
+          >
+            Cancel
+          </button>
+          <button type="submit" disabled={!ready || busy} className={primary}>
+            Save
+          </button>
+        </div>
+      </form>
     </Sheet>
   );
 }
@@ -270,13 +492,28 @@ function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; fin
 // A server's environment or headers: each named, and kept in Zero's file (typed here) or fetched by the server's own
 // command. One in the Keychain was set on the Mac; a browser can't write the Keychain, so it's kept as it is.
 // `kept`: the names zerod already keeps a value for, which a save without one leaves as it is.
-function Values({ title, values, setValues, kept }: { title: string; values: McpValue[]; setValues: (list: McpValue[]) => void; kept: string[] }) {
-  const set = (at: number, value: Partial<McpValue>) => setValues(values.map((v, i) => (i === at ? { ...v, ...value } : v)));
+function Values({
+  title,
+  values,
+  setValues,
+  kept,
+}: {
+  title: string;
+  values: McpValue[];
+  setValues: (list: McpValue[]) => void;
+  kept: string[];
+}) {
+  const set = (at: number, value: Partial<McpValue>) =>
+    setValues(values.map((v, i) => (i === at ? { ...v, ...value } : v)));
   return (
     <fieldset className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <legend className="text-sm font-medium">{title}</legend>
-        <button type="button" onClick={() => setValues([...values, { name: "", from: "file" }])} className={ghost}>
+        <button
+          type="button"
+          onClick={() => setValues([...values, { name: "", from: "file" }])}
+          className={ghost}
+        >
           <Icon name="plus" className="size-4" />
           Add
         </button>
@@ -284,28 +521,63 @@ function Values({ title, values, setValues, kept }: { title: string; values: Mcp
       {values.map((v, at) => {
         const from = v.from ?? "keychain";
         return (
-          <div key={at} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 md:grid-cols-[8rem_auto_minmax(0,1fr)_auto]">
-            <input data-1p-ignore aria-label="Name" value={v.name} onChange={(e) => set(at, { name: e.target.value })} placeholder="NAME" spellCheck={false} className={`${field} font-mono`} />
+          <div
+            key={at}
+            className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 md:grid-cols-[8rem_auto_minmax(0,1fr)_auto]"
+          >
+            <input
+              data-1p-ignore
+              aria-label="Name"
+              value={v.name}
+              onChange={(e) => set(at, { name: e.target.value })}
+              placeholder="NAME"
+              spellCheck={false}
+              className={`${field} font-mono`}
+            />
             <Choice
               label={`Where ${v.name || "it"} is kept`}
               value={from}
-              choices={[...(from === "keychain" ? [["Keychain", "keychain"] as [string, "keychain"]] : []), ["Zero's file", "file"], ["Its command", "command"]]}
-              onChange={(chosen) => set(at, { from: chosen, value: chosen === "file" ? v.value : undefined })}
+              choices={[
+                ...(from === "keychain"
+                  ? [["Keychain", "keychain"] as [string, "keychain"]]
+                  : []),
+                ["Zero's file", "file"],
+                ["Its command", "command"],
+              ]}
+              onChange={(chosen) =>
+                set(at, {
+                  from: chosen,
+                  value: chosen === "file" ? v.value : undefined,
+                })
+              }
             />
             {from === "file" ? (
               <input
                 aria-label={`Value of ${v.name || "it"}`}
                 type="password"
                 value={v.value ?? ""}
-                onChange={(e) => set(at, { value: e.target.value || undefined })}
-                placeholder={kept.includes(v.name) ? "Kept (type to change)" : "Value"}
+                onChange={(e) =>
+                  set(at, { value: e.target.value || undefined })
+                }
+                placeholder={
+                  kept.includes(v.name) ? "Kept (type to change)" : "Value"
+                }
                 autoComplete="off"
                 className={`${field} max-md:order-last max-md:col-span-3`}
               />
             ) : (
-              <span className="truncate px-1 text-xs text-muted max-md:order-last max-md:col-span-3">{from === "keychain" ? "Set on the machine" : "The server fetches it"}</span>
+              <span className="truncate px-1 text-xs text-muted max-md:order-last max-md:col-span-3">
+                {from === "keychain"
+                  ? "Set on the machine"
+                  : "The server fetches it"}
+              </span>
             )}
-            <button type="button" aria-label={`Remove ${v.name || "it"}`} onClick={() => setValues(values.filter((_, i) => i !== at))} className={more}>
+            <button
+              type="button"
+              aria-label={`Remove ${v.name || "it"}`}
+              onClick={() => setValues(values.filter((_, i) => i !== at))}
+              className={more}
+            >
               <Icon name="xmark" className="size-4" />
             </button>
           </div>
@@ -319,17 +591,36 @@ function Values({ title, values, setValues, kept }: { title: string; values: Mcp
 // a plug or a terminal. An icon that doesn't come leaves the plug. Not asked for through the relay: the consoles'
 // policy takes images from themselves only (apps/console/_headers), and stays so.
 // ponytail: the site is the host without a leading "mcp." or "api."; a list of public suffixes if that misses.
-function ServerMark({ server, site: asked }: { server: McpServer; site: boolean }) {
+function ServerMark({
+  server,
+  site: asked,
+}: {
+  server: McpServer;
+  site: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   let site: string | null = null;
   try {
     const at = server.url ? new URL(server.url) : null;
-    if (asked && at?.protocol === "https:") site = at.hostname.replace(/^(mcp|api)\./, "");
+    if (asked && at?.protocol === "https:")
+      site = at.hostname.replace(/^(mcp|api)\./, "");
   } catch {}
   return (
-    <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-md bg-well text-muted">
+    <span
+      aria-hidden
+      className="flex size-7 shrink-0 items-center justify-center rounded-md bg-well text-muted"
+    >
       {site && !failed ? (
-        <img src={`https://${site}/favicon.ico`} alt="" width={16} height={16} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-4 rounded-[3px]" />
+        <img
+          src={`https://${site}/favicon.ico`}
+          alt=""
+          width={16}
+          height={16}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="size-4 rounded-[3px]"
+        />
       ) : (
         <Icon name={server.url ? "plug" : "terminal"} className="size-4" />
       )}
@@ -339,21 +630,39 @@ function ServerMark({ server, site: asked }: { server: McpServer; site: boolean 
 
 // A remote server's sign-in: its page, which answers zerod on its own machine, so it finishes only in a browser
 // there. Agents get the server signed in from their next start.
-function SignIn({ name, page, relayed, onClose }: { name: string; page: string; relayed: boolean; onClose: () => void }) {
+function SignIn({
+  name,
+  page,
+  relayed,
+  onClose,
+}: {
+  name: string;
+  page: string;
+  relayed: boolean;
+  onClose: () => void;
+}) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2 wrap-anywhere">Sign in to {name}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            Sign in to {name}
+          </DialogTitle>
           <DialogDescription>
             {relayed
               ? "Open the page in a browser on Zero's machine: the page answers Zero there, so the sign-in finishes only there."
               : "The page answers Zero on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
           </DialogDescription>
         </div>
-        <Anchor href={page} className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
+        <Anchor
+          href={page}
+          className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted"
+        >
           Open the sign-in page
-          <Icon name="arrow-up-right" className="ml-0.5 inline size-3.5 align-[-2px]" />
+          <Icon
+            name="arrow-up-right"
+            className="ml-0.5 inline size-3.5 align-[-2px]"
+          />
         </Anchor>
         <div className="flex justify-end">
           <DialogClose className={button}>Done</DialogClose>

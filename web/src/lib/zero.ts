@@ -12,21 +12,57 @@ import type { Loop } from "./loops";
 import { extend, type Mark, type Outline } from "./outline";
 import { spoken } from "./words";
 import type { PadList, PadSummary } from "./pads";
-import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
+import {
+  type CustomModel,
+  type Device,
+  type DeviceNotice,
+  type Integrations,
+  type MacLevel,
+  type MacLink,
+  type MacPairing,
+  macLevel,
+  type McpServer,
+  type PairLink,
+  type SettingsChange,
+  type ZeroSettings,
+} from "./settings";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
 import { relayLimit } from "./remote-link";
 import { FORGOTTEN } from "./remote-link";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
-export type SessionStatus = "starting" | "idle" | "working" | "waiting" | "offline" | "failed";
+export type SessionStatus =
+  | "starting"
+  | "idle"
+  | "working"
+  | "waiting"
+  | "offline"
+  | "failed";
 
 export type ItemKind =
-  | { type: "user"; text: string; images?: string[]; sent?: string; delivery?: Delivery }
+  | {
+      type: "user";
+      text: string;
+      images?: string[];
+      sent?: string;
+      delivery?: Delivery;
+    }
   | { type: "agent"; text: string; finalAnswer: boolean }
   | { type: "reasoning"; text: string }
   | { type: "plan"; text: string }
-  | { type: "command"; command: string; cwd: string; output: string; exitCode?: number | null; durationMs?: number | null; description?: string }
-  | { type: "fileChange"; changes: { path: string; kind: string; diff: string }[] }
+  | {
+      type: "command";
+      command: string;
+      cwd: string;
+      output: string;
+      exitCode?: number | null;
+      durationMs?: number | null;
+      description?: string;
+    }
+  | {
+      type: "fileChange";
+      changes: { path: string; kind: string; diff: string }[];
+    }
   | { type: "tool"; name: string; detail: string }
   | { type: "notice"; text: string; error: boolean }
   | { type: "table"; title: string; columns: string[]; rows: string[][] };
@@ -35,16 +71,32 @@ export type ItemKind =
 // the CLI said the model has it; lost, when the process ended first.
 export type Delivery = { written: number; received?: number; lost?: number };
 // The current error, by kind, and what Zero does next (model.rs Failure).
-export type Failure = { kind: "limit" | "signIn" | "network" | "model" | "other"; message: string; again?: string };
+export type Failure = {
+  kind: "limit" | "signIn" | "network" | "model" | "other";
+  message: string;
+  again?: string;
+};
 // The limits the CLI last reported for the task's account (model.rs Usage; Unix seconds).
 export type TaskUsage = {
   limited: boolean;
   resetsAt?: number | null;
-  windows: { name: string; used: number; resetsAt?: number | null; readAt?: number; model?: string }[];
+  windows: {
+    name: string;
+    used: number;
+    resetsAt?: number | null;
+    readAt?: number;
+    model?: string;
+  }[];
   noLimits?: boolean;
 };
 
-export type Item = { id: string; turn?: string | null; kind: ItemKind; status: "running" | "done" | "failed" | "declined"; at?: number | null };
+export type Item = {
+  id: string;
+  turn?: string | null;
+  kind: ItemKind;
+  status: "running" | "done" | "failed" | "declined";
+  at?: number | null;
+};
 
 export type Conversation = {
   id: string;
@@ -86,7 +138,13 @@ export type Conversation = {
 };
 
 // One issue a lead drives (model.rs Issue): who has it, where it stands in the lead's words, since when (ms).
-export type IssueState = "you" | "over" | "working" | "waiting" | "parked" | "done";
+export type IssueState =
+  | "you"
+  | "over"
+  | "working"
+  | "waiting"
+  | "parked"
+  | "done";
 export type Issue = {
   ticket: string;
   state: IssueState;
@@ -109,12 +167,27 @@ export type Approval = {
   cwd?: string | null;
   reason?: string | null;
   changes: { path: string; kind: string; diff: string }[];
-  choices: { id: string; label: string; kind: "allow" | "allowSession" | "allowAlways" | "deny" | "stop" }[];
+  choices: {
+    id: string;
+    label: string;
+    kind: "allow" | "allowSession" | "allowAlways" | "deny" | "stop";
+  }[];
 };
 
 export type BoardState =
-  | "needsYou" | "trouble" | "blocked" | "working" | "inTerminal" | "handed" | "answered"
-  | "waiting" | "paused" | "read" | "done" | "idle" | "offline";
+  | "needsYou"
+  | "trouble"
+  | "blocked"
+  | "working"
+  | "inTerminal"
+  | "handed"
+  | "answered"
+  | "waiting"
+  | "paused"
+  | "read"
+  | "done"
+  | "idle"
+  | "offline";
 
 export type BoardRow = {
   session: string;
@@ -141,7 +214,13 @@ export type BoardRow = {
   queued?: Queued[];
   held?: boolean;
   // Picked while a turn ran, for the turns after it (model.rs Next).
-  next?: { provider?: Provider; model?: string; effort?: string; advisor?: string; permissions?: Permissions };
+  next?: {
+    provider?: Provider;
+    model?: string;
+    effort?: string;
+    advisor?: string;
+    permissions?: Permissions;
+  };
   // Its last turn was Zero's (an event, a worker's report): a reply to it is shown, not announced.
   quiet?: boolean;
   // The issues it drives, those on the user first (`zero issue`).
@@ -153,17 +232,46 @@ export type BoardRow = {
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
-export type Member = { session: string; state: BoardState; place?: string; now?: string | null; needs?: string | null; asks?: Waiting[]; queued?: Queued[]; held?: boolean; next?: BoardRow["next"] };
+export type Member = {
+  session: string;
+  state: BoardState;
+  place?: string;
+  now?: string | null;
+  needs?: string | null;
+  asks?: Waiting[];
+  queued?: Queued[];
+  held?: boolean;
+  next?: BoardRow["next"];
+};
 // A message of the user's queued for after the current turn (model.rs Queued): sent on, its item keeps the id.
 export type Queued = { id: string; text: string; images?: string[] };
 // An open ask on a row: a run named by its command.
-export type Waiting = { id: string; title: string; kind?: string; command?: string | null };
+export type Waiting = {
+  id: string;
+  title: string;
+  kind?: string;
+  command?: string | null;
+};
 
 // A task as `list` gives it, without its items: `parent` is its lead, for a worker.
 // Another Mac's (`macs: true`) also carries its `device`, and away, `status` "offline" and `since` (lib/network.ts).
-export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null; workspace?: string | null } & Mirrored;
+export type Summary = {
+  id: string;
+  provider: Provider;
+  cwd: string;
+  label?: string | null;
+  title?: string | null;
+  parent?: string | null;
+  workspace?: string | null;
+} & Mirrored;
 
-export type AskState = "waiting" | "pending" | "running" | "answered" | "declined" | "expired";
+export type AskState =
+  | "waiting"
+  | "pending"
+  | "running"
+  | "answered"
+  | "declined"
+  | "expired";
 export type Ask = {
   id: string;
   // Another Mac's ask: that Mac's key (lib/network.ts).
@@ -186,7 +294,12 @@ export type Ask = {
   exitCode?: number | null;
   status?: string | null;
   // `ref`: the Zero task that asked, when one did.
-  agent: { name: string; label?: string; session?: string | null; ref?: string | null };
+  agent: {
+    name: string;
+    label?: string;
+    session?: string | null;
+    ref?: string | null;
+  };
   createdAt?: string;
   // When the user answered it (ISO 8601, to the second), on an answered one.
   answeredAt?: string | null;
@@ -218,11 +331,23 @@ export type Archived = {
 
 // A workspace (workspaces.rs): its glyph a Nucleo icon's name or an emoji, its colour a name ("teal") or "" for none.
 // `plainAnswers`: its tasks' agents follow the answer rules; unset, as Settings say. "zero" is always there.
-export type Workspace = { id: string; name: string; glyph?: string; color?: string; plainAnswers?: boolean };
+export type Workspace = {
+  id: string;
+  name: string;
+  glyph?: string;
+  color?: string;
+  plainAnswers?: boolean;
+};
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
 // `images`: its attachments' paths; an image's preview (its object URL) is drawn from `seen` until zerod's copy comes.
-export type Sending = { id: string; session: string; text: string; at: number; images: string[] };
+export type Sending = {
+  id: string;
+  session: string;
+  text: string;
+  at: number;
+  images: string[];
+};
 
 export type Status = "pairing" | "connecting" | "ready" | "offline";
 
@@ -324,7 +449,15 @@ export type LaterItem = {
 
 export type Project = { path: string; name: string };
 // An account an agent can run as (signins.rs SignIn); `pending` while it's still signing in.
-export type SignIn = { id: string; cli: Provider; kind: string; label: string; plan?: string; variable?: string; pending?: boolean };
+export type SignIn = {
+  id: string;
+  cli: Provider;
+  kind: string;
+  label: string;
+  plan?: string;
+  variable?: string;
+  pending?: boolean;
+};
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
 // extractable, so no script on the page (or anything that reads the profile's storage as data) can send it elsewhere.
@@ -340,7 +473,10 @@ const keys = {
       request.onerror = () => reject(request.error);
     });
   },
-  async run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest): Promise<T> {
+  async run<T>(
+    mode: IDBTransactionMode,
+    act: (store: IDBObjectStore) => IDBRequest
+  ): Promise<T> {
     const db = await this.open();
     return new Promise<T>((resolve, reject) => {
       const request = act(db.transaction("keys", mode).objectStore("keys"));
@@ -348,30 +484,55 @@ const keys = {
       request.onerror = () => reject(request.error);
     }).finally(() => db.close());
   },
-  get: () => keys.run<Key | undefined>("readonly", (store) => store.get("browser")).catch(() => undefined),
-  put: (key: Key) => keys.run<void>("readwrite", (store) => store.put(key, "browser")),
-  remove: () => keys.run<void>("readwrite", (store) => store.delete("browser")).catch(() => {}),
+  get: () =>
+    keys
+      .run<Key | undefined>("readonly", (store) => store.get("browser"))
+      .catch(() => undefined),
+  put: (key: Key) =>
+    keys.run<void>("readwrite", (store) => store.put(key, "browser")),
+  remove: () =>
+    keys
+      .run<void>("readwrite", (store) => store.delete("browser"))
+      .catch(() => {}),
 };
 
 // In slices: spreading a whole file's bytes into one call overflows the stack.
 const base64 = (buffer: ArrayBuffer) => {
   const bytes = new Uint8Array(buffer);
   let text = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   return btoa(text);
 };
 
 async function newKey(): Promise<Key> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  return { privateKey: pair.privateKey, publicKey: base64(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+  return {
+    privateKey: pair.privateKey,
+    publicKey: base64(await crypto.subtle.exportKey("raw", pair.publicKey)),
+  };
 }
 
 // The challenge, bound to this use and this page's origin, as zerod checks it. Under `make web-live` the dev server
 // stands in for zerod's page and presents its origin (vite.config.ts): in a dev build only, that one is signed.
 async function sign(key: Key, challenge: string) {
-  const origin = (import.meta.env.DEV && import.meta.env.VITE_ZERO_ORIGIN) || location.origin;
-  const message = new TextEncoder().encode(`zero web auth v1\n${origin}\n${challenge}`);
-  return base64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, message));
+  const origin =
+    (import.meta.env.DEV && import.meta.env.VITE_ZERO_ORIGIN) ||
+    location.origin;
+  const message = new TextEncoder().encode(
+    `zero web auth v1\n${origin}\n${challenge}`
+  );
+  return base64(
+    await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      key.privateKey,
+      message
+    )
+  );
 }
 
 const states: Record<BoardState, string> = {
@@ -391,39 +552,77 @@ const states: Record<BoardState, string> = {
 };
 export const stateTitle = (state: BoardState) => states[state] ?? state;
 
-type Guess = { change: (state: State) => Partial<State>; keys: string[]; answered: boolean };
+type Guess = {
+  change: (state: State) => Partial<State>;
+  keys: string[];
+  answered: boolean;
+};
 type Fields = Record<string, any>;
 
 // A task's own state, on its row and as a worker on its lead's; a lead's shown state stays raised while a worker needs
 // the user (board.rs `state` against `own`).
-const owning = (state: State, ids: string[], own: BoardState): Partial<State> => ({
+const owning = (
+  state: State,
+  ids: string[],
+  own: BoardState
+): Partial<State> => ({
   rows: state.rows.map((r) => {
-    const team = r.team?.map((m) => (ids.includes(m.session) ? { ...m, state: own } : m));
-    const raised = own !== "paused" && team?.some((m) => m.state === "needsYou");
-    return ids.includes(r.session) ? { ...r, own, state: raised ? "needsYou" : own, team } : team ? { ...r, team } : r;
+    const team = r.team?.map((m) =>
+      ids.includes(m.session) ? { ...m, state: own } : m
+    );
+    const raised =
+      own !== "paused" && team?.some((m) => m.state === "needsYou");
+    return ids.includes(r.session)
+      ? { ...r, own, state: raised ? "needsYou" : own, team }
+      : team
+        ? { ...r, team }
+        : r;
   }),
 });
 // Why the user's status wouldn't show on a task now, or null when it shows at once. board.rs takes the user's word (a
 // confirmed note) over everything but a pause and an open ask, and leaves a running turn Working on Done.
-export function markWaits(rows: BoardRow[], id: string, mark: BoardState): string | null {
+export function markWaits(
+  rows: BoardRow[],
+  id: string,
+  mark: BoardState
+): string | null {
   const row = rows.find((r) => r.session === id);
-  const member = row ? undefined : rows.flatMap((r) => r.team ?? []).find((m) => m.session === id);
+  const member = row
+    ? undefined
+    : rows.flatMap((r) => r.team ?? []).find((m) => m.session === id);
   const own = row ? (row.own ?? row.state) : member?.state;
   if (own === "paused") return "Resume it first";
-  if ((own === "needsYou" || own === "trouble") && (row ? row.asks : (member?.asks ?? [])).length) return "Answer what it asks first";
-  if (mark === "done" && own === "working") return "Not while it works: stop it first";
+  if (
+    (own === "needsYou" || own === "trouble") &&
+    (row ? row.asks : (member?.asks ?? [])).length
+  )
+    return "Answer what it asks first";
+  if (mark === "done" && own === "working")
+    return "Not while it works: stop it first";
   return null;
 }
-const marked = (state: State, id: string, mark: BoardState): Partial<State> => (markWaits(state.rows, id, mark) ? {} : owning(state, [id], mark));
+const marked = (state: State, id: string, mark: BoardState): Partial<State> =>
+  markWaits(state.rows, id, mark) ? {} : owning(state, [id], mark);
 // What zerod shows a task as once going again is its own to work out: guessed idle, kept only until its row comes.
 // Guesses zerod's answer doesn't settle: a pick's card and row hold until the board moves on; a stop's ack can come
 // before its turn ends.
-const rough = new Set(["unpause", "choose", "answerAsk", "reply", "decide", "interrupt"]);
+const rough = new Set([
+  "unpause",
+  "choose",
+  "answerAsk",
+  "reply",
+  "decide",
+  "interrupt",
+]);
 // A task gone from the board and the list (archived, saved for later), with its workers.
 const without = (state: State, id: string): Partial<State> => {
   const gone = new Set([id]);
-  for (const t of state.tasks) if (t.parent && gone.has(t.parent)) gone.add(t.id);
-  return { rows: state.rows.filter((r) => !gone.has(r.session)), tasks: state.tasks.filter((t) => !gone.has(t.id)) };
+  for (const t of state.tasks)
+    if (t.parent && gone.has(t.parent)) gone.add(t.id);
+  return {
+    rows: state.rows.filter((r) => !gone.has(r.session)),
+    tasks: state.tasks.filter((t) => !gone.has(t.id)),
+  };
 };
 /** The wait before the next try at a link gone: quickly at first (a restart, a dropped socket), then up to a minute,
  *  never every few seconds for good. */
@@ -431,38 +630,93 @@ const without = (state: State, id: string): Partial<State> => {
 // is (`load`: past it, it runs once more, then the link counts as lost).
 export const WAIT = { link: 20_000, load: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
-export const linkLost = (s: Pick<State, "status" | "tries" | "limited">) => s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited);
+export const linkLost = (s: Pick<State, "status" | "tries" | "limited">) =>
+  s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited);
 // Lost on a console through a relay, or refused by it (the pairing forgotten, or one its link can't see): joining again
 // may be the way back. The user picks it, and a join replaces the pairing only once it is in.
-export const joinAgain = (s: Pick<State, "status" | "tries" | "relayed" | "refused" | "limited">) =>
-  linkLost(s) && !s.limited && (!!s.relayed || !!s.refused) && /^console\.withzero\.dev$/.test(location.hostname);
+export const joinAgain = (
+  s: Pick<State, "status" | "tries" | "relayed" | "refused" | "limited">
+) =>
+  linkLost(s) &&
+  !s.limited &&
+  (!!s.relayed || !!s.refused) &&
+  /^console\.withzero\.dev$/.test(location.hostname);
 // Reads the page's parts ask for as they mount, one in flight each (C-1: `signIns` three times on one load).
 const shared = new Set(["signIns", "settings", "projectFolders"]);
 // Ops that change nothing: sent, they leave the shared reads in flight to join. Any other forgets them.
-const quiet = new Set([...shared, "hello", "subscribe", "list", "workspaces", "board", "inbox", "recent", "items", "outline", "image", "branchNow", "browsers", "openTargets", "mcpServers", "following", "later", "loops", "devices", "memory", "seen"]);
+const quiet = new Set([
+  ...shared,
+  "hello",
+  "subscribe",
+  "list",
+  "workspaces",
+  "board",
+  "inbox",
+  "recent",
+  "items",
+  "outline",
+  "image",
+  "branchNow",
+  "browsers",
+  "openTargets",
+  "mcpServers",
+  "following",
+  "later",
+  "loops",
+  "devices",
+  "memory",
+  "seen",
+]);
 
 // On zerod's own page a try costs nothing, so at most 5 s apart (C-7); through the relay, up to a minute.
-export const backoff = (tries: number, relayed = true) => Math.min(relayed ? 60_000 : 5_000, 500 * 2 ** tries);
+export const backoff = (tries: number, relayed = true) =>
+  Math.min(relayed ? 60_000 : 5_000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
 // item, a workspace, a loop) is drawn when the page gives its id; without one, its place is zerod's to give.
-const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) | undefined> = {
+const guessed: Record<
+  string,
+  (f: Fields) => ((state: State) => Partial<State>) | undefined
+> = {
   label: (f) => (state) => named(state, f.session, f.label),
   setStatus: (f) => (state) => marked(state, f.session, f.state),
   pause: (f) => (state) => owning(state, f.sessions, "paused"),
   // What it shows once going again is zerod's to say: idle until its row comes.
   unpause: (f) => (state) => owning(state, f.sessions, "idle"),
   seen: (f) => (state) => ({
-    rows: state.rows.map((r) => (r.session === f.session && r.own === "answered" ? { ...r, own: "read", state: r.state === "answered" ? "read" : r.state } : r)),
+    rows: state.rows.map((r) =>
+      r.session === f.session && r.own === "answered"
+        ? {
+            ...r,
+            own: "read",
+            state: r.state === "answered" ? "read" : r.state,
+          }
+        : r
+    ),
   }),
   setParent: (f) => (state) => {
     const parent: string | null = f.args?.parent ?? null;
     const row = state.rows.find((r) => r.session === f.session);
-    const tasks = state.tasks.map((t) => (t.id === f.session ? { ...t, parent } : t));
+    const tasks = state.tasks.map((t) =>
+      t.id === f.session ? { ...t, parent } : t
+    );
     // Under a lead: off the board, onto the lead's team. Its own row when detached is zerod's to make.
     if (!parent || !row) return { tasks };
-    const member: Member = { session: row.session, state: row.own ?? row.state, now: row.now, needs: row.needs, asks: row.asks };
-    return { tasks, rows: state.rows.filter((r) => r !== row).map((r) => (r.session === parent ? { ...r, team: [...(r.team ?? []), member] } : r)) };
+    const member: Member = {
+      session: row.session,
+      state: row.own ?? row.state,
+      now: row.now,
+      needs: row.needs,
+      asks: row.asks,
+    };
+    return {
+      tasks,
+      rows: state.rows
+        .filter((r) => r !== row)
+        .map((r) =>
+          r.session === parent ? { ...r, team: [...(r.team ?? []), member] } : r
+        ),
+    };
   },
   archive: (f) => (state) => without(state, f.session),
   // Later's done and delete; its list is read again on zerod's `later` event.
@@ -472,90 +726,288 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   reply: (f) => (state) => answered(state, f.ask),
   decide: (f) => (state) => answered(state, undefined, f.approval),
   // A finished ask off the Inbox (zerod's `removed` event follows).
-  dismiss: (f) => (state) => ({ asks: state.asks.filter((a) => a.id !== f.ask) }),
+  dismiss: (f) => (state) => ({
+    asks: state.asks.filter((a) => a.id !== f.ask),
+  }),
   // Stopped: its turn ends (zerod's status follows).
-  interrupt: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], status: "idle" } } } : {}),
+  interrupt: (f) => (state) =>
+    state.conversations[f.session]
+      ? {
+          conversations: {
+            ...state.conversations,
+            [f.session]: { ...state.conversations[f.session], status: "idle" },
+          },
+        }
+      : {},
   // What it runs as: now between turns, kept for the next one (the board's `next`) while one runs.
-  switch: (f) => (state) => runAs(state, f.session, f.model || f.provider !== state.conversations[f.session]?.provider ? { provider: f.provider, model: f.model, effort: f.effort } : { effort: f.effort }),
+  switch: (f) => (state) =>
+    runAs(
+      state,
+      f.session,
+      f.model || f.provider !== state.conversations[f.session]?.provider
+        ? { provider: f.provider, model: f.model, effort: f.effort }
+        : { effort: f.effort }
+    ),
   setAdvisor: (f) => (state) => runAs(state, f.session, { advisor: f.advisor }),
-  setPermissions: (f) => (state) => runAs(state, f.session, { permissions: f.permissions }),
-  switchAccount: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], signin: f.signin } } } : {}),
+  setPermissions: (f) => (state) =>
+    runAs(state, f.session, { permissions: f.permissions }),
+  switchAccount: (f) => (state) =>
+    state.conversations[f.session]
+      ? {
+          conversations: {
+            ...state.conversations,
+            [f.session]: {
+              ...state.conversations[f.session],
+              signin: f.signin,
+            },
+          },
+        }
+      : {},
   // A queued message taken off, or the held queue let go.
   unqueue: (f) => (state) => ({
     queuing: state.queuing.filter((q) => q.id !== f.item),
     rows: state.rows.map((r) => ({
       ...r,
-      ...(r.session === f.session && r.queued && { queued: r.queued.filter((q) => q.id !== f.item) }),
-      ...(r.team?.some((m) => m.session === f.session) && { team: r.team.map((m) => (m.session === f.session && m.queued ? { ...m, queued: m.queued.filter((q) => q.id !== f.item) } : m)) }),
+      ...(r.session === f.session &&
+        r.queued && { queued: r.queued.filter((q) => q.id !== f.item) }),
+      ...(r.team?.some((m) => m.session === f.session) && {
+        team: r.team.map((m) =>
+          m.session === f.session && m.queued
+            ? { ...m, queued: m.queued.filter((q) => q.id !== f.item) }
+            : m
+        ),
+      }),
     })),
   }),
   release: (f) => (state) => ({
-    rows: state.rows.map((r) => (r.session === f.session ? { ...r, held: false } : r.team?.some((m) => m.session === f.session) ? { ...r, team: r.team.map((m) => (m.session === f.session ? { ...m, held: false } : m)) } : r)),
+    rows: state.rows.map((r) =>
+      r.session === f.session
+        ? { ...r, held: false }
+        : r.team?.some((m) => m.session === f.session)
+          ? {
+              ...r,
+              team: r.team.map((m) =>
+                m.session === f.session ? { ...m, held: false } : m
+              ),
+            }
+          : r
+    ),
   }),
   // Its follows and what it left running, off the lists.
-  unfollow: (f) => (state) => (state.follows?.[f.session] ? { follows: { ...state.follows, [f.session]: state.follows[f.session].filter((x) => !f.topics.includes(x.topic)) } } : {}),
+  unfollow: (f) => (state) =>
+    state.follows?.[f.session]
+      ? {
+          follows: {
+            ...state.follows,
+            [f.session]: state.follows[f.session].filter(
+              (x) => !f.topics.includes(x.topic)
+            ),
+          },
+        }
+      : {},
   stopLeft: (f) => (state) => {
     const left = state.left?.[f.session];
     if (!left) return {};
-    const things = f.args?.things ? left.things.filter((t) => !f.args.things.includes(t.id)) : [];
+    const things = f.args?.things
+      ? left.things.filter((t) => !f.args.things.includes(t.id))
+      : [];
     return { left: { ...state.left, [f.session]: { ...left, things } } };
   },
-  saveMcpServer: (f) => (state) => ({ mcpServers: state.mcpServers?.map((m) => (m.id === f.server.id ? { ...m, ...f.server } : m)) }),
-  deleteMcpServer: (f) => (state) => ({ mcpServers: state.mcpServers?.filter((m) => m.id !== f.server) }),
-  deleteWorkspace: (f) => (state) => ({ workspaces: state.workspaces.filter((w) => w.id !== f.workspace) }),
-  deleteSignIn: (f) => (state) => (state.accounts ? { accounts: { ...state.accounts, signins: state.accounts.signins.filter((s) => s.id !== f.signin) } } : {}),
+  saveMcpServer: (f) => (state) => ({
+    mcpServers: state.mcpServers?.map((m) =>
+      m.id === f.server.id ? { ...m, ...f.server } : m
+    ),
+  }),
+  deleteMcpServer: (f) => (state) => ({
+    mcpServers: state.mcpServers?.filter((m) => m.id !== f.server),
+  }),
+  deleteWorkspace: (f) => (state) => ({
+    workspaces: state.workspaces.filter((w) => w.id !== f.workspace),
+  }),
+  deleteSignIn: (f) => (state) =>
+    state.accounts
+      ? {
+          accounts: {
+            ...state.accounts,
+            signins: state.accounts.signins.filter((s) => s.id !== f.signin),
+          },
+        }
+      : {},
   // Settings' names and order: workspaces, accounts, devices; each list is read again on zerod's event.
   saveWorkspace: (f) =>
     f.new
-      ? (state) => (state.workspaces.some((w) => w.id === f.workspace.id) ? {} : { workspaces: [...state.workspaces, f.workspace] })
+      ? (state) =>
+          state.workspaces.some((w) => w.id === f.workspace.id)
+            ? {}
+            : { workspaces: [...state.workspaces, f.workspace] }
       : f.workspace?.id
-        ? (state) => ({ workspaces: state.workspaces.map((w) => (w.id === f.workspace.id ? { ...w, ...f.workspace } : w)) })
+        ? (state) => ({
+            workspaces: state.workspaces.map((w) =>
+              w.id === f.workspace.id ? { ...w, ...f.workspace } : w
+            ),
+          })
         : undefined,
   start: (f) => (f.newSession ? (state) => starting(state, f) : undefined),
   reorderWorkspaces: (f) => (state) => ({
-    workspaces: [...state.workspaces].sort((a, b) => (f.order.indexOf(a.id) + 1 || Infinity) - (f.order.indexOf(b.id) + 1 || Infinity)),
+    workspaces: [...state.workspaces].sort(
+      (a, b) =>
+        (f.order.indexOf(a.id) + 1 || Infinity) -
+        (f.order.indexOf(b.id) + 1 || Infinity)
+    ),
   }),
   renameSignIn: (f) => (state) =>
-    state.accounts ? { accounts: { ...state.accounts, signins: state.accounts.signins.map((s) => (s.id === f.signin.id ? { ...s, label: f.signin.label } : s)) } } : {},
-  defaultSignIn: (f) => (state) => (state.accounts ? { accounts: { ...state.accounts, defaults: { ...state.accounts.defaults, [f.signin.cli]: f.signin.id } } } : {}),
-  removeDevice: (f) => (state) => ({ devices: state.devices?.filter((d) => d.key !== f.key) }),
-  padPurge: (f) => (state) => ({ padTrash: state.padTrash?.filter((p) => p.id !== f.args.pad) }),
-  renameDevice: (f) => (state) => ({ devices: state.devices?.map((d) => (d.key === f.key ? { ...d, name: f.name } : d)) }),
+    state.accounts
+      ? {
+          accounts: {
+            ...state.accounts,
+            signins: state.accounts.signins.map((s) =>
+              s.id === f.signin.id ? { ...s, label: f.signin.label } : s
+            ),
+          },
+        }
+      : {},
+  defaultSignIn: (f) => (state) =>
+    state.accounts
+      ? {
+          accounts: {
+            ...state.accounts,
+            defaults: {
+              ...state.accounts.defaults,
+              [f.signin.cli]: f.signin.id,
+            },
+          },
+        }
+      : {},
+  removeDevice: (f) => (state) => ({
+    devices: state.devices?.filter((d) => d.key !== f.key),
+  }),
+  padPurge: (f) => (state) => ({
+    padTrash: state.padTrash?.filter((p) => p.id !== f.args.pad),
+  }),
+  renameDevice: (f) => (state) => ({
+    devices: state.devices?.map((d) =>
+      d.key === f.key ? { ...d, name: f.name } : d
+    ),
+  }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
   pad: (f) => {
-    if (f.tool === "create") return (state) => (!state.pads || state.pads.pads.some((p) => p.id === f.args.id) ? {} : { pads: { ...state.pads, pads: [padOf(f.args), ...state.pads.pads] } });
-    if (f.tool === "delete" || f.tool === "restore") return (state) => trashed(state, f.args.pad, f.tool === "delete");
-    const change = f.tool === "rename" ? { title: f.args.title } : f.tool === "move" ? { folder: f.args.folder } : f.tool === "place" ? { workspace: f.args.workspace } : null;
-    return change ? (state) => (state.pads ? { pads: { ...state.pads, pads: state.pads.pads.map((p) => (p.id === f.args.pad ? { ...p, ...change } : p)) } } : {}) : undefined;
+    if (f.tool === "create")
+      return (state) =>
+        !state.pads || state.pads.pads.some((p) => p.id === f.args.id)
+          ? {}
+          : {
+              pads: {
+                ...state.pads,
+                pads: [padOf(f.args), ...state.pads.pads],
+              },
+            };
+    if (f.tool === "delete" || f.tool === "restore")
+      return (state) => trashed(state, f.args.pad, f.tool === "delete");
+    const change =
+      f.tool === "rename"
+        ? { title: f.args.title }
+        : f.tool === "move"
+          ? { folder: f.args.folder }
+          : f.tool === "place"
+            ? { workspace: f.args.workspace }
+            : null;
+    return change
+      ? (state) =>
+          state.pads
+            ? {
+                pads: {
+                  ...state.pads,
+                  pads: state.pads.pads.map((p) =>
+                    p.id === f.args.pad ? { ...p, ...change } : p
+                  ),
+                },
+              }
+            : {}
+      : undefined;
   },
   // A loop's words in the list at once (its page has them as typed); a new one at the list's end until zerod's list comes.
   saveLoop: (f) => (state) =>
     f.new
       ? !state.loops || state.loops.some((l) => l.name === f.name)
         ? {}
-        : { loops: [...state.loops, { name: f.name, description: f.description, body: f.body, workspace: f.workspace ?? state.workspace, children: [], uses: [] }] }
-      : { loops: state.loops?.map((l) => (l.name === f.name ? { ...l, description: f.description, body: f.body, ...(f.workspace && { workspace: f.workspace }) } : l)) },
+        : {
+            loops: [
+              ...state.loops,
+              {
+                name: f.name,
+                description: f.description,
+                body: f.body,
+                workspace: f.workspace ?? state.workspace,
+                children: [],
+                uses: [],
+              },
+            ],
+          }
+      : {
+          loops: state.loops?.map((l) =>
+            l.name === f.name
+              ? {
+                  ...l,
+                  description: f.description,
+                  body: f.body,
+                  ...(f.workspace && { workspace: f.workspace }),
+                }
+              : l
+          ),
+        },
   later: (f) =>
     f.tool === "save" && f.args.id
-      ? (state) => (!state.later || state.later.some((i) => i.id === f.args.id) ? {} : { later: [laterOf(f.args), ...state.later] })
+      ? (state) =>
+          !state.later || state.later.some((i) => i.id === f.args.id)
+            ? {}
+            : { later: [laterOf(f.args), ...state.later] }
       : f.tool === "edit"
-      ? (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, ...(f.args.done !== undefined && { done: f.args.done }), ...(f.args.keep && { suggested: false }) } : i)) })
-      : f.tool === "delete"
-        ? (state) => ({ later: state.later?.filter((i) => i.id !== f.args.item) })
-        : undefined,
+        ? (state) => ({
+            later: state.later?.map((i) =>
+              i.id === f.args.item
+                ? {
+                    ...i,
+                    ...(f.args.done !== undefined && { done: f.args.done }),
+                    ...(f.args.keep && { suggested: false }),
+                  }
+                : i
+            ),
+          })
+        : f.tool === "delete"
+          ? (state) => ({
+              later: state.later?.filter((i) => i.id !== f.args.item),
+            })
+          : undefined,
   saveForLater: (f) => (state) => without(state, f.session),
-  resumeLater: (f) => (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, done: true } : i)) }),
+  resumeLater: (f) => (state) => ({
+    later: state.later?.map((i) =>
+      i.id === f.args.item ? { ...i, done: true } : i
+    ),
+  }),
 };
 // Ids made here for what the page makes, so it shows and opens in the same frame; zerod checks each as it makes the
 // thing, and refuses a taken or malformed one (crates/zerod, "the caller names what it makes"). A task's: the time in
 // ms as 12 hex digits, then 4 random ones. A pad's or a Later item's: 6 of an alphabet without 0, 1, l or o.
-const randomHex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-export const sessionId = (now = Date.now()) => now.toString(16).padStart(12, "0").slice(-12) + randomHex(2);
+const randomHex = (bytes: number) =>
+  [...crypto.getRandomValues(new Uint8Array(bytes))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+export const sessionId = (now = Date.now()) =>
+  now.toString(16).padStart(12, "0").slice(-12) + randomHex(2);
 const SHORT = "abcdefghijkmnpqrstuvwxyz23456789";
-export const shortId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => SHORT[b % SHORT.length]).join("");
+export const shortId = () =>
+  [...crypto.getRandomValues(new Uint8Array(6))]
+    .map((b) => SHORT[b % SHORT.length])
+    .join("");
 // A workspace's, from its name: zerod takes ASCII a-z, 0-9 and "-", 1 to 64 of them; a name with none gets a short id.
 export function workspaceId(name: string, taken: string[]) {
-  const base = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56) || shortId();
+  const base =
+    name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 56) || shortId();
   let id = base;
   for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
   return id;
@@ -563,61 +1015,178 @@ export function workspaceId(name: string, taken: string[]) {
 
 // A pad and a Later item made here, as zerod lists them, until its list comes.
 const padOf = (a: Fields): PadSummary => ({
-  id: a.id, title: String(a.title ?? "").trim() || "Untitled", folder: a.folder ?? "", link: `zero://pad/${a.id}`, updated: Math.floor(Date.now() / 1000), workspace: a.workspace ?? "zero",
+  id: a.id,
+  title: String(a.title ?? "").trim() || "Untitled",
+  folder: a.folder ?? "",
+  link: `zero://pad/${a.id}`,
+  updated: Math.floor(Date.now() / 1000),
+  workspace: a.workspace ?? "zero",
 });
 const laterOf = (a: Fields): LaterItem => ({
-  id: a.id, note: a.note, from: null, task: null, links: [], files: [], created: Math.floor(Date.now() / 1000), done: false, suggested: false, link: `zero://later/${a.id}`,
+  id: a.id,
+  note: a.note,
+  from: null,
+  task: null,
+  links: [],
+  files: [],
+  created: Math.floor(Date.now() / 1000),
+  done: false,
+  suggested: false,
+  link: `zero://later/${a.id}`,
 });
 
 // A task started here, drawn until zerod's own row, task and conversation come: each only while zerod's isn't there.
 function starting(state: State, f: Fields): Partial<State> {
   const id: string = f.newSession;
-  const task = String(f.prompt).trim().split("\n")[0].slice(0, 120) || "New task";
+  const task =
+    String(f.prompt).trim().split("\n")[0].slice(0, 120) || "New task";
   const at = Date.now();
   const workspace = f.workspace ?? "zero";
   const drawn: Conversation = {
-    id, provider: f.provider, cwd: f.cwd ?? "", workspace, model: f.model, effort: f.effort, permissions: f.permissions, signin: f.signin, advisor: f.advisor,
+    id,
+    provider: f.provider,
+    cwd: f.cwd ?? "",
+    workspace,
+    model: f.model,
+    effort: f.effort,
+    permissions: f.permissions,
+    signin: f.signin,
+    advisor: f.advisor,
     // Below any seq zerod sends: its first change reads the whole conversation (`recent`) in this one's place.
-    status: "starting", approvals: [], seq: -2,
-    items: [{ id: `${id}-prompt`, kind: { type: "user", text: f.prompt, images: f.images?.length ? f.images : undefined }, status: "done", at }],
+    status: "starting",
+    approvals: [],
+    seq: -2,
+    items: [
+      {
+        id: `${id}-prompt`,
+        kind: {
+          type: "user",
+          text: f.prompt,
+          images: f.images?.length ? f.images : undefined,
+        },
+        status: "done",
+        at,
+      },
+    ],
   };
   return {
-    ...(!state.tasks.some((t) => t.id === id) && { tasks: [...state.tasks, { id, provider: f.provider, cwd: f.cwd ?? "", title: task, workspace }] }),
-    ...(!state.rows.some((r) => r.session === id) && { rows: [...state.rows, { session: id, task, workspace, provider: f.provider, at, state: "working", online: true, asks: [] }] }),
-    ...(id in state.conversations ? {} : { conversations: { ...state.conversations, [id]: drawn } }),
+    ...(!state.tasks.some((t) => t.id === id) && {
+      tasks: [
+        ...state.tasks,
+        { id, provider: f.provider, cwd: f.cwd ?? "", title: task, workspace },
+      ],
+    }),
+    ...(!state.rows.some((r) => r.session === id) && {
+      rows: [
+        ...state.rows,
+        {
+          session: id,
+          task,
+          workspace,
+          provider: f.provider,
+          at,
+          state: "working",
+          online: true,
+          asks: [],
+        },
+      ],
+    }),
+    ...(id in state.conversations
+      ? {}
+      : { conversations: { ...state.conversations, [id]: drawn } }),
   };
 }
 
 // An answer, wherever it was given: the inbox's copy of an approval (`request`) and the task's approval are one, so
 // both go; the task's row loses the ask, and with its last one the row moves on (the agent carries on: zerod's rule).
-function answered(state: State, ask: string | undefined, approval?: string): Partial<State> {
-  const ids = new Set(state.asks.filter((a) => approval && a.request === approval).map((a) => a.id));
+function answered(
+  state: State,
+  ask: string | undefined,
+  approval?: string
+): Partial<State> {
+  const ids = new Set(
+    state.asks
+      .filter((a) => approval && a.request === approval)
+      .map((a) => a.id)
+  );
   if (ask) ids.add(ask);
   const request = approval ?? state.asks.find((a) => a.id === ask)?.request;
   if (request) ids.add(request);
-  const moved = <T extends { asks?: Waiting[] }>(r: T, own: BoardState | undefined, set: (s: BoardState) => Partial<T>): T => {
+  const moved = <T extends { asks?: Waiting[] }>(
+    r: T,
+    own: BoardState | undefined,
+    set: (s: BoardState) => Partial<T>
+  ): T => {
     const asks = r.asks?.filter((a) => !ids.has(a.id));
     if (!asks || asks.length === r.asks?.length) return r;
-    return { ...r, asks, ...(own === "needsYou" && !asks.length ? set("working") : {}) };
+    return {
+      ...r,
+      asks,
+      ...(own === "needsYou" && !asks.length ? set("working") : {}),
+    };
   };
   const rows = state.rows.map((r) => {
-    const row = moved(r, r.own ?? r.state, (s) => (r.own ? { own: s } : { state: s }));
-    return r.team ? { ...row, team: r.team.map((m) => moved(m, m.state, (s) => ({ state: s }))) } : row;
+    const row = moved(r, r.own ?? r.state, (s) =>
+      r.own ? { own: s } : { state: s }
+    );
+    return r.team
+      ? {
+          ...row,
+          team: r.team.map((m) => moved(m, m.state, (s) => ({ state: s }))),
+        }
+      : row;
   });
   const conversations = Object.fromEntries(
-    Object.entries(state.conversations).map(([id, c]) => [id, c.approvals?.some((a) => ids.has(a.id)) ? { ...c, approvals: c.approvals.filter((a) => !ids.has(a.id)) } : c]),
+    Object.entries(state.conversations).map(([id, c]) => [
+      id,
+      c.approvals?.some((a) => ids.has(a.id))
+        ? { ...c, approvals: c.approvals.filter((a) => !ids.has(a.id)) }
+        : c,
+    ])
   );
-  return { rows, conversations, asks: state.asks.map((a) => (ids.has(a.id) && a.state === "waiting" ? { ...a, state: "pending" } : a)) };
+  return {
+    rows,
+    conversations,
+    asks: state.asks.map((a) =>
+      ids.has(a.id) && a.state === "waiting" ? { ...a, state: "pending" } : a
+    ),
+  };
 }
 // A pick of what a task runs as: kept for its next turn while one runs, else its own now.
-const runAs = (state: State, id: string, change: Record<string, unknown>): Partial<State> => {
+const runAs = (
+  state: State,
+  id: string,
+  change: Record<string, unknown>
+): Partial<State> => {
   const c = state.conversations[id];
-  const busy = c && (c.status === "working" || c.status === "waiting" || c.status === "starting");
-  if (c && !busy) return { conversations: { ...state.conversations, [id]: { ...c, ...change } } };
-  const next = (n: BoardRow["next"]) => ({ ...n, ...change, ...("advisor" in change && { advisor: (change.advisor as string | null) ?? "" }) });
+  const busy =
+    c &&
+    (c.status === "working" ||
+      c.status === "waiting" ||
+      c.status === "starting");
+  if (c && !busy)
+    return {
+      conversations: { ...state.conversations, [id]: { ...c, ...change } },
+    };
+  const next = (n: BoardRow["next"]) => ({
+    ...n,
+    ...change,
+    ...("advisor" in change && {
+      advisor: (change.advisor as string | null) ?? "",
+    }),
+  });
   return {
     rows: state.rows.map((r) =>
-      r.session === id ? { ...r, next: next(r.next) } : r.team?.some((m) => m.session === id) ? { ...r, team: r.team.map((m) => (m.session === id ? { ...m, next: next(m.next) } : m)) } : r,
+      r.session === id
+        ? { ...r, next: next(r.next) }
+        : r.team?.some((m) => m.session === id)
+          ? {
+              ...r,
+              team: r.team.map((m) =>
+                m.session === id ? { ...m, next: next(m.next) } : m
+              ),
+            }
+          : r
     ),
   };
 };
@@ -627,21 +1196,32 @@ const trashed = (state: State, id: string, out: boolean): Partial<State> => {
   const from = out ? state.pads.pads : (state.padTrash ?? []);
   const pad = from.find((p) => p.id === id);
   if (!pad) return {};
-  const pads = out ? state.pads.pads.filter((p) => p.id !== id) : [pad, ...state.pads.pads];
-  const trash = out ? [pad, ...(state.padTrash ?? [])] : (state.padTrash ?? []).filter((p) => p.id !== id);
+  const pads = out
+    ? state.pads.pads.filter((p) => p.id !== id)
+    : [pad, ...state.pads.pads];
+  const trash = out
+    ? [pad, ...(state.padTrash ?? [])]
+    : (state.padTrash ?? []).filter((p) => p.id !== id);
   return { pads: { ...state.pads, pads }, padTrash: trash };
 };
 // A task's name wherever it shows: its row, the list, its conversation.
 const named = (state: State, id: string, label: string): Partial<State> => ({
   rows: state.rows.map((r) => (r.session === id ? { ...r, task: label } : r)),
   tasks: state.tasks.map((t) => (t.id === id ? { ...t, label } : t)),
-  ...(state.conversations[id] && { conversations: { ...state.conversations, [id]: { ...state.conversations[id], label } } }),
+  ...(state.conversations[id] && {
+    conversations: {
+      ...state.conversations,
+      [id]: { ...state.conversations[id], label },
+    },
+  }),
 });
 
 /** The workspace to show: the one kept in this browser while the machine lists it, else Zero's own, else the first.
  *  With no list read yet, the kept one stands. */
 export const shownWorkspace = (kept: string, workspaces: Workspace[]) =>
-  !workspaces.length || workspaces.some((w) => w.id === kept) ? kept : (workspaces.find((w) => w.id === "zero") ?? workspaces[0]).id;
+  !workspaces.length || workspaces.some((w) => w.id === kept)
+    ? kept
+    : (workspaces.find((w) => w.id === "zero") ?? workspaces[0]).id;
 
 // An agent's models in flight: told apart from a loaded empty list by identity (catalogue() makes a new array).
 export const asking: Model[] = [];
@@ -650,7 +1230,10 @@ class Zero {
   // zerod's own word, as its answers and events said it; what pages read (`state`) is this with the guesses over it.
   private truth: State = {
     status: "connecting",
-    workspace: (typeof localStorage === "undefined" ? null : localStorage.getItem("zero.currentWorkspace")) ?? "zero",
+    workspace:
+      (typeof localStorage === "undefined"
+        ? null
+        : localStorage.getItem("zero.currentWorkspace")) ?? "zero",
     rows: [],
     tasks: [],
     conversations: {},
@@ -673,7 +1256,10 @@ class Zero {
   readonly events = new EventTarget();
   private socket: WebSocket | null = null;
   private next = 0;
-  private waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private waiting = new Map<
+    number,
+    { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  >();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
   private woken = false;
@@ -687,12 +1273,17 @@ class Zero {
     this.truth = { ...this.truth, ...change };
     // A guess zerod answered goes once zerod's word on what it changed lands, so nothing jumps between the two.
     const keys = Object.keys(change);
-    this.guesses = this.guesses.filter((g) => !(g.answered && g.keys.some((k) => keys.includes(k))));
+    this.guesses = this.guesses.filter(
+      (g) => !(g.answered && g.keys.some((k) => keys.includes(k)))
+    );
     this.show();
   }
 
   private show() {
-    this.state = this.guesses.reduce((state, g) => ({ ...state, ...g.change(state) }), this.truth);
+    this.state = this.guesses.reduce(
+      (state, g) => ({ ...state, ...g.change(state) }),
+      this.truth
+    );
     for (const listener of this.listeners) listener();
   }
 
@@ -700,8 +1291,16 @@ class Zero {
   // on for the page's error line. Answered, an exact guess (what zerod stores) is kept as zerod's word, whatever comes
   // first, its event or its answer; a rough one (`exact` false: what zerod shows then is its own to work out) stays
   // until zerod's word on it lands, at most 5 s. `change` finds its target by id and leaves the state alone if it's gone.
-  guess<T>(change: (state: State) => Partial<State>, run: Promise<T>, exact = true): Promise<T> {
-    const guess: Guess = { change, keys: Object.keys(change(this.truth)), answered: false };
+  guess<T>(
+    change: (state: State) => Partial<State>,
+    run: Promise<T>,
+    exact = true
+  ): Promise<T> {
+    const guess: Guess = {
+      change,
+      keys: Object.keys(change(this.truth)),
+      answered: false,
+    };
     this.guesses = [...this.guesses, guess];
     this.show();
     const drop = () => {
@@ -711,7 +1310,8 @@ class Zero {
     };
     return run.then(
       (value) => {
-        if (exact && this.guesses.includes(guess)) this.truth = { ...this.truth, ...change(this.truth) };
+        if (exact && this.guesses.includes(guess))
+          this.truth = { ...this.truth, ...change(this.truth) };
         guess.answered = true;
         if (exact) drop();
         else setTimeout(drop, 5000);
@@ -720,7 +1320,7 @@ class Zero {
       (e) => {
         drop();
         throw e;
-      },
+      }
     );
   }
 
@@ -738,7 +1338,8 @@ class Zero {
   connect() {
     if (!this.woken && typeof window !== "undefined") {
       this.woken = true;
-      const wake = () => document.visibilityState === "visible" && this.retryNow();
+      const wake = () =>
+        document.visibilityState === "visible" && this.retryNow();
       document.addEventListener("visibilitychange", wake);
       window.addEventListener("online", wake);
     }
@@ -748,8 +1349,16 @@ class Zero {
     // Bounded: a key IndexedDB never gives back (or fails to) is a try that failed, counted towards the lost line, never
     // Connecting for good.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error("late")), WAIT.link)));
-    const read = Promise.all([relayPaired().catch((e: Error) => (this.set({ refused: e.message }), false)), keys.get()]);
+    const late = new Promise<never>(
+      (_, fail) =>
+        (timer = setTimeout(() => fail(new Error("late")), WAIT.link))
+    );
+    const read = Promise.all([
+      relayPaired().catch(
+        (e: Error) => (this.set({ refused: e.message }), false)
+      ),
+      keys.get(),
+    ]);
     void Promise.race([read, late]).then(
       ([relay, key]) => {
         clearTimeout(timer);
@@ -760,16 +1369,24 @@ class Zero {
         this.key = key;
         this.open().catch(() => {});
       },
-      () => (clearTimeout(timer), !this.socket && this.tryLater()),
+      () => (clearTimeout(timer), !this.socket && this.tryLater())
     );
   }
 
   // A try that failed: said (the lost line past a blip's tries), and another after the backoff.
   // The relay's limit: no try before the time it names (Retry still tries at once); past it, forgotten.
   private tryLater() {
-    const limited = this.truth.limited && this.truth.limited.until > Date.now() ? this.truth.limited : null;
+    const limited =
+      this.truth.limited && this.truth.limited.until > Date.now()
+        ? this.truth.limited
+        : null;
     this.set({ status: "offline", tries: ++this.retries, limited });
-    this.retry = setTimeout(() => this.connect(), limited ? limited.until - Date.now() : backoff(this.retries - 1, this.relay));
+    this.retry = setTimeout(
+      () => this.connect(),
+      limited
+        ? limited.until - Date.now()
+        : backoff(this.retries - 1, this.relay)
+    );
   }
 
   // The code `zerod serve` printed, given with this browser's new public key: from now on it proves that key.
@@ -778,10 +1395,17 @@ class Zero {
     const response = await fetch("/pair", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, key: key.publicKey, name: browserName(navigator.userAgent) }),
+      body: JSON.stringify({
+        code,
+        key: key.publicKey,
+        name: browserName(navigator.userAgent),
+      }),
     });
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
-    if (!response.ok) throw new Error(body.error ?? "Zero didn't take that code.");
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
+    if (!response.ok)
+      throw new Error(body.error ?? "Zero didn't take that code.");
     await keys.put(key);
     this.key = key;
     this.relay = false;
@@ -789,7 +1413,8 @@ class Zero {
     await this.open();
   }
 
-  private authed: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private authed: { resolve: () => void; reject: (e: Error) => void } | null =
+    null;
   private proved = false;
 
   // The socket: zerod's challenge first, signed with the key; answered `authed`, or `refused` (unknown here now: pair
@@ -798,15 +1423,24 @@ class Zero {
     this.close();
     this.proved = false;
     // A try after one that failed stays "offline": Reconnecting… holds between tries until the link is back or lost (C-6).
-    if (this.truth.status !== "pairing" && this.truth.status !== "offline") this.set({ status: "connecting" });
-    const socket = this.relay ? (new RemoteSocket() as unknown as WebSocket) : new WebSocket(this.url());
+    if (this.truth.status !== "pairing" && this.truth.status !== "offline")
+      this.set({ status: "connecting" });
+    const socket = this.relay
+      ? (new RemoteSocket() as unknown as WebSocket)
+      : new WebSocket(this.url());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
     socket.onclose = () => this.closed(socket);
     // Not in after this long (a relay that took the socket, a machine that stays silent): closed, so it's tried again
     // and said, never Connecting for good.
     // Over the relay the link itself goes (remote.ts drop): one that never came up would be the one every Retry got.
-    const late = setTimeout(() => this.socket === socket && !this.proved && (socket instanceof RemoteSocket ? socket.drop() : socket.close()), WAIT.link);
+    const late = setTimeout(
+      () =>
+        this.socket === socket &&
+        !this.proved &&
+        (socket instanceof RemoteSocket ? socket.drop() : socket.close()),
+      WAIT.link
+    );
     return new Promise<void>((resolve, reject) => {
       this.authed = { resolve, reject };
     })
@@ -819,8 +1453,13 @@ class Zero {
   private async loaded(socket: WebSocket) {
     for (const again of [true, false]) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), WAIT.load)));
-      const done = await Promise.race([this.load().then(() => true), late]).catch(() => null);
+      const late = new Promise<false>(
+        (resolve) => (timer = setTimeout(() => resolve(false), WAIT.load))
+      );
+      const done = await Promise.race([
+        this.load().then(() => true),
+        late,
+      ]).catch(() => null);
       clearTimeout(timer);
       if (done || this.socket !== socket) return;
       if (done === null || !again) {
@@ -837,12 +1476,20 @@ class Zero {
     // The first screen's data asked at once, one round trip: the board is subscribe's first event (connection.rs
     // feed), not an op of its own. A change in the moment between list's read and its answer can be overwritten by it;
     // asked in turn, every change in that whole round trip was missed instead.
-    const board = new Promise<BoardRow[]>((resolve) => (this.firstBoard = resolve));
+    const board = new Promise<BoardRow[]>(
+      (resolve) => (this.firstBoard = resolve)
+    );
     const subscribed = this.call("subscribe", { lazy: true, macs: true });
     // Bounded: a board that doesn't come in 3 s of the answer (a link whose first board went before) is asked for.
-    const late = subscribed.then(() => new Promise((wait) => setTimeout(wait, 3000))).then(() => this.firstBoard && this.call("board"));
+    const late = subscribed
+      .then(() => new Promise((wait) => setTimeout(wait, 3000)))
+      .then(() => this.firstBoard && this.call("board"));
     const [hello, tasks, workspaces, rows] = await Promise.all([
-      this.call("hello").catch(() => null) as Promise<{ relay?: boolean; bridge?: boolean; pairedAt?: number | null } | null>,
+      this.call("hello").catch(() => null) as Promise<{
+        relay?: boolean;
+        bridge?: boolean;
+        pairedAt?: number | null;
+      } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
       this.call("workspaces"),
@@ -875,22 +1522,38 @@ class Zero {
     // `archived` change was missed) is no longer listed, and leaves as that change would have made it.
     for (const id of Object.keys(this.truth.conversations)) {
       await this.recent(id).catch(() => {
-        if (this.truth.status !== "ready" || this.truth.tasks.some((t) => t.id === id)) return;
+        if (
+          this.truth.status !== "ready" ||
+          this.truth.tasks.some((t) => t.id === id)
+        )
+          return;
         const { [id]: _gone, ...rest } = this.truth.conversations;
         this.set({ conversations: rest });
       });
     }
     if (this.truth.later) await this.laterList().catch(() => {});
     // Pads changed while away: the list again, and the open pad reads itself again.
-    if (this.truth.pads) await this.padsList().then(() => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }), () => {});
-    if (this.truth.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }), () => {});
+    if (this.truth.pads)
+      await this.padsList().then(
+        () => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }),
+        () => {}
+      );
+    if (this.truth.loops)
+      await this.loopsList().then(
+        () => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }),
+        () => {}
+      );
   }
 
   // The machine's workspaces as read, and the one shown if it is no longer among them (deleted from another device, or
   // this browser now on another machine). Not while one made here is still on its way to zerod.
-  private spaces(read: unknown): Pick<State, "workspaces"> & Partial<Pick<State, "workspace">> {
+  private spaces(
+    read: unknown
+  ): Pick<State, "workspaces"> & Partial<Pick<State, "workspace">> {
     const workspaces = (read as Workspace[]) ?? [];
-    const shown = this.making.has(this.truth.workspace) ? this.truth.workspace : shownWorkspace(this.truth.workspace, workspaces);
+    const shown = this.making.has(this.truth.workspace)
+      ? this.truth.workspace
+      : shownWorkspace(this.truth.workspace, workspaces);
     if (shown === this.truth.workspace) return { workspaces };
     localStorage.setItem("zero.currentWorkspace", shown);
     return { workspaces, workspace: shown };
@@ -927,14 +1590,19 @@ class Zero {
   private settle() {
     this.authed?.reject(new Error("Zero closed the connection"));
     this.authed = null;
-    for (const { reject } of this.waiting.values()) reject(new Error("Zero closed the connection"));
+    for (const { reject } of this.waiting.values())
+      reject(new Error("Zero closed the connection"));
     this.waiting.clear();
   }
 
   // What the page is making, by the id it gave, to the id zerod made it under (null: refused). A read of it waits until
   // zerod has it, as the page opens it in the same frame it's made.
   private making = new Map<string, Promise<string | null>>();
-  private make<T>(id: string, run: Promise<T>, idOf: (made: T) => string = () => id): Promise<T> {
+  private make<T>(
+    id: string,
+    run: Promise<T>,
+    idOf: (made: T) => string = () => id
+  ): Promise<T> {
     const at = run.then(idOf, () => null);
     this.making.set(id, at);
     void at.then(() => this.making.get(id) === at && this.making.delete(id));
@@ -951,7 +1619,9 @@ class Zero {
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     if (shared.has(op) && !Object.keys(fields).length) return this.read(op);
     const change = guessed[op]?.(fields);
-    return change ? this.guess(change, this.request(op, fields), !rough.has(op)) : this.request(op, fields);
+    return change
+      ? this.guess(change, this.request(op, fields), !rough.has(op))
+      : this.request(op, fields);
   }
 
   // Shared reads in flight, by op. An op that may change something forgets them: a read asked after it is sent anew.
@@ -961,7 +1631,8 @@ class Zero {
     if (going && !fresh) return going;
     const read = this.request(op);
     this.reads.set(op, read);
-    const done = () => void (this.reads.get(op) === read && this.reads.delete(op));
+    const done = () =>
+      void (this.reads.get(op) === read && this.reads.delete(op));
     read.then(done, done);
     return read;
   }
@@ -970,10 +1641,13 @@ class Zero {
     if (!quiet.has(op)) this.reads.clear();
     const socket = this.socket;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
-    if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) return Promise.reject(new Error("Not connected to Zero"));
+    if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved)
+      return Promise.reject(new Error("Not connected to Zero"));
     const id = ++this.next;
     socket.send(JSON.stringify({ ...fields, op, id }));
-    return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
+    return new Promise((resolve, reject) =>
+      this.waiting.set(id, { resolve, reject })
+    );
   }
 
   private receive(line: string) {
@@ -983,7 +1657,8 @@ class Zero {
     } catch {
       return;
     }
-    if (message.event === "challenge") return void this.prove(message.challenge);
+    if (message.event === "challenge")
+      return void this.prove(message.challenge);
     if (typeof message.event === "string") return this.event(message);
     const waiting = this.waiting.get(message.id);
     if (!waiting) return;
@@ -997,7 +1672,10 @@ class Zero {
     const key = this.key;
     if (!socket || !key) return socket?.close();
     const signature = await sign(key, String(challenge));
-    if (this.socket === socket) socket.send(JSON.stringify({ op: "auth", key: key.publicKey, signature }));
+    if (this.socket === socket)
+      socket.send(
+        JSON.stringify({ op: "auth", key: key.publicKey, signature })
+      );
   }
 
   private event(message: Record<string, any>) {
@@ -1018,7 +1696,9 @@ class Zero {
           if (message.error === FORGOTTEN) localStorage.removeItem(JOINED);
           this.relay = false;
           this.set({ relayed: false });
-          this.set({ refused: message.error ?? "Zero didn't take that pair link" });
+          this.set({
+            refused: message.error ?? "Zero didn't take that pair link",
+          });
           this.authed?.reject(new Error(this.truth.refused));
           this.authed = null;
           this.close();
@@ -1028,7 +1708,9 @@ class Zero {
         }
         this.key = undefined;
         void keys.remove();
-        this.authed?.reject(new Error(message.error ?? "This browser isn't paired"));
+        this.authed?.reject(
+          new Error(message.error ?? "This browser isn't paired")
+        );
         this.authed = null;
         this.close();
         return this.set({ status: "pairing" });
@@ -1036,7 +1718,8 @@ class Zero {
       case "board": {
         const rows: BoardRow[] = message.rows ?? [];
         // The first, while load() waits for it: it sets the board with the list it asked beside it.
-        if (this.firstBoard) return void (this.firstBoard(rows), (this.firstBoard = null));
+        if (this.firstBoard)
+          return void (this.firstBoard(rows), (this.firstBoard = null));
         this.set({ rows });
         // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
         // the list again, for names and leads.
@@ -1054,7 +1737,9 @@ class Zero {
       case "later":
         return void (this.truth.later && this.laterList().catch(() => {}));
       case "mcp":
-        return void (this.truth.mcpServers && this.loadMcpServers().catch(() => {}));
+        return void (
+          this.truth.mcpServers && this.loadMcpServers().catch(() => {})
+        );
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) this.relist();
@@ -1075,14 +1760,30 @@ class Zero {
         return void (this.truth.loops && this.loopsList().catch(() => {}));
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
-        const notice = { change: message.change, name: message.name, kind: message.kind, at: message.at } as DeviceNotice;
-        this.set({ deviceNotices: [...(this.truth.deviceNotices ?? []).slice(-4), notice] });
+        const notice = {
+          change: message.change,
+          name: message.name,
+          kind: message.kind,
+          at: message.at,
+        } as DeviceNotice;
+        this.set({
+          deviceNotices: [
+            ...(this.truth.deviceNotices ?? []).slice(-4),
+            notice,
+          ],
+        });
         return void (this.truth.devices && this.loadDevices().catch(() => {}));
       }
       case "workspaces":
-        return void this.call("workspaces").then((w) => this.set(this.spaces(w)), () => {});
+        return void this.call("workspaces").then(
+          (w) => this.set(this.spaces(w)),
+          () => {}
+        );
       case "session":
-        return this.fresh(message.conversation as Conversation, message.earlier ?? 0);
+        return this.fresh(
+          message.conversation as Conversation,
+          message.earlier ?? 0
+        );
       case "change":
         return this.change(message.session, message.seq, message.change);
       case "asks": {
@@ -1093,17 +1794,27 @@ class Zero {
         const ask = message.ask as Ask;
         // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
         const asks = this.truth.asks.some((a) => a.id === ask.id)
-          ? this.truth.asks.map((a) => (a.id === ask.id ? { ...ask, output: ask.output || a.output } : a))
+          ? this.truth.asks.map((a) =>
+              a.id === ask.id ? { ...ask, output: ask.output || a.output } : a
+            )
           : [...this.truth.asks, ask];
         return this.set({ asks });
       }
       case "removed":
-        return this.set({ asks: this.truth.asks.filter((a) => a.id !== message.ask) });
+        return this.set({
+          asks: this.truth.asks.filter((a) => a.id !== message.ask),
+        });
       case "files":
-        return void this.events.dispatchEvent(new CustomEvent("files", { detail: message }));
+        return void this.events.dispatchEvent(
+          new CustomEvent("files", { detail: message })
+        );
       case "output":
         return this.set({
-          asks: this.truth.asks.map((a) => (a.id === message.ask ? { ...a, output: (a.output ?? "") + message.chunk } : a)),
+          asks: this.truth.asks.map((a) =>
+            a.id === message.ask
+              ? { ...a, output: (a.output ?? "") + message.chunk }
+              : a
+          ),
         });
     }
   }
@@ -1111,26 +1822,44 @@ class Zero {
   // zerod's newest page of a conversation. Held as a window (newer > 0), the window stays: only the rest is taken.
   private fresh(conversation: Conversation, earlier: number) {
     const held = this.truth.conversations[conversation.id];
-    if (!held || !this.truth.newer[conversation.id]) return this.keep(conversation, earlier);
-    this.set({ conversations: { ...this.truth.conversations, [conversation.id]: { ...conversation, items: held.items } } });
+    if (!held || !this.truth.newer[conversation.id])
+      return this.keep(conversation, earlier);
+    this.set({
+      conversations: {
+        ...this.truth.conversations,
+        [conversation.id]: { ...conversation, items: held.items },
+      },
+    });
   }
 
   // A conversation as zerod sent it, with any older pages already loaded here kept before it.
   private keep(conversation: Conversation, earlier: number) {
     const held = this.truth.conversations[conversation.id];
     const first = conversation.items[0]?.id;
-    const overlap = held && first ? held.items.findIndex((i) => i.id === first) : -1;
+    const overlap =
+      held && first ? held.items.findIndex((i) => i.id === first) : -1;
     if (overlap > 0) {
-      conversation = { ...conversation, items: [...held.items.slice(0, overlap), ...conversation.items] };
+      conversation = {
+        ...conversation,
+        items: [...held.items.slice(0, overlap), ...conversation.items],
+      };
       earlier = Math.max(0, earlier - overlap);
     }
     // Not going on from what was held (a gap while away, a rewind's cut): the kept outline may miss marks, so it's read
     // again. outline.ts extend takes the items held as unbroken since it was read.
     const newest = held?.items.at(-1)?.id;
-    if (!newest || !conversation.items.some((i) => i.id === newest)) this.outlines.delete(conversation.id);
-    const sent = new Set(conversation.items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
+    if (!newest || !conversation.items.some((i) => i.id === newest))
+      this.outlines.delete(conversation.id);
+    const sent = new Set(
+      conversation.items.map((i) =>
+        i.kind.type === "user" ? i.kind.sent : undefined
+      )
+    );
     this.set({
-      conversations: { ...this.truth.conversations, [conversation.id]: conversation },
+      conversations: {
+        ...this.truth.conversations,
+        [conversation.id]: conversation,
+      },
       earlier: { ...this.truth.earlier, [conversation.id]: earlier },
       sending: this.truth.sending.filter((s) => !sent.has(s.id)),
     });
@@ -1148,11 +1877,30 @@ class Zero {
     if (seq <= held.seq) return;
     if (seq !== held.seq + 1) return void this.recent(session);
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
-    if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.toLatest(session);
+    if (
+      change.type === "unrewound" ||
+      (change.type === "rewound" &&
+        !held.items.some((i) => i.id === change.before))
+    )
+      return void this.toLatest(session);
     // Held as a window: an item past it isn't drawn; it counts as one more below.
-    if (this.truth.newer[session] && change.type === "item" && !held.items.some((i) => i.id === change.item.id))
-      return this.set({ conversations: { ...this.truth.conversations, [session]: { ...held, seq } }, newer: { ...this.truth.newer, [session]: this.truth.newer[session] + 1 } });
-    if (change.type === "rewound") this.set({ newer: { ...this.truth.newer, [session]: 0 } });
+    if (
+      this.truth.newer[session] &&
+      change.type === "item" &&
+      !held.items.some((i) => i.id === change.item.id)
+    )
+      return this.set({
+        conversations: {
+          ...this.truth.conversations,
+          [session]: { ...held, seq },
+        },
+        newer: {
+          ...this.truth.newer,
+          [session]: this.truth.newer[session] + 1,
+        },
+      });
+    if (change.type === "rewound")
+      this.set({ newer: { ...this.truth.newer, [session]: 0 } });
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.truth.earlier[session] ?? 0);
   }
@@ -1160,9 +1908,17 @@ class Zero {
   // The user saw a task's reply (its answer's item): zerod settles Replied for every device. Once per answer.
   private told = new Map<string, string>();
   markSeen(session: string) {
-    const answer = this.truth.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
+    const answer = this.truth.conversations[session]?.items.findLast(
+      (i) => i.kind.type === "agent" && i.kind.finalAnswer
+    )?.id;
     // Held as a window, its last answer held isn't the task's.
-    if (!answer || this.truth.newer[session] || this.told.get(session) === answer || this.truth.status !== "ready") return;
+    if (
+      !answer ||
+      this.truth.newer[session] ||
+      this.told.get(session) === answer ||
+      this.truth.status !== "ready"
+    )
+      return;
     this.told.set(session, answer);
     // Refused (another Mac's task, as an older zerod answers), it isn't asked again for this answer.
     this.call("seen", { session, answer }).catch(() => {});
@@ -1172,8 +1928,12 @@ class Zero {
   // A task opened: its latest items, and how many came before.
   async recent(session: string) {
     if (!(await this.ready(session))) return;
-    const result = (await this.call("recent", { session })) as { conversation: Conversation; earlier?: number };
-    if (result?.conversation) this.fresh(result.conversation, result.earlier ?? 0);
+    const result = (await this.call("recent", { session })) as {
+      conversation: Conversation;
+      earlier?: number;
+    };
+    if (result?.conversation)
+      this.fresh(result.conversation, result.earlier ?? 0);
   }
 
   // Back to the conversation's end from a window: its newest page in place of what's held.
@@ -1184,11 +1944,18 @@ class Zero {
 
   // A window of the conversation from that item, in place of what's held (the rail's jump to a message far away).
   async jump(session: string, from: string) {
-    const got = (await this.call("window", { session, from, limit: 60 })) as { items: Item[]; earlier: number; later: number };
+    const got = (await this.call("window", { session, from, limit: 60 })) as {
+      items: Item[];
+      earlier: number;
+      later: number;
+    };
     const held = this.truth.conversations[session];
     if (!held || !got?.items.length) return;
     this.set({
-      conversations: { ...this.truth.conversations, [session]: { ...held, items: got.items } },
+      conversations: {
+        ...this.truth.conversations,
+        [session]: { ...held, items: got.items },
+      },
       earlier: { ...this.truth.earlier, [session]: got.earlier },
       newer: { ...this.truth.newer, [session]: got.later },
     });
@@ -1199,14 +1966,31 @@ class Zero {
     const last = this.truth.conversations[session]?.items.at(-1);
     const before = this.truth.newer[session];
     if (!last || !before) return;
-    const got = (await this.call("window", { session, after: last.id, limit: 40 })) as { items: Item[]; later: number };
+    const got = (await this.call("window", {
+      session,
+      after: last.id,
+      limit: 40,
+    })) as { items: Item[]; later: number };
     const now = this.truth.conversations[session];
     if (!now || now.items.at(-1)?.id !== last.id) return;
     const known = new Set(now.items.map((i) => i.id));
     this.set({
-      conversations: { ...this.truth.conversations, [session]: { ...now, items: [...now.items, ...(got?.items ?? []).filter((i) => !known.has(i.id))] } },
+      conversations: {
+        ...this.truth.conversations,
+        [session]: {
+          ...now,
+          items: [
+            ...now.items,
+            ...(got?.items ?? []).filter((i) => !known.has(i.id)),
+          ],
+        },
+      },
       // Items that came meanwhile, not drawn, still below.
-      newer: { ...this.truth.newer, [session]: (got?.later ?? 0) + (this.truth.newer[session] ?? 0) - before },
+      newer: {
+        ...this.truth.newer,
+        [session]:
+          (got?.later ?? 0) + (this.truth.newer[session] ?? 0) - before,
+      },
     });
   }
 
@@ -1215,16 +1999,26 @@ class Zero {
     const held = this.truth.conversations[session];
     if (!held || (from <= 0 && to >= held.items.length)) return;
     this.set({
-      conversations: { ...this.truth.conversations, [session]: { ...held, items: held.items.slice(from, to) } },
-      earlier: { ...this.truth.earlier, [session]: (this.truth.earlier[session] ?? 0) + from },
-      newer: { ...this.truth.newer, [session]: (this.truth.newer[session] ?? 0) + held.items.length - to },
+      conversations: {
+        ...this.truth.conversations,
+        [session]: { ...held, items: held.items.slice(from, to) },
+      },
+      earlier: {
+        ...this.truth.earlier,
+        [session]: (this.truth.earlier[session] ?? 0) + from,
+      },
+      newer: {
+        ...this.truth.newer,
+        [session]: (this.truth.newer[session] ?? 0) + held.items.length - to,
+      },
     });
   }
 
   // A task's page left: it keeps its newest page, as when it was opened, and its rail is read again next time.
   leave(session: string) {
     this.outlines.delete(session);
-    if (this.truth.newer[session]) return void this.toLatest(session).catch(() => {});
+    if (this.truth.newer[session])
+      return void this.toLatest(session).catch(() => {});
     const items = this.truth.conversations[session]?.items.length ?? 0;
     this.trim(session, items - RECENT, items);
   }
@@ -1235,15 +2029,29 @@ class Zero {
     const held = this.truth.conversations[session];
     const first = held?.items[0];
     if (!first || !this.truth.earlier[session]) return;
-    const page = ((await this.call("items", { session, before: first.id, from, limit: 40 })) as Item[]) ?? [];
+    const page =
+      ((await this.call("items", {
+        session,
+        before: first.id,
+        from,
+        limit: 40,
+      })) as Item[]) ?? [];
     const now = this.truth.conversations[session];
     if (!now || now.items[0]?.id !== first.id) return;
     const known = new Set(now.items.map((i) => i.id));
     const older = page.filter((i) => !known.has(i.id));
     landing?.();
     this.set({
-      conversations: { ...this.truth.conversations, [session]: { ...now, items: [...older, ...now.items] } },
-      earlier: { ...this.truth.earlier, [session]: older.length ? Math.max(0, this.truth.earlier[session] - older.length) : 0 },
+      conversations: {
+        ...this.truth.conversations,
+        [session]: { ...now, items: [...older, ...now.items] },
+      },
+      earlier: {
+        ...this.truth.earlier,
+        [session]: older.length
+          ? Math.max(0, this.truth.earlier[session] - older.length)
+          : 0,
+      },
     });
   }
 
@@ -1255,19 +2063,37 @@ class Zero {
     const items = () => this.truth.conversations[session]?.items ?? [];
     // Held as a window, the items aren't the newest: the outline as kept until back at the end.
     const read = (this.outlines.get(session) ?? Promise.reject())
-      .then((kept) => (this.truth.newer[session] ? kept : (extend(kept, items()) ?? Promise.reject())))
+      .then((kept) =>
+        this.truth.newer[session]
+          ? kept
+          : (extend(kept, items()) ?? Promise.reject())
+      )
       .catch(async () => {
         await this.ready(session);
-        const marks = ((await this.call("outline", { session })) as Mark[]) ?? [];
+        const marks =
+          ((await this.call("outline", { session })) as Mark[]) ?? [];
         return extend({ marks }, items(), true) ?? { marks };
       });
     this.outlines.set(session, read);
-    return read.then(({ marks }) => marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m)));
+    return read.then(({ marks }) =>
+      marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m))
+    );
   }
   private outlines = new Map<string, Promise<Outline>>();
 
-  async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {
-    this.set({ sending: [...this.truth.sending, { id, session, text, at: Date.now(), images }] });
+  async send(
+    session: string,
+    text: string,
+    images: string[] = [],
+    previews: string[] = [],
+    id = `web-${crypto.randomUUID()}`
+  ) {
+    this.set({
+      sending: [
+        ...this.truth.sending,
+        { id, session, text, at: Date.now(), images },
+      ],
+    });
     this.remember(images, previews);
     try {
       await this.call("send", { session, text, item: id, images });
@@ -1279,11 +2105,19 @@ class Zero {
 
   // For after the current turn (between turns zerod sends it now), under an id its strip row and its item keep. Shown
   // at once, until the board has had a moment to show zerod's copy.
-  async queue(session: string, text: string, images: string[] = [], previews: string[] = []) {
+  async queue(
+    session: string,
+    text: string,
+    images: string[] = [],
+    previews: string[] = []
+  ) {
     const id = `queuing-${crypto.randomUUID()}`;
-    this.set({ queuing: [...this.truth.queuing, { id, session, text, images }] });
+    this.set({
+      queuing: [...this.truth.queuing, { id, session, text, images }],
+    });
     this.remember(images, previews);
-    const gone = () => this.set({ queuing: this.truth.queuing.filter((q) => q.id !== id) });
+    const gone = () =>
+      this.set({ queuing: this.truth.queuing.filter((q) => q.id !== id) });
     try {
       await this.call("queue", { session, text, images, item: id });
     } catch (error) {
@@ -1294,15 +2128,22 @@ class Zero {
   }
   // Taken back; false when zerod has sent it on already.
   async unqueue(session: string, item: string) {
-    const taken = await this.call("unqueue", { session, item }).then(() => true, () => false);
-    if (taken) this.set({ queuing: this.truth.queuing.filter((q) => q.id !== item) });
+    const taken = await this.call("unqueue", { session, item }).then(
+      () => true,
+      () => false
+    );
+    if (taken)
+      this.set({ queuing: this.truth.queuing.filter((q) => q.id !== item) });
     return taken;
   }
   // A queued message sent now, into the turn under way: out of the queue from the click, back in it if zerod has it
   // still. Taken off but not sent, it throws: its words are for the box again.
   async steer(session: string, item: Queued) {
     this.set({ steering: [...this.truth.steering, item.id] });
-    const done = () => this.set({ steering: this.truth.steering.filter((id) => id !== item.id) });
+    const done = () =>
+      this.set({
+        steering: this.truth.steering.filter((id) => id !== item.id),
+      });
     if (!(await this.unqueue(session, item.id))) return done();
     try {
       await this.send(session, item.text, item.images, [], item.id);
@@ -1322,15 +2163,33 @@ class Zero {
     prompt: string,
     workspace: string | null,
     provider: Provider,
-    as: { cwd?: string; model?: string; effort?: string; advisor?: string; permissions: Permissions; signin?: string; browser?: string },
+    as: {
+      cwd?: string;
+      model?: string;
+      effort?: string;
+      advisor?: string;
+      permissions: Permissions;
+      signin?: string;
+      browser?: string;
+    },
     images: string[] = [],
-    previews: string[] = [],
+    previews: string[] = []
   ) {
     this.remember(images, previews);
-    const fields = { provider, prompt, workspace: workspace ?? undefined, ...as, images };
+    const fields = {
+      provider,
+      prompt,
+      workspace: workspace ?? undefined,
+      ...as,
+      images,
+    };
     const id = sessionId();
     const started = this.call("start", { ...fields, newSession: id })
-      .catch((e: Error) => (e.message.startsWith("Not an id zerod makes") ? this.call("start", fields) : Promise.reject(e)))
+      .catch((e: Error) =>
+        e.message.startsWith("Not an id zerod makes")
+          ? this.call("start", fields)
+          : Promise.reject(e)
+      )
       .then((result) => {
         const session = (result as { session?: string } | null)?.session;
         if (!session) throw new Error("Zero started no task");
@@ -1344,12 +2203,29 @@ class Zero {
   // message holds 16 MB at most (web/PROTOCOL.md).
   // For another Mac's task (`device`, its key), kept on that Mac.
   async upload(file: File, device?: string | null): Promise<string> {
-    const bytes = async (from = 0, to = file.size) => base64(await file.slice(from, to).arrayBuffer());
+    const bytes = async (from = 0, to = file.size) =>
+      base64(await file.slice(from, to).arrayBuffer());
     const there = device ? { device } : {};
-    if (file.size <= 10_000_000) return (await this.call("upload", { name: file.name, data: await bytes(), ...there })) as string;
+    if (file.size <= 10_000_000)
+      return (await this.call("upload", {
+        name: file.name,
+        data: await bytes(),
+        ...there,
+      })) as string;
     const upload = crypto.randomUUID();
-    for (let at = 0; at < file.size; at += PART) await this.call("uploadPart", { upload, at, data: await bytes(at, at + PART), ...there });
-    return (await this.call("uploadDone", { upload, size: file.size, name: file.name, ...there })) as string;
+    for (let at = 0; at < file.size; at += PART)
+      await this.call("uploadPart", {
+        upload,
+        at,
+        data: await bytes(at, at + PART),
+        ...there,
+      });
+    return (await this.call("uploadDone", {
+      upload,
+      size: file.size,
+      name: file.name,
+      ...there,
+    })) as string;
   }
 
   // An image, or a video's frame, as a JPEG no larger than `side`: fetched once a path and side.
@@ -1358,7 +2234,13 @@ class Zero {
     const key = `${side} ${path}`;
     let got = this.pictures.get(key);
     if (!got) {
-      got = (this.call("image", { path, side, ...(device && { device }) }) as Promise<string>).then((data) => {
+      got = (
+        this.call("image", {
+          path,
+          side,
+          ...(device && { device }),
+        }) as Promise<string>
+      ).then((data) => {
         const url = `data:image/jpeg;base64,${data}`;
         this.see(key, url);
         return url;
@@ -1377,19 +2259,33 @@ class Zero {
   // Other Macs' tasks listed: their names (the devices list) and each one's workspaces, asked once a Mac shows. An
   // away Mac refuses: its groups keep their ids until it's back (a relist then).
   private network() {
-    const keys = [...new Set(this.truth.tasks.map((t) => t.device).filter((k): k is string => !!k))];
+    const keys = [
+      ...new Set(
+        this.truth.tasks.map((t) => t.device).filter((k): k is string => !!k)
+      ),
+    ];
     if (!keys.length) return;
     if (!this.truth.devices) this.loadDevices().catch(() => {});
     for (const key of keys.filter((k) => !this.truth.macSpaces?.[k]))
       this.call("workspaces", { device: key }).then(
-        (got) => this.set({ macSpaces: { ...this.truth.macSpaces, [key]: (got as Workspace[]) ?? [] } }),
-        () => {},
+        (got) =>
+          this.set({
+            macSpaces: {
+              ...this.truth.macSpaces,
+              [key]: (got as Workspace[]) ?? [],
+            },
+          }),
+        () => {}
       );
   }
   private relist() {
     if (this.listing) return void (this.again = true);
     this.listing = this.call("list", { macs: true })
-      .then((tasks) => (this.set({ tasks: (tasks as Summary[]) ?? [] }), this.network()))
+      .then(
+        (tasks) => (
+          this.set({ tasks: (tasks as Summary[]) ?? [] }), this.network()
+        )
+      )
       .catch(() => {})
       .finally(() => {
         this.listing = null;
@@ -1399,12 +2295,16 @@ class Zero {
   }
   // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
   private remember(images: string[], previews: string[]) {
-    images.forEach((path, n) => previews[n] && this.see(`${MESSAGE_SIDE} ${path}`, previews[n]));
+    images.forEach(
+      (path, n) =>
+        previews[n] && this.see(`${MESSAGE_SIDE} ${path}`, previews[n])
+    );
   }
   // Kept as the newest seen; past PICTURES bytes the least recently seen go, fetched again if shown again.
   private see(key: string, url: string | undefined) {
     if (url === undefined) return;
-    for (const gone of seeAgain(this.seen, key, url, PICTURES)) this.pictures.delete(gone);
+    for (const gone of seeAgain(this.seen, key, url, PICTURES))
+      this.pictures.delete(gone);
   }
   // Each image as this page already has it, by side and path: fetched, or the preview it was sent with. Drawn from
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
@@ -1413,16 +2313,24 @@ class Zero {
   // A pick that runs (Run, or Run and allow its kind for the task: inbox.rs ALLOW_FOR_TASK) keeps its card in view.
   choose = (ask: string, option: number) => {
     const picked = this.truth.asks.find((a) => a.id === ask);
-    if (picked?.kind === "run" && (option === 0 || picked.options[option] === "Run, and allow the same for this task")) this.keepRun(ask);
+    if (
+      picked?.kind === "run" &&
+      (option === 0 ||
+        picked.options[option] === "Run, and allow the same for this task")
+    )
+      this.keepRun(ask);
     return this.answering(ask, this.call("choose", { ask, option }), true);
   };
   // An answer's card goes at once (zero.guess); refused, it comes back saying why.
   private answering<T>(id: string, run: Promise<T>, held = false) {
     if (held) this.held = id;
-    if (this.truth.answerRefused?.[id]) this.set({ answerRefused: { ...this.truth.answerRefused, [id]: "" } });
+    if (this.truth.answerRefused?.[id])
+      this.set({ answerRefused: { ...this.truth.answerRefused, [id]: "" } });
     return run.catch((e) => {
       if (this.held === id) this.held = null;
-      this.set({ answerRefused: { ...this.truth.answerRefused, [id]: errorText(e) } });
+      this.set({
+        answerRefused: { ...this.truth.answerRefused, [id]: errorText(e) },
+      });
       throw e;
     });
   }
@@ -1431,7 +2339,8 @@ class Zero {
   // Esc after an answer: false when there's none still held. A run's card isn't kept once it's back to waiting.
   takeBack = () => {
     const ask = this.held;
-    if (!ask || this.state.asks.find((a) => a.id === ask)?.state !== "pending") return false;
+    if (!ask || this.state.asks.find((a) => a.id === ask)?.state !== "pending")
+      return false;
     this.held = null;
     this.putAway(ask);
     void this.call("takeBack", { ask }).catch(() => {});
@@ -1439,128 +2348,284 @@ class Zero {
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });
   private keepRun(ask: string) {
-    if (!this.truth.ran.includes(ask)) this.set({ ran: [...this.truth.ran, ask] });
+    if (!this.truth.ran.includes(ask))
+      this.set({ ran: [...this.truth.ran, ask] });
   }
   // A run's pick taken back: its card is the waiting one again.
-  putAway = (ask: string) => this.set({ ran: this.truth.ran.filter((id) => id !== ask) });
-  answer = (ask: string, option: number, text: string) => this.answering(ask, this.call("answerAsk", { ask, option, text }), true);
-  reply = (ask: string, text: string) => this.answering(ask, this.call("reply", { ask, text }), true);
-  decide = (session: string, approval: string, choice: string) => this.answering(approval, this.call("decide", { session, approval, choice }));
+  putAway = (ask: string) =>
+    this.set({ ran: this.truth.ran.filter((id) => id !== ask) });
+  answer = (ask: string, option: number, text: string) =>
+    this.answering(ask, this.call("answerAsk", { ask, option, text }), true);
+  reply = (ask: string, text: string) =>
+    this.answering(ask, this.call("reply", { ask, text }), true);
+  decide = (session: string, approval: string, choice: string) =>
+    this.answering(
+      approval,
+      this.call("decide", { session, approval, choice })
+    );
   interrupt = (session: string) => this.call("interrupt", { session });
   // An agent's models, asked for once (again after a failure).
   models(provider: Provider) {
     if (this.truth.models[provider]) return;
     this.set({ models: { ...this.truth.models, [provider]: asking } });
-    const op = provider === "claude" ? this.call("claudeModels") : this.call("agentModels", { provider });
+    const op =
+      provider === "claude"
+        ? this.call("claudeModels")
+        : this.call("agentModels", { provider });
     op.then(
-      (list) => this.set({ models: { ...this.truth.models, [provider]: catalogue(provider, list) } }),
-      () => this.set({ models: { ...this.truth.models, [provider]: undefined } }),
+      (list) =>
+        this.set({
+          models: {
+            ...this.truth.models,
+            [provider]: catalogue(provider, list),
+          },
+        }),
+      () =>
+        this.set({ models: { ...this.truth.models, [provider]: undefined } })
     );
   }
   // Scratchpads: a tool of pads.rs's (PROTOCOL.md), and the list kept here.
   // A pad made gets its id here (args.id); any other tool on one being made waits until it is.
-  pad = (tool: string, args: Record<string, unknown> = {}): Promise<unknown> => {
+  pad = (
+    tool: string,
+    args: Record<string, unknown> = {}
+  ): Promise<unknown> => {
     if (tool === "create") {
       const id = (args.id as string | undefined) ?? shortId();
       return this.make(id, this.call("pad", { tool, args: { ...args, id } }));
     }
     const making = typeof args.pad === "string" && this.making.get(args.pad);
-    return making ? making.then(() => this.call("pad", { tool, args })) : this.call("pad", { tool, args });
+    return making
+      ? making.then(() => this.call("pad", { tool, args }))
+      : this.call("pad", { tool, args });
   };
   padsList = async () => {
-    const [pads, trash] = await Promise.all([this.pad("list"), this.pad("trash")]);
-    this.set({ pads: pads as PadList, padTrash: (trash as { pads: PadSummary[] }).pads });
+    const [pads, trash] = await Promise.all([
+      this.pad("list"),
+      this.pad("trash"),
+    ]);
+    this.set({
+      pads: pads as PadList,
+      padTrash: (trash as { pads: PadSummary[] }).pads,
+    });
   };
   // Loops (notes.rs): the list kept here; a new one goes in the workspace shown, one already made stays in its own.
-  loopsList = async () => this.set({ loops: ((await this.call("loops", {})) as Loop[]) ?? [] });
-  loop = async (name: string) => (await this.ready(name), (await this.call("loop", { name })) as Loop);
+  loopsList = async () =>
+    this.set({ loops: ((await this.call("loops", {})) as Loop[]) ?? [] });
+  loop = async (name: string) => (
+    await this.ready(name), (await this.call("loop", { name })) as Loop
+  );
   // A new loop, empty, in the list and openable at once; refused, it goes, and the error says why.
-  makeLoop = (name: string, workspace: string) => this.make(name, this.call("saveLoop", { name, description: "", body: "", workspace, new: true }) as Promise<Loop>);
-  saveLoop = async (name: string, description: string, body: string, workspace?: string) =>
-    (await this.call("saveLoop", { name, description, body, ...(workspace ? { workspace } : {}) })) as Loop;
+  makeLoop = (name: string, workspace: string) =>
+    this.make(
+      name,
+      this.call("saveLoop", {
+        name,
+        description: "",
+        body: "",
+        workspace,
+        new: true,
+      }) as Promise<Loop>
+    );
+  saveLoop = async (
+    name: string,
+    description: string,
+    body: string,
+    workspace?: string
+  ) =>
+    (await this.call("saveLoop", {
+      name,
+      description,
+      body,
+      ...(workspace ? { workspace } : {}),
+    })) as Loop;
   // Out of the list at once: Loops opens the first it lists, and the `loops` event's list comes after.
   deleteLoop = async (name: string) => {
-    const out = (state: State) => ({ loops: state.loops?.filter((l) => l.name !== name) });
+    const out = (state: State) => ({
+      loops: state.loops?.filter((l) => l.name !== name),
+    });
     await this.guess(out, this.request("deleteLoop", { name }));
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
-  laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
-  laterItem = async (item: string) => (await this.ready(item), (await this.later("view", { item })) as LaterItem);
-  later = (tool: "list" | "view" | "save" | "edit" | "delete", args: Record<string, unknown> = {}) => this.call("later", { tool, args });
+  laterList = async () =>
+    this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
+  laterItem = async (item: string) => (
+    await this.ready(item), (await this.later("view", { item })) as LaterItem
+  );
+  later = (
+    tool: "list" | "view" | "save" | "edit" | "delete",
+    args: Record<string, unknown> = {}
+  ) => this.call("later", { tool, args });
   // A note saved: its id at once, in the list until zerod's comes; `made`, zerod's answer.
   saveNote = (note: string, artifact: string) => {
     const id = shortId();
-    return { id, made: this.make(id, this.later("save", { id, note, artifact, asked: true }) as Promise<LaterItem>) };
+    return {
+      id,
+      made: this.make(
+        id,
+        this.later("save", {
+          id,
+          note,
+          artifact,
+          asked: true,
+        }) as Promise<LaterItem>
+      ),
+    };
   };
   // A task saved whole, back on the board where it was, its item done. `session`, its id: its page waits on it.
   resumeLater = async (item: string, session?: string) => {
-    const run = this.call("resumeLater", { args: { item } }) as Promise<{ session: string }>;
+    const run = this.call("resumeLater", { args: { item } }) as Promise<{
+      session: string;
+    }>;
     return (await (session ? this.make(session, run) : run)).session;
   };
   // New task's project folders, kept by zerod; a folder added, the list it answers with.
-  projectFolders = async () => this.set({ projects: ((await this.call("projectFolders")) as Project[]) ?? [] });
+  projectFolders = async () =>
+    this.set({
+      projects: ((await this.call("projectFolders")) as Project[]) ?? [],
+    });
   addProjectFolder = async (cwd: string) => {
-    const projects = ((await this.call("addProjectFolder", { cwd })) as Project[]) ?? [];
+    const projects =
+      ((await this.call("addProjectFolder", { cwd })) as Project[]) ?? [];
     this.set({ projects });
     return projects;
   };
   // The folders in `cwd` (none: the user's home), to add a project from.
-  browseFolders = async (cwd?: string) => (await this.call("browseFolders", cwd ? { cwd } : {})) as { path: string; folders: string[] };
+  browseFolders = async (cwd?: string) =>
+    (await this.call("browseFolders", cwd ? { cwd } : {})) as {
+      path: string;
+      folders: string[];
+    };
   // Another model or effort: now between turns, from the next turn during one.
-  switchModel = (session: string, provider: Provider, model: string | null, effort: string | null) =>
-    this.call("switch", { session, provider, model, effort });
+  switchModel = (
+    session: string,
+    provider: Provider,
+    model: string | null,
+    effort: string | null
+  ) => this.call("switch", { session, provider, model, effort });
   // Mid-turn, kept for the next turn (the board's `next`, "" for none); between turns, from the agent's next start.
-  setAdvisor = (session: string, advisor: string | null) => this.call("setAdvisor", { session, advisor });
-  setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
+  setAdvisor = (session: string, advisor: string | null) =>
+    this.call("setAdvisor", { session, advisor });
+  setPermissions = (session: string, permissions: Permissions) =>
+    this.call("setPermissions", { session, permissions });
   // Going back to a message of yours (zerod rewind.rs): what it would do, then the conversation, its folder or both.
-  rewindPreview = async (session: string, message: string) => (await this.call("rewindPreview", { session, message })) as RewindPreview;
-  rewind = async (session: string, message: string, conversation: boolean, code: boolean, messages?: number) =>
-    (await this.call("rewind", { session, message, conversation, code, messages })) as Rewound;
+  rewindPreview = async (session: string, message: string) =>
+    (await this.call("rewindPreview", { session, message })) as RewindPreview;
+  rewind = async (
+    session: string,
+    message: string,
+    conversation: boolean,
+    code: boolean,
+    messages?: number
+  ) =>
+    (await this.call("rewind", {
+      session,
+      message,
+      conversation,
+      code,
+      messages,
+    })) as Rewound;
   // Just after: the folder back as `undo` kept it, the conversation back too if `conversation` (its `unrewound`).
-  unrewind = (session: string, undo: string | null | undefined, conversation: boolean) =>
+  unrewind = (
+    session: string,
+    undo: string | null | undefined,
+    conversation: boolean
+  ) =>
     this.call("unrewind", { session, undo: undo ?? undefined, conversation });
-  branch = async (session: string, message: string) => (await this.call("branch", { session, message })) as Rewound;
+  branch = async (session: string, message: string) =>
+    (await this.call("branch", { session, message })) as Rewound;
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
   // The branch a task's folder is on now, which may not be the one it began on (zerod's branchNow, c2a09bef). Null off a
   // repository or on no branch, and from a zerod without the op or one that refuses: nothing to offer, nothing said.
-  branchNow = (session: string) => this.call("branchNow", { session }).then((a) => (a as { branch?: string | null } | null)?.branch || null, () => null);
+  branchNow = (session: string) =>
+    this.call("branchNow", { session }).then(
+      (a) => (a as { branch?: string | null } | null)?.branch || null,
+      () => null
+    );
   // `fresh`: after zerod said they changed, not joining a read sent before.
   signIns = async (fresh = false) =>
-    this.set({ accounts: accountsOf((await (fresh ? this.read("signIns", true) : this.call("signIns"))) as Partial<Accounts>) });
+    this.set({
+      accounts: accountsOf(
+        (await (fresh
+          ? this.read("signIns", true)
+          : this.call("signIns"))) as Partial<Accounts>
+      ),
+    });
   // Signing an account in by its CLI's own flow, run by zerod: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
   // zerod: none of these answers carries it.
   // `label` names the account as it starts; none, zerod calls it Claude or Codex. claudeSignIn is Claude Code's
   // /login, run on zerod's machine (the login stays there); claudeToken its year-long setup-token.
-  claudeSignIn = async (label?: string) => (await this.call("claudeSignIn", { signin: { label } })) as { id: string; page: string | null };
-  claudeToken = async (label?: string) => (await this.call("claudeToken", { signin: { label } })) as { id: string; page: string | null };
+  claudeSignIn = async (label?: string) =>
+    (await this.call("claudeSignIn", { signin: { label } })) as {
+      id: string;
+      page: string | null;
+    };
+  claudeToken = async (label?: string) =>
+    (await this.call("claudeToken", { signin: { label } })) as {
+      id: string;
+      page: string | null;
+    };
   codexDevice = async (label?: string) =>
-    (await this.call("codexSignIn", { signin: { device: true, label } })) as { id: string; page: string | null; code: string | null };
-  signInCode = (id: string, code: string) => this.call("signInCode", { signin: { id, code } });
+    (await this.call("codexSignIn", { signin: { device: true, label } })) as {
+      id: string;
+      page: string | null;
+      code: string | null;
+    };
+  signInCode = (id: string, code: string) =>
+    this.call("signInCode", { signin: { id, code } });
   // An API key typed here, over the loopback bridge only (a relay refuses it).
-  saveKey = (signin: { cli: Provider; label: string; variable?: string; value: string }) => this.call("saveSignIn", { signin: { ...signin, kind: "apiKey" } });
+  saveKey = (signin: {
+    cli: Provider;
+    label: string;
+    variable?: string;
+    value: string;
+  }) => this.call("saveSignIn", { signin: { ...signin, kind: "apiKey" } });
   deleteSignIn = (id: string) => this.call("deleteSignIn", { signin: id });
-  defaultSignIn = (cli: Provider, id: string) => this.call("defaultSignIn", { signin: { cli, id } });
+  defaultSignIn = (cli: Provider, id: string) =>
+    this.call("defaultSignIn", { signin: { cli, id } });
   // Another of its agent's accounts, between turns: the next message resumes the task as it.
-  switchAccount = (session: string, signin: string) => this.call("switchAccount", { session, signin });
+  switchAccount = (session: string, signin: string) =>
+    this.call("switchAccount", { session, signin });
   // The workspace shown, kept in this browser (zerod has no such setting: the Mac keeps its own too).
   showWorkspace = (id: string) => {
     localStorage.setItem("zero.currentWorkspace", id);
     this.set({ workspace: id });
   };
   // A workspace made, its id from its name, shown at once; `made`, zerod's answer.
-  makeWorkspace = (workspace: { name: string; glyph: string; color: string }) => {
-    const id = workspaceId(workspace.name, this.state.workspaces.map((w) => w.id));
-    return { id, made: this.make(id, this.call("saveWorkspace", { new: true, workspace: { ...workspace, id } }) as Promise<Workspace>) };
+  makeWorkspace = (workspace: {
+    name: string;
+    glyph: string;
+    color: string;
+  }) => {
+    const id = workspaceId(
+      workspace.name,
+      this.state.workspaces.map((w) => w.id)
+    );
+    return {
+      id,
+      made: this.make(
+        id,
+        this.call("saveWorkspace", {
+          new: true,
+          workspace: { ...workspace, id },
+        }) as Promise<Workspace>
+      ),
+    };
   };
   // A workspace changed; removed (its tasks go back to Zero); put in
   // the user's order. zerod sends `workspaces` after each, and the list is asked again.
   saveWorkspace = async (workspace: Partial<Workspace> & { name: string }) =>
-    (await this.call("saveWorkspace", { workspace: { id: "", glyph: "", color: "", ...workspace } })) as Workspace;
-  deleteWorkspace = (id: string) => this.call("deleteWorkspace", { workspace: id });
-  reorderWorkspaces = async (order: string[]) => (await this.call("reorderWorkspaces", { order })) as Workspace[];
+    (await this.call("saveWorkspace", {
+      workspace: { id: "", glyph: "", color: "", ...workspace },
+    })) as Workspace;
+  deleteWorkspace = (id: string) =>
+    this.call("deleteWorkspace", { workspace: id });
+  reorderWorkspaces = async (order: string[]) =>
+    (await this.call("reorderWorkspaces", { order })) as Workspace[];
   // A task moved to another workspace (a `placed` change follows).
-  placeInWorkspace = (session: string, workspace: string) => this.call("placeInWorkspace", { session, workspace });
+  placeInWorkspace = (session: string, workspace: string) =>
+    this.call("placeInWorkspace", { session, workspace });
   // Out of the list, its workers with it; back from the archive with them.
   // A task renamed, shown at once. `label` sets the ticket too: its current one read from zerod first (the page's copy
   // may be older), so it stays.
@@ -1568,20 +2633,30 @@ class Zero {
     this.guess(
       (state) => named(state, session, label),
       (async () => {
-        const { conversation } = (await this.request("recent", { session })) as { conversation: { ticket?: string | null } };
-        await this.request("label", { session, label, ticket: conversation.ticket ?? null });
-      })(),
+        const { conversation } = (await this.request("recent", {
+          session,
+        })) as { conversation: { ticket?: string | null } };
+        await this.request("label", {
+          session,
+          label,
+          ticket: conversation.ticket ?? null,
+        });
+      })()
     );
   archive = (session: string) => this.call("archive", { session });
   fail = (failure: string | null) => this.set({ failure });
   // Archived tasks, read when All tasks' archived page asks; unarchived, out of it at once (zerod sends no event for it).
-  loadArchived = async () => this.set({ archived: ((await this.call("archived")) as Archived[]) ?? [] });
+  loadArchived = async () =>
+    this.set({ archived: ((await this.call("archived")) as Archived[]) ?? [] });
   unarchive = async (session: string) => {
-    const out = (state: State) => ({ archived: state.archived?.filter((a) => a.id !== session) });
+    const out = (state: State) => ({
+      archived: state.archived?.filter((a) => a.id !== session),
+    });
     await this.guess(out, this.request("unarchive", { session }));
   };
   removeProjectFolder = async (cwd: string) => {
-    const projects = ((await this.call("removeProjectFolder", { cwd })) as Project[]) ?? [];
+    const projects =
+      ((await this.call("removeProjectFolder", { cwd })) as Project[]) ?? [];
     this.set({ projects });
     return projects;
   };
@@ -1597,49 +2672,84 @@ class Zero {
   };
   // Only what changed: zerod keeps every field not given. The write switches are kept apart by zerod, set the same way.
   configure = async (change: SettingsChange) => {
-    await this.guess((state) => ({ settings: { ...state.settings, ...change } as ZeroSettings }), this.request("configure", change));
+    await this.guess(
+      (state) => ({
+        settings: { ...state.settings, ...change } as ZeroSettings,
+      }),
+      this.request("configure", change)
+    );
     await this.loadSettings();
   };
   // The models the user added, the whole list (configure replaces it).
   setModels = (models: CustomModel[]) => this.configure({ models });
   // MCP servers, without their values; one saved (no id: zerod makes one from its name), removed, or started again in
   // the running tasks that have it. zerod sends `mcp` after a save or a removal.
-  loadMcpServers = async () => this.set({ mcpServers: ((await this.call("mcpServers")) as McpServer[]) ?? [] });
+  loadMcpServers = async () =>
+    this.set({
+      mcpServers: ((await this.call("mcpServers")) as McpServer[]) ?? [],
+    });
   // What Zero knows of the server's sign-in is its own to say: not sent back.
-  saveMcpServer = async ({ signedIn: _, waiting: __, notNow: ___, ...server }: McpServer) => (await this.call("saveMcpServer", { server })) as McpServer;
-  deleteMcpServer = (id: string) => this.call("deleteMcpServer", { server: id });
-  reloadMcpServer = (id: string) => this.call("reloadMcpServer", { server: id });
+  saveMcpServer = async ({
+    signedIn: _,
+    waiting: __,
+    notNow: ___,
+    ...server
+  }: McpServer) => (await this.call("saveMcpServer", { server })) as McpServer;
+  deleteMcpServer = (id: string) =>
+    this.call("deleteMcpServer", { server: id });
+  reloadMcpServer = (id: string) =>
+    this.call("reloadMcpServer", { server: id });
   // Connections: who each is connected as. Linear's page to connect at (its OAuth); Slack's token pasted here, over
   // zerod's own bridge only (a relay refuses it). Each answers the connections as they are after it.
-  private connections = async (op: string, fields: Record<string, unknown> = {}) => {
+  private connections = async (
+    op: string,
+    fields: Record<string, unknown> = {}
+  ) => {
     const integrations = (await this.call(op, fields)) as Integrations;
     this.set({ integrations });
     return integrations;
   };
   loadIntegrations = () => this.connections("integrations");
-  connectLinear = async () => ((await this.call("connectLinear")) as { url: string }).url;
+  connectLinear = async () =>
+    ((await this.call("connectLinear")) as { url: string }).url;
   disconnectLinear = () => this.connections("disconnectLinear");
   connectSlack = (token: string) => this.connections("connectSlack", { token });
-  disconnectSlack = (team: string) => this.connections("disconnectSlack", { team });
+  disconnectSlack = (team: string) =>
+    this.connections("disconnectSlack", { team });
   refreshSlack = () => this.connections("refreshSlack");
 
   // Devices: the browsers and phones paired, one removed (this browser's own pairing ends with it), and a link for one
   // more browser, at Work, for 5 minutes (only through a relay).
   // Linking another zerod as a Mac (PROTOCOL.md), on the loopback bridge only, its fields under `args`. `level`:
   // what the other Mac may do on this one, never Owner.
-  macLink = (level: MacLevel) => this.call("pairCode", { args: { kind: "mac", level: macLevel(level) } }) as Promise<MacLink>;
-  takeMacLink = (link: string, level: MacLevel) => this.call("pairWith", { args: { link, level: macLevel(level) } }) as Promise<{ pairing: string; check: string; name: string }>;
+  macLink = (level: MacLevel) =>
+    this.call("pairCode", {
+      args: { kind: "mac", level: macLevel(level) },
+    }) as Promise<MacLink>;
+  takeMacLink = (link: string, level: MacLevel) =>
+    this.call("pairWith", {
+      args: { link, level: macLevel(level) },
+    }) as Promise<{ pairing: string; check: string; name: string }>;
   // Answers once both pages said, or refused (either cancelled, or 5 minutes).
-  confirmMac = (pairing: string, ok: boolean) => this.call("pairConfirm", { args: { pairing, ok } });
-  loadMacPairings = async () => this.set({ macPairings: (((await this.call("tunnel")) as { pairings?: MacPairing[] })?.pairings ?? []) });
+  confirmMac = (pairing: string, ok: boolean) =>
+    this.call("pairConfirm", { args: { pairing, ok } });
+  loadMacPairings = async () =>
+    this.set({
+      macPairings:
+        ((await this.call("tunnel")) as { pairings?: MacPairing[] })
+          ?.pairings ?? [],
+    });
   loadFollowing = async (session: string) => {
-    const list = ((await this.call("following", { session })) as Followed[]) ?? [];
+    const list =
+      ((await this.call("following", { session })) as Followed[]) ?? [];
     this.set({ follows: { ...this.truth.follows, [session]: list } });
   };
-  loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
+  loadDevices = async () =>
+    this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
-  renameDevice = (key: string, name: string) => this.call("renameDevice", { key, name });
+  renameDevice = (key: string, name: string) =>
+    this.call("renameDevice", { key, name });
   pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
   // A link for Chrome's Zero extension, made only on the page on zerod's own machine: it finds zerod at
   // this page's port (`local`), on loopback.
@@ -1648,26 +2758,43 @@ class Zero {
     return { ...made, link: `${made.link}&local=${location.port}` };
   };
   // Git: who a login is on GitHub, and whether it can push (a check's title).
-  gitAccount = async (login: string) => (await this.call("gitAccount", { args: { login } })) as { login: string; name?: string | null; email?: string | null };
-  gitCheck = async (login: string) => ((await this.call("gitCheck", { args: { login } })) as { title: string }).title;
+  gitAccount = async (login: string) =>
+    (await this.call("gitAccount", { args: { login } })) as {
+      login: string;
+      name?: string | null;
+      email?: string | null;
+    };
+  gitCheck = async (login: string) =>
+    ((await this.call("gitCheck", { args: { login } })) as { title: string })
+      .title;
   // A remote MCP server's sign-in page: Claude Code hears its answer on zerod's machine only.
-  mcpSignIn = async (server: string) => ((await this.call("mcpSignIn", { args: { server } })) as { page: string }).page;
+  mcpSignIn = async (server: string) =>
+    ((await this.call("mcpSignIn", { args: { server } })) as { page: string })
+      .page;
   // Accounts: each account's usage read again now (a signins event follows), and its turns by the hour.
   readUsage = () => this.call("readUsage");
-  accountActivity = async () => (await this.call("accountActivity")) as ActivityAnswer;
+  accountActivity = async () =>
+    (await this.call("accountActivity")) as ActivityAnswer;
   // zerod starts again on the same port; this page's connection closes and connects again.
   restart = () => this.call("restart");
 }
 
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.
-export function apply(c: Conversation, change: Record<string, any>): Conversation {
+export function apply(
+  c: Conversation,
+  change: Record<string, any>
+): Conversation {
   switch (change.type) {
     case "usage":
       return { ...c, usage: change.usage };
     case "failed":
       return { ...c, failure: change.failure ?? null };
     case "stalled":
-      return { ...c, stalled: change.reason ?? null, stuck: change.command ?? null };
+      return {
+        ...c,
+        stalled: change.reason ?? null,
+        stuck: change.command ?? null,
+      };
     case "title":
       return { ...c, title: change.title };
     case "named":
@@ -1679,17 +2806,33 @@ export function apply(c: Conversation, change: Record<string, any>): Conversatio
       return { ...c, cwd: change.cwd };
     case "attribute": {
       const { [change.name]: _, ...rest } = c.attributes ?? {};
-      return { ...c, attributes: change.value == null ? rest : { ...rest, [change.name]: change.value } };
+      return {
+        ...c,
+        attributes:
+          change.value == null
+            ? rest
+            : { ...rest, [change.name]: change.value },
+      };
     }
     case "placed":
       return { ...c, workspace: change.workspace };
     // The model and effort only when the thread says which.
     case "thread":
-      return { ...c, thread: change.thread, model: change.model ?? c.model, effort: change.effort ?? c.effort };
+      return {
+        ...c,
+        thread: change.thread,
+        model: change.model ?? c.model,
+        effort: change.effort ?? c.effort,
+      };
     case "terminal":
       return { ...c, terminal: change.terminal ?? null };
     case "switched":
-      return { ...c, provider: change.provider, model: change.model, effort: change.effort };
+      return {
+        ...c,
+        provider: change.provider,
+        model: change.model,
+        effort: change.effort,
+      };
     case "permitted":
       return { ...c, permissions: change.permissions };
     case "signedIn":
@@ -1705,26 +2848,49 @@ export function apply(c: Conversation, change: Record<string, any>): Conversatio
       return { ...c, status: change.status };
     case "approval": {
       const approval = change.approval as Approval;
-      return { ...c, approvals: [...(c.approvals ?? []).filter((a) => a.id !== approval.id), approval] };
+      return {
+        ...c,
+        approvals: [
+          ...(c.approvals ?? []).filter((a) => a.id !== approval.id),
+          approval,
+        ],
+      };
     }
     case "resolved":
-      return { ...c, approvals: (c.approvals ?? []).filter((a) => a.id !== change.approval) };
+      return {
+        ...c,
+        approvals: (c.approvals ?? []).filter((a) => a.id !== change.approval),
+      };
     case "issue": {
       const issue = change.issue as Issue;
-      return { ...c, issues: [...(c.issues ?? []).filter((i) => i.ticket !== issue.ticket), issue] };
+      return {
+        ...c,
+        issues: [
+          ...(c.issues ?? []).filter((i) => i.ticket !== issue.ticket),
+          issue,
+        ],
+      };
     }
     case "item": {
       const item = change.item as Item;
       const at = c.items.findIndex((i) => i.id === item.id);
-      const items = at < 0 ? [...c.items, item] : c.items.map((i, n) => (n === at ? item : i));
+      const items =
+        at < 0
+          ? [...c.items, item]
+          : c.items.map((i, n) => (n === at ? item : i));
       return { ...c, items };
     }
     case "delta": {
       const items = c.items.map((i) => {
         if (i.id !== change.item) return i;
         const k = i.kind;
-        if (k.type === "command") return { ...i, kind: { ...k, output: k.output + change.text } };
-        if ("text" in k) return { ...i, kind: { ...k, text: k.text + change.text } as ItemKind };
+        if (k.type === "command")
+          return { ...i, kind: { ...k, output: k.output + change.text } };
+        if ("text" in k)
+          return {
+            ...i,
+            kind: { ...k, text: k.text + change.text } as ItemKind,
+          };
         return i;
       });
       return { ...c, items };
@@ -1741,7 +2907,12 @@ const PICTURES = 50_000_000;
 
 // `key` set to `url` as the newest in `seen` (a Map keeps the order things went in); the oldest dropped while the
 // whole is over `cap` characters, the newest always kept. The keys dropped.
-export function seeAgain(seen: Map<string, string>, key: string, url: string, cap: number) {
+export function seeAgain(
+  seen: Map<string, string>,
+  key: string,
+  url: string,
+  cap: number
+) {
   seen.delete(key);
   seen.set(key, url);
   let size = 0;
@@ -1766,13 +2937,19 @@ export const MESSAGE_SIDE = 640;
 // Another Mac's ask: the same, with the ask's "@<that Mac>".
 export const askTask = (ask: Ask) => {
   const id = ask.agent.ref || ask.agent.name.replace(/^zerod-/, "");
-  const mac = ask.device && ask.id.includes("@") ? ask.id.slice(ask.id.lastIndexOf("@")) : "";
+  const mac =
+    ask.device && ask.id.includes("@")
+      ? ask.id.slice(ask.id.lastIndexOf("@"))
+      : "";
   return id && mac && !id.includes("@") ? `${id}${mac}` : id;
 };
 // Whether this page may answer an ask kept for the user's own machine (an account change asked through the relay, an
 // agent's MCP server): the page on the machine itself, or a browser paired with it before the ask (zerod's
 // Devices::paired_before, which decides: this only says what to draw).
-export const answersHere = (ask: Pick<Ask, "createdAt">, s: Pick<State, "relayed" | "pairedAt">) => {
+export const answersHere = (
+  ask: Pick<Ask, "createdAt">,
+  s: Pick<State, "relayed" | "pairedAt">
+) => {
   if (!s.relayed) return true;
   const asked = Date.parse(ask.createdAt ?? "") / 1000;
   return s.pairedAt != null && s.pairedAt < Math.floor(asked);
@@ -1782,48 +2959,85 @@ export const answersHere = (ask: Pick<Ask, "createdAt">, s: Pick<State, "relayed
 // timed out, lost), it's final and leaves at once, as on the Mac (DockSlot: `!state.isFinal`); its step in the
 // conversation says how it ended.
 export const showsRun = (ask: Ask, ran: string[]) =>
-  ask.kind === "run" && (ask.state === "running" || (ask.state === "pending" && ran.includes(ask.id)));
-export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "note" && ask.kind !== "message";
+  ask.kind === "run" &&
+  (ask.state === "running" ||
+    (ask.state === "pending" && ran.includes(ask.id)));
+export const waiting = (ask: Ask) =>
+  ask.state === "waiting" && ask.kind !== "note" && ask.kind !== "message";
 // What the Inbox lists and counts, one source for both (the Mac counts every ask not yet final): the waiting ones and
 // the runs still showing.
-export const inInbox = (ask: Ask, ran: string[]) => waiting(ask) || showsRun(ask, ran);
+export const inInbox = (ask: Ask, ran: string[]) =>
+  waiting(ask) || showsRun(ask, ran);
 // How many asks the Inbox holds: the rail's dot and the sidebar's count.
-export const useInboxCount = () => useZero((s) => s.asks.filter((a) => inInbox(a, s.ran)).length);
+export const useInboxCount = () =>
+  useZero((s) => s.asks.filter((a) => inInbox(a, s.ran)).length);
 
 export const zero = new Zero();
 
 // A hot update would make a second Zero that nothing connects, and every page it re-imports would read that one:
 // skeletons for good, no line saying why. The page loads again instead. The server's own copy (SSR) has no page.
-if (import.meta.hot && typeof window !== "undefined") import.meta.hot.accept(() => location.reload());
+if (import.meta.hot && typeof window !== "undefined")
+  import.meta.hot.accept(() => location.reload());
 // What a failed call says: zero.call rejects with zerod's error.
-export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : String(e);
 
 export function useZero<T>(pick: (state: State) => T): T {
-  return useSyncExternalStore(zero.subscribe, () => pick(zero.state), () => pick(zero.state));
+  return useSyncExternalStore(
+    zero.subscribe,
+    () => pick(zero.state),
+    () => pick(zero.state)
+  );
 }
 
 // A lead's workers, a row each under it, oldest first (an id starts with its start time).
 // A task's queue as its strip shows it: zerod's (on its row, or its lead's), then what was queued here since.
 // None the conversation has already (zerod sent it on, its item keeps the id as `sent`).
-export function queueOf(state: Pick<State, "rows" | "queuing" | "steering">, session: string, items: Item[] = []) {
-  const row = state.rows.find((r) => r.session === session) ?? state.rows.flatMap((r) => r.team ?? []).find((m) => m.session === session);
+export function queueOf(
+  state: Pick<State, "rows" | "queuing" | "steering">,
+  session: string,
+  items: Item[] = []
+) {
+  const row =
+    state.rows.find((r) => r.session === session) ??
+    state.rows.flatMap((r) => r.team ?? []).find((m) => m.session === session);
   const board = row?.queued ?? [];
-  const echoes = state.queuing.filter((q) => q.session === session && !board.some((b) => b.id === q.id));
-  const sent = new Set(items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
-  return { queued: [...board, ...echoes].filter((q) => !state.steering.includes(q.id) && !sent.has(q.id)), held: !!row?.held };
+  const echoes = state.queuing.filter(
+    (q) => q.session === session && !board.some((b) => b.id === q.id)
+  );
+  const sent = new Set(
+    items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined))
+  );
+  return {
+    queued: [...board, ...echoes].filter(
+      (q) => !state.steering.includes(q.id) && !sent.has(q.id)
+    ),
+    held: !!row?.held,
+  };
 }
 
 // Its workers and theirs: what goes with it when it's archived.
-export const teamOf = (tasks: Summary[], lead: string): Summary[] => tasks.filter((t) => t.parent === lead).flatMap((t) => [t, ...teamOf(tasks, t.id)]);
+export const teamOf = (tasks: Summary[], lead: string): Summary[] =>
+  tasks
+    .filter((t) => t.parent === lead)
+    .flatMap((t) => [t, ...teamOf(tasks, t.id)]);
 
-export const workersOf = (tasks: Summary[], lead: string) => tasks.filter((t) => t.parent === lead).sort((a, b) => (a.id < b.id ? -1 : 1));
+export const workersOf = (tasks: Summary[], lead: string) =>
+  tasks.filter((t) => t.parent === lead).sort((a, b) => (a.id < b.id ? -1 : 1));
 
 // Where a task sits in the sidebar: the lead whose row it's under, and the worker row that holds it (itself, or for a
 // worker's worker, the direct worker it's under). None for a lead.
-export function placeOf(tasks: Summary[], id: string): { lead: string; holder: string } | null {
+export function placeOf(
+  tasks: Summary[],
+  id: string
+): { lead: string; holder: string } | null {
   const parent = (of: string) => tasks.find((t) => t.id === of)?.parent;
   let holder = id;
-  for (let lead = parent(id), steps = 0; lead && steps < 50; lead = parent(lead), steps++) {
+  for (
+    let lead = parent(id), steps = 0;
+    lead && steps < 50;
+    lead = parent(lead), steps++
+  ) {
     if (!parent(lead)) return { lead, holder };
     holder = lead;
   }
@@ -1831,17 +3045,36 @@ export function placeOf(tasks: Summary[], id: string): { lead: string; holder: s
 }
 
 // A task's name without its items: its label, else its title, else its folder's last part (PROTOCOL.md, Shapes).
-export const nameOf = (task: Summary) => task.label || task.title || task.cwd.split("/").filter(Boolean).pop() || "";
+export const nameOf = (task: Summary) =>
+  task.label || task.title || task.cwd.split("/").filter(Boolean).pop() || "";
 // A task by its id, as the Inbox's Agents list names it: its row's title, else its name, else "A task" (put away).
-export function taskName(id: string, rows: BoardRow[], tasks: Summary[], fallback = "A task") {
+export function taskName(
+  id: string,
+  rows: BoardRow[],
+  tasks: Summary[],
+  fallback = "A task"
+) {
   const listed = tasks.find((t) => t.id === id);
-  return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : fallback);
+  return (
+    rows.find((r) => r.session === id)?.task ??
+    (listed ? nameOf(listed) : fallback)
+  );
 }
 
 // Each lead and its team, as one string: changed, who leads whom changed.
 const teamsOf = (rows: BoardRow[]) =>
-  rows.map((r) => `${r.session}:${(r.team ?? []).map((m) => m.session).sort().join(",")}`).sort().join(" ");
+  rows
+    .map(
+      (r) =>
+        `${r.session}:${(r.team ?? [])
+          .map((m) => m.session)
+          .sort()
+          .join(",")}`
+    )
+    .sort()
+    .join(" ");
 
 // The checks' switch, in a dev build only: the page acts as one through a relay (its gates and read-only cards) while it
 // still talks to the mock over /ws. A production build drops it.
-const checksRelayed = () => import.meta.env.DEV && localStorage.getItem("zero.checks.relayed") === "1";
+const checksRelayed = () =>
+  import.meta.env.DEV && localStorage.getItem("zero.checks.relayed") === "1";

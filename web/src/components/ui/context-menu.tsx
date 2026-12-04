@@ -1,9 +1,27 @@
 import { openTab } from "../../lib/links";
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
-import { Children, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
-import { type Content as Offered, contentOf, imageName, type PageMenu as Offer, pageMenu } from "../../lib/page-menu";
-import { Drill, DropdownMenuItem, DropdownMenuSeparator } from "./dropdown-menu";
+import {
+  Children,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  type Content as Offered,
+  contentOf,
+  imageName,
+  type PageMenu as Offer,
+  pageMenu,
+} from "../../lib/page-menu";
+import {
+  Drill,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "./dropdown-menu";
 import { Icon, IconFill } from "./icon";
 import { card } from "./look";
 
@@ -12,12 +30,20 @@ import { card } from "./look";
 // dropdown-menu.tsx's: Base UI's context menu is made of the same menu parts. Shift with the right button keeps the
 // browser's menu.
 
-function Content({ children, className }: { children: ReactNode; className?: string }) {
+function Content({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <Primitive.Portal>
       <Primitive.Positioner className="z-50">
         <Primitive.Popup className={cn(card, className)}>
-          <IconFill.Provider value="glyph"><Drill>{children}</Drill></IconFill.Provider>
+          <IconFill.Provider value="glyph">
+            <Drill>{children}</Drill>
+          </IconFill.Provider>
         </Primitive.Popup>
       </Primitive.Positioner>
     </Primitive.Portal>
@@ -27,10 +53,22 @@ function Content({ children, className }: { children: ReactNode; className?: str
 // Shift+F10 and the context-menu key on a focused row: its menu, under the row's start.
 function keyboard(e: KeyboardEvent<HTMLElement>) {
   // Keys in a menu or dialog the row opened (React's events cross portals) aren't the row's.
-  if ((e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) || !e.currentTarget.contains(e.target as Node)) return;
+  if (
+    (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) ||
+    !e.currentTarget.contains(e.target as Node)
+  )
+    return;
   e.preventDefault();
   const at = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: at.left + 12, clientY: at.bottom }));
+  e.currentTarget.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: at.left + 12,
+      clientY: at.bottom,
+    })
+  );
 }
 
 /**
@@ -38,7 +76,17 @@ function keyboard(e: KeyboardEvent<HTMLElement>) {
  * on (selected words, an image). `text` for text a long press must select (a message, a pad), whose links are its
  * content too (a row's own link is the row). `onOpen` hears where the click was. The row is `children`.
  */
-export function RowMenu({ items, children, text = false, onOpen }: { items: ReactNode; children: ReactElement; text?: boolean; onOpen?: (target: Element, row: HTMLElement) => void }) {
+export function RowMenu({
+  items,
+  children,
+  text = false,
+  onOpen,
+}: {
+  items: ReactNode;
+  children: ReactElement;
+  text?: boolean;
+  onOpen?: (target: Element, row: HTMLElement) => void;
+}) {
   const [content, setContent] = useState<Offered | null>(null);
   return (
     <Primitive.Root>
@@ -55,8 +103,16 @@ export function RowMenu({ items, children, text = false, onOpen }: { items: Reac
           // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's. A field's
           // is the page menu's.
           const { offer } = read(target);
-          if (!e.currentTarget.contains(target) || offer?.kind === "field") return e.preventBaseUIHandler();
-          const under = offer?.kind === "content" ? contentOf({ selected: offer.text ?? "", href: text ? offer.href : null, image: offer.image }) : null;
+          if (!e.currentTarget.contains(target) || offer?.kind === "field")
+            return e.preventBaseUIHandler();
+          const under =
+            offer?.kind === "content"
+              ? contentOf({
+                  selected: offer.text ?? "",
+                  href: text ? offer.href : null,
+                  image: offer.image,
+                })
+              : null;
           setContent(under);
           onOpen?.(target, e.currentTarget);
         }}
@@ -74,7 +130,8 @@ export function RowMenu({ items, children, text = false, onOpen }: { items: Reac
   );
 }
 
-const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+const copy = (text: string) =>
+  navigator.clipboard?.writeText(text).catch(() => {});
 
 // As PNG, the one image type every browser's clipboard takes. The promise handed over at once keeps the click's
 // permission while the image is drawn.
@@ -83,21 +140,38 @@ function copyImage(src: string) {
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.onload = () => {
-      const canvas = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight });
+      const canvas = Object.assign(document.createElement("canvas"), {
+        width: image.naturalWidth,
+        height: image.naturalHeight,
+      });
       canvas.getContext("2d")?.drawImage(image, 0, 0);
-      canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("no image"))), "image/png");
+      canvas.toBlob(
+        (blob) => (blob ? done(blob) : fail(new Error("no image"))),
+        "image/png"
+      );
     };
     image.onerror = fail;
     image.src = src;
   });
-  navigator.clipboard?.write([new ClipboardItem({ "image/png": png })]).catch(() => {});
+  navigator.clipboard
+    ?.write([new ClipboardItem({ "image/png": png })])
+    .catch(() => {});
 }
 
 // Another site's image: fetched first, as the browser ignores `download` across origins and would leave the app for
 // it; one that site won't hand over opens in a new tab.
 async function saveImage({ src, name }: { src: string; name: string }) {
-  const own = /^(data|blob):/.test(src) || new URL(src, location.href).origin === location.origin;
-  const href = own ? src : await fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b), () => null);
+  const own =
+    /^(data|blob):/.test(src) ||
+    new URL(src, location.href).origin === location.origin;
+  const href = own
+    ? src
+    : await fetch(src)
+        .then((r) => (r.ok ? r.blob() : Promise.reject()))
+        .then(
+          (b) => URL.createObjectURL(b),
+          () => null
+        );
   if (!href) return openTab(src);
   Object.assign(document.createElement("a"), { href, download: name }).click();
   if (!own) setTimeout(() => URL.revokeObjectURL(href), 10_000);
@@ -143,28 +217,57 @@ function ContentItems({ content }: { content: Offered }) {
 }
 
 // What the page's menu works on: the field, and its selection as it was at the right-click (the menu takes the focus).
-type Field = { element: HTMLInputElement | HTMLTextAreaElement | HTMLElement; start: number | null; end: number | null };
-type Opened = { offer: NonNullable<Offer>; field: Field | null; paste: boolean };
+type Field = {
+  element: HTMLInputElement | HTMLTextAreaElement | HTMLElement;
+  start: number | null;
+  end: number | null;
+};
+type Opened = {
+  offer: NonNullable<Offer>;
+  field: Field | null;
+  paste: boolean;
+};
 
 const TEXT = /^(text|search|email|url|tel|password|number)$/;
 
 function read(target: Element): { offer: Offer; field: Field | null } {
-  const element = target.closest<HTMLElement>("input, textarea, [contenteditable]:not([contenteditable='false'])");
-  const input = element instanceof HTMLInputElement ? (TEXT.test(element.type) ? element : null) : element;
-  const box = input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input : null;
+  const element = target.closest<HTMLElement>(
+    "input, textarea, [contenteditable]:not([contenteditable='false'])"
+  );
+  const input =
+    element instanceof HTMLInputElement
+      ? TEXT.test(element.type)
+        ? element
+        : null
+      : element;
+  const box =
+    input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
+      ? input
+      : null;
   // selectionStart is null on an e-mail or number field: no selection to copy there.
   const start = box?.selectionStart ?? null;
   const end = box?.selectionEnd ?? null;
   const selection = getSelection();
   const onIt = !!selection?.rangeCount && selection.containsNode(target, true);
   const picture = target.closest("img");
-  const selected = box ? (start !== null && end !== null ? box.value.slice(start, end) : "") : onIt ? String(selection) : "";
+  const selected = box
+    ? start !== null && end !== null
+      ? box.value.slice(start, end)
+      : ""
+    : onIt
+      ? String(selection)
+      : "";
   const offer = pageMenu({
     field: input ? (box?.type === "password" ? "password" : "text") : null,
     readOnly: !!box?.readOnly || !!box?.disabled,
     selected,
     href: target.closest<HTMLAnchorElement>("a[href]")?.href ?? null,
-    image: picture ? { src: picture.currentSrc || picture.src, name: imageName(picture.alt, picture.currentSrc || picture.src) } : null,
+    image: picture
+      ? {
+          src: picture.currentSrc || picture.src,
+          name: imageName(picture.alt, picture.currentSrc || picture.src),
+        }
+      : null,
   });
   return { offer, field: input ? { element: input, start, end } : null };
 }
@@ -173,14 +276,30 @@ function read(target: Element): { offer: Offer; field: Field | null } {
 function inField(field: Field, run: () => void) {
   const { element, start, end } = field;
   element.focus();
-  if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && start !== null && end !== null) element.setSelectionRange(start, end);
-  if (document.activeElement === element || element.contains(document.activeElement)) run();
+  if (
+    (element instanceof HTMLInputElement ||
+      element instanceof HTMLTextAreaElement) &&
+    start !== null &&
+    end !== null
+  )
+    element.setSelectionRange(start, end);
+  if (
+    document.activeElement === element ||
+    element.contains(document.activeElement)
+  )
+    run();
 }
 
 const clipboardRead = async () => {
   if (!navigator.clipboard?.readText) return false;
   try {
-    return (await navigator.permissions.query({ name: "clipboard-read" as PermissionName })).state !== "denied";
+    return (
+      (
+        await navigator.permissions.query({
+          name: "clipboard-read" as PermissionName,
+        })
+      ).state !== "denied"
+    );
   } catch {
     // Firefox and Safari don't know the permission: they ask at the paste.
     return true;
@@ -192,7 +311,8 @@ export function PageMenu({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const touched = useRef(false);
   useEffect(() => {
-    const pointer = (e: PointerEvent) => void (touched.current = e.pointerType === "touch");
+    const pointer = (e: PointerEvent) =>
+      void (touched.current = e.pointerType === "touch");
     // First of all: Shift keeps the browser's menu, and so does a long press on touch outside a row (selecting words, a
     // link's preview). Everywhere else never the browser's, the portals (dialogs, open menus) too: ours, or none.
     const pass = (e: MouseEvent) => {
@@ -202,7 +322,10 @@ export function PageMenu({ children }: { children: ReactNode }) {
     };
     addEventListener("pointerdown", pointer, true);
     addEventListener("contextmenu", pass, true);
-    return () => (removeEventListener("pointerdown", pointer, true), removeEventListener("contextmenu", pass, true));
+    return () => (
+      removeEventListener("pointerdown", pointer, true),
+      removeEventListener("contextmenu", pass, true)
+    );
   }, []);
   const offer = opened?.offer;
   const field = opened?.field;
@@ -216,11 +339,15 @@ export function PageMenu({ children }: { children: ReactNode }) {
         onContextMenu={(e) => {
           // A row that passed a field's click on (preventBaseUIHandler) marked this same event: cleared, so this menu
           // still opens for it.
-          (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented = false;
+          (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented =
+            false;
           const { offer, field } = read(e.target as Element);
           if (!offer) return e.preventBaseUIHandler();
           setOpened({ offer, field, paste: false });
-          if (offer.kind === "field" && offer.paste) clipboardRead().then((paste) => setOpened((o) => o && { ...o, paste }));
+          if (offer.kind === "field" && offer.paste)
+            clipboardRead().then((paste) =>
+              setOpened((o) => o && { ...o, paste })
+            );
         }}
       >
         {children}
@@ -228,24 +355,45 @@ export function PageMenu({ children }: { children: ReactNode }) {
       <Content className="min-w-44">
         {offer?.kind === "field" && field && (
           <>
-            <DropdownMenuItem disabled={!offer.cut} onClick={() => inField(field, () => document.execCommand("cut"))}>
+            <DropdownMenuItem
+              disabled={!offer.cut}
+              onClick={() => inField(field, () => document.execCommand("cut"))}
+            >
               <Icon name="scissors" />
               Cut
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!offer.copy} onClick={() => inField(field, () => document.execCommand("copy"))}>
+            <DropdownMenuItem
+              disabled={!offer.copy}
+              onClick={() => inField(field, () => document.execCommand("copy"))}
+            >
               <Icon name="copy" />
               Copy
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!offer.paste || !opened?.paste}
-              onClick={() => navigator.clipboard.readText().then((text) => inField(field, () => document.execCommand("insertText", false, text)), () => {})}
+              onClick={() =>
+                navigator.clipboard.readText().then(
+                  (text) =>
+                    inField(field, () =>
+                      document.execCommand("insertText", false, text)
+                    ),
+                  () => {}
+                )
+              }
             >
               <Icon name="clipboard-arrow-in" />
               Paste
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => inField(field, () => (field.element instanceof HTMLInputElement || field.element instanceof HTMLTextAreaElement ? field.element.select() : document.execCommand("selectAll")))}
+              onClick={() =>
+                inField(field, () =>
+                  field.element instanceof HTMLInputElement ||
+                  field.element instanceof HTMLTextAreaElement
+                    ? field.element.select()
+                    : document.execCommand("selectAll")
+                )
+              }
             >
               <Icon name="select-area" />
               Select all

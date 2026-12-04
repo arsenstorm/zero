@@ -11,7 +11,12 @@ const title = "A newer version of Zero is ready: load it";
 export function RailUpdate() {
   if (!useUpdate()) return null;
   return (
-    <SidebarMenuButton size="rail" tooltip="Update Zero" aria-label="Update Zero" onClick={update}>
+    <SidebarMenuButton
+      size="rail"
+      tooltip="Update Zero"
+      aria-label="Update Zero"
+      onClick={update}
+    >
       <Icon name="arrow-up" className="size-[15px] rotate-180 text-green" />
     </SidebarMenuButton>
   );

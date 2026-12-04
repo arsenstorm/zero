@@ -10,13 +10,33 @@ declare module "@tanstack/react-router" {
 }
 
 // What just happened and its one way on, in a pill ("Rewound · Undo"): placed by the caller.
-export function Notice({ text, action, onAction, waiting, className = "" }: { text: string; action: string; onAction: () => void; waiting?: boolean; className?: string }) {
+export function Notice({
+  text,
+  action,
+  onAction,
+  waiting,
+  className = "",
+}: {
+  text: string;
+  action: string;
+  onAction: () => void;
+  waiting?: boolean;
+  className?: string;
+}) {
   return (
-    <p role="status" className={`flex h-7 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card ${className}`}>
+    <p
+      role="status"
+      className={`flex h-7 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card ${className}`}
+    >
       <span className="text-muted">{text}</span>
       <span className="text-faint">·</span>
       {/* A finger's 44 px: the pill's 28 and 8 above and below. */}
-      <button type="button" disabled={waiting} onClick={onAction} className="relative font-medium hover:underline disabled:text-faint disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2">
+      <button
+        type="button"
+        disabled={waiting}
+        onClick={onAction}
+        className="relative font-medium hover:underline disabled:text-faint disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2"
+      >
         {action}
       </button>
     </p>
@@ -27,7 +47,9 @@ export function Notice({ text, action, onAction, waiting, className = "" }: { te
 // it went. Placed twice: at the foot of New task beside the list, and on a phone (home is the list) at the window's.
 export function SavedForLater({ className }: { className: string }) {
   const navigate = useNavigate();
-  const saved = useRouterState({ select: (s) => s.location.state.savedForLater });
+  const saved = useRouterState({
+    select: (s) => s.location.state.savedForLater,
+  });
   // Read as it renders, so it shows in the frame Save for later went home in; the timer only takes it down.
   const [, expire] = useState(0);
   const left = saved ? saved.at + 6000 - Date.now() : 0;

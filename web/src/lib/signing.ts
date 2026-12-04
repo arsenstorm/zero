@@ -17,7 +17,9 @@ export function toBase64(bytes: Uint8Array): string {
 /** Each field as its 4-byte big-endian length, then its UTF-8. */
 export function fields(values: string[]): Bytes {
   const parts = values.map((value) => encoder.encode(value));
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + 4 + part.length, 0));
+  const out = new Uint8Array(
+    parts.reduce((sum, part) => sum + 4 + part.length, 0)
+  );
   const view = new DataView(out.buffer);
   let at = 0;
   for (const part of parts) {
@@ -29,7 +31,11 @@ export function fields(values: string[]): Bytes {
 }
 
 /** zerod's mesh message: the context's length and name, a 32-byte scope, the body. */
-export function message(context: string, scope: Uint8Array, body: Uint8Array): Bytes {
+export function message(
+  context: string,
+  scope: Uint8Array,
+  body: Uint8Array
+): Bytes {
   const name = encoder.encode(context);
   return new Uint8Array([name.length, ...name, ...scope, ...body]);
 }

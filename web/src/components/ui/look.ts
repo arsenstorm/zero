@@ -12,7 +12,8 @@ export const pill =
 // Buttons and fields, one of each role, for every page and dialog.
 // A plain button (a dialog's Cancel): ink words, a fill on hover.
 // A dialog's buttons: on a phone 44 px to hit around the same 36 px look, as `ghost`.
-export const button = "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96] md:h-8";
+export const button =
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96] md:h-8";
 // The one main action of a view: filled.
 export const primary =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
@@ -27,7 +28,8 @@ export const dangerSoft =
 export const ghost =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
 // On a touch screen, 44 px to hit around small words.
-export const hit = "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
+export const hit =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 // A section's or a row's action in words, as the Mac's plain buttons: a fill on hover.
 export const textAction = `${hit} rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`;
 // A row's ⋯ menu button.
@@ -46,6 +48,7 @@ export const control =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--raised),var(--ink)_9%)] px-3.5 text-sm font-medium text-ink transition-[scale] duration-150 select-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 active:scale-[0.96] disabled:opacity-40 disabled:before:opacity-0 disabled:active:scale-100 data-[popup-open]:before:opacity-100 md:h-[30px] md:px-[13px] md:text-[13px]";
 
 // A text field: 16 px on a phone, so iOS doesn't zoom; `area` for several lines.
-const well = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base";
+const well =
+  "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base";
 export const field = `${well} h-11 md:h-9`;
 export const area = `${well} py-2`;

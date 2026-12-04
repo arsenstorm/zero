@@ -9,7 +9,8 @@ export function png(width: number, height: number, noise = false) {
     for (let x = 0; x < width; x++) {
       const at = y * stride + 1 + x * 3;
       if (noise) rows.writeUIntBE(Math.floor(Math.random() * 0xffffff), at, 3);
-      else rows.set([120 + (x * 100) / width, 150 + (y * 80) / height, 200], at);
+      else
+        rows.set([120 + (x * 100) / width, 150 + (y * 80) / height, 200], at);
     }
   }
   const chunk = (type: string, data: Buffer) => {
@@ -25,5 +26,10 @@ export function png(width: number, height: number, noise = false) {
   head.writeUInt32BE(height, 4);
   head.set([8, 2, 0, 0, 0], 8);
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  return Buffer.concat([signature, chunk("IHDR", head), chunk("IDAT", deflateSync(rows, { level: noise ? 0 : 6 })), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([
+    signature,
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(rows, { level: noise ? 0 : 6 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }

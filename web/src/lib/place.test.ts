@@ -1,16 +1,33 @@
 import { expect, test } from "bun:test";
 import { placeOf, workersOf } from "./zero";
 
-const task = (id: string, parent?: string) => ({ id, provider: "claude" as const, cwd: "/x", parent });
-const tasks = [task("b-lead"), task("c-one", "b-lead"), task("a-two", "b-lead"), task("d-deep", "c-one"), task("e-deeper", "d-deep")];
+const task = (id: string, parent?: string) => ({
+  id,
+  provider: "claude" as const,
+  cwd: "/x",
+  parent,
+});
+const tasks = [
+  task("b-lead"),
+  task("c-one", "b-lead"),
+  task("a-two", "b-lead"),
+  task("d-deep", "c-one"),
+  task("e-deeper", "d-deep"),
+];
 
 test("a lead's workers, oldest first; theirs aren't its", () => {
-  expect(workersOf(tasks, "b-lead").map((t) => t.id)).toEqual(["a-two", "c-one"]);
+  expect(workersOf(tasks, "b-lead").map((t) => t.id)).toEqual([
+    "a-two",
+    "c-one",
+  ]);
 });
 
 test("where a task sits: under its lead, held by its direct worker's row", () => {
   expect(placeOf(tasks, "b-lead")).toBeNull();
   expect(placeOf(tasks, "c-one")).toEqual({ lead: "b-lead", holder: "c-one" });
-  expect(placeOf(tasks, "e-deeper")).toEqual({ lead: "b-lead", holder: "c-one" });
+  expect(placeOf(tasks, "e-deeper")).toEqual({
+    lead: "b-lead",
+    holder: "c-one",
+  });
   expect(placeOf(tasks, "unknown")).toBeNull();
 });

@@ -11,10 +11,27 @@ const asked = [
   "Add a test for the window's arithmetic",
   "Look at the rail in dark mode at 390 px",
 ];
-const line = (n: number, t: number) => `ok ${n + 1} - src/lib/case-${(n * 7 + t) % 97}.test.ts > keeps what it should and drops the rest (${(n * 37 + t) % 900} ms)`;
+const line = (n: number, t: number) =>
+  `ok ${n + 1} - src/lib/case-${(n * 7 + t) % 97}.test.ts > keeps what it should and drops the rest (${(n * 37 + t) % 900} ms)`;
 const diff = (t: number) =>
-  ["@@ -10,7 +10,9 @@", ...Array.from({ length: 24 }, (_, n) => `${n % 3 ? " " : n % 2 ? "+" : "-"} const value${n} = compute(${t}, ${n}); // the line as it reads`)].join("\n");
-const code = (t: number) => ["```ts", ...Array.from({ length: 14 }, (_, n) => `export const step${t}_${n} = (items: Item[]) => items.filter((i) => i.at > ${n * t}).map((i) => i.id);`), "```"].join("\n");
+  [
+    "@@ -10,7 +10,9 @@",
+    ...Array.from(
+      { length: 24 },
+      (_, n) =>
+        `${n % 3 ? " " : n % 2 ? "+" : "-"} const value${n} = compute(${t}, ${n}); // the line as it reads`
+    ),
+  ].join("\n");
+const code = (t: number) =>
+  [
+    "```ts",
+    ...Array.from(
+      { length: 14 },
+      (_, n) =>
+        `export const step${t}_${n} = (items: Item[]) => items.filter((i) => i.at > ${n * t}).map((i) => i.id);`
+    ),
+    "```",
+  ].join("\n");
 
 // Turn `t`'s items, `at` its start (ms). Every 25th answer shows a screenshot, every 50th message carries one.
 export function hugeTurn(t: number, at: number): Json[] {
@@ -22,17 +39,73 @@ export function hugeTurn(t: number, at: number): Json[] {
   const text = `${asked[t % asked.length]}, round ${t + 1}. Keep the page under 300 MB, and say what you measured, with the numbers before and after.`;
   const shot = `${SHOTS}shot-${t}.png`;
   return [
-    { id: id("u"), kind: { type: "user", text, ...(t % 50 === 7 && { images: [`${SHOTS}sent-${t}.png`] }) }, status: "done", at },
-    { id: id("t"), kind: { type: "tool", name: "Read", detail: JSON.stringify({ file_path: `/Users/you/Zero/web/src/lib/file-${t % 40}.ts` }) }, status: "done", at: at + 1000 },
+    {
+      id: id("u"),
+      kind: {
+        type: "user",
+        text,
+        ...(t % 50 === 7 && { images: [`${SHOTS}sent-${t}.png`] }),
+      },
+      status: "done",
+      at,
+    },
+    {
+      id: id("t"),
+      kind: {
+        type: "tool",
+        name: "Read",
+        detail: JSON.stringify({
+          file_path: `/Users/you/Zero/web/src/lib/file-${t % 40}.ts`,
+        }),
+      },
+      status: "done",
+      at: at + 1000,
+    },
     {
       id: id("c"),
-      kind: { type: "command", command: "cd web && bun test src", cwd: "/Users/you/Zero", description: "Run the unit tests", output: `${Array.from({ length: 200 }, (_, n) => line(n, t)).join("\n")}\n`, exitCode: 0, durationMs: 4200 },
+      kind: {
+        type: "command",
+        command: "cd web && bun test src",
+        cwd: "/Users/you/Zero",
+        description: "Run the unit tests",
+        output: `${Array.from({ length: 200 }, (_, n) => line(n, t)).join("\n")}\n`,
+        exitCode: 0,
+        durationMs: 4200,
+      },
       status: "done",
       at: at + 2000,
     },
-    { id: id("f"), kind: { type: "fileChange", changes: [{ path: `/Users/you/Zero/web/src/lib/file-${t % 40}.ts`, kind: "update", diff: diff(t) }] }, status: "done", at: at + 3000 },
-    { id: id("m"), kind: { type: "agent", text: `The tests pass for round ${t + 1}; now the store.`, finalAnswer: false }, status: "done", at: at + 4000 },
-    { id: id("a"), kind: { type: "agent", text: answer(t, shot), finalAnswer: true }, status: "done", at: at + 5000 },
+    {
+      id: id("f"),
+      kind: {
+        type: "fileChange",
+        changes: [
+          {
+            path: `/Users/you/Zero/web/src/lib/file-${t % 40}.ts`,
+            kind: "update",
+            diff: diff(t),
+          },
+        ],
+      },
+      status: "done",
+      at: at + 3000,
+    },
+    {
+      id: id("m"),
+      kind: {
+        type: "agent",
+        text: `The tests pass for round ${t + 1}; now the store.`,
+        finalAnswer: false,
+      },
+      status: "done",
+      at: at + 4000,
+    },
+    {
+      id: id("a"),
+      kind: { type: "agent", text: answer(t, shot), finalAnswer: true },
+      status: "done",
+      at: at + 5000,
+    },
   ];
 }
 
@@ -48,5 +121,7 @@ export const answer = (t: number, shot: string) =>
   ].join("\n\n");
 
 // What the streamed turn says, a delta at a time: the command's output by line, the answer by word.
-export const outputLines = (t: number) => Array.from({ length: 200 }, (_, n) => `${line(n, t)}\n`);
-export const answerWords = (t: number) => answer(t, `${SHOTS}shot-${t}.png`).split(/(?<= )/);
+export const outputLines = (t: number) =>
+  Array.from({ length: 200 }, (_, n) => `${line(n, t)}\n`);
+export const answerWords = (t: number) =>
+  answer(t, `${SHOTS}shot-${t}.png`).split(/(?<= )/);

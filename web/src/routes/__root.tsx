@@ -1,6 +1,21 @@
 /// <reference types="vite/client" />
-import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import {
+  createRootRoute,
+  HeadContent,
+  Link,
+  Outlet,
+  Scripts,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { EmptyState } from "../components/EmptyState";
 import { InboxSidebar } from "../components/InboxSidebar";
 import { PhoneBar } from "../components/PhoneBar";
@@ -11,7 +26,11 @@ import { Sidebar } from "../components/Sidebar";
 import { Splash } from "../components/Splash";
 import { UpdatePill } from "../components/UpdatePill";
 import { PageMenu } from "../components/ui/context-menu";
-import { Sidebar as Frame, SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
+import {
+  Sidebar as Frame,
+  SidebarHeader,
+  SidebarProvider,
+} from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
@@ -24,14 +43,18 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
+      },
       { name: "color-scheme", content: "light dark" },
       { title: "Zero" },
     ],
     links: [{ rel: "stylesheet", href: css }],
   }),
   // The icons home's first screen doesn't draw come as the app starts; any other page waits for them, so none comes late.
-  loader: ({ location }) => (location.pathname === "/" ? undefined : laterIcons),
+  loader: ({ location }) =>
+    location.pathname === "/" ? undefined : laterIcons,
   shellComponent: Shell,
   component: Root,
   notFoundComponent: NoPage,
@@ -42,7 +65,12 @@ function NoPage() {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="No such page" />
-      <EmptyState fill ghost={false} title="No such page" detail="Nothing in Zero is at this address.">
+      <EmptyState
+        fill
+        ghost={false}
+        title="No such page"
+        detail="Nothing in Zero is at this address."
+      >
         <Link to="/" className={`${primary} flex items-center`}>
           Go to the tasks
         </Link>
@@ -81,14 +109,22 @@ function Root() {
 }
 
 // The pairing page's code comes only to a browser that isn't paired, under the splash as it fades.
-const Pairing = lazy(() => import("../components/Pairing").then((m) => ({ default: m.Pairing })));
+const Pairing = lazy(() =>
+  import("../components/Pairing").then((m) => ({ default: m.Pairing }))
+);
 
 // Settings' sidebar comes with its page's code, not in the first load: until it's here, the
 // sidebar's frame and title hold its place.
-const SettingsSidebar = lazy(() => import("../components/Settings").then((m) => ({ default: m.SettingsSidebar })));
+const SettingsSidebar = lazy(() =>
+  import("../components/Settings").then((m) => ({ default: m.SettingsSidebar }))
+);
 function SidebarFrame({ title }: { title: string }) {
   return (
-    <Frame collapsible="icon" render={<nav aria-label={title} />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
+    <Frame
+      collapsible="icon"
+      render={<nav aria-label={title} />}
+      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
+    >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">{title}</h1>
       </SidebarHeader>
@@ -110,11 +146,18 @@ function App() {
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
   useNotifications();
-  const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
-  const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
+  const inbox = useRouterState({
+    select: (s) => s.location.pathname.startsWith("/inbox"),
+  });
+  const settings = useRouterState({
+    select: (s) => s.location.pathname.startsWith("/settings"),
+  });
   // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired. Nor does
   // /diag, which checks a browser that can't pair.
-  const account = useRouterState({ select: (s) => s.location.pathname === "/account" || s.location.pathname === "/diag" });
+  const account = useRouterState({
+    select: (s) =>
+      s.location.pathname === "/account" || s.location.pathname === "/diag",
+  });
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
   useEffect(() => {
     setMounted(true);
@@ -124,14 +167,20 @@ function App() {
   }, [router]);
   // One screen pixel in CSS pixels (0.8 at 125% zoom, 0.5 on a 2x screen), for what must sit on the screen's grid.
   useEffect(() => {
-    const set = () => document.documentElement.style.setProperty("--dpx", `${1 / devicePixelRatio}px`);
+    const set = () =>
+      document.documentElement.style.setProperty(
+        "--dpx",
+        `${1 / devicePixelRatio}px`
+      );
     set();
     addEventListener("resize", set);
     return () => removeEventListener("resize", set);
   }, []);
   // The focus fallen off the page (the button that opened a dialog went with its page, a row was deleted): Tab goes on
   // from the page, not from the rail again. As a page comes, and as a dialog or a menu is taken out of the document.
-  const path = useRouterState({ select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname });
+  const path = useRouterState({
+    select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname,
+  });
   // Only once something on the page has had the focus: a page just loaded starts at its first stop, the skip link.
   const held = useRef(false);
   useEffect(() => {
@@ -140,9 +189,12 @@ function App() {
     return () => document.removeEventListener("focusin", had);
   }, []);
   useEffect(() => {
-    const land = () => setTimeout(() => held.current && focusFell(document) && toPage(), 100);
+    const land = () =>
+      setTimeout(() => held.current && focusFell(document) && toPage(), 100);
     const timer = land();
-    const closed = new MutationObserver((changes) => changes.some((c) => c.removedNodes.length) && land());
+    const closed = new MutationObserver(
+      (changes) => changes.some((c) => c.removedNodes.length) && land()
+    );
     closed.observe(document.body, { childList: true });
     return () => (clearTimeout(timer), closed.disconnect());
   }, [path]);
@@ -181,7 +233,11 @@ function App() {
           ) : (
             <Sidebar />
           )}
-          <main id="page" tabIndex={-1} className="relative min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden">
+          <main
+            id="page"
+            tabIndex={-1}
+            className="relative min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden"
+          >
             <Outlet />
           </main>
         </div>
@@ -190,8 +246,12 @@ function App() {
           page a task was saved from (its row's menu) has it at its foot. */}
       {/* A phone's list: between its foot's two pills (New task ends 148 px in, the other starts 113 from the right).
           ponytail: under 350 px wide it touches them; place it over the pills if such a phone matters. */}
-      {home && <UpdatePill className="fixed bottom-[calc(28px+env(safe-area-inset-bottom))] left-[calc(50%+18px)] -translate-x-1/2 md:hidden" />}
-      <SavedForLater className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`} />
+      {home && (
+        <UpdatePill className="fixed bottom-[calc(28px+env(safe-area-inset-bottom))] left-[calc(50%+18px)] -translate-x-1/2 md:hidden" />
+      )}
+      <SavedForLater
+        className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
+      />
     </TooltipProvider>
   );
 }

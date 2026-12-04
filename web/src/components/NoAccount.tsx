@@ -15,10 +15,18 @@ export function NoAccount() {
   return (
     <div className="flex items-center gap-3 rounded-[14px] border border-menu-stroke bg-menu py-2.5 pr-2.5 pl-4 text-menu-text shadow-float">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[15px] font-medium text-menu-hot md:text-[13px]">An account for an agent</span>
-        <span className="text-[13px] text-muted text-pretty md:text-xs">Claude, ChatGPT or an API key, for your agents to run as.</span>
+        <span className="text-[15px] font-medium text-menu-hot md:text-[13px]">
+          An account for an agent
+        </span>
+        <span className="text-[13px] text-muted text-pretty md:text-xs">
+          Claude, ChatGPT or an API key, for your agents to run as.
+        </span>
       </div>
-      <Link to="/agents" hash="accounts" className={`${primary} flex shrink-0 items-center`}>
+      <Link
+        to="/agents"
+        hash="accounts"
+        className={`${primary} flex shrink-0 items-center`}
+      >
         Add account
       </Link>
     </div>

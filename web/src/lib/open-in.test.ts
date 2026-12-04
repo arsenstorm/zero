@@ -4,8 +4,16 @@ import { zero } from "./zero";
 
 const finder: OpenTarget = { id: "finder", name: "Finder", kind: "finder" };
 const zed: OpenTarget = { id: "dev.zed.Zed", name: "Zed", kind: "editor" };
-const xcode: OpenTarget = { id: "com.apple.dt.Xcode", name: "Xcode", kind: "xcode" };
-const terminal: OpenTarget = { id: "terminal", name: "Terminal", kind: "terminal" };
+const xcode: OpenTarget = {
+  id: "com.apple.dt.Xcode",
+  name: "Xcode",
+  kind: "xcode",
+};
+const terminal: OpenTarget = {
+  id: "terminal",
+  name: "Terminal",
+  kind: "terminal",
+};
 const names = (list: OpenTarget[]) => list.map((t) => t.name).join();
 
 test("the one used last is first, else the first editor; the rest keep zerod's order", () => {

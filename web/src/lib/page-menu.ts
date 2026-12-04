@@ -17,12 +17,23 @@ export type Under = {
 };
 
 /** Selected words, a link, an image: any of them, or none (then null). */
-export type Content = { text: string | null; href: string | null; image: Image | null };
+export type Content = {
+  text: string | null;
+  href: string | null;
+  image: Image | null;
+};
 
-export type PageMenu = { kind: "field"; cut: boolean; copy: boolean; paste: boolean } | ({ kind: "content" } & Content) | null;
+export type PageMenu =
+  | { kind: "field"; cut: boolean; copy: boolean; paste: boolean }
+  | ({ kind: "content" } & Content)
+  | null;
 
 /** What's under the pointer, outside a field: null when there's nothing. */
-export function contentOf({ selected, href, image }: Pick<Under, "selected" | "href" | "image">): Content | null {
+export function contentOf({
+  selected,
+  href,
+  image,
+}: Pick<Under, "selected" | "href" | "image">): Content | null {
   const text = selected.trim() ? selected : null;
   return text || href || image ? { text, href, image } : null;
 }
@@ -31,7 +42,12 @@ export function contentOf({ selected, href, image }: Pick<Under, "selected" | "h
 export function pageMenu(under: Under): PageMenu {
   if (under.field) {
     const words = under.field === "text" && !!under.selected;
-    return { kind: "field", cut: words && !under.readOnly, copy: words, paste: !under.readOnly };
+    return {
+      kind: "field",
+      cut: words && !under.readOnly,
+      copy: words,
+      paste: !under.readOnly,
+    };
   }
   const content = contentOf(under);
   return content && { kind: "content", ...content };
@@ -40,6 +56,9 @@ export function pageMenu(under: Under): PageMenu {
 /** A file name for Save image: its alt when it names a file, else the address's last part, else "image". */
 export function imageName(alt: string, src: string) {
   if (/\.\w{2,5}$/.test(alt)) return alt;
-  const last = src.startsWith("data:") || src.startsWith("blob:") ? "" : (new URL(src, "http://x").pathname.split("/").pop() ?? "");
+  const last =
+    src.startsWith("data:") || src.startsWith("blob:")
+      ? ""
+      : (new URL(src, "http://x").pathname.split("/").pop() ?? "");
   return last || "image";
 }

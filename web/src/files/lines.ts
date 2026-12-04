@@ -2,34 +2,49 @@
 // the data drawn, never from the page: the rows are virtualized inside a shadow root.
 export type Side = "additions" | "deletions";
 export type Range = { start: number; end: number; side?: Side; endSide?: Side };
-export type Source = { old?: string; new?: string; patch?: string; text?: string };
+export type Source = {
+  old?: string;
+  new?: string;
+  patch?: string;
+  text?: string;
+};
 
 const split = (text: string) => text.replace(/\n$/, "").split("\n");
 
 // A patch's lines by their number on each side.
 function sides(patch: string) {
-  const old = new Map<number, string>(), now = new Map<number, string>();
-  let a = 0, b = 0;
+  const old = new Map<number, string>(),
+    now = new Map<number, string>();
+  let a = 0,
+    b = 0;
   for (const line of patch.split("\n")) {
     const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (hunk) [a, b] = [Number(hunk[1]), Number(hunk[2])];
     else if (!a && !b) continue;
-    else if (line.startsWith("+") && !line.startsWith("+++")) now.set(b++, line.slice(1));
-    else if (line.startsWith("-") && !line.startsWith("---")) old.set(a++, line.slice(1));
-    else if (line.startsWith(" ")) old.set(a++, line.slice(1)), now.set(b++, line.slice(1));
+    else if (line.startsWith("+") && !line.startsWith("+++"))
+      now.set(b++, line.slice(1));
+    else if (line.startsWith("-") && !line.startsWith("---"))
+      old.set(a++, line.slice(1));
+    else if (line.startsWith(" "))
+      old.set(a++, line.slice(1)), now.set(b++, line.slice(1));
   }
   return { old, now };
 }
 
 export function selected(source: Source, range: Range): string {
-  const [from, to] = range.start <= range.end ? [range.start, range.end] : [range.end, range.start];
+  const [from, to] =
+    range.start <= range.end
+      ? [range.start, range.end]
+      : [range.end, range.start];
   const side = range.side ?? "additions";
   let at: (n: number) => string | undefined;
   if (source.patch !== undefined) {
     const { old, now } = sides(source.patch);
     at = (n) => (side === "deletions" ? old : now).get(n);
   } else {
-    const lines = split((source.text ?? (side === "deletions" ? source.old : source.new)) ?? "");
+    const lines = split(
+      source.text ?? (side === "deletions" ? source.old : source.new) ?? ""
+    );
     at = (n) => lines[n - 1];
   }
   const out: string[] = [];
@@ -41,9 +56,19 @@ export function selected(source: Source, range: Range): string {
 }
 
 // `path` lines 12–18 (or line 12), then the lines in a fence long enough for any backticks they hold.
-export function quote(path: string, range: Range, text: string, gone = false): string {
-  const [from, to] = range.start <= range.end ? [range.start, range.end] : [range.end, range.start];
+export function quote(
+  path: string,
+  range: Range,
+  text: string,
+  gone = false
+): string {
+  const [from, to] =
+    range.start <= range.end
+      ? [range.start, range.end]
+      : [range.end, range.start];
   const where = from === to ? `line ${from}` : `lines ${from}–${to}`;
-  const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  const fence = "`".repeat(
+    Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1))
+  );
   return `\`${path}\` ${where}${gone ? " (removed)" : ""}:\n${fence}\n${text}\n${fence}`;
 }

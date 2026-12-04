@@ -4,11 +4,18 @@
 import { afterAll, expect, test } from "bun:test";
 import { createServer } from "vite";
 
-const server = await createServer({ configFile: `${import.meta.dir}/../vite.config.ts`, server: { middlewareMode: true, hmr: false }, logLevel: "silent" });
+const server = await createServer({
+  configFile: `${import.meta.dir}/../vite.config.ts`,
+  server: { middlewareMode: true, hmr: false },
+  logLevel: "silent",
+});
 afterAll(() => server.close());
 
 test("zero.ts takes its own hot updates in the page", async () => {
   await server.environments.client.transformRequest("/src/lib/zero.ts");
-  const node = await server.environments.client.moduleGraph.getModuleByUrl("/src/lib/zero.ts");
+  const node =
+    await server.environments.client.moduleGraph.getModuleByUrl(
+      "/src/lib/zero.ts"
+    );
   expect(node?.isSelfAccepting).toBe(true);
 }, 30_000);

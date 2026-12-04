@@ -8,10 +8,22 @@ plugin({
   name: "vite-only",
   setup(build) {
     // bun reads `virtual:` as a namespace of its own.
-    build.onLoad({ filter: /^nucleo\//, namespace: "virtual" }, () => ({ contents: "export default null;", loader: "js" }));
-    build.onLoad({ filter: /^lucide$/, namespace: "virtual" }, () => ({ contents: 'export * from "lucide-react";', loader: "js" }));
-    build.onResolve({ filter: /\?(url|raw)$|\.css$/ }, (args) => ({ path: args.path, namespace: "stub" }));
-    build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export default \"\";", loader: "js" }));
+    build.onLoad({ filter: /^nucleo\//, namespace: "virtual" }, () => ({
+      contents: "export default null;",
+      loader: "js",
+    }));
+    build.onLoad({ filter: /^lucide$/, namespace: "virtual" }, () => ({
+      contents: 'export * from "lucide-react";',
+      loader: "js",
+    }));
+    build.onResolve({ filter: /\?(url|raw)$|\.css$/ }, (args) => ({
+      path: args.path,
+      namespace: "stub",
+    }));
+    build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+      contents: 'export default "";',
+      loader: "js",
+    }));
   },
 });
 
@@ -22,14 +34,25 @@ const modules: Record<string, string> = {
   Join: "./Join",
 };
 const first = process.argv[2];
-for (const name of [first, ...Object.keys(modules).filter((m) => m !== first)]) await import(modules[name]);
+for (const name of [first, ...Object.keys(modules).filter((m) => m !== first)])
+  await import(modules[name]);
 
 const { createElement: h } = await import("react");
 const { renderToString } = await import("react-dom/server");
 const { Join } = await import("./Join");
 const { Section, Row } = await import("./Settings");
-const machine = { signing: "c2lnbmluZw==", noise: "bm9pc2U=", relay: "https://relay.example", mac: "a1b2c3d4e5f60718" };
-const join = renderToString(h(Join, { machine, statement: null, back: () => {} }));
-const settings = renderToString(h(Section, { title: "A section", children: h(Row, { title: "A row" }) }));
-if (!join.includes("Join a machine") || !settings.includes("A row")) throw new Error("rendered without its text");
+const machine = {
+  signing: "c2lnbmluZw==",
+  noise: "bm9pc2U=",
+  relay: "https://relay.example",
+  mac: "a1b2c3d4e5f60718",
+};
+const join = renderToString(
+  h(Join, { machine, statement: null, back: () => {} })
+);
+const settings = renderToString(
+  h(Section, { title: "A section", children: h(Row, { title: "A row" }) })
+);
+if (!join.includes("Join a machine") || !settings.includes("A row"))
+  throw new Error("rendered without its text");
 console.log("rendered");
