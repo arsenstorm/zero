@@ -88,7 +88,7 @@ function NewWorkspace() {
             </div>
           </fieldset>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => navigate({ to: "/" })} className="h-9 rounded-lg bg-well px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selected md:h-8">
+            <button type="button" onClick={() => navigate({ to: "/" })} className="relative h-9 rounded-lg bg-well px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-selected md:h-8 md:after:hidden">
               Cancel
             </button>
             <button type="submit" disabled={!name.trim()} className={primary}>
