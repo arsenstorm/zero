@@ -2,16 +2,16 @@ import { useMemo } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
-import { createContext, Fragment, type ReactNode, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, type RefObject, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
 import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
 import { StatePill } from "./StateIcon";
-import { delivered, type Held as Waiting, held, type Said } from "../lib/message";
+import { delivered, quoted, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
 import { providerName, readable } from "../lib/models";
 import { startable } from "../lib/agents";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
-import { MessageActions, MessageRowMenu } from "./MessageMenu";
+import { MessageActions, MessageRowMenu, Quoting } from "./MessageMenu";
 import { askTask, type BoardState, errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, taskName, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Linked, Prose } from "./Prose";
@@ -354,8 +354,67 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         <Icon name="arrow-up" className="size-3.5 rotate-180" />
       </button>
     )}
+    <ReplyChip scroller={scroller} />
     <MessageRail key={conversation.id} session={conversation.id} version={`${latest}:${answer}`} scroller={scroller} go={go} />
     </div>
+  );
+}
+
+// Words selected in a message (the Mac's ReplyChip): "Reply", its right edge at the first selected line's end, 4 px
+// above it; a click quotes them into the composer. Gone as the selection goes or the page scrolls. With a mouse only:
+// under a finger the system's own selection menu is there.
+function ReplyChip({ scroller }: { scroller: RefObject<HTMLDivElement | null> }) {
+  const quote = useContext(Quoting);
+  const [at, setAt] = useState<{ left: number; top: number; text: string } | null>(null);
+  useEffect(() => {
+    if (!quote || !matchMedia("(pointer: fine)").matches) return;
+    const read = () => {
+      const picked = getSelection();
+      const el = scroller.current;
+      const box = el?.parentElement;
+      const range = picked && !picked.isCollapsed && picked.rangeCount ? picked.getRangeAt(0) : null;
+      const text = picked?.toString().trim();
+      const within = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest("[data-answer], [data-user]");
+      if (!el || !box || !range || !text || !within(picked!.anchorNode) || !el.contains(picked!.focusNode)) return setAt(null);
+      const line = [...range.getClientRects()].find((r) => r.width > 1);
+      if (!line) return setAt(null);
+      const frame = box.getBoundingClientRect();
+      setAt({ left: line.right - frame.left, top: line.top - frame.top - 4, text });
+    };
+    // Once the pointer lets go: while it drags, the chip would follow each word.
+    const up = () => setTimeout(read);
+    const gone = () => setAt(null);
+    const changed = () => getSelection()?.isCollapsed && setAt(null);
+    const el = scroller.current;
+    document.addEventListener("pointerup", up);
+    document.addEventListener("keyup", up);
+    document.addEventListener("selectionchange", changed);
+    el?.addEventListener("scroll", gone, { passive: true });
+    return () => {
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("keyup", up);
+      document.removeEventListener("selectionchange", changed);
+      el?.removeEventListener("scroll", gone);
+    };
+  }, [quote, scroller]);
+  if (!at || !quote) return null;
+  return (
+    <button
+      type="button"
+      title="Reply to what's selected"
+      // The selection stays as the pointer comes down on it.
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={() => {
+        quote(quoted(at.text));
+        getSelection()?.removeAllRanges();
+        setAt(null);
+      }}
+      style={{ left: Math.max(76, at.left), top: Math.max(30, at.top) }}
+      className="absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border border-stroke bg-card px-2.5 text-[12px] font-medium text-ink shadow-float transition-colors duration-150 hover:bg-hover"
+    >
+      <Icon name="arrow-turn-up-2" className="size-3 -scale-x-100" />
+      Reply
+    </button>
   );
 }
 
