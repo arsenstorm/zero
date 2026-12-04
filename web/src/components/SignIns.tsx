@@ -345,6 +345,8 @@ export function Models() {
   const opener = useRef<HTMLElement | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CustomModel | null>(null);
+  // Where focus goes once a model is removed: its own ⋯ went with it.
+  const add = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
   const read = () => void outcome(zero.loadSettings(), "read your models", setError);
   useEffect(() => {
@@ -355,7 +357,7 @@ export function Models() {
     <>
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Models</h2>
-        <button type="button" onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))} className={ghost}>
+        <button ref={add} type="button" onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))} className={ghost}>
           <Icon name="plus" className="size-4" />
           Add model
         </button>
@@ -380,7 +382,7 @@ export function Models() {
         }}
       </Skeleton>}
       {adding && <AddModel added={added} finalFocus={opener} onClose={() => setAdding(false)} />}
-      {removing && <RemoveModel model={removing} added={added ?? []} finalFocus={opener} onClose={() => setRemoving(null)} />}
+      {removing && <RemoveModel model={removing} added={added ?? []} finalFocus={opener} gone={() => (opener.current = add.current)} onClose={() => setRemoving(null)} />}
     </>
   );
 }
@@ -523,7 +525,7 @@ function RenameAccount({ signin, finalFocus, onClose, run }: { signin: SignIn; f
 }
 
 // Removing an added model, asked first: tasks can't start on it until it's added again.
-function RemoveModel({ model, added, finalFocus, onClose }: { model: CustomModel; added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function RemoveModel({ model, added, finalFocus, gone, onClose }: { model: CustomModel; added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; gone: () => void; onClose: () => void }) {
   return (
     <FormDialog finalFocus={finalFocus}
       title={`Remove ${model.name}?`}
@@ -531,7 +533,7 @@ function RemoveModel({ model, added, finalFocus, onClose }: { model: CustomModel
       action="Remove"
       danger
       ready
-      submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => !(m.cli === model.cli && m.id === model.id))))}
+      submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => !(m.cli === model.cli && m.id === model.id))).then(gone))}
       onClose={onClose}
     />
   );
