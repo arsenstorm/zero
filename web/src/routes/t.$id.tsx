@@ -4,6 +4,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -32,6 +33,7 @@ import { shownState, taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
 import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
+import type { Permissions } from "../lib/models";
 import { branched } from "../lib/rewind";
 import { workerState } from "../lib/sidebar";
 import { taskName } from "../lib/timeline";
@@ -46,6 +48,7 @@ import {
   MESSAGE_SIDE,
   nameOf,
   placeOf,
+  type Provider,
   type Queued,
   queueOf,
   type Conversation as TaskConversation,
@@ -137,30 +140,66 @@ function TaskPage() {
   // Said for the task it happened on: the page stays as the task changes (lib/kept.ts).
   const [saidHere, setSaidHere] = useState<Kept<string>>(null);
   const queueError = forTask(saidHere, id);
-  const setQueueError = (text: string | null) =>
-    setSaidHere(text === null ? null : { id, value: text });
-  const failed = (what: string) => (e: unknown) =>
-    setQueueError(
-      `Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`
-    );
-  const back = (item: { text: string; images?: string[] }) =>
-    composer.current?.put(
-      item.text,
-      (item.images ?? []).map((path) => ({
-        path,
-        preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`),
-      }))
-    );
+  const setQueueError = useCallback(
+    (text: string | null) =>
+      setSaidHere(text === null ? null : { id, value: text }),
+    [id]
+  );
+  const failed = useCallback(
+    (what: string) => (e: unknown) =>
+      setQueueError(
+        `Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`
+      ),
+    [setQueueError]
+  );
+  const composer = useRef<{
+    put: (text: string, images: { path: string; preview?: string }[]) => void;
+    quote: (text: string) => void;
+    take: (text: string) => void;
+    focus: () => void;
+  }>(null);
+  const back = useCallback(
+    (item: { text: string; images?: string[] }) =>
+      composer.current?.put(
+        item.text,
+        (item.images ?? []).map((path) => ({
+          path,
+          preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`),
+        }))
+      ),
+    []
+  );
   // Queued without waiting for zerod's word, as the Mac does: the box is free for the next one at once. Refused, the
   // words come back to the box.
-  function queue(text: string, images: string[], previews: string[]) {
-    setQueueError(null);
-    zero.queue(id, text, images, previews).catch((e) => {
-      back({ text, images });
-      failed("queue")(e);
-    });
-    return Promise.resolve();
-  }
+  const queue = useCallback(
+    (text: string, images: string[], previews: string[]) => {
+      setQueueError(null);
+      zero.queue(id, text, images, previews).catch((e) => {
+        back({ text, images });
+        failed("queue")(e);
+      });
+      return Promise.resolve();
+    },
+    [id, setQueueError, back, failed]
+  );
+  // Words and their images into the box, each image's preview fetched when this browser has none.
+  const device = conversation?.device;
+  const withImages = useCallback(
+    async (item: { text: string; images?: string[] }) => {
+      const images = await Promise.all(
+        (item.images ?? []).map(async (path) => ({
+          path,
+          preview:
+            zero.seen.get(`${MESSAGE_SIDE} ${path}`) ??
+            (await zero
+              .image(path, MESSAGE_SIDE, device)
+              .catch(() => undefined)),
+        }))
+      );
+      composer.current?.put(item.text, images);
+    },
+    [device]
+  );
   // Its unsent words, kept by task: back in the box after another task was open, or a reload.
   // Typing in it is doing something in it: its reply is seen; and a task whose agent has stopped is started (once a
   // minute at most, never a paused one), so the message goes the moment it's sent. As the Mac's `opened` and `warm`.
@@ -176,12 +215,6 @@ function TaskPage() {
       },
     };
   }, [id]);
-  const composer = useRef<{
-    put: (text: string, images: { path: string; preview?: string }[]) => void;
-    quote: (text: string) => void;
-    take: (text: string) => void;
-    focus: () => void;
-  }>(null);
   // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
   // out of the box if it's still as it came back.
   const navigate = useNavigate();
@@ -211,7 +244,7 @@ function TaskPage() {
       navigate({ to: "/t/$id", params: { id: text.session } });
     },
   };
-  function undoRewind() {
+  const undoRewind = useCallback(() => {
     const done = undoable;
     setUndoable(null);
     if (!done) {
@@ -223,7 +256,7 @@ function TaskPage() {
         () => done.conversation && composer.current?.take(done.text),
         failed("undo")
       );
-  }
+  }, [undoable, setUndoable, id, failed]);
   // A branch's message, waiting for its page: in the box to send there.
   const takeBranched = useEffectEvent((task: string) => {
     const kept = branched.get(task);
@@ -234,52 +267,55 @@ function TaskPage() {
     withImages(kept);
   });
   useEffect(() => takeBranched(id), [id]);
-  // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
-  async function edit(item: Queued) {
-    if (await unqueue(item, "take it back")) {
-      await withImages(item);
-    }
-  }
   // Off the queue; false when it isn't. Sent on already is no news (its message is on the page); any other
   // refusal (the link down) is said, as the row comes back.
-  async function unqueue(item: Queued, what: string) {
-    setQueueError(null);
-    try {
-      await zero.call("unqueue", { session: id, item: item.id });
-      return true;
-    } catch (e) {
-      if (!sentOn(e)) {
-        setQueueError(
-          `Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`
-        );
+  const unqueue = useCallback(
+    async (item: Queued, what: string) => {
+      setQueueError(null);
+      try {
+        await zero.call("unqueue", { session: id, item: item.id });
+        return true;
+      } catch (e) {
+        if (!sentOn(e)) {
+          setQueueError(
+            `Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`
+          );
+        }
+        return false;
       }
-      return false;
-    }
-  }
-  // Words and their images into the box, each image's preview fetched when this browser has none.
-  async function withImages(item: { text: string; images?: string[] }) {
-    const images = await Promise.all(
-      (item.images ?? []).map(async (path) => ({
-        path,
-        preview:
-          zero.seen.get(`${MESSAGE_SIDE} ${path}`) ??
-          (await zero
-            .image(path, MESSAGE_SIDE, conversation?.device)
-            .catch(() => undefined)),
-      }))
-    );
-    composer.current?.put(item.text, images);
-  }
+    },
+    [id, setQueueError]
+  );
+  // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
+  const edit = useCallback(
+    async (item: Queued) => {
+      if (await unqueue(item, "take it back")) {
+        await withImages(item);
+      }
+    },
+    [unqueue, withImages]
+  );
   // Off the queue but not sent: its words back in the box, so none are lost.
-  async function steer(item: Queued) {
+  const steer = useCallback(
+    async (item: Queued) => {
+      setQueueError(null);
+      try {
+        await zero.steer(id, item);
+      } catch (e) {
+        back(item);
+        failed("send")(e);
+      }
+    },
+    [id, setQueueError, back, failed]
+  );
+  const remove = useCallback(
+    (item: Queued) => unqueue(item, "delete it"),
+    [unqueue]
+  );
+  const release = useCallback(() => {
     setQueueError(null);
-    try {
-      await zero.steer(id, item);
-    } catch (e) {
-      back(item);
-      failed("send")(e);
-    }
-  }
+    zero.release(id).catch(failed("send"));
+  }, [id, setQueueError, failed]);
 
   // Opened: its latest items fetched, once connected.
   // A refusal counts for the task it was asked for, never for the one opened since.
@@ -347,27 +383,49 @@ function TaskPage() {
     ((choice: "resume" | "queue" | null) => void) | null
   >(null);
   const resuming = useRef(false);
-  const askResume = () =>
-    new Promise<boolean>((done) =>
-      setAsking(() => (choice: "resume" | "queue" | null) => {
-        setAsking(null);
-        resuming.current = choice === "resume";
-        done(!!choice);
-      })
-    );
-  const resume = () => zero.call("unpause", { sessions: [id] });
-  // Queued first: zerod's Resume gives the agent what came meanwhile, then the message.
-  function sendPaused(text: string, images: string[], previews: string[]) {
+  const askResume = useCallback(
+    () =>
+      new Promise<boolean>((done) =>
+        setAsking(() => (choice: "resume" | "queue" | null) => {
+          setAsking(null);
+          resuming.current = choice === "resume";
+          done(!!choice);
+        })
+      ),
+    []
+  );
+  const resume = useCallback(
+    () => zero.call("unpause", { sessions: [id] }),
+    [id]
+  );
+  const resumeNow = useCallback(() => {
     setQueueError(null);
-    zero
-      .queue(id, text, images, previews)
-      .then(() => resuming.current && resume())
-      .catch((e) => {
-        back({ text, images });
-        failed("queue")(e);
-      });
-    return Promise.resolve();
-  }
+    resume().catch(failed("resume"));
+  }, [setQueueError, resume, failed]);
+  // Queued first: zerod's Resume gives the agent what came meanwhile, then the message.
+  const sendPaused = useCallback(
+    (text: string, images: string[], previews: string[]) => {
+      setQueueError(null);
+      zero
+        .queue(id, text, images, previews)
+        .then(() => resuming.current && resume())
+        .catch((e) => {
+          back({ text, images });
+          failed("queue")(e);
+        });
+      return Promise.resolve();
+    },
+    [id, setQueueError, resume, back, failed]
+  );
+  const quote = useCallback(
+    (text: string) => composer.current?.quote(text),
+    []
+  );
+  const below = useCallback(
+    (px: number) => foot.current?.style.setProperty("--below", `${px}px`),
+    []
+  );
+  const focusComposer = useCallback(() => composer.current?.focus(), []);
   const menu = conversation && (
     <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />
   );
@@ -396,16 +454,12 @@ function TaskPage() {
               sample={sampleConversation}
             >
               {(shown) => (
-                <Quoting.Provider
-                  value={(text) => composer.current?.quote(text)}
-                >
+                <Quoting.Provider value={quote}>
                   <Conversation
                     conversation={shown}
                     endRoom={dockRoom}
                     key={shown.id}
-                    onBelow={(px) =>
-                      foot.current?.style.setProperty("--below", `${px}px`)
-                    }
+                    onBelow={below}
                     rewinds={away ? undefined : rewinds}
                     sending={mine}
                   />
@@ -463,15 +517,9 @@ function TaskPage() {
                   held={held}
                   paused={paused}
                   queued={queued}
-                  release={() => {
-                    setQueueError(null);
-                    zero.release(id).catch(failed("send"));
-                  }}
-                  remove={(item) => unqueue(item, "delete it")}
-                  resume={() => {
-                    setQueueError(null);
-                    resume().catch(failed("resume"));
-                  }}
+                  release={release}
+                  remove={remove}
+                  resume={resumeNow}
                   steer={steer}
                   working={busy}
                 />
@@ -500,10 +548,7 @@ function TaskPage() {
               />
               {asking ? (
                 <Suspense>
-                  <ResumeDialog
-                    choose={asking}
-                    focus={() => composer.current?.focus()}
-                  />
+                  <ResumeDialog choose={asking} focus={focusComposer} />
                 </Suspense>
               ) : null}
             </div>
@@ -712,13 +757,15 @@ function Rewound({
   hold: (holding: boolean) => void;
   undo: () => void;
 }) {
+  const held = useCallback(() => hold(true), [hold]);
+  const letGo = useCallback(() => hold(false), [hold]);
   return (
     <div
       className="relative"
-      onBlur={() => hold(false)}
-      onFocus={() => hold(true)}
-      onPointerEnter={() => hold(true)}
-      onPointerLeave={() => hold(false)}
+      onBlur={letGo}
+      onFocus={held}
+      onPointerEnter={held}
+      onPointerLeave={letGo}
     >
       <Notice
         action="Undo"
@@ -907,15 +954,37 @@ function RunAs({
   );
   // Kept for the next turn while one runs ("" kept is none).
   const advisor = next?.advisor ?? c.advisor ?? "";
-  const failedWith = (e: unknown) =>
-    failed(
-      `Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`
-    );
   // Each pick clears what a refused one said.
-  const pick = (change: Promise<unknown>) => {
-    failed(null);
-    change.catch(failedWith);
-  };
+  const pick = useCallback(
+    (change: Promise<unknown>) => {
+      failed(null);
+      change.catch((e: unknown) =>
+        failed(
+          `Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`
+        )
+      );
+    },
+    [failed]
+  );
+  const { id: task } = c;
+  const pickAdvisor = useCallback(
+    (a: string) => pick(zero.setAdvisor(task, a || null)),
+    [pick, task]
+  );
+  // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
+  const pickEffort = useCallback(
+    (e: string) => pick(zero.switchModel(task, provider, null, e)),
+    [pick, task, provider]
+  );
+  const pickModel = useCallback(
+    (p: Provider, m: string | null, e?: string) =>
+      pick(zero.switchModel(task, p, m, e ?? null)),
+    [pick, task]
+  );
+  const pickPermissions = useCallback(
+    (p: Permissions) => pick(zero.setPermissions(task, p)),
+    [pick, task]
+  );
   return (
     <>
       <ModelSelector
@@ -927,16 +996,15 @@ function RunAs({
         advisor={advisor}
         effort={effort}
         model={model}
-        onAdvisor={(a) => pick(zero.setAdvisor(c.id, a || null))}
-        // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
-        onEffort={(e) => pick(zero.switchModel(c.id, provider, null, e))}
-        onModel={(p, m, e) => pick(zero.switchModel(c.id, p, m, e ?? null))}
+        onAdvisor={pickAdvisor}
+        onEffort={pickEffort}
+        onModel={pickModel}
         pending={keptModel}
         provider={provider}
         providers={offered}
       />
       <PermissionsPick
-        onChange={(p) => pick(zero.setPermissions(c.id, p))}
+        onChange={pickPermissions}
         pending={next?.permissions !== undefined}
         provider={c.provider}
         value={permissions}
