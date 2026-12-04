@@ -45,7 +45,9 @@ test("Slack's app page carries chat:write only when agents may post", () => {
 test("an MCP server's arguments keep one with a space in it, there and back", () => {
   expect(argsOf("-y @acme/mcp")).toEqual(["-y", "@acme/mcp"]);
   expect(argsOf(`--name "my server"  --dir '/Users/a b/c'`)).toEqual(["--name", "my server", "--dir", "/Users/a b/c"]);
-  const kept = ["--name", "my server", "-y", `say "hi" now`, ""];
+  expect(argsOf(`--header="X-Key: a b" C:\\dir`)).toEqual(["--header=X-Key: a b", "C:\\dir"]);
+  expect(argsOf("--say it's fine")).toEqual(["--say", "it's", "fine"]);
+  const kept = ["--name", "my server", "-y", `say "hi" now`, "", `it's "x" y`, `a\\b c`];
   expect(argsOf(argsLine(kept))).toEqual(kept);
   expect(argsLine(["-y", "@acme/mcp"])).toBe("-y @acme/mcp");
 });
