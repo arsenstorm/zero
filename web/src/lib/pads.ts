@@ -1,33 +1,36 @@
 // Scratchpads, as zerod keeps them (pads.rs): Markdown notes in folders, shared with every agent, read and changed by
 // the `pad` op's tools (PROTOCOL.md).
 
-export type PadSummary = {
+export interface PadSummary {
   id: string;
   title: string;
   folder: string;
   link: string;
   updated: number;
   workspace: string;
-};
-export type PadSection = {
+}
+export interface PadSection {
   slug: string;
   title: string;
   level: number;
   line: number;
-};
+}
 export type Pad = PadSummary & {
   content: string;
   revision: string;
   sections: PadSection[];
 };
-export type PadMatch = {
+export interface PadMatch {
   id: string;
   title: string;
   section?: string;
   line: number;
   text: string;
-};
-export type PadList = { pads: PadSummary[]; folders: string[] };
+}
+export interface PadList {
+  pads: PadSummary[];
+  folders: string[];
+}
 
 // A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
 export function slugOf(title: string) {
@@ -76,12 +79,12 @@ export function padHref(href: string) {
 
 // A bare zero://pad/… address in Markdown's tree made a link, as GFM makes a bare https:// one (its trailing
 // punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
-type MdNode = {
+interface MdNode {
   type: string;
   value?: string;
   url?: string;
   children?: MdNode[];
-};
+}
 export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {

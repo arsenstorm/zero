@@ -1044,7 +1044,10 @@ function ShowCode({
 
 // "Confirm it's you" when the server asks: a fresh sign-in, and once the account has a passkey, by passkey only for the
 // strong changes.
-type Asking = { mode: "any" | "strong"; retry: () => void };
+interface Asking {
+  mode: "any" | "strong";
+  retry: () => void;
+}
 
 function useSensitive(setError: (said: string | null) => void) {
   const [asking, setAsking] = useState<Asking | null>(null);

@@ -5,7 +5,7 @@ import type { Range } from "./lines";
 import type { DiffInput } from "./patch";
 
 export type Shown = DiffInput | { file: { name: string; contents: string } };
-export type ViewProps = {
+export interface ViewProps {
   shown: Shown;
   split?: boolean;
   // Selecting lines (a diff's or a file's), for "Send to the task"; null when cleared.
@@ -14,7 +14,7 @@ export type ViewProps = {
   selected?: Range | null;
   // In a conversation: a short placeholder while its code loads.
   compact?: boolean;
-};
+}
 
 const Pierre = lazy(() => import("./pierre"));
 

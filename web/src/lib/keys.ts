@@ -2,27 +2,31 @@
 // the table, so the page can't drift from what the keys do. ⌘ on a Mac, Ctrl elsewhere.
 
 // shift "any": the key is the same with Shift or without (a "." that needs Shift on some layouts).
-export type Chord = {
+export interface Chord {
   key?: string;
   code?: string;
   mod?: true;
   shift?: true | "any";
   alt?: true;
-};
-export type Shortcut = { does: string; chord?: Chord; label?: string };
+}
+export interface Shortcut {
+  does: string;
+  chord?: Chord;
+  label?: string;
+}
 
 export const mac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
-type Pressed = {
+interface Pressed {
   key: string;
   code: string;
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
-};
+}
 
 // `code` for a digit with Shift or Option held: its key is then another character ("&", "¡").
 export function pressed(e: Pressed, chord: Chord, isMac = mac) {

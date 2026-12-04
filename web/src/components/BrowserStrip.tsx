@@ -5,13 +5,13 @@ import { zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
 // zerod's rows for a task (11745751): held is the tab the user took over; no tab title while it drives.
-type Row = {
+interface Row {
   id: string;
   name: string;
   driving?: boolean;
   held?: { tab: number; title: string } | null;
   stopped?: boolean;
-};
+}
 // A step in from what it sits on, as the queue's tab from the composer: the composer, or an ask card (itself
 // narrower when it sits on the queue's tab).
 const insets = {

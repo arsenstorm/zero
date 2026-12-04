@@ -29,7 +29,11 @@ if (process.env.RELAY_URL) {
   );
 }
 
-type Pipe = { origin: string; upstream?: WebSocket; held: string[] };
+interface Pipe {
+  origin: string;
+  upstream?: WebSocket;
+  held: string[];
+}
 Bun.serve<Pipe, never>({
   port: Number(port),
   hostname: "127.0.0.1",

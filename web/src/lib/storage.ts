@@ -3,19 +3,22 @@ import { bytes } from "./details";
 // Settings › Storage and Worktrees, as zerod's storage.rs answers them (build-dev/web/report-storage-35.md). Each read
 // answers at once with the last walk; `walking` while a new one runs, asked again until it ends.
 
-type Amount = { count: number; size: number | null };
+interface Amount {
+  count: number;
+  size: number | null;
+}
 export type StorageKind = Amount & {
   kind: string;
   clear: (Amount & { loses?: string }) | null;
   keeps: Amount & { why: string };
 };
-export type Storage = {
+export interface Storage {
   kinds: StorageKind[];
   walkedAt?: number;
   partial?: boolean;
   walking: boolean;
-};
-export type Worktree = {
+}
+export interface Worktree {
   path: string;
   project: string;
   branch: string | null;
@@ -27,13 +30,13 @@ export type Worktree = {
   removable: boolean;
   force: boolean;
   why: string | null;
-};
-export type Worktrees = {
+}
+export interface Worktrees {
   worktrees: Worktree[];
   walkedAt?: number;
   partial?: boolean;
   walking: boolean;
-};
+}
 
 // Each kind's name, and what one of it is called, as zerod lists them.
 export const kindNames: Record<

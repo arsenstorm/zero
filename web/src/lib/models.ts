@@ -5,8 +5,12 @@ import type { Provider } from "./zero";
 // What the lists give, and only that (PROTOCOL.md, New task's pickers). No list gives a model's context size: `context`
 // is said only where the id itself says it (Claude's "[1m]"), as the Mac does.
 // A level's `detail`: Codex's line for it.
-export type Level = { id: string; name: string; detail?: string };
-export type Model = {
+export interface Level {
+  id: string;
+  name: string;
+  detail?: string;
+}
+export interface Model {
   id: string;
   name: string;
   levels: Level[];
@@ -22,25 +26,29 @@ export type Model = {
   // Claude: Claude Code listed no effort levels for it (Haiku's empty list). Its `levels` are still Claude's five, as
   // PROTOCOL.md says; the Mac shows none for it.
   noEffort?: true;
-};
+}
 
 // A model as each list gives it: Claude Code's `initialize` (zerod's claudeModels, passed through), Codex's cache
 // (agent_models.rs codex) and `opencode models` (agent_models.rs opencode).
-export type ClaudeListed = {
+export interface ClaudeListed {
   value: string;
   resolvedModel?: string;
   displayName?: string;
   description?: string;
   supportedEffortLevels?: string[];
-};
-export type CodexListed = {
+}
+export interface CodexListed {
   id: string;
   name: string;
   detail?: string;
   levels?: Level[];
   defaultLevel?: string;
-};
-export type OpenCodeListed = { id: string; name: string; provider: string };
+}
+export interface OpenCodeListed {
+  id: string;
+  name: string;
+  provider: string;
+}
 export type Permissions = "auto" | "unrestricted";
 
 export const providerName: Record<string, string> = {

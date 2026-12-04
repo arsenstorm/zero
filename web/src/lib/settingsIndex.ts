@@ -6,14 +6,14 @@ import { keys, type Shortcut } from "./keys";
 // so the search can't say what the page doesn't; settingsIndex.test.ts checks the other pages still show each title.
 // A list (devices, servers) is found by its section: its entry's title is the section's.
 
-export type SettingsEntry = {
+export interface SettingsEntry {
   id: string;
   page: string;
   section: string;
   title: string;
   detail: string;
   keywords: string[];
-};
+}
 
 // The pages, by route: their titles as the sidebar shows them.
 export const pageTitles: Record<string, string> = {

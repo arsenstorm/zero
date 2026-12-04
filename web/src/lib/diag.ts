@@ -10,7 +10,11 @@ import {
   privateKeyOf,
 } from "./remote-link";
 
-export type Line = { name: string; ok: boolean | null; said: string };
+export interface Line {
+  name: string;
+  ok: boolean | null;
+  said: string;
+}
 
 /** The browser by its user agent, and whether it is an app hosting WebKit (WKWebView) rather than Safari. */
 export function host(ua: string): string {
@@ -74,7 +78,11 @@ async function idb<T>(
 type Kind = "ECDSA P-256" | "X25519" | "AES-GCM";
 export const KINDS: Kind[] = ["ECDSA P-256", "X25519", "AES-GCM"];
 // What is kept: the key, and for X25519 its public half's bytes to use it with.
-type Kept = { key: CryptoKey; pub?: ArrayBuffer; at: number };
+interface Kept {
+  key: CryptoKey;
+  pub?: ArrayBuffer;
+  at: number;
+}
 
 async function made(kind: Kind, extractable: boolean): Promise<Kept> {
   const at = Date.now();
@@ -579,7 +587,10 @@ export async function passkeys(): Promise<Line[]> {
   return lines;
 }
 
-type Prf = { enabled?: boolean; results?: { first?: ArrayBuffer } };
+interface Prf {
+  enabled?: boolean;
+  results?: { first?: ArrayBuffer };
+}
 const prfOf = (credential: Credential | null) =>
   (
     (credential as PublicKeyCredential | null)?.getClientExtensionResults() as

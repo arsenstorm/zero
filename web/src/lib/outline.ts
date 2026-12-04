@@ -3,14 +3,21 @@
 import { from } from "./words";
 import type { Item } from "./zero";
 
-export type Mark = { id: string; text: string; answer?: string | null };
+export interface Mark {
+  id: string;
+  text: string;
+  answer?: string | null;
+}
 
 // zerod's cut (pages.rs `outline`): characters, not UTF-16 units.
 const cut = (text: string, n: number) => [...text].slice(0, n).join("");
 
 // The outline as read, kept and brought up to date from the items the page holds. `closed`: whether the last mark's turn
 // has ended (its answer in, or a message after it), so a later final answer isn't its; undefined while unknown.
-export type Outline = { marks: Mark[]; closed?: boolean };
+export interface Outline {
+  marks: Mark[];
+  closed?: boolean;
+}
 
 // The kept outline after the items held now. They are the conversation's newest, unbroken (zero.ts keep), so with the
 // last mark among them it's rebuilt from there; without it (a task Zero and its workers drive: no message of the

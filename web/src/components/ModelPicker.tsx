@@ -417,7 +417,10 @@ function useAim() {
   };
 }
 
-type Point = { x: number; y: number };
+interface Point {
+  x: number;
+  y: number;
+}
 function inside(x: number, y: number, a: Point, b: Point, c: Point) {
   const side = (p: Point, q: Point) =>
     (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);

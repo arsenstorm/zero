@@ -3,10 +3,13 @@
 // image's Copy image and Save image), above a row's own items when it has a menu; elsewhere nothing, and no browser
 // menu either.
 
-export type Image = { src: string; name: string };
+export interface Image {
+  src: string;
+  name: string;
+}
 
 /** What was under the pointer, as plain facts. */
-export type Under = {
+export interface Under {
   /** A text field or editable text: its kind, "password" for a password field (nothing of it to copy). */
   field: "text" | "password" | null;
   readOnly: boolean;
@@ -14,14 +17,14 @@ export type Under = {
   selected: string;
   href: string | null;
   image: Image | null;
-};
+}
 
 /** Selected words, a link, an image: any of them, or none (then null). */
-export type Content = {
+export interface Content {
   text: string | null;
   href: string | null;
   image: Image | null;
-};
+}
 
 export type PageMenu =
   | { kind: "field"; cut: boolean; copy: boolean; paste: boolean }

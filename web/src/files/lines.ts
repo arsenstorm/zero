@@ -1,13 +1,18 @@
 // The text of the lines selected in a diff or a file, and the quote "Send to the task" puts in the composer. Taken from
 // the data drawn, never from the page: the rows are virtualized inside a shadow root.
 export type Side = "additions" | "deletions";
-export type Range = { start: number; end: number; side?: Side; endSide?: Side };
-export type Source = {
+export interface Range {
+  start: number;
+  end: number;
+  side?: Side;
+  endSide?: Side;
+}
+export interface Source {
   old?: string;
   new?: string;
   patch?: string;
   text?: string;
-};
+}
 
 const split = (text: string) => text.replace(/\n$/u, "").split("\n");
 

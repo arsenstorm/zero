@@ -2,7 +2,7 @@
 // LinkGroups), its own links and facts (TaskLinksList), and how long and how much what it left running has used.
 
 // One follow as zerod lists it (following.rs Followed): name and state are "" for a thread or a channel.
-export type Followed = {
+export interface Followed {
   session: string;
   topic: string;
   mine?: boolean;
@@ -14,26 +14,33 @@ export type Followed = {
   closed?: boolean;
   error?: string | null;
   lastPoll: number;
-};
+}
 
 // What a task left running (left.rs): `since` in ms, `memory` in bytes; a process's name is "" for a Watch device.
-export type LeftThing = {
+export interface LeftThing {
   id: string;
   kind: "process" | "simulator" | "container";
   name: string;
   since: number;
   memory: number;
   cpu: number;
-};
-export type Left = {
+}
+export interface Left {
   task: string;
   archived: boolean;
   settled: boolean;
   things: LeftThing[];
-};
+}
 // What a task's processes use now (uses.rs): bytes, percent of one core.
-export type Part = { memory: number; cpu: number };
-export type Uses = { cli: Part; mcp: Part; commands: Part };
+export interface Part {
+  memory: number;
+  cpu: number;
+}
+export interface Uses {
+  cli: Part;
+  mcp: Part;
+  commands: Part;
+}
 
 export const source = (f: Followed) => f.topic.split("/")[0];
 // The summary without its URL, or the topic before anything was read (FollowingView's title and url).
@@ -47,23 +54,23 @@ export function followTitle(f: Followed) {
 export const followUrl = (f: Followed) =>
   f.summary.split(" ").findLast((w) => w.startsWith("http")) ?? "";
 
-export type Change = {
+export interface Change {
   name: string;
   state: string;
   closed: boolean;
   follows: Followed[];
-};
-export type IssueLinks = {
+}
+export interface IssueLinks {
   ticket: string;
   issue?: Followed;
   changes: Change[];
   folded: boolean;
-};
-export type Groups = {
+}
+export interface Groups {
   issues: IssueLinks[];
   other: Followed[];
   channels: Followed[];
-};
+}
 
 // By issue: its Linear issue and pull requests (the same change in several repositories as one), done ones folded;
 // then what's about no issue, and the channels. `issues` in order, with whether each is done (undefined: no board).
@@ -220,13 +227,13 @@ export function bytes(count: number) {
 }
 
 /** zerod's `memory` while memory is short (null while fine): what holds it, by app, heaviest first. */
-export type MemoryShortage = {
+export interface MemoryShortage {
   critical: boolean;
   compressed: number;
   swapUsed: number;
   swapTotal: number;
   groups: { name: string; memory: number; processes: number; tasks: boolean }[];
-};
+}
 
 /** The notice's lines, as the Mac's MemoryNotice: the four heaviest, and Zero's tasks among them even when lighter. */
 export function memoryLines(short: MemoryShortage) {

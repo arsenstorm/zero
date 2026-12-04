@@ -308,13 +308,13 @@ export function NewTask({ home }: { home?: boolean }) {
   );
 }
 
-type Choice = {
+interface Choice {
   label: string;
   icon: IconName;
   value: string;
   options: [string, string][];
   onChange: (v: string) => void;
-};
+}
 
 // A choice in the composer's row: a quiet label that opens Zero's selector. On a phone, it's in Folded's ⋯.
 function Pick({ label, value, options, onChange }: Choice) {

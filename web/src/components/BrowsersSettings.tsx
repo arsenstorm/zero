@@ -29,13 +29,17 @@ import { Skeleton } from "./ui/skeleton";
 // own page: through the relay they're read-only, as clearing a blocked site from afar would open it to agents.
 
 // `order`: the paired extensions' keys, the default first; absent until the user picks one (job 3).
-type Kept = { blocked: string[]; dialogs: boolean; order?: string[] };
-type Attached = {
+interface Kept {
+  blocked: string[];
+  dialogs: boolean;
+  order?: string[];
+}
+interface Attached {
   id: string;
   name: string;
   version: string;
   connected?: boolean;
-};
+}
 
 const sample: Device = {
   key: "x",
@@ -319,7 +323,12 @@ function BlockedSites({
 
 // zerod's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
 // steps to load and pair it. The extension's popup sends the user here when zerod has a newer one.
-type Zip = { name: string; id: string; version: string; data: string };
+interface Zip {
+  name: string;
+  id: string;
+  version: string;
+  data: string;
+}
 // Read once a page load: the file is large, and Skullet draws the section twice (its sample, then the page).
 let zipOnce: Promise<Zip> | null = null;
 

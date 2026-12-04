@@ -20,7 +20,10 @@ export const Route = createFileRoute("/diag")({ component: Diag });
 
 // The last run's lines, in a plain record: a reload compares against them.
 const LAST = "zero.diag.last";
-type Run = { at: string; lines: Line[] };
+interface Run {
+  at: string;
+  lines: Line[];
+}
 
 function Diag() {
   const [lines, setLines] = useState<Line[]>([]);

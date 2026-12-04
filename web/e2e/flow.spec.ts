@@ -1278,7 +1278,11 @@ test("Add: a file or folder of the task's by its path, a scratchpad by its link"
 });
 
 test("Loops: the workspace's list, a new one, its words saved, its names and runs, Delete", async () => {
-  type Loop = { name: string; description: string; body: string };
+  interface Loop {
+    name: string;
+    description: string;
+    body: string;
+  }
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Tasks" })
@@ -3550,14 +3554,14 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
   const item = (name: string) =>
     page.getByRole("menuitem", { name, exact: true });
   const list = page.getByRole("list", { name: "Tasks" });
-  type Row = {
+  interface Row {
     session: string;
     task: string;
     workspace?: string;
     device?: string;
     own?: string;
     state: string;
-  };
+  }
   const shown = async () =>
     ((await op({ op: "board" })) as Row[]).filter(
       (r) => !r.device && (r.workspace ?? "zero") === "zero"

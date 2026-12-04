@@ -115,7 +115,9 @@ export function keep(email: string | null, secretKey: boolean) {
   kept.endorsement = undefined;
 }
 
-type Socket = { send(text: string): void };
+interface Socket {
+  send(text: string): void;
+}
 export const accountOps: Record<
   string,
   (ws: Socket, r: Json) => Promise<unknown>

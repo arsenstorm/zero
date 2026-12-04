@@ -11,14 +11,14 @@ export type Status =
   | "renamed"
   | "copied"
   | "typechange";
-export type ChangeRow = {
+export interface ChangeRow {
   path: string;
   status: Status;
   from?: string;
   insertions: number;
   deletions: number;
   binary: boolean;
-};
+}
 export type Changes =
   | {
       repo: true;
@@ -30,7 +30,7 @@ export type Changes =
     }
   | { repo: false; folder: string };
 export type Base = "head" | "turn";
-export type FileDiff = {
+export interface FileDiff {
   path: string;
   from?: string;
   status: Status;
@@ -39,23 +39,27 @@ export type FileDiff = {
   patch?: string;
   binary?: true;
   tooLarge?: true;
-};
-export type Entry = {
+}
+export interface Entry {
   name: string;
   kind: "dir" | "file" | "link";
   size: number;
   ignored?: true;
   status?: Status;
-};
-export type Folder = { path: string; entries: Entry[]; more?: number };
-export type FileText = {
+}
+export interface Folder {
+  path: string;
+  entries: Entry[];
+  more?: number;
+}
+export interface FileText {
   path: string;
   size: number;
   at: number;
   text?: string;
   more?: number;
   binary?: true;
-};
+}
 
 export const taskChanges = (session: string) =>
   zero.call("taskChanges", { session }) as Promise<Changes>;

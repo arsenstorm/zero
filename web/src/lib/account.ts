@@ -9,22 +9,22 @@ import { answersHere, zero } from "./zero";
 
 const API = "/api/auth";
 
-export type Machine = {
+export interface Machine {
   signing: string;
   noise: string;
   relay: string;
   mac: string;
-};
-export type Session = {
+}
+export interface Session {
   user: { id: string; email: string };
   session: { expiresAt: string; method?: string | null };
-};
-export type Passkey = {
+}
+export interface Passkey {
   id: string;
   createdAt: string;
   deviceType: string;
   backedUp: boolean;
-};
+}
 
 let served: Promise<boolean> | null = null;
 
@@ -156,11 +156,11 @@ function words(status: number, said?: string, code?: string) {
  *  leaves nothing behind; `allow` when this browser may give the Allow itself: paired with the machine before the
  *  step, zero.ts `answersHere`), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops
  *  before anything reaches the account server. */
-export type Hold = {
+export interface Hold {
   waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void;
   answered: () => void;
   signal: AbortSignal;
-};
+}
 
 /** The Allow given from this browser: null once zerod takes it, else its refusal's words, for the held line (B-46). */
 export const allowFrom = (ask: string) => () =>
@@ -351,11 +351,11 @@ export async function keepSecretKey(
 
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
  *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. */
-export type Kept = {
+export interface Kept {
   mac: string | null;
   email: string | null;
   secretKey: boolean;
-};
+}
 export const keptHere = () =>
   zero.call("accountKept", {}).then(
     (k) => k as Kept,
@@ -376,7 +376,11 @@ export const thisMachine = (
 /** What this browser has and lacks on the way from sign-up to a first task, a line each in words: signed in, a machine
  *  in the account, the Secret Key, this browser joined. `paired`: with a machine at all (null: not known yet);
  *  `mine`: that machine is in the account; `keeps`: whether it keeps a Secret Key (null: it doesn't say). */
-export type Standing = { name: string; ok: boolean; detail: string };
+export interface Standing {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
 export function standing(at: {
   email: string;
   machines: number;

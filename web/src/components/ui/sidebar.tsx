@@ -31,7 +31,10 @@ const MAX = 420;
 const WIDTH = 250;
 const KEY = "zero.sidebar";
 
-type Shape = { width: number; collapsed: boolean };
+interface Shape {
+  width: number;
+  collapsed: boolean;
+}
 const clamp = (width: number) => Math.min(MAX, Math.max(MIN, width));
 
 function stored(): Shape {

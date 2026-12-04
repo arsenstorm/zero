@@ -1,7 +1,11 @@
 // A change as an agent's step or approval carries it, made into what the diff view draws. The CLIs say it three ways:
 // Codex a unified diff's hunks (`@@ …`) for an update and the whole text for an add or a delete; Claude and ACP agents
 // the text taken out and put in, as `-` and `+` lines with no hunk header.
-export type Change = { path: string; kind: string; diff: string };
+export interface Change {
+  path: string;
+  kind: string;
+  diff: string;
+}
 export type DiffInput =
   | { patch: string }
   | {

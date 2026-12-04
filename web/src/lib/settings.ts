@@ -5,13 +5,13 @@ import type { Provider } from "./zero";
 
 // What Zero does about a command that looks stuck (stuck.rs Settings), sent whole: zerod fills a field left out with its
 // default, so a change sent alone would reset the rest.
-export type Stuck = {
+export interface Stuck {
   when: "tell" | "stop" | "never";
   hungMinutes: number;
   times: number;
   floorMinutes: number;
   never: string[];
-};
+}
 export const stuckDefaults: Stuck = {
   when: "tell",
   hungMinutes: 3,
@@ -21,7 +21,11 @@ export const stuckDefaults: Stuck = {
 };
 
 // A model the user added for an agent: the pickers list it after the CLI's own.
-export type CustomModel = { cli: Provider; id: string; name: string };
+export interface CustomModel {
+  cli: Provider;
+  id: string;
+  name: string;
+}
 // The list `configure` gets when one is added (it replaces the whole list; the same id again replaces that model): null
 // while zerod's list was never read, as a list made from nothing would drop every model kept.
 export const withModel = (
@@ -36,7 +40,7 @@ export const withModel = (
     : null;
 
 // `settings`' answer: each unset field is zerod's default (below). Times in seconds.
-export type ZeroSettings = {
+export interface ZeroSettings {
   // An answer can be taken back this long (2 s unset).
   takeBack?: number;
   // An ask without its own expiry waits this long (an hour unset).
@@ -64,15 +68,15 @@ export type ZeroSettings = {
   git?: AgentGit;
   // The agents' signing key, chosen on zerod's machine only (gitKey isn't open to a browser).
   gitPublicKey?: string;
-};
+}
 
-export type AgentGit = {
+export interface AgentGit {
   enabled: boolean;
   login: string;
   name: string;
   email: string;
   [kept: string]: unknown;
-};
+}
 export const gitOf = (settings: ZeroSettings): AgentGit => ({
   enabled: false,
   login: "",
@@ -152,12 +156,12 @@ export const stuckWhen: [string, Stuck["when"]][] = [
 
 // An MCP server (mcp_servers.rs McpServer). A value is kept in the Keychain (the Mac's: a browser can't set one), in
 // Zero's file, or fetched by the server's own command. Listed to a browser without any value (devices.rs hide_values).
-export type McpValue = {
+export interface McpValue {
   name: string;
   value?: string | null;
   from?: "keychain" | "command" | "file";
-};
-export type McpServer = {
+}
+export interface McpServer {
   id: string;
   name: string;
   command?: string | null;
@@ -174,7 +178,7 @@ export type McpServer = {
   signedIn?: boolean;
   waiting?: boolean;
   notNow?: boolean;
-};
+}
 export const blankServer = (): McpServer => ({
   id: "",
   name: "",
@@ -235,16 +239,16 @@ export function toSave(server: McpServer, remote: boolean): McpServer {
 }
 
 // Connections (server/integrations.rs `state_of`): who each is connected as; never a token.
-export type SlackTeam = {
+export interface SlackTeam {
   team: { id: string; name: string; domain: string };
   channels?: unknown;
-};
-export type Integrations = {
+}
+export interface Integrations {
   github: string | null;
   linear: string | null;
   linearTeams?: unknown;
   slack: SlackTeam[];
-};
+}
 
 // Slack's page for making Zero's app in a workspace, filled in from its manifest (ZeroCore's Slack.createAppURL), with
 // chat:write only when agents may post.
@@ -284,7 +288,7 @@ export function slackAppUrl(posts: boolean) {
 }
 
 // A browser or phone paired with zerod (devices.rs): `you` is the one asking. Times in seconds.
-export type Device = {
+export interface Device {
   key: string;
   name: string;
   kind: "browser" | "phone" | "mac" | "extension";
@@ -294,29 +298,37 @@ export type Device = {
   via?: string | null;
   lastSeen?: number | null;
   you: boolean;
-};
+}
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
-export type DeviceNotice = {
+export interface DeviceNotice {
   change: "added" | "removed";
   name: string;
   kind: "browser" | "phone" | "mac" | "extension";
   at: number;
-};
+}
 // Linking another zerod as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
 // check code (`tunnel`; `pairWith` gives the same, as `pairing`).
-export type MacLink = { link: string; code: string; until: number };
-export type MacPairing = { id: string; name: string; check: string };
+export interface MacLink {
+  link: string;
+  code: string;
+  until: number;
+}
+export interface MacPairing {
+  id: string;
+  name: string;
+  check: string;
+}
 // What the other Mac may do on this one. A page grants at most Work: anything else is sent as Work.
 export type MacLevel = "watch" | "work";
 export const macLevel = (level: string): MacLevel =>
   level === "watch" ? "watch" : "work";
-export type PairLink = {
+export interface PairLink {
   link: string;
   code: string;
   until: number;
   console?: string | null;
-};
+}
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A call for a page with one error line: zerod's refusal said there, the line cleared once a call lands; whether it held. */

@@ -11,7 +11,7 @@ import { browserName } from "./browser-name";
 // `privateKey`, still read as it is: the wasm is given only its public half and one DH), and the pairing code until
 // zerod has taken it. While a new link pairs, the pairing that worked before it is kept as
 // `previous`: a code refused gives it back, never drops it.
-export type Pairing = {
+export interface Pairing {
   relay: string;
   mac: string;
   macKey: string;
@@ -22,7 +22,7 @@ export type Pairing = {
   // The code it was paired by, once taken: that link opened again is this pairing, not a new one.
   pairedBy?: string;
   previous?: Pairing;
-};
+}
 
 // The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
 export const again = (hostname: string) =>
@@ -141,11 +141,11 @@ export const pairing = {
  * the page's origin can unwrap it as extractable and export the private half for good, where a plain one can only be
  * used while the page runs. The strict CSP (no inline or foreign script) and removing the browser in Devices bound it.
  */
-export type Wrapped = {
+export interface Wrapped {
   aes: CryptoKey;
   iv: Uint8Array<ArrayBuffer>;
   wrapped: ArrayBuffer;
-};
+}
 
 const base64 = (buffer: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(buffer)));
@@ -372,7 +372,7 @@ const module = askedOnce(() =>
     .then((buffer) => WebAssembly.compile(buffer))
 );
 
-export type Exports = {
+export interface Exports {
   memory: WebAssembly.Memory;
   alloc(len: number): number;
   noise_out(): number;
@@ -399,7 +399,7 @@ export type Exports = {
   ): number;
   noise_join_code(): number;
   noise_join_endorsed(at: number, len: number): number;
-};
+}
 
 export async function session(): Promise<Exports> {
   return (await WebAssembly.instantiate(await module(), {}))

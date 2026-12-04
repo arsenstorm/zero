@@ -331,7 +331,10 @@ function ChangeList({
   );
 }
 
-type Fresh = { n: number; paths: string[] };
+interface Fresh {
+  n: number;
+  paths: string[];
+}
 const touches = (fresh: Fresh, path: string) =>
   fresh.n > 0 && (!fresh.paths.length || fresh.paths.includes(path));
 

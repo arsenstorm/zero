@@ -3,11 +3,11 @@ import { zero } from "./zero";
 
 // "Open in": the apps on zerod's machine a task's folder opens in (zerod's openTargets and openIn, c2a09bef), as the
 // Mac's menu (OpenIn.swift). zerod lists them in the Mac's order; the page keeps which one was used last.
-export type OpenTarget = {
+export interface OpenTarget {
   id: string;
   name: string;
   kind: "finder" | "editor" | "xcode" | "terminal";
-};
+}
 
 export const openIcon: Record<OpenTarget["kind"], IconName> = {
   finder: "folder",

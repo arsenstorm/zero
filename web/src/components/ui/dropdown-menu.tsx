@@ -77,11 +77,11 @@ const coarse = () =>
   typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 
 // The menu's drill state, inside its popup, so it goes when the menu closes: the open submenu, and where it shows.
-type Drilled = {
+interface Drilled {
   open: string | null;
   into: (id: string | null) => void;
   slot: HTMLElement | null;
-};
+}
 const Drilling = createContext<Drilled | null>(null);
 // A submenu's id and its trigger's words, for the row back.
 const Sub = createContext<{

@@ -5,13 +5,13 @@ import { type BoardRow, type Summary, useZero, type Workspace } from "./zero";
 // The other Macs' tasks, as zerod's federation mirrors them to a client that asks with `macs: true` (federation.rs):
 // each id ends "@<that Mac's short id>", `device` is that Mac's key, `deviceName` its name as this Mac knows it. An away Mac keeps its tasks as last seen (status
 // "offline", `since` its last seen) but sends no board rows or asks; one over its day's budget says until when.
-export type Mirrored = {
+export interface Mirrored {
   device?: string | null;
   deviceName?: string | null;
   status?: string | null;
   since?: number | null;
   limitedUntil?: number | null;
-};
+}
 
 /**
  * Whether another Mac's task is away with its Mac (federation.rs `offline`): "offline" with `since`, its last seen (null
@@ -24,20 +24,20 @@ export const away = (t: Mirrored | undefined) =>
 export const mirrored = (id: string) => id.includes("@");
 
 // A workspace of that Mac's, named by it; `name` null for its tasks before it names them (or one it doesn't list).
-export type Place = {
+export interface Place {
   workspace: string;
   name: string | null;
   space?: Workspace;
   leads: BoardRow[];
-};
-export type Machine = {
+}
+export interface Machine {
   key: string;
   name: string;
   away: boolean;
   since: number | null;
   limitedUntil: number | null;
   places: Place[];
-};
+}
 
 // A Mac's key and name: a device listed, or one a mirrored record names.
 type Named = Pick<Device, "key" | "name">;
@@ -154,14 +154,14 @@ export function machines(
 // list), the linked Macs by name,
 // pairings waiting for the user to check their code, then the browsers and phones, this browser first, the rest by
 // when each was last seen; those not seen for 30 days apart (notSeenLately).
-export type DeviceRow = {
+export interface DeviceRow {
   id: string;
   name: string;
   kind: Device["kind"];
   detail?: string;
   device?: Device;
   pairing?: MacPairing;
-};
+}
 
 /** When a device was last here (seconds): now while connected, else zerod's `lastSeen`, else when it was added. */
 export const seenAt = (d: Device, now: number) =>

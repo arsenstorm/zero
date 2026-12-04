@@ -7,7 +7,7 @@ import { StatePill } from "./StateIcon";
 import { Icon, type IconName } from "./ui/icon";
 
 // What a sidebar row's card shows: the task's name and state, where it is, what it handed the user, its open asks.
-export type Seen = {
+export interface Seen {
   title: string;
   state: BoardState;
   // What its workers call for beyond its own state: "1 worker needs you".
@@ -19,7 +19,7 @@ export type Seen = {
   queued?: number;
   held?: boolean;
   wakes?: number | null;
-};
+}
 
 // The Mac's TaskPeek: beside the sidebar, 4 px above the row's top, while the pointer rests on the row or on the card
 // (a pointer's only: touch has none); a click on it opens the task. Drawn in place, at once, on a menu's card.

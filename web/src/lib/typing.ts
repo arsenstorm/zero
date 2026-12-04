@@ -2,24 +2,24 @@
 // answer to where a key press goes. "shortcut": one of the page's single keys has it (1 to 9 on a docked choice; never a
 // letter: every letter types). "composer": the composer takes the focus in keydown, and the key's own default types it there (so
 // layouts, dead keys and input methods hold). "nothing": the key is whoever's it was.
-export type Key = {
+export interface Key {
   key: string;
   meta: boolean;
   ctrl: boolean;
   alt: boolean;
   composing: boolean;
-};
+}
 // `field`: something editable has the focus. `control`: something Space means something to has it (a button, a
 // link, anything in an ask card); the page itself focused by a click (`main`) is nothing focused.
 // `cover`: a dialog, a menu or a list is open over the page. `draft`: the composer holds words.
 // `picks`: how many numbered answers the docked card offers (none for a run: no key approves one).
-export type At = {
+export interface At {
   field: boolean;
   control: boolean;
   cover: boolean;
   draft: boolean;
   picks: number;
-};
+}
 
 export const FIELDS = "input, textarea, select, [contenteditable]";
 export const CONTROLS =

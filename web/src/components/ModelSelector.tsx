@@ -21,16 +21,20 @@ import { Skeleton, useRead } from "./ui/skeleton";
 // one card, the details following the highlighted row, a pick that opens at once.
 
 // A model as the list shows it; `id` null is the agent's own default (an agent whose list is empty or not in yet).
-export type Row = {
+export interface Row {
   key: string;
   provider: Provider;
   id: string | null;
   name: string;
   model?: Model;
-};
-export type Group = { value: string; provider: Provider; items: Row[] };
+}
+export interface Group {
+  value: string;
+  provider: Provider;
+  items: Row[];
+}
 
-export type AccountPick = {
+export interface AccountPick {
   signin?: string | null;
   // During a turn: shown, but off (zerod takes another account between turns only).
   busy?: boolean;
@@ -38,7 +42,7 @@ export type AccountPick = {
   others?: (provider: Provider) => string | null;
   // With the agent it is an account of: the highlighted model's.
   onChange: (id: string, provider: Provider) => void;
-};
+}
 
 export function ModelSelector({
   providers,

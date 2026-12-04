@@ -787,14 +787,14 @@ const tooLarge = (name: string) =>
   `${name} is over 1 GB: it goes to the Mac in parts, and that would take 15 minutes or more.`;
 
 // A file taken for the message: an image's or video's preview at once, its path once kept on the Mac.
-type Attached = {
+interface Attached {
   id: string;
   file: File;
   preview: string;
   kept: Promise<string>;
   path?: string;
   error?: string;
-};
+}
 const kindOfPath = (path: string) => kindOf(typeOf(nameOf(path)));
 // One already kept on the machine, known by its path: given back to the box, or a draft's.
 const byPath = (path: string, preview?: string): Attached => {

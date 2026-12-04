@@ -83,7 +83,7 @@ export function markdown(title: string, items: Item[]): string {
 
 /** What a prompt to carry the work on elsewhere is made of. `now`: where it stands, its agent's last note. `follows`:
  *  what it follows, a line each. `pending`: open asks, what it needs from the user, messages queued, issues not done. */
-export type Brief = {
+export interface Brief {
   title: string;
   folder: string;
   ticket?: string | null;
@@ -92,7 +92,7 @@ export type Brief = {
   answer?: string | null;
   follows?: string[];
   pending?: string[];
-};
+}
 
 /** A prompt that stands on its own: another agent, given only this, can carry on the work. */
 export function prompt(brief: Brief): string {

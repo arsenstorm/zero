@@ -277,14 +277,14 @@ export function notices(text: string): string[] {
 // `name`: the command's first line, or the ask's title. `outcome`: the Mac's words (Ask.runEnd, an option's own
 // words), and "timed out", which the Mac lacked. `tone`: a failed run red, a lost one orange. `output`: what the run
 // printed, or the words that came with the answer; null when there is nothing to open.
-export type AskNotice = {
+export interface AskNotice {
   id: string;
   name: string;
   command: boolean;
   outcome: string;
   tone?: "red" | "orange";
   output: string | null;
-};
+}
 export function askNotice(notice: string): AskNotice | null {
   const quoted = (open: string, close: string) => {
     const start = notice.indexOf(open);
@@ -655,13 +655,13 @@ export function quietWords(names: string[], turns: number, zeroOnly: boolean) {
 
 // What's wrong with a task, as zerod's `Conversation::attention` orders it (the Mac's `attention`, its trouble only):
 // waiting on the user comes first, then a usage limit, a stall, a failure.
-type Troubled = {
+interface Troubled {
   approvals?: unknown[];
   usage?: { limited: boolean; resetsAt?: number | null } | null;
   failure?: { kind: string; message: string; again?: string } | null;
   stalled?: string | null;
   items: Item[];
-};
+}
 export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
   if (c.approvals?.length) {
     return null;
@@ -839,7 +839,7 @@ export function shellWords(line: string) {
 
 // A `zero` command the agent ran, named for what it did (the Mac's AgentIcons.step); null for the rest (asks have
 // their own line, lookups stay commands). Shown so only once it succeeded.
-export type ZeroStep = {
+export interface ZeroStep {
   did:
     | "spawn"
     | "send"
@@ -852,7 +852,7 @@ export type ZeroStep = {
     | "blocked";
   words: string;
   detail: string;
-};
+}
 export function zeroStep(command: string): ZeroStep | null {
   const words = shellWords(command);
   if (words.length < 2 || words[0] !== "zero") {
@@ -1017,13 +1017,13 @@ export function tableCell(text: string, column: string): Cell {
 // zerod's message to an agent about what it follows (following.rs `format`), read back for the conversation (the
 // Mac's FollowEvents): each thing followed, under its line (`topic  —  title`, its link on the next), and its events,
 // two spaces in, their words and link four.
-export type Followed = {
+export interface Followed {
   topic: string;
   name: string;
   title: string;
   url?: string;
   events: { summary: string; body: string; url?: string; mine: boolean }[];
-};
+}
 const ECHO = " (you: possibly your own action echoing back)";
 export function followed(text: string): Followed[] {
   const [head, ...lines] = text.split("\n");

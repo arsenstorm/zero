@@ -489,12 +489,12 @@ const mac =
 
 // The formatting bar (the Mac's PadToolbar): each button does what its shortcut does. Laid out in both views, shown
 // while writing, so the text doesn't move as it comes and goes; a button keeps the field's focus and selection.
-type Tool = {
+interface Tool {
   icon: IconName;
   name: string;
   keys?: string;
   run?: (editor: Editor) => unknown;
-};
+}
 const tools: (Tool | null)[] = [
   {
     icon: "text-bold",

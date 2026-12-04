@@ -126,14 +126,14 @@ const UNREACHED =
  *  waits for a member's answer, which the machine gives up on after 5 minutes. */
 export const WAIT = { answer: 20_000, ask: 6 * 60_000 };
 
-type Way = {
+interface Way {
   // 3b: the six digits, once message 3 is sent.
   shown?: (code: string) => void;
   refused: string;
   // Closed after message 1, with no message 2: the machine is off, or won't take this way now.
   early: string;
   signal?: AbortSignal;
-};
+}
 
 /**
  * The join's Noise XX to the machine through its relay (web/PROTOCOL.md, "Joining by the Secret Key or a member's

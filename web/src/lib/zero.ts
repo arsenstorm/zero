@@ -68,15 +68,19 @@ export type ItemKind =
 
 // A message of the user's on its way to the model (model.rs Delivery), each in ms: written to the CLI; received, when
 // the CLI said the model has it; lost, when the process ended first.
-export type Delivery = { written: number; received?: number; lost?: number };
+export interface Delivery {
+  written: number;
+  received?: number;
+  lost?: number;
+}
 // The current error, by kind, and what Zero does next (model.rs Failure).
-export type Failure = {
+export interface Failure {
   kind: "limit" | "signIn" | "network" | "model" | "other";
   message: string;
   again?: string;
-};
+}
 // The limits the CLI last reported for the task's account (model.rs Usage; Unix seconds).
-export type TaskUsage = {
+export interface TaskUsage {
   limited: boolean;
   resetsAt?: number | null;
   windows: {
@@ -87,17 +91,17 @@ export type TaskUsage = {
     model?: string;
   }[];
   noLimits?: boolean;
-};
+}
 
-export type Item = {
+export interface Item {
   id: string;
   turn?: string | null;
   kind: ItemKind;
   status: "running" | "done" | "failed" | "declined";
   at?: number | null;
-};
+}
 
-export type Conversation = {
+export interface Conversation {
   id: string;
   // Another Mac's task: that Mac's key; its pictures and uploads are made there (lib/network.ts).
   device?: string | null;
@@ -134,7 +138,7 @@ export type Conversation = {
   // While it's open in the terminal on zerod's machine (model.rs Opened): the CLI's process there.
   terminal?: { id: string; mark: number } | null;
   seq: number;
-};
+}
 
 // One issue a lead drives (model.rs Issue): who has it, where it stands in the lead's words, since when (ms).
 export type IssueState =
@@ -144,7 +148,7 @@ export type IssueState =
   | "waiting"
   | "parked"
   | "done";
-export type Issue = {
+export interface Issue {
   ticket: string;
   state: IssueState;
   text: string;
@@ -155,10 +159,10 @@ export type Issue = {
   pr?: string | null;
   // The lead's own columns (`--field "Merge risk=Medium"`).
   fields?: { name: string; value: string }[];
-};
+}
 
 // A provider's request to run something, in the conversation: answered with one of its choices (`decide`).
-export type Approval = {
+export interface Approval {
   id: string;
   kind: "command" | "fileChange" | "tool";
   title: string;
@@ -171,7 +175,7 @@ export type Approval = {
     label: string;
     kind: "allow" | "allowSession" | "allowAlways" | "deny" | "stop";
   }[];
-};
+}
 
 export type BoardState =
   | "needsYou"
@@ -188,7 +192,7 @@ export type BoardState =
   | "idle"
   | "offline";
 
-export type BoardRow = {
+export interface BoardRow {
   session: string;
   // Another Mac's row: that Mac's key (federation.rs).
   device?: string | null;
@@ -228,10 +232,10 @@ export type BoardRow = {
   place?: string;
   path?: string | null;
   wakes?: number | null;
-};
+}
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
-export type Member = {
+export interface Member {
   session: string;
   state: BoardState;
   place?: string;
@@ -241,16 +245,20 @@ export type Member = {
   queued?: Queued[];
   held?: boolean;
   next?: BoardRow["next"];
-};
+}
 // A message of the user's queued for after the current turn (model.rs Queued): sent on, its item keeps the id.
-export type Queued = { id: string; text: string; images?: string[] };
+export interface Queued {
+  id: string;
+  text: string;
+  images?: string[];
+}
 // An open ask on a row: a run named by its command.
-export type Waiting = {
+export interface Waiting {
   id: string;
   title: string;
   kind?: string;
   command?: string | null;
-};
+}
 
 // A task as `list` gives it, without its items: `parent` is its lead, for a worker.
 // Another Mac's (`macs: true`) also carries its `device`, and away, `status` "offline" and `since` (lib/network.ts).
@@ -271,7 +279,7 @@ export type AskState =
   | "answered"
   | "declined"
   | "expired";
-export type Ask = {
+export interface Ask {
   id: string;
   // Another Mac's ask: that Mac's key (lib/network.ts).
   device?: string | null;
@@ -313,11 +321,11 @@ export type Ask = {
   // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values: approved only
   // on zerod's own page, as zerod refuses it through the relay (connection.rs).
   mcp?: { name: string } | null;
-};
+}
 
 // An archived task (archive.rs): when it went, its workers that went with it, its lead for a worker archived on its
 // own, and what it last heard while archived.
-export type Archived = {
+export interface Archived {
   id: string;
   task: string;
   at: number;
@@ -326,31 +334,31 @@ export type Archived = {
   parent?: string | null;
   quiet?: string | null;
   quietAt?: number | null;
-};
+}
 
 // A workspace (workspaces.rs): its glyph a Nucleo icon's name or an emoji, its colour a name ("teal") or "" for none.
 // `plainAnswers`: its tasks' agents follow the answer rules; unset, as Settings say. "zero" is always there.
-export type Workspace = {
+export interface Workspace {
   id: string;
   name: string;
   glyph?: string;
   color?: string;
   plainAnswers?: boolean;
-};
+}
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
 // `images`: its attachments' paths; an image's preview (its object URL) is drawn from `seen` until zerod's copy comes.
-export type Sending = {
+export interface Sending {
   id: string;
   session: string;
   text: string;
   at: number;
   images: string[];
-};
+}
 
 export type Status = "pairing" | "connecting" | "ready" | "offline";
 
-type State = {
+interface State {
   status: Status;
   rows: BoardRow[];
   tasks: Summary[];
@@ -428,10 +436,10 @@ type State = {
   answerRefused?: Record<string, string>;
   // A refusal whose control went with the guess (an archived task's menu, the page Save for later left): the Rail says it.
   failure?: string | null;
-};
+}
 
 // Something saved for later (later.rs Item): a note, or a task saved whole (`resume`, its session). Times in seconds.
-export type LaterItem = {
+export interface LaterItem {
   id: string;
   note: string;
   artifact?: string;
@@ -444,11 +452,14 @@ export type LaterItem = {
   suggested: boolean;
   link: string;
   resume?: string;
-};
+}
 
-export type Project = { path: string; name: string };
+export interface Project {
+  path: string;
+  name: string;
+}
 // An account an agent can run as (signins.rs SignIn); `pending` while it's still signing in.
-export type SignIn = {
+export interface SignIn {
   id: string;
   cli: Provider;
   kind: string;
@@ -456,12 +467,15 @@ export type SignIn = {
   plan?: string;
   variable?: string;
   pending?: boolean;
-};
+}
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
 // extractable, so no script on the page (or anything that reads the profile's storage as data) can send it elsewhere.
 // Every connection signs zerod's fresh challenge with it (web/PROTOCOL.md).
-type Key = { privateKey: CryptoKey; publicKey: string };
+interface Key {
+  privateKey: CryptoKey;
+  publicKey: string;
+}
 
 const keys = {
   open(): Promise<IDBDatabase> {
@@ -552,11 +566,11 @@ const states: Record<BoardState, string> = {
 };
 export const stateTitle = (state: BoardState) => states[state] ?? state;
 
-type Guess = {
+interface Guess {
   change: (state: State) => Partial<State>;
   keys: string[];
   answered: boolean;
-};
+}
 type Fields = Record<string, any>;
 
 // A task's own state, on its row and as a worker on its lead's; a lead's shown state stays raised while a worker needs

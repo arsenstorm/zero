@@ -1007,7 +1007,11 @@ function RemoveAccount({
 }
 
 // A sign-in under way: zerod's answer (the page, and Codex's code), then the code sent (Claude), then its end.
-type Started = { id: string; page: string | null; code?: string | null };
+interface Started {
+  id: string;
+  page: string | null;
+  code?: string | null;
+}
 
 function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   if (way.flow === "key") {

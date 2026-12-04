@@ -794,12 +794,12 @@ const afloat =
 // A lead and, shown, its workers, a row each on a branch from under its title, with no gap between them: the branch
 // runs unbroken. `holder`: the worker row that holds a
 // worker's worker open (it has no row of its own).
-type Hover = {
+interface Hover {
   enter: (e: PointerEvent<HTMLElement>, id: string) => void;
   leave: () => void;
   press: () => void;
   focus: (e: FocusEvent<HTMLElement>, id: string) => void;
-};
+}
 
 function Lead({
   lead,

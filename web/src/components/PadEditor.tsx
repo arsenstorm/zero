@@ -114,7 +114,7 @@ function shown(doc: DocNode, folded: string) {
   return DecorationSet.create(doc, found);
 }
 
-export type PadEditorProps = {
+export interface PadEditorProps {
   /** The pad's Markdown, without its folded title line. */
   text: string;
   /** The title folded away, if one is: its anchor is taken. */
@@ -128,7 +128,7 @@ export type PadEditorProps = {
   focused: (on: boolean) => void;
   /** ⌘K: the page asks for the link's address. */
   link: () => void;
-};
+}
 
 export default function PadEditor(props: PadEditorProps) {
   const { text } = props;

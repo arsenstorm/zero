@@ -1,20 +1,20 @@
 // The composer's "/" and "@" suggestions, as the Mac's (ComposeField.trigger, Composer.suggest and accept): which word
 // is being completed, what it offers, and the words once one is taken.
 
-export type Suggestion = {
+export interface Suggestion {
   kind: "command" | "loop";
   insert: string;
   detail?: string;
-};
+}
 
 // The word at the caret when it starts with "/" or "@": `query` is what is typed before the caret, which the list
 // matches; `start` and `end` hold the whole word, past the caret too, as a pick replaces all of it.
-export type Word = {
+export interface Word {
   symbol: "/" | "@";
   query: string;
   start: number;
   end: number;
-};
+}
 
 export function wordAt(
   text: string,

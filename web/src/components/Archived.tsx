@@ -112,10 +112,10 @@ const sample: Archived[] = [1, 2, 3].map((n) => ({
 }));
 
 // Unarchive goes at once (zero.guess); refused, the row comes back saying why.
-type Ops = {
+interface Ops {
   unarchive: (id: string) => void;
   refused: (id: string) => string | undefined;
-};
+}
 
 function List({
   archived,

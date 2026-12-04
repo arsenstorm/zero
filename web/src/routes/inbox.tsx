@@ -24,7 +24,10 @@ import {
 } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
-type Search = { show?: "answered"; agent?: string };
+interface Search {
+  show?: "answered";
+  agent?: string;
+}
 
 export const Route = createFileRoute("/inbox")({
   component: InboxPage,

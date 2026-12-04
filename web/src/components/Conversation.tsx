@@ -97,10 +97,10 @@ type Task = Pick<Held, "id" | "provider" | "advisor">;
 const Turn = createContext<Task | null>(null);
 // The user's messages that wait in the CLI's queue (Queued), and the one whose turn failed: few, and the same object
 // while they stay.
-type Waits = {
+interface Waits {
   waiting: Record<string, Waiting>;
   failed: ReturnType<typeof unanswered>;
-};
+}
 const Waits = createContext<Waits>({ waiting: {}, failed: null });
 // Going back to a message of yours: the one picked (its bar under it) and how to pick one.
 const Rewinding = createContext<((id: string) => void) | null>(null);
@@ -110,11 +110,11 @@ const Deliveries = createContext<Record<string, Said[]>>({});
 const Last = createContext<string | undefined>(undefined);
 const RewindBar = lazy(() => import("./Rewind"));
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
-export type Rewinds = {
+export interface Rewinds {
   rewound: (back: Rewound, choice: Choice) => void;
   branched: (back: Rewound) => void;
   cancelled: () => void;
-};
+}
 
 // `endRoom`: room kept under the last row, for what's docked over the page's end. `onBelow`: told how far the view's
 // foot is above the content's end as the page scrolls or its view changes (0 at the end).
@@ -1236,12 +1236,12 @@ const sameBlock = (a: Block, b: Block) => {
     a.items.every((i, n) => i === b.items[n])
   );
 };
-type RowProps = {
+interface RowProps {
   block: Block;
   target: string;
   answered?: boolean;
   followed?: boolean;
-};
+}
 const Row = memo(
   BlockView,
   (a: RowProps, b: RowProps) =>

@@ -14,7 +14,10 @@ declare module "@tanstack/react-router" {
 }
 
 export type Kept = Record<string, string>;
-type Lists = { tasks: Summary[]; rows: BoardRow[] };
+interface Lists {
+  tasks: Summary[];
+  rows: BoardRow[];
+}
 
 // A task's workspace: its lead's row's. None for another machine's task (its workspaces aren't this one's), nor for
 // one not on the board (archived, saved for later, not read yet).

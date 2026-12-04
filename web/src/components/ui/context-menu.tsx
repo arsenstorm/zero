@@ -223,16 +223,16 @@ function ContentItems({ content }: { content: Offered }) {
 }
 
 // What the page's menu works on: the field, and its selection as it was at the right-click (the menu takes the focus).
-type Field = {
+interface Field {
   element: HTMLInputElement | HTMLTextAreaElement | HTMLElement;
   start: number | null;
   end: number | null;
-};
-type Opened = {
+}
+interface Opened {
   offer: NonNullable<Offer>;
   field: Field | null;
   paste: boolean;
-};
+}
 
 const TEXT = /^(text|search|email|url|tel|password|number)$/u;
 

@@ -52,7 +52,10 @@ export function toolName(raw: string) {
 
 // A given message in its parts (the Mac's ConversationItem.parts): zerod joins the reports that waited, each with its
 // own from-line; split at every such line outside a fence, each part keeping its sender.
-export type Part = { from: string; text: string };
+export interface Part {
+  from: string;
+  text: string;
+}
 export function parts(first: string, text: string): Part[] {
   const pieces: { from: string; lines: string[] }[] = [
     { from: first, lines: [] },

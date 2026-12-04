@@ -5,7 +5,7 @@ import { stamp } from "./words";
 import type { Ask, BoardRow, SignIn } from "./zero";
 
 // A share of one of an account's windows (zerod's model.rs UsageWindow), as its CLI last said it.
-export type UsageWindow = {
+export interface UsageWindow {
   // "5 hours" or "7 days".
   name: string;
   // 0 to 1.
@@ -15,19 +15,19 @@ export type UsageWindow = {
   readAt?: number;
   // The model family it limits ("fable"), when the provider limits that model on its own; none, the whole account.
   model?: string;
-};
+}
 
 // An account's usage (model.rs Usage): `limited` until `resetsAt`; `noLimits` for a plan without windows (an API key's).
-export type Usage = {
+export interface Usage {
   limited: boolean;
   resetsAt?: number | null;
   windows: UsageWindow[];
   noLimits?: boolean;
-};
+}
 
 // signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, when a
 // turn last ended on it, and why one that went without signing in failed (kept ten minutes; `at` in seconds).
-export type Accounts = {
+export interface Accounts {
   signins: SignIn[];
   defaults: Partial<Record<string, string>>;
   usage: Record<string, Usage>;
@@ -42,8 +42,11 @@ export type Accounts = {
   };
   /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
   found?: Partial<Record<string, boolean>>;
-};
-export type KeychainNote = { reason: string; cure: string };
+}
+export interface KeychainNote {
+  reason: string;
+  cure: string;
+}
 
 // signIns' answer with what an older zerod leaves out filled in empty.
 export const accountsOf = (

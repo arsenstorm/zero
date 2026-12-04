@@ -2,21 +2,21 @@ import { from } from "./words";
 import type { Item } from "./zero";
 
 // Going back to a message of yours (zerod rewind.rs, the Mac's Rewind.swift): what goes, how far, and the way back.
-export type RewindPreview = {
+export interface RewindPreview {
   messages?: number;
   snapshot: boolean;
   files?: number;
   insertions?: number;
   deletions?: number;
   changes?: { path: string; insertions: number; deletions: number }[];
-};
+}
 // A message gone back to: its words and images; branched, the new task; with the folder restored, `undo`.
-export type Rewound = {
+export interface Rewound {
   text: string;
   images: string[];
   session?: string;
   undo?: string | null;
-};
+}
 
 export type Choice = "both" | "conversation" | "files";
 const CHOICES: { id: Choice; name: string }[] = [

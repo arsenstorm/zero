@@ -1911,14 +1911,14 @@ const seconds = (ms: number) => Math.floor(ms / 1000);
 let laterId = 0;
 // Scratchpads, as pads.rs keeps them: by id, in folders ("Work/2026"; "" at the top), a revision the hash of the text,
 // deleted ones in a trash. Every change tells subscribers `pads`.
-type MockPad = {
+interface MockPad {
   id: string;
   title: string;
   folder: string;
   content: string;
   updated: number;
   workspace: string;
-};
+}
 const padFolders = new Set(["Research", "Work", "Work/2026"]);
 const pads: MockPad[] = [
   {
@@ -1988,13 +1988,13 @@ pads.forEach((p, i) => (p.updated = seconds(now()) - (i + 1) * 3600));
 const trashed: MockPad[] = [];
 const revisionOf = (text: string) =>
   Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
-type MockLoop = {
+interface MockLoop {
   name: string;
   description: string;
   body: string;
   workspace: string;
   uses: { session: string; role: string; at: number }[];
-};
+}
 const mockLoops: MockLoop[] = [
   {
     name: "review",
@@ -2301,7 +2301,7 @@ const projects = [
   { path: `${home}/Code/billing-service`, name: "billing-service" },
 ];
 
-type Account = {
+interface Account {
   id: string;
   cli: string;
   kind: string;
@@ -2309,7 +2309,7 @@ type Account = {
   plan?: string;
   variable?: string;
   pending?: boolean;
-};
+}
 // MOCK_AGENTS=claude: a machine with only those agents set up (their CLI found, an account); unset, all three.
 const setUp = (cli: string) =>
   !process.env.MOCK_AGENTS || process.env.MOCK_AGENTS.split(",").includes(cli);
@@ -3039,7 +3039,11 @@ const macDevices = () =>
 // Linking another Mac (PROTOCOL.md, "Linking another zerod"), as two real zerods answered it: a link at a level
 // (`pairCode`), the other's link taken (`pairWith`), the pairing waiting in `tunnel` on both sides, then each page's
 // `pairConfirm`. Here the other page says Pair at once; "MacBook Air" joins.
-type MockPairing = { id: string; name: string; check: string };
+interface MockPairing {
+  id: string;
+  name: string;
+  check: string;
+}
 let pairings: MockPairing[] = [];
 const joined: {
   key: string;
@@ -5148,13 +5152,13 @@ async function run(ask: Json) {
   }
 }
 
-type Socket = {
+interface Socket {
   proved: boolean;
   subscribed: boolean;
   origin: string;
   challenge: string;
   key?: string;
-};
+}
 
 const bytes = (base64: string) =>
   Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
