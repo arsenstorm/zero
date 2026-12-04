@@ -253,18 +253,24 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
       {!worker && (
         <DropdownMenuItem
           onClick={() => {
-            // Home at once, saying so; Open waits for the item's id. Still there when zerod answers: the id goes in,
-            // or a refusal takes the notice back (the task's row is back already).
+            // Its notice at once, saying so; Open waits for the item's id. Home when its page (or a worker's) is the one
+            // open, as the task leaves; from a row's menu the page open stays, the notice on it. Still there when zerod
+            // answers: the id goes in, or a refusal takes the notice back (the task's row is back already).
             const at = Date.now();
             const here = () => router.state.location.state.savedForLater?.at === at;
-            navigate({ to: "/", state: { savedForLater: { id: "", at } } });
+            const stays = !goesWith(router.state.location.pathname, id, tasks);
+            const say = (saved: { id: string; at: number } | undefined, replace: boolean) =>
+              stays
+                ? router.navigate({ to: router.state.location.pathname as "/", search: true, hash: true, replace: true, resetScroll: false, state: (s) => ({ ...s, savedForLater: saved }) })
+                : navigate({ to: "/", replace, state: saved ? { savedForLater: saved } : {} });
+            say({ id: "", at }, false);
             zero.call("saveForLater", { session: id }).then(
               (item) => {
                 const later = (item as { id?: string } | null)?.id;
-                if (later && here()) navigate({ to: "/", replace: true, state: { savedForLater: { id: later, at } } });
+                if (later && here()) say({ id: later, at }, true);
               },
               (e) => {
-                if (here()) navigate({ to: "/", replace: true, state: {} });
+                if (here()) say(undefined, true);
                 zero.fail(`Zero couldn't save it for later: ${errorText(e)}`);
               },
             );

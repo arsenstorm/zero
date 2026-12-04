@@ -85,6 +85,7 @@ function App() {
   // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired. Nor does
   // /diag, which checks a browser that can't pair.
   const account = useRouterState({ select: (s) => s.location.pathname === "/account" || s.location.pathname === "/diag" });
+  const home = useRouterState({ select: (s) => s.location.pathname === "/" });
   useEffect(() => {
     setMounted(true);
     zero.connect();
@@ -130,8 +131,9 @@ function App() {
           </main>
         </div>
       </SidebarProvider>
-      {/* Above the list's pills (52 px, 16 from the foot). */}
-      <SavedForLater className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:hidden" />
+      {/* Above the list's pills (52 px, 16 from the foot). On a wider screen home draws its own (NewTask); any other
+          page a task was saved from (its row's menu) has it at its foot. */}
+      <SavedForLater className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`} />
     </TooltipProvider>
   );
 }
