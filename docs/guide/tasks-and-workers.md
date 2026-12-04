@@ -26,6 +26,17 @@ The two permission modes:
 | **Auto** | The default. The agent's CLI decides what's safe and asks you about the rest. Its requests reach your inbox. |
 | **Unrestricted** | Anything, without asking. An orange bolt marks the task wherever its permissions show. |
 
+On a Mac, Zero also runs each Claude Code task in a sandbox. The mode sets its limits:
+
+| Mode | Where a Claude Code task can write |
+|---|---|
+| **Auto** | The task's folder, its Git repository, temporary folders and the package managers' caches. For anything else, the agent asks you to run a command. |
+| **Unrestricted** | Anywhere you can. It also runs what you can run. |
+
+In both modes, Zero's own files stay closed to the task: the folders in your home folder whose names start with `.zero`, Zero's programs, and its page. The task can't start jobs with `launchctl`, can't write to `~/Library/LaunchAgents`, and can't read the arguments of other processes, so `ps` fails. A task whose account is a token or an API key can't read the Keychain.
+
+For an **Unrestricted** task, these limits guard against accidents only. The task can write files that run later outside the sandbox, such as a shell start-up file. Give the mode to work you trust. Only you set it: an agent in an **Auto** task can't give it to itself or to a task it starts.
+
 Zero keeps what you write on this page as a draft until you send it, and remembers the provider and project you used last, and each provider's model and effort. For accounts and models, see [Accounts and models](/docs/accounts-and-models).
 
 ## Find your tasks in the sidebar
@@ -189,7 +200,7 @@ The composer's chips show the task's model and permissions.
 - **The agent chip** changes the model and effort from your next message. It also lists the other provider: Claude Code for a Codex task, or Codex for a Claude Code task. Pick one of its models and the task carries on there, with the whole conversation.
 - **The permissions chip** shows **Auto** or **Unrestricted**, and changes what the agent can do without asking.
 
-Change either while the agent is working, and the change applies from its next turn. The chip shows a clock, and its tip says **From the next turn**.
+Change either while the agent is working, and the change applies from its next turn. Between turns, the change applies at once: Zero stops the agent, and your next message starts it with the new permissions. A command the agent left running keeps the old limits. The chip shows a clock, and its tip says **From the next turn**.
 
 ### Answer the task's questions
 

@@ -82,7 +82,7 @@ Until you add a folder, the new task page shows **Add a project in Settings › 
 3. Look at the chips under the box:
    - **The project.** Click it to choose the folder the task works in.
    - **The agent and model**, on the right of the row. Click it to choose Claude Code, Codex or OpenCode and one of its models. See [Accounts and models](/docs/accounts-and-models).
-   - **Permissions**, the wand icon. With **Auto**, the agent decides what's safe and asks you about the rest. With **Unrestricted**, it does anything without asking.
+   - **Permissions**, the wand icon. With **Auto**, the agent decides what's safe and asks you about the rest. With **Unrestricted**, it does anything without asking, anywhere on your machine. See [the two permission modes](/docs/tasks-and-workers).
 4. Type what you want done, such as "Fix the flaky login test", and press <kbd>Return</kbd>.
 
 The task opens and the agent gets to work. When it needs you, its question shows in the inbox and on its mark in the control bar. See [Tasks and workers](/docs/tasks-and-workers).

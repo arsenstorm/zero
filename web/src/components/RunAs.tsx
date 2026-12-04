@@ -6,7 +6,7 @@ import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue }
 // What a task may do without asking, in the composer's row beside its model (ModelSelector): New task's and a task
 // page's, one look in both.
 
-// Auto (the agent decides what's safe and asks the rest) or Unrestricted (anything, without asking), as the Mac's chip:
+// Auto (the agent decides what's safe and asks the rest) or Unrestricted (anything, anywhere on the machine, without asking), as the Mac's chip:
 // a wand, or an orange bolt.
 export function PermissionsPick({ provider, value, pending, onChange }: { provider: Provider; value: Permissions; pending?: boolean; onChange: (p: Permissions) => void }) {
   return (
@@ -31,7 +31,7 @@ export function PermissionsPick({ provider, value, pending, onChange }: { provid
         <SelectItem value="unrestricted" className={described}>
           <span className="flex flex-col">
             Unrestricted
-            <span className="text-[12px] text-muted">Anything, without asking</span>
+            <span className="text-[12px] text-muted">Anything, anywhere on this machine, without asking</span>
           </span>
         </SelectItem>
       </SelectContent>
