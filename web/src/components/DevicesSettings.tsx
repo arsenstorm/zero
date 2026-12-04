@@ -1,6 +1,9 @@
 import {
+  type ChangeEvent,
   type FormEvent,
+  memo,
   type ReactNode,
+  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -126,22 +129,67 @@ export function DevicesSettings() {
   // Add opens everywhere: with no relay a browser extension still pairs here, and through the relay it says where a
   // device is added.
   const old = devices ? notSeenLately(devices) : [];
+  const check = useCallback((p: MacPairing) => {
+    setChecking({ ...p, listed: true });
+    return setAdding(true);
+  }, []);
+  const stopRenaming = useCallback(() => setRenaming(null), []);
+  const saveName = useCallback((d: Device, name: string) => {
+    outcome(zero.renameDevice(d.key, name), "rename it", setError);
+  }, []);
+  const add = useCallback(() => setAdding(true), []);
+  const toggleOld = useCallback(() => setOldOpen((open) => !open), []);
+  const removeOld = useCallback(() => setRemovingOld(old), [old]);
+  const closeAdd = useCallback(() => {
+    setAdding(false);
+    setChecking(null);
+  }, []);
+  const stopRemoving = useCallback(() => setRemoving(null), []);
+  // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This browser's
+  // own removal closes its connection, maybe before the answer: no refusal to say.
+  const runRemove = useCallback(() => {
+    if (!removing) {
+      return;
+    }
+    zero
+      .removeDevice(removing.key)
+      .catch(
+        (e) =>
+          removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`)
+      );
+    // Its row and its ⋯ go, and focus with them: on to Add device.
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("#in-this-network button")?.focus()
+    );
+  }, [removing]);
+  const stopRemovingOld = useCallback(() => setRemovingOld(null), []);
+  // Closes at once, as one row's Remove: each goes from the list; those refused come back, and the Rail says why.
+  const runRemoveOld = useCallback(() => {
+    if (!removingOld) {
+      return;
+    }
+    Promise.allSettled(removingOld.map((d) => zero.removeDevice(d.key))).then(
+      (ends) => {
+        const refused = ends.filter((e) => e.status === "rejected");
+        if (refused.length) {
+          zero.fail(
+            `Zero couldn't remove ${refused.length} of ${ends.length}: ${errorText(refused[0].reason)}`
+          );
+        }
+      }
+    );
+  }, [removingOld]);
   const line = (row: DeviceRow) => (
-    <DeviceLine
-      check={(p) => {
-        setChecking({ ...p, listed: true });
-        return setAdding(true);
-      }}
-      done={() => setRenaming(null)}
+    <DeviceRowLine
+      check={check}
+      done={stopRenaming}
       key={row.id}
       relayed={relayed}
       remove={setRemoving}
       rename={setRenaming}
       renaming={renaming?.key === row.device?.key && !!row.device}
       row={row}
-      save={(d, name) => {
-        outcome(zero.renameDevice(d.key, name), "rename it", setError);
-      }}
+      save={saveName}
     />
   );
   // As many rows as the list had the last time (kept in this browser): what loads lands where the bones were.
@@ -176,11 +224,7 @@ export function DevicesSettings() {
         {(list) => (
           <Section
             accessory={
-              <button
-                className={ghost}
-                onClick={() => setAdding(true)}
-                type="button"
-              >
+              <button className={ghost} onClick={add} type="button">
                 <Icon className="size-4" name="plus" />
                 Add device
               </button>
@@ -198,7 +242,7 @@ export function DevicesSettings() {
                 <button
                   aria-expanded={oldOpen}
                   className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left"
-                  onClick={() => setOldOpen(!oldOpen)}
+                  onClick={toggleOld}
                   type="button"
                 >
                   <Icon
@@ -218,7 +262,7 @@ export function DevicesSettings() {
                 <button
                   className={ghost}
                   disabled={relayed}
-                  onClick={() => setRemovingOld(old)}
+                  onClick={removeOld}
                   title={relayed ? relayedRemove : undefined}
                   type="button"
                 >
@@ -245,10 +289,7 @@ export function DevicesSettings() {
           here={!relayed}
           macs={!relayed && onRelay === true}
           noRelay={onRelay === false}
-          onClose={() => {
-            setAdding(false);
-            setChecking(null);
-          }}
+          onClose={closeAdd}
           relayed={relayed}
           setChecking={setChecking}
         />
@@ -261,24 +302,8 @@ export function DevicesSettings() {
               ? "This page signs out of Zero. To come back, pair this browser again."
               : removed[removing.kind]
           }
-          onClose={() => setRemoving(null)}
-          // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
-          // browser's own removal closes its connection, maybe before the answer: no refusal to say.
-          run={() => {
-            zero
-              .removeDevice(removing.key)
-              .catch(
-                (e) =>
-                  removing.you ||
-                  zero.fail(`Zero couldn't remove it: ${errorText(e)}`)
-              );
-            // Its row and its ⋯ go, and focus with them: on to Add device.
-            requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLElement>("#in-this-network button")
-                ?.focus()
-            );
-          }}
+          onClose={stopRemoving}
+          run={runRemove}
           title={
             removing.you ? "Remove this browser?" : `Remove ${removing.name}?`
           }
@@ -288,20 +313,8 @@ export function DevicesSettings() {
         <Confirm
           action="Remove all"
           detail="None of them was seen for 30 days. They can't reach Zero until you add them again."
-          onClose={() => setRemovingOld(null)}
-          // Closes at once, as one row's Remove: each goes from the list; those refused come back, and the Rail says why.
-          run={() => {
-            Promise.allSettled(
-              removingOld.map((d) => zero.removeDevice(d.key))
-            ).then((ends) => {
-              const refused = ends.filter((e) => e.status === "rejected");
-              if (refused.length) {
-                zero.fail(
-                  `Zero couldn't remove ${refused.length} of ${ends.length}: ${errorText(refused[0].reason)}`
-                );
-              }
-            });
-          }}
+          onClose={stopRemovingOld}
+          run={runRemoveOld}
           title={
             removingOld.length === 1
               ? "Remove 1 device?"
@@ -335,6 +348,14 @@ function DeviceLine({
   remove: (d: Device) => void;
 }) {
   const { device, pairing } = row;
+  const saveIt = useCallback(
+    (name: string) => device && save(device, name),
+    [save, device]
+  );
+  const checkIt = useCallback(
+    () => pairing && check(pairing),
+    [check, pairing]
+  );
   const items = device && !pairing && (
     <DeviceItems d={device} relayed={relayed} remove={remove} rename={rename} />
   );
@@ -349,7 +370,7 @@ function DeviceLine({
           <InlineName
             done={done}
             label={device.you ? "This browser's name" : `${row.name}'s name`}
-            save={(name) => save(device, name)}
+            save={saveIt}
             value={row.name}
           />
         ) : (
@@ -365,11 +386,7 @@ function DeviceLine({
         </span>
       </div>
       {pairing ? (
-        <button
-          className={control}
-          onClick={() => check(pairing)}
-          type="button"
-        >
+        <button className={control} onClick={checkIt} type="button">
           Check
         </button>
       ) : (
@@ -379,6 +396,7 @@ function DeviceLine({
   );
   return items ? <RowMenu items={items}>{line}</RowMenu> : line;
 }
+const DeviceRowLine = memo(DeviceLine);
 
 function DeviceMenu({ name, items }: { name: string; items: ReactNode }) {
   return (
@@ -402,12 +420,14 @@ function DeviceItems({
   rename: (d: Device) => void;
   remove: (d: Device) => void;
 }) {
+  const renameIt = useCallback(() => rename(d), [rename, d]);
+  const removeIt = useCallback(() => remove(d), [remove, d]);
   return (
     <>
       {d.kind !== "mac" && (
         <DropdownMenuItem
           disabled={relayed && !d.you}
-          onClick={() => rename(d)}
+          onClick={renameIt}
           title={relayed && !d.you ? relayedRename : undefined}
         >
           <Icon name="pen" />
@@ -416,7 +436,7 @@ function DeviceItems({
       )}
       <DropdownMenuItem
         disabled={relayed && !d.you}
-        onClick={() => remove(d)}
+        onClick={removeIt}
         title={relayed && !d.you ? relayedRemove : undefined}
       >
         <Icon name="trash" />
@@ -491,14 +511,9 @@ function AddDevice({
       came();
     }
   }, [count]);
+  const again = useCallback(() => setChecking(null), [setChecking]);
   if (checking) {
-    return (
-      <CheckCode
-        again={() => setChecking(null)}
-        onClose={onClose}
-        pairing={checking}
-      />
-    );
+    return <CheckCode again={again} onClose={onClose} pairing={checking} />;
   }
   return (
     <Offer
@@ -554,14 +569,17 @@ function Offer({
     }
     return noRelay ? noRelayAdd : null;
   });
-  const make = () =>
-    zero.pairBrowser().then(
-      (p) => {
-        setPair(p);
-        return setCopied(false);
-      },
-      (e: Error) => setWhy(e.message)
-    );
+  const make = useCallback(
+    () =>
+      zero.pairBrowser().then(
+        (p) => {
+          setPair(p);
+          return setCopied(false);
+        },
+        (e: Error) => setWhy(e.message)
+      ),
+    []
+  );
   // One link as the dialog opens, though React runs an effect twice in development.
   const asked = useRef(false);
   useEffect(() => {
@@ -581,11 +599,24 @@ function Offer({
     return () => clearInterval(every);
   }, [pair]);
   const ended = !!pair && left === 0;
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
+  const copyLink = useCallback(
+    () =>
+      pair &&
+      put(pair.link).then(
+        () => setCopied(true),
+        (e: Error) => zero.fail(e.message)
+      ),
+    [pair]
+  );
   const endsIn = ended
     ? "This link ended."
     : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       {/* The header and Done stay; the body between them scrolls on a short screen. */}
       <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <div className="flex flex-col gap-1.5 p-5 pb-4">
@@ -615,13 +646,7 @@ function Offer({
                     <button
                       className={`${ghost} -ml-2.5 self-start`}
                       disabled={!pair || ended}
-                      onClick={() =>
-                        pair &&
-                        put(pair.link).then(
-                          () => setCopied(true),
-                          (e: Error) => zero.fail(e.message)
-                        )
-                      }
+                      onClick={copyLink}
                       type="button"
                     >
                       <Icon
@@ -665,7 +690,7 @@ function Offer({
 function AddExtension() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function copy() {
+  const copy = useCallback(async () => {
     setError(null);
     try {
       await put((await zero.extensionLink()).link);
@@ -673,7 +698,7 @@ function AddExtension() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }
+  }, []);
   return (
     <section
       aria-label="Add a browser extension"
@@ -755,7 +780,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
     link && link.level === level && link.until * 1000 > Date.now() + 5000
       ? link
       : null;
-  async function copy() {
+  const copy = useCallback(async () => {
     setError(null);
     setMaking(!live);
     try {
@@ -768,41 +793,51 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
     } finally {
       setMaking(false);
     }
-  }
+  }, [live, level]);
   // A link already made is withdrawn at once for one at the new level: never a link that grants more than shown.
-  async function pick(next: MacLevel) {
-    setLevel(next);
-    setCopied(false);
-    if (!link) {
-      return;
-    }
-    setMaking(true);
-    try {
-      setLink({ ...(await zero.macLink(next)), level: next });
-    } catch (e) {
-      setLink(null);
-      setError((e as Error).message);
-    } finally {
-      setMaking(false);
-    }
-  }
+  const pick = useCallback(
+    async (next: MacLevel) => {
+      setLevel(next);
+      setCopied(false);
+      if (!link) {
+        return;
+      }
+      setMaking(true);
+      try {
+        setLink({ ...(await zero.macLink(next)), level: next });
+      } catch (e) {
+        setLink(null);
+        setError((e as Error).message);
+      } finally {
+        setMaking(false);
+      }
+    },
+    [link]
+  );
   const takes = ZERO_PAIR.test(pasted.trim());
-  async function take(e: FormEvent) {
-    e.preventDefault();
-    if (!takes) {
-      return;
-    }
-    setTaking(true);
+  const take = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!takes) {
+        return;
+      }
+      setTaking(true);
+      setError(null);
+      try {
+        const got = await zero.takeMacLink(pasted.trim(), level);
+        took({ id: got.pairing, check: got.check, name: got.name });
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setTaking(false);
+      }
+    },
+    [takes, pasted, level, took]
+  );
+  const paste = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setPasted(e.target.value);
     setError(null);
-    try {
-      const got = await zero.takeMacLink(pasted.trim(), level);
-      took({ id: got.pairing, check: got.check, name: got.name });
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setTaking(false);
-    }
-  }
+  }, []);
   return (
     <section
       aria-label="Add a machine"
@@ -821,19 +856,12 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
             role="radiogroup"
           >
             {levels.map((l) => (
-              <label
-                className={`${radio} text-muted hover:text-ink has-checked:bg-page has-checked:text-ink flex h-10 items-center rounded-md px-3 text-[13px] whitespace-nowrap transition-colors duration-150 md:h-7 pointer-coarse:h-10 pointer-coarse:text-[14px]`}
+              <LevelOption
                 key={l.id}
-              >
-                <input
-                  checked={l.id === level}
-                  className="sr-only"
-                  name="mac-level"
-                  onChange={() => pick(l.id)}
-                  type="radio"
-                />
-                {l.name}
-              </label>
+                l={l}
+                picked={l.id === level}
+                pick={pick}
+              />
             ))}
           </div>
         </div>
@@ -875,10 +903,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
             autoComplete="off"
             className={field}
             id="mac-link"
-            onChange={(e) => {
-              setPasted(e.target.value);
-              setError(null);
-            }}
+            onChange={paste}
             placeholder="Paste its link"
             spellCheck={false}
             value={pasted}
@@ -899,6 +924,32 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
         </p>
       </form>
     </section>
+  );
+}
+
+function LevelOption({
+  l,
+  picked,
+  pick,
+}: {
+  l: (typeof levels)[number];
+  picked: boolean;
+  pick: (level: MacLevel) => void;
+}) {
+  const change = useCallback(() => pick(l.id), [pick, l.id]);
+  return (
+    <label
+      className={`${radio} text-muted hover:text-ink has-checked:bg-page has-checked:text-ink flex h-10 items-center rounded-md px-3 text-[13px] whitespace-nowrap transition-colors duration-150 md:h-7 pointer-coarse:h-10 pointer-coarse:text-[14px]`}
+    >
+      <input
+        checked={picked}
+        className="sr-only"
+        name="mac-level"
+        onChange={change}
+        type="radio"
+      />
+      {l.name}
+    </label>
   );
 }
 
@@ -924,7 +975,7 @@ function CheckCode({
     }
   }, [there]);
   const gone = !adding && listed && !there;
-  async function add() {
+  const add = useCallback(async () => {
     setAdding(true);
     setError(null);
     try {
@@ -934,15 +985,19 @@ function CheckCode({
       setError((e as Error).message);
       setAdding(false);
     }
-  }
-  const cancel = () => {
+  }, [pairing.id, onClose]);
+  const cancel = useCallback(() => {
     if (!gone) {
       zero.confirmMac(pairing.id, false).catch(() => undefined);
     }
     onClose();
-  };
+  }, [gone, pairing.id, onClose]);
+  const openChange = useCallback(
+    (open: boolean) => !open && cancel(),
+    [cancel]
+  );
   return (
-    <Dialog onOpenChange={(open) => !open && cancel()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent className="w-[min(440px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Check the code</DialogTitle>
