@@ -333,13 +333,11 @@ test("images sent with a message", async () => {
   await give("paste", "cells.png", "A1\tB1");
   await give("drop", "dropped.png");
   await expect(attached.getByRole("listitem")).toHaveCount(2);
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "large.png",
-      mimeType: "image/png",
-      buffer: png(1900, 1900, true),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "large.png",
+    mimeType: "image/png",
+    buffer: png(1900, 1900, true),
+  });
   await expect(attached.getByRole("listitem")).toHaveCount(3);
 
   const message = page.getByLabel("Message");
@@ -384,13 +382,11 @@ test("images sent with a message", async () => {
   await shot(page, "images");
 
   // An image alone, no words.
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "alone.png",
-      mimeType: "image/png",
-      buffer: png(200, 300),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "alone.png",
+    mimeType: "image/png",
+    buffer: png(200, 300),
+  });
   await expect(attached.getByLabel("Uploading")).toHaveCount(0);
   await message.press("Enter");
   await expect(attached).toBeHidden();
@@ -418,13 +414,11 @@ test("a task started with an image", async () => {
     .getByRole("navigation", { name: "Tasks" })
     .getByRole("link", { name: "New task" })
     .click();
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "start.png",
-      mimeType: "image/png",
-      buffer: png(300, 200),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "start.png",
+    mimeType: "image/png",
+    buffer: png(300, 200),
+  });
   await expect(
     page.getByRole("list", { name: "Attached" }).getByLabel("Uploading")
   ).toHaveCount(0);

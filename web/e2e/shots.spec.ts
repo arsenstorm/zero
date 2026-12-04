@@ -335,13 +335,11 @@ test("screens", async ({ page }) => {
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   // An image attached, kept on the Mac: its thumbnail above the words.
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "sketch.png",
-      mimeType: "image/png",
-      buffer: png(400, 300),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "sketch.png",
+    mimeType: "image/png",
+    buffer: png(400, 300),
+  });
   await expect(
     page
       .getByRole("list", { name: "Attached" })

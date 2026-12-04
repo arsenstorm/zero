@@ -56,15 +56,13 @@ const link =
 // One account an agent, for the skeleton's shape.
 const sampleOf = (clis: string) =>
   accountsOf({
-    signins: clis
-      .split(",")
-      .map((cli, i) => ({
-        id: `${cli}-${i}`,
-        cli,
-        kind: "",
-        label: "you@example.com",
-        plan: "Pro plan",
-      })),
+    signins: clis.split(",").map((cli, i) => ({
+      id: `${cli}-${i}`,
+      cli,
+      kind: "",
+      label: "you@example.com",
+      plan: "Pro plan",
+    })),
   });
 
 const agents: { cli: Provider; title: string }[] = [
