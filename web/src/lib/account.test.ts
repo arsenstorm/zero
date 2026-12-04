@@ -95,5 +95,5 @@ test("the Allow from this browser says zerod's refusal, or null once taken", asy
     "Answer it in Zero's page on its own machine"
   );
   expect(await allowFrom("yes")()).toBeNull();
-  delete z.call;
+  z.call = Object.getPrototypeOf(z).call;
 });

@@ -48,11 +48,12 @@ import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
 
-import { stamp } from "../lib/timeline";
-import { AccountCard, accountPage, useAccountServed } from "./AccountCard";
+import { stamp } from "../lib/words";
+import { accountPage, useAccountServed } from "./AccountCard";
+import { Confirm } from "./Confirm";
 import { host, Join } from "./Join";
 import { Logo } from "./Logo";
-import { Confirm, Frame, Row, Section } from "./Settings";
+import { Frame, Row, Section } from "./Settings";
 import {
   Dialog,
   DialogClose,
@@ -1984,4 +1985,3 @@ function Again({
 }
 
 // In a file of its own for New task, which the first load carries; kept here for the pages that import them from here.
-export { AccountCard, accountPage, useAccountServed };

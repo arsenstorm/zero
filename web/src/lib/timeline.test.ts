@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { stamp } from "./timeline";
+import { stamp } from "./words";
 
 const OCT_PM = /^Oct 7\D+5:39 PM$/u;
 const OCT_7_DATE = /^Oct 7, 2025\D+5:39 PM$/u;
@@ -126,7 +126,8 @@ test("a step that asked through Zero is found by its ask's id, else by its comma
 });
 
 test("a command's row says the line that says something", async () => {
-  const { commandLine, toolName } = await import("./timeline");
+  const { commandLine } = await import("./timeline");
+  const { toolName } = await import("./words");
   expect(commandLine("cd web && bun test src\necho done")).toBe("bun test src");
   expect(commandLine("python3 - <<'EOF'\nprint(1)\nEOF")).toBe(
     "python3 - · print(1)"

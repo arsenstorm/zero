@@ -21,8 +21,6 @@ const HTTPS = /^https?:\/\//u;
 const RISK = /risk/iu;
 const LEADING_LETTER = /^\p{L}/u;
 
-export { from, type Part, parts, spoken, stamp, toolName } from "./words";
-
 export type Block =
   | { type: "user"; item: Item }
   | {

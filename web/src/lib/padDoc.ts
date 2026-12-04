@@ -11,7 +11,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 
 const SPACE = /\s/u;
 const TRAILING_NEWLINES = /\n+$/u;
-const FENCED_BLOCK = /(?<fence>^(?:```|~~~)[^]*?^(?:```|~~~)$)/mu;
+const FENCED_BLOCK = /(?<fence>^(?:```|~~~)[\s\S]*?^(?:```|~~~)$)/mu;
 const TRAILING_NEWLINES_ANY = /\n*$/u;
 
 // A picture stands in its paragraph, as Markdown has it; a path with a space keeps its <…>, or it reads back as words.

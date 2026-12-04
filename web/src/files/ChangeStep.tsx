@@ -8,8 +8,6 @@ import { type Change, counts, diffInput } from "./patch";
 
 const TRAILING_SLASH = /\/$/u;
 
-const name = (path: string) => path.split("/").pop();
-
 // The task's folder, which a step's paths are named from (the conversation gives it).
 export const Folder = createContext<string | null>(null);
 

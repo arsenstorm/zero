@@ -253,7 +253,7 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
     )
   ).toBeNull();
   const bent = new Uint8Array(kept.wrap!.wrapped.slice(0));
-  bent[0] ^= 1;
+  bent[0] = (bent[0] + 1) % 256;
   expect(
     await keep(
       pairing,

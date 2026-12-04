@@ -9,7 +9,7 @@ import { ghost } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { errorText, taskName, useZero, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/loops/$name")({ component: LoopPage });

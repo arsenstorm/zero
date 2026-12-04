@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { fades } from "../components/fades";
-import { copy, PadMenu, readAhead, takeWriteNext } from "../components/Pads";
+import { PadMenu, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
 import { CrumbLink, TopBar } from "../components/TopBar";
@@ -28,8 +28,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../components/ui/tooltip";
+import { copy } from "../lib/copy";
 import type { Pad, PadSection } from "../lib/pads";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { errorText, useZero, zero } from "../lib/zero";
 
 const TITLE_LINE = /^# (?<title>.*)(?<end>\n\n?|$)/u;
@@ -137,7 +138,6 @@ function PadView({ id }: { id: string }) {
       (e: Error) => {
         setMissing(e.message);
         zero.padsList().catch(() => undefined);
-        return;
       }
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
@@ -180,7 +180,6 @@ function PadView({ id }: { id: string }) {
       (e: Error) => {
         setMissing(e.message);
         zero.padsList().catch(() => undefined);
-        return;
       }
     );
   }, [seen, polled]);
@@ -817,7 +816,7 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
           .filter(
             (h) =>
               h.contains(target) ||
-              h.compareDocumentPosition(target) &
+              h.compareDocumentPosition(target) ===
                 Node.DOCUMENT_POSITION_FOLLOWING
           )
           .at(-1);

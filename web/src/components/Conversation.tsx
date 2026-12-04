@@ -40,7 +40,6 @@ import {
   carryOns,
   commandLine,
   followed as followedEvents,
-  from,
   givenRows,
   health,
   heldHeight,
@@ -54,15 +53,12 @@ import {
   type Row,
   rightToLeft,
   rows,
-  spoken,
-  stamp,
   stepWords,
   tableCell,
   took,
   toolArgs,
   toolDetail,
   toolLink,
-  toolName,
   unanswered,
   kept as windowOf,
   worker,
@@ -70,6 +66,7 @@ import {
 } from "../lib/timeline";
 import { tokened } from "../lib/token-links";
 import { kindOf, nameOf, typeOf } from "../lib/tokens";
+import { from, spoken, stamp, toolName } from "../lib/words";
 import {
   askTask,
   type BoardState,
@@ -808,7 +805,7 @@ export function Conversation({
                                 block.type === "work" ? block.id : block.item.id
                               }
                             >
-                              <Row
+                              <BlockRow
                                 answered={
                                   next?.type === "block" &&
                                   next.block.type === "answer"
@@ -1277,7 +1274,7 @@ interface RowProps {
   answered?: boolean;
   followed?: boolean;
 }
-const Row = memo(
+const BlockRow = memo(
   BlockView,
   (a: RowProps, b: RowProps) =>
     a.target === b.target &&
@@ -1332,6 +1329,8 @@ function BlockView({
           target={target}
         />
       );
+    default:
+      break;
   }
 }
 

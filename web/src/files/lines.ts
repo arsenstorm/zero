@@ -30,7 +30,7 @@ function sides(patch: string) {
     if (hunk) {
       [a, b] = [Number(hunk[1]), Number(hunk[2])];
     } else if (!(a || b)) {
-      continue;
+      // Before the first hunk: the patch's header.
     } else if (line.startsWith("+") && !line.startsWith("+++")) {
       now.set(b, line.slice(1));
       b += 1;

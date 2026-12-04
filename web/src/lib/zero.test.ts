@@ -87,7 +87,7 @@ function answers() {
     reject: (e: Error) => void;
   }[] = [];
   // The tests above put their own `call` on it: the class's again, which guesses.
-  delete (zero as { call?: unknown }).call;
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
   // A guess an earlier test left waiting would sit over this one's state.
   (zero as unknown as { guesses: unknown[] }).guesses = [];
   zero.request = () =>
@@ -615,7 +615,7 @@ test("Esc takes back the last answer only while zerod holds it", () => {
   zero.reply("a2", "Yes");
   expect(zero.takeBack()).toBe(false);
   expect(sent).toEqual(["reply", "takeBack", "reply"]);
-  delete (zero as { call?: unknown }).call;
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
 });
 
 // What the page makes gets its id here (crates/zerod's "the caller names what it makes"): shown and opened at once.
@@ -863,7 +863,7 @@ test("a try after a failed one stays offline until the link is in", () => {
   z.open().catch(() => undefined);
   expect(zero.state.status).toBe("connecting");
   z.close();
-  delete (z as { url?: unknown }).url;
+  (z as { url?: unknown }).url = Object.getPrototypeOf(z).url;
   globalThis.WebSocket = real;
 });
 
@@ -968,7 +968,7 @@ test("a task's branch now is zerod's word; none, refused or an older zerod: null
   expect(await zero.branchNow("on")).toBe("fix/cart");
   expect(await zero.branchNow("detached")).toBeNull();
   expect(await zero.branchNow("old")).toBeNull();
-  delete (zero as { call?: unknown }).call;
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
 });
 
 // The relay's limit: the lost line at once, with its words; no Join again; cleared once the link is in.
@@ -998,8 +998,8 @@ test("signIns, settings and projectFolders asked together go out once each; afte
     proved: boolean;
     receive: (line: string) => void;
   };
-  delete z.call;
-  delete z.request;
+  z.call = Object.getPrototypeOf(z).call;
+  z.request = Object.getPrototypeOf(z).request;
   const sent: string[] = [];
   const ids: number[] = [];
   z.socket = {

@@ -49,6 +49,7 @@ import {
 } from "../lib/settingsIndex";
 import { useShape } from "../lib/shape";
 import { type Project, useZero, type Workspace, zero } from "../lib/zero";
+import { accountPage, useAccountServed } from "./AccountCard";
 import { Confirm } from "./Confirm";
 import { GitSection } from "./GitSettings";
 import { PhoneBar } from "./PhoneBar";
@@ -100,7 +101,6 @@ import {
 import { Skeleton } from "./ui/skeleton";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { useWorkspaceMenu } from "./WorkspaceMenu";
-import { accountPage, useAccountServed } from "./ZeroAccount";
 
 // Settings, as the Mac's pages have them, for what zerod lets a paired browser read and set: zerod's own settings,
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
@@ -1657,7 +1657,7 @@ const relayedToken =
   "Paste a token in Zero on the machine itself: a token isn't sent through the relay";
 
 export function SlackSettings() {
-  const { integrations, error, run, retry } = useConnections();
+  const { integrations, error, retry } = useConnections();
   const relayed = useZero((s) => s.relayed);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(
@@ -1832,4 +1832,3 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
 
 // Asked first, from its own file (the first load carries it, Settings doesn't); its old home kept for the pages that
 // import it from here.
-export { Confirm };

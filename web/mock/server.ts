@@ -32,7 +32,6 @@ const USERS_YOU_ZERO = /^\/Users\/you\/Zero\/[^/]+$/u;
 const CANT_UNQUEUE = /can't unqueue/iu;
 const KEBAB_ID = /^[a-z0-9]+(?<part>-[a-z0-9]+)*$/u;
 const SLASHES_AFTER_CHAR = /(?<kept>.)\/+$/u;
-const CONTROL_CHAR = /[\u0000-\u001f\u007f]/u;
 const PRINTF = /printf '(?<text>[^']*)'/u;
 const AFTER_NEWLINE = /(?<=\n)/u;
 const SLEEP = /sleep (?<seconds>\d+)/u;
@@ -2230,6 +2229,8 @@ function padTool(tool: string, args: Json) {
       everyone({ event: "pads" });
       return { folders: [...padFolders].sort() };
     }
+    default:
+      break;
   }
   throw new Error(`No scratchpad tool ${tool}`);
 }
@@ -2538,7 +2539,7 @@ const gitPublicKey =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForTheChecksOnly0123456789abcdefgh zero-agents";
 const writes = { slackPosts: false, linearChanges: false };
 // What storage.rs's walk finds, and when the walk a change starts ends (the change lands then).
-const MB = 1 << 20;
+const MB = 2 ** 20;
 const storageKinds: {
   kind: string;
   count: number;
@@ -3321,7 +3322,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       pairings = [];
       joined.splice(0);
       for (const m of macs) {
-        delete m.removed;
+        m.removed = false;
       }
     }
     board();
@@ -4897,7 +4898,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
-    if (!typed || typed.length > 2048 || CONTROL_CHAR.test(typed)) {
+    if (
+      !typed ||
+      typed.length > 2048 ||
+      [...typed].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
+    ) {
       throw new Error(
         "That isn't a sign-in code: paste the one line the page shows"
       );

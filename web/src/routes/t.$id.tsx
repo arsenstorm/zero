@@ -24,7 +24,8 @@ import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { branched } from "../lib/rewind";
 import { workerState } from "../lib/sidebar";
-import { stamp, taskName } from "../lib/timeline";
+import { taskName } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import {
   askTask,
   type BoardRow,

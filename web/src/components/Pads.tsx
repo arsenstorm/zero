@@ -9,11 +9,11 @@ import {
 import { copy } from "../lib/copy";
 import type { Pad, PadSection, PadSummary } from "../lib/pads";
 import { useCount } from "../lib/shape";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { errorText, shortId, useZero, zero } from "../lib/zero";
+import { Confirm } from "./Confirm";
 import { EmptyState } from "./EmptyState";
 import { NameDialog } from "./NameDialog";
-import { Confirm } from "./Settings";
 import { BarMenu } from "./TopBar";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -764,4 +764,3 @@ export const takeWriteNext = (id: string) => {
 };
 
 // In files of their own for TaskMenu, which the first load carries; kept here for the pages that import them from here.
-export { copy, NameDialog };

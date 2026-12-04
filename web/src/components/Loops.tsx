@@ -4,8 +4,8 @@ import { copy } from "../lib/copy";
 import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { useCount } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
+import { Confirm } from "./Confirm";
 import { EmptyState } from "./EmptyState";
-import { Confirm } from "./Settings";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {

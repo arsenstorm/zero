@@ -8,7 +8,7 @@ import { CrumbLink, TopBar } from "../components/TopBar";
 import { Anchor } from "../components/ui/anchor";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 
 const HTTPS = /^https?:\/\//u;

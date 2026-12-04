@@ -30,7 +30,7 @@ test("the one used last is first, else the first editor; the rest keep zerod's o
 
 test("a task's targets are read once; a zerod without the op, or with no answer in time, gives none and says nothing", async () => {
   let calls = 0;
-  zero.call = async (op, fields = {}) => {
+  zero.call = async (_op, fields = {}) => {
     calls += 1;
     if (fields.session === "old") {
       throw new Error("Unknown op openTargets");
@@ -50,5 +50,5 @@ test("a task's targets are read once; a zerod without the op, or with no answer 
   expect(await openTargets("silent", 5)).toEqual([]);
   await openTargets("silent", 5);
   expect(calls).toBe(4);
-  delete (zero as { call?: unknown }).call;
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
 });

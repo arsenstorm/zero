@@ -38,7 +38,7 @@ export function typeOf(name: string) {
 
 // The largest file taken: zerod keeps up to 4 GiB, but parts go one at a time (192 KB each), so 1 GiB is about
 // 15-20 minutes over the relay.
-export const LARGEST = 1 << 30;
+export const LARGEST = 2 ** 30;
 
 // Files that aren't images or videos taken: off until zerod gives the agent a path to them it can read (its profile
 // refuses Zero's uploads folder; build-dev/web/brief-ui-any-file.md).

@@ -211,7 +211,7 @@ async function pairWithCode(tasks: Locator) {
       const request = db.transaction("keys").objectStore("keys").get("browser");
       request.onsuccess = () => resolve(request.result);
     });
-    const exports = [];
+    const exports: string[] = [];
     for (const format of ["pkcs8", "jwk"] as const) {
       exports.push(
         await crypto.subtle.exportKey(format, key.privateKey).then(

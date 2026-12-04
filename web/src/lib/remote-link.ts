@@ -174,9 +174,10 @@ export async function newKey(
     made = (await crypto.subtle.generateKey({ name: "X25519" }, wrapping, [
       "deriveBits",
     ])) as CryptoKeyPair;
-  } catch {
+  } catch (cause) {
     throw new Error(
-      "This browser can't make a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari."
+      "This browser can't make a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari.",
+      { cause }
     );
   }
   const publicKey = base64(

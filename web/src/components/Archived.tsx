@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { foundIn, workerCount } from "../lib/board";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { type Archived, useZero, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";

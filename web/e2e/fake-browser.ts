@@ -12,7 +12,7 @@ const isX25519 = (value: unknown): boolean =>
 export function webkitIndexedDB() {
   const stores = new Map<string, Map<IDBValidKey, unknown>>();
   const later = (run: () => void) => setTimeout(run, 0);
-  const request = <T>(result: () => T) => {
+  const request = <T>() => {
     const r: {
       result?: T;
       error: null;
@@ -24,7 +24,7 @@ export function webkitIndexedDB() {
   };
   return {
     open(name: string) {
-      const r = request(() => null) as ReturnType<typeof request> & {
+      const r = request<null>() as ReturnType<typeof request> & {
         result?: unknown;
       };
       later(() => {
@@ -42,7 +42,7 @@ export function webkitIndexedDB() {
               objectStore: () => {
                 const store = stores.get(name)!;
                 const act = (run: () => unknown) => {
-                  const q = request(() => null) as {
+                  const q = request<null>() as {
                     result?: unknown;
                     onsuccess?: () => void;
                   };

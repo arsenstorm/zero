@@ -119,12 +119,12 @@ const sampleStorage: Storage = {
   kinds: Object.keys(kindNames).map((kind) => ({
     kind,
     count: 1,
-    size: 100 << 20,
+    size: 100 * 2 ** 20,
     clear:
       kind === "transcripts" || kind === "archived"
         ? null
-        : { count: 1, size: 1 << 20 },
-    keeps: { count: 1, size: 1 << 20, why: sampleWhy[kind] },
+        : { count: 1, size: 2 ** 20 },
+    keeps: { count: 1, size: 2 ** 20, why: sampleWhy[kind] },
   })),
 };
 
@@ -242,7 +242,7 @@ const firstShape = shapeOf(
     project: "/repo",
     branch: `fix-${n}`,
     tasks: [],
-    size: 1 << 20,
+    size: 2 ** 20,
     dirty: false,
     unpushed: 0,
     removable: false,

@@ -28,7 +28,8 @@ const put = (text: string) =>
     ).then(() => done());
   });
 
-import { Confirm, Frame, InlineName, Section } from "./Settings";
+import { Confirm } from "./Confirm";
+import { Frame, InlineName, Section } from "./Settings";
 import { RowMenu } from "./ui/context-menu";
 import {
   Dialog,

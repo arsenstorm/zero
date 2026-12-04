@@ -19,7 +19,7 @@ import {
 } from "../lib/zero";
 import { EmptyState } from "./EmptyState";
 import { Mark } from "./Mark";
-import { NameDialog } from "./Pads";
+import { NameDialog } from "./NameDialog";
 import { heading, headingText, rows, Said } from "./Settings";
 import { AccountUsage, UsageTiles } from "./Usage";
 import { Anchor } from "./ui/anchor";

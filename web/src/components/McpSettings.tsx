@@ -16,7 +16,8 @@ import {
   toSave,
 } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
-import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
+import { Confirm } from "./Confirm";
+import { Choice, Frame, Section, Switch } from "./Settings";
 import { panel, Sheet } from "./SignIns";
 import { Anchor } from "./ui/anchor";
 import { RowMenu } from "./ui/context-menu";

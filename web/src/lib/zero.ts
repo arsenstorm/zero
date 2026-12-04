@@ -1323,10 +1323,13 @@ class Zero {
   }
 
   private show() {
-    this.state = this.guesses.reduce(
-      (state, g) => ({ ...state, ...g.change(state) }),
-      this.truth
-    );
+    // One copy, changed by each guess in turn; with none, the truth itself.
+    this.state = this.guesses.length
+      ? this.guesses.reduce(
+          (state, g) => Object.assign(state, g.change(state)),
+          { ...this.truth }
+        )
+      : this.truth;
     for (const listener of this.listeners) {
       listener();
     }
@@ -1940,6 +1943,8 @@ class Zero {
               : a
           ),
         });
+      default:
+        break;
     }
   }
 

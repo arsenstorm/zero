@@ -7,7 +7,7 @@ import { Icon } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
 import { iconButton, searchField } from "../components/View";
 import { useCount } from "../lib/shape";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/later/")({ component: LaterPage });

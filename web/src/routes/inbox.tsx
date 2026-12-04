@@ -12,7 +12,7 @@ import { Skeleton, useRead } from "../components/ui/skeleton";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { plain } from "../lib/plain";
 import { answered } from "../lib/rail";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import {
   type Ask,
   askTask,
