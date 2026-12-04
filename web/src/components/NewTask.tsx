@@ -125,15 +125,15 @@ export function NewTask({ home }: { home?: boolean }) {
       : null;
   const ready = providers.filter((p) => !off(p));
   // The agent kept from last time has none now: the first that has one.
+  const instead = off(provider) ? ready[0] : undefined;
   useEffect(() => {
-    if (!(off(provider) && ready.length)) {
+    if (!instead) {
       return;
     }
-    const [p] = ready;
-    setProvider(p);
-    setModel(kept(`model.${p}`));
-    setEffort(kept(`effort.${p}`));
-  }, [accounts, provider]);
+    setProvider(instead);
+    setModel(kept(`model.${instead}`));
+    setEffort(kept(`effort.${instead}`));
+  }, [instead]);
 
   // Changed least, so on a phone they fold into one ⋯ (Folded) and the row fits, as the iPhone's two chips do.
   const workspacePick: Choice = {

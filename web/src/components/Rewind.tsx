@@ -1,4 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { pressed, keys as shortcuts } from "../lib/keys";
 import {
   type Choice,
@@ -61,6 +67,10 @@ export default function RewindBar({
     });
     setPreview(seen);
   }
+  // The bar's first choice for what the preview says; the user's own once they pick.
+  const pickFirst = useEffectEvent((seen: RewindPreview | null) =>
+    setChoice(firstChoice(seen))
+  );
   useEffect(() => {
     let live = true;
     setPreview(null);
@@ -70,7 +80,7 @@ export default function RewindBar({
       (seen) => {
         if (live) {
           setPreview(seen);
-          setChoice(firstChoice(seen));
+          pickFirst(seen);
         }
       },
       (e) => live && setProblem(said(e))

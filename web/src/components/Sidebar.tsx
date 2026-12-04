@@ -277,16 +277,21 @@ export function Sidebar() {
   };
   // The task open, however it was opened (a link, the Inbox, a workspace picked): its row brought into view, no
   // further than needed and clear of the list's soft ends (the rows' scroll margins). A worker's worker has no row: the worker that holds it.
+  // Once its row is drawn: the list read (not its samples), and its workspace the one shown (another Mac's rows always
+  // are).
   const openRow = at?.holder ?? open;
+  const openLead = rows.find((r) => r.session === (at?.lead ?? open));
+  const rowShown =
+    read && !!openRow && !(openLead && !openLead.device && elsewhere(openLead));
   useEffect(() => {
-    if (openRow) {
+    if (openRow && rowShown) {
       document
         .querySelector(
           `nav[aria-label="Tasks"] a[href="/t/${CSS.escape(openRow)}"]`
         )
         ?.scrollIntoView({ block: "nearest" });
     }
-  }, [openRow, current, read]);
+  }, [openRow, rowShown]);
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
   const leadRow = (

@@ -110,12 +110,17 @@ export function Rail() {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, []);
-  // The workspace shown: its tile in view, clear of the column's soft ends (its bar is what says which is open).
+  // The workspace shown: its tile in view, clear of the column's soft ends (its bar is what says which is open). Again
+  // as its place in the column changes (one added or moved above it), or as it comes once listed.
+  const slot = workspaces.findIndex((w) => w.id === current);
   useEffect(() => {
+    if (slot < 0) {
+      return;
+    }
     list.current
       ?.querySelector(`[data-mark="${CSS.escape(`workspace:${current}`)}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [current, workspaces.length]);
+  }, [current, slot]);
 
   // A tile dragged up or down (a mouse, 4 px before it counts): it follows the pointer, the others make way, and let
   // go it takes the place it is over, kept by zerod (the Mac's Rail). The release that ends a drag is not a click.
@@ -369,7 +374,6 @@ function useBar(
     marked: string;
   } | null>(null);
   const last = useRef<string | null>(null);
-  const workspaces = useZero((s) => s.workspaces);
   const place = useCallback(
     (animate: boolean) => {
       const at = rail.current?.querySelector<HTMLElement>(
@@ -396,17 +400,25 @@ function useBar(
   useLayoutEffect(() => {
     place(last.current !== null && last.current !== marked);
     last.current = marked;
-  }, [place, marked, workspaces]);
+  }, [place, marked]);
+  // It rides along as the column scrolls or the window resizes, and as tiles come, go or change places (before the
+  // frame is drawn).
   useEffect(() => {
     const scrolled = () => place(false);
     const column = list.current;
     column?.addEventListener("scroll", scrolled, { passive: true });
     window.addEventListener("resize", scrolled);
+    // The rail, not the column: the column drawn for the list's placeholders is replaced once it's read.
+    const moved = new MutationObserver(scrolled);
+    if (rail.current) {
+      moved.observe(rail.current, { childList: true, subtree: true });
+    }
     return () => {
       column?.removeEventListener("scroll", scrolled);
       window.removeEventListener("resize", scrolled);
+      moved.disconnect();
     };
-  }, [place, list]);
+  }, [place, list, rail]);
   return bar;
 }
 

@@ -99,19 +99,20 @@ export function ModelSelector({
     !read ||
     lists[provider] === asking ||
     (lists[provider] === undefined && !asked.current);
+  // By their names: a list made again each draw with the same agents asks nothing again.
+  const agents = providers.join(" ");
   useEffect(() => {
-    if (ready) {
-      asked.current = true;
+    if (!ready) {
+      return;
     }
-    if (ready) {
-      for (const p of providers) {
-        zero.models(p);
-      }
+    asked.current = true;
+    for (const p of agents.split(" ") as Provider[]) {
+      zero.models(p);
     }
-    if (ready && !zero.state.settings) {
+    if (!zero.state.settings) {
       zero.loadSettings().catch(() => undefined);
     }
-  }, [providers.join(), ready]);
+  }, [agents, ready]);
   // The accounts, asked again each time it shows (one may have been added meanwhile).
   const accountable = !!account;
   useEffect(() => {

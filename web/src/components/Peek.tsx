@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { glide } from "../lib/marquee";
 import { plain } from "../lib/plain";
 import { stamp } from "../lib/words";
@@ -37,9 +37,6 @@ export default function Peek({
   onOpen: () => void;
 }) {
   const below = top > innerHeight - 260;
-  // One line, as in the sidebar: a long name glides to its end while the card shows.
-  const title = useRef<HTMLSpanElement>(null);
-  useEffect(() => glide(title.current), [seen.title]);
   return (
     <div
       aria-hidden
@@ -56,7 +53,13 @@ export default function Peek({
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[13px] font-semibold" ref={title}>
+          <span
+            className="truncate text-[13px] font-semibold"
+            // One line, as in the sidebar: a long name glides to its end while the card shows, from its start again
+            // as it changes.
+            key={seen.title}
+            ref={glide}
+          >
             {plain(seen.title)}
           </span>
           {seen.calling ? (

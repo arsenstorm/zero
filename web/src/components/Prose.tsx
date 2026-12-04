@@ -180,7 +180,7 @@ export function Picture({
   );
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (path && !shown) {
+    if (path && !zero.seen.get(`${PICTURE_SIDE} ${path}`)) {
       zero.image(path, PICTURE_SIDE).then(setShown, () => setFailed(true));
     }
   }, [path]);

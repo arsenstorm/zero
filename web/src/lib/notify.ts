@@ -1,5 +1,5 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 import {
   type Alert,
   ASK,
@@ -90,7 +90,8 @@ export function useNotifications() {
   const said = useRef(new Map<string, string>());
   const told = useRef<Set<string> | null>(null);
 
-  function show(alert: Alert, to: string) {
+  // Called from the watches below only.
+  const show = useEffectEvent((alert: Alert, to: string) => {
     if (permission() !== "on" || looking()) {
       return;
     }
@@ -113,7 +114,7 @@ export function useNotifications() {
     note.onclose = () =>
       shown.get(alert.session) === note && shown.delete(alert.session);
     shown.set(alert.session, note);
-  }
+  });
 
   useEffect(() => {
     if (!ready) {

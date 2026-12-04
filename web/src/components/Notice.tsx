@@ -52,14 +52,16 @@ export function SavedForLater({ className }: { className: string }) {
   });
   // Read as it renders, so it shows in the frame Save for later went home in; the timer only takes it down.
   const [, expire] = useState(0);
-  const left = saved ? saved.at + 6000 - Date.now() : 0;
+  const until = saved ? saved.at + 6000 : 0;
+  const left = until - Date.now();
   useEffect(() => {
-    if (left <= 0) {
+    const wait = until - Date.now();
+    if (wait <= 0) {
       return;
     }
-    const gone = setTimeout(() => expire((n) => n + 1), left);
+    const gone = setTimeout(() => expire((n) => n + 1), wait);
     return () => clearTimeout(gone);
-  }, [saved?.at]);
+  }, [until]);
   if (!saved || left <= 0) {
     return null;
   }

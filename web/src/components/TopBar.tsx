@@ -123,8 +123,9 @@ export function TaskSteps({ id }: { id: string }) {
     walk = { order, at: order[to] };
     navigate({ to: "/t/$id", params: { id: order[to] } });
   };
-  const goRef = useRef(go);
-  goRef.current = go;
+  // From the task open now, in the order as it is now.
+  const by = useRef((step: number) => go(at + step));
+  by.current = (step: number) => go(at + step);
   const shown = at >= 0 && order.length > 1;
   useEffect(() => {
     if (!shown) {
@@ -145,11 +146,11 @@ export function TaskSteps({ id }: { id: string }) {
         return;
       }
       e.preventDefault();
-      goRef.current(order.indexOf(id) + step);
+      by.current(step);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [shown, id, order.join()]);
+  }, [shown]);
   if (!shown) {
     return null;
   }

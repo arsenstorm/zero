@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef } from "react";
 import { keys, pressed } from "../lib/keys";
 
 // A task's side pane (Details, Files): Escape inside it closes it, and the focus goes back to what opened it. Over the
@@ -8,12 +8,12 @@ export function usePane(onClose: () => void, shown = true) {
   const ref = useRef<HTMLElement>(null);
   const opener = useRef<Element | null>(null);
   const covered = useRef<Element[]>([]);
-  const uncover = () => {
+  const uncover = useCallback(() => {
     for (const el of covered.current) {
       el.removeAttribute("inert");
     }
     covered.current = [];
-  };
+  }, []);
   useEffect(() => {
     if (!shown) {
       return;
@@ -48,7 +48,7 @@ export function usePane(onClose: () => void, shown = true) {
       phone.removeEventListener("change", change);
       uncover();
     };
-  }, [shown]);
+  }, [shown, uncover]);
   const close = () => {
     uncover();
     onClose();

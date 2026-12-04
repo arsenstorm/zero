@@ -226,13 +226,15 @@ function Pads({
   const [query, setQuery] = useState("");
   // Why the list couldn't be read, in its place: never "Loading…" for good.
   const [problem, setProblem] = useState<string | null>(null);
+  // Read when it isn't (it's kept once read, and fresh with each `pads` event).
+  const unread = !list;
   useEffect(() => {
-    if (!list) {
+    if (unread) {
       zero
         .padsList()
         .catch((e) => setProblem(`Zero couldn't list them: ${errorText(e)}`));
     }
-  }, []);
+  }, [unread]);
   const found = findPads(list?.pads ?? [], query);
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">

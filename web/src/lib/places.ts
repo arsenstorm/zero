@@ -155,6 +155,6 @@ export function Places() {
         state: (s) => ({ ...s, workspace: current }),
       });
     }
-  }, [entry, own, current, open, marked]);
+  }, [entry, own, current, open, marked, at.pathname, at.href, router]);
   return null;
 }

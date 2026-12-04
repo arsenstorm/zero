@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { errorText, useZero, zero } from "../lib/zero";
 import {
   Dialog,
@@ -153,13 +159,16 @@ function AddFolder({
         setError(`Zero couldn't open it: ${errorText(e)}`)
     );
   };
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
+  // Opened: from the start again, at its home.
+  const opened = useEffectEvent(() => {
     setAt(null);
     setHome(null);
     go();
+  });
+  useEffect(() => {
+    if (open) {
+      opened();
+    }
   }, [open]);
 
   const name =
