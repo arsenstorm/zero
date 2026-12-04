@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { capital, guessName } from "../lib/models";
+import { fenced } from "../lib/parity";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { useShape } from "../lib/shape";
@@ -331,7 +332,7 @@ function AddCard({
   finalFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const relayed = useZero((s) => s.relayed);
+  const relayed = useZero((s) => fenced(s.relayed));
   const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(
     null
   );

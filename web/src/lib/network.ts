@@ -178,7 +178,8 @@ export function deviceRows(
   devices: Device[],
   local: boolean,
   pairings: MacPairing[] = [],
-  now = Date.now() / 1000
+  now = Date.now() / 1000,
+  relayed = false
 ): DeviceRow[] {
   const macs: DeviceRow[] = devices
     .filter((d) => d.kind === "mac")
@@ -203,7 +204,8 @@ export function deviceRows(
             id: "me",
             name: "This machine",
             kind: "mac",
-            detail: "This page runs on it",
+            // With parity the console lists it too: it reaches the machine, it doesn't run on it.
+            detail: relayed ? "This page reaches it" : "This page runs on it",
           },
         ]
       : [];

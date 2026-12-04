@@ -1,5 +1,6 @@
 // zerod's side, as the browser has it: one WebSocket carrying the same JSON lines as a device's connection
 // (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
+
 import { useSyncExternalStore } from "react";
 import type { ActivityAnswer } from "./activity";
 import { browserName } from "./browser-name";
@@ -10,6 +11,7 @@ import { catalogue, type Model, type Permissions } from "./models";
 import type { Mirrored } from "./network";
 import { extend, type Mark, type Outline } from "./outline";
 import type { PadList, PadSummary } from "./pads";
+import { fenced, PARITY } from "./parity";
 import { type Accounts, accountsOf } from "./rail";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
 import { FORGOTTEN, relayLimit } from "./remote-link";
@@ -3452,12 +3454,13 @@ export const askTask = (ask: Ask) => {
 };
 // Whether this page may answer an ask kept for the user's own machine (an account change asked through the relay, an
 // agent's MCP server): the page on the machine itself, or a browser paired with it before the ask (zerod's
-// Devices::paired_before, which decides: this only says what to draw).
+// Devices::paired_before, which decides: this only says what to draw). With parity, any page.
 export const answersHere = (
   ask: Pick<Ask, "createdAt">,
-  s: Pick<State, "relayed" | "pairedAt">
+  s: Pick<State, "relayed" | "pairedAt">,
+  parity = PARITY
 ) => {
-  if (!s.relayed) {
+  if (!fenced(s.relayed, parity)) {
     return true;
   }
   const asked = Date.parse(ask.createdAt ?? "") / 1000;

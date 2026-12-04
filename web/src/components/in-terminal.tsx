@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { providerName } from "../lib/models";
+import { fenced } from "../lib/parity";
 import { type Conversation, errorText, useZero, zero } from "../lib/zero";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
@@ -16,10 +17,10 @@ function useTerminalName() {
     : "the terminal";
 }
 
-// The terminal opens on zerod's own machine: only its own page offers it (a relay refuses both ops), never for
-// another Mac's task.
+// The terminal opens on zerod's own machine: only its own page offers it (a relay refuses both ops; with parity, the
+// console too), never for another Mac's task.
 const here = (c: Conversation | undefined, relayed: boolean | undefined) =>
-  !!c && !relayed && !c.device;
+  !!c && !fenced(relayed) && !c.device;
 
 // The task menu's row (OpenIn.continueItem): its CLI in the terminal on its own resume, once the agent has a thread; Back
 // to Zero once it's there, which ends it. Its own component, drawn only with the menu open.

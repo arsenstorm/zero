@@ -16,6 +16,7 @@ import {
   siteOf,
 } from "../lib/browsers";
 import { useBrowsersRead } from "../lib/on-browsers";
+import { fenced } from "../lib/parity";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
@@ -62,7 +63,7 @@ const readOnly =
   "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
 
 export function BrowsersSettings() {
-  const relayed = useZero((s) => s.relayed);
+  const relayed = useZero((s) => fenced(s.relayed));
   const [kept, setKept] = useState<Kept | null>(null);
   const [extensions, setExtensions] = useState<Device[] | null>(null);
   const [attached, setAttached] = useState<Attached[]>([]);
@@ -421,7 +422,7 @@ let zipOnce: Promise<Zip> | null = null;
 
 function ChromeExtension() {
   const status = useZero((s) => s.status);
-  const relayed = useZero((s) => s.relayed);
+  const relayed = useZero((s) => fenced(s.relayed));
   const [zip, setZip] = useState<Zip | null>(null);
   const [off, setOff] = useState<string | null>(null);
   useEffect(() => {

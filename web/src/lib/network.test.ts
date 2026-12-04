@@ -186,6 +186,13 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
       false
     ).map((r) => r.name)
   ).toEqual(["Chrome", "Browser"]);
+  // With parity the console lists the Macs too, and says it reaches this one rather than runs on it.
+  expect(deviceRows(devices, true, [], undefined, true)[0]).toEqual({
+    id: "me",
+    name: "This machine",
+    kind: "mac",
+    detail: "This page reaches it",
+  });
   // On its own page with no other Mac, no This Mac row: the browsers only.
   expect(
     deviceRows(

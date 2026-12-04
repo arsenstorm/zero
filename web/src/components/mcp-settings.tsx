@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { fenced } from "../lib/parity";
 import {
   argsLine,
   argsOf,
@@ -67,7 +68,7 @@ export function McpSettings() {
   const servers = useZero((s) => s.mcpServers);
   const workspaces = useZero((s) => s.workspaces);
   const relayed = useZero((s) => s.relayed) ?? false;
-  const off = relayed ? relayedEdit : undefined;
+  const off = fenced(relayed) ? relayedEdit : undefined;
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
@@ -163,7 +164,7 @@ export function McpSettings() {
               accessory={
                 <button
                   className={ghost}
-                  disabled={relayed}
+                  disabled={!!off}
                   onClick={addServer}
                   title={off}
                   type="button"
@@ -255,7 +256,7 @@ function ServerLine({
   );
   const items = (
     <>
-      <DropdownMenuItem disabled={relayed} onClick={editIt} title={off}>
+      <DropdownMenuItem disabled={!!off} onClick={editIt} title={off}>
         <Icon name="pen" />
         Edit
       </DropdownMenuItem>

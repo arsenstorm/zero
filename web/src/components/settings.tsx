@@ -22,6 +22,7 @@ import { session } from "../lib/account";
 import { keys, pressed } from "../lib/keys";
 import { openTab } from "../lib/links";
 import { allow, type Permission, turn, usePermission } from "../lib/notify";
+import { fenced } from "../lib/parity";
 import {
   archiveChoices,
   archiveOf,
@@ -1786,7 +1787,7 @@ const relayedToken =
 
 export function SlackSettings() {
   const { integrations, error, retry } = useConnections();
-  const relayed = useZero((s) => s.relayed);
+  const relayed = useZero((s) => fenced(s.relayed));
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(
     null

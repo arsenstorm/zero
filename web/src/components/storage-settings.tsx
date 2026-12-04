@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { bytes } from "../lib/details";
+import { fenced } from "../lib/parity";
 import { useShape } from "../lib/shape";
 import {
   amount,
@@ -168,7 +169,7 @@ const KindRow = memo(KindLine);
 
 // Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
 export function StorageSettings() {
-  const relayed = useZero((s) => s.relayed) ?? false;
+  const relayed = useZero((s) => fenced(s.relayed));
   const { data, error, change } = useWalk<Storage>("storage");
   const [clearing, setClearing] = useState<Clearable | null>(null);
   const clear = useCallback(
@@ -343,7 +344,7 @@ const WorktreeRow = memo(WorktreeLine);
 
 // Settings › Worktrees: the linked worktrees of the repos Zero's tasks ran in, by project; an archived task's alone can go.
 export function WorktreesSettings() {
-  const relayed = useZero((s) => s.relayed) ?? false;
+  const relayed = useZero((s) => fenced(s.relayed));
   const { data, error, change } = useWalk<Worktrees>("worktrees");
   const [removing, setRemoving] = useState<Worktree | null>(null);
   const remove = useCallback(

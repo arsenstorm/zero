@@ -12,6 +12,7 @@ import {
 import { encode } from "uqr";
 import { copyWith } from "../lib/copy";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
+import { fenced } from "../lib/parity";
 import {
   type Device,
   type DeviceNotice,
@@ -101,7 +102,8 @@ export function DevicesSettings() {
   const pairings = useZero((s) => s.macPairings);
   // A pairing to check, opened from its row (Check…) or as the other Mac takes this one's link while Add is open.
   const [checking, setChecking] = useState<Check | null>(null);
-  const relayed = useZero((s) => s.relayed) ?? false;
+  const through = useZero((s) => s.relayed) ?? false;
+  const relayed = fenced(through);
   const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -198,13 +200,19 @@ export function DevicesSettings() {
     useShape(
       "devices",
       devices &&
-        deviceRows(devices, !relayed, relayed ? [] : pairings).length +
-          (old.length ? 1 : 0),
+        deviceRows(
+          devices,
+          !relayed,
+          relayed ? [] : pairings,
+          undefined,
+          through
+        ).length + (old.length ? 1 : 0),
       "2"
     )
   );
   const listed =
-    devices && deviceRows(devices, !relayed, relayed ? [] : pairings);
+    devices &&
+    deviceRows(devices, !relayed, relayed ? [] : pairings, undefined, through);
   return (
     <Frame error={error} title="Devices">
       <Lately />
