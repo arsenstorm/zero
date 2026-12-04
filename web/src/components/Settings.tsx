@@ -1008,7 +1008,7 @@ export function SlackSettings() {
         >
           {integrations.slack.map(({ team }) => (
             <Row key={team.id} title={team.name} detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}>
-              <button type="button" onClick={() => setDisconnecting(team)} className={control}>
+              <button type="button" aria-label={`Disconnect ${team.name}`} onClick={() => setDisconnecting(team)} className={control}>
                 Disconnect
               </button>
             </Row>

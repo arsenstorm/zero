@@ -114,7 +114,7 @@ export function StorageSettings() {
               <Row key={row.kind} title={kindNames[row.kind]?.[0] ?? row.kind} detail={row.keeps.why}>
                 <span className="shrink-0 text-sm text-muted tabular-nums">{amount(row, row.kind)}</span>
                 {row.clear && !relayed && (
-                  <button type="button" disabled={!row.clear.count} title={row.clear.count ? undefined : "Nothing to clear now"} onClick={() => setClearing(row)} className={control}>
+                  <button type="button" disabled={!row.clear.count} title={row.clear.count ? undefined : "Nothing to clear now"} aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`} onClick={() => setClearing(row)} className={control}>
                     Clear
                   </button>
                 )}
@@ -171,7 +171,7 @@ export function WorktreesSettings() {
                       {!!w.unpushed && <span className={state}>{w.unpushed} unpushed</span>}
                       {w.size !== null && <span className="shrink-0 text-sm text-muted tabular-nums">{bytes(w.size)}</span>}
                       {w.removable && !relayed && (
-                        <button type="button" onClick={() => setRemoving(w)} className={control}>
+                        <button type="button" aria-label={`Remove ${w.branch ?? folder}`} onClick={() => setRemoving(w)} className={control}>
                           Remove
                         </button>
                       )}
