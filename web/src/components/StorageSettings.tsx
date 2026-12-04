@@ -128,9 +128,13 @@ export function StorageSettings() {
   );
 }
 
-// The rows of the last read, kept in this browser as they were (as the sidebar keeps its workspace's name): a narrow
+// The rows of the last read, kept in this browser by their shape: a narrow
 // page wraps the bones as it wraps what lands, so what loads lands where the bones were.
-const shapeOf = (list: Worktree[]) => JSON.stringify(list.map((w) => ({ ...w, tasks: [] })));
+// Only their shape: letters and digits as "x", so no path or branch name stays in the browser's storage, and the
+// words still break where the real ones do.
+const masked = (text: string) => text.replace(/[\p{L}\p{N}]/gu, "x");
+const shapeOf = (list: Worktree[]) =>
+  JSON.stringify(list.map((w) => ({ ...w, path: masked(w.path), project: masked(w.project), branch: w.branch == null ? w.branch : masked(w.branch), tasks: [] })));
 const firstShape = shapeOf([1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "An active task uses it" })));
 function sampleWorktrees(shape: string): Worktrees {
   const read = (kept: string) => JSON.parse(kept) as Worktree[];
