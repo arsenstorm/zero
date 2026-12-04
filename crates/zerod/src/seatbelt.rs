@@ -83,8 +83,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         Permissions::Auto => format!(
             r#"; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
 ; run later outside); nothing that runs later outside.
-(deny file-write*)
-(allow file-write*
+(deny file-write* file-link file-clone)
+(allow file-write* file-link file-clone
   (subpath "/dev") (subpath "/private/tmp") (subpath "/private/var/folders")
   (subpath (param "CWD")) (subpath (param "GIT")) (subpath (param "OWN"))
   (subpath {claude}) (literal {claude_json}) (regex #"^{claude_json_more}\.[^/]*$")
@@ -92,9 +92,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
   (subpath {bun_cache}) (subpath {npm}) (subpath {cache}) (subpath {caches})
   (subpath {bundle}) (subpath {gradle_caches}) (subpath {m2_repository}) (subpath {derived_data}))
 ; Never Zero's folders, whatever the task's folder or its git folder are.
-(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside})
-  (subpath {uploads}))
-(allow file-write* (subpath (param "OWN")))
+(deny file-write* file-link file-clone (literal {exe}) (subpath {bin}) (subpath {web}) (subpath {launch})
+  (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}) (subpath {uploads}))
+(allow file-write* file-link file-clone (subpath (param "OWN")))
 ; What runs later outside the profile, or holds the user's keys and git config, even for a task started in HOME or above
 ; it: shell start-up files, ~/.local/bin, LaunchAgents, ~/.ssh, git's config, and what the user's own Claude sessions run
 ; (its settings' hooks, plugins, skills), whatever folder links to it, and through no hard link or clone.
@@ -151,14 +151,16 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             bin = quoted(&real(&places.bin)),
             // The page published beside it (web::published), which the standalone serves.
             web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
+            // The launcher the LaunchAgent names (scripts/install-zerod.sh), started by launchd outside every profile.
+            launch = quoted(&format!("{}/launch", real(places.exe.parent().unwrap_or(Path::new("/"))))),
         ),
         Permissions::Unrestricted | Permissions::Full => format!(
             r#"; Unrestricted: writes wherever the user can, but Zero's own folders and programs, and what launchd would start outside the
 ; profile. A speed bump, not a wall: what the task writes elsewhere (a shell start-up file, a program on PATH) runs later
 ; outside it.
-(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside})
-  (subpath {uploads}))
-(allow file-write* (subpath (param "OWN")))
+(deny file-write* file-link file-clone (literal {exe}) (subpath {bin}) (subpath {web}) (subpath {launch})
+  (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}) (subpath {uploads}))
+(allow file-write* file-link file-clone (subpath (param "OWN")))
 (deny file-write* (subpath {launch_agents}) (subpath {launch_daemons}))
 (deny file-write* {held})
 "#,
@@ -168,6 +170,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             bin = quoted(&real(&places.bin)),
             // The page published beside it (web::published), which the standalone serves.
             web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
+            // The launcher the LaunchAgent names (scripts/install-zerod.sh), started by launchd outside every profile.
+            launch = quoted(&format!("{}/launch", real(places.exe.parent().unwrap_or(Path::new("/"))))),
             launch_daemons = at("Library/LaunchDaemons"),
         ),
     };

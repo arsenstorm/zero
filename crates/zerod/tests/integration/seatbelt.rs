@@ -1015,17 +1015,38 @@ fn a_codex_task_writes_its_threads_never_what_codex_loads() {
     }
 }
 
-/// An Auto task reaches what runs later outside the profile through no hard link or clone either: a link made in its
-/// own folder to ~/.zshrc, written, would be the user's next shell's.
+/// An Auto task writes nothing outside where it may through a hard link or clone either: a link made in its own folder
+/// to ~/.zshrc, or to any file of the user's, written, is that file. Linked or cloned only where it may write.
 #[test]
 fn an_auto_task_writes_nothing_that_runs_later_through_a_hard_link() {
     let w = world("hl");
-    for rest in [".zshrc", ".ssh/config", ".gitconfig", "Library/LaunchAgents/a.plist", ".claude/settings.json"] {
+    let mine = w.repo.join("mine.txt");
+    write(&mine, "x");
+    assert!(runs(&w, &format!("ln '{}' mine-linked && cp -c '{0}' mine-cloned", mine.display())), "in its own folder");
+    for rest in [".zshrc", ".ssh/config", ".gitconfig", "Library/LaunchAgents/a.plist", ".claude/settings.json", "Documents/notes.txt"] {
         let path = w.home.join(rest);
         write(&path, "kept");
         let _ = runs(&w, &format!("ln '{}' linked; echo planted >> linked; cp -c '{0}' cloned", path.display()));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept", "{rest} written through a hard link");
         let _ = std::fs::remove_file(w.repo.join("linked"));
+    }
+}
+
+/// Zero's own page and launcher (beside zerod) are written by no task, Auto or Unrestricted, directly or through a hard
+/// link: the paired browser runs the page, launchd the launcher, both outside every profile.
+#[test]
+fn no_task_writes_zeros_page_or_launcher() {
+    for (name, permissions) in [("pa", Permissions::Auto), ("pu", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let build = w.file.parent().unwrap().join("build");
+        for rest in ["web/index.html", "launch/zerod"] {
+            let path = build.join(rest);
+            write(&path, "kept");
+            let _ = runs(&w, &format!("echo planted > '{}'", path.display()));
+            let _ = runs(&w, &format!("ln '{}' linked; echo planted >> linked", path.display()));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept", "{name}: {rest}");
+            let _ = std::fs::remove_file(w.repo.join("linked"));
+        }
     }
 }
 
