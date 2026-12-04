@@ -251,7 +251,7 @@ export function Sidebar() {
         e.currentTarget.querySelector<HTMLElement>("[data-name]")
       );
       clearTimeout(timer.current);
-      const top = e.currentTarget.getBoundingClientRect().top;
+      const { top } = e.currentTarget.getBoundingClientRect();
       if (peek) {
         setPeek({ id, top });
       } else {

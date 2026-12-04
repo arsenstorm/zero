@@ -245,7 +245,7 @@ test("pair, start, list, open, send, answer", async () => {
 
   // Start: a first message in New task opens the task, and the agent answers it.
   await start("Say hello to the web");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Say hello to the web")
   ).toBeVisible();
@@ -559,7 +559,7 @@ test("a task started with an image", async () => {
 // names its lead; the Inbox names the worker an ask is from.
 test("workers under their lead", async () => {
   await start("Lead some workers");
-  const lead = page.url().split("/t/")[1];
+  const [, lead] = page.url().split("/t/");
   const one = await spawn(lead, "Do part one", "Part one");
   const two = await spawn(lead, "Do part two, but ask me first", "Part two");
   const tasks = page.getByRole("navigation", { name: "Tasks" });
@@ -789,7 +789,7 @@ async function give(how: "paste" | "drop", name: string, words = "") {
 // what it handed the user (the row then says "Over to you").
 test("a task's note in its row's card", async () => {
   await start("Tell me where you are");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Tell me where you are")
   ).toBeVisible();
@@ -833,7 +833,7 @@ test("a task's note in its row's card", async () => {
 // A lead's issues as one board over its conversation, live as the lead sets each row (`zero issue`).
 test("a lead's issues board", async () => {
   await start("Drive two issues");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Drive two issues")
   ).toBeVisible();
@@ -899,7 +899,7 @@ test("a lead's issues board", async () => {
 // An ask is about the agent's words just before it: the Inbox's card links to them, and they're found in the task.
 test("an ask's About goes to its words", async () => {
   await start("Say something, then ask");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Say something, then ask")
   ).toBeVisible();
@@ -936,7 +936,7 @@ test("an ask's About goes to its words", async () => {
 // Archived elsewhere (the Mac, another tab) while its page is open: the page says so, nothing left to write in.
 test("a task archived while it's open", async () => {
   await start("Archive me from the Mac");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Archive me from the Mac")
   ).toBeVisible();
@@ -952,7 +952,7 @@ test("a task archived while it's open", async () => {
 // its worker under it again.
 test("archive a task and bring it back", async () => {
   await start("Archive me afterwards");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Archive me afterwards")
   ).toBeVisible();
@@ -1125,7 +1125,7 @@ test("a queue goes after the turn, held by Stop", async () => {
 // comes; ended, however it ended, the card leaves at once (the conversation's line says how).
 test("a command to run shows its output", async () => {
   await start("Run something for me");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Run something for me")
   ).toBeVisible();
@@ -1443,7 +1443,7 @@ test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
   await page.getByLabel("First message").fill("Rewind me first");
   await page.getByLabel("First message").press("Enter");
   await expect(page).toHaveURL(TASK_PATH);
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   const main = page.getByRole("main");
   await expect(main.getByText("Fake reply to: Rewind me first")).toBeVisible();
   await page.getByLabel("Message").fill("Rewind me second");
@@ -1527,7 +1527,7 @@ test("the advisor: at start, between turns and for the next turn", async () => {
   await page.getByLabel("First message").fill("Start me with an advisor");
   await page.getByLabel("First message").press("Enter");
   await expect(page).toHaveURL(TASK_PATH);
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Start me with an advisor")
   ).toBeVisible();
@@ -1706,12 +1706,12 @@ test("a task started in a project folder", async () => {
     made = mkdtempSync(`${tmpdir()}/zero-web-project-`);
     name = made.slice(made.lastIndexOf("/") + 1);
     // Kept by its real path (/tmp is a link on a Mac): the one zerod lists.
-    path = (
+    ({ path } = (
       (await op({ op: "addProjectFolder", cwd: made })) as {
         path: string;
         name: string;
       }[]
-    ).find((p) => p.name === name)!.path;
+    ).find((p) => p.name === name)!);
   }
   await page
     .getByRole("navigation", { name: "Tasks" })
@@ -1772,7 +1772,7 @@ test("a task started in a project folder", async () => {
   await box.fill("Start in the project");
   await box.press("Enter");
   await expect(page).toHaveURL(TASK_PATH);
-  const session = page.url().split("/t/")[1];
+  const [, session] = page.url().split("/t/");
   await expect
     .poll(
       async () =>
@@ -1832,7 +1832,7 @@ test("a long conversation's earlier messages load above, without a jump", async 
     const bubbles = [
       ...document.querySelectorAll("main .rounded-2xl.bg-bubble"),
     ] as HTMLElement[];
-    const read = bubbles[0];
+    const [read] = bubbles;
     read.scrollIntoView({ block: "start" });
     const seen = [read.getBoundingClientRect().top];
     const count = bubbles.length;
@@ -2016,15 +2016,13 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   // A task saved whole: out of the tasks, in Later as a Task, and back where it was once resumed.
   const made = mkdtempSync(`${tmpdir()}/zero-web-later-`);
   try {
-    const session = (
-      (await op({
-        op: "start",
-        provider: "claude",
-        prompt: "Wait here for later",
-        label: "Wait here for later",
-        cwd: made,
-      })) as { session: string }
-    ).session;
+    const { session } = (await op({
+      op: "start",
+      provider: "claude",
+      prompt: "Wait here for later",
+      label: "Wait here for later",
+      cwd: made,
+    })) as { session: string };
     await expect(
       tasks.getByRole("link", { name: WAIT_HERE_FOR_LATER })
     ).toBeVisible();
@@ -3170,7 +3168,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   const heading = main.locator("header").getByRole("heading", { level: 1 });
   await expect(heading).toHaveText(UNTITLED);
   const untitled = await heading.textContent();
-  const made = page.url().split("/pads/")[1];
+  const [, made] = page.url().split("/pads/");
   // Typed into: what was typed, after its title line if it has one, never blank lines before it.
   const blank = (await tool("read", { pad: made })).content;
   await main.getByLabel("Markdown").fill("First words.\n");
@@ -3260,7 +3258,7 @@ test("notifications: told while away, a click opens the task, read settles Repli
 
   await page.goto("/");
   await start("Tell me when you're done");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   await expect(
     page.getByRole("main").getByText("Fake reply to: Tell me when you're done")
   ).toBeVisible();
@@ -3384,7 +3382,7 @@ test("notifications: told while away, a click opens the task, read settles Repli
 test("the task's menu: rename, status, pause, a lead, a status update, copy, save for later", async () => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await start("Menu me");
-  const id = page.url().split("/t/")[1];
+  const [, id] = page.url().split("/t/");
   const main = page.getByRole("main");
   await expect(main.getByText("Fake reply to: Menu me")).toBeVisible();
   const more = page.getByRole("button", { name: "More" });
@@ -3637,9 +3635,9 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
   // By name: the first row is the first name.
   await menu.click();
   await item("Name").click();
-  const first = (await shown())
+  const [first] = (await shown())
     .map((r) => r.task)
-    .sort((a, b) => a.localeCompare(b))[0];
+    .sort((a, b) => a.localeCompare(b));
   await expect(list.getByRole("link").first()).toContainText(first);
 
   // Pause all of them, then resume them.

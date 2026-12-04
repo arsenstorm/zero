@@ -710,7 +710,7 @@ test("a new pad is listed at once and read once made; refused, it goes", async (
     folder: "Work",
     workspace: "zero",
   });
-  const id = sent[0].fields.args.id;
+  const { id } = sent[0].fields.args;
   expect(id).toMatch(WORKSPACE_ID);
   expect(zero.state.pads?.pads.map((p) => [p.id, p.title, p.folder])).toEqual([
     [id, "Plan", "Work"],

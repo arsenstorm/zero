@@ -38,7 +38,7 @@ const modules: Record<string, string> = {
   ZeroAccount: "./ZeroAccount",
   Join: "./Join",
 };
-const first = process.argv[2];
+const [, , first] = process.argv;
 for (const name of [
   first,
   ...Object.keys(modules).filter((m) => m !== first),

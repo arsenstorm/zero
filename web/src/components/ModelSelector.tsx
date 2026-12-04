@@ -241,7 +241,7 @@ let Picker: typeof import("./ModelPicker").Picker | null = null;
 let picker: Promise<void> | null = null;
 const loadPicker = () => {
   picker ??= import("./ModelPicker").then((m) => {
-    Picker = m.Picker;
+    ({ Picker } = m);
   });
   return picker;
 };

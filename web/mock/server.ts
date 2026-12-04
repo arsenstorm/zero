@@ -1720,7 +1720,7 @@ async function turn(s: Session, reply: string, pace = 40) {
     return;
   }
   // What was picked during the turn, as zerod applies it as the turn ends.
-  const next = s.next;
+  const { next } = s;
   s.next = undefined;
   if (next?.model || next?.effort) {
     change(s, {
@@ -2085,9 +2085,9 @@ const padOf = (p: MockPad) => ({
   sections: sectionsOf(p.content),
 });
 const findPad = (id: unknown) => {
-  const bare = String(id ?? "")
+  const [bare] = String(id ?? "")
     .replace(ZERO_PAD, "")
-    .split("#")[0];
+    .split("#");
   const found = pads.find((p) => p.id === bare);
   if (!found) {
     throw new Error(`No scratchpad ${bare}`);

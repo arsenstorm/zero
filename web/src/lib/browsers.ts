@@ -55,12 +55,12 @@ export const takesPicks = (rows: { connected?: boolean }[]) =>
 // A blocked site as typed, as zerod matches it (browser.rs `blocked`): its host, and its port if it names one. The
 // scheme, the path and a leading "*." change nothing there, so they aren't kept. Null for what is no host.
 export function siteOf(typed: string): string | null {
-  const site = typed
+  const [site] = typed
     .trim()
     .toLowerCase()
     .replace(URL_SCHEME, "")
     .replace(WILDCARD_HOST, "")
-    .split(PATH_END)[0];
+    .split(PATH_END);
   return HOST_PORT.test(site) ? site : null;
 }
 

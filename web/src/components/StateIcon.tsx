@@ -50,7 +50,7 @@ export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
 // A state in words, as a pill in its colour (the Mac's StatePill): its icon, then its name.
 // Its word in the state's own colour. A task in the terminal names the app ("In Ghostty"), when zerod's settings say it.
 export function StatePill({ state }: { state: BoardState }) {
-  const tint = (icons[state] ?? icons.idle)[1];
+  const [, tint] = icons[state] ?? icons.idle;
   const app = useZero((s) =>
     state === "inTerminal" ? s.settings?.terminalApp : undefined
   );

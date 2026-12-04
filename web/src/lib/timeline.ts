@@ -85,7 +85,7 @@ export function blocks(items: Item[], working: boolean): Block[] {
       }
       item = { ...item, kind: { type: "user", text: words } };
     }
-    const kind = item.kind;
+    const { kind } = item;
     if (kind.type === "user") {
       flush(undefined, false);
       out.push({ type: "user", item });
@@ -394,7 +394,7 @@ export function askNotice(notice: string): AskNotice | null {
 // Mac's ConversationItem.ask: by its id in what the step printed, else by its words in the command, the first asked
 // from when the step began. `own`: the task's own asks (not a provider approval's copy, a note or a message).
 export function askOf(item: Item, own: Ask[]): Ask | null {
-  const kind = item.kind;
+  const { kind } = item;
   if (kind.type !== "command" || !ZERO_RUN_ASK_APPROVE.test(kind.command)) {
     return null;
   }
@@ -498,7 +498,7 @@ export function worker(text: string): { name: string; says: string } | null {
   if (!text.startsWith("Worker ")) {
     return null;
   }
-  const line = text.split("\n")[0];
+  const [line] = text.split("\n");
   const index = Math.min(
     ...states.map((s) => line.indexOf(s)).filter((i) => i >= 0)
   );
@@ -797,7 +797,7 @@ export function advised(items: Item[]): Item[] {
           continue;
         }
         if (words.startsWith(MARK)) {
-          const line = words.split("\n")[0];
+          const [line] = words.split("\n");
           const step = out[waiting];
           out[waiting] = {
             ...step,

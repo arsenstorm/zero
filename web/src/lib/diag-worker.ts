@@ -3,7 +3,7 @@ let held: unknown = null;
 (self as unknown as { onconnect: (event: MessageEvent) => void }).onconnect = (
   event
 ) => {
-  const port = event.ports[0];
+  const [port] = event.ports;
   port.onmessage = (message) => {
     if (message.data && "put" in message.data) {
       held = message.data.put;

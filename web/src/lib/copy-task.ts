@@ -128,7 +128,7 @@ export async function whole(session: string): Promise<Conversation> {
     : zero.state.conversations[session];
   const fresh = held ? null : await read();
   const start = held ?? fresh!.conversation;
-  let items = start.items;
+  let { items } = start;
   for (
     let left = held
       ? (zero.state.earlier[session] ?? 0)

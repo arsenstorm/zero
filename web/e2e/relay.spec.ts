@@ -89,11 +89,11 @@ test("paired by a link, the page comes back paired, with no code", async () => {
 
   // The link that paired dropped under the page, before any reload: zerod stops (the relay closes this browser's link: "The Mac went away") and is
   // started again, as its LaunchAgent does.
-  const pid = (
-    JSON.parse(await talk({ id: 1, op: "hello" })) as {
-      result: { pid: number };
-    }
-  ).result.pid;
+  const {
+    result: { pid },
+  } = JSON.parse(await talk({ id: 1, op: "hello" })) as {
+    result: { pid: number };
+  };
   process.kill(pid, "SIGTERM");
   await expect(page.getByText("Reconnecting…")).toBeVisible();
   const now = () =>
@@ -161,11 +161,11 @@ const links = () =>
 // zerod stopped and started again: the link it prints then.
 async function nextLink() {
   const seen = links().length;
-  const pid = (
-    JSON.parse(await talk({ id: 1, op: "hello" })) as {
-      result: { pid: number };
-    }
-  ).result.pid;
+  const {
+    result: { pid },
+  } = JSON.parse(await talk({ id: 1, op: "hello" })) as {
+    result: { pid: number };
+  };
   process.kill(pid, "SIGTERM");
   await expect
     .poll(() => links().length, { timeout: 30_000 })

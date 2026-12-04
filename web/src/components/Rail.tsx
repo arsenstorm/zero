@@ -440,7 +440,7 @@ function RailUsage() {
   if (!rows.length) {
     return <span aria-hidden className="size-8 shrink-0" data-mark="agents" />;
   }
-  const first = rows[0];
+  const [first] = rows;
   return (
     <div
       className="relative size-8 shrink-0"

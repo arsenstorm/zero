@@ -322,7 +322,7 @@ export function Conversation({
 
   // Past the window's turns: those far from the view let go (read again on the way back to them). Pinned at the end,
   // the oldest; reading, those on the side of the page the view is further from. Never while a page comes in.
-  const items = conversation.items;
+  const { items } = conversation;
   useEffect(() => {
     const el = scroller.current;
     if (!el) {
@@ -352,7 +352,7 @@ export function Conversation({
   }, [edits]);
   // A task's page left: it keeps only its newest page.
   useEffect(() => {
-    const id = conversation.id;
+    const { id } = conversation;
     return () => zero.leave(id);
   }, [conversation.id]);
 
@@ -477,7 +477,7 @@ export function Conversation({
     (i) => i.kind.type === "agent" && i.kind.finalAnswer
   )?.id;
   useEffect(() => {
-    const id = conversation.id;
+    const { id } = conversation;
     const atEnd = () => pinned.current && looking() && zero.markSeen(id);
     atEnd();
     let at = 0;
@@ -797,7 +797,7 @@ export function Conversation({
                               <Quiet key={row.id} row={row} target={target} />
                             );
                           }
-                          const block = row.block;
+                          const { block } = row;
                           const next = shown[at + 1];
                           return (
                             <Fragment
@@ -1388,7 +1388,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const board = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const zeros = sender === "zero";
-  const report = text.split("\n\n(It is session ")[0];
+  const [report] = text.split("\n\n(It is session ");
   const reported = zeros ? null : worker(text);
   const went = zeros ? moved(text) : null;
   // Another task's message, not a worker's report (which says whose it is): the task's name.
@@ -1993,7 +1993,7 @@ function Notice({ text, running }: { text: string; running?: boolean }) {
 }
 
 function Step({ item }: { item: Item }) {
-  const kind = item.kind;
+  const { kind } = item;
   if (kind.type === "table") {
     return <Table columns={kind.columns} rows={kind.rows} title={kind.title} />;
   }
@@ -2340,7 +2340,7 @@ function Thought({
 }
 
 function StepLine({ item, until }: { item: Item; until?: number }) {
-  const kind = item.kind;
+  const { kind } = item;
   const turn = useContext(Turn);
   // Read only by a step that could have asked: the others never redraw with the asks.
   const asking =

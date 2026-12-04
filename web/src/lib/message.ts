@@ -87,7 +87,7 @@ export function held(item: Step, items: Step[]): Held | null {
   const since = running?.at ?? undefined;
   switch (running?.kind.type) {
     case "command": {
-      const line = (running.kind.command ?? "").split("\n")[0];
+      const [line] = (running.kind.command ?? "").split("\n");
       return {
         written: delivery.written,
         behind: `“${line.length > 48 ? `${line.slice(0, 47)}…` : line}”`,

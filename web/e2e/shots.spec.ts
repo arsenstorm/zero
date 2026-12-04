@@ -748,7 +748,7 @@ test("inbox-allow", async ({ page }) => {
   await shot(page, "inbox-allow-relayed");
   await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
   // Its time run out, before zerod takes it away: "Ended", its rows off.
-  const now = (await (await fetch(`${mock}/now`)).json()).now;
+  const { now } = await (await fetch(`${mock}/now`)).json();
   await page.clock.setFixedTime(now + 301_000);
   await page.reload();
   if (!(await heading.isVisible().catch(() => false))) {

@@ -311,7 +311,7 @@ async function dial(
           leaving && said.id === 1 && end(unkept(!!said.ok));
           return;
         }
-        const joined = said.joined;
+        const { joined } = said;
         if (!joined) {
           return end(new Error(then.refused));
         }

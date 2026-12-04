@@ -161,7 +161,7 @@ function back(value: unknown): string {
   if (value === null) {
     return "read gave back null";
   }
-  const key = (value as Kept).key;
+  const { key } = value as Kept;
   if (!(key instanceof CryptoKey)) {
     return `read gave back a record without its key (key: ${key === undefined ? "undefined" : String(key)})`;
   }
@@ -460,10 +460,10 @@ export async function inWorkers(): Promise<Line[]> {
       said: "this browser has no SharedWorker",
     });
   } else {
-    const port = new SharedWorker(
+    const { port } = new SharedWorker(
       new URL("./diag-worker.ts", import.meta.url),
       { type: "module", name: "zero-diag" }
-    ).port;
+    );
     port.start();
     lines.push(...(await heldBy("SharedWorker", (m) => ask(port, m))));
   }
@@ -735,7 +735,7 @@ export async function link(
   let port: MessagePort;
   try {
     const opened = await linkPort();
-    port = opened.port;
+    ({ port } = opened);
     lines.push({ name: "Link: runs in", ok: null, said: opened.runs });
   } catch (e) {
     return [...lines, { name: "Link: opened", ok: false, said: said(e) }];

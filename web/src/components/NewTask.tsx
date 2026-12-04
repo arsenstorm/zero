@@ -129,7 +129,7 @@ export function NewTask({ home }: { home?: boolean }) {
     if (!(off(provider) && ready.length)) {
       return;
     }
-    const p = ready[0];
+    const [p] = ready;
     setProvider(p);
     setModel(kept(`model.${p}`));
     setEffort(kept(`effort.${p}`));

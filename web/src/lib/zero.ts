@@ -1667,7 +1667,7 @@ class Zero {
     if (this.retry) {
       clearTimeout(this.retry);
     }
-    const socket = this.socket;
+    const { socket } = this;
     this.socket = null;
     // Its close comes after it's no longer this.socket, so closed() won't: what waits on it is settled here.
     this.settle();
@@ -1737,7 +1737,7 @@ class Zero {
     if (!quiet.has(op)) {
       this.reads.clear();
     }
-    const socket = this.socket;
+    const { socket } = this;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
     if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) {
       return Promise.reject(new Error("Not connected to Zero"));
@@ -1777,8 +1777,8 @@ class Zero {
   }
 
   private async prove(challenge: string) {
-    const socket = this.socket;
-    const key = this.key;
+    const { socket } = this;
+    const { key } = this;
     if (!(socket && key)) {
       return socket?.close();
     }

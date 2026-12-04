@@ -155,7 +155,7 @@ function row(path: string): Json {
     const n = x.filter((l, i) => l !== y[i]).length;
     return { path, status: s, insertions: n, deletions: n, binary: false };
   }
-  const hunks = structuredPatch(
+  const { hunks } = structuredPatch(
     "a",
     "b",
     (a as string) ?? "",
@@ -163,7 +163,7 @@ function row(path: string): Json {
     "",
     "",
     { context: 0 }
-  ).hunks;
+  );
   let insertions = 0,
     deletions = 0;
   for (const h of hunks) {

@@ -1262,7 +1262,7 @@ function SignedIn({
   const sensitive = useSensitive(setError);
   const held = (what: string) =>
     acting === what && allow.held ? <AllowLine held={allow.held} /> : null;
-  const email = who.user.email;
+  const { email } = who.user;
   const load = () =>
     Promise.all([machines(), passkeys()]).then(
       ([m, keys]) => setListed({ machines: m, keys }),
