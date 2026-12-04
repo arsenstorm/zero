@@ -20,11 +20,9 @@ test("steps run one after another, in order, each after the last ended", async (
 
 test("a step that fails stops the rest", async () => {
   const seen: number[] = [];
-  const run = inTurn(new Set([1, 2, 3]), async (n) => {
+  const run = inTurn(new Set([1, 2, 3]), (n) => {
     seen.push(n);
-    if (n === 2) {
-      throw new Error("two");
-    }
+    return n === 2 ? Promise.reject(new Error("two")) : Promise.resolve();
   });
   await expect(run).rejects.toThrow("two");
   expect(seen).toEqual([1, 2]);

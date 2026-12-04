@@ -2,7 +2,7 @@
 // while it's lost reads linkLost (the list's line, the phone bar, the composer off with its words kept in it); this
 // drives that state through zero.ts as the page does. Run: bun test ./e2e/link-lost.check.ts
 import { afterAll, expect, test } from "bun:test";
-import * as Bun from "bun";
+import { sleep, spawn } from "bun";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
 import { pollUntil, readUntil } from "./wait";
@@ -11,7 +11,7 @@ const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 
 const port = 48_861;
 const page = `http://127.0.0.1:${port}`;
-const mock = Bun.spawn(["bun", "mock/server.ts"], {
+const mock = spawn(["bun", "mock/server.ts"], {
   cwd: `${import.meta.dir}/..`,
   env: { ...process.env, MOCK_PORT: String(port) },
   stdout: "pipe",
@@ -50,7 +50,7 @@ test("lost: said past a blip's tries, the message held; back by Retry, the messa
 
   // Retry while still down: still lost, never a false Ready.
   zero.retryNow();
-  await Bun.sleep(300);
+  await sleep(300);
   expect(linkLost(zero.state) || zero.state.status === "connecting").toBe(true);
 
   // Back, by Retry: in at once, and what was typed meanwhile sends.

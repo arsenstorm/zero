@@ -4,7 +4,7 @@
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Looks every `every` ms until `done()` holds; past `ms`, fails with `late`. */
-export async function pollUntil(
+export function pollUntil(
   done: () => boolean | Promise<boolean>,
   ms: number,
   { every = 20, late = "Not in time" } = {}

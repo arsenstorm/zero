@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import * as Bun from "bun";
+import { file as bunFile, spawnSync } from "bun";
 
 const BUDGET = 345;
 // bun test sets NODE_ENV=test, which would build React for development.
@@ -14,13 +14,13 @@ const icons =
 test.skipIf(!existsSync(icons))(
   `the first load is at most ${BUDGET} KiB gzip`,
   async () => {
-    const built = Bun.spawnSync(["bun", "run", "build"], {
+    const built = spawnSync(["bun", "run", "build"], {
       cwd: web,
       env: { ...process.env, NODE_ENV: "production", ZERO_PRIVATE: icons },
       stderr: "pipe",
     });
     expect(built.exitCode, built.stderr.toString()).toBe(0);
-    const html = await Bun.file(`${web}/dist/index.html`).text();
+    const html = await bunFile(`${web}/dist/index.html`).text();
     const files = [
       ...new Set(
         [
@@ -31,7 +31,7 @@ test.skipIf(!existsSync(icons))(
     const sizes = await Promise.all(
       files.map(
         async (file) =>
-          gzipSync(await Bun.file(`${web}/dist${file}`).bytes(), { level: 9 })
+          gzipSync(await bunFile(`${web}/dist${file}`).bytes(), { level: 9 })
             .length
       )
     );

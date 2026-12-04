@@ -1,7 +1,8 @@
 // A stand-in for zerod while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 
-import * as Bun from "bun";
+import { file as bunFile, hash as bunHash, serve } from "bun";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { sectionsOf } from "../src/lib/pads";
 import {
@@ -12,7 +13,6 @@ import {
 import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
-import { inTurn } from "../src/lib/in-turn";
 
 const FRACTION_Z = /\.\d+Z$/u;
 const AFTER_SPACE = /(?<= )/u;
@@ -2047,7 +2047,7 @@ for (const [i, p] of pads.entries()) {
 }
 const trashed: MockPad[] = [];
 const revisionOf = (text: string) =>
-  Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
+  bunHash(text).toString(16).padStart(12, "0").slice(0, 12);
 interface MockLoop {
   name: string;
   description: string;
@@ -5357,7 +5357,7 @@ async function proves(r: Json, data: Socket) {
 
 // Imported (lib/mock.test.ts), it serves nothing.
 if (import.meta.main) {
-  Bun.serve<Socket>({
+  serve<Socket>({
     port: Number(process.env.MOCK_PORT ?? 5198),
     hostname: "127.0.0.1",
     async fetch(req, server) {
@@ -5429,7 +5429,7 @@ if (import.meta.main) {
       // The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
       // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
       if (path === "/version.json") {
-        const built = Bun.file(`${import.meta.dir}/../dist/version.json`);
+        const built = bunFile(`${import.meta.dir}/../dist/version.json`);
         const ownPort = new URL(req.url).port === String(server.port);
         return !liveBuild && ownPort && (await built.exists())
           ? new Response(built)
@@ -5468,11 +5468,11 @@ if (import.meta.main) {
         return;
       }
       // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
-      const file = Bun.file(`${import.meta.dir}/../dist${path}`);
+      const file = bunFile(`${import.meta.dir}/../dist${path}`);
       return new Response(
         path !== "/" && (await file.exists())
           ? file
-          : Bun.file(`${import.meta.dir}/../dist/index.html`)
+          : bunFile(`${import.meta.dir}/../dist/index.html`)
       );
     },
     websocket: {

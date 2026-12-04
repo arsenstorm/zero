@@ -2,7 +2,7 @@
 // (mockSilent) runs load() once more, then shows the link as lost with its Retry; a call waiting on a socket that is
 // replaced is refused, not left waiting. Run: bun test ./e2e/stuck.check.ts
 import { afterAll, expect, test } from "bun:test";
-import * as Bun from "bun";
+import { sleep, spawn } from "bun";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
 import { pollUntil, readUntil } from "./wait";
@@ -11,7 +11,7 @@ const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 
 const port = 48_864;
 const page = `http://127.0.0.1:${port}`;
-const mock = Bun.spawn(["bun", "mock/server.ts"], {
+const mock = spawn(["bun", "mock/server.ts"], {
   cwd: `${import.meta.dir}/..`,
   env: { ...process.env, MOCK_PORT: String(port) },
   stdout: "pipe",
@@ -48,7 +48,7 @@ test("a call waiting on a socket that is replaced is refused", async () => {
   // Paired again: open() replaces the socket.
   await zero.pair(code);
   expect(
-    await Promise.race([waiting, Bun.sleep(2000).then(() => "still waiting")])
+    await Promise.race([waiting, sleep(2000).then(() => "still waiting")])
   ).toBe("Zero closed the connection");
   await op({ op: "mockSilent", ops: [] });
   await until(() => zero.state.status === "ready", 5000);

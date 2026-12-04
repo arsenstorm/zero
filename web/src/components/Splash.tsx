@@ -18,7 +18,7 @@ const opened = () =>
   typeof location === "undefined"
     ? undefined
     : location.pathname.match(TASK_PAGE)?.[1];
-const TASK_PAGE = /^\/t\/([^/]+)/u;
+const TASK_PAGE = /^\/t\/(?<task>[^/]+)/u;
 
 export function Splash() {
   const status = useZero((s) => s.status);

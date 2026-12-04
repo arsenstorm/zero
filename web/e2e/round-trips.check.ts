@@ -1,7 +1,7 @@
 // What the page asks of zerod, counted against the mock in bun (no browser): the round trips from the key's proof
 // to the first screen and to ready, and the outline read once, then extended. Run: bun test ./e2e/round-trips.check.ts
 import { afterAll, expect, test } from "bun:test";
-import * as Bun from "bun";
+import { sleep, spawn } from "bun";
 import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
@@ -11,7 +11,7 @@ const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 
 const port = 48_862;
 const page = `http://127.0.0.1:${port}`;
-const mock = Bun.spawn(["bun", "mock/server.ts"], {
+const mock = spawn(["bun", "mock/server.ts"], {
   cwd: `${import.meta.dir}/..`,
   env: { ...process.env, MOCK_PORT: String(port) },
   stdout: "pipe",
@@ -130,7 +130,7 @@ test("outline, on a task its workers drive: read once, though the user's last me
   // Apart by a few ms: the mock names items by the time.
   await inTurn(upTo(16), async (n) => {
     await report(n);
-    await Bun.sleep(15);
+    await sleep(15);
   });
   const latest = async () =>
     ((await zero.call("recent", { session: "s-dark" })) as any).conversation
@@ -187,14 +187,14 @@ test("outline after a gap: what came while the link was down is read again, once
   await until(() => zero.state.status === "offline", 5000);
   const phone = `From the phone ${Date.now()}`;
   await op({ op: "send", session: "s-readme", text: phone });
-  await Bun.sleep(15);
+  await sleep(15);
   await inTurn(upTo(16), async (n) => {
     await op({
       op: "send",
       session: "s-readme",
       text: `<!-- from: worker -->\naway ${n}`,
     });
-    await Bun.sleep(15);
+    await sleep(15);
   });
   await pollUntil(
     async () => {

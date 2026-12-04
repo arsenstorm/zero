@@ -4,7 +4,7 @@
 // Run by e2e/console.sh, which builds the console into a folder of its own first.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import * as Bun from "bun";
+import { file as bunFile, serve } from "bun";
 
 const [given, port = "5293"] = process.argv.slice(2);
 const dist = resolve(given);
@@ -35,7 +35,7 @@ interface Pipe {
   upstream?: WebSocket;
   held: string[];
 }
-Bun.serve<Pipe, never>({
+serve<Pipe, never>({
   port: Number(port),
   hostname: "127.0.0.1",
   async fetch(req, server) {
@@ -78,7 +78,7 @@ Bun.serve<Pipe, never>({
     ) {
       file = join(dist, "index.html");
     }
-    return new Response(Bun.file(file), { headers });
+    return new Response(bunFile(file), { headers });
   },
   websocket: {
     open(ws) {

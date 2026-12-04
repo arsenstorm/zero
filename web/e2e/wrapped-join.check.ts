@@ -2,7 +2,7 @@
 // and relay (run by wrapped-join.sh; no browser). This bun's IndexedDB gives a plain X25519 key back as null, as WebKit
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
-import * as Bun from "bun";
+import { sleep } from "bun";
 import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
@@ -366,7 +366,7 @@ test("a joined browser the Mac removes: its pairing goes only on zerod's word", 
   expect(joinedKey).not.toBe("");
   await call("removeDevice", { key: joinedKey });
   // zerod closes the removed browser's live link (the first test's, still up in this worker): its end first.
-  await Bun.sleep(1000);
+  await sleep(1000);
   const { port1, port2 } = new MessageChannel();
   serve(port2);
   const heard: any[] = [];

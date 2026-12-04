@@ -19,9 +19,11 @@ export interface ViewProps {
 const load = () => import("./pierre");
 const Pierre = lazy(load);
 // Read before it's needed (a group about to open, the page idle): the first diff then draws at once.
-export const readAhead = () => void load().catch(() => undefined);
+export const readAhead = () => {
+  load().catch(() => undefined);
+};
 
-const HEADER_LINE = /^(diff --git|index |--- |\+\+\+ )/u;
+const HEADER_LINE = /^(?:diff --git|index |--- |\+\+\+ )/u;
 // Its lines as they'll read, plain, while the code view loads: the box never shows blank.
 const plain = (shown: Shown) =>
   "file" in shown
