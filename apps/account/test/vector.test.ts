@@ -49,7 +49,14 @@ test("the e-mail's one form, and a statement for it", async () => {
   const signed = message(
     DEVICE,
     await scope(origin),
-    fields([email, challenge, signing, noise, "wss://relay.withzero.dev", "0123456789abcdef0123456789abcdef"])
+    fields([
+      email,
+      challenge,
+      signing,
+      noise,
+      "wss://relay.withzero.dev",
+      "0123456789abcdef0123456789abcdef",
+    ])
   );
   const signature =
     "DQsgH2gOVzNo0Np6Q8o8cRo+fjLSBAFBOdAKkU/S0zXG1cg/7L7klLlHagA7y2yrTOQ1mG0GKiN7K+z7LY0ADQ==";

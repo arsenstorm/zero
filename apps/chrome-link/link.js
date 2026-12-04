@@ -32,8 +32,13 @@ async function noise() {
 
 /** This Chrome's new key, for a pairing: X25519, its private half not extractable. */
 export async function newKey() {
-  const pair = await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
-  return { privateKey: pair.privateKey, publicKey: base64(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+  const pair = await crypto.subtle.generateKey({ name: "X25519" }, false, [
+    "deriveBits",
+  ]);
+  return {
+    privateKey: pair.privateKey,
+    publicKey: base64(await crypto.subtle.exportKey("raw", pair.publicKey)),
+  };
 }
 
 export function linkPort() {
@@ -66,7 +71,10 @@ export function linkPort() {
     new Uint8Array(x.memory.buffer, at, data.length).set(data);
     return [at, data.length];
   };
-  const out = (len) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
+  const out = (len) =>
+    len < 0
+      ? null
+      : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice();
 
   // Frames leave in the order they were sealed (Noise's nonces are), through one queue; through the relay, paced.
   function pump() {
@@ -78,11 +86,14 @@ export function linkPort() {
       socket.send(queue.shift());
       tokens -= 1;
     }
-    if (queue.length) pumping = setTimeout(pump, Math.ceil(((1 - tokens) / PACE.rate) * 1000));
+    if (queue.length)
+      pumping = setTimeout(pump, Math.ceil(((1 - tokens) / PACE.rate) * 1000));
   }
 
   function say(request) {
-    const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
+    const all = out(
+      x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request))))
+    );
     if (!all) return end("The link to Zero broke");
     const view = new DataView(all.buffer);
     for (let at = 0; at < all.length; ) {
@@ -95,21 +106,41 @@ export function linkPort() {
 
   // The worker's messages as zerod's ops, as the native host relays them.
   function send(message) {
-    if (message.type === "hello") say({ id: "attach", op: "browserAttach", browser: message });
-    else if (message.type === "answer") say({ op: "browserAnswer", browser: message });
-    else if (message.type === "request") say({ ...message.request, id: { chrome: message.id } });
+    if (message.type === "hello")
+      say({ id: "attach", op: "browserAttach", browser: message });
+    else if (message.type === "answer")
+      say({ op: "browserAnswer", browser: message });
+    else if (message.type === "request")
+      say({ ...message.request, id: { chrome: message.id } });
   }
 
   // zerod's lines as the worker reads them.
   function heardLine(message) {
     let shown = null;
     if (message.event === "browserCall")
-      shown = { type: "call", call: message.call, tool: message.tool, args: message.args, task: message.task };
-    else if (message.event === "browserState") shown = { type: "state", session: message.session, state: message.state };
+      shown = {
+        type: "call",
+        call: message.call,
+        tool: message.tool,
+        args: message.args,
+        task: message.task,
+      };
+    else if (message.event === "browserState")
+      shown = { type: "state", session: message.session, state: message.state };
     else if (message.event === "browserControl")
-      shown = { type: "control", session: message.session, action: message.action };
+      shown = {
+        type: "control",
+        session: message.session,
+        action: message.action,
+      };
     else if (message.id?.chrome !== undefined)
-      shown = { type: "reply", id: message.id.chrome, ok: message.ok, result: message.result, error: message.error };
+      shown = {
+        type: "reply",
+        id: message.id.chrome,
+        ok: message.ok,
+        result: message.result,
+        error: message.error,
+      };
     if (shown) for (const listener of heard) listener(shown);
   }
 
@@ -135,7 +166,11 @@ export function linkPort() {
       mine.binaryType = "arraybuffer";
       socket = mine;
       let step = 0;
-      const hello = { name: kept.name, kind: "extension", ...(kept.code ? { code: kept.code } : {}) };
+      const hello = {
+        name: kept.name,
+        kind: "extension",
+        ...(kept.code ? { code: kept.code } : {}),
+      };
       setTimeout(() => {
         if (step !== 0) return;
         mine.close();
@@ -158,9 +193,28 @@ export function linkPort() {
             return settle(false);
           }
           settle(true);
-          const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-          const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, kept.privateKey, 256));
-          mine.send(out(x.noise_third(put(se)[0], ...put(new TextEncoder().encode(JSON.stringify(hello))))));
+          const theirs = await crypto.subtle.importKey(
+            "raw",
+            re,
+            { name: "X25519" },
+            false,
+            []
+          );
+          const se = new Uint8Array(
+            await crypto.subtle.deriveBits(
+              { name: "X25519", public: theirs },
+              kept.privateKey,
+              256
+            )
+          );
+          mine.send(
+            out(
+              x.noise_third(
+                put(se)[0],
+                ...put(new TextEncoder().encode(JSON.stringify(hello)))
+              )
+            )
+          );
           step = 2;
           // Paired once zerod answers: it closes a link it won't serve without a word.
           return say({ id: "up", op: "hello" });
@@ -180,7 +234,10 @@ export function linkPort() {
           port.up = true;
           port.error = null;
           if (kept.code) await pairing.put({ ...kept, code: undefined });
-          timer = setInterval(() => say({ id: "ping", op: "hello" }), KEEPALIVE);
+          timer = setInterval(
+            () => say({ id: "ping", op: "hello" }),
+            KEEPALIVE
+          );
           for (const message of waiting.splice(0)) send(message);
           return;
         }
@@ -193,10 +250,14 @@ export function linkPort() {
         // Closed before zerod answered, a code offered: the code wasn't taken. Its pairing goes.
         if (!port.up && kept.code) {
           await pairing.remove();
-          return end("Zero didn't take that link: it was used, or has expired. Make a new one in its page");
+          return end(
+            "Zero didn't take that link: it was used, or has expired. Make a new one in its page"
+          );
         }
         if (port.up) return end(null);
-        end("Zero closed the link: if this Chrome was removed in its Devices, pair it again");
+        end(
+          "Zero closed the link: if this Chrome was removed in its Devices, pair it again"
+        );
       };
     });
   }

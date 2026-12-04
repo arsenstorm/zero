@@ -223,7 +223,11 @@ describe("fresh sign-in", () => {
     const { browser: other, email: address } = await signedUp();
     const browser = await signedIn(address);
     const { status } = await browser.json("/change-password", {
-      body: { currentPassword: PASSWORD, newPassword: NEW, revokeOtherSessions: false },
+      body: {
+        currentPassword: PASSWORD,
+        newPassword: NEW,
+        revokeOtherSessions: false,
+      },
     });
     expect(status).toBe(200);
     expect((await other.json("/get-session")).body).toBeNull();
@@ -255,10 +259,7 @@ describe("fresh sign-in", () => {
     const { email: address, row } = await withPasskey();
     const browser = await signedIn(address);
     const strong: [string, unknown][] = [
-      [
-        "/change-password",
-        { currentPassword: PASSWORD, newPassword: NEW },
-      ],
+      ["/change-password", { currentPassword: PASSWORD, newPassword: NEW }],
       ["/change-email", { newEmail: email() }],
       ["/delete-user", {}],
       ["/zero/backup/new", {}],
@@ -315,14 +316,10 @@ describe("fresh sign-in", () => {
   test("delete-user with a strong sign-in deletes the account and its machines, and mails it", async () => {
     const { email: address, key, id, userId } = await withPasskey();
     const browser = await passkeySignIn(key, id);
-    expect((await attach(browser, address, await Mac.make())).status).toBe(
-      200
-    );
+    expect((await attach(browser, address, await Mac.make())).status).toBe(200);
     const { status } = await browser.json("/delete-user", { body: {} });
     expect(status).toBe(200);
-    expect((await rows("user")).filter((u) => u.id === userId)).toHaveLength(
-      0
-    );
+    expect((await rows("user")).filter((u) => u.id === userId)).toHaveLength(0);
     expect(
       (await rows("device")).filter((d) => d.userId === userId)
     ).toHaveLength(0);
@@ -352,7 +349,9 @@ describe("password reset by e-mail", () => {
     expect(answers[2]).toEqual(answers[0]);
     expect(answers[0].status).toBe(200);
     expect(answers[0].rows).toBe(1);
-    expect((await mail(plain, "Reset")).text).toContain("https://localhost/account#reset=");
+    expect((await mail(plain, "Reset")).text).toContain(
+      "https://localhost/account#reset="
+    );
     const off = await mail(strong, "Reset");
     expect(off.text).not.toContain("https://localhost/account#reset=");
     expect(off.text).toContain("passkey");
@@ -560,7 +559,9 @@ describe("the wall: a session, a reset or a backup code alone admits no device",
     await new Browser().json("/zero/reset/request", {
       body: { email: plain.email },
     });
-    const token = link((await mail(plain.email, "Reset")).text).split("#reset=")[1];
+    const token = link((await mail(plain.email, "Reset")).text).split(
+      "#reset="
+    )[1];
     await new Browser().json("/reset-password", {
       body: { newPassword: NEW, token },
     });

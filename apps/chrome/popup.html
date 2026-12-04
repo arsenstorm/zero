@@ -129,15 +129,24 @@
     <div class="list" id="tasks"></div>
     <h2>This Chrome</h2>
     <div class="floor">
-      <label>Agents may use it
+      <label
+        >Agents may use it
         <select id="agents">
           <option value="on">On</option>
           <option value="hour">On for 1 hour</option>
           <option value="off">Off</option>
         </select>
       </label>
-      <label for="blocked" id="sites" class="muted" style="padding: 0" hidden>Sites agents never open here, one a line</label>
-      <textarea id="blocked" rows="3" placeholder="bank.com" spellcheck="false" hidden></textarea>
+      <label for="blocked" id="sites" class="muted" style="padding: 0" hidden
+        >Sites agents never open here, one a line</label
+      >
+      <textarea
+        id="blocked"
+        rows="3"
+        placeholder="bank.com"
+        spellcheck="false"
+        hidden
+      ></textarea>
     </div>
     <script src="popup.js" type="module"></script>
   </body>

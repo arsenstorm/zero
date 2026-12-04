@@ -36,7 +36,8 @@ const title = (task, taken = []) => {
 const LIGHTS = { working: "🚧", needs: "🙋", blocked: "⛔", done: "✅" };
 // Earlier lights too, so groups named with them are still known as their task's.
 // ✋ first while the user has one of its tabs (control.js).
-const bare = (shown = "") => shown.replace(/^(✋\s*)?(🚧|🙋|⛔|✅|🟡|🔴|🟢)?\s*/u, "");
+const bare = (shown = "") =>
+  shown.replace(/^(✋\s*)?(🚧|🙋|⛔|✅|🟡|🔴|🟢)?\s*/u, "");
 const lit = (name, light) => (LIGHTS[light] ? `${LIGHTS[light]} ` : "") + name;
 
 /** The task's groups that still exist as its (one per window it has tabs in), the newest first. */
@@ -76,7 +77,9 @@ export async function setLight(key, light) {
       ? "needs"
       : lights.get(key);
     const taken = await heldTabs();
-    const wanted = (tabs.some((t) => taken[t.id]) ? "✋ " : "") + lit(state.titles[key], shown);
+    const wanted =
+      (tabs.some((t) => taken[t.id]) ? "✋ " : "") +
+      lit(state.titles[key], shown);
     if (group.title !== wanted || group.color !== COLOR)
       await chrome.tabGroups
         .update(group.id, { title: wanted, color: COLOR })
@@ -130,7 +133,8 @@ export async function openCounts() {
     if (open) counts[group] = open;
   }
   for (const [id, session] of Object.entries(state.shared))
-    if (await exists((i) => chrome.tabs.get(i), Number(id))) counts[session] = (counts[session] || 0) + 1;
+    if (await exists((i) => chrome.tabs.get(i), Number(id)))
+      counts[session] = (counts[session] || 0) + 1;
   return counts;
 }
 

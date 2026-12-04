@@ -6,8 +6,9 @@
     "ultracite/biome/astro"
   ],
   "files": {
-    // Zero's JavaScript: the site, the relay and the browser extension. Rust and Swift have their own formatters
-    // (rustfmt.toml, .swift-format); the docs' Markdown and the icons are left as written.
+    // Zero's JavaScript: the site, the relay, the browser extensions, the account server and the console's build.
+    // Rust and Swift have their own formatters (rustfmt.toml, .swift-format); the docs' Markdown and the icons are
+    // left as written. Not web/: it keeps its own style, and CI checks it by its types and tests (ci.yml, `web`).
     "includes": [
       "**",
       "!!apps/ios",
@@ -18,6 +19,7 @@
       "!!.github",
       "!!site-research",
       "!!site/public",
+      "!!web",
       "!!target",
       "!!build",
       "!!**/*.svg"

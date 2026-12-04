@@ -26,7 +26,7 @@ if [ -n "$swift" ]; then
   restage "$swift"
 fi
 
-web=$(staged '^(site/|apps/relay/|apps/chrome/|[^/]+\.jsonc?$|\.vscode/).*')
+web=$(staged '^(site/|apps/(relay|chrome|chrome-link|browser|account|console)/|[^/]+\.jsonc?$|\.vscode/).*')
 if [ -n "$web" ]; then
   echo "$web" | tr '\n' '\0' | xargs -0 bun x biome format --write --no-errors-on-unmatched --files-ignore-unknown=true
   restage "$web"

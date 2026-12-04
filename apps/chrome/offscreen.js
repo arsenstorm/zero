@@ -59,7 +59,8 @@ function begin(r, width, height) {
   r.recorder = new MediaRecorder(r.element.captureStream(30), {
     mimeType: r.mime,
     // A build's own cap (the link build's through its relay), else by frame size.
-    videoBitsPerSecond: r.bitrate || Math.min(16_000_000, Math.max(4_000_000, pixels * 3)),
+    videoBitsPerSecond:
+      r.bitrate || Math.min(16_000_000, Math.max(4_000_000, pixels * 3)),
   });
   r.recorder.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
   r.recorder.start(1000);

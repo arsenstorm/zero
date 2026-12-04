@@ -23,12 +23,22 @@ export type Env = MailEnv & {
 type Background = { waitUntil(promise: Promise<unknown>): void };
 
 // biome-ignore lint/suspicious/noExplicitAny: better-auth's database option takes a D1 binding or a node:sqlite one
-export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: any }, background?: Background) {
-  const mail = (to: string, m: { subject: string; text: string }) => send(env, { to, ...m });
+export function account(
+  env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: any },
+  background?: Background
+) {
+  const mail = (to: string, m: { subject: string; text: string }) =>
+    send(env, { to, ...m });
   const page = (token: string) => `${env.ORIGIN}/account#verify=${token}`;
   const changing = (token: string) => {
     try {
-      return Boolean(JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/gu, "+").replace(/_/gu, "/"))).updateTo);
+      return Boolean(
+        JSON.parse(
+          atob(
+            (token.split(".")[1] ?? "").replace(/-/gu, "+").replace(/_/gu, "/")
+          )
+        ).updateTo
+      );
     } catch {
       return false;
     }
@@ -37,7 +47,9 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
     account: { accountLinking: { enabled: false } },
     advanced: {
       // Mail goes after the answer, so a route answers in the same time whether or not it mails.
-      backgroundTasks: background ? { handler: (promise) => background.waitUntil(promise) } : undefined,
+      backgroundTasks: background
+        ? { handler: (promise) => background.waitUntil(promise) }
+        : undefined,
       defaultCookieAttributes: { sameSite: "strict" },
       ipAddress: { disableIpTracking: true },
       useSecureCookies: true,
@@ -52,7 +64,12 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
       session: {
         create: {
           before: async (session, context) => ({
-            data: { ...session, ipAddress: "", method: methodOf(context?.path), userAgent: "" },
+            data: {
+              ...session,
+              ipAddress: "",
+              method: methodOf(context?.path),
+              userAgent: "",
+            },
           }),
         },
       },
@@ -61,10 +78,15 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
       autoSignIn: false,
       enabled: true,
       minPasswordLength: 12,
-      onExistingUserSignUp: ({ user }) => mail(user.email, words.already(env.ORIGIN)),
+      onExistingUserSignUp: ({ user }) =>
+        mail(user.email, words.already(env.ORIGIN)),
       onPasswordReset: async ({ user }) => {
         // The reset link proved the mailbox: it also ends a squatter's unverified sign-up.
-        await env.DB.prepare(`update "user" set "emailVerified" = 1 where "id" = ?`).bind(user.id).run();
+        await env.DB.prepare(
+          `update "user" set "emailVerified" = 1 where "id" = ?`
+        )
+          .bind(user.id)
+          .run();
         await mail(user.email, words.passwordReset());
       },
       requireEmailVerification: true,
@@ -77,7 +99,10 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
       // The links open the page, which then calls the API: a mail scanner that fetches a link verifies nothing.
       // A sign-up's link asks for its password on the page; a new address's link (an e-mail change) doesn't.
       sendVerificationEmail: ({ user, token }) =>
-        mail(user.email, (changing(token) ? words.newEmail : words.verify)(page(token))),
+        mail(
+          user.email,
+          (changing(token) ? words.newEmail : words.verify)(page(token))
+        ),
     },
     hooks: { after: after(env), before: gate() },
     plugins: [
@@ -96,13 +121,22 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
     rateLimit: { enabled: false },
     secret: env.BETTER_AUTH_SECRET,
     session: {
-      additionalFields: { method: { input: false, required: false, type: "string" } },
+      additionalFields: {
+        method: { input: false, required: false, type: "string" },
+      },
       freshAge: 600,
     },
     telemetry: { enabled: false },
     trustedOrigins: [env.ORIGIN],
     user: {
-      additionalFields: { backup: { input: false, required: false, returned: false, type: "string" } },
+      additionalFields: {
+        backup: {
+          input: false,
+          required: false,
+          returned: false,
+          type: "string",
+        },
+      },
       changeEmail: {
         enabled: true,
         sendChangeEmailConfirmation: ({ user, newEmail, token }) =>

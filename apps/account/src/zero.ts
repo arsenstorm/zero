@@ -14,7 +14,15 @@ import {
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 import { type MailEnv, send, words } from "./mail";
-import { DEVICE, fields, message, normalEmail, scope, toHex, verify } from "./sig";
+import {
+  DEVICE,
+  fields,
+  message,
+  normalEmail,
+  scope,
+  toHex,
+  verify,
+} from "./sig";
 
 const SIGN_UP = "/sign-up/email";
 const ATTACH = "/zero/devices/attach";
@@ -148,11 +156,18 @@ function newCode(): string {
 }
 async function hashCode(code: string): Promise<string> {
   const canonical = code.toUpperCase().replace(/\s+/gu, "");
-  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical))));
+  return toHex(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical))
+    )
+  );
 }
 
 async function passkeys(ctx: Ctx, userId: string): Promise<number> {
-  return ctx.context.adapter.count({ model: "passkey", where: [{ field: "userId", value: userId }] });
+  return ctx.context.adapter.count({
+    model: "passkey",
+    where: [{ field: "userId", value: userId }],
+  });
 }
 
 /** A fresh, and where it must be a strong, sign-in for `path`. */
@@ -161,14 +176,22 @@ async function checkFresh(ctx: Ctx, path: string) {
   if (!found) {
     return; // The route answers 401 itself.
   }
-  const session = found.session as typeof found.session & { method?: string | null };
+  const session = found.session as typeof found.session & {
+    method?: string | null;
+  };
   if (Date.now() - new Date(session.createdAt).getTime() >= FRESH_AGE) {
     throw refuse("Sign in again to do this.", "SESSION_NOT_FRESH");
   }
   const strong = STRONG_METHODS.has(session.method ?? "");
-  if (ALWAYS_STRONG.has(path) || (STRONG.has(path) && (await passkeys(ctx, found.user.id)) > 0)) {
+  if (
+    ALWAYS_STRONG.has(path) ||
+    (STRONG.has(path) && (await passkeys(ctx, found.user.id)) > 0)
+  ) {
     if (!strong) {
-      throw refuse("Sign in with your passkey or backup code to do this.", "PASSKEY_NEEDED");
+      throw refuse(
+        "Sign in with your passkey or backup code to do this.",
+        "PASSKEY_NEEDED"
+      );
     }
   }
 }
@@ -180,7 +203,8 @@ async function checkFresh(ctx: Ctx, path: string) {
 async function checkSignUpPassword(ctx: Ctx) {
   let payload: { email?: string; updateTo?: string } = {};
   try {
-    const part = text((ctx.query as Body | undefined)?.token).split(".")[1] ?? "";
+    const part =
+      text((ctx.query as Body | undefined)?.token).split(".")[1] ?? "";
     payload = JSON.parse(atob(part.replace(/-/gu, "+").replace(/_/gu, "/")));
   } catch {
     // Not a token: better-auth refuses it.
@@ -188,15 +212,20 @@ async function checkSignUpPassword(ctx: Ctx) {
   if (payload.updateTo) {
     return;
   }
-  const no = () => refuse("Type the password you signed up with.", "PASSWORD_NEEDED");
+  const no = () =>
+    refuse("Type the password you signed up with.", "PASSWORD_NEEDED");
   const password = ctx.headers?.get("x-zero-password") ?? "";
-  const found = password && (await ctx.context.internalAdapter.findUserByEmail(normalEmail(text(payload.email))));
+  const found =
+    password &&
+    (await ctx.context.internalAdapter.findUserByEmail(
+      normalEmail(text(payload.email))
+    ));
   if (!found) {
     throw no();
   }
-  const hash = (await ctx.context.internalAdapter.findAccounts(found.user.id)).find(
-    (a) => a.providerId === "credential"
-  )?.password;
+  const hash = (
+    await ctx.context.internalAdapter.findAccounts(found.user.id)
+  ).find((a) => a.providerId === "credential")?.password;
   if (!(hash && (await ctx.context.password.verify({ hash, password })))) {
     throw no();
   }
@@ -229,19 +258,31 @@ export function gate() {
     const body = (ctx.body ?? {}) as Body;
     if (path === SIGN_UP) {
       const extra = Object.keys(body).filter(
-        (key) => !["email", "password", "name", "rememberMe", "callbackURL"].includes(key)
+        (key) =>
+          !["email", "password", "name", "rememberMe", "callbackURL"].includes(
+            key
+          )
       );
       if (extra.length || body.name !== "") {
-        throw refuse("sign-up takes an e-mail and a password, with an empty name");
+        throw refuse(
+          "sign-up takes an e-mail and a password, with an empty name"
+        );
       }
     }
     if (path === "/passkey/generate-register-options") {
       const query = (ctx.query ?? {}) as Body;
-      if ("authenticatorAttachment" in query || "name" in query || "context" in query) {
+      if (
+        "authenticatorAttachment" in query ||
+        "name" in query ||
+        "context" in query
+      ) {
         throw refuse("a passkey takes no attachment, name or context here");
       }
     }
-    if (path === "/passkey/verify-registration" && ("name" in body || body.createSession)) {
+    if (
+      path === "/passkey/verify-registration" &&
+      ("name" in body || body.createSession)
+    ) {
       throw refuse("a passkey takes no name here");
     }
     if (path === "/verify-email") {
@@ -249,7 +290,9 @@ export function gate() {
     }
     if (path === "/reset-password") {
       // A passkey added after the mail turns its link off too.
-      const row = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${text(body.token)}`);
+      const row = await ctx.context.internalAdapter.findVerificationValue(
+        `reset-password:${text(body.token)}`
+      );
       if (row && (await passkeys(ctx, row.value)) > 0) {
         throw refuse("reset by e-mail is off for an account with a passkey");
       }
@@ -275,7 +318,10 @@ export function after(env: MailEnv) {
     const to = session?.user.email ?? "";
     const mail = (m: { subject: string; text: string }) =>
       ctx.context.runInBackgroundOrAwait(send(env, { to, ...m }));
-    if (path === "/passkey/verify-registration" && typeof returned.id === "string") {
+    if (
+      path === "/passkey/verify-registration" &&
+      typeof returned.id === "string"
+    ) {
       // The plugin writes its row with the raw adapter, past database hooks: its authenticator model goes here.
       await ctx.context.adapter.update({
         model: "passkey",
@@ -284,10 +330,12 @@ export function after(env: MailEnv) {
       });
       await mail(words.passkeyAdded());
       const userId = text(returned.userId);
-      const user = await ctx.context.adapter.findOne<{ backup: string | null }>({
-        model: "user",
-        where: [{ field: "id", value: userId }],
-      });
+      const user = await ctx.context.adapter.findOne<{ backup: string | null }>(
+        {
+          model: "user",
+          where: [{ field: "id", value: userId }],
+        }
+      );
       if (!user?.backup) {
         // The first passkey turns reset by e-mail off: the backup code is the way back from then on.
         const code = newCode();
@@ -328,7 +376,10 @@ export function zero(env: MailEnv) {
           const c = ctx as unknown as Ctx;
           const { user } = ctx.context.session;
           const { challenge, signature, ...machine } = ctx.body;
-          const row = await ctx.context.internalAdapter.consumeVerificationValue(challengeId(challenge));
+          const row =
+            await ctx.context.internalAdapter.consumeVerificationValue(
+              challengeId(challenge)
+            );
           if (!row || new Date(row.expiresAt) < new Date()) {
             throw refuse("that challenge was used or has expired");
           }
@@ -338,7 +389,14 @@ export function zero(env: MailEnv) {
           const signed = message(
             DEVICE,
             await scope(env.ORIGIN),
-            fields([normalEmail(user.email), challenge, machine.signing, machine.noise, machine.relay, machine.mac])
+            fields([
+              normalEmail(user.email),
+              challenge,
+              machine.signing,
+              machine.noise,
+              machine.relay,
+              machine.mac,
+            ])
           );
           if (!(await verify(machine.signing, signed, signature))) {
             throw refuse("the machine's signature doesn't check");
@@ -367,12 +425,24 @@ export function zero(env: MailEnv) {
       ),
       zeroBackupSignIn: createAuthEndpoint(
         BACKUP_SIGN_IN,
-        { body: z.object({ code: z.string().max(64), email: z.string().max(254) }), method: "POST" },
+        {
+          body: z.object({
+            code: z.string().max(64),
+            email: z.string().max(254),
+          }),
+          method: "POST",
+        },
         async (ctx) => {
           const next = newCode();
-          const [hash, nextHash] = await Promise.all([hashCode(ctx.body.code), hashCode(next)]);
+          const [hash, nextHash] = await Promise.all([
+            hashCode(ctx.body.code),
+            hashCode(next),
+          ]);
           // One statement, so two tries can't both use the code: D1 has no transactions.
-          const user = await ctx.context.adapter.update<{ id: string; email: string }>({
+          const user = await ctx.context.adapter.update<{
+            id: string;
+            email: string;
+          }>({
             model: "user",
             update: { backup: nextHash },
             where: [
@@ -383,7 +453,9 @@ export function zero(env: MailEnv) {
           if (!user) {
             throw refuse("That e-mail and backup code don't match an account.");
           }
-          const session = await ctx.context.internalAdapter.createSession(user.id);
+          const session = await ctx.context.internalAdapter.createSession(
+            user.id
+          );
           const found = await ctx.context.internalAdapter.findUserById(user.id);
           if (!(session && found)) {
             throw new APIError("INTERNAL_SERVER_ERROR");
@@ -395,7 +467,11 @@ export function zero(env: MailEnv) {
       ),
       zeroChallenge: createAuthEndpoint(
         "/zero/challenge",
-        { method: "GET", query: z.object({ path: z.literal(ATTACH) }), use: [sessionMiddleware] },
+        {
+          method: "GET",
+          query: z.object({ path: z.literal(ATTACH) }),
+          use: [sessionMiddleware],
+        },
         async (ctx) => {
           const challenge = toHex(crypto.getRandomValues(new Uint8Array(32)));
           await ctx.context.internalAdapter.createVerificationValue({
@@ -406,25 +482,45 @@ export function zero(env: MailEnv) {
           return ctx.json({ challenge });
         }
       ),
-      zeroDevices: createAuthEndpoint("/zero/devices", { method: "GET", use: [sessionMiddleware] }, async (ctx) => {
-        const rows = await ctx.context.adapter.findMany<Machine>({
-          model: "device",
-          where: [{ field: "userId", value: ctx.context.session.user.id }],
-        });
-        return ctx.json(rows.map(({ signing, noise, relay: at, mac }) => ({ mac, noise, relay: at, signing })));
-      }),
+      zeroDevices: createAuthEndpoint(
+        "/zero/devices",
+        { method: "GET", use: [sessionMiddleware] },
+        async (ctx) => {
+          const rows = await ctx.context.adapter.findMany<Machine>({
+            model: "device",
+            where: [{ field: "userId", value: ctx.context.session.user.id }],
+          });
+          return ctx.json(
+            rows.map(({ signing, noise, relay: at, mac }) => ({
+              mac,
+              noise,
+              relay: at,
+              signing,
+            }))
+          );
+        }
+      ),
       zeroPassword: createAuthEndpoint(
         "/zero/password",
-        { body: z.object({ newPassword: z.string() }), method: "POST", use: [sessionMiddleware] },
+        {
+          body: z.object({ newPassword: z.string() }),
+          method: "POST",
+          use: [sessionMiddleware],
+        },
         async (ctx) => {
           const { user, session } = ctx.context.session;
-          const { minPasswordLength, maxPasswordLength } = ctx.context.password.config;
+          const { minPasswordLength, maxPasswordLength } =
+            ctx.context.password.config;
           const length = ctx.body.newPassword.length;
           if (length < minPasswordLength || length > maxPasswordLength) {
-            throw new APIError("BAD_REQUEST", { message: "that password's length isn't allowed" });
+            throw new APIError("BAD_REQUEST", {
+              message: "that password's length isn't allowed",
+            });
           }
           const hash = await ctx.context.password.hash(ctx.body.newPassword);
-          const accounts = await ctx.context.internalAdapter.findAccounts(user.id);
+          const accounts = await ctx.context.internalAdapter.findAccounts(
+            user.id
+          );
           if (accounts.some((a) => a.providerId === "credential")) {
             await ctx.context.internalAdapter.updatePassword(user.id, hash);
           } else {
@@ -436,21 +532,35 @@ export function zero(env: MailEnv) {
             });
           }
           // A way back after a lost or stolen password: every other session goes.
-          for (const other of await ctx.context.internalAdapter.listSessions(user.id)) {
+          for (const other of await ctx.context.internalAdapter.listSessions(
+            user.id
+          )) {
             if (other.token !== session.token) {
               await ctx.context.internalAdapter.deleteSession(other.token);
             }
           }
-          await mailTo(ctx as unknown as Ctx, user.email, words.passwordChanged());
+          await mailTo(
+            ctx as unknown as Ctx,
+            user.email,
+            words.passwordChanged()
+          );
           return ctx.json({ status: true });
         }
       ),
       zeroRemoveDevice: createAuthEndpoint(
         "/zero/devices/remove",
-        { body: z.object({ signing: key32 }), method: "POST", use: [sessionMiddleware] },
+        {
+          body: z.object({ signing: key32 }),
+          method: "POST",
+          use: [sessionMiddleware],
+        },
         async (ctx) => {
           const userId = ctx.context.session.user.id;
-          if (!(await listed(ctx as unknown as Ctx, userId)).includes(ctx.body.signing)) {
+          if (
+            !(await listed(ctx as unknown as Ctx, userId)).includes(
+              ctx.body.signing
+            )
+          ) {
             throw new APIError("NOT_FOUND");
           }
           await ctx.context.adapter.delete({
@@ -470,13 +580,18 @@ export function zero(env: MailEnv) {
           // The same work, words and status for no account, a password account and a passkey account: one lookup,
           // one row, and the mail (if any) after the answer.
           const email = normalEmail(ctx.body.email);
-          const found = await ctx.context.internalAdapter.findUserByEmail(email);
-          const keys = found ? await passkeys(ctx as unknown as Ctx, found.user.id) : 0;
+          const found =
+            await ctx.context.internalAdapter.findUserByEmail(email);
+          const keys = found
+            ? await passkeys(ctx as unknown as Ctx, found.user.id)
+            : 0;
           const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
           const usable = Boolean(found) && keys === 0;
           await ctx.context.internalAdapter.createVerificationValue({
             expiresAt: new Date(Date.now() + RESET_LIFE),
-            identifier: usable ? `reset-password:${token}` : `reset-decoy:${token}`,
+            identifier: usable
+              ? `reset-password:${token}`
+              : `reset-decoy:${token}`,
             value: usable ? (found?.user.id ?? "") : "",
           });
           if (found) {
@@ -485,7 +600,10 @@ export function zero(env: MailEnv) {
               : words.resetOff(env.ORIGIN);
             await mailTo(ctx as unknown as Ctx, email, m);
           }
-          return ctx.json({ message: "If this e-mail has an account, we've sent a link to it.", status: true });
+          return ctx.json({
+            message: "If this e-mail has an account, we've sent a link to it.",
+            status: true,
+          });
         }
       ),
     },

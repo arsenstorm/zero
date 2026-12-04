@@ -483,7 +483,11 @@ async function click(
   await glide(tabId, { x, y });
   // A ripple where it lands: the user sees it, and so does a recording. Waited for: the indicator's Stop stands aside
   // first, so the click reaches the page under it.
-  await within(1000, chrome.tabs.sendMessage(tabId, { type: "zero-click", x, y }), "Showing the click").catch(() => {});
+  await within(
+    1000,
+    chrome.tabs.sendMessage(tabId, { type: "zero-click", x, y }),
+    "Showing the click"
+  ).catch(() => {});
   await send(tabId, "Input.dispatchMouseEvent", {
     type: "mouseMoved",
     x,

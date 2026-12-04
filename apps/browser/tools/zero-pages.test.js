@@ -6,7 +6,12 @@
 import { beforeEach, expect, test } from "bun:test";
 
 const CONSOLE = "http://127.0.0.1:47300/t/abc";
-const task = { session: "s1", name: "Zero", zero: ["console.withzero.dev", "127.0.0.1:47300", "localhost:47300"], blocked: [] };
+const task = {
+  session: "s1",
+  name: "Zero",
+  zero: ["console.withzero.dev", "127.0.0.1:47300", "localhost:47300"],
+  blocked: [],
+};
 const tab = { id: 7, title: "Page", status: "complete", url: "" };
 let touched = []; // what reached the page or the tab: the debugger, scripts, navigation
 let redirect = null; // where navigating the tab lands, when the site sends it on
@@ -16,26 +21,51 @@ let session = {}; // the extension's session storage: Stop and Take over (contro
 
 const fake = (path, own) =>
   new Proxy(function () {}, {
-    get: (_, key) => (key === "then" ? undefined : (own[`${path}.${String(key)}`] ?? fake(`${path}.${String(key)}`, own))),
+    get: (_, key) =>
+      key === "then"
+        ? undefined
+        : (own[`${path}.${String(key)}`] ??
+          fake(`${path}.${String(key)}`, own)),
     apply: () => {
-      if (/^chrome\.(debugger|scripting|tabs\.update|tabs\.goBack|tabs\.captureVisibleTab)/.test(path)) touched.push(path);
+      if (
+        /^chrome\.(debugger|scripting|tabs\.update|tabs\.goBack|tabs\.captureVisibleTab)/.test(
+          path
+        )
+      )
+        touched.push(path);
       return Promise.resolve(undefined);
     },
   });
 
 globalThis.chrome = fake("chrome", {
-  "chrome.storage.local.get": async () => ({ shared: { 7: "s1" }, floor: kept }),
-  "chrome.runtime.getURL": (path) => `chrome-extension://zero-extension-id/${path}`,
-  "chrome.tabs.get": async (id) => (id === tab.id ? { ...tab } : Promise.reject(new Error("no tab"))),
+  "chrome.storage.local.get": async () => ({
+    shared: { 7: "s1" },
+    floor: kept,
+  }),
+  "chrome.runtime.getURL": (path) =>
+    `chrome-extension://zero-extension-id/${path}`,
+  "chrome.tabs.get": async (id) =>
+    id === tab.id ? { ...tab } : Promise.reject(new Error("no tab")),
   "chrome.tabs.query": async () => [],
   "chrome.storage.session.get": async (key) => ({ [key]: session[key] }),
-  "chrome.storage.session.set": async (values) => Object.assign(session, structuredClone(values)),
+  "chrome.storage.session.set": async (values) =>
+    Object.assign(session, structuredClone(values)),
   "chrome.tabs.sendMessage": (_, message) =>
-    new Promise((answered) => setTimeout(() => answered(order.push(`indicator ${message.type}`)), 5)),
+    new Promise((answered) =>
+      setTimeout(() => answered(order.push(`indicator ${message.type}`)), 5)
+    ),
   "chrome.debugger.sendCommand": async (_, method, params) => {
     touched.push("chrome.debugger.sendCommand");
     if (method === "Input.dispatchMouseEvent") order.push(params.type);
-    if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { clientWidth: 390, clientHeight: 844, pageX: 0, pageY: 0 } };
+    if (method === "Page.getLayoutMetrics")
+      return {
+        cssVisualViewport: {
+          clientWidth: 390,
+          clientHeight: 844,
+          pageX: 0,
+          pageY: 0,
+        },
+      };
   },
   "chrome.tabs.update": async (id, { url }) => {
     touched.push(`chrome.tabs.update ${url}`);
@@ -50,7 +80,7 @@ const call = async (tool, args, task) => run(tool, args, await guarded(task));
 const refused = (promise) =>
   promise.then(
     () => "",
-    (error) => error.message,
+    (error) => error.message
   );
 
 beforeEach(() => {
@@ -66,7 +96,10 @@ const onTheTab = [
   ["browser_text", { tabId: 7 }],
   ["browser_find", { tabId: 7, query: "Approve" }],
   ["browser_computer", { tabId: 7, action: "screenshot" }],
-  ["browser_computer", { tabId: 7, action: "left_click", coordinate: [10, 10] }],
+  [
+    "browser_computer",
+    { tabId: 7, action: "left_click", coordinate: [10, 10] },
+  ],
   ["browser_computer", { tabId: 7, action: "type", text: "yes" }],
   ["browser_computer", { tabId: 7, action: "key", text: "Enter" }],
   ["browser_form", { tabId: 7, ref: "ref_1", value: "x" }],
@@ -78,44 +111,68 @@ const onTheTab = [
 
 test("a tab on a Zero console is refused to every tool that reads or acts on it", async () => {
   for (const [tool, args] of onTheTab) {
-    expect(await refused(run(tool, args, task)), tool).toContain("127.0.0.1:47300 is a Zero console");
+    expect(await refused(run(tool, args, task)), tool).toContain(
+      "127.0.0.1:47300 is a Zero console"
+    );
   }
   expect(touched).toEqual([]);
 });
 
 test("localhost's form and the hosted consoles are refused too", async () => {
-  for (const url of ["http://localhost:47300/", "https://console.withzero.dev/"]) {
+  for (const url of [
+    "http://localhost:47300/",
+    "https://console.withzero.dev/",
+  ]) {
     tab.url = url;
-    expect(await refused(run("browser_read", { tabId: 7 }, task)), url).toContain("is a Zero console");
+    expect(
+      await refused(run("browser_read", { tabId: 7 }, task)),
+      url
+    ).toContain("is a Zero console");
   }
   expect(touched).toEqual([]);
 });
 
 test("a tab that went to a console after it was opened is refused from then on", async () => {
   tab.url = "https://example.com/";
-  expect(await refused(run("browser_js", { tabId: 7, text: "1" }, task))).not.toContain("Zero console");
+  expect(
+    await refused(run("browser_js", { tabId: 7, text: "1" }, task))
+  ).not.toContain("Zero console");
   tab.url = "http://localhost:47300/"; // the page sent itself there
   touched = [];
-  expect(await refused(run("browser_js", { tabId: 7, text: "1" }, task))).toContain("localhost:47300 is a Zero console");
+  expect(
+    await refused(run("browser_js", { tabId: 7, text: "1" }, task))
+  ).toContain("localhost:47300 is a Zero console");
   expect(touched).toEqual([]);
 });
 
 test("navigating to a console is refused before the tab moves; landing on one leaves it blank", async () => {
   tab.url = "https://example.com/";
-  for (const url of ["http://127.0.0.1:47300/", "localhost:47300", "https://console.withzero.dev"]) {
-    const said = await refused(run("browser_navigate", { tabId: 7, url }, task));
+  for (const url of [
+    "http://127.0.0.1:47300/",
+    "localhost:47300",
+    "https://console.withzero.dev",
+  ]) {
+    const said = await refused(
+      run("browser_navigate", { tabId: 7, url }, task)
+    );
     expect(said, url).toContain("is a Zero console");
   }
   expect(touched.filter((t) => t.startsWith("chrome.tabs.update"))).toEqual([]);
   redirect = CONSOLE;
-  expect(await refused(run("browser_navigate", { tabId: 7, url: "https://example.com/go" }, task))).toContain(
-    "It went to 127.0.0.1:47300, a Zero console",
-  );
+  expect(
+    await refused(
+      run("browser_navigate", { tabId: 7, url: "https://example.com/go" }, task)
+    )
+  ).toContain("It went to 127.0.0.1:47300, a Zero console");
   expect(tab.url).toBe("about:blank");
 });
 
 test("a batch stops at a step on a console", async () => {
-  const result = await run("browser_batch", { actions: [{ name: "browser_read", input: { tabId: 7 } }] }, task);
+  const result = await run(
+    "browser_batch",
+    { actions: [{ name: "browser_read", input: { tabId: 7 } }] },
+    task
+  );
   expect(result.isError).toBe(true);
   expect(result.content[0].text).toContain("is a Zero console");
 });
@@ -123,7 +180,9 @@ test("a batch stops at a step on a console", async () => {
 test("the control: another port of 127.0.0.1 gets past the check", async () => {
   tab.url = "http://127.0.0.1:3000/";
   for (const [tool, args] of onTheTab) {
-    expect(await refused(run(tool, args, task)), tool).not.toContain("Zero console");
+    expect(await refused(run(tool, args, task)), tool).not.toContain(
+      "Zero console"
+    );
   }
   expect(touched.length).toBeGreaterThan(0);
 });
@@ -134,7 +193,11 @@ const bare = { session: "s1", name: "Zero", zero: [], blocked: [] };
 test("agents turned off in this Chrome: every call is refused with words, and nothing reaches a tab", async () => {
   tab.url = "https://example.com/";
   kept = { agents: false };
-  for (const [tool, args] of [["browser_read", { tabId: 7 }], ["browser_tabs", {}], ["browser_navigate", { tabId: 7, url: "https://example.com/b" }]]) {
+  for (const [tool, args] of [
+    ["browser_read", { tabId: 7 }],
+    ["browser_tabs", {}],
+    ["browser_navigate", { tabId: 7, url: "https://example.com/b" }],
+  ]) {
     expect(await refused(call(tool, args, task)), tool).toBe(OFF);
   }
   expect(touched).toEqual([]);
@@ -143,25 +206,45 @@ test("agents turned off in this Chrome: every call is refused with words, and no
 test("on until a time: on before it, off after it", async () => {
   tab.url = "https://example.com/";
   kept = { agents: Date.now() + 60_000 };
-  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toBe(OFF);
+  expect(
+    await refused(call("browser_js", { tabId: 7, text: "1" }, task))
+  ).not.toBe(OFF);
   kept = { agents: Date.now() - 1 };
-  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).toBe(OFF);
+  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).toBe(
+    OFF
+  );
 });
 
 test("the extension's own blocked sites hold whatever zerod sends, and add to zerod's", async () => {
   kept = { blocked: ["bank.example"] };
   tab.url = "https://www.bank.example/accounts";
-  expect(await refused(call("browser_read", { tabId: 7 }, bare))).toContain("blocked");
-  expect(await refused(call("browser_navigate", { tabId: 7, url: "https://bank.example/" }, bare))).toContain("blocked");
+  expect(await refused(call("browser_read", { tabId: 7 }, bare))).toContain(
+    "blocked"
+  );
+  expect(
+    await refused(
+      call("browser_navigate", { tabId: 7, url: "https://bank.example/" }, bare)
+    )
+  ).toContain("blocked");
   tab.url = "https://shop.example/";
-  expect(await refused(call("browser_read", { tabId: 7 }, { ...bare, blocked: ["shop.example"] }))).toContain("blocked");
+  expect(
+    await refused(
+      call("browser_read", { tabId: 7 }, { ...bare, blocked: ["shop.example"] })
+    )
+  ).toContain("blocked");
   expect(touched).toEqual([]);
 });
 
 test("the hosted console and the extension's own pages are refused though zerod names no console", async () => {
-  for (const url of ["https://console.withzero.dev/t/abc", "chrome-extension://zero-extension-id/popup.html"]) {
+  for (const url of [
+    "https://console.withzero.dev/t/abc",
+    "chrome-extension://zero-extension-id/popup.html",
+  ]) {
     tab.url = url;
-    expect(await refused(call("browser_read", { tabId: 7 }, bare)), url).toContain("is a Zero console");
+    expect(
+      await refused(call("browser_read", { tabId: 7 }, bare)),
+      url
+    ).toContain("is a Zero console");
   }
   expect(touched).toEqual([]);
 });
@@ -179,33 +262,55 @@ test("the control: with the floor on and empty, a plain site gets past it", asyn
 test("an agent's click waits for the indicator to stand aside", async () => {
   tab.url = "https://example.com/";
   order = [];
-  await refused(call("browser_computer", { tabId: 7, action: "left_click", coordinate: [195, 820] }, bare));
+  await refused(
+    call(
+      "browser_computer",
+      { tabId: 7, action: "left_click", coordinate: [195, 820] },
+      bare
+    )
+  );
   const said = order.indexOf("indicator zero-click");
   expect(said, order.join(", ")).toBeGreaterThanOrEqual(0);
   expect(said).toBeLessThan(order.indexOf("mousePressed"));
 });
 
 // Job 5: Stop and Take over hold in this browser, whatever Zero says, and nothing reaches the page meanwhile.
-const { setStopped, setHeld, STOPPED } = await import("../../chrome/control.js");
+const { setStopped, setHeld, STOPPED } = await import(
+  "../../chrome/control.js"
+);
 
 test("a task the user stopped here is refused every tool, and nothing reaches a tab", async () => {
   tab.url = "https://example.com/";
   await setStopped("s1", true);
-  for (const [tool, args] of [...onTheTab, ["browser_tabs", {}], ["browser_navigate", { tabId: 7, url: "https://example.com/b" }]])
+  for (const [tool, args] of [
+    ...onTheTab,
+    ["browser_tabs", {}],
+    ["browser_navigate", { tabId: 7, url: "https://example.com/b" }],
+  ])
     expect(await refused(call(tool, args, task)), tool).toBe(STOPPED);
   expect(touched).toEqual([]);
   await setStopped("s1", false);
-  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toBe(STOPPED);
+  expect(
+    await refused(call("browser_js", { tabId: 7, text: "1" }, task))
+  ).not.toBe(STOPPED);
 });
 
 test("a tab the user took over is refused to its task until they hand it back", async () => {
   tab.url = "https://example.com/";
   await setHeld(7, { session: "s1", at: Date.now() });
-  for (const [tool, args] of [...onTheTab, ["browser_navigate", { tabId: 7, url: "https://example.com/b" }], ["browser_tab_close", { tabId: 7 }]])
-    expect(await refused(call(tool, args, task)), tool).toContain("The user took over tab 7");
+  for (const [tool, args] of [
+    ...onTheTab,
+    ["browser_navigate", { tabId: 7, url: "https://example.com/b" }],
+    ["browser_tab_close", { tabId: 7 }],
+  ])
+    expect(await refused(call(tool, args, task)), tool).toContain(
+      "The user took over tab 7"
+    );
   expect(touched).toEqual([]);
   await setHeld(7, null);
-  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toContain("took over");
+  expect(
+    await refused(call("browser_js", { tabId: 7, text: "1" }, task))
+  ).not.toContain("took over");
 });
 
 test("a task's open tabs are counted for zerod's strip: a tab given it counts, Zero's own group doesn't", async () => {

@@ -7,7 +7,11 @@ import { assertion, passkeyKey, registration } from "./webauthn";
 
 export const ORIGIN = "https://localhost";
 
-type Init = { method?: string; body?: unknown; headers?: Record<string, string> };
+type Init = {
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+};
 
 export class Browser {
   cookies = new Map<string, string>();

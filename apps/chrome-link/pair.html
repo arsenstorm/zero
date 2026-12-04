@@ -4,27 +4,104 @@
     <meta charset="utf-8">
     <title>Pair with Zero</title>
     <style>
-      body { margin: 0; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1c1c1e; background: #fff; }
-      @media (prefers-color-scheme: dark) { body { color: #f2f2f7; background: #1c1c1e; } textarea, input { color: #f2f2f7; background: #2c2c2e; border-color: #3a3a3c; } }
-      main { max-width: 520px; margin: 48px auto; padding: 0 20px; }
-      h1 { font-size: 20px; margin: 0 0 8px; }
-      p { line-height: 1.5; color: #6e6e73; margin: 0 0 16px; }
-      label { display: block; font-weight: 600; font-size: 13px; margin: 16px 0 6px; }
-      textarea, input { box-sizing: border-box; width: 100%; font: 16px ui-monospace, monospace; padding: 8px 10px; border: 1px solid #d1d1d6; border-radius: 8px; }
-      input { font-family: inherit; }
-      textarea { height: 88px; resize: vertical; }
-      button { margin-top: 16px; font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 0; background: #1c1c1e; color: #fff; cursor: pointer; }
-      button:disabled { opacity: 0.5; cursor: default; }
-      #state { min-height: 1.5em; margin-top: 16px; color: inherit; }
+      body {
+        margin: 0;
+        font:
+          14px -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        color: #1c1c1e;
+        background: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          color: #f2f2f7;
+          background: #1c1c1e;
+        }
+        textarea,
+        input {
+          color: #f2f2f7;
+          background: #2c2c2e;
+          border-color: #3a3a3c;
+        }
+      }
+      main {
+        max-width: 520px;
+        margin: 48px auto;
+        padding: 0 20px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+      }
+      p {
+        line-height: 1.5;
+        color: #6e6e73;
+        margin: 0 0 16px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        font-size: 13px;
+        margin: 16px 0 6px;
+      }
+      textarea,
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        font:
+          16px ui-monospace,
+          monospace;
+        padding: 8px 10px;
+        border: 1px solid #d1d1d6;
+        border-radius: 8px;
+      }
+      input {
+        font-family: inherit;
+      }
+      textarea {
+        height: 88px;
+        resize: vertical;
+      }
+      button {
+        margin-top: 16px;
+        font: inherit;
+        font-weight: 600;
+        padding: 8px 16px;
+        border-radius: 8px;
+        border: 0;
+        background: #1c1c1e;
+        color: #fff;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      #state {
+        min-height: 1.5em;
+        margin-top: 16px;
+        color: inherit;
+      }
     </style>
   </head>
   <body>
     <main>
       <h1>Pair with Zero</h1>
-      <p id="about">In Zero's page, open Settings › Devices › Add a browser extension, copy its link and paste it here. Zero's agents can then use this Chrome, each task in tabs of its own.</p>
+      <p id="about">
+        In Zero's page, open Settings › Devices › Add a browser extension, copy
+        its link and paste it here. Zero's agents can then use this Chrome, each
+        task in tabs of its own.
+      </p>
       <form id="form">
         <label for="link">Pair link</label>
-        <textarea id="link" spellcheck="false" autocomplete="off" placeholder="zero://pair?…"></textarea>
+        <textarea
+          id="link"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="zero://pair?…"
+        ></textarea>
         <label for="name">This Chrome's name in Zero</label>
         <input id="name" maxlength="64" autocomplete="off">
         <button type="submit" id="pair">Pair</button>

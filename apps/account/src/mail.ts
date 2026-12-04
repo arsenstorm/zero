@@ -26,7 +26,10 @@ export async function send(env: MailEnv, mail: Mail) {
     return;
   }
   if (!(env.EMAIL && env.MAIL_FROM)) {
-    console.error("mail: no EMAIL binding or MAIL_FROM; not sent:", mail.subject);
+    console.error(
+      "mail: no EMAIL binding or MAIL_FROM; not sent:",
+      mail.subject
+    );
     return;
   }
   try {
@@ -37,7 +40,11 @@ export async function send(env: MailEnv, mail: Mail) {
       to: mail.to,
     });
   } catch (error) {
-    console.error("mail: not sent:", mail.subject, (error as { code?: string }).code ?? error);
+    console.error(
+      "mail: not sent:",
+      mail.subject,
+      (error as { code?: string }).code ?? error
+    );
   }
 }
 

@@ -26,4 +26,5 @@ export { recordBitrate };
 export const RECORD_BYTES = 40 << 20;
 
 /** zerod hands out its own build (extensionZip): the popup says so when that one is newer. */
-export const UPDATES = "Download it in Zero's page, Settings › Browsers, and load it again in chrome://extensions.";
+export const UPDATES =
+  "Download it in Zero's page, Settings › Browsers, and load it again in chrome://extensions.";

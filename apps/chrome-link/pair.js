@@ -14,7 +14,8 @@ async function draw() {
   $("paired").hidden = !kept;
   if (!kept) {
     const { os } = await chrome.runtime.getPlatformInfo();
-    $("name").value ||= `Chrome on ${{ mac: "macOS", win: "Windows", linux: "Linux", cros: "ChromeOS" }[os] || os}`;
+    $("name").value ||=
+      `Chrome on ${{ mac: "macOS", win: "Windows", linux: "Linux", cros: "ChromeOS" }[os] || os}`;
     $("about").hidden = false;
     return;
   }
@@ -29,7 +30,9 @@ $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const link = parseLink($("link").value);
   const name = $("name").value.trim().replace(/\s+/g, " ");
-  if (!link) return void ($("state").textContent = "That isn't a pair link from Zero's page: copy it again.");
+  if (!link)
+    return void ($("state").textContent =
+      "That isn't a pair link from Zero's page: copy it again.");
   if (!name) return void ($("state").textContent = "Give this Chrome a name.");
   $("pair").disabled = true;
   $("state").textContent = "Pairing…";
@@ -58,7 +61,11 @@ $("unpair").addEventListener("click", async () => {
   $("unpair").disabled = true;
   const { connected } = await status();
   const asked = connected
-    ? await chrome.runtime.sendMessage({ type: "zero-ask", op: "removeDevice", fields: { key: kept.publicKey } })
+    ? await chrome.runtime.sendMessage({
+        type: "zero-ask",
+        op: "removeDevice",
+        fields: { key: kept.publicKey },
+      })
     : { ok: false, error: "Zero isn't connected" };
   const removed = asked.ok || (connected && asked.error === "Zero went away");
   await pairing.remove();
