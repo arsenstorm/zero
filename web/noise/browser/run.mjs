@@ -7,7 +7,7 @@
 //   node web/noise/browser/run.mjs
 // Exits 1 if any check fails; prints one line per browser.
 
-import { readFileSync, existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";

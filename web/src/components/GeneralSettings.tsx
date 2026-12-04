@@ -17,8 +17,8 @@ import {
   TextSetting,
   useSettings,
 } from "./Settings";
-import { Skeleton } from "./ui/skeleton";
 import { control } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
 
 // Settings › General: how this browser shows Zero, where its tasks open, and Zero's restart.
 export function GeneralSettings() {

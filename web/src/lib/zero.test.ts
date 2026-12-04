@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import {
   apply,
-  backoff,
   type BoardRow,
+  backoff,
   inInbox,
   linkLost,
   markWaits,

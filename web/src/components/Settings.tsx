@@ -1,5 +1,3 @@
-import { Anchor } from "./ui/anchor";
-import { openTab } from "../lib/links";
 import {
   Link,
   useNavigate,
@@ -16,6 +14,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import linearMark from "../assets/linear.png";
+import { session } from "../lib/account";
+import { keys, pressed } from "../lib/keys";
+import { openTab } from "../lib/links";
+import { allow, type Permission, turn, usePermission } from "../lib/notify";
 import {
   archiveChoices,
   archiveOf,
@@ -25,8 +28,8 @@ import {
   outcome,
   type SettingsChange,
   type SlackTeam,
-  slackAppUrl,
   type Stuck,
+  slackAppUrl,
   stuckOf,
   stuckWhen,
   takeBackChoices,
@@ -37,15 +40,21 @@ import {
   ttlOf,
   type ZeroSettings,
 } from "../lib/settings";
-import { allow, type Permission, turn, usePermission } from "../lib/notify";
-import { type Project, type Workspace, useZero, zero } from "../lib/zero";
-import linearMark from "../assets/linear.png";
-import { GitSection } from "./GitSettings";
+import {
+  pageTitles,
+  type SettingId,
+  search,
+  setting,
+  slug,
+} from "../lib/settingsIndex";
+import { useShape } from "../lib/shape";
+import { type Project, useZero, type Workspace, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
-import { useWorkspaceMenu } from "./WorkspaceMenu";
-
+import { GitSection } from "./GitSettings";
 import { PhoneBar } from "./PhoneBar";
 import { LinkLine } from "./Sidebar";
+import { Anchor } from "./ui/anchor";
+import { RowMenu } from "./ui/context-menu";
 import {
   Dialog,
   DialogClose,
@@ -53,7 +62,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
-import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +69,17 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
-import { Skeleton } from "./ui/skeleton";
+import {
+  button,
+  control,
+  dangerSoft,
+  field,
+  ghost,
+  group,
+  more,
+  primary,
+  surface,
+} from "./ui/look";
 import {
   picked,
   Select,
@@ -79,29 +97,10 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "./ui/sidebar";
+import { Skeleton } from "./ui/skeleton";
 import { WorkspaceMark } from "./WorkspaceMark";
+import { useWorkspaceMenu } from "./WorkspaceMenu";
 import { accountPage, useAccountServed } from "./ZeroAccount";
-import {
-  button,
-  control,
-  dangerSoft,
-  field,
-  ghost,
-  group,
-  more,
-  primary,
-  surface,
-} from "./ui/look";
-import { session } from "../lib/account";
-import { useShape } from "../lib/shape";
-import {
-  pageTitles,
-  search,
-  setting,
-  type SettingId,
-  slug,
-} from "../lib/settingsIndex";
-import { keys, pressed } from "../lib/keys";
 
 // Settings, as the Mac's pages have them, for what zerod lets a paired browser read and set: zerod's own settings,
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)

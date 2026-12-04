@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { announced, changes, needingYou, ownAsk, brief } from "./alerts";
+import { announced, brief, changes, needingYou, ownAsk } from "./alerts";
 import type { Ask, BoardRow } from "./zero";
 
 const row = (

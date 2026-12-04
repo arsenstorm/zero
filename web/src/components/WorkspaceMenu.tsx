@@ -1,15 +1,15 @@
 import { type FormEvent, useState } from "react";
-import { type Workspace, useZero, zero } from "../lib/zero";
+import { useZero, type Workspace, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
+import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
 import {
   WorkspaceGlyph,
   workspaceColors,
   workspaceIcons,
 } from "./WorkspaceMark";
-import { Icon } from "./ui/icon";
 
 // Apart from Settings so the rail's tile menu doesn't bring all of Settings into the first load.
 /** A workspace's menu in Settings: Edit…, Move up, Move down, Delete…; `edit` alone for the rail's tile. `fail` says

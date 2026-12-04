@@ -1,4 +1,3 @@
-import { Icon } from "./ui/icon";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { errorText, useZero, zero } from "../lib/zero";
 import {
@@ -8,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
+import { Icon } from "./ui/icon";
 import {
   picked,
   Select,

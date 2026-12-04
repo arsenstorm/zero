@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePane } from "../components/pane";
 import { Icon } from "../components/ui/icon";
-import { Guarded } from "./Guarded";
 import { Diff, type Shown } from "./Diff";
-import { headed } from "./patch";
+import { Guarded } from "./Guarded";
 import { quote, type Range, type Source, selected as textOf } from "./lines";
 import {
   type Base,
@@ -14,13 +13,14 @@ import {
   type Entry,
   type FileDiff,
   type FileText,
-  type Status,
-  file as readFile,
   fileDiff,
+  file as readFile,
   folder as readFolder,
+  type Status,
   taskChanges,
   useFiles,
 } from "./ops";
+import { headed } from "./patch";
 
 type Tab = "changes" | "files";
 type Open = { tab: Tab; path: string } | null;

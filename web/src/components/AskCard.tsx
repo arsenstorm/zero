@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { Icon } from "./ui/icon";
 import {
   type FormEvent,
   type ReactNode,
@@ -8,6 +7,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { ApprovalChanges } from "../files/ChangeStep";
+import { dockOrder } from "../lib/dock";
+import { pageKey } from "../lib/keyboard";
+import { carriesFocus, pickedDigit } from "../lib/keys";
 import {
   type Approval,
   type Ask,
@@ -16,11 +19,8 @@ import {
   useZero,
   zero,
 } from "../lib/zero";
-import { ApprovalChanges } from "../files/ChangeStep";
-import { pageKey } from "../lib/keyboard";
-import { carriesFocus, pickedDigit } from "../lib/keys";
-import { dockOrder } from "../lib/dock";
 import { Linked } from "./Prose";
+import { Icon } from "./ui/icon";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) =>

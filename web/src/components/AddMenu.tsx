@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { folder as listFolder, type Folder } from "../files/ops";
+import { type Folder, folder as listFolder } from "../files/ops";
 import { findPads, mentionOf, padLink } from "../lib/add";
 import { FILES } from "../lib/tokens";
 import { errorText, useZero, zero } from "../lib/zero";

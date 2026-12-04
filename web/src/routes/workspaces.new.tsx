@@ -7,6 +7,7 @@ import { type FormEvent, useEffect, useState } from "react";
 
 import { PhoneBar } from "../components/PhoneBar";
 import { Icon } from "../components/ui/icon";
+import { primary } from "../components/ui/look";
 import {
   WorkspaceGlyph,
   workspaceColors,
@@ -14,7 +15,6 @@ import {
 } from "../components/WorkspaceMark";
 import { setDraft } from "../lib/draft";
 import { errorText, zero } from "../lib/zero";
-import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/workspaces/new")({
   component: NewWorkspace,

@@ -1,7 +1,6 @@
 import { createContext, type ReactElement, useContext, useState } from "react";
 import { padTitle, quoted } from "../lib/message";
 import { errorText, zero } from "../lib/zero";
-import { Icon } from "./ui/icon";
 import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
@@ -9,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { Icon } from "./ui/icon";
 
 // Quote in reply: the words into the task's composer, which its page gives (t.$id.tsx).
 export const Quoting = createContext<((text: string) => void) | null>(null);

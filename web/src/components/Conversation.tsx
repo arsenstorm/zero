@@ -1,22 +1,34 @@
-import { useMemo } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Anchor } from "./ui/anchor";
-import { Icon } from "./ui/icon";
 import {
   createContext,
   Fragment,
+  lazy,
   memo,
   type ReactNode,
   type RefObject,
-  lazy,
   Suspense,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import remend from "remend";
+import { ChangeStep, Folder } from "../files/ChangeStep";
+import { startable } from "../lib/agents";
+import { keys, pressed } from "../lib/keys";
+import {
+  delivered,
+  held,
+  quoted,
+  type Said,
+  type Held as Waiting,
+} from "../lib/message";
+import { providerName, readable } from "../lib/models";
+import { looking } from "../lib/notify";
+import { padHref } from "../lib/pads";
+import { type Choice, type Rewound, yours } from "../lib/rewind";
 import {
   type AskNotice,
   askNotice,
@@ -24,50 +36,39 @@ import {
   askState,
   type Block,
   blocks,
-  kept as windowOf,
   carryOns,
-  heldHeight,
-  liveFloor,
   commandLine,
   followed as followedEvents,
-  isAdvisor,
-  tableCell,
-  toolArgs,
-  toolLink,
-  zeroStep,
   from,
   givenRows,
   health,
+  heldHeight,
+  isAdvisor,
   labelled,
   lasted,
+  liveFloor,
   moved,
   notices,
   quietWords,
-  rightToLeft,
   type Row,
+  rightToLeft,
   rows,
   spoken,
   stamp,
   stepWords,
+  tableCell,
   took,
+  toolArgs,
   toolDetail,
+  toolLink,
   toolName,
   unanswered,
+  kept as windowOf,
   worker,
+  zeroStep,
 } from "../lib/timeline";
-import { StatePill } from "./StateIcon";
-import {
-  delivered,
-  quoted,
-  type Held as Waiting,
-  held,
-  type Said,
-} from "../lib/message";
-import { padHref } from "../lib/pads";
-import { providerName, readable } from "../lib/models";
-import { startable } from "../lib/agents";
-import { type Choice, type Rewound, yours } from "../lib/rewind";
-import { MessageActions, MessageRowMenu, Quoting } from "./MessageMenu";
+import { tokened } from "../lib/token-links";
+import { kindOf, nameOf, typeOf } from "../lib/tokens";
 import {
   askTask,
   type BoardState,
@@ -80,15 +81,14 @@ import {
   useZero,
   zero,
 } from "../lib/zero";
-import { ChangeStep, Folder } from "../files/ChangeStep";
-import { Linked, Prose } from "./Prose";
-import { tokened } from "../lib/token-links";
-import { kindOf, nameOf, typeOf } from "../lib/tokens";
 import { FileTile } from "./FileTile";
+import { MessageActions, MessageRowMenu, Quoting } from "./MessageMenu";
 import { MessageRail } from "./MessageRail";
-import { looking } from "../lib/notify";
+import { Linked, Prose } from "./Prose";
+import { StatePill } from "./StateIcon";
+import { Anchor } from "./ui/anchor";
+import { Icon } from "./ui/icon";
 import { hit } from "./ui/look";
-import { keys, pressed } from "../lib/keys";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);

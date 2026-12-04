@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { encode } from "uqr";
+import { copyWith } from "../lib/copy";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
 import {
   type Device,
@@ -13,10 +14,9 @@ import {
   type MacLevel,
   type MacLink,
   type MacPairing,
+  outcome,
   type PairLink,
 } from "../lib/settings";
-import { copyWith } from "../lib/copy";
-import { outcome } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 
@@ -30,6 +30,7 @@ const put = (text: string) =>
   );
 
 import { Confirm, Frame, InlineName, Section } from "./Settings";
+import { RowMenu } from "./ui/context-menu";
 import {
   Dialog,
   DialogClose,
@@ -37,7 +38,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
-import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,8 +45,8 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { Skeleton } from "./ui/skeleton";
 import { button, control, field, ghost, more, primary } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
 
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zerod's own machine.
 const relayedAdd =

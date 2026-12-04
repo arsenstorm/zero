@@ -22,23 +22,24 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // The + menu, loaded as it first opens: not on the first screen.
 const AddMenu = lazy(() => import("./AddMenu"));
+
+import { keys, pressed } from "../lib/keys";
 import {
   compact,
   FILES,
   kindOf,
   LARGEST,
-  nameOf,
   namedIn,
+  nameOf,
   naming,
   removed,
   shifted,
-  tokenOf,
   takes,
+  tokenOf,
   typeOf,
 } from "../lib/tokens";
-import { FileTile } from "./FileTile";
-import { keys, pressed } from "../lib/keys";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
+import { FileTile } from "./FileTile";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works

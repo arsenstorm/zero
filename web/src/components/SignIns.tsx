@@ -1,6 +1,3 @@
-import { Anchor } from "./ui/anchor";
-import { Icon } from "./ui/icon";
-import { useShape } from "../lib/shape";
 import {
   type FormEvent,
   type ReactNode,
@@ -12,6 +9,7 @@ import {
 import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
+import { useShape } from "../lib/shape";
 import {
   errorText,
   type Provider,
@@ -19,13 +17,13 @@ import {
   useZero,
   zero,
 } from "../lib/zero";
-import { Mark } from "./Mark";
 import { EmptyState } from "./EmptyState";
+import { Mark } from "./Mark";
 import { NameDialog } from "./Pads";
-import { Skeleton } from "./ui/skeleton";
 import { heading, headingText, rows, Said } from "./Settings";
-
 import { AccountUsage, UsageTiles } from "./Usage";
+import { Anchor } from "./ui/anchor";
+import { RowMenu } from "./ui/context-menu";
 import {
   Dialog,
   DialogClose,
@@ -33,7 +31,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
-import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,7 +38,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { Icon } from "./ui/icon";
 import { button, danger, field, ghost, primary } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
 
 // The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
 // never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by

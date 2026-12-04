@@ -1,13 +1,14 @@
 // What a sidebar row says of its task beyond its name: why its icon shows what it shows.
+
+import { shownState } from "./board";
 import {
   type BoardRow,
   type BoardState,
   type Member,
-  stateTitle,
   type Summary,
+  stateTitle,
   type Waiting,
 } from "./zero";
-import { shownState } from "./board";
 
 // An ask as a list names it: a run by its command.
 const named = (ask: Waiting) =>

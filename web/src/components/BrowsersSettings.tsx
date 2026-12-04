@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   defaultBrowser,
-  extensions as inOrder,
   firstOf,
+  extensions as inOrder,
   moved,
   siteOf,
 } from "../lib/browsers";
@@ -12,7 +12,6 @@ import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Frame, Row, Section, Switch } from "./Settings";
-import { Icon } from "./ui/icon";
 import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
@@ -20,6 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { Icon } from "./ui/icon";
 import { field, ghost, more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 

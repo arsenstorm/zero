@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import {
   foundIn,
   goesWith,
-  taskGone,
   needsOf,
   placeLine,
   sections,
   shownState,
+  taskGone,
 } from "./board";
 import { firstLine } from "./plain";
 import type { BoardRow } from "./zero";

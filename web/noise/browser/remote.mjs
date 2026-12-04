@@ -12,7 +12,6 @@
 // Exits 1 if any check fails.
 
 import { spawn } from "node:child_process";
-import { createServer } from "node:http";
 import {
   existsSync,
   mkdirSync,
@@ -20,6 +19,7 @@ import {
   readFileSync,
   rmSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";

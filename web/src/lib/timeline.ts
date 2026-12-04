@@ -1,7 +1,8 @@
 // A conversation read as the Mac shows it (ZeroCore's TimelineBlock): your messages, then each turn's work folded
 // under one line with only its answer in full.
-import type { Ask, Item } from "./zero";
+
 import { from, type Part, parts, spoken, stamp, toolName } from "./words";
+import type { Ask, Item } from "./zero";
 
 export { from, type Part, parts, spoken, stamp, toolName } from "./words";
 

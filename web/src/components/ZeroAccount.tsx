@@ -12,16 +12,16 @@ import {
   again,
   askReset,
   attachThisMac,
-  backupSignIn,
   BUILD,
+  backupSignIn,
   changeEmail,
   changePassword,
   changingEmail,
   confirmEmail,
   deleteAccount,
   type Hold,
-  keepSecretKey,
   type Kept,
+  keepSecretKey,
   keptHere,
   type Machine,
   machines,
@@ -32,23 +32,25 @@ import {
   passkeys,
   removePasskey,
   resetPassword,
-  sendAgain,
   type Session,
+  sendAgain,
   session,
-  standing,
   signIn,
   signInWithPasskey,
   signOut,
   signUp,
+  standing,
   thisMachine,
 } from "../lib/account";
-import { pairing } from "../lib/remote-link";
 import { codeProblem, keyProblem } from "../lib/join";
+import { pairing } from "../lib/remote-link";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
 
+import { stamp } from "../lib/timeline";
 import { AccountCard, accountPage, useAccountServed } from "./AccountCard";
+import { host, Join } from "./Join";
 import { Logo } from "./Logo";
 import { Confirm, Frame, Row, Section } from "./Settings";
 import {
@@ -58,11 +60,9 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
-import { host, Join } from "./Join";
 import { Icon } from "./ui/icon";
-import { Skeleton } from "./ui/skeleton";
 import { button, control, dangerSoft, field, ghost, primary } from "./ui/look";
-import { stamp } from "../lib/timeline";
+import { Skeleton } from "./ui/skeleton";
 
 // Settings › Zero account, and /account on its own (the mail's links open it in any browser, paired or not): only where
 // the page has an account server beside it (build-dev/web/accounts-plan.md, section 0). A website account: e-mail and

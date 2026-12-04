@@ -5,9 +5,9 @@
   }
   #emergency-kit {
     display: block !important;
-    white-space: pre-wrap;
     font:
       14px / 1.6 ui-monospace,
       monospace;
+    white-space: pre-wrap;
   }
 }

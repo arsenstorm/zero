@@ -11,8 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 import { keys, pressed } from "../../lib/keys";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 // shadcn's Sidebar (base-nova, the shape of its sidebar-09 block: an icon rail beside a second sidebar), only the pieces
 // Zero uses, in the Mac's look rather than shadcn's: its provider, its rail to drag and its icon collapsing on a wider
@@ -455,9 +455,6 @@ function SidebarMenuBadge({
 
 export {
   Sidebar,
-  SidebarProvider,
-  SidebarRail,
-  useSidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -469,5 +466,8 @@ export {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
   SidebarSeparator,
+  useSidebar,
 };

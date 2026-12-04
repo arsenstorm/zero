@@ -11,10 +11,10 @@ import {
   withAdded,
 } from "../lib/models";
 import { asking, type Provider, useZero, zero } from "../lib/zero";
-import { Icon } from "./ui/icon";
 import { Mark } from "./Mark";
-import { Skeleton, useRead } from "./ui/skeleton";
+import { Icon } from "./ui/icon";
 import { pill } from "./ui/look";
+import { Skeleton, useRead } from "./ui/skeleton";
 
 // What a task runs as, in one pick: the model (each agent's under its name, searched by name or agent), and beside the
 // one highlighted its details and configuration: its effort, and the account its agent runs as. As the Mac's selector:

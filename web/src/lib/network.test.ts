@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import {
   away,
   deviceRows,
-  macNames,
   machineName,
   machines,
+  macNames,
   mirrored,
   notSeenLately,
 } from "./network";

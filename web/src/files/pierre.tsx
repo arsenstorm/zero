@@ -3,8 +3,8 @@
 import "./diffs.css";
 import { File, MultiFileDiff, PatchDiff } from "@pierre/diffs/react";
 import { useMemo, useRef } from "react";
-import type { ViewProps } from "./Diff";
 import { useTheme } from "../lib/appearance";
+import type { ViewProps } from "./Diff";
 
 export default function Pierre({
   shown,

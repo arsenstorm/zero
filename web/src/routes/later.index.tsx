@@ -1,12 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { Skeleton } from "../components/ui/skeleton";
+import { EmptyState } from "../components/EmptyState";
 import { LaterRowMenu, NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
-import { EmptyState } from "../components/EmptyState";
-import { useCount } from "../lib/shape";
+import { Icon } from "../components/ui/icon";
+import { Skeleton } from "../components/ui/skeleton";
 import { iconButton, searchField } from "../components/View";
+import { useCount } from "../lib/shape";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 

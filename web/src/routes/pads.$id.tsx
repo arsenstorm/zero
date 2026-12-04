@@ -13,12 +13,12 @@ import {
   useRef,
   useState,
 } from "react";
-
+import { fades } from "../components/fades";
 import { copy, PadMenu, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
-import { CrumbLink, TopBar } from "../components/TopBar";
 import { Prose } from "../components/Prose";
-
+import { CrumbLink, TopBar } from "../components/TopBar";
+import { RowMenu } from "../components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
-import { RowMenu } from "../components/ui/context-menu";
+import { button, primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import {
   Tooltip,
@@ -38,8 +38,6 @@ import {
 import type { Pad, PadSection } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { errorText, useZero, zero } from "../lib/zero";
-import { fades } from "../components/fades";
-import { button, primary } from "../components/ui/look";
 
 // The editor, asked for as this page is: there by the time the pad is read.
 const editorFile = () => import("../components/PadEditor");

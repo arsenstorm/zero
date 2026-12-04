@@ -1,17 +1,18 @@
 // zerod's side, as the browser has it: one WebSocket carrying the same JSON lines as a device's connection
 // (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
 import { useSyncExternalStore } from "react";
-import { catalogue, type Model, type Permissions } from "./models";
-import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
-import type { RewindPreview, Rewound } from "./rewind";
-import type { Followed, Left, Uses } from "./details";
 import { browserName } from "./browser-name";
-import type { Mirrored } from "./network";
+import type { Followed, Left, Uses } from "./details";
 import type { Loop } from "./loops";
+import { catalogue, type Model, type Permissions } from "./models";
+import type { Mirrored } from "./network";
 import { extend, type Mark, type Outline } from "./outline";
-import { spoken } from "./words";
 import type { PadList, PadSummary } from "./pads";
+import { type Accounts, accountsOf } from "./rail";
+import { JOINED, RemoteSocket, relayPaired } from "./remote";
+import { FORGOTTEN, relayLimit } from "./remote-link";
+import type { RewindPreview, Rewound } from "./rewind";
 import {
   type CustomModel,
   type Device,
@@ -20,15 +21,13 @@ import {
   type MacLevel,
   type MacLink,
   type MacPairing,
-  macLevel,
   type McpServer,
+  macLevel,
   type PairLink,
   type SettingsChange,
   type ZeroSettings,
 } from "./settings";
-import { JOINED, RemoteSocket, relayPaired } from "./remote";
-import { relayLimit } from "./remote-link";
-import { FORGOTTEN } from "./remote-link";
+import { spoken } from "./words";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
 export type SessionStatus =

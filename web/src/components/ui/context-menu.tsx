@@ -1,4 +1,3 @@
-import { openTab } from "../../lib/links";
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
 import {
@@ -10,11 +9,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { openTab } from "../../lib/links";
 import {
-  type Content as Offered,
   contentOf,
   imageName,
   type PageMenu as Offer,
+  type Content as Offered,
   pageMenu,
 } from "../../lib/page-menu";
 import {

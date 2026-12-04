@@ -1,5 +1,4 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useShape } from "../lib/shape";
 import {
   useCallback,
   useEffect,
@@ -8,14 +7,13 @@ import {
   useState,
 } from "react";
 import { useDraft } from "../lib/draft";
-import { usePick } from "../lib/places";
 import { mac, workspaceDigit } from "../lib/keys";
-import { RailUpdate } from "./UpdatePill";
+import { usePick } from "../lib/places";
 import {
   byCli,
   dropAt,
-  limited,
   level,
+  limited,
   makesWay,
   middle,
   movedTo,
@@ -25,6 +23,7 @@ import {
   usageDetails,
   windowUsed,
 } from "../lib/rail";
+import { useShape } from "../lib/shape";
 import {
   errorText,
   type SignIn,
@@ -35,12 +34,11 @@ import {
 } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./Mark";
-import { useWorkspaceMenu } from "./WorkspaceMenu";
 import { Failed } from "./TaskMenu";
+import { RailUpdate } from "./UpdatePill";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { Skeleton } from "./ui/skeleton";
 import {
   Sidebar,
   SidebarFooter,
@@ -49,7 +47,9 @@ import {
   SidebarMenuItem,
   SidebarSeparator,
 } from "./ui/sidebar";
+import { Skeleton } from "./ui/skeleton";
 import { WorkspaceMark, workspaceColors } from "./WorkspaceMark";
+import { useWorkspaceMenu } from "./WorkspaceMenu";
 
 // The outer rail, as the Mac's: the Inbox (every workspace's) at the top, the workspaces, a + for a new one; at the foot
 // the accounts' usage and Settings. One bar at its edge marks where the window is, sliding from item to item.

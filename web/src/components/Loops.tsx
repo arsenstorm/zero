@@ -1,12 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
-import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { copy } from "../lib/copy";
+import { findLoops, type Loop, refusal, slug } from "../lib/loops";
+import { useCount } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
-
+import { EmptyState } from "./EmptyState";
 import { Confirm } from "./Settings";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,19 +16,17 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
+import { button, field, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
-import { EmptyState } from "./EmptyState";
-import { useCount } from "../lib/shape";
 import {
   crumbs,
   iconButton,
   searchField,
+  useView,
   type View,
   ViewToggle,
-  useView,
   views,
 } from "./View";
-import { button, field, primary } from "./ui/look";
 
 // Loops, as the Mac's page (LoopsView): the workspace's loops by name, a search over names and descriptions, New loop,
 // and each row's ⋯ (Copy name, Delete…). Every change is a `saveLoop` or `deleteLoop` (notes.rs).

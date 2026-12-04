@@ -1,6 +1,6 @@
-import { Icon } from "./ui/icon";
 import type { ReactNode } from "react";
 import type { Queued } from "../lib/zero";
+import { Icon } from "./ui/icon";
 
 // The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer's top edge: each goes
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).

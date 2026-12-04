@@ -1,8 +1,8 @@
 // The one diff view of the app (diffs.com's @pierre/diffs), and its file view: loaded only when one is drawn, a
 // placeholder of the same height until then.
 import { lazy, Suspense } from "react";
-import type { DiffInput } from "./patch";
 import type { Range } from "./lines";
+import type { DiffInput } from "./patch";
 
 export type Shown = DiffInput | { file: { name: string; contents: string } };
 export type ViewProps = {

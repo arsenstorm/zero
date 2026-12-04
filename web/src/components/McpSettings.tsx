@@ -1,4 +1,3 @@
-import { Anchor } from "./ui/anchor";
 import {
   type FormEvent,
   type RefObject,
@@ -17,9 +16,10 @@ import {
   toSave,
 } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
-
 import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
 import { panel, Sheet } from "./SignIns";
+import { Anchor } from "./ui/anchor";
+import { RowMenu } from "./ui/context-menu";
 import {
   Dialog,
   DialogClose,
@@ -27,7 +27,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
-import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,8 +35,8 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { Skeleton } from "./ui/skeleton";
 import { button, field, ghost, more, primary } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
 
 // A server's values are typed in its sheet: through the relay it isn't added or edited here. zerod takes the rest from
 // a paired browser wherever it is (devices.rs OWN_OPS): on or off, and Delete.

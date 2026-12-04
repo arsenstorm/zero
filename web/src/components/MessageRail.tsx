@@ -6,8 +6,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { layout, type Mark, pointAt } from "../lib/outline";
-import { zero } from "../lib/zero";
 import { firstLine, plain } from "../lib/plain";
+import { zero } from "../lib/zero";
 import { card } from "./ui/look";
 
 // How long a tick is, by how far it is from the one under the pointer; the others rest at 10.

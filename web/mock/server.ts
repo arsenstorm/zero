@@ -1,14 +1,15 @@
 // A stand-in for zerod while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
-import { png } from "./png";
-import { edit, fileOps, sampleChanges } from "./repo";
+
+import { sectionsOf } from "../src/lib/pads";
 import {
   accountOps,
   keep as keepAccount,
   thisMachine as THIS_MACHINE,
 } from "./account";
-import { sectionsOf } from "../src/lib/pads";
 import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
+import { png } from "./png";
+import { edit, fileOps, sampleChanges } from "./repo";
 
 type Json = Record<string, any>;
 

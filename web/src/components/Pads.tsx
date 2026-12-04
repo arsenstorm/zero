@@ -6,13 +6,16 @@ import {
   useEffect,
   useState,
 } from "react";
+import { copy } from "../lib/copy";
 import type { Pad, PadSection, PadSummary } from "../lib/pads";
+import { useCount } from "../lib/shape";
+import { stamp } from "../lib/timeline";
 import { errorText, shortId, useZero, zero } from "../lib/zero";
-
+import { EmptyState } from "./EmptyState";
+import { NameDialog } from "./NameDialog";
 import { Confirm } from "./Settings";
 import { BarMenu } from "./TopBar";
-import { NameDialog } from "./NameDialog";
-import { copy } from "../lib/copy";
+import { RowMenu } from "./ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,22 +25,18 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { RowMenu } from "./ui/context-menu";
 import { Icon } from "./ui/icon";
-import { useCount } from "../lib/shape";
+import { Skeleton } from "./ui/skeleton";
 import {
   crumb,
   crumbs,
   iconButton,
   searchField,
+  useView,
   type View,
   ViewToggle,
-  useView,
   views,
 } from "./View";
-import { Skeleton } from "./ui/skeleton";
-import { stamp } from "../lib/timeline";
-import { EmptyState } from "./EmptyState";
 
 // Scratchpads, as the Mac's page (ScratchpadsView): folders and pads in a tree, the pads of the workspace shown, folders
 // shared by all; a search over titles and folders; the Trash at the foot. Every change is one `pad` tool (PROTOCOL.md).

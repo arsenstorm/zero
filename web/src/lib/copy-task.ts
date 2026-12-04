@@ -1,7 +1,8 @@
 // What a task's Copy menu reads its conversation for (the last answer, the whole of it as Markdown, the task as a
 // prompt): loaded when one is picked, not with the first screen.
-import { from, parts, spoken } from "./words";
+
 import type { Followed } from "./details";
+import { from, parts, spoken } from "./words";
 import {
   type BoardRow,
   type Conversation,

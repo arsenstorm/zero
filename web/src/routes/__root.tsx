@@ -18,14 +18,15 @@ import {
 } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { InboxSidebar } from "../components/InboxSidebar";
-import { PhoneBar } from "../components/PhoneBar";
-import { primary } from "../components/ui/look";
 import { SavedForLater } from "../components/Notice";
+import { PhoneBar } from "../components/PhoneBar";
 import { Rail } from "../components/Rail";
 import { Sidebar } from "../components/Sidebar";
 import { Splash } from "../components/Splash";
 import { UpdatePill } from "../components/UpdatePill";
 import { PageMenu } from "../components/ui/context-menu";
+import { laterIcons } from "../components/ui/icon";
+import { primary } from "../components/ui/look";
 import {
   Sidebar as Frame,
   SidebarHeader,
@@ -36,7 +37,6 @@ import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
 import { useZero, zero } from "../lib/zero";
-import { laterIcons } from "../components/ui/icon";
 import css from "../styles.css?url";
 
 export const Route = createRootRoute({

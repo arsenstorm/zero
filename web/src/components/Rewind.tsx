@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { pressed, keys as shortcuts } from "../lib/keys";
 import {
   type Choice,
   choicesOf,
   firstChoice,
   goesBack,
-  ready,
   type RewindPreview,
   type Rewound,
+  ready,
   summary,
 } from "../lib/rewind";
 import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
+import { button, ghost, primary } from "./ui/look";
 import {
   picked,
   Select,
@@ -19,8 +21,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
-import { button, ghost, primary } from "./ui/look";
-import { keys as shortcuts, pressed } from "../lib/keys";
 
 // Under a message of yours being gone back to, as the Mac's RewindBar: what goes (the files a list that opens), how far
 // on a pick, Branch from here, Cancel and Rewind. ↑↓ move to your message before or after, Return rewinds, Esc leaves.

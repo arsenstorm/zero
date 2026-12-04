@@ -1,6 +1,6 @@
 // A pad's text, written in as it reads: no Markdown shown, though "# ", "- " and "**…**" typed still make what they
 // mean. A file of its own, loaded by the pad's page alone: the editor is most of that page's weight.
-import { linkOf, openTab } from "../lib/links";
+
 import { useNavigate } from "@tanstack/react-router";
 import { Extension, InputRule } from "@tiptap/core";
 import { TaskItem } from "@tiptap/extension-list";
@@ -17,6 +17,7 @@ import {
   useEditor,
 } from "@tiptap/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { linkOf, openTab } from "../lib/links";
 import { docOf, PadImage, padNodes, textOf } from "../lib/padDoc";
 import { address, mention, slugOf } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";

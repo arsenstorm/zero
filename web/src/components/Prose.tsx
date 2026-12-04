@@ -17,10 +17,10 @@ import {
   padAddresses,
   padHref,
 } from "../lib/pads";
+import { TOKEN } from "../lib/token-links";
 import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
-import { TOKEN } from "../lib/token-links";
 
 type Hast = {
   tagName?: string;

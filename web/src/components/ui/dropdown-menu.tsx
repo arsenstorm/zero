@@ -202,13 +202,13 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
 
 export {
   Drill,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 };

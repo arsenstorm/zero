@@ -1,41 +1,41 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
-import { Composer } from "../components/Composer";
-import { InTerminal } from "../components/InTerminal";
-import { Conversation, type Rewinds } from "../components/Conversation";
 import { BrowserStrip } from "../components/BrowserStrip";
+import { Composer } from "../components/Composer";
+import { Conversation, type Rewinds } from "../components/Conversation";
+import { EmptyState } from "../components/EmptyState";
+import { InTerminal } from "../components/InTerminal";
 import { IssueStrip } from "../components/IssueStrip";
+import { Quoting } from "../components/MessageMenu";
+import { ModelSelector } from "../components/ModelSelector";
 import { Notice } from "../components/Notice";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
-import { Quoting } from "../components/MessageMenu";
-import { ModelSelector } from "../components/ModelSelector";
 import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
-import { EmptyState } from "../components/EmptyState";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
-import { away as awayWith, machineName, useMacNames } from "../lib/network";
-import { shownState, taskGone } from "../lib/board";
-import { workerState } from "../lib/sidebar";
 import { agents, startable } from "../lib/agents";
+import { shownState, taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
 import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
+import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { branched } from "../lib/rewind";
+import { workerState } from "../lib/sidebar";
 import { stamp, taskName } from "../lib/timeline";
 import {
   askTask,
   type BoardRow,
-  type Conversation as TaskConversation,
+  inInbox,
+  linkLost,
   MESSAGE_SIDE,
   nameOf,
   placeOf,
   type Queued,
   queueOf,
-  inInbox,
-  linkLost,
+  type Conversation as TaskConversation,
   teamOf,
   useZero,
   zero,

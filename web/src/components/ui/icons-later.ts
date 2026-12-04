@@ -1,128 +1,128 @@
 import {
-  Command,
-  LayoutGrid,
   Archive,
-  ClipboardPaste,
-  Download,
-  Scissors,
-  SquareDashedMousePointer,
+  ArrowDownAZ,
+  ArrowUp,
+  Ban,
   Bold,
-  Italic,
-  Strikethrough,
-  Heading1,
-  Heading2,
-  Heading3,
-  ListOrdered,
-  SquareCheck,
-  SquareCode,
-  Table,
-  Minus,
+  CircleUser,
+  CircleX,
+  ClipboardPaste,
+  Command,
+  Copy,
+  CornerRightUp,
+  Download,
+  FileSymlink,
   FileText,
   FolderDown,
   FolderPlus,
-  Link,
-  Undo,
-  ArrowUp,
-  Link2Off,
-  TextQuote,
-  List,
-  Play,
-  RotateCw,
-  Ban,
-  Info,
-  CircleUser,
-  CircleX,
-  Copy,
-  CornerRightUp,
   GitPullRequest,
   Hash,
+  Heading1,
+  Heading2,
+  Heading3,
+  Info,
+  Italic,
   Keyboard,
+  LayoutGrid,
+  Link,
+  Link2Off,
+  List,
+  ListOrdered,
+  Minus,
+  Play,
   Plug,
+  RotateCw,
+  Scissors,
   SlidersHorizontal,
-  ArrowDownAZ,
+  SquareCheck,
+  SquareCode,
+  SquareDashedMousePointer,
+  Strikethrough,
+  Table,
+  TextQuote,
+  Ticket,
   Trash2,
   Type,
-  FileSymlink,
-  Ticket,
+  Undo,
 } from "virtual:lucide";
-import type { LucideIcon } from "lucide-react";
+import archiveGlyph from "virtual:nucleo/archive-glyph";
 import archive from "virtual:nucleo/archive-outline";
-import boxArchive from "virtual:nucleo/box-archive-outline";
+import arrowRotateClockwiseGlyph from "virtual:nucleo/arrow-rotate-clockwise-glyph";
+import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
 import arrowUp from "virtual:nucleo/arrow-up-outline";
+import arrowUpRightGlyph from "virtual:nucleo/arrow-up-right-glyph";
 import ban from "virtual:nucleo/ban-outline";
+import boxArchiveGlyph from "virtual:nucleo/box-archive-glyph";
+import boxArchive from "virtual:nucleo/box-archive-outline";
+import checkGlyph from "virtual:nucleo/check-glyph";
+import checkboxChecked from "virtual:nucleo/checkbox-checked-outline";
 import circleCheckGlyph from "virtual:nucleo/circle-check-glyph";
 import circleInfo from "virtual:nucleo/circle-info-outline";
-import sortAlphaAscending from "virtual:nucleo/sort-alpha-ascending-outline";
 import circleQuestionGlyph from "virtual:nucleo/circle-question-glyph";
 import circleUser from "virtual:nucleo/circle-user-outline";
-import circleXmark from "virtual:nucleo/circle-xmark-outline";
 import circleXmarkGlyph from "virtual:nucleo/circle-xmark-glyph";
-import clockGlyph from "virtual:nucleo/clock-glyph";
-import copy from "virtual:nucleo/copy-outline";
+import circleXmark from "virtual:nucleo/circle-xmark-outline";
+import clipboardArrowInGlyph from "virtual:nucleo/clipboard-arrow-in-glyph";
 import clipboardArrowIn from "virtual:nucleo/clipboard-arrow-in-outline";
-import download from "virtual:nucleo/download-outline";
-import scissors from "virtual:nucleo/scissors-outline";
-import selectArea from "virtual:nucleo/select-area-outline";
-import keyboard from "virtual:nucleo/keyboard-outline";
-import sliders from "virtual:nucleo/sliders-outline";
-import trash from "virtual:nucleo/trash-outline";
-import githubGlyph from "virtual:nucleo/github-glyph";
-import plug from "virtual:nucleo/plug-outline";
-import plugGlyph from "virtual:nucleo/plug-glyph";
-import slackGlyph from "virtual:nucleo/slack-glyph";
+import clockGlyph from "virtual:nucleo/clock-glyph";
 import command from "virtual:nucleo/command-outline";
+import composeGlyph from "virtual:nucleo/compose-glyph";
+import copyGlyph from "virtual:nucleo/copy-glyph";
+import copy from "virtual:nucleo/copy-outline";
+import downloadGlyph from "virtual:nucleo/download-glyph";
+import download from "virtual:nucleo/download-outline";
 import fileContent from "virtual:nucleo/file-content-outline";
+import fileLink from "virtual:nucleo/file-link-outline";
+import folderDownloadGlyph from "virtual:nucleo/folder-download-glyph";
 import folderDownload from "virtual:nucleo/folder-download-outline";
+import folderPlusGlyph from "virtual:nucleo/folder-plus-glyph";
 import folderPlus from "virtual:nucleo/folder-plus-outline";
-import link from "virtual:nucleo/link-outline";
-import undo from "virtual:nucleo/undo-outline";
-import mediaPlay from "virtual:nucleo/media-play-outline";
-import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
-import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
-import unorderedList from "virtual:nucleo/unordered-list-outline";
-import textBold from "virtual:nucleo/text-bold-outline";
-import textItalic from "virtual:nucleo/text-italic-outline";
-import textStrikethrough from "virtual:nucleo/text-strikethrough-outline";
+import githubGlyph from "virtual:nucleo/github-glyph";
+import grid from "virtual:nucleo/grid-outline";
+import hashtagGlyph from "virtual:nucleo/hashtag-glyph";
+import hashtag from "virtual:nucleo/hashtag-outline";
 import heading1 from "virtual:nucleo/heading-1-outline";
 import heading2 from "virtual:nucleo/heading-2-outline";
 import heading3 from "virtual:nucleo/heading-3-outline";
+import imageGlyph from "virtual:nucleo/image-glyph";
+import keyboard from "virtual:nucleo/keyboard-outline";
+import linkGlyph from "virtual:nucleo/link-glyph";
+import link from "virtual:nucleo/link-outline";
+import linkSlashGlyph from "virtual:nucleo/link-slash-glyph";
+import linkSlash from "virtual:nucleo/link-slash-outline";
+import listCheckboxGlyph from "virtual:nucleo/list-checkbox-glyph";
+import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
+import mediaPlay from "virtual:nucleo/media-play-outline";
+import minus from "virtual:nucleo/minus-outline";
 import orderedList from "virtual:nucleo/ordered-list-outline";
-import checkboxChecked from "virtual:nucleo/checkbox-checked-outline";
+import penGlyph from "virtual:nucleo/pen-glyph";
+import plugGlyph from "virtual:nucleo/plug-glyph";
+import plug from "virtual:nucleo/plug-outline";
+import quoteGlyph from "virtual:nucleo/quote-glyph";
+import quote from "virtual:nucleo/quote-outline";
+import repeatGlyph from "virtual:nucleo/repeat-glyph";
+import scissorsGlyph from "virtual:nucleo/scissors-glyph";
+import scissors from "virtual:nucleo/scissors-outline";
+import selectAreaGlyph from "virtual:nucleo/select-area-glyph";
+import selectArea from "virtual:nucleo/select-area-outline";
+import slackGlyph from "virtual:nucleo/slack-glyph";
+import sliders from "virtual:nucleo/sliders-outline";
+import sortAlphaAscending from "virtual:nucleo/sort-alpha-ascending-outline";
 import squareCode from "virtual:nucleo/square-code-outline";
 import table from "virtual:nucleo/table-outline";
-import minus from "virtual:nucleo/minus-outline";
-import grid from "virtual:nucleo/grid-outline";
-import linkSlash from "virtual:nucleo/link-slash-outline";
-import hashtag from "virtual:nucleo/hashtag-outline";
-import quote from "virtual:nucleo/quote-outline";
+import textBold from "virtual:nucleo/text-bold-outline";
+import textItalic from "virtual:nucleo/text-italic-outline";
 import text from "virtual:nucleo/text-outline";
-import fileLink from "virtual:nucleo/file-link-outline";
+import textStrikethrough from "virtual:nucleo/text-strikethrough-outline";
 import ticket from "virtual:nucleo/ticket-outline";
-import archiveGlyph from "virtual:nucleo/archive-glyph";
-import folderDownloadGlyph from "virtual:nucleo/folder-download-glyph";
-import folderPlusGlyph from "virtual:nucleo/folder-plus-glyph";
-import linkGlyph from "virtual:nucleo/link-glyph";
-import undoGlyph from "virtual:nucleo/undo-glyph";
-import arrowRotateClockwiseGlyph from "virtual:nucleo/arrow-rotate-clockwise-glyph";
-import repeatGlyph from "virtual:nucleo/repeat-glyph";
-import listCheckboxGlyph from "virtual:nucleo/list-checkbox-glyph";
-import linkSlashGlyph from "virtual:nucleo/link-slash-glyph";
-import unorderedListGlyph from "virtual:nucleo/unordered-list-glyph";
-import hashtagGlyph from "virtual:nucleo/hashtag-glyph";
-import quoteGlyph from "virtual:nucleo/quote-glyph";
-import boxArchiveGlyph from "virtual:nucleo/box-archive-glyph";
-import checkGlyph from "virtual:nucleo/check-glyph";
-import composeGlyph from "virtual:nucleo/compose-glyph";
-import copyGlyph from "virtual:nucleo/copy-glyph";
-import arrowUpRightGlyph from "virtual:nucleo/arrow-up-right-glyph";
-import clipboardArrowInGlyph from "virtual:nucleo/clipboard-arrow-in-glyph";
-import downloadGlyph from "virtual:nucleo/download-glyph";
-import scissorsGlyph from "virtual:nucleo/scissors-glyph";
-import selectAreaGlyph from "virtual:nucleo/select-area-glyph";
-import imageGlyph from "virtual:nucleo/image-glyph";
-import penGlyph from "virtual:nucleo/pen-glyph";
 import trashGlyph from "virtual:nucleo/trash-glyph";
+import trash from "virtual:nucleo/trash-outline";
+import undoGlyph from "virtual:nucleo/undo-glyph";
+import undo from "virtual:nucleo/undo-outline";
+import unorderedListGlyph from "virtual:nucleo/unordered-list-glyph";
+import unorderedList from "virtual:nucleo/unordered-list-outline";
+import type { LucideIcon } from "lucide-react";
 
 // The icons the first screen doesn't draw, and the filled forms it doesn't (a menu's): ui/icon.tsx loads them as the
 // app starts, and the root route waits for them on any page but home, so none comes late. Rows as icon.tsx's; null

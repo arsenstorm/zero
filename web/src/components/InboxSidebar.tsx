@@ -1,15 +1,14 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { answered } from "../lib/rail";
 import { machineName, onMac, useMacNames } from "../lib/network";
+import { plain } from "../lib/plain";
+import { answered } from "../lib/rail";
 import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./OnMac";
 import { LinkLine } from "./Sidebar";
-import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { TaskLinkMenu } from "./TaskMenu";
 import { Icon } from "./ui/icon";
-import { Skeleton, useRead } from "./ui/skeleton";
 import {
   Sidebar,
   SidebarGroup,
@@ -20,6 +19,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "./ui/sidebar";
+import { Skeleton, useRead } from "./ui/skeleton";
 
 // The Inbox's own sidebar, as the Mac's: what waits on the user, what they answered, and each agent with asks waiting.
 export function InboxSidebar() {

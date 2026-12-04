@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { bytes } from "../lib/details";
+import { useShape } from "../lib/shape";
 import {
   amount,
   byProject,
@@ -11,7 +12,6 @@ import {
   type Worktree,
   type Worktrees,
 } from "../lib/storage";
-import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
 import { Frame, Row, Section } from "./Settings";

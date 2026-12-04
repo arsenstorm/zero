@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import {
+  afterRefusal,
+  givenBack,
   held,
+  keptWith,
   padTitle,
   quoted,
   sendButton,
-  afterRefusal,
-  givenBack,
-  keptWith,
   sentOn,
   taskDraft,
 } from "./message";

@@ -29,7 +29,6 @@
    the page side by side in it, an opaque stroke at its edge and between them; cards a step above the page; menus
    (--menu…) in the Mac's Theme.menu… values, and its floating shadow. */
 :root {
-  color-scheme: light dark;
   --shell: rgb(238 238 238);
   --sidebar: rgb(249 249 249);
   --page: rgb(255 255 255);
@@ -80,6 +79,7 @@
   --thumb: rgb(161 161 170 / 0.7);
   /* A known loop's @name in a pad (the Mac's Theme.tokenText). */
   --token: rgb(140 97 0);
+  color-scheme: light dark;
 }
 
 /* Dark when <html> says so: public/theme.js sets data-theme from Settings › General, or the system's. */
@@ -88,7 +88,6 @@
 }
 
 :root[data-theme="dark"] {
-  color-scheme: dark;
   --shell: rgb(28 28 28);
   --sidebar: rgb(41 41 41);
   --page: rgb(28 28 28);
@@ -130,6 +129,7 @@
   --chip: rgb(56 56 56);
   --thumb: rgb(113 113 122 / 0.7);
   --token: rgb(250 214 102);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -223,8 +223,8 @@ textarea {
   }
   /* One scrollbar everywhere, as the Mac's thinScrollbar: thin, its thumb in --thumb. */
   * {
-    scrollbar-width: thin;
     scrollbar-color: var(--thumb) transparent;
+    scrollbar-width: thin;
   }
 }
 
@@ -239,10 +239,10 @@ textarea {
 .prose-zero h1,
 .prose-zero h2,
 .prose-zero h3 {
+  margin-top: 1.2em;
   font-weight: 600;
   line-height: 1.3;
   text-wrap: balance;
-  margin-top: 1.2em;
 }
 /* The text's first line at its top, a heading's too: a pad's Edit puts its Markdown's first line in the same place. */
 .prose-zero > :first-child {
@@ -255,16 +255,16 @@ textarea {
   font-size: 1.1em;
 }
 .prose-zero ul {
-  list-style: disc;
   padding-inline-start: 1.25em;
+  list-style: disc;
 }
 .prose-zero ol {
-  list-style: decimal;
   padding-inline-start: 1.5em;
+  list-style: decimal;
 }
 .prose-zero ul.contains-task-list {
-  list-style: none;
   padding-inline-start: 0;
+  list-style: none;
 }
 .prose-zero li ul.contains-task-list {
   padding-inline-start: 1.5em;
@@ -273,59 +273,59 @@ textarea {
   margin-top: 0.25em;
 }
 .prose-zero a {
+  font-weight: 500;
   text-decoration: underline dashed;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  font-weight: 500;
 }
 .prose-zero code {
+  padding: 0.1em 0.3em;
   font-family: var(--font-mono);
   font-size: 0.88em;
   background: var(--well);
   border-radius: 4px;
-  padding: 0.1em 0.3em;
 }
 .prose-zero pre {
-  background: var(--raised);
-  border-radius: 8px;
   padding: 10px 12px;
   overflow-x: auto;
   font-size: 0.88em;
   line-height: 1.5;
+  background: var(--raised);
+  border-radius: 8px;
 }
 .prose-zero pre code {
-  background: none;
   padding: 0;
   font-size: 1em;
+  background: none;
 }
 .prose-zero table {
-  border-collapse: collapse;
-  font-size: 0.92em;
   display: block;
   overflow-x: auto;
+  font-size: 0.92em;
+  border-collapse: collapse;
 }
 .prose-zero th,
 .prose-zero td {
-  border-bottom: 1px solid var(--line);
   padding: 6px 12px 6px 0;
-  text-align: start;
   font-variant-numeric: tabular-nums;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
 }
 .prose-zero th {
   font-weight: 600;
 }
 .prose-zero blockquote {
-  border-inline-start: 2px solid var(--line);
   padding-inline-start: 12px;
   color: var(--muted);
+  border-inline-start: 2px solid var(--line);
 }
 /* A pad's headings, as the Mac sets them: 22/18/16/15/14 px semibold under the page's 28 px title, so its H1 never reads
    as a second title; each 4 px over what it heads. */
 .pad-text :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.2em;
   font-weight: 600;
   line-height: 1.3;
   text-wrap: balance;
-  margin-top: 1.2em;
 }
 .pad-text h1 {
   font-size: 22px;
@@ -426,9 +426,9 @@ textarea {
   *,
   *::before,
   *::after {
+    transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
 
@@ -457,10 +457,10 @@ textarea {
 /* A pad's framed blocks (a picture, a video, code, a table) bleed 16 px on a wider screen, as the pages' cards and rows
    do: what's written in them starts where the pad's words start. */
 .pad-text table {
-  border: 1px solid var(--stroke);
-  border-radius: 16px;
   width: fit-content;
   max-width: 100%;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
 }
 .pad-text th,
 .pad-text td {
@@ -475,8 +475,8 @@ textarea {
   .pad-text iframe,
   .pad-text pre,
   .pad-text table {
-    margin-inline: -16px;
     max-width: calc(100% + 32px);
+    margin-inline: -16px;
     /* As round as the bleed is wide: the corner's curve ends where the words start. */
     border-radius: 16px;
   }
@@ -506,11 +506,11 @@ textarea {
 
 /* A pad's editor (PadEditor): the empty pad's prompt, and a code block's language at its top right, as the Mac's. */
 .pad-text .pad-empty::before {
-  content: attr(data-placeholder);
   float: inline-start;
   height: 0;
   color: var(--faint);
   pointer-events: none;
+  content: attr(data-placeholder);
 }
 /* HTML written in the pad, shown as it is written. */
 .pad-text [data-raw] {
@@ -537,7 +537,6 @@ textarea {
   position: relative;
 }
 .pad-text pre[data-language]::after {
-  content: attr(data-language);
   position: absolute;
   top: 8px;
   right: 12px;
@@ -545,4 +544,5 @@ textarea {
   font-size: 12px;
   color: var(--faint);
   user-select: none;
+  content: attr(data-language);
 }

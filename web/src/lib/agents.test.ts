@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { startable, runningBy } from "./agents";
+import { runningBy, startable } from "./agents";
 import type { BoardRow, Summary } from "./zero";
 
 const row = (

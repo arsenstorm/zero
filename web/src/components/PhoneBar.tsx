@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { Icon } from "./ui/icon";
 import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
-import { Skeleton } from "./ui/skeleton";
 import { joinAgain, linkLost, useZero, zero } from "../lib/zero";
+import { Icon } from "./ui/icon";
+import { Skeleton } from "./ui/skeleton";
 
 // A page's top line on a phone: back to the list, the title and its state. A wider screen has TopBar instead.
 // `title` null: still loading, its place held. `lead`: on a worker's page, its lead's name before its own, quieter,

@@ -3,8 +3,8 @@ import { type RefObject, use, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
 import { goesWith } from "../lib/board";
 import { copy, copyLater, titleLink } from "../lib/copy";
-import { capital } from "../lib/models";
 import { bytes } from "../lib/details";
+import { capital } from "../lib/models";
 import {
   lastOpenIn,
   none,
@@ -27,7 +27,6 @@ import { ContinueRow } from "./InTerminal";
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
 import type { Ask, Asking, Fail } from "./TaskMenu";
-import { WorkspaceGlyph } from "./WorkspaceMark";
 import {
   Dialog,
   DialogClose,
@@ -44,6 +43,7 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
+import { WorkspaceGlyph } from "./WorkspaceMark";
 
 // A task's menu's items and the dialogs they open (TaskMenu.tsx has the menus): loaded when a menu first opens, as
 // every sidebar row has one and none is open on the first screen.

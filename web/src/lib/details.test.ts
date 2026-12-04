@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test";
 import {
   bytes,
-  memoryLines,
-  memoryTip,
-  ranFor,
   type Followed,
   followTitle,
   followUrl,
   linkGroups,
+  memoryLines,
+  memoryTip,
   mentionedPR,
   ownLinks,
+  ranFor,
   shown,
 } from "./details";
 

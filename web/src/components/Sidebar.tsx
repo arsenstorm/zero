@@ -1,6 +1,4 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useShape } from "../lib/shape";
-import { Icon } from "./ui/icon";
 import {
   type FocusEvent,
   lazy,
@@ -13,38 +11,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { machines, useMacNames } from "../lib/network";
-import { stamp } from "../lib/words";
+import { shownState } from "../lib/board";
 import {
   bytes,
   type MemoryShortage,
   memoryLines,
   memoryTip,
 } from "../lib/details";
-import {
-  type BoardRow,
-  joinAgain,
-  linkLost,
-  nameOf,
-  placeOf,
-  stateTitle,
-  type Summary,
-  useInboxCount,
-  useZero,
-  workersOf,
-  zero,
-} from "../lib/zero";
-import { fades } from "./fades";
-import { needsYouIn } from "../lib/rail";
-import { usePick } from "../lib/places";
-import type { Seen } from "./Peek";
 import { glide } from "../lib/marquee";
-import { plain } from "../lib/plain";
-import { shownState } from "../lib/board";
-import { glidePlan, why, workerState } from "../lib/sidebar";
-import { StateIcon } from "./StateIcon";
-import { TaskRowMenu } from "./TaskMenu";
-import { TasksMenu } from "./TasksMenu";
+import { machines, useMacNames } from "../lib/network";
 import {
   byOrder,
   leadsHere,
@@ -53,7 +28,30 @@ import {
   toggleOpened,
   useView,
 } from "../lib/order";
-import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
+import { usePick } from "../lib/places";
+import { plain } from "../lib/plain";
+import { needsYouIn } from "../lib/rail";
+import { useShape } from "../lib/shape";
+import { glidePlan, why, workerState } from "../lib/sidebar";
+import { stamp } from "../lib/words";
+import {
+  type BoardRow,
+  joinAgain,
+  linkLost,
+  nameOf,
+  placeOf,
+  type Summary,
+  stateTitle,
+  useInboxCount,
+  useZero,
+  workersOf,
+  zero,
+} from "../lib/zero";
+import { fades } from "./fades";
+import type { Seen } from "./Peek";
+import { StateIcon } from "./StateIcon";
+import { TaskRowMenu } from "./TaskMenu";
+import { TasksMenu } from "./TasksMenu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +59,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { Skeleton, useRead } from "./ui/skeleton";
+import { Icon } from "./ui/icon";
 import {
   Sidebar as Column,
   SidebarGroup,
@@ -73,6 +71,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "./ui/sidebar";
+import { Skeleton, useRead } from "./ui/skeleton";
+import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
 
 // The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
 // pointer has rested 450 ms on a row.

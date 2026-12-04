@@ -1,11 +1,9 @@
 import {
-  Menu,
   ArrowLeft,
   ArrowUpRight,
   BadgeCheck,
-  ListChecks,
-  BookOpen,
   Bookmark,
+  BookOpen,
   Bot,
   Brain,
   Briefcase,
@@ -37,8 +35,10 @@ import {
   Inbox,
   KeyRound,
   Layers,
+  ListChecks,
   LoaderCircle,
   Lock,
+  Menu,
   MessageSquareCheck,
   Monitor,
   Moon,
@@ -64,115 +64,115 @@ import {
   X,
   Zap,
 } from "virtual:lucide";
-import type { LucideIcon } from "lucide-react";
-import { createContext, useContext, useSyncExternalStore } from "react";
-import type { icons as more } from "./icons-later";
-import badgeCheck from "virtual:nucleo/badge-check-outline";
+import arrowLeft from "virtual:nucleo/arrow-left-outline";
+import arrowUpRight from "virtual:nucleo/arrow-up-right-outline";
 import badgeCheckGlyph from "virtual:nucleo/badge-check-glyph";
-import boltLightning from "virtual:nucleo/bolt-lightning-outline";
+import badgeCheck from "virtual:nucleo/badge-check-outline";
 import boltLightningGlyph from "virtual:nucleo/bolt-lightning-glyph";
-import bookOpen from "virtual:nucleo/book-open-outline";
+import boltLightning from "virtual:nucleo/bolt-lightning-outline";
 import bookOpenGlyph from "virtual:nucleo/book-open-glyph";
-import bookmark from "virtual:nucleo/bookmark-outline";
+import bookOpen from "virtual:nucleo/book-open-outline";
 import bookmarkGlyph from "virtual:nucleo/bookmark-glyph";
-import brain from "virtual:nucleo/brain-outline";
+import bookmark from "virtual:nucleo/bookmark-outline";
 import brainGlyph from "virtual:nucleo/brain-glyph";
+import brain from "virtual:nucleo/brain-outline";
 import check from "virtual:nucleo/check-outline";
 import chevronDown from "virtual:nucleo/chevron-down-outline";
 import chevronExpandY from "virtual:nucleo/chevron-expand-y-outline";
 import chevronRight from "virtual:nucleo/chevron-right-outline";
 import circleCheck from "virtual:nucleo/circle-check-outline";
 import circleMinusGlyph from "virtual:nucleo/circle-minus-glyph";
-import circlePause from "virtual:nucleo/circle-pause-outline";
 import circlePauseGlyph from "virtual:nucleo/circle-pause-glyph";
+import circlePause from "virtual:nucleo/circle-pause-outline";
 import circleQuestion from "virtual:nucleo/circle-question-outline";
-import cityBuilding from "virtual:nucleo/city-building-outline";
 import cityBuildingGlyph from "virtual:nucleo/city-building-glyph";
+import cityBuilding from "virtual:nucleo/city-building-outline";
 import clock from "virtual:nucleo/clock-outline";
-import code from "virtual:nucleo/code-outline";
-import codeGlyph from "virtual:nucleo/code-glyph";
-import codeBranch from "virtual:nucleo/code-branch-outline";
 import codeBranchGlyph from "virtual:nucleo/code-branch-glyph";
+import codeBranch from "virtual:nucleo/code-branch-outline";
+import codeGlyph from "virtual:nucleo/code-glyph";
+import code from "virtual:nucleo/code-outline";
 import compose from "virtual:nucleo/compose-outline";
-import arrowUpRight from "virtual:nucleo/arrow-up-right-outline";
-import crown from "virtual:nucleo/crown-outline";
 import crownGlyph from "virtual:nucleo/crown-glyph";
+import crown from "virtual:nucleo/crown-outline";
 import dots from "virtual:nucleo/dots-outline";
-import eye from "virtual:nucleo/eye-outline";
 import eyeGlyph from "virtual:nucleo/eye-glyph";
-import fire from "virtual:nucleo/fire-outline";
+import eye from "virtual:nucleo/eye-outline";
 import fireGlyph from "virtual:nucleo/fire-glyph";
-import folder from "virtual:nucleo/folder-outline";
+import fire from "virtual:nucleo/fire-outline";
 import folderGlyph from "virtual:nucleo/folder-glyph";
-import gear from "virtual:nucleo/gear-outline";
+import folder from "virtual:nucleo/folder-outline";
 import gearGlyph from "virtual:nucleo/gear-glyph";
-import globe from "virtual:nucleo/globe-outline";
+import gear from "virtual:nucleo/gear-outline";
 import globeGlyph from "virtual:nucleo/globe-glyph";
-import graduationCap from "virtual:nucleo/graduation-cap-outline";
+import globe from "virtual:nucleo/globe-outline";
 import graduationCapGlyph from "virtual:nucleo/graduation-cap-glyph";
-import hand3 from "virtual:nucleo/hand-3-outline";
+import graduationCap from "virtual:nucleo/graduation-cap-outline";
 import hand3Glyph from "virtual:nucleo/hand-3-glyph";
+import hand3 from "virtual:nucleo/hand-3-outline";
 import handHoldingBoxGlyph from "virtual:nucleo/hand-holding-box-glyph";
-import heart from "virtual:nucleo/heart-outline";
 import heartGlyph from "virtual:nucleo/heart-glyph";
-import hourglass from "virtual:nucleo/hourglass-outline";
+import heart from "virtual:nucleo/heart-outline";
 import hourglassGlyph from "virtual:nucleo/hourglass-glyph";
-import house4 from "virtual:nucleo/house-4-outline";
+import hourglass from "virtual:nucleo/hourglass-outline";
 import house4Glyph from "virtual:nucleo/house-4-glyph";
+import house4 from "virtual:nucleo/house-4-outline";
 import image from "virtual:nucleo/image-outline";
-import inbox from "virtual:nucleo/inbox-outline";
 import inboxGlyph from "virtual:nucleo/inbox-glyph";
-import key from "virtual:nucleo/key-outline";
+import inbox from "virtual:nucleo/inbox-outline";
 import keyGlyph from "virtual:nucleo/key-glyph";
-import layers from "virtual:nucleo/layers-outline";
+import key from "virtual:nucleo/key-outline";
 import layersGlyph from "virtual:nucleo/layers-glyph";
-import lock from "virtual:nucleo/lock-outline";
+import layers from "virtual:nucleo/layers-outline";
+import listCheckbox from "virtual:nucleo/list-checkbox-outline";
+import loader from "virtual:nucleo/loader-outline";
 import lockGlyph from "virtual:nucleo/lock-glyph";
-import magnifier from "virtual:nucleo/magnifier-outline";
+import lock from "virtual:nucleo/lock-outline";
 import magnifierGlyph from "virtual:nucleo/magnifier-glyph";
+import magnifier from "virtual:nucleo/magnifier-outline";
 import mediaStopGlyph from "virtual:nucleo/media-stop-glyph";
-import messageCheck from "virtual:nucleo/message-check-outline";
+import menu2 from "virtual:nucleo/menu-2-outline";
 import messageCheckGlyph from "virtual:nucleo/message-check-glyph";
-import mobile from "virtual:nucleo/mobile-outline";
+import messageCheck from "virtual:nucleo/message-check-outline";
 import mobileGlyph from "virtual:nucleo/mobile-glyph";
-import monitor from "virtual:nucleo/monitor-outline";
+import mobile from "virtual:nucleo/mobile-outline";
 import monitorGlyph from "virtual:nucleo/monitor-glyph";
-import moon from "virtual:nucleo/moon-outline";
+import monitor from "virtual:nucleo/monitor-outline";
 import moonGlyph from "virtual:nucleo/moon-glyph";
-import note3 from "virtual:nucleo/note-3-outline";
+import moon from "virtual:nucleo/moon-outline";
 import note3Glyph from "virtual:nucleo/note-3-glyph";
-import paperPlane from "virtual:nucleo/paper-plane-outline";
+import note3 from "virtual:nucleo/note-3-outline";
 import paperPlaneGlyph from "virtual:nucleo/paper-plane-glyph";
+import paperPlane from "virtual:nucleo/paper-plane-outline";
 import pen from "virtual:nucleo/pen-outline";
 import plus from "virtual:nucleo/plus-outline";
-import powerOff from "virtual:nucleo/power-off-outline";
 import powerOffGlyph from "virtual:nucleo/power-off-glyph";
-import puzzlePiece from "virtual:nucleo/puzzle-piece-outline";
+import powerOff from "virtual:nucleo/power-off-outline";
 import puzzlePieceGlyph from "virtual:nucleo/puzzle-piece-glyph";
-import robot from "virtual:nucleo/robot-outline";
-import robotGlyph from "virtual:nucleo/robot-glyph";
-import rocket from "virtual:nucleo/rocket-outline";
-import rocketGlyph from "virtual:nucleo/rocket-glyph";
-import server from "virtual:nucleo/server-outline";
-import serverGlyph from "virtual:nucleo/server-glyph";
-import shield from "virtual:nucleo/shield-outline";
-import shieldGlyph from "virtual:nucleo/shield-glyph";
-import sparkle from "virtual:nucleo/sparkle-outline";
-import sparkleGlyph from "virtual:nucleo/sparkle-glyph";
-import suitcase from "virtual:nucleo/suitcase-outline";
-import suitcaseGlyph from "virtual:nucleo/suitcase-glyph";
-import terminal from "virtual:nucleo/terminal-outline";
-import terminalGlyph from "virtual:nucleo/terminal-glyph";
-import triangleWarning from "virtual:nucleo/triangle-warning-outline";
-import triangleWarningGlyph from "virtual:nucleo/triangle-warning-glyph";
-import wandSparkle from "virtual:nucleo/wand-sparkle-outline";
-import wandSparkleGlyph from "virtual:nucleo/wand-sparkle-glyph";
-import xmark from "virtual:nucleo/xmark-outline";
+import puzzlePiece from "virtual:nucleo/puzzle-piece-outline";
 import repeat from "virtual:nucleo/repeat-outline";
-import arrowLeft from "virtual:nucleo/arrow-left-outline";
-import listCheckbox from "virtual:nucleo/list-checkbox-outline";
-import menu2 from "virtual:nucleo/menu-2-outline";
-import loader from "virtual:nucleo/loader-outline";
+import robotGlyph from "virtual:nucleo/robot-glyph";
+import robot from "virtual:nucleo/robot-outline";
+import rocketGlyph from "virtual:nucleo/rocket-glyph";
+import rocket from "virtual:nucleo/rocket-outline";
+import serverGlyph from "virtual:nucleo/server-glyph";
+import server from "virtual:nucleo/server-outline";
+import shieldGlyph from "virtual:nucleo/shield-glyph";
+import shield from "virtual:nucleo/shield-outline";
+import sparkleGlyph from "virtual:nucleo/sparkle-glyph";
+import sparkle from "virtual:nucleo/sparkle-outline";
+import suitcaseGlyph from "virtual:nucleo/suitcase-glyph";
+import suitcase from "virtual:nucleo/suitcase-outline";
+import terminalGlyph from "virtual:nucleo/terminal-glyph";
+import terminal from "virtual:nucleo/terminal-outline";
+import triangleWarningGlyph from "virtual:nucleo/triangle-warning-glyph";
+import triangleWarning from "virtual:nucleo/triangle-warning-outline";
+import wandSparkleGlyph from "virtual:nucleo/wand-sparkle-glyph";
+import wandSparkle from "virtual:nucleo/wand-sparkle-outline";
+import xmark from "virtual:nucleo/xmark-outline";
+import type { LucideIcon } from "lucide-react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import type { icons as more } from "./icons-later";
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].

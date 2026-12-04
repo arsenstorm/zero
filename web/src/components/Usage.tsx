@@ -1,8 +1,6 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { together } from "skullet";
 import { SkulletProvider } from "skullet/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Skeleton } from "./ui/skeleton";
-import { surface } from "./ui/look";
 import {
   type ActivityAnswer,
   activityOf,
@@ -22,6 +20,8 @@ import {
   windowUsed,
 } from "../lib/rail";
 import { UsageRing } from "./Rail";
+import { surface } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
 
 // The Mac's shades: none, then green from faint to full.
 const swatches = [
