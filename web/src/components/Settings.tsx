@@ -620,8 +620,11 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
   useEffect(() => {
     if (kept > 0 && !compactSizes.includes(kept)) setText(`${kept / 1000}k`);
   }, [kept]);
+  // Not a size: marked, with what one is, so it isn't taken for saved.
+  const [wrong, setWrong] = useState(false);
   const done = () => {
     const size = tokens(text);
+    setWrong(!!text.trim() && !size);
     if (size && size !== kept) save(size);
   };
   return (
@@ -629,13 +632,15 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
       {typed && (
         <input data-1p-ignore
           aria-label="Context size"
+          aria-invalid={wrong}
+          title={wrong ? "A whole number of tokens, such as 350k or 350000" : undefined}
           value={text}
           placeholder="350k"
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => (setText(e.target.value), setWrong(false))}
           onBlur={done}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           autoFocus={other}
-          className={`${field} h-9! w-24! rounded-lg! md:h-8!`}
+          className={`${field} h-9! w-24! rounded-lg! aria-[invalid=true]:border-red md:h-8!`}
         />
       )}
       <Choice
