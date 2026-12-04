@@ -18,6 +18,7 @@ import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
 import { EmptyState } from "../components/EmptyState";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
+import { forTask, type Kept } from "../lib/kept";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
 import {
@@ -84,7 +85,10 @@ function TaskPage() {
   const queuing = useZero((s) => s.queuing);
   const steering = useZero((s) => s.steering);
   const { queued, held } = queueOf({ rows, queuing, steering }, id, conversation?.items);
-  const [queueError, setQueueError] = useState<string | null>(null);
+  // Said for the task it happened on: the page stays as the task changes (lib/kept.ts).
+  const [saidHere, setSaidHere] = useState<Kept<string>>(null);
+  const queueError = forTask(saidHere, id);
+  const setQueueError = (text: string | null) => setSaidHere(text === null ? null : { id, value: text });
   const said = (what: string) => (e: unknown) => setQueueError(`Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`);
   const back = (item: { text: string; images?: string[] }) =>
     composer.current?.put(item.text, (item.images ?? []).map((path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) })));
@@ -165,16 +169,18 @@ function TaskPage() {
   }
 
   // Opened: its latest items fetched, once connected.
-  const [missing, setMissing] = useState<string | null>(null);
+  // A refusal counts for the task it was asked for, never for the one opened since.
+  const [gone, setGone] = useState<Kept<string>>(null);
+  const missing = forTask(gone, id);
   useEffect(() => {
-    setMissing(null);
-    if (status === "ready") zero.recent(id).catch((e: Error) => setMissing(e.message));
+    setGone(null);
+    if (status === "ready") zero.recent(id).catch((e: Error) => setGone({ id, value: e.message }));
   }, [id, status]);
   // Archived while open (from the Mac, or another tab): its conversation leaves the store, and so does the page.
   const loaded = useRef<string | null>(null);
   useEffect(() => {
     if (conversation) loaded.current = id;
-    else if (loaded.current === id && status === "ready") setMissing("it was archived.");
+    else if (loaded.current === id && status === "ready") setGone({ id, value: "it was archived." });
   }, [id, status, !conversation]);
 
   const own = tasks.find((t) => t.id === id);
