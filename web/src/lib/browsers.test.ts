@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { defaultBrowser, extensions, firstOf, moved, takesPicks } from "./browsers";
+import { defaultBrowser, extensions, firstOf, moved, siteOf, takesPicks } from "./browsers";
 import type { Device } from "./settings";
 
 const device = (key: string, kind: Device["kind"] = "extension"): Device => ({ key, name: key, kind, level: "work", addedAt: 0, state: "online", you: false });
@@ -37,4 +37,12 @@ test("picks are offered only by a zerod whose rows say connected", () => {
   expect(takesPicks([])).toBe(false);
   expect(takesPicks([{ connected: true }])).toBe(true);
   expect(takesPicks([{ connected: false }])).toBe(true);
+});
+
+test("a blocked site as typed becomes its host, as zerod matches it; what is no host is none", () => {
+  expect(siteOf(" https://Evil.example/path?q=1 ")).toBe("evil.example");
+  expect(siteOf("*.bank.com")).toBe("bank.com");
+  expect(siteOf("intranet:8443/admin")).toBe("intranet:8443");
+  expect(siteOf("not a site")).toBeNull();
+  expect(siteOf("")).toBeNull();
 });

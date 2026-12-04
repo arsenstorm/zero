@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
-import { defaultBrowser, extensions as inOrder, firstOf, moved } from "../lib/browsers";
+import { defaultBrowser, extensions as inOrder, firstOf, moved, siteOf } from "../lib/browsers";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
@@ -165,11 +165,15 @@ export function BrowsersSettings() {
 // The sites no task may open, in every browser: one a row, removed from its row, added from the last.
 function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: boolean; save: (sites: string[]) => void }) {
   const [adding, setAdding] = useState("");
+  const [wrong, setWrong] = useState(false);
   function add(e: FormEvent) {
     e.preventDefault();
-    const site = adding.trim().toLowerCase();
+    // Its host, as zerod matches it: "https://bank.com/login" and "bank.com" are one site. What is no host stays in
+    // the field, marked.
+    const site = siteOf(adding);
+    if (!site) return setWrong(!!adding.trim());
     setAdding("");
-    if (site && !sites.includes(site)) save([...sites, site]);
+    if (!sites.includes(site)) save([...sites, site]);
   }
   return (
     <Section title="Blocked sites">
@@ -194,12 +198,13 @@ function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: bool
             placeholder="Add a site, such as bank.com"
             value={adding}
             disabled={relayed}
-            title={relayed ? readOnly : undefined}
-            onChange={(e) => setAdding(e.target.value)}
+            title={relayed ? readOnly : wrong ? "A site's name, such as bank.com" : undefined}
+            aria-invalid={wrong}
+            onChange={(e) => (setAdding(e.target.value), setWrong(false))}
             autoComplete="off"
             spellCheck={false}
             data-1p-ignore
-            className={`${field} w-full`}
+            className={`${field} w-full aria-[invalid=true]:border-red`}
           />
         </form>
       </li>

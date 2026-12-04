@@ -29,3 +29,10 @@ export const moved = (ordered: Device[], key: string, by: -1 | 1) => {
 // Whether zerod takes a browser picked for a task (browserPick, start's `browser`): its `browsers` rows say
 // `connected` since the same change. Before it, nothing is offered that it would drop.
 export const takesPicks = (rows: { connected?: boolean }[]) => rows.some((b) => b.connected !== undefined);
+
+// A blocked site as typed, as zerod matches it (browser.rs `blocked`): its host, and its port if it names one. The
+// scheme, the path and a leading "*." change nothing there, so they aren't kept. Null for what is no host.
+export function siteOf(typed: string): string | null {
+  const site = typed.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/^\*\./, "").split(/[/?#]/)[0];
+  return /^[^\s:@]+(:\d+)?$/.test(site) ? site : null;
+}
