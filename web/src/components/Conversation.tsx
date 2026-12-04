@@ -8,6 +8,7 @@ import {
   type Ref,
   type RefObject,
   Suspense,
+  type UIEvent,
   useCallback,
   useContext,
   useEffect,
@@ -505,13 +506,13 @@ export function Conversation({
   told.current = onBelow;
   const room = useRef(0);
   const floor = useRef(0);
-  const giveBack = () => {
+  const giveBack = useCallback(() => {
     floor.current = 0;
     room.current = 0;
     if (page.current) {
       page.current.style.minHeight = "";
     }
-  };
+  }, []);
   useEffect(() => {
     const el = scroller.current;
     if (!el) {
@@ -690,34 +691,79 @@ export function Conversation({
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, a window from it in place of what's held (the
   // Mac's Workspace.jump), and straight there.
-  const go = async (id: string) => {
-    pinned.current = false;
-    const loaded = !!zero.state.conversations[conversation.id]?.items.some(
-      (i) => i.id === id
-    );
-    if (!loaded) {
-      await zero.jump(conversation.id, id);
-    }
-    requestAnimationFrame(() => {
-      const el = scroller.current;
-      const message = document.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
-      if (!(el && message)) {
+  const session = conversation.id;
+  const raised = !!conversation.issues?.length;
+  const go = useCallback(
+    async (id: string) => {
+      pinned.current = false;
+      const loaded = !!zero.state.conversations[session]?.items.some(
+        (i) => i.id === id
+      );
+      if (!loaded) {
+        await zero.jump(session, id);
+      }
+      requestAnimationFrame(() => {
+        const el = scroller.current;
+        const message = document.querySelector<HTMLElement>(
+          `#${CSS.escape(id)}`
+        );
+        if (!(el && message)) {
+          return;
+        }
+        const topEdge =
+          el.scrollTop +
+          message.getBoundingClientRect().top -
+          el.getBoundingClientRect().top -
+          (raised ? 84 : 24);
+        el.scrollTo({
+          top: topEdge,
+          behavior:
+            loaded && !matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "smooth"
+              : "auto",
+        });
+      });
+    },
+    [session, raised]
+  );
+  const scrolled = useCallback(
+    (e: UIEvent<HTMLDivElement>) => {
+      const el = e.currentTarget;
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+      pinned.current = below < 40 && !later;
+      mark();
+      onBelow?.(Math.max(0, below));
+      // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
+      if (lifting.current) {
         return;
       }
-      const topEdge =
-        el.scrollTop +
-        message.getBoundingClientRect().top -
-        el.getBoundingClientRect().top -
-        (conversation.issues?.length ? 84 : 24);
-      el.scrollTo({
-        top: topEdge,
-        behavior:
-          loaded && !matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "smooth"
-            : "auto",
-      });
+      setAway(below > 200 || later > 0);
+      if (room.current && below >= room.current) {
+        giveBack();
+      }
+    },
+    [later, mark, onBelow, giveBack]
+  );
+  const retryEarlier = useCallback(() => setEarlierError(null), []);
+  const toEnd = useCallback(async () => {
+    const el = scroller.current;
+    if (!el) {
+      return;
+    }
+    setLeft(fromAsk ?? null);
+    // Held as a window: the newest page in its place, at its end at once.
+    if (later) {
+      await zero.toLatest(session);
+    }
+    pinned.current = true;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior:
+        later || matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
     });
-  };
+  }, [fromAsk, later, session]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -725,21 +771,7 @@ export function Conversation({
         // Its top fades under the bar over 28 px: there's more above. The scrollbar's room is kept on both sides, so
         // the column never moves as the page starts to scroll, and stays centred over the composer.
         className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none]"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const below = el.scrollHeight - el.scrollTop - el.clientHeight;
-          pinned.current = below < 40 && !later;
-          mark();
-          onBelow?.(Math.max(0, below));
-          // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
-          if (lifting.current) {
-            return;
-          }
-          setAway(below > 200 || later > 0);
-          if (room.current && below >= room.current) {
-            giveBack();
-          }
-        }}
+        onScroll={scrolled}
         ref={scroller}
       >
         {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
@@ -752,7 +784,7 @@ export function Conversation({
             <Earlier
               error={earlierError}
               loading={loadingEarlier}
-              onRetry={() => setEarlierError(null)}
+              onRetry={retryEarlier}
               ref={top}
             />
           ) : null}
@@ -789,37 +821,19 @@ export function Conversation({
                               {rewinds &&
                                 block.type === "user" &&
                                 rewinding === block.item.id && (
-                                  <Suspense fallback={null}>
-                                    <RewindBar
-                                      branched={(text) => {
-                                        setPicked(null);
-                                        return rewinds.branched(text);
-                                      }}
-                                      cancel={() => {
-                                        setPicked(null);
-                                        return rewinds.cancelled();
-                                      }}
-                                      choice={choice}
-                                      message={rewinding}
-                                      move={(step) => {
-                                        const index =
-                                          mine.indexOf(rewinding) + step;
-                                        if (mine[index]) {
-                                          setPicked(mine[index]);
-                                        }
-                                      }}
-                                      rewound={(text, how) => {
-                                        setPicked(null);
-                                        return rewinds.rewound(text, how);
-                                      }}
-                                      session={conversation.id}
-                                      setChoice={setChoice}
-                                      working={
-                                        working ||
-                                        conversation.status === "waiting"
-                                      }
-                                    />
-                                  </Suspense>
+                                  <RewindAt
+                                    choice={choice}
+                                    message={rewinding}
+                                    mine={mine}
+                                    pick={setPicked}
+                                    rewinds={rewinds}
+                                    session={conversation.id}
+                                    setChoice={setChoice}
+                                    working={
+                                      working ||
+                                      conversation.status === "waiting"
+                                    }
+                                  />
                                 )}
                             </Fragment>
                           );
@@ -843,31 +857,7 @@ export function Conversation({
           <Health conversation={conversation} />
         </div>
       </div>
-      {away ? (
-        <WayDown
-          back={back}
-          docked={!!endRoom}
-          onClick={async () => {
-            const el = scroller.current;
-            if (!el) {
-              return;
-            }
-            setLeft(fromAsk ?? null);
-            // Held as a window: the newest page in its place, at its end at once.
-            if (later) {
-              await zero.toLatest(conversation.id);
-            }
-            pinned.current = true;
-            el.scrollTo({
-              top: el.scrollHeight,
-              behavior:
-                later || matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "auto"
-                  : "smooth",
-            });
-          }}
-        />
-      ) : null}
+      {away ? <WayDown back={back} docked={!!endRoom} onClick={toEnd} /> : null}
       <ReplyChip scroller={scroller} />
       <MessageRail
         go={go}
@@ -876,6 +866,70 @@ export function Conversation({
         session={conversation.id}
       />
     </div>
+  );
+}
+
+// The rewind bar under the message gone back to: what it does once done, and ↑↓ to the user's other messages.
+function RewindAt({
+  rewinds,
+  message,
+  mine,
+  pick,
+  session,
+  choice,
+  setChoice,
+  working,
+}: {
+  rewinds: Rewinds;
+  message: string;
+  mine: string[];
+  pick: (id: string | null) => void;
+  session: string;
+  choice: Choice;
+  setChoice: (choice: Choice) => void;
+  working: boolean;
+}) {
+  const branched = useCallback(
+    (back: Rewound) => {
+      pick(null);
+      return rewinds.branched(back);
+    },
+    [pick, rewinds]
+  );
+  const cancel = useCallback(() => {
+    pick(null);
+    return rewinds.cancelled();
+  }, [pick, rewinds]);
+  const move = useCallback(
+    (step: number) => {
+      const index = mine.indexOf(message) + step;
+      if (mine[index]) {
+        pick(mine[index]);
+      }
+    },
+    [mine, message, pick]
+  );
+  const rewound = useCallback(
+    (back: Rewound, how: Choice) => {
+      pick(null);
+      return rewinds.rewound(back, how);
+    },
+    [pick, rewinds]
+  );
+  return (
+    <Suspense fallback={null}>
+      <RewindBar
+        branched={branched}
+        cancel={cancel}
+        choice={choice}
+        message={message}
+        move={move}
+        rewound={rewound}
+        session={session}
+        setChoice={setChoice}
+        working={working}
+      />
+    </Suspense>
   );
 }
 
@@ -995,19 +1049,24 @@ function ReplyChip({
       el?.removeEventListener("scroll", gone);
     };
   }, [quote, scroller]);
+  const words = at?.text;
+  const reply = useCallback(() => {
+    if (!(quote && words)) {
+      return;
+    }
+    quote(quoted(words));
+    getSelection()?.removeAllRanges();
+    setAt(null);
+  }, [quote, words]);
   if (!(at && quote)) {
     return null;
   }
   return (
     <button
       className="border-stroke bg-card text-ink shadow-float hover:bg-hover absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150"
-      onClick={() => {
-        quote(quoted(at.text));
-        getSelection()?.removeAllRanges();
-        setAt(null);
-      }}
+      onClick={reply}
       // The selection stays as the pointer comes down on it.
-      onPointerDown={(e) => e.preventDefault()}
+      onPointerDown={keepSelection}
       style={{ left: Math.max(76, at.left), top: Math.max(30, at.top) }}
       title="Reply to what's selected"
       type="button"
@@ -1017,6 +1076,8 @@ function ReplyChip({
     </button>
   );
 }
+
+const keepSelection = (e: { preventDefault: () => void }) => e.preventDefault();
 
 // Turns Zero started that changed nothing for the user (lib/timeline `rows`): one row, opened in place to read them.
 function Quiet({
@@ -1034,6 +1095,7 @@ function Quiet({
         : b.item.id === target
     );
   const [open, setOpen] = useState(holds);
+  const flip = useCallback(() => setOpen((o) => !o), []);
   useEffect(() => {
     if (holds) {
       setOpen(true);
@@ -1058,7 +1120,7 @@ function Quiet({
       <button
         aria-expanded={open}
         className="text-muted hover:text-ink relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
-        onClick={() => setOpen(!open)}
+        onClick={flip}
         title={open ? "Hide them" : "Show what they said"}
         type="button"
       >
@@ -1139,24 +1201,35 @@ function Health({ conversation: c }: { conversation: Held }) {
   const said = health(c);
   // Only an agent this machine can really start: its CLI found and an account of it signed in.
   const can = useZero((s) => startable(s).join());
+  const { id, provider } = c;
+  const stuck = said?.label === "Stuck" ? c.stuck : null;
+  const carryOn = useCallback(
+    (other: string) => {
+      setError(null);
+      zero
+        .switchModel(id, other, null, null)
+        .then(() =>
+          zero.send(
+            id,
+            `You've taken this task over from ${providerName[provider] ?? provider}, which ran out of usage. Carry on from where it stopped.`
+          )
+        )
+        .catch((e) => setError(`Zero couldn't hand it over: ${errorText(e)}`));
+    },
+    [id, provider]
+  );
+  const stop = useCallback(() => {
+    if (!stuck) {
+      return;
+    }
+    setError(null);
+    zero
+      .call("stopCommand", { session: id, item: stuck })
+      .catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`));
+  }, [id, stuck]);
   if (!said) {
     return null;
   }
-  const failed = (what: string) => (e: unknown) =>
-    setError(`Zero couldn't ${what}: ${errorText(e)}`);
-  const carryOn = (other: string) => {
-    setError(null);
-    zero
-      .switchModel(c.id, other, null, null)
-      .then(() =>
-        zero.send(
-          c.id,
-          `You've taken this task over from ${providerName[c.provider] ?? c.provider}, which ran out of usage. Carry on from where it stopped.`
-        )
-      )
-      .catch(failed("hand it over"));
-  };
-  const stuck = said.label === "Stuck" ? c.stuck : null;
   const others =
     said.label === "Usage limit" ? carryOns(c.provider, can.split(",")) : [];
   return (
@@ -1164,26 +1237,10 @@ function Health({ conversation: c }: { conversation: Held }) {
       {(others.length > 0 || stuck) && (
         <div className="flex flex-wrap gap-2">
           {others.map((other) => (
-            <button
-              className={act}
-              key={other}
-              onClick={() => carryOn(other)}
-              type="button"
-            >
-              Continue with {providerName[other] ?? other}
-            </button>
+            <CarryOn carryOn={carryOn} key={other} other={other} />
           ))}
           {stuck ? (
-            <button
-              className={act}
-              onClick={() => {
-                setError(null);
-                zero
-                  .call("stopCommand", { session: c.id, item: stuck })
-                  .catch(failed("stop it"));
-              }}
-              type="button"
-            >
+            <button className={act} onClick={stop} type="button">
               Stop it
             </button>
           ) : null}
@@ -1191,6 +1248,21 @@ function Health({ conversation: c }: { conversation: Held }) {
       )}
       {error ? <p role="alert">{error}</p> : null}
     </Callout>
+  );
+}
+
+function CarryOn({
+  other,
+  carryOn,
+}: {
+  other: string;
+  carryOn: (other: string) => void;
+}) {
+  const choose = useCallback(() => carryOn(other), [carryOn, other]);
+  return (
+    <button className={act} onClick={choose} type="button">
+      Continue with {providerName[other] ?? other}
+    </button>
   );
 }
 
@@ -1446,6 +1518,7 @@ function GroupTitle({ title, url }: { title: string; url?: string }) {
 // the whole of it under, and closes it again. The report's closing note on how to reply (for the agent) stays out.
 function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
   const board = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const { zeros, report, went, known, named, line, rest, opens, icon } =
@@ -1470,7 +1543,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
             aria-expanded={opens ? open : undefined}
             className="enabled:hover:text-ink relative flex min-w-0 flex-1 items-start gap-1.5 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2"
             disabled={!opens}
-            onClick={() => setOpen(!open)}
+            onClick={flip}
             type="button"
           >
             {!(open && known) && (
@@ -1589,6 +1662,7 @@ function givenParts(
 // it while Zero still holds the ask, else the last of it, as its agent got it).
 function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
   const whole = useZero((s) =>
     notice.command ? s.asks.find((a) => a.id === notice.id)?.output : undefined
   );
@@ -1601,7 +1675,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         aria-expanded={output ? open : undefined}
         className="enabled:hover:text-ink relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1"
         disabled={!output}
-        onClick={() => setOpen(!open)}
+        onClick={flip}
         type="button"
       >
         <Icon
@@ -1794,6 +1868,14 @@ function Queued({
   const now = useNow(true);
   const [error, setError] = useState<string | null>(null);
   const seconds = (at: number) => Math.max(0, (now - at) / 1000);
+  const item = waiting.command;
+  const stop = useCallback(
+    () =>
+      zero
+        .call("stopCommand", { session, item })
+        .catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`)),
+    [session, item]
+  );
   if (now - waiting.written < HELD_SAYS && !error) {
     return null;
   }
@@ -1807,11 +1889,7 @@ function Queued({
       {waiting.command ? (
         <button
           className={`${hit} hover:text-ink shrink-0 font-medium transition-colors duration-150`}
-          onClick={() =>
-            zero
-              .call("stopCommand", { session, item: waiting.command })
-              .catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`))
-          }
+          onClick={stop}
           title="Stop this command so the model reads your message. The turn goes on."
           type="button"
         >
@@ -2102,6 +2180,7 @@ function Work({
 }) {
   const holds = !!target && block.items.some((i) => i.id === target);
   const [open, setOpen] = useState(holds);
+  const flip = useCallback(() => setOpen((o) => !o), []);
   useEffect(() => {
     if (holds) {
       setOpen(true);
@@ -2159,7 +2238,7 @@ function Work({
         aria-expanded={open}
         className="text-muted enabled:hover:text-ink relative flex h-5 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
         disabled={!steps.length}
-        onClick={() => setOpen(!open)}
+        onClick={flip}
         // About to open: its diffs' code view read now, so they draw at once.
         onFocus={readAhead}
         onPointerEnter={readAhead}
@@ -2244,6 +2323,7 @@ function StepRow({
   opens: boolean;
   children: ReactNode;
 }) {
+  const flip = useCallback(() => setOpen(!open), [setOpen, open]);
   return (
     <div className="group/step relative flex w-full min-w-0 items-start gap-2 text-left">
       {children}
@@ -2252,7 +2332,7 @@ function StepRow({
           aria-expanded={open}
           aria-label={open ? "Hide it" : "Show all of it"}
           className="hover:text-ink flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
-          onClick={() => setOpen(!open)}
+          onClick={flip}
           type="button"
         >
           <Chevron
@@ -2389,6 +2469,7 @@ function Thought({
   until?: number;
 }) {
   const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
   const counting = at !== null && at !== undefined && until === undefined;
   const now = useNow(counting);
   const label = took(
@@ -2401,7 +2482,7 @@ function Thought({
       <button
         aria-expanded={open}
         className="group/step hover:text-ink relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
-        onClick={() => setOpen(!open)}
+        onClick={flip}
         type="button"
       >
         <Mark icon="brain" status="done" />
@@ -2522,9 +2603,24 @@ function AskedStep({ asked }: { asked: Ask }) {
 
 function CommandStep({ item }: { item: Item }) {
   const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
   const [copied, setCopied] = useState(false);
   const running = item.status === "running";
   const now = useNow(running);
+  // What Copy takes: the output, else the command.
+  const copying =
+    item.kind.type === "command" ? item.kind.output || item.kind.command : "";
+  const copy = useCallback(
+    () =>
+      navigator.clipboard?.writeText(copying).then(
+        () => {
+          setCopied(true);
+          return setTimeout(() => setCopied(false), 1500);
+        },
+        () => undefined
+      ),
+    [copying]
+  );
   if (item.kind.type !== "command") {
     return null;
   }
@@ -2532,21 +2628,13 @@ function CommandStep({ item }: { item: Item }) {
   const ran = running && item.at ? (now - item.at) / 1000 : null;
   const opens = !!output || !!description || command.includes("\n");
   const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
-  const copy = () =>
-    navigator.clipboard?.writeText(output || command).then(
-      () => {
-        setCopied(true);
-        return setTimeout(() => setCopied(false), 1500);
-      },
-      () => undefined
-    );
   return (
     <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <button
         aria-expanded={opens ? open : undefined}
         className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
         disabled={!opens}
-        onClick={() => setOpen(!open)}
+        onClick={flip}
         type="button"
       >
         {named ? (
