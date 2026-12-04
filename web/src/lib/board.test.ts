@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { needsOf, placeLine, sections, shownState } from "./board";
+import { goesWith, needsOf, placeLine, sections, shownState } from "./board";
 import { firstLine } from "./plain";
 import type { BoardRow } from "./zero";
 
@@ -26,4 +26,20 @@ test("its place and workers, and the page's sections", () => {
   const all = [row({ session: "a", place: "x" }), row({ session: "b", online: false, place: "y" }), row({ session: "c", device: "mac" }), row({ session: "d", workspace: "site" })];
   const s = sections(all, "zero");
   expect([s.running.map((r) => r.session), s.offline.map((r) => r.session), s.places]).toEqual([["a"], ["b"], true]);
+});
+
+test("putting a task away leaves the page open unless it is that task's or its worker's", () => {
+  const tasks = [
+    { id: "lead", provider: "claude", cwd: "/" },
+    { id: "worker", provider: "claude", cwd: "/", parent: "lead" },
+    { id: "deep", provider: "claude", cwd: "/", parent: "worker" },
+    { id: "other", provider: "claude", cwd: "/" },
+  ];
+  expect(goesWith("/t/lead", "lead", tasks)).toBe(true);
+  expect(goesWith("/t/worker", "lead", tasks)).toBe(true);
+  expect(goesWith("/t/deep", "lead", tasks)).toBe(true);
+  expect(goesWith("/t/other", "lead", tasks)).toBe(false);
+  expect(goesWith("/t/lead", "worker", tasks)).toBe(false);
+  expect(goesWith("/board", "lead", tasks)).toBe(false);
+  expect(goesWith("/", "lead", tasks)).toBe(false);
 });

@@ -2,6 +2,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
+import { goesWith } from "../lib/board";
 import { capital } from "../lib/models";
 import { type BoardState, errorText, markWaits, placeOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
@@ -289,6 +290,7 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const navigate = useNavigate();
+  const router = useRouter();
   const moving = asking?.kind === "move" ? asking.to : null;
   const kind = asking?.kind;
 
@@ -306,12 +308,14 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
     }
   }
   const close = (open: boolean) => !open && !busy && (setAsking(null), setError(null));
-  // Gone from the lists at once (zero.guess), so home at once; refused, it comes back, and the Rail says why, as this
-  // menu may have gone with its row.
+  // Gone from the lists at once (zero.guess), so home at once when its page (or a worker's) is the one open: from a
+  // row's menu, the page open stays. Refused, it comes back, and the Rail says why, as this menu may have gone with
+  // its row.
   function archive() {
     setAsking(null);
+    const leaves = goesWith(router.state.location.pathname, id, zero.state.tasks);
     zero.archive(id).catch((e) => zero.fail(`Zero couldn't archive it: ${errorText(e)}`));
-    navigate({ to: "/" });
+    if (leaves) navigate({ to: "/" });
   }
 
   const shown = (

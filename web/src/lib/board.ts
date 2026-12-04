@@ -1,4 +1,4 @@
-import type { BoardRow, BoardState } from "./zero";
+import { type BoardRow, type BoardState, type Summary, teamOf } from "./zero";
 
 // All tasks (the Mac's BoardView): every task of the workspace at once, Running then Not running.
 
@@ -31,4 +31,10 @@ export function sections(rows: BoardRow[], workspace: string) {
     offline: here.filter((r) => r.online === false),
     places: new Set(here.map((r) => r.place).filter(Boolean)).size > 1,
   };
+}
+
+// Whether the page open goes with a task put away (archived): its own page, or one of its workers'.
+export function goesWith(path: string, id: string, tasks: Summary[]) {
+  const open = path.match(/^\/t\/([^/]+)/)?.[1];
+  return !!open && (open === id || teamOf(tasks, id).some((t) => t.id === open));
 }
