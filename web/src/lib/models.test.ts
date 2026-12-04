@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { advisorsFor, catalogue, guessName, levelsOf, modelName, readable, startAdvisor, startOptions, withAdded } from "./models";
+import { advisorsFor, catalogue, guessName, levelsOf, modelName, readable, startAdvisor, startFolder, startOptions, withAdded } from "./models";
 
 const claude = catalogue("claude", [
   { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
@@ -113,4 +113,11 @@ test("a model's name is guessed from its id", () => {
   expect(guessName("o3-mini")).toBe("o3 Mini");
   expect(guessName("opencode/beam 1.1")).toBe("Beam 1.1");
   expect(guessName("")).toBe("");
+});
+
+test("a new task starts in the kept project, also before the list of projects is read", () => {
+  expect(startFolder("/code/app", [{ path: "/code/app" }])).toBe("/code/app");
+  expect(startFolder("/code/gone", [{ path: "/code/app" }])).toBeUndefined();
+  expect(startFolder(null, undefined)).toBeUndefined();
+  expect(startFolder("/code/app", undefined)).toBe("/code/app");
 });

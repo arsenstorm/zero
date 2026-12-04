@@ -150,3 +150,9 @@ export function startOptions(provider: Provider, models: Model[], model: string 
     advisor: startAdvisor(provider, models, model, advisor),
   };
 }
+
+// The folder a new task starts in: the project kept from last time; none (a new folder in ~/Zero) once zerod's list is
+// read and it isn't there. Before the list is read the kept one is trusted (the lead, 2026-12-04): a message sent at
+// once starts where the last one did, and zerod refuses a folder it doesn't have.
+export const startFolder = (kept: string | null, projects: { path: string }[] | undefined) =>
+  kept && (!projects || projects.some((p) => p.path === kept)) ? kept : undefined;

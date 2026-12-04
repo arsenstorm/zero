@@ -1,7 +1,8 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { takesPicks } from "../lib/browsers";
-import { type Permissions, providerName, startOptions } from "../lib/models";
+import { type Permissions, providerName, startFolder, startOptions } from "../lib/models";
+import { givenBack } from "../lib/message";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { ProjectPick } from "./Folders";
@@ -28,7 +29,8 @@ const keep = (name: string, value: string | null) => (value ? localStorage.setIt
 let first = "";
 const draft = { get: () => first, set: (text: string) => void (first = text) };
 // New task's box with these words in it, the next time it opens (Later's Start a task from this).
-export const startFrom = (text: string) => void (first = text);
+// Before what is typed there already, never over it; the same words twice are put once.
+export const startFrom = (text: string) => void (first = first.includes(text) ? first : givenBack(text, first));
 
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
@@ -127,7 +129,7 @@ export function NewTask({ home }: { home?: boolean }) {
               upload={(file) => zero.upload(file)}
               onSend={async (text, images, previews) => {
                 // A folder no longer listed is none: the task gets a new one in ~/Zero.
-                const cwd = projects?.some((p) => p.path === project) ? project! : undefined;
+                const cwd = startFolder(project, projects);
                 // An account no longer listed is none: the agent's default.
                 const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
                 const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account, browser: pickedBrowser };
@@ -140,7 +142,9 @@ export function NewTask({ home }: { home?: boolean }) {
                   (made) => void (made !== id && shown() && navigate({ to: "/t/$id", params: { id: made }, replace: true })),
                   (e) => {
                     zero.fail(`Zero couldn't start it: ${errorText(e)}`);
-                    if (shown()) (startFrom(text), navigate({ to: "/new", replace: true }));
+                    // The words back in New task's box, wherever the user is now; its page only if the task's still shows.
+                    startFrom(text);
+                    if (shown()) navigate({ to: "/new", replace: true });
                   },
                 );
               }}

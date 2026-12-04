@@ -10,7 +10,9 @@ const NEW = "new";
 const ADD = "add";
 
 export function ProjectPick({ value, onChange, className }: { value: string | null; onChange: (path: string | null) => void; className?: string }) {
-  const projects = useZero((s) => s.projects) ?? [];
+  const listed = useZero((s) => s.projects);
+  // Until zerod's list is read, the project kept from last time by its folder's name: a task sent then starts in it.
+  const projects = listed ?? (value ? [{ path: value, name: value.slice(value.lastIndexOf("/") + 1) || value }] : []);
   const ready = useZero((s) => s.status === "ready");
   const [adding, setAdding] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
