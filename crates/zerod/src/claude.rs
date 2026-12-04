@@ -147,7 +147,7 @@ pub fn command_with(
     let own = terminal_tools(tools);
     args.extend(own.iter().map(String::as_str));
     // The standalone's agents run inside a Seatbelt profile (seatbelt.rs); any other build's as before.
-    crate::seatbelt::login_shell(&args, conversation.permissions)
+    crate::seatbelt::login_shell(&args, conversation.permissions, &conversation.id)
 }
 
 /// Zero's MCP servers as `--mcp-config` takes them, for a sign-in's run of the CLI alone (mcp_auth.rs), which runs no

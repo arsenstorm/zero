@@ -58,11 +58,11 @@ pub fn limits_of(conversation: &crate::model::Conversation, from_task: bool) -> 
 }
 
 /// The command line for `command`: through the user's login shell, and under `profile` (a task's, seatbelt.rs) when
-/// there is one, as that task's agent is started.
-pub fn shell_command(command: &str, profile: Option<&Path>) -> Vec<String> {
+/// there is one, as that task's (`id`) agent is started.
+pub fn shell_command(command: &str, profile: Option<&Path>, id: &str) -> Vec<String> {
     let (program, flags) = crate::adapter::shell();
     match profile {
-        Some(file) => crate::seatbelt::wrapped(file, &[program, "-c", command]),
+        Some(file) => crate::seatbelt::wrapped(file, &crate::seatbelt::own_of(id), &[program, "-c", command]),
         None => [program, flags, command].map(String::from).to_vec(),
     }
 }
@@ -79,7 +79,7 @@ pub async fn run(command: &str, cwd: &Path, id: &str, limits: Option<crate::mode
             Some(Ok(profile)) => profile,
             None => None,
         };
-    let argv = shell_command(command, profile.as_deref());
+    let argv = shell_command(command, profile.as_deref(), id);
     let mut shell = Command::new(&argv[0]);
     shell
         .args(&argv[1..])

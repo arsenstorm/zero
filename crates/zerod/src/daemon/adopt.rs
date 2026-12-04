@@ -79,7 +79,7 @@ impl Daemon {
             return Err(format!("{cwd} isn't a folder any more"));
         }
         if let Some(export) = exported {
-            import_opencode(thread, &cwd, &user, &export)?;
+            import_opencode(thread, &cwd, &user, &export, options.permissions.unwrap_or_default())?;
         }
         let mut conversation = Conversation::new(&own_id(&self.home)?, provider, &cwd);
         conversation.thread = Some(thread.into());
@@ -310,17 +310,24 @@ fn claude_cwd(file: &Path) -> Option<String> {
 }
 
 /// The standalone's OpenCode tasks keep their sessions in OpenCode folders of Zero's own (seatbelt::opencode_environment):
-/// a session migrated from the user's own OpenCode is copied in there, by its own id, so a message resumes it under the
+/// a session migrated from the user's own OpenCode is copied into the one for its mode (`permissions`), by its own id, so a message resumes it under the
 /// profile. Run by zerod itself, under no profile, with OpenCode's own server (`--standalone`: the user's background
 /// service would import it into theirs). Nothing to do in a build that runs no profiles.
-fn import_opencode(thread: &str, cwd: &str, user: &Path, export: &str) -> Result<(), String> {
-    let env = crate::seatbelt::opencode_environment(crate::model::Permissions::Auto);
+fn import_opencode(thread: &str, cwd: &str, user: &Path, export: &str, permissions: crate::model::Permissions) -> Result<(), String> {
+    let env = crate::seatbelt::opencode_environment(permissions);
     let Some(home) = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| std::path::PathBuf::from(home)) else {
         return Ok(());
     };
-    // The export holds the whole conversation: in Zero's own folder, gone once imported.
-    let file = home.join(format!("import-{thread}.json"));
-    std::fs::write(&file, export).map_err(|e| e.to_string())?;
+    // The export holds the whole conversation: beside the modes' folders, so in no task's own (nothing of Zero's folder
+    // is a task's but its own), the user's alone, gone once imported.
+    let file = home.parent().unwrap_or(&home).join(format!("import-{thread}.json"));
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let _ = std::fs::remove_file(&file);
+        let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).map_err(|e| e.to_string())?;
+        out.write_all(export.as_bytes()).map_err(|e| e.to_string())?;
+    }
     let argv = crate::adapter::login_shell(&["opencode", "session", "import", "--standalone", "--directory", cwd, &file.to_string_lossy()]);
     let imported = std::process::Command::new(&argv[0]).args(&argv[1..]).current_dir(user).envs(env.iter().cloned()).output();
     let _ = std::fs::remove_file(&file);

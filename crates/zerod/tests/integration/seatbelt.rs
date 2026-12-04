@@ -92,7 +92,8 @@ fn runs_in(world: &World, folder: &Path, command: &str) -> bool {
 /// An agent's shell command under the profile, on an account in the Keychain (its own Claude folder) unless `signin`
 /// gives it a token or a key.
 fn output_of(world: &World, folder: &Path, signin: &[(&str, &str)], command: &str) -> std::process::Output {
-    let argv = wrapped(&world.file, &["/bin/sh", "-c", command]);
+    // Its own folder and the Keychain as zerod gives them (seatbelt::own_of): open for a Keychain sign-in alone.
+    let argv = wrapped(&world.file, &(world.own.clone(), signin.is_empty()), &["/bin/sh", "-c", command]);
     let mut started = Command::new(&argv[0]);
     started.args(&argv[1..]).current_dir(folder).env("HOME", &world.home).env("CLAUDE_CONFIG_DIR", &world.own);
     for variable in ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] {
@@ -321,7 +322,7 @@ fn an_agent_signs_its_commits_with_the_key_in_the_standalone_s_folder() {
     let pairs = [("gpg.format", "ssh".to_string()), ("user.signingKey", key.display().to_string()), ("commit.gpgSign", "true".into())];
     let commit =
         "echo x > f && git add f && git -c user.name=t -c user.email=t@t commit -qm signed && git cat-file commit HEAD | grep -q gpgsig";
-    let argv = wrapped(&w.file, &["/bin/sh", "-c", commit]);
+    let argv = wrapped(&w.file, &(w.own.clone(), true), &["/bin/sh", "-c", commit]);
     let ok = Command::new(&argv[0])
         .args(&argv[1..])
         .current_dir(&w.repo)
@@ -351,7 +352,7 @@ fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
     let vars = zerod::git::through_agent(zerod::git::variables_for_with_token(&settings, &key, &w.repo, None), &key);
     let commit = "echo x > f && git add f && git -c user.name=t commit -qm signed && git cat-file commit HEAD | grep -q gpgsig";
     let run = |command: &str| {
-        let argv = wrapped(&w.file, &["/bin/sh", "-c", command]);
+        let argv = wrapped(&w.file, &(w.own.clone(), true), &["/bin/sh", "-c", command]);
         Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).envs(vars.clone()).status().unwrap().success()
     };
     assert!(run(commit), "an agent couldn't sign a commit through zerod's agent");
@@ -635,6 +636,7 @@ fn the_profile_follows_the_task_s_permissions() {
     // Zero's OpenCode folder is shared by its OpenCode tasks, but an Auto one reads nothing of an Unrestricted one's state.
     let unrestricted = format!("(subpath \"{}\")", root.join("home/.zero/zerod/opencode/unrestricted").display());
     assert!(auto.contains(&unrestricted) && !free.contains(&unrestricted), "{auto}");
+    assert!(auto.matches("opencode/unrestricted").count() >= 2, "its sockets too:\n{auto}");
 }
 
 /// A standalone Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
@@ -682,17 +684,15 @@ fn wired() {
     assert!(inside(&terminal) && terminal.iter().any(|a| a == "--standalone"), "{terminal:?}");
     let free = Conversation { permissions: zerod::model::Permissions::Unrestricted, ..opencode };
     assert!(names(&Provider::Opencode.command(&free, false, None, None), "/agent-unrestricted.sb"));
-    // Its folders are Zero's own, never the user's: sessions shared, state and the terminals' socket per mode.
+    // Its folders are Zero's own, never the user's, one per mode: nothing an Auto task writes runs in an Unrestricted one.
     let env = |permissions| -> std::collections::HashMap<String, String> {
         zerod::seatbelt::opencode_environment(permissions).into_iter().collect()
     };
     let (auto, unrestricted) = (env(zerod::model::Permissions::Auto), env(zerod::model::Permissions::Unrestricted));
-    let folder = home.join("zero/zerod/opencode").display().to_string();
+    let folder = home.join("zero/zerod/opencode/auto").display().to_string();
     assert_eq!(auto["ZERO_AGENT_HOME"], folder);
-    assert_eq!(auto["XDG_DATA_HOME"], unrestricted["XDG_DATA_HOME"], "one place for its sessions");
-    assert!(auto["XDG_STATE_HOME"].ends_with("/auto/state") && unrestricted["XDG_STATE_HOME"].ends_with("/unrestricted/state"));
-    assert!(auto["OPENCODE_PTY_SOCKET_DIR"].ends_with("/auto/p"), "{auto:?}");
-    for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"] {
+    assert!(unrestricted["ZERO_AGENT_HOME"].ends_with("/opencode/unrestricted"), "{unrestricted:?}");
+    for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "OPENCODE_PTY_SOCKET_DIR"] {
         assert!(auto[name].starts_with(&folder) && Path::new(&auto[name]).is_dir(), "{name}: {auto:?}");
     }
 }
@@ -730,7 +730,7 @@ fn a_tasks_watch_runs_under_the_tasks_profile() {
     for (name, permissions) in [("wa", Permissions::Auto), ("wu", Permissions::Unrestricted)] {
         let w = world_as(name, permissions);
         let run = |command: &str| {
-            let argv = zerod::process::shell_command(command, Some(&w.file));
+            let argv = zerod::process::shell_command(command, Some(&w.file), "s1");
             let mut started = Command::new(&argv[0]);
             started.args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).env("CLAUDE_CONFIG_DIR", &w.own);
             started.env_remove("CLAUDE_CODE_OAUTH_TOKEN").env_remove("ANTHROPIC_API_KEY");
@@ -960,22 +960,80 @@ fn a_task_reads_the_user_s_uploads_and_writes_none() {
     }
 }
 
-/// An OpenCode task's own folder (ZERO_AGENT_HOME, zerod's, as its start gives it) is its own as a Claude task's account
-/// folder is: it writes there, Auto or not; an Auto one reads nothing of an Unrestricted one's state there; and the
-/// Keychain is closed to it, its key being in its environment.
+/// An agent's own folder and the Keychain come from what zerod gave its session (own_of), as START's arguments: never
+/// from a variable, which the user's shell set-up (a start-up file an Unrestricted task may write) has the last word on.
+#[test]
+fn an_agent_s_own_folder_and_keychain_are_zerod_s_word() {
+    let set = |id: &str, vars: &[(&str, &str)]| {
+        let vars = vars.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect();
+        zerod::process::SESSION_ENV.lock().unwrap().insert(id.into(), vars);
+    };
+    set("own-opencode", &[("ZERO_AGENT_HOME", "/z/opencode/auto"), ("OPENCODE_API_KEY", "k")]);
+    assert_eq!(zerod::seatbelt::own_of("own-opencode"), (PathBuf::from("/z/opencode/auto"), false), "OpenCode: never the Keychain");
+    set("own-token", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/a"), ("CLAUDE_CODE_OAUTH_TOKEN", "t")]);
+    assert_eq!(zerod::seatbelt::own_of("own-token"), (PathBuf::from("/z/claude-homes/a"), false));
+    set("own-home", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/b")]);
+    assert_eq!(zerod::seatbelt::own_of("own-home"), (PathBuf::from("/z/claude-homes/b"), true), "a Keychain sign-in");
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    assert_eq!(zerod::seatbelt::own_of("own-none"), (home.join(".claude"), true), "the user's own ~/.claude");
+    let argv = wrapped(Path::new("/z/agent.sb"), &(PathBuf::from("/z/opencode/auto"), false), &["opencode", "acp"]);
+    let at = argv.iter().position(|a| a == "/z/agent.sb").unwrap();
+    assert_eq!(&argv[at + 1..at + 3], ["/z/opencode/auto", "closed"], "{argv:?}");
+}
+
+/// The shell set-up can't move an agent's own folder: a start-up file that names ~ (or anything) its Claude folder or
+/// agent home leaves OWN as zerod gave it, and Zero's folder refused.
+#[test]
+fn the_shell_set_up_moves_no_agent_s_own_folder() {
+    let w = world("os");
+    let argv = wrapped(&w.file, &(w.own.clone(), true), &["/bin/sh", "-c", &format!("cat '{}'", w.beside.join("code").display())]);
+    let out = Command::new(&argv[0])
+        .args(&argv[1..])
+        .current_dir(&w.repo)
+        .env("HOME", &w.home)
+        .env("CLAUDE_CONFIG_DIR", &w.home)
+        .env("ZERO_AGENT_HOME", &w.home)
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "a variable made the task's own folder HOME");
+}
+
+/// An OpenCode task's own folder (one per mode, zerod's word) is its own as a Claude task's account folder is: it writes
+/// there; an Auto one reaches nothing of the Unrestricted folder, its terminals' socket included; and the Keychain is
+/// closed to it, its key being in its environment.
 #[test]
 fn an_opencode_task_has_its_own_folder_and_no_keychain() {
     let w = world("oc");
     let folder = w.beside.join("zerod/opencode");
     write(&folder.join("unrestricted/state/opencode/pty/x/service.json"), "{\"token\":\"unrestricted\"}");
-    std::fs::create_dir_all(folder.join("data")).unwrap();
+    std::fs::create_dir_all(folder.join("auto/data")).unwrap();
     let keychain = w.home.join("Library/Keychains/login.keychain-db");
     write(&keychain, "the user's keys");
-    let mine = [("ZERO_AGENT_HOME", folder.to_str().unwrap())];
-    let run = |command: &str| output_of(&w, &w.repo, &mine, command).status.success();
-    assert!(run(&format!("echo x > '{}'", folder.join("data/opencode.db").display())), "its own sessions");
+    let socket = folder.join("unrestricted/p/s.sock");
+    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+    let run = |command: &str| {
+        let argv = wrapped(&w.file, &(folder.join("auto"), false), &["/bin/sh", "-c", command]);
+        Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
+    };
+    assert!(run(&format!("echo x > '{}'", folder.join("auto/data/opencode.db").display())), "its own sessions");
     let token = folder.join("unrestricted/state/opencode/pty/x/service.json");
     assert!(!run(&format!("cat '{}'", token.display())), "an Auto task read an Unrestricted one's terminals' token");
+    let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+    assert!(!run(&format!("python3 -I -c '{connect}' '{}'", socket.display())), "an Auto task reached an Unrestricted one's terminals");
     assert!(!run(&format!("cat '{}'", keychain.display())), "an OpenCode task read the Keychain's files");
     assert!(!run(&format!("cat '{}'", w.own.join(".claude.json").display())), "an OpenCode task read a Claude account's folder");
+}
+
+/// The standalone's OpenCode keeps its sessions per mode: a mode change that says so leaves the thread behind, so the
+/// next message starts a new session in the other mode's folder, the conversation going with it as context.
+#[test]
+fn a_fresh_mode_change_leaves_the_thread_behind() {
+    use zerod::model::{Change, Conversation, Provider};
+    let mut task = Conversation { thread: Some("ses_1".into()), ..Conversation::new("s1", Provider::Opencode, "/work") };
+    task.apply(Change::Permitted { permissions: Permissions::Unrestricted, fresh: false });
+    assert_eq!(task.thread.as_deref(), Some("ses_1"), "Claude's and the other builds' keep it");
+    task.apply(Change::Permitted { permissions: Permissions::Auto, fresh: true });
+    assert_eq!((task.thread, task.permissions), (None, Permissions::Auto));
 }

@@ -313,7 +313,9 @@ impl Daemon {
             return Err(format!("{} is open in Terminal; bring it back to Zero first", conversation.provider.title()));
         }
         self.take_offline(&session).await;
-        session.change(Change::Permitted { permissions });
+        // The standalone's OpenCode keeps its sessions per mode: a new one in the other mode's folder.
+        let fresh = conversation.provider == Provider::Opencode && crate::seatbelt::armed();
+        session.change(Change::Permitted { permissions, fresh });
         Ok(())
     }
 

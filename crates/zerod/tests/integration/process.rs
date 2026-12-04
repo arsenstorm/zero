@@ -148,7 +148,7 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
 
     // Under a profile, the command is started by sandbox-exec with that profile's file, after the user's shell set-up.
     let profile = std::path::Path::new("/tmp/zero test/agent.sb");
-    let wrapped = zerod::process::shell_command("cat ~/.zero/code", Some(profile));
+    let wrapped = zerod::process::shell_command("cat ~/.zero/code", Some(profile), "s1");
     assert!(wrapped.iter().any(|part| part.contains("exec /usr/bin/sandbox-exec")), "{wrapped:?}");
     assert!(wrapped.iter().any(|part| part == "/tmp/zero test/agent.sb"), "{wrapped:?}");
     assert_eq!(wrapped.last().map(String::as_str), Some("cat ~/.zero/code"), "the command whole, as one argument");
@@ -163,7 +163,7 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
     }
     let refused = under(true, None).unwrap_err();
     assert!(refused.contains("couldn't write this task's profile") && refused.contains("try again"), "{refused}");
-    let plain = zerod::process::shell_command("cat ~/.zero/code", None);
+    let plain = zerod::process::shell_command("cat ~/.zero/code", None, "s1");
     assert!(!plain.iter().any(|part| part.contains("sandbox-exec")), "{plain:?}");
     assert_eq!(plain.last().map(String::as_str), Some("cat ~/.zero/code"));
 }

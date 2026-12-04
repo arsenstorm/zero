@@ -721,6 +721,10 @@ pub enum Change {
     /// What the agent may do without asking, from its next start (set between turns).
     Permitted {
         permissions: Permissions,
+        /// Its thread left behind: the agent starts a new one, the conversation going with it as context (an OpenCode
+        /// task, whose sessions are kept per mode: seatbelt::opencode_environment).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        fresh: bool,
     },
     Status {
         status: Status,
@@ -1000,7 +1004,12 @@ impl Conversation {
             }
             Change::SignedIn { signin } => self.signin = signin,
             Change::Advised { advisor } => self.advisor = advisor,
-            Change::Permitted { permissions } => self.permit(permissions),
+            Change::Permitted { permissions, fresh } => {
+                self.permit(permissions);
+                if fresh {
+                    self.thread = None;
+                }
+            }
             Change::Status { status, turn, error } => (self.status, self.turn, self.error) = (status, turn, error),
             Change::Item { item } => {
                 // Something said since a rewind: it stands.
