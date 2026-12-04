@@ -81,6 +81,8 @@ test("the answered asks, newest answer first", () => {
     ask("late", "answered", "2026-12-01T07:00:00Z", "2026-12-01T11:00:00Z"),
     ask("lapsed", "expired", "2026-12-01T10:30:00Z"),
     ask("taking", "pending", "2026-12-01T12:00:00Z"),
+    // zerod's own status notes ("Working", "Offline") come answered: the user never answered them.
+    { ...ask("status", "answered", "2026-12-01T12:30:00Z", "2026-12-01T12:30:00Z"), kind: "note" },
   ];
   expect(answered(asks).map((a) => a.id)).toEqual(["late", "lapsed", "early"]);
 });

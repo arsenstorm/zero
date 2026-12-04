@@ -151,8 +151,9 @@ export const needsYouIn = (rows: BoardRow[], workspace: string) =>
   rows.some((r) => (r.workspace ?? "zero") === workspace && (r.state === "needsYou" || r.own === "needsYou"));
 
 // The Inbox's answered asks, newest answer first. zerod keeps an answered ask a day (inbox.rs `window`), and each
-// agent's latest; the inbox's events carry them.
+// agent's latest; the inbox's events carry them. Never a note or a message: zerod's own status notes ("Working",
+// "Offline") come answered, and nothing waited on the user there.
 export const answered = (asks: Ask[]) =>
   asks
-    .filter((a) => a.state === "answered" || a.state === "declined" || a.state === "expired")
+    .filter((a) => a.kind !== "note" && a.kind !== "message" && (a.state === "answered" || a.state === "declined" || a.state === "expired"))
     .sort((a, b) => Date.parse(b.answeredAt ?? b.createdAt ?? "") - Date.parse(a.answeredAt ?? a.createdAt ?? ""));
