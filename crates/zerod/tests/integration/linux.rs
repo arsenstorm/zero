@@ -81,7 +81,7 @@ fn claude_signs_in_in_a_terminal_util_linux_script_makes() {
 fn an_image_goes_to_the_agent_as_it_is_with_no_sips_to_make_it_smaller() {
     let path = temp_dir("linux-image").join("shot.png");
     std::fs::write(&path, [0u8; 64]).unwrap();
-    assert_eq!(zerod::images::sent(path.to_str().unwrap()), path.to_str().unwrap());
+    assert_eq!(zerod::images::sent(path.to_str().unwrap()).as_deref(), path.to_str());
 }
 
 #[cfg(not(target_os = "macos"))]
