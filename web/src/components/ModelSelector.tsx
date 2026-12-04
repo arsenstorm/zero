@@ -209,7 +209,7 @@ export function ModelSelector({
         {...trigger}
         onClick={() => {
           setOpen(true);
-          void loadPicker();
+          loadPicker();
         }}
       >
         {face}
@@ -249,7 +249,7 @@ function usePicker() {
   const [, loaded] = useState(false);
   useEffect(() => {
     if (!Picker) {
-      void loadPicker().then(() => loaded(true));
+      loadPicker().then(() => loaded(true));
     }
   }, []);
   return Picker;

@@ -380,7 +380,8 @@ export function Composer({
         !document.querySelector(COVERS) &&
         !(e.target as HTMLElement).closest?.(FIELDS)
       ) {
-        return void e.preventDefault();
+        e.preventDefault();
+        return;
       }
       if (goes !== "composer") {
         return;
@@ -439,7 +440,8 @@ export function Composer({
       return;
     }
     if (confirm && !(await confirm())) {
-      return void box.current?.focus();
+      box.current?.focus();
+      return;
     }
     setSending(true);
     setError(null);

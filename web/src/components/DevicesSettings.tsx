@@ -95,7 +95,7 @@ export function DevicesSettings() {
       return;
     }
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
-    void outcome(zero.loadDevices(), "list the devices", setError);
+    outcome(zero.loadDevices(), "list the devices", setError);
     // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
     // the Mac's page does. Only zerod's page on its own machine links Macs.
     if (zero.state.relayed) {
@@ -253,7 +253,7 @@ export function DevicesSettings() {
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
           // browser's own removal closes its connection, maybe before the answer: no refusal to say.
           run={async () => {
-            void zero
+            zero
               .removeDevice(removing.key)
               .catch(
                 (e) =>

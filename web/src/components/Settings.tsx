@@ -251,7 +251,7 @@ function useSearch() {
         )
       );
     } else if (pressed(e, keys.searchOpen.chord) && picked) {
-      void navigate({ to: picked.page, hash: slug(picked.title) });
+      navigate({ to: picked.page, hash: slug(picked.title) });
     } else {
       return;
     }

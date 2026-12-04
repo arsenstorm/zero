@@ -146,12 +146,13 @@ export class RemoteSocket {
   private port: MessagePort | null = null;
 
   constructor() {
-    void linkPort().then(({ port }) => {
+    linkPort().then(({ port }) => {
       this.port = port;
       // Closed while the worker was asked: let go of it at once.
       if (this.readyState === WebSocket.CLOSED) {
-        return void (port.postMessage({ type: "close" } satisfies ToLink),
-        port.close());
+        port.postMessage({ type: "close" } satisfies ToLink);
+        port.close();
+        return;
       }
       port.onmessage = (event: MessageEvent<FromLink>) =>
         this.heard(event.data);

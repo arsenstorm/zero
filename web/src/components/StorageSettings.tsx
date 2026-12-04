@@ -58,7 +58,7 @@ function useWalk<T extends { walking: boolean }>(op: string) {
           timer = setTimeout(read, 3000);
         }
       );
-    void changing.current.finally(read);
+    changing.current.finally(read);
     return () => {
       live = false;
       clearTimeout(timer);

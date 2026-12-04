@@ -326,10 +326,9 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     }
     const link = fromLink(hash);
     if (!link) {
-      return void (
-        step ??
-        refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined)
-      );
+      step ??
+        refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined);
+      return;
     }
     setStep(link);
     // Read once, then taken off the address.

@@ -264,7 +264,7 @@ async function tried(
   } catch {
     return false;
   } finally {
-    void store.remove();
+    store.remove();
   }
 }
 
@@ -495,7 +495,8 @@ class Link {
       // The relay's word, never zerod's: its limit ends the link, before or after up; any other isn't for Noise.
       if (typeof event.data === "string") {
         const said = limitIn(event.data);
-        return void (relayLimit(said) && this.limit(said));
+        relayLimit(said) && this.limit(said);
+        return;
       }
       const frame = new Uint8Array(event.data as ArrayBuffer);
       if (step === 0) {
@@ -555,7 +556,8 @@ class Link {
       }
       const pairing = !this.up && step === 2 && !!kept.code;
       if (pairing && !bare) {
-        return void this.open(true);
+        this.open(true);
+        return;
       }
       this.down(
         pairing
@@ -663,7 +665,7 @@ class Link {
     }
     this.ended = true;
     this.socket?.close();
-    void pairing
+    pairing
       .get()
       .then((now) =>
         now?.publicKey === kept.publicKey ? pairing.remove() : undefined
@@ -693,7 +695,7 @@ class Link {
     const told = () =>
       this.tell({ type: "down", refused: final ? refused : undefined });
     if (final && kept) {
-      void refusedCode(kept).finally(told);
+      refusedCode(kept).finally(told);
     } else {
       told();
     }
@@ -742,18 +744,21 @@ export function serve(port: MessagePort) {
   port.onmessage = (event: MessageEvent<ToLink>) => {
     const message = event.data;
     if (message.type === "close") {
-      return void ports.delete(port);
+      ports.delete(port);
+      return;
     }
     if (message.type === "drop") {
-      return void link?.drop();
+      link?.drop();
+      return;
     }
     if (message.type === "ping") {
       const pong = (paired: boolean) =>
         port.postMessage({ type: "pong", paired } satisfies FromLink);
-      return void pairing.read().then(
+      pairing.read().then(
         (kept) => pong(!!kept),
         () => pong(false)
       );
+      return;
     }
     if (message.type === "line") {
       return link?.ask(port, message.text);
@@ -763,7 +768,7 @@ export function serve(port: MessagePort) {
     }
     if (!link) {
       link = new Link(tell);
-      void link.open();
+      link.open();
     }
   };
   port.start();

@@ -637,7 +637,8 @@ export function rows(blocks: Block[]): Row[] {
     if (index < turns.length - 1 && quiet(turn)) {
       const words = turn.findIndex(says);
       if (words < 0) {
-        return void folded.push(turn);
+        folded.push(turn);
+        return;
       }
       folded.push(turn.slice(0, words));
       fold();

@@ -439,7 +439,7 @@ export function Conversation({
       SLUG.test(target)
     ) {
       asked.current = target;
-      void zero
+      zero
         .jump(conversation.id, target)
         .catch((e) => setEarlierError(errorText(e)));
     }

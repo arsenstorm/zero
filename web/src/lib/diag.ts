@@ -124,18 +124,20 @@ async function made(kind: Kind, extractable: boolean): Promise<Kept> {
 async function use(kind: Kind, kept: Kept) {
   const data = new Uint8Array(16);
   if (kind === "AES-GCM") {
-    return void (await crypto.subtle.encrypt(
+    await crypto.subtle.encrypt(
       { name: "AES-GCM", iv: new Uint8Array(12) },
       kept.key,
       data
-    ));
+    );
+    return;
   }
   if (kind === "ECDSA P-256") {
-    return void (await crypto.subtle.sign(
+    await crypto.subtle.sign(
       { name: "ECDSA", hash: "SHA-256" },
       kept.key,
       data
-    ));
+    );
+    return;
   }
   const pub = await crypto.subtle.importKey(
     "raw",

@@ -66,7 +66,7 @@ export default function FilesPanel({
     load();
   }, [session]);
   useFiles(session, (paths) => {
-    void load();
+    load();
     setFresh((f) => ({ n: f.n + 1, paths }));
   });
 
@@ -537,7 +537,7 @@ function Tree({
     );
   useEffect(() => {
     for (const path of expanded) {
-      void read(path);
+      read(path);
     }
   }, [session, ignored]);
   const seen = useRef(0);
@@ -551,7 +551,7 @@ function Tree({
         !fresh.paths.length ||
         fresh.paths.some((p) => p.startsWith(path ? `${path}/` : ""))
       ) {
-        void read(path);
+        read(path);
       }
     }
   }, [fresh]);
@@ -561,7 +561,9 @@ function Tree({
       next.delete(path);
     } else {
       next.add(path);
-      folders[path] || void read(path);
+      if (!folders[path]) {
+        read(path);
+      }
     }
     setExpanded(next);
   };

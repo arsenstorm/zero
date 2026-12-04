@@ -136,7 +136,8 @@ function PadView({ id }: { id: string }) {
       // Not there: the trash is read, in case that is where it is (said below, with Put back).
       (e: Error) => {
         setMissing(e.message);
-        return void zero.padsList().catch(() => {});
+        zero.padsList().catch(() => {});
+        return;
       }
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
@@ -165,9 +166,10 @@ function PadView({ id }: { id: string }) {
           got.revision === revision.current ||
           got.content === typed.current
         ) {
-          return void ((revision.current = got.revision),
-          (saved.current = got.content),
-          setPad(got));
+          (revision.current = got.revision),
+            (saved.current = got.content),
+            setPad(got);
+          return;
         }
         if (typed.current !== saved.current) {
           return setTheirs(got);
@@ -177,7 +179,8 @@ function PadView({ id }: { id: string }) {
       // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
       (e: Error) => {
         setMissing(e.message);
-        return void zero.padsList().catch(() => {});
+        zero.padsList().catch(() => {});
+        return;
       }
     );
   }, [seen, polled]);

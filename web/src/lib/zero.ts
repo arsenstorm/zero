@@ -1413,7 +1413,7 @@ class Zero {
       }),
       keys.get(),
     ]);
-    void Promise.race([read, late]).then(
+    Promise.race([read, late]).then(
       ([relay, key]) => {
         clearTimeout(timer);
         if (this.socket) {
@@ -1582,7 +1582,7 @@ class Zero {
     this.set({ status: "ready", tries: 0, limited: null });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => {});
-    void this.reread();
+    this.reread();
   }
 
   // What this tab had read before the link went, again: after the first screen is in, so a tab that opened many tasks
@@ -1691,7 +1691,7 @@ class Zero {
   ): Promise<T> {
     const at = run.then(idOf, () => null);
     this.making.set(id, at);
-    void at.then(() => this.making.get(id) === at && this.making.delete(id));
+    at.then(() => this.making.get(id) === at && this.making.delete(id));
     return run;
   }
   // Whether `id` is made (true too for one never made here).
@@ -1753,7 +1753,8 @@ class Zero {
       return;
     }
     if (message.event === "challenge") {
-      return void this.prove(message.challenge);
+      this.prove(message.challenge);
+      return;
     }
     if (typeof message.event === "string") {
       return this.event(message);
@@ -1793,7 +1794,8 @@ class Zero {
         return;
       // The relay's daily limit (remote-link.ts relayLimit): not a refused pairing; its link closes after this.
       case "limited":
-        return void this.set({ limited: relayLimit(String(message.text)) });
+        this.set({ limited: relayLimit(String(message.text)) });
+        return;
       case "refused": {
         // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds (a
         // joined one too, so its mark stays). Or a browser forgotten (remote-link.ts): its pairing went, said here, not
@@ -1815,7 +1817,7 @@ class Zero {
           return this.tryLater();
         }
         this.key = undefined;
-        void keys.remove();
+        keys.remove();
         this.authed?.reject(
           new Error(message.error ?? "This browser isn't paired")
         );
@@ -1827,7 +1829,8 @@ class Zero {
         const rows: BoardRow[] = message.rows ?? [];
         // The first, while load() waits for it: it sets the board with the list it asked beside it.
         if (this.firstBoard) {
-          return void (this.firstBoard(rows), (this.firstBoard = null));
+          this.firstBoard(rows), (this.firstBoard = null);
+          return;
         }
         this.set({ rows });
         // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
@@ -1841,20 +1844,22 @@ class Zero {
       }
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        return void (this.truth.accounts && this.signIns(true).catch(() => {}));
+        this.truth.accounts && this.signIns(true).catch(() => {});
+        return;
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
-        return void (this.truth.later && this.laterList().catch(() => {}));
+        this.truth.later && this.laterList().catch(() => {});
+        return;
       case "mcp":
-        return void (
-          this.truth.mcpServers && this.loadMcpServers().catch(() => {})
-        );
+        this.truth.mcpServers && this.loadMcpServers().catch(() => {});
+        return;
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) {
           this.relist();
         }
-        return void (this.truth.devices && this.loadDevices().catch(() => {}));
+        this.truth.devices && this.loadDevices().catch(() => {});
+        return;
       case "browsers":
         return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
       case "uses":
@@ -1865,10 +1870,12 @@ class Zero {
         return this.set({ followingSeen: (this.truth.followingSeen ?? 0) + 1 });
       case "pads":
         this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 });
-        return void (this.truth.pads && this.padsList().catch(() => {}));
+        this.truth.pads && this.padsList().catch(() => {});
+        return;
       case "loops":
         this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 });
-        return void (this.truth.loops && this.loopsList().catch(() => {}));
+        this.truth.loops && this.loopsList().catch(() => {});
+        return;
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
         const notice = {
@@ -1883,13 +1890,15 @@ class Zero {
             notice,
           ],
         });
-        return void (this.truth.devices && this.loadDevices().catch(() => {}));
+        this.truth.devices && this.loadDevices().catch(() => {});
+        return;
       }
       case "workspaces":
-        return void this.call("workspaces").then(
+        this.call("workspaces").then(
           (w) => this.set(this.spaces(w)),
           () => {}
         );
+        return;
       case "session":
         return this.fresh(
           message.conversation as Conversation,
@@ -1916,9 +1925,10 @@ class Zero {
           asks: this.truth.asks.filter((a) => a.id !== message.ask),
         });
       case "files":
-        return void this.events.dispatchEvent(
+        this.events.dispatchEvent(
           new CustomEvent("files", { detail: message })
         );
+        return;
       case "output":
         return this.set({
           asks: this.truth.asks.map((a) =>
@@ -1993,7 +2003,8 @@ class Zero {
       return;
     }
     if (seq !== held.seq + 1) {
-      return void this.recent(session);
+      this.recent(session);
+      return;
     }
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
     if (
@@ -2001,7 +2012,8 @@ class Zero {
       (change.type === "rewound" &&
         !held.items.some((i) => i.id === change.before))
     ) {
-      return void this.toLatest(session);
+      this.toLatest(session);
+      return;
     }
     // Held as a window: an item past it isn't drawn; it counts as one more below.
     if (
@@ -2152,7 +2164,8 @@ class Zero {
   leave(session: string) {
     this.outlines.delete(session);
     if (this.truth.newer[session]) {
-      return void this.toLatest(session).catch(() => {});
+      this.toLatest(session).catch(() => {});
+      return;
     }
     const items = this.truth.conversations[session]?.items.length ?? 0;
     this.trim(session, items - RECENT, items);
@@ -2433,7 +2446,8 @@ class Zero {
   }
   private relist() {
     if (this.listing) {
-      return void (this.again = true);
+      this.again = true;
+      return;
     }
     this.listing = this.call("list", { macs: true })
       .then((tasks) => {
@@ -2513,7 +2527,7 @@ class Zero {
     }
     this.held = null;
     this.putAway(ask);
-    void this.call("takeBack", { ask }).catch(() => {});
+    this.call("takeBack", { ask }).catch(() => {});
     return true;
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });

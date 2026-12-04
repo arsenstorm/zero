@@ -146,7 +146,8 @@ export function useNotifications() {
     const open = asks.filter((a) => ownAsk(a, (id) => known.has(id)));
     // Asks waiting when the page opened were there before: told only those that come after.
     if (!told.current) {
-      return void (told.current = new Set(open.map((a) => a.id)));
+      told.current = new Set(open.map((a) => a.id));
+      return;
     }
     for (const ask of open) {
       if (!told.current.has(ask.id)) {

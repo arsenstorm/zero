@@ -389,7 +389,8 @@ function useAim() {
       const from = last.current;
       last.current = { x: e.clientX, y: e.clientY };
       if (!(box && from)) {
-        return void (heading.current = false);
+        heading.current = false;
+        return;
       }
       // Inside the triangle from where it was to the pane's near edge: heading for it.
       heading.current =

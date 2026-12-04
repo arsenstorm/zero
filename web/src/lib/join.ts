@@ -308,7 +308,8 @@ async function dial(
         };
         // Past the first line: only the answer to forgetting this browser counts (events may come first).
         if (step === 4) {
-          return void (leaving && said.id === 1 && end(unkept(!!said.ok)));
+          leaving && said.id === 1 && end(unkept(!!said.ok));
+          return;
         }
         const joined = said.joined;
         if (!joined) {
@@ -337,7 +338,8 @@ async function dial(
           ...kept,
         });
         if (!leaving) {
-          return void (localStorage.setItem(JOINED, publicKey), end());
+          localStorage.setItem(JOINED, publicKey), end();
+          return;
         }
         say({ op: "removeDevice", key: publicKey, id: 1 });
         setTimeout(() => end(unkept(false)), 5000);
@@ -354,7 +356,7 @@ async function dial(
         return;
       }
       refused = true;
-      void fetch(`${relay.replace(WS_URL, "http")}/status`, {
+      fetch(`${relay.replace(WS_URL, "http")}/status`, {
         mode: "no-cors",
         cache: "no-store",
       }).then(

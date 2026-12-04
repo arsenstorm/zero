@@ -96,7 +96,7 @@ test("a write is done only once its transaction is: its request's success alone 
   const tx = {} as IDBTransaction;
   const request = { result: "r", onsuccess: null as null | (() => void) };
   let done: unknown = null;
-  void committed(tx, request as unknown as IDBRequest).then((r) => {
+  committed(tx, request as unknown as IDBRequest).then((r) => {
     done = r;
     return done;
   });

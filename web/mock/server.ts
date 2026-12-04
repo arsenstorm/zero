@@ -1370,10 +1370,11 @@ function post(
   };
   s.mark = undefined;
   if (held) {
-    return void change(s, {
+    change(s, {
       type: "item",
       item: { id: `u-${now()}`, kind, status: "done", at: now() },
     });
+    return;
   }
   change(s, {
     type: "item",
@@ -1758,7 +1759,8 @@ function respond(s: Session, text: string) {
     change(s, { type: "status", status: "waiting" });
     change(s, { type: "approval", approval });
     everyone({ event: "ask", ask: copy(s, approval) });
-    return void board();
+    board();
+    return;
   }
   if (APPROVE_ME.test(text)) {
     const approval = {
@@ -1779,14 +1781,16 @@ function respond(s: Session, text: string) {
     change(s, { type: "status", status: "waiting" });
     change(s, { type: "approval", approval });
     everyone({ event: "ask", ask: copy(s, approval) });
-    return void board();
+    board();
+    return;
   }
   if (MARKDOWN.test(text)) {
-    return void turn(
+    turn(
       s,
       "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.",
       150
     );
+    return;
   }
   // A step that runs until stopped (stopCommand): a message sent meanwhile waits behind it.
   if (LONG_COMMAND.test(text)) {
@@ -1795,17 +1799,20 @@ function respond(s: Session, text: string) {
     const step = command(`c-${now()}`, "bun test --watch", now(), "running");
     s.stuck = step.id;
     change(s, { type: "item", item: step });
-    return void board();
+    board();
+    return;
   }
   if (SLOW.test(text)) {
-    return void turn(
+    turn(
       s,
       `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`,
       250
     );
+    return;
   }
   if (!ASK_ME.test(text)) {
-    return void turn(s, `Fake reply to: ${text}`);
+    turn(s, `Fake reply to: ${text}`);
+    return;
   }
   const ask = {
     id: `ask-${now()}`,
@@ -3712,7 +3719,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     hugeStreaming = r.stream === true;
     hugePace = Number(r.pace ?? 20);
     if (hugeStreaming) {
-      void streamHuge(sessions.get("s-huge")!);
+      streamHuge(sessions.get("s-huge")!);
     }
     board();
     return { items: sessions.get("s-huge")!.items.length };
@@ -5171,7 +5178,8 @@ function answer(id: string, said: string) {
     throw new Error("That ask isn't waiting");
   }
   if (ask.kind === "run" && said === "Run") {
-    return void run(ask);
+    run(ask);
+    return;
   }
   ask.state = "answered";
   ask.answer = said;

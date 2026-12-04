@@ -265,7 +265,7 @@ export function McpSettings() {
           {...signing}
           onClose={() => {
             setSigning(null);
-            void zero.loadMcpServers().catch(() => {});
+            zero.loadMcpServers().catch(() => {});
           }}
           relayed={relayed}
         />
@@ -277,7 +277,7 @@ export function McpSettings() {
           onClose={() => setDeleting(null)}
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
           run={async () => {
-            void zero.deleteMcpServer(deleting.id).then(
+            zero.deleteMcpServer(deleting.id).then(
               () => zero.loadMcpServers(),
               (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`)
             );

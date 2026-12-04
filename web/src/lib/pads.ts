@@ -53,7 +53,8 @@ export function sectionsOf(text: string): PadSection[] {
   text.split("\n").forEach((line, index) => {
     const trimmed = line.trimStart();
     if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
-      return void (fenced = !fenced);
+      fenced = !fenced;
+      return;
     }
     const level = HEADING_MARK.exec(line)?.[0].length;
     if (fenced || !level) {

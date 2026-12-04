@@ -166,9 +166,9 @@ test("a worker paused on its lead's row; archived, a task and its workers leave 
     ],
   });
   answers();
-  void zero.call("pause", { sessions: ["w1"] });
+  zero.call("pause", { sessions: ["w1"] });
   expect(zero.state.rows[0].team?.[0].state).toBe("paused");
-  void zero.call("archive", { session: "s1" });
+  zero.call("archive", { session: "s1" });
   expect(zero.state.rows).toEqual([]);
   expect(zero.state.tasks).toEqual([]);
 });
@@ -217,17 +217,17 @@ test("Settings', Later's, loops' and pads' changes show at once", () => {
     },
   });
   answers();
-  void zero.saveWorkspace({ id: "w1", name: "New" });
-  void zero.reorderWorkspaces(["w2", "w1"]);
-  void zero.later("edit", { item: "l1", done: true });
-  void zero.saveLoop("ship", "New", "Body");
-  void zero.configure({ takeBack: 5 });
+  zero.saveWorkspace({ id: "w1", name: "New" });
+  zero.reorderWorkspaces(["w2", "w1"]);
+  zero.later("edit", { item: "l1", done: true });
+  zero.saveLoop("ship", "New", "Body");
+  zero.configure({ takeBack: 5 });
   expect(zero.state.workspaces.map((w) => w.name)).toEqual(["Two", "New"]);
   expect(zero.state.later?.[0].done).toBe(true);
   expect(zero.state.loops?.[0].description).toBe("New");
   expect(zero.state.settings?.takeBack).toBe(5);
-  void zero.pad("rename", { pad: "p1", title: "New" });
-  void zero.pad("move", { pad: "p1", folder: "Saved" });
+  zero.pad("rename", { pad: "p1", title: "New" });
+  zero.pad("move", { pad: "p1", folder: "Saved" });
   expect(zero.state.pads?.pads[0]).toMatchObject({
     title: "New",
     folder: "Saved",
@@ -258,8 +258,8 @@ test("a status shows where zerod shows it: Done waits behind a running turn", ()
     ],
   });
   answers();
-  void zero.call("setStatus", { session: "s1", state: "done" });
-  void zero.call("setStatus", { session: "s2", state: "done" });
+  zero.call("setStatus", { session: "s1", state: "done" });
+  zero.call("setStatus", { session: "s2", state: "done" });
   expect(zero.state.rows.map((r) => r.own)).toEqual(["working", "done"]);
 });
 
@@ -282,10 +282,10 @@ test("a status shows at once unless zerod keeps it back, and then it says why", 
   truth({ rows });
   answers();
   for (const id of ["h", "a", "e", "p"]) {
-    void zero.call("setStatus", { session: id, state: "done" });
+    zero.call("setStatus", { session: id, state: "done" });
   }
-  void zero.call("setStatus", { session: "w", state: "waiting" });
-  void zero.call("setStatus", { session: "m", state: "blocked" });
+  zero.call("setStatus", { session: "w", state: "waiting" });
+  zero.call("setStatus", { session: "m", state: "blocked" });
   expect(zero.state.rows.map((r) => r.own)).toEqual([
     "done",
     "needsYou",
@@ -348,11 +348,11 @@ test("an answer, a stop, a pick of model or permissions and a queued message's r
   const pending = answers();
   const chosen = zero.choose("q1", 1);
   expect(zero.state.asks[0].state).toBe("pending");
-  void zero.decide("s1", "p1", "allow");
+  zero.decide("s1", "p1", "allow");
   expect(zero.state.conversations.s1.approvals).toEqual([]);
-  void zero.switchModel("s1", "claude", "sonnet", null);
-  void zero.switchModel("s2", "claude", "sonnet", null);
-  void zero.setPermissions("s2", "unrestricted");
+  zero.switchModel("s1", "claude", "sonnet", null);
+  zero.switchModel("s2", "claude", "sonnet", null);
+  zero.setPermissions("s2", "unrestricted");
   expect(zero.state.conversations.s1.model).toBe("sonnet");
   expect(zero.state.conversations.s2.model).toBe("opus");
   expect(zero.state.rows[1].next).toMatchObject({
@@ -360,22 +360,22 @@ test("an answer, a stop, a pick of model or permissions and a queued message's r
     permissions: "unrestricted",
   });
   // Another agent picked takes the task over: its model, not the old agent's; an effort alone changes neither.
-  void zero.switchModel("s1", "codex", null, "high");
+  zero.switchModel("s1", "codex", null, "high");
   expect(zero.state.conversations.s1).toMatchObject({
     provider: "codex",
     model: null,
     effort: "high",
   });
-  void zero.switchModel("s1", "codex", null, "low");
+  zero.switchModel("s1", "codex", null, "low");
   expect(zero.state.conversations.s1).toMatchObject({
     provider: "codex",
     model: null,
     effort: "low",
   });
-  void zero.interrupt("s2");
+  zero.interrupt("s2");
   expect(zero.state.conversations.s2.status).toBe("idle");
-  void zero.unqueue("s1", "m1");
-  void zero.release("s1");
+  zero.unqueue("s1", "m1");
+  zero.release("s1");
   expect(zero.state.rows[0]).toMatchObject({ queued: [], held: false });
   // Refused: the card comes back, saying why.
   pending[0].reject(new Error("It expired"));
@@ -395,7 +395,7 @@ test("a pad to the trash and back, at once", () => {
   };
   truth({ pads: { pads: [pad], folders: [] }, padTrash: [] });
   answers();
-  void zero.pad("delete", { pad: "p1" });
+  zero.pad("delete", { pad: "p1" });
   expect(zero.state.pads?.pads).toEqual([]);
   expect(zero.state.padTrash?.map((p) => p.id)).toEqual(["p1"]);
 });
@@ -444,16 +444,16 @@ test("an answer moves its task's row and settles the approval's inbox copy too; 
     ],
   } as never);
   const pending = answers();
-  void zero.choose("q1", 0);
+  zero.choose("q1", 0);
   expect(zero.state.rows[0]).toMatchObject({
     own: "needsYou",
     asks: [{ id: "perm-p1" }],
   });
-  void zero.decide("s1", "p1", "allow");
+  zero.decide("s1", "p1", "allow");
   expect(zero.state.asks.map((a) => a.state)).toEqual(["pending", "pending"]);
   expect(zero.state.rows[0]).toMatchObject({ own: "working", asks: [] });
   expect(zero.state.conversations.s1.approvals).toEqual([]);
-  void zero.reply("q2", "Yes");
+  zero.reply("q2", "Yes");
   expect(zero.state.rows[0].team?.[0]).toMatchObject({
     state: "working",
     asks: [],
@@ -535,30 +535,30 @@ test("settings, follows, what a task left and a pad's restore show at once", () 
     ],
   } as never);
   answers();
-  void zero.call("setAdvisor", { session: "s1", advisor: "opus" });
-  void zero.call("switchAccount", { session: "s1", signin: "a2" });
+  zero.call("setAdvisor", { session: "s1", advisor: "opus" });
+  zero.call("switchAccount", { session: "s1", signin: "a2" });
   expect(zero.state.conversations.s1).toMatchObject({
     advisor: "opus",
     signin: "a2",
   });
-  void zero.call("unfollow", { session: "s1", topics: ["pr/1"] });
+  zero.call("unfollow", { session: "s1", topics: ["pr/1"] });
   expect(zero.state.follows?.s1).toEqual([{ topic: "pr/2" }] as never);
-  void zero.call("stopLeft", { session: "s1", args: { things: ["t1"] } });
+  zero.call("stopLeft", { session: "s1", args: { things: ["t1"] } });
   expect(zero.state.left?.s1.things.map((t) => t.id)).toEqual(["t2"]);
-  void zero.call("stopLeft", { session: "s1" });
+  zero.call("stopLeft", { session: "s1" });
   expect(zero.state.left?.s1.things).toEqual([]);
-  void zero.call("saveMcpServer", { server: { id: "m1", on: false } });
-  void zero.call("deleteMcpServer", { server: "m2" });
+  zero.call("saveMcpServer", { server: { id: "m1", on: false } });
+  zero.call("deleteMcpServer", { server: "m2" });
   expect(zero.state.mcpServers).toEqual([
     { id: "m1", name: "One", on: false },
   ] as never);
-  void zero.call("deleteWorkspace", { workspace: "w1" });
+  zero.call("deleteWorkspace", { workspace: "w1" });
   expect(zero.state.workspaces.map((w) => w.id)).toEqual(["w2"]);
-  void zero.call("deleteSignIn", { signin: "a1" });
+  zero.call("deleteSignIn", { signin: "a1" });
   expect(zero.state.accounts?.signins.map((s) => s.id)).toEqual(["a2"]);
-  void zero.call("later", { tool: "edit", args: { item: "l1", keep: true } });
+  zero.call("later", { tool: "edit", args: { item: "l1", keep: true } });
   expect(zero.state.later?.[0].suggested).toBe(false);
-  void zero.call("pad", { tool: "restore", args: { pad: "p1" } });
+  zero.call("pad", { tool: "restore", args: { pad: "p1" } });
   expect(zero.state.pads?.pads.map((p) => p.id)).toEqual(["p1"]);
   expect(zero.state.padTrash).toEqual([]);
 });
@@ -581,7 +581,7 @@ test("a device's removal and a pad's purge show at once; refused, they come back
   } as never);
   const pending = answers();
   const removed = zero.removeDevice("k1");
-  void zero.call("padPurge", { args: { pad: "p1" } });
+  zero.call("padPurge", { args: { pad: "p1" } });
   expect(zero.state.devices?.map((d) => d.key)).toEqual(["k2"]);
   expect(zero.state.padTrash).toEqual([]);
   pending[0].reject(new Error("It's this browser's last way in"));
@@ -607,12 +607,12 @@ test("Esc takes back the last answer only while zerod holds it", () => {
   // An earlier test's answer.
   (zero as unknown as { held: unknown }).held = null;
   expect(zero.takeBack()).toBe(false);
-  void zero.reply("a1", "Yes");
+  zero.reply("a1", "Yes");
   expect(zero.takeBack()).toBe(true);
   expect(zero.state.ran).toEqual([]);
   expect(zero.takeBack()).toBe(false);
   // Given to its agent: past the window.
-  void zero.reply("a2", "Yes");
+  zero.reply("a2", "Yes");
   expect(zero.takeBack()).toBe(false);
   expect(sent).toEqual(["reply", "takeBack", "reply"]);
   delete (zero as { call?: unknown }).call;

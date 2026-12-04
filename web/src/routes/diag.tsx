@@ -42,7 +42,7 @@ function Diag() {
       return;
     }
     started.current = true;
-    void (async () => {
+    (async () => {
       const all: Line[] = [
         { name: "Browser", ok: null, said: host(navigator.userAgent) },
         { name: "User agent", ok: null, said: navigator.userAgent },
