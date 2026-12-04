@@ -157,7 +157,7 @@ function TaskPage() {
   }, [id]);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
-    if (await unqueue(item, "take back")) await withImages(item);
+    if (await unqueue(item, "take it back")) await withImages(item);
   }
   // Off the queue; false when it isn't. Sent on already is no news (its message is on the page); any other
   // refusal (the link down) is said, as the row comes back.
@@ -167,7 +167,7 @@ function TaskPage() {
       await zero.call("unqueue", { session: id, item: item.id });
       return true;
     } catch (e) {
-      if (!sentOn(e)) said(what)(e);
+      if (!sentOn(e)) setQueueError(`Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
   }
@@ -327,7 +327,7 @@ function TaskPage() {
                   working={busy}
                   steer={steer}
                   edit={edit}
-                  remove={(item) => unqueue(item, "delete")}
+                  remove={(item) => unqueue(item, "delete it")}
                   release={() => {
                     setQueueError(null);
                     zero.release(id).catch(said("send"));
