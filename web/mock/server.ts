@@ -1539,92 +1539,108 @@ let account = {
   machines: [] as Json[],
 };
 const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
+const refuse = (status: number, message: string) =>
+  Response.json({ message }, { status });
+const signedIn = () =>
+  account.email
+    ? {
+        user: { id: "u1", email: account.email },
+        session: {
+          expiresAt: new Date(now() + 7 * 86_400_000).toISOString(),
+          method: "password",
+        },
+      }
+    : null;
+type AccountRoute = (body: Json) => Response;
+// What anyone may ask, signed in or not.
+const openRoutes = new Map<string, AccountRoute>([
+  ["/ok", () => Response.json({ ok: true })],
+  ["/get-session", () => Response.json(signedIn())],
+  [
+    "/sign-up/email",
+    (body) => {
+      account.pending = String(body.email);
+      return Response.json({});
+    },
+  ],
+  ["/send-verification-email", () => Response.json({})],
+  [
+    "/verify-email",
+    () => {
+      account.email = account.pending ?? "you@example.com";
+      account.pending = null;
+      return Response.json({});
+    },
+  ],
+  [
+    "/sign-in/email",
+    (body) => {
+      account.email = String(body.email);
+      return Response.json({});
+    },
+  ],
+  [
+    "/sign-out",
+    () => {
+      account.email = null;
+      return Response.json({});
+    },
+  ],
+  ["/zero/reset/request", () => Response.json({})],
+  [
+    "/zero/backup/sign-in",
+    (body) => {
+      if (
+        String(body.code).toUpperCase().replace(/[\s-]/gu, "") !==
+        BACKUP.replace(/-/gu, "")
+      ) {
+        return refuse(401, "That backup code isn't right");
+      }
+      account.email = String(body.email);
+      return Response.json({ code: BACKUP });
+    },
+  ],
+]);
+// What only the signed-in may ask.
+const accountRoutes = new Map<string, AccountRoute>([
+  ["/zero/devices", () => Response.json(account.machines)],
+  ["/passkey/list-user-passkeys", () => Response.json(account.passkeys)],
+  ["/zero/backup/new", () => Response.json({ code: BACKUP })],
+  ["/zero/challenge", () => Response.json({ challenge: "0".repeat(64) })],
+  [
+    "/zero/devices/attach",
+    (body) => {
+      const first = account.machines.length === 0;
+      if (!account.machines.some((m) => m.mac === body.mac)) {
+        account.machines.push({
+          signing: body.signing,
+          noise: body.noise,
+          relay: body.relay,
+          mac: body.mac,
+        });
+      }
+      return Response.json({ first });
+    },
+  ],
+]);
 // /api/auth as apps/account answers the page (lib/account.ts): what the first run needs, nothing more.
 async function accountServer(req: Request, path: string): Promise<Response> {
-  const no = (status: number, message: string, code?: string) =>
-    Response.json({ message, code }, { status });
   if (!account.on) {
     return new Response("Not found", { status: 404 });
   }
   const body: Json =
     req.method === "POST" ? await req.json().catch(() => ({})) : {};
-  const who = () =>
-    account.email
-      ? {
-          user: { id: "u1", email: account.email },
-          session: {
-            expiresAt: new Date(now() + 7 * 86_400_000).toISOString(),
-            method: "password",
-          },
-        }
-      : null;
-  if (path === "/ok") {
-    return Response.json({ ok: true });
-  }
-  if (path === "/get-session") {
-    return Response.json(who());
-  }
-  if (path === "/sign-up/email") {
-    account.pending = String(body.email);
-    return Response.json({});
-  }
-  if (path === "/send-verification-email") {
-    return Response.json({});
-  }
-  if (path === "/verify-email") {
-    account.email = account.pending ?? "you@example.com";
-    account.pending = null;
-    return Response.json({});
-  }
-  if (path === "/sign-in/email") {
-    account.email = String(body.email);
-    return Response.json({});
-  }
-  if (path === "/sign-out") {
-    account.email = null;
-    return Response.json({});
-  }
-  if (path === "/zero/reset/request") {
-    return Response.json({});
-  }
-  if (path === "/zero/backup/sign-in") {
-    if (
-      String(body.code).toUpperCase().replace(/[\s-]/gu, "") !==
-      BACKUP.replace(/-/gu, "")
-    ) {
-      return no(401, "That backup code isn't right");
-    }
-    account.email = String(body.email);
-    return Response.json({ code: BACKUP });
+  const open = openRoutes.get(path);
+  if (open) {
+    return open(body);
   }
   if (!account.email) {
-    return no(401, "Sign in first");
+    return refuse(401, "Sign in first");
   }
-  if (path === "/zero/devices") {
-    return Response.json(account.machines);
-  }
-  if (path === "/passkey/list-user-passkeys") {
-    return Response.json(account.passkeys);
-  }
-  if (path === "/zero/backup/new") {
-    return Response.json({ code: BACKUP });
-  }
-  if (path === "/zero/challenge") {
-    return Response.json({ challenge: "0".repeat(64) });
-  }
-  if (path === "/zero/devices/attach") {
-    const first = account.machines.length === 0;
-    if (!account.machines.some((m) => m.mac === body.mac)) {
-      account.machines.push({
-        signing: body.signing,
-        noise: body.noise,
-        relay: body.relay,
-        mac: body.mac,
-      });
-    }
-    return Response.json({ first });
-  }
-  return no(501, "The mock's account server doesn't do that");
+  const route = accountRoutes.get(path);
+  return route
+    ? route(body)
+    : refuse(501, "The mock's account server doesn't do that");
 }
 
 const send = (ws: ServerWebSocket<Socket>, message: object) => {
@@ -1672,52 +1688,70 @@ function issue(
     ...more,
   };
 }
+// Each change applied to the session it's for, by its type.
 function change(s: Session, event: Change) {
   s.seq += 1;
-  if (event.type === "item") {
-    const at = s.items.findIndex((i) => i.id === event.item.id);
-    if (at < 0) {
-      s.items.push(event.item);
-    } else {
-      s.items[at] = event.item;
+  switch (event.type) {
+    case "item": {
+      const at = s.items.findIndex((i) => i.id === event.item.id);
+      if (at < 0) {
+        s.items.push(event.item);
+      } else {
+        s.items[at] = event.item;
+      }
+      break;
     }
-  } else if (event.type === "delta") {
-    const item = s.items.find((i) => i.id === event.item);
-    if (item?.kind.type === "command") {
-      item.kind.output += event.text;
-    } else if (item && "text" in item.kind) {
-      item.kind.text += event.text;
+    case "delta": {
+      const item = s.items.find((i) => i.id === event.item);
+      if (item?.kind.type === "command") {
+        item.kind.output += event.text;
+      } else if (item && "text" in item.kind) {
+        item.kind.text += event.text;
+      }
+      break;
     }
-  } else if (event.type === "status") {
-    s.status = event.status;
-  } else if (event.type === "approval") {
-    s.approvals.push(event.approval);
-  } else if (event.type === "thread") {
-    Object.assign(s, {
-      model: event.model ?? s.model,
-      effort: event.effort ?? s.effort,
-    });
-  } else if (event.type === "permitted") {
-    s.permissions = event.permissions;
-  } else if (event.type === "terminal") {
-    s.terminal = event.terminal;
-  } else if (event.type === "switched") {
-    Object.assign(s, {
-      provider: event.provider,
-      model: event.model,
-      effort: event.effort,
-    });
-  } else if (event.type === "signedIn") {
-    s.signin = event.signin;
-  } else if (event.type === "advised") {
-    s.advisor = event.advisor;
-  } else if (event.type === "placed") {
-    s.workspace = event.workspace;
-  } else if (event.type === "issue") {
-    s.issues = [
-      ...(s.issues ?? []).filter((i) => i.ticket !== event.issue.ticket),
-      event.issue,
-    ];
+    case "status":
+      s.status = event.status;
+      break;
+    case "approval":
+      s.approvals.push(event.approval);
+      break;
+    case "thread":
+      Object.assign(s, {
+        model: event.model ?? s.model,
+        effort: event.effort ?? s.effort,
+      });
+      break;
+    case "permitted":
+      s.permissions = event.permissions;
+      break;
+    case "terminal":
+      s.terminal = event.terminal;
+      break;
+    case "switched":
+      Object.assign(s, {
+        provider: event.provider,
+        model: event.model,
+        effort: event.effort,
+      });
+      break;
+    case "signedIn":
+      s.signin = event.signin;
+      break;
+    case "advised":
+      s.advisor = event.advisor;
+      break;
+    case "placed":
+      s.workspace = event.workspace;
+      break;
+    case "issue":
+      s.issues = [
+        ...(s.issues ?? []).filter((i) => i.ticket !== event.issue.ticket),
+        event.issue,
+      ];
+      break;
+    default:
+      break;
   }
   everyone({ event: "change", session: s.id, seq: s.seq, change: event });
 }
@@ -2232,11 +2266,95 @@ const findPad = (id: unknown) => {
   }
   return found;
 };
+// Mid-turn, a switch kept for the next turn: each one given replaces what was kept, and is dropped when it's what the
+// task has already.
+function keptForNext(
+  s: Session,
+  provider: string | undefined,
+  model: string | undefined,
+  effort: string | undefined
+) {
+  const next = { ...s.next };
+  if (provider && provider !== s.provider) {
+    next.provider = provider;
+    next.model = model;
+    next.effort = undefined;
+  } else if (model) {
+    next.model = model === s.model ? undefined : model;
+  }
+  if (effort) {
+    next.effort = effort === s.effort ? undefined : effort;
+  }
+  return next;
+}
 const changedPad = (p: MockPad) => {
   p.updated = seconds(now());
   everyone({ event: "pads" });
   return padOf(p);
 };
+// A new pad, its title made its folder's own ("Untitled 2"), in the workspace named (by id or name).
+function createPad(args: Json) {
+  const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
+  const base = String(args.title ?? "").trim() || "Untitled";
+  const titles = new Set(
+    pads.filter((p) => p.folder === folder).map((p) => p.title)
+  );
+  let title = base;
+  for (let n = 2; titles.has(title); n += 1) {
+    title = `${base} ${n}`;
+  }
+  const workspace =
+    workspaces.find(
+      (w) =>
+        w.id === args.workspace ||
+        String(w.name).toLowerCase() ===
+          String(args.workspace ?? "").toLowerCase()
+    )?.id ?? "zero";
+  const id =
+    callerId(
+      args.id,
+      SHORT_ID.test(String(args.id)),
+      pads.some((p) => p.id === args.id)
+    ) ?? `p${now().toString(36)}`;
+  const made = {
+    id,
+    title,
+    folder,
+    content: String(args.content ?? ""),
+    updated: 0,
+    workspace,
+  };
+  pads.push(made);
+  if (folder) {
+    padFolders.add(folder);
+  }
+  return changedPad(made);
+}
+// Written over only at the revision given, if one is: else refused, as changed since.
+function writePad(args: Json) {
+  const p = findPad(args.pad);
+  const at = revisionOf(p.content);
+  if (args.revision && args.revision !== at) {
+    throw new Error(
+      `${p.title} changed since revision ${args.revision}; read it again (it's at ${at} now)`
+    );
+  }
+  p.content = String(args.content);
+  return changedPad(p);
+}
+// A folder, and every one it is in.
+function addPadFolder(args: Json) {
+  const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
+  if (!folder) {
+    throw new Error("folder needs folder");
+  }
+  const steps = folder.split("/");
+  for (let i = 1; i <= steps.length; i += 1) {
+    padFolders.add(steps.slice(0, i).join("/"));
+  }
+  everyone({ event: "pads" });
+  return { folders: [...padFolders].sort() };
+}
 function padTool(tool: string, args: Json) {
   switch (tool) {
     case "list":
@@ -2250,54 +2368,10 @@ function padTool(tool: string, args: Json) {
       };
     case "read":
       return padOf(findPad(args.pad));
-    case "create": {
-      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
-      const base = String(args.title ?? "").trim() || "Untitled";
-      const titles = new Set(
-        pads.filter((p) => p.folder === folder).map((p) => p.title)
-      );
-      let title = base;
-      for (let n = 2; titles.has(title); n += 1) {
-        title = `${base} ${n}`;
-      }
-      const workspace =
-        workspaces.find(
-          (w) =>
-            w.id === args.workspace ||
-            String(w.name).toLowerCase() ===
-              String(args.workspace ?? "").toLowerCase()
-        )?.id ?? "zero";
-      const id =
-        callerId(
-          args.id,
-          SHORT_ID.test(String(args.id)),
-          pads.some((p) => p.id === args.id)
-        ) ?? `p${now().toString(36)}`;
-      const made = {
-        id,
-        title,
-        folder,
-        content: String(args.content ?? ""),
-        updated: 0,
-        workspace,
-      };
-      pads.push(made);
-      if (folder) {
-        padFolders.add(folder);
-      }
-      return changedPad(made);
-    }
-    case "write": {
-      const p = findPad(args.pad);
-      const at = revisionOf(p.content);
-      if (args.revision && args.revision !== at) {
-        throw new Error(
-          `${p.title} changed since revision ${args.revision}; read it again (it's at ${at} now)`
-        );
-      }
-      p.content = String(args.content);
-      return changedPad(p);
-    }
+    case "create":
+      return createPad(args);
+    case "write":
+      return writePad(args);
     case "rename": {
       const p = findPad(args.pad);
       const title = String(args.title ?? "").trim();
@@ -2355,18 +2429,8 @@ function padTool(tool: string, args: Json) {
           )
       );
     }
-    case "folder": {
-      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
-      if (!folder) {
-        throw new Error("folder needs folder");
-      }
-      const steps = folder.split("/");
-      for (let i = 1; i <= steps.length; i += 1) {
-        padFolders.add(steps.slice(0, i).join("/"));
-      }
-      everyone({ event: "pads" });
-      return { folders: [...padFolders].sort() };
-    }
+    case "folder":
+      return addPadFolder(args);
     default:
       break;
   }
@@ -4960,19 +5024,7 @@ export const ops: Record<
     const model = maybeTextOf(r, "model");
     const effort = maybeTextOf(r, "effort");
     if (s.status === "working") {
-      // Each one given replaces what was kept, and is dropped when it's what the task has already.
-      const next = { ...s.next };
-      if (provider && provider !== s.provider) {
-        next.provider = provider;
-        next.model = model;
-        next.effort = undefined;
-      } else if (model) {
-        next.model = model === s.model ? undefined : model;
-      }
-      if (effort) {
-        next.effort = effort === s.effort ? undefined : effort;
-      }
-      s.next = next;
+      s.next = keptForNext(s, provider, model, effort);
       board();
     } else if (provider && provider !== s.provider) {
       change(s, {
@@ -5513,6 +5565,72 @@ async function proves(r: Json, data: Socket) {
   }
 }
 
+// A pairing as zerod's web.rs takes it: a P-256 key and the code, five tries at most.
+async function pairBrowser(req: Request) {
+  const { code, key, name } = (await req.json()) as {
+    code: string;
+    key?: string;
+    name?: string;
+  };
+  if (key === undefined) {
+    return Response.json(
+      { error: "That isn't a P-256 public key." },
+      { status: 400 }
+    );
+  }
+  const valid = await crypto.subtle
+    .importKey(
+      "raw",
+      bytes(key),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"]
+    )
+    .then(
+      () => true,
+      () => false
+    );
+  if (!valid) {
+    return Response.json(
+      { error: "That isn't a P-256 public key." },
+      { status: 400 }
+    );
+  }
+  if (tries >= 5) {
+    return Response.json(
+      {
+        error:
+          "That code was used or has expired. Start zerod serve again for a new one.",
+      },
+      { status: 410 }
+    );
+  }
+  if (String(code).replace(/[\s-]/gu, "") !== CODE) {
+    tries += 1;
+    return Response.json({ error: "That code isn't right." }, { status: 403 });
+  }
+  keys.add(key);
+  pairedAt.set(key, now());
+  if (name) {
+    names.set(key, String(name).slice(0, 60));
+  }
+  told("added", names.get(key) ?? "Browser");
+  return Response.json({ paired: true });
+}
+
+// The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
+// serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
+async function version(req: Request, port: number | undefined) {
+  const built = bunFile(`${import.meta.dir}/../dist/version.json`);
+  const ownPort = new URL(req.url).port === String(port);
+  return !liveBuild && ownPort && (await built.exists())
+    ? new Response(built)
+    : Response.json(
+        { build: liveBuild || "dev" },
+        { headers: { "cache-control": "no-store" } }
+      );
+}
+
 // Imported (lib/mock.test.ts), it serves nothing.
 if (import.meta.main) {
   serve<Socket>({
@@ -5528,73 +5646,13 @@ if (import.meta.main) {
         });
       }
       if (path === "/pair" && req.method === "POST") {
-        const { code, key, name } = (await req.json()) as {
-          code: string;
-          key?: string;
-          name?: string;
-        };
-        if (key === undefined) {
-          return Response.json(
-            { error: "That isn't a P-256 public key." },
-            { status: 400 }
-          );
-        }
-        const valid = await crypto.subtle
-          .importKey(
-            "raw",
-            bytes(key),
-            { name: "ECDSA", namedCurve: "P-256" },
-            false,
-            ["verify"]
-          )
-          .then(
-            () => true,
-            () => false
-          );
-        if (!valid) {
-          return Response.json(
-            { error: "That isn't a P-256 public key." },
-            { status: 400 }
-          );
-        }
-        if (tries >= 5) {
-          return Response.json(
-            {
-              error:
-                "That code was used or has expired. Start zerod serve again for a new one.",
-            },
-            { status: 410 }
-          );
-        }
-        if (String(code).replace(/[\s-]/gu, "") !== CODE) {
-          tries += 1;
-          return Response.json(
-            { error: "That code isn't right." },
-            { status: 403 }
-          );
-        }
-        keys.add(key);
-        pairedAt.set(key, now());
-        if (name) {
-          names.set(key, String(name).slice(0, 60));
-        }
-        told("added", names.get(key) ?? "Browser");
-        return Response.json({ paired: true });
+        return pairBrowser(req);
       }
       if (path.startsWith("/api/auth/")) {
         return accountServer(req, path.slice("/api/auth".length));
       }
-      // The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
-      // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
       if (path === "/version.json") {
-        const built = bunFile(`${import.meta.dir}/../dist/version.json`);
-        const ownPort = new URL(req.url).port === String(server.port);
-        return !liveBuild && ownPort && (await built.exists())
-          ? new Response(built)
-          : Response.json(
-              { build: liveBuild || "dev" },
-              { headers: { "cache-control": "no-store" } }
-            );
+        return version(req, server.port);
       }
       const challenge = Array.from(
         crypto.getRandomValues(new Uint8Array(32)),
