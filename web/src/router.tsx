@@ -43,7 +43,9 @@ export function getRouter() {
   return createRouter({
     routeTree,
     scrollRestoration: false,
-    defaultPreload: false,
+    // A link's page code (and the root's loader) from the moment the pointer rests on it or it takes the focus, in
+    // case the click comes before the idle load (__root.tsx) has it.
+    defaultPreload: "intent",
     defaultErrorComponent: Broken,
   });
 }

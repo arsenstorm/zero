@@ -165,9 +165,27 @@ function App() {
   useEffect(() => {
     setMounted(true);
     zero.connect();
-    // New task's code ahead of the click, so its page is there at once (NewTask carries words typed before it is).
-    router.preloadRoute({ to: "/new" }).catch(() => undefined);
-  }, [router]);
+  }, []);
+  // Every page's code once the first screen is in and the page is idle, so no click waits for a file: zerod serves
+  // them uncached, and over the relay one is a round trip with the old page held. Not in the first load's budget.
+  // The lists the rail's pages open on as well: kept from then on (their events read them again), so Later,
+  // Scratchpads and Loops draw them at once, not a skeleton for a round trip.
+  const ready = status === "ready";
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
+      () => {
+        for (const route of Object.values(router.routesById)) {
+          router.loadRouteChunk(route)?.catch(() => undefined);
+        }
+        for (const read of [zero.laterList, zero.padsList, zero.loopsList]) {
+          read().catch(() => undefined);
+        }
+      }
+    );
+  }, [ready, router]);
   // One screen pixel in CSS pixels (0.8 at 125% zoom, 0.5 on a 2x screen), for what must sit on the screen's grid.
   useEffect(() => {
     const set = () =>
