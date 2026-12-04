@@ -373,18 +373,17 @@ function TaskPage() {
                 label="Message"
                 tight
                 stopTip={waiting ? "Stop. Your waiting message starts the next turn" : undefined}
+                offline={lost && !away ? "Can't reach your machine. What you type stays here" : undefined}
                 placeholder={
-                  lost
-                    ? "Can't reach your machine. What you type stays here"
-                    : away
-                      ? `${macName} is offline${since ? ` since ${since}` : ""}`
-                      : paused
-                        ? "Send to resume it, or queue your message"
+                  away
+                    ? `${macName} is offline${since ? ` since ${since}` : ""}`
+                    : paused
+                      ? "Send to resume it, or queue your message"
                       : busy
                         ? conversation?.provider === "opencode" ? "OpenCode answers one message at a time" : "Steer it while it works"
                         : "Reply"
                 }
-                disabled={away || lost}
+                disabled={away}
                 onSend={paused ? sendPaused : (text, images, previews) => zero.send(id, text, images, previews)}
                 onQueue={busy && !away && !paused ? queue : undefined}
                 confirm={paused ? askResume : undefined}

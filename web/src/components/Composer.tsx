@@ -31,6 +31,7 @@ export function Composer({
   upload,
   session,
   disabled,
+  offline,
   tight,
 }: {
   placeholder: string;
@@ -57,6 +58,8 @@ export function Composer({
   session?: string;
   // Off in place, its placeholder saying why (no line of its own: nothing moves).
   disabled?: boolean;
+  // Sending off, typing on (the link lost): why, as the placeholder, or as a line under the words once there are some.
+  offline?: string;
   // A task page's row: its chips as tall as the + and Send (the Mac's 28 pt); New task's are roomier.
   tight?: boolean;
 }) {
@@ -234,14 +237,14 @@ export function Composer({
     },
   }));
 
-  const button = sendButton({ text, files: shown.length, sending, queue: !!onQueue, off: disabled ? placeholder : undefined });
+  const button = sendButton({ text, files: shown.length, sending, queue: !!onQueue, off: disabled ? placeholder : offline });
 
   async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
     const go = onQueue && !now ? onQueue : onSend;
     // As sent: the attachments the words still name, numbered from 1; one whose token was deleted stays behind.
     const { text: words, kept } = compact(text.trim(), files.length);
-    if ((!words && !kept.length) || sending || disabled) return;
+    if ((!words && !kept.length) || sending || disabled || offline) return;
     if (confirm && !(await confirm())) return void box.current?.focus();
     setSending(true);
     setError(null);
@@ -334,7 +337,7 @@ export function Composer({
             submit(undefined, now);
           }
         }}
-        placeholder={placeholder}
+        placeholder={offline ?? placeholder}
         disabled={disabled}
         autoFocus={autoFocus && !touch}
         rows={1}
@@ -346,6 +349,11 @@ export function Composer({
       {problem && (
         <p role="alert" className="-mt-2 text-sm text-red">
           {problem}
+        </p>
+      )}
+      {offline && text && (
+        <p role="status" className="-mt-2 text-sm text-faint">
+          {offline}
         </p>
       )}
       <div className="flex items-center gap-1.5">
