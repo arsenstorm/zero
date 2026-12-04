@@ -5117,6 +5117,13 @@ export const ops: Record<
     if (!setUp(textOf(r, "provider"))) {
       return [];
     }
+    // OpenCode's are an account's (its key's): none with no OpenCode key (zerod's NO_OPENCODE_KEY then).
+    if (
+      r.provider === "opencode" &&
+      !accounts.some((a) => a.cli === "opencode" && !a.pending)
+    ) {
+      return [];
+    }
     if (r.provider === "codex") {
       return [
         {
@@ -5161,6 +5168,16 @@ export const ops: Record<
     const provider = maybeTextOf(r, "provider");
     const model = maybeTextOf(r, "model");
     const effort = maybeTextOf(r, "effort");
+    // As zerod's: OpenCode's session takes a model once it has started (its first answer).
+    if (
+      s.provider === "opencode" &&
+      (provider ?? "opencode") === "opencode" &&
+      !s.items.some((i) => i.kind.type === "agent")
+    ) {
+      throw new Error(
+        "OpenCode hasn't started yet: pick the model with your next message"
+      );
+    }
     if (s.status === "working") {
       s.next = keptForNext(s, provider, model, effort);
       board();

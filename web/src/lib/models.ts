@@ -92,12 +92,13 @@ export function catalogue(provider: Provider, list: unknown): Model[] {
       })
     );
   }
+  const opencode = provider === "opencode";
   return (list as (CodexListed & Partial<OpenCodeListed>)[]).map((m) =>
     defined({
       id: m.id,
       name: m.name,
-      levels: m.levels ?? [],
-      defaultLevel: m.defaultLevel,
+      levels: m.levels ?? (opencode ? openCodeLevels : []),
+      defaultLevel: m.defaultLevel ?? (opencode ? "default" : undefined),
       detail: m.detail,
       provider: m.provider,
     })
@@ -136,6 +137,23 @@ export function levelsOf(
   );
 }
 const levels = (ids: string[]) => ids.map((id) => ({ id, name: capital(id) }));
+
+// zerod's words (seatbelt.rs NO_OPENCODE_KEY) for OpenCode with no key: its list then comes back empty.
+export const NO_OPENCODE_KEY =
+  "This task needs an OpenCode key: Settings › Agents › Add account › OpenCode";
+/** Whether an agent's list, once in (`waiting` while it's asked), says OpenCode has no key to run with. */
+export const needsKey = (
+  provider: Provider,
+  list: Model[] | undefined,
+  waiting: boolean
+) => provider === "opencode" && !waiting && list?.length === 0;
+// OpenCode's efforts, for every model its list gives (it names none): "default" is the model's own (zerod's switch).
+const openCodeLevels: Level[] = [
+  { id: "default", name: "Default" },
+  { id: "low", name: "Low" },
+  { id: "medium", name: "Medium" },
+  { id: "high", name: "High" },
+];
 
 export function modelName(
   provider: Provider,

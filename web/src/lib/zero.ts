@@ -2846,18 +2846,25 @@ class Zero {
       this.call("decide", { session, approval, choice })
     );
   interrupt = (session: string) => this.call("interrupt", { session });
-  // An agent's models, asked for once (again after a failure).
-  models(provider: Provider) {
-    if (this.truth.models[provider]) {
+  // An agent's models, asked for once (again after a failure). OpenCode's are an account's, the ones its key opens
+  // (`signin`, else zerod's default account): asked again for another account, the last one asked kept. A zerod
+  // that lists OpenCode's for no account takes no notice of `signin`.
+  private readonly modelsFor: Partial<Record<Provider, string>> = {};
+  models(provider: Provider, signin?: string | null) {
+    const account = (provider === "opencode" && signin) || undefined;
+    if (this.truth.models[provider] && this.modelsFor[provider] === account) {
       return;
     }
+    this.modelsFor[provider] = account;
+    const mine = () => this.modelsFor[provider] === account;
     this.set({ models: { ...this.truth.models, [provider]: asking } });
     const op =
       provider === "claude"
         ? this.call("claudeModels")
-        : this.call("agentModels", { provider });
+        : this.call("agentModels", { provider, signin: account });
     op.then(
       (list) =>
+        mine() &&
         this.set({
           models: {
             ...this.truth.models,
@@ -2865,6 +2872,7 @@ class Zero {
           },
         }),
       () =>
+        mine() &&
         this.set({ models: { ...this.truth.models, [provider]: undefined } })
     );
   }

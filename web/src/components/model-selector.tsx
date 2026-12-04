@@ -29,7 +29,8 @@ function chipTail(
   if (advising) {
     return ` + ${capital(advising)}`;
   }
-  if (!effort) {
+  // OpenCode's "default" is the model's own: nothing to say.
+  if (!effort || effort === "default") {
     return "";
   }
   return ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}`;
@@ -92,6 +93,9 @@ export function ModelSelector({
   const added = useZero((s) => s.settings?.models);
   const models = (p: Provider) => withAdded(p, lists[p] ?? [], added);
   const ready = useZero((s) => s.status === "ready");
+  // OpenCode's models are its account's: the one this task (or New task) runs as.
+  const signin = account?.signin;
+  const others = account?.others;
   // Asked here once ready: until then, and while the list is out, the chip holds a placeholder, not the agent's name.
   const asked = useRef<boolean>(false);
   const read = useRead();
@@ -107,12 +111,12 @@ export function ModelSelector({
     }
     asked.current = true;
     for (const p of agents.split(" ") as Provider[]) {
-      zero.models(p);
+      zero.models(p, p === provider ? signin : others?.(p));
     }
     if (!zero.state.settings) {
       zero.loadSettings().catch(() => undefined);
     }
-  }, [agents, ready]);
+  }, [agents, ready, provider, signin, others]);
   // The accounts, asked again each time it shows (one may have been added meanwhile).
   const accountable = !!account;
   useEffect(() => {

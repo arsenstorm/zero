@@ -8,8 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { levelsOf, providerName } from "../lib/models";
-import { type SignIn, useZero } from "../lib/zero";
+import {
+  levelsOf,
+  NO_OPENCODE_KEY,
+  needsKey,
+  providerName,
+} from "../lib/models";
+import { asking, type SignIn, useZero } from "../lib/zero";
 import { Mark } from "./mark";
 import {
   type AccountPick,
@@ -235,7 +240,9 @@ function Details({
   pickAdvisor?: (row: Row, advisor: string) => void;
   ref: React.Ref<HTMLDivElement>;
 }) {
-  const models = useZero((s) => s.models[row.provider]) ?? [];
+  const list = useZero((s) => s.models[row.provider]);
+  const models = list ?? [];
+  const keyless = needsKey(row.provider, list, list === asking);
   const accounts = useZero((s) => s.accounts);
   const levels = row.model?.noEffort
     ? []
@@ -276,7 +283,7 @@ function Details({
       className="beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0"
       ref={ref}
     >
-      <ModelAbout row={row} />
+      <ModelAbout note={keyless ? NO_OPENCODE_KEY : undefined} row={row} />
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <div className={`${line} mx-[-16px] mt-3`} />
       )}
@@ -309,8 +316,8 @@ function Details({
   );
 }
 
-// The model's name, its agent and provider, and what it's for.
-function ModelAbout({ row }: { row: Row }) {
+// The model's name, its agent and provider, and what it's for (or `note`: why there is no model to pick).
+function ModelAbout({ row, note }: { row: Row; note?: string }) {
   return (
     <>
       <p
@@ -329,9 +336,9 @@ function ModelAbout({ row }: { row: Row }) {
           </>
         ) : null}
       </p>
-      {row.model?.detail ? (
+      {(note ?? row.model?.detail) ? (
         <p className="text-menu-text mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-pretty">
-          {row.model.detail}
+          {note ?? row.model?.detail}
         </p>
       ) : null}
       {row.model?.context ? (

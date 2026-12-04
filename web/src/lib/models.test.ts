@@ -5,6 +5,8 @@ import {
   guessName,
   levelsOf,
   modelName,
+  NO_OPENCODE_KEY,
+  needsKey,
   readable,
   startAdvisor,
   startFolder,
@@ -120,9 +122,31 @@ test("what each list says of a model, and nothing more", () => {
   ).toEqual({
     id: "opencode-go/glm-5.3",
     name: "glm-5.3",
-    levels: [],
+    levels: ["default", "low", "medium", "high"].map((id) => ({
+      id,
+      name: id[0].toUpperCase() + id.slice(1),
+    })),
+    defaultLevel: "default",
     provider: "opencode-go",
   });
+});
+
+// OpenCode's list is empty with no key (zerod's NO_OPENCODE_KEY): said once in; never while asked, nor for another agent.
+test("an empty OpenCode list says it needs a key, once it's in", () => {
+  expect(needsKey("opencode", [], false)).toBe(true);
+  expect(needsKey("opencode", [], true)).toBe(false);
+  expect(needsKey("opencode", undefined, false)).toBe(false);
+  expect(
+    needsKey(
+      "opencode",
+      catalogue("opencode", [{ id: "a/b", name: "b" }]),
+      false
+    )
+  ).toBe(false);
+  expect(needsKey("codex", [], false)).toBe(false);
+  expect(NO_OPENCODE_KEY).toBe(
+    "This task needs an OpenCode key: Settings › Agents › Add account › OpenCode"
+  );
 });
 
 test("a Claude model's advisors: none weaker than itself, none for another family", () => {
