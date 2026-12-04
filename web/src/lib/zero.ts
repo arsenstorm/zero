@@ -232,6 +232,9 @@ type State = {
   tasks: Summary[];
   conversations: Record<string, Conversation>;
   earlier: Record<string, number>;
+  // Items after the window held (a far jump, or the newest let go while reading up): above 0, the page doesn't hold
+  // the conversation's end.
+  newer: Record<string, number>;
   asks: Ask[];
   workspaces: Workspace[];
   sending: Sending[];
@@ -652,6 +655,7 @@ class Zero {
     tasks: [],
     conversations: {},
     earlier: {},
+    newer: {},
     asks: [],
     workspaces: [],
     sending: [],
@@ -1078,7 +1082,7 @@ class Zero {
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set(this.spaces(w)), () => {});
       case "session":
-        return this.keep(message.conversation as Conversation, message.earlier ?? 0);
+        return this.fresh(message.conversation as Conversation, message.earlier ?? 0);
       case "change":
         return this.change(message.session, message.seq, message.change);
       case "asks": {
@@ -1102,6 +1106,13 @@ class Zero {
           asks: this.truth.asks.map((a) => (a.id === message.ask ? { ...a, output: (a.output ?? "") + message.chunk } : a)),
         });
     }
+  }
+
+  // zerod's newest page of a conversation. Held as a window (newer > 0), the window stays: only the rest is taken.
+  private fresh(conversation: Conversation, earlier: number) {
+    const held = this.truth.conversations[conversation.id];
+    if (!held || !this.truth.newer[conversation.id]) return this.keep(conversation, earlier);
+    this.set({ conversations: { ...this.truth.conversations, [conversation.id]: { ...conversation, items: held.items } } });
   }
 
   // A conversation as zerod sent it, with any older pages already loaded here kept before it.
@@ -1137,7 +1148,11 @@ class Zero {
     if (seq <= held.seq) return;
     if (seq !== held.seq + 1) return void this.recent(session);
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
-    if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.recent(session);
+    if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.toLatest(session);
+    // Held as a window: an item past it isn't drawn; it counts as one more below.
+    if (this.truth.newer[session] && change.type === "item" && !held.items.some((i) => i.id === change.item.id))
+      return this.set({ conversations: { ...this.truth.conversations, [session]: { ...held, seq } }, newer: { ...this.truth.newer, [session]: this.truth.newer[session] + 1 } });
+    if (change.type === "rewound") this.set({ newer: { ...this.truth.newer, [session]: 0 } });
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.truth.earlier[session] ?? 0);
   }
@@ -1146,7 +1161,8 @@ class Zero {
   private told = new Map<string, string>();
   markSeen(session: string) {
     const answer = this.truth.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
-    if (!answer || this.told.get(session) === answer || this.truth.status !== "ready") return;
+    // Held as a window, its last answer held isn't the task's.
+    if (!answer || this.truth.newer[session] || this.told.get(session) === answer || this.truth.status !== "ready") return;
     this.told.set(session, answer);
     // Refused (another Mac's task, as an older zerod answers), it isn't asked again for this answer.
     this.call("seen", { session, answer }).catch(() => {});
@@ -1157,7 +1173,60 @@ class Zero {
   async recent(session: string) {
     if (!(await this.ready(session))) return;
     const result = (await this.call("recent", { session })) as { conversation: Conversation; earlier?: number };
-    if (result?.conversation) this.keep(result.conversation, result.earlier ?? 0);
+    if (result?.conversation) this.fresh(result.conversation, result.earlier ?? 0);
+  }
+
+  // Back to the conversation's end from a window: its newest page in place of what's held.
+  async toLatest(session: string) {
+    this.set({ newer: { ...this.truth.newer, [session]: 0 } });
+    await this.recent(session);
+  }
+
+  // A window of the conversation from that item, in place of what's held (the rail's jump to a message far away).
+  async jump(session: string, from: string) {
+    const got = (await this.call("window", { session, from, limit: 60 })) as { items: Item[]; earlier: number; later: number };
+    const held = this.truth.conversations[session];
+    if (!held || !got?.items.length) return;
+    this.set({
+      conversations: { ...this.truth.conversations, [session]: { ...held, items: got.items } },
+      earlier: { ...this.truth.earlier, [session]: got.earlier },
+      newer: { ...this.truth.newer, [session]: got.later },
+    });
+  }
+
+  // The page after the last item held, put after it, while the window doesn't reach the end.
+  async loadLater(session: string) {
+    const last = this.truth.conversations[session]?.items.at(-1);
+    const before = this.truth.newer[session];
+    if (!last || !before) return;
+    const got = (await this.call("window", { session, after: last.id, limit: 40 })) as { items: Item[]; later: number };
+    const now = this.truth.conversations[session];
+    if (!now || now.items.at(-1)?.id !== last.id) return;
+    const known = new Set(now.items.map((i) => i.id));
+    this.set({
+      conversations: { ...this.truth.conversations, [session]: { ...now, items: [...now.items, ...(got?.items ?? []).filter((i) => !known.has(i.id))] } },
+      // Items that came meanwhile, not drawn, still below.
+      newer: { ...this.truth.newer, [session]: (got?.later ?? 0) + (this.truth.newer[session] ?? 0) - before },
+    });
+  }
+
+  // Only items [from, to) kept: what's let go is counted as earlier and later, read again as the page scrolls to it.
+  trim(session: string, from: number, to: number) {
+    const held = this.truth.conversations[session];
+    if (!held || (from <= 0 && to >= held.items.length)) return;
+    this.set({
+      conversations: { ...this.truth.conversations, [session]: { ...held, items: held.items.slice(from, to) } },
+      earlier: { ...this.truth.earlier, [session]: (this.truth.earlier[session] ?? 0) + from },
+      newer: { ...this.truth.newer, [session]: (this.truth.newer[session] ?? 0) + held.items.length - to },
+    });
+  }
+
+  // A task's page left: it keeps its newest page, as when it was opened, and its rail is read again next time.
+  leave(session: string) {
+    this.outlines.delete(session);
+    if (this.truth.newer[session]) return void this.toLatest(session).catch(() => {});
+    const items = this.truth.conversations[session]?.items.length ?? 0;
+    this.trim(session, items - RECENT, items);
   }
 
   // The page before the first item held, put in front of it; `landing` runs just before it does. `from`: every item
@@ -1184,8 +1253,9 @@ class Zero {
   // call after another, so a burst of changes never reads it twice at once.
   outline(session: string) {
     const items = () => this.truth.conversations[session]?.items ?? [];
+    // Held as a window, the items aren't the newest: the outline as kept until back at the end.
     const read = (this.outlines.get(session) ?? Promise.reject())
-      .then((kept) => extend(kept, items()) ?? Promise.reject())
+      .then((kept) => (this.truth.newer[session] ? kept : (extend(kept, items()) ?? Promise.reject())))
       .catch(async () => {
         await this.ready(session);
         const marks = ((await this.call("outline", { session })) as Mark[]) ?? [];
@@ -1290,12 +1360,12 @@ class Zero {
     if (!got) {
       got = (this.call("image", { path, side, ...(device && { device }) }) as Promise<string>).then((data) => {
         const url = `data:image/jpeg;base64,${data}`;
-        this.seen.set(key, url);
+        this.see(key, url);
         return url;
       });
       got.catch(() => this.pictures.delete(key));
       this.pictures.set(key, got);
-    }
+    } else this.see(key, this.seen.get(key));
     return got;
   }
   private pictures = new Map<string, Promise<string>>();
@@ -1329,7 +1399,12 @@ class Zero {
   }
   // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
   private remember(images: string[], previews: string[]) {
-    images.forEach((path, n) => previews[n] && this.seen.set(`${MESSAGE_SIDE} ${path}`, previews[n]));
+    images.forEach((path, n) => previews[n] && this.see(`${MESSAGE_SIDE} ${path}`, previews[n]));
+  }
+  // Kept as the newest seen; past PICTURES bytes the least recently seen go, fetched again if shown again.
+  private see(key: string, url: string | undefined) {
+    if (url === undefined) return;
+    for (const gone of seeAgain(this.seen, key, url, PICTURES)) this.pictures.delete(gone);
   }
   // Each image as this page already has it, by side and path: fetched, or the preview it was sent with. Drawn from
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
@@ -1657,6 +1732,28 @@ export function apply(c: Conversation, change: Record<string, any>): Conversatio
     default:
       return c;
   }
+}
+
+// zerod's first page of a conversation (server.rs RECENT), what a task left keeps.
+const RECENT = 40;
+// The pictures this page keeps, in characters of their data URLs (a byte each): 50 MB.
+const PICTURES = 50_000_000;
+
+// `key` set to `url` as the newest in `seen` (a Map keeps the order things went in); the oldest dropped while the
+// whole is over `cap` characters, the newest always kept. The keys dropped.
+export function seeAgain(seen: Map<string, string>, key: string, url: string, cap: number) {
+  seen.delete(key);
+  seen.set(key, url);
+  let size = 0;
+  for (const v of seen.values()) size += v.length;
+  const gone: string[] = [];
+  for (const [k, v] of seen) {
+    if (size <= cap || k === key) break;
+    seen.delete(k);
+    size -= v.length;
+    gone.push(k);
+  }
+  return gone;
 }
 
 // An upload's part, as zerod takes them.

@@ -72,7 +72,8 @@ export function prompt(brief: Brief): string {
  *  loaded, and a row's menu opens on tasks never opened. */
 export async function whole(session: string): Promise<Conversation> {
   const read = async () => ((await zero.call("recent", { session })) as { conversation: Conversation; earlier?: number });
-  const held = zero.state.conversations[session];
+  // Held as a window, it lacks the newest: read afresh.
+  const held = zero.state.newer[session] ? undefined : zero.state.conversations[session];
   const fresh = held ? null : await read();
   const start = held ?? fresh!.conversation;
   let items = start.items;

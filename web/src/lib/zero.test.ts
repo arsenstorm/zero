@@ -591,3 +591,55 @@ test("signIns, settings and projectFolders asked together go out once each; afte
   z.socket = null;
   z.proved = false;
 });
+
+test("pictures kept to their cap: the least recently seen go first, the newest always stays", async () => {
+  const { seeAgain } = await import("./zero");
+  const seen = new Map<string, string>();
+  expect(seeAgain(seen, "a", "x".repeat(40), 100)).toEqual([]);
+  expect(seeAgain(seen, "b", "x".repeat(40), 100)).toEqual([]);
+  // Seen again: the newest, so b is the oldest now.
+  expect(seeAgain(seen, "a", "x".repeat(40), 100)).toEqual([]);
+  expect(seeAgain(seen, "c", "x".repeat(40), 100)).toEqual(["b"]);
+  expect([...seen.keys()]).toEqual(["a", "c"]);
+  expect(seeAgain(seen, "d", "x".repeat(500), 100)).toEqual(["a", "c"]);
+  expect([...seen.keys()]).toEqual(["d"]);
+});
+
+test("a conversation held as a window: changes past it count below, a far jump and the way back to the end", async () => {
+  const item = (id: string, type: "user" | "agent" = "agent") => ({ id, kind: type === "user" ? { type, text: id } : { type, text: id, finalAnswer: true }, status: "done" });
+  const base = { id: "w1", provider: "claude", cwd: "/", status: "working", approvals: [], seq: 1 };
+  truth({ conversations: { w1: { ...base, items: ["u1", "a1", "u2", "a2"].map((id) => item(id, id[0] === "u" ? "user" : "agent")) } }, earlier: { w1: 10 }, newer: {} });
+  const change = (seq: number, c: unknown) => (zero as unknown as { change: (s: string, seq: number, c: unknown) => void }).change("w1", seq, c);
+  zero.trim("w1", 2, 4);
+  expect(zero.state.conversations.w1.items.map((i) => i.id)).toEqual(["u2", "a2"]);
+  expect(zero.state.earlier.w1).toBe(12);
+  zero.trim("w1", 0, 1);
+  expect(zero.state.newer.w1).toBe(1);
+  // Windowed: a new item isn't drawn, it counts below; a delta to one held still lands.
+  change(2, { type: "item", item: item("a3") });
+  expect(zero.state.conversations.w1.items.map((i) => i.id)).toEqual(["u2"]);
+  expect(zero.state.newer.w1).toBe(2);
+  expect(zero.state.conversations.w1.seq).toBe(2);
+  const sent = made();
+  const jumped = zero.jump("w1", "u9");
+  expect([sent[0].op, sent[0].fields]).toEqual(["window", { session: "w1", from: "u9", limit: 60 }]);
+  sent[0].resolve({ items: [item("u9", "user"), item("a9")], earlier: 30, later: 5 });
+  await jumped;
+  expect(zero.state.conversations.w1.items.map((i) => i.id)).toEqual(["u9", "a9"]);
+  expect([zero.state.earlier.w1, zero.state.newer.w1]).toEqual([30, 5]);
+  // The page after, while an item came meanwhile: still one below.
+  const more = zero.loadLater("w1");
+  expect(sent[1].fields).toEqual({ session: "w1", after: "a9", limit: 40 });
+  change(3, { type: "item", item: item("a10") });
+  sent[1].resolve({ items: [item("u10", "user")], later: 0 });
+  await more;
+  expect(zero.state.conversations.w1.items.map((i) => i.id)).toEqual(["u9", "a9", "u10"]);
+  expect(zero.state.newer.w1).toBe(1);
+  // Back to the end: zerod's newest page in place of the window.
+  const back = zero.toLatest("w1");
+  expect(zero.state.newer.w1).toBe(0);
+  await tick();
+  sent[2].resolve({ conversation: { ...base, seq: 3, items: [item("u10", "user"), item("a10")] }, earlier: 40 });
+  await back;
+  expect(zero.state.conversations.w1.items.map((i) => i.id)).toEqual(["u9", "a9", "u10", "a10"]);
+});
