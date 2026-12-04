@@ -184,7 +184,7 @@ test("screens", async ({ page }) => {
   await expect(held.getByRole("heading", { name: "Held" })).toBeVisible();
   await expect(held).toContainText("Keep the old names as views");
   if (test.info().project.name === "phone") {
-    const hit = await held.getByRole("button", { name: "Send all", exact: true }).evaluate((el) => el.getBoundingClientRect().height);
+    const hit = await held.getByRole("button", { name: "Send", exact: true }).evaluate((el) => el.getBoundingClientRect().height);
     expect(hit, "Send's tap area").toBeGreaterThanOrEqual(44);
   }
   // The ask card's foot tucks behind the strip, inside its sides: none of the card shows beside it.

@@ -681,7 +681,7 @@ test("a queue goes after the turn, held by Stop", async () => {
   await expect(strip.getByRole("heading", { name: "Held" })).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(said("Held back")).toHaveCount(0);
-  await strip.getByRole("button", { name: "Send all", exact: true }).click();
+  await strip.getByRole("button", { name: "Send", exact: true }).click();
   await expect(said("Held back")).toBeVisible();
   await expect(strip).toHaveCount(0);
 });
