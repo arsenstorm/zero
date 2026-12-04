@@ -23,7 +23,7 @@ export type Seen = {
 
 // The Mac's TaskPeek: beside the sidebar, 4 px above the row's top, while the pointer rests on the row or on the card
 // (a pointer's only: touch has none); a click on it opens the task. Drawn in place, at once, on a menu's card.
-export function Peek({ seen, top, onEnter, onLeave, onOpen }: { seen: Seen; top: number; onEnter: () => void; onLeave: () => void; onOpen: () => void }) {
+export default function Peek({ seen, top, onEnter, onLeave, onOpen }: { seen: Seen; top: number; onEnter: () => void; onLeave: () => void; onOpen: () => void }) {
   const below = top > innerHeight - 260;
   // One line, as in the sidebar: a long name glides to its end while the card shows.
   const title = useRef<HTMLSpanElement>(null);

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
-import { type FocusEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, lazy, type PointerEvent, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { machines, useMacNames } from "../lib/network";
 import { stamp } from "../lib/words";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
@@ -9,7 +9,7 @@ import { type BoardRow, joinAgain, linkLost, nameOf, placeOf, stateTitle, type S
 import { fades } from "./fades";
 import { needsYouIn } from "../lib/rail";
 import { usePick } from "../lib/places";
-import { Peek, type Seen } from "./Peek";
+import type { Seen } from "./Peek";
 import { glide } from "../lib/marquee";
 import { plain } from "../lib/plain";
 import { shownState } from "../lib/board";
@@ -32,6 +32,12 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "./ui/sidebar";
+
+// The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
+// pointer has rested 450 ms on a row.
+const peekCard = () => import("./Peek");
+const Peek = lazy(peekCard);
+if (typeof window !== "undefined") (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(() => void peekCard());
 
 // Until the board comes, Skullet draws four rows' bars in its shape, in the workspace shown (others' rows are hidden).
 const sampleIn = (workspace: string, count: number): BoardRow[] =>
@@ -320,6 +326,7 @@ export function Sidebar() {
         </div>
       </div>
       {peek && peeked && (
+        <Suspense fallback={null}>
         <Peek
           seen={peeked}
           top={peek.top}
@@ -330,6 +337,7 @@ export function Sidebar() {
             navigate({ to: "/t/$id", params: { id: peek.id } });
           }}
         />
+        </Suspense>
       )}
     </Column>
   );
