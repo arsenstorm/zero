@@ -303,7 +303,7 @@ export function Composer({
   useLayoutEffect(() => {
     const el = box.current;
     const holder = el?.parentElement;
-    if (!el || !holder) {
+    if (!(el && holder)) {
       return;
     }
     holder.style.minHeight = `${holder.offsetHeight}px`;
