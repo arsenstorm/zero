@@ -125,6 +125,15 @@ export function keep(email: string | null, secretKey: boolean) {
 interface Socket {
   send: (text: string) => void;
 }
+// The oldest Allow open, answered (accountAllow; the inbox's choose on it).
+export function allow(answer: string) {
+  const ask = open.shift();
+  if (!ask) {
+    return Promise.reject(new Error("No Allow is open"));
+  }
+  ask.answer(answer);
+  return Promise.resolve(ask.what);
+}
 export const accountOps: Record<
   string,
   (ws: Socket, r: Json) => Promise<unknown>
@@ -194,12 +203,5 @@ export const accountOps: Record<
     secretKey: !!kept.admit,
   }),
   // Mock only, for the checks: the user's answer on the Mac to the oldest open Allow ("allow", "refuse" or "expire").
-  accountAllow: (_ws, r) => {
-    const ask = open.shift();
-    if (!ask) {
-      return Promise.reject(new Error("No Allow is open"));
-    }
-    ask.answer(String(r.answer));
-    return Promise.resolve(ask.what);
-  },
+  accountAllow: (_ws, r) => allow(String(r.answer)),
 };

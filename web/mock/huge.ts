@@ -1,8 +1,9 @@
+import type { Item } from "../src/lib/zero";
+
 const AFTER_SPACE = /(?<= )/u;
 
 // A task the size of a lead's after a day (a transcript over 100 MB, thousands of turns), for the memory checks:
 // `mockHuge` (server.ts) seeds it and streams more into it, fast.
-type Json = Record<string, any>;
 
 export const SHOTS = "/Users/you/Zero/shots/";
 const asked = [
@@ -43,7 +44,7 @@ const code = (t: number) =>
   ].join("\n");
 
 // Turn `t`'s items, `at` its start (ms). Every 25th answer shows a screenshot, every 50th message carries one.
-export function hugeTurn(t: number, at: number): Json[] {
+export function hugeTurn(t: number, at: number): Item[] {
   const id = (s: string) => `h${t}${s}`;
   const text = `${asked[t % asked.length]}, round ${t + 1}. Keep the page under 300 MB, and say what you measured, with the numbers before and after.`;
   const shot = `${SHOTS}shot-${t}.png`;

@@ -1,18 +1,51 @@
 // A stand-in for zerod while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 
-import { file as bunFile, hash as bunHash, serve } from "bun";
+import {
+  file as bunFile,
+  hash as bunHash,
+  type ServerWebSocket,
+  serve,
+} from "bun";
 import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { sectionsOf } from "../src/lib/pads";
+import type { Left, Uses } from "../src/lib/details";
+import type { Permissions } from "../src/lib/models";
+import type { Integrations } from "../src/lib/settings";
+import type {
+  Approval,
+  Ask,
+  AskState,
+  Change,
+  Conversation,
+  Issue,
+  IssueState,
+  Item,
+  ItemKind,
+  LaterItem as Later,
+  SessionStatus,
+  TaskUsage,
+  Workspace,
+} from "../src/lib/zero";
 import {
   accountOps,
+  allow,
   keep as keepAccount,
   thisMachine as THIS_MACHINE,
 } from "./account";
 import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
+import {
+  fieldsOf,
+  type Json,
+  maybeTextOf,
+  oneOf,
+  recordsOf,
+  textOf,
+  textsOf,
+} from "./json";
 
 const FRACTION_Z = /\.\d+Z$/u;
 const AFTER_SPACE = /(?<= )/u;
@@ -39,12 +72,10 @@ const AFTER_NEWLINE = /(?<=\n)/u;
 const SLEEP = /sleep (?<seconds>\d+)/u;
 const EXIT = /exit (?<status>\d+)/u;
 
-type Json = Record<string, any>;
-
 const CODE = "483920";
 // The paired browsers' public keys (base64 of the raw P-256 point), as zerod keeps them.
 const keys = new Set<string>();
-const sockets = new Set<any>();
+const sockets = new Set<ServerWebSocket<Socket>>();
 let linkDown = false;
 let silent = new Set<string>();
 let memoryShort: Json | null = null;
@@ -61,22 +92,93 @@ const minutes = (n: number) => now() - n * 60_000;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
 const iso = (ms: number) => new Date(ms).toISOString().replace(FRACTION_Z, "Z");
 
-type Session = Json & {
+// A message queued for a task's next turn (board.rs `queued`).
+interface Queued {
   id: string;
-  items: Json[];
-  seq: number;
-  status: string;
-};
+  text: string;
+  images?: string[];
+}
+// A task as the mock keeps it: its conversation as zerod sends it, and what zerod's board and queue keep beside it.
+type CommandKind = Extract<ItemKind, { type: "command" }>;
+// A command's item with its kind changed (its output, its exit), as zerod sends it again.
+const ranWith = (item: Item, more: Partial<Omit<CommandKind, "type">>): Item =>
+  item.kind.type === "command"
+    ? { ...item, kind: { ...item.kind, ...more } }
+    : item;
+// zerod's approval names the item it's for.
+type MockApproval = Approval & { item?: string | null };
+interface Session extends Omit<Conversation, "approvals"> {
+  approvals: MockApproval[];
+  questions: Json[];
+  queue?: Queued[];
+  held?: boolean;
+  turns?: number;
+  parent?: string | null;
+  next?: {
+    provider?: string;
+    model?: string | null;
+    effort?: string | null;
+    permissions?: Permissions;
+    advisor?: string;
+  };
+  mark?: string;
+  done?: boolean;
+  seen?: string;
+  savedForLater?: boolean;
+  paused?: boolean;
+  wakes?: number;
+  rewound?: Item[];
+}
 const sessions = new Map<string, Session>();
-const asks: Json[] = [];
+// zerod's ask, its agent's host as asks.rs keeps it.
+const PERMISSIONS: Permissions[] = ["auto", "unrestricted"];
+const ISSUE_STATES: IssueState[] = [
+  "you",
+  "over",
+  "working",
+  "waiting",
+  "parked",
+  "done",
+];
+const ASK_STATES: AskState[] = [
+  "waiting",
+  "pending",
+  "running",
+  "answered",
+  "declined",
+  "expired",
+];
+// A note's `needs` hands its task over (board.rs).
+// A run's ask stopped by the user (cancelRun); an MCP server's ask, the server whole.
+type MockAsk = Omit<Ask, "agent" | "mcp"> & {
+  agent: Ask["agent"] & { host?: string };
+  needs?: string | null;
+  stopped?: boolean;
+  mcp?: Json | null;
+};
+const asks: MockAsk[] = [];
+// An ask as an agent's CLI sends it (`zero ask`, `zero note`): zerod's fields read, the rest kept as sent.
+function askOf(a: Json): MockAsk {
+  const agent = fieldsOf(a, "agent");
+  return {
+    ...a,
+    id: textOf(a, "id"),
+    kind: textOf(a, "kind"),
+    title: textOf(a, "title"),
+    body: textOf(a, "body"),
+    options: textsOf(a, "options") ?? [],
+    state: oneOf(a, "state", ASK_STATES),
+    agent: { ...agent, name: textOf(agent, "name") },
+  };
+}
 
 function session(
   id: string,
   label: string,
-  status: string,
-  items: Json[]
+  status: SessionStatus,
+  items: Item[]
 ): Session {
-  const s = {
+  const s: Session = {
     id,
     provider: "claude",
     cwd: "/Users/you/Zero",
@@ -94,23 +196,34 @@ function session(
   return s;
 }
 
-const user = (id: string, text: string, at: number) => ({
+const user = (
+  id: string,
+  text: string,
+  at: number,
+  images?: string[]
+): Item => ({
   id,
-  kind: { type: "user", text },
+  kind: { type: "user", text, ...(images && { images }) },
   status: "done",
   at,
 });
-const withImage = (item: ReturnType<typeof user>, path: string) => ({
-  ...item,
-  kind: { ...item.kind, images: [path] },
-});
-const agent = (id: string, text: string, at: number, finalAnswer = true) => ({
+const agent = (
+  id: string,
+  text: string,
+  at: number,
+  finalAnswer = true
+): Item => ({
   id,
   kind: { type: "agent", text, finalAnswer },
   status: "done",
   at,
 });
-const command = (id: string, line: string, at: number, status = "done") => ({
+const command = (
+  id: string,
+  line: string,
+  at: number,
+  status: Item["status"] = "done"
+): Item => ({
   id,
   kind: {
     type: "command",
@@ -321,9 +434,9 @@ const cmd = (
   id: string,
   line: string,
   at: number,
-  more: Record<string, unknown> = {},
-  status = "done"
-) => ({
+  more: Partial<Omit<CommandKind, "type">> = {},
+  status: Item["status"] = "done"
+): Item => ({
   id,
   kind: {
     type: "command",
@@ -776,13 +889,11 @@ session("s-rtl", "Right to left, held, before an ask", "idle", [
   },
 ]);
 session("s-readme", "Tidy the README", "idle", [
-  withImage(
-    user(
-      "r1",
-      "Tidy the README: shorter install steps, and a section on the CLI. Like this one: [Image #1] (and the clip [Video #1]).",
-      minutes(90)
-    ),
-    "/Users/you/Zero/screenshot.png"
+  user(
+    "r1",
+    "Tidy the README: shorter install steps, and a section on the CLI. Like this one: [Image #1] (and the clip [Video #1]).",
+    minutes(90),
+    ["/Users/you/Zero/screenshot.png"]
   ),
   command("r2", "wc -l README.md", minutes(89)),
   agent(
@@ -913,7 +1024,7 @@ const followed = (
   detail: "",
   ...more,
 });
-const follows: Json[] = [
+const follows: ReturnType<typeof followed>[] = [
   followed(
     "linear/WEB-12",
     "WEB-12 Grant table · In Progress https://linear.app/you/issue/WEB-12",
@@ -946,7 +1057,7 @@ const follows: Json[] = [
   ),
   followed("slack/C0TEAM", "#zero https://you.slack.com/archives/C0TEAM"),
 ];
-const left: Record<string, Json> = {
+const left: Record<string, Left> = {
   "s-lead": {
     task: "s-lead",
     archived: false,
@@ -995,7 +1106,7 @@ left["s-readme"] = {
     },
   ],
 };
-const uses: Record<string, Json> = {
+const uses: Record<string, Uses> = {
   "s-lead": {
     cli: { memory: 412 * 1024 ** 2, cpu: 12 },
     mcp: { memory: 80 * 1024 ** 2, cpu: 1 },
@@ -1106,10 +1217,10 @@ function own(s: Session) {
   const note = asks.findLast(
     (a) => a.agent.name === `zerod-${s.id}` && a.kind === "note"
   );
-  const reply = s.items
-    .findLast((i) => i.kind.type === "agent")
-    ?.kind.text.split("\n")[0];
-  const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
+  const said = s.items.findLast((i) => i.kind.type === "agent");
+  const reply =
+    said?.kind.type === "agent" ? said.kind.text.split("\n")[0] : undefined;
+  const last = said?.id;
   const replied = last && s.seen === last ? "read" : "answered";
   // Paused shows whatever it was doing (board.rs `paused`). The user's status (a confirmed note) is taken over all but a
   // pause and an open ask, and Done not over a running turn.
@@ -1155,7 +1266,7 @@ const team = (leadId: string): Session[] =>
     .filter((w) => w.parent === leadId)
     .flatMap((w) => [w, ...team(w.id)]);
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
-function row(s: Session): any {
+function row(s: Session) {
   const mine = own(s);
   const members = team(s.id).map((w) => ({
     session: w.id,
@@ -1169,17 +1280,7 @@ function row(s: Session): any {
       ? "needsYou"
       : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  // A failed turn puts its lead in trouble, with what went wrong (the board's `trouble`), unless it needs the user.
-  const failed = (s as any).failure?.message as string | undefined;
-  if (failed && state !== "needsYou") {
-    return {
-      ...row({ ...s, failure: undefined } as Session),
-      state: "trouble",
-      own: "trouble",
-      trouble: failed,
-    };
-  }
-  return {
+  const base = {
     session: s.id,
     task: s.label,
     workspace: s.workspace ?? "zero",
@@ -1198,6 +1299,11 @@ function row(s: Session): any {
     ...(s.next && { next: s.next }),
     ...(s.wakes && { wakes: s.wakes }),
   };
+  // A failed turn puts its lead in trouble, with what went wrong (the board's `trouble`), unless it needs the user.
+  const failed = s.failure?.message;
+  return failed && state !== "needsYou"
+    ? { ...base, state: "trouble", own: "trouble", trouble: failed }
+    : base;
 }
 // Not running, last known Waiting: its row says Offline (Bar.swift `shown`).
 Object.assign(
@@ -1210,7 +1316,7 @@ Object.assign(
 
 // The workspaces, in the user's order (workspaces.rs): Zero always first and always there, one with a very long name,
 // one with an emoji, a couple with none of their tasks.
-const workspaces: Json[] = [
+const workspaces: Workspace[] = [
   { id: "zero", name: "Zero", glyph: "", color: "" },
   { id: "acme", name: "Acme Web", glyph: "globe", color: "teal" },
   { id: "billing", name: "Billing", glyph: "credit-card", color: "orange" },
@@ -1365,7 +1471,7 @@ function post(
 ) {
   // Behind a long command, the CLI holds it: written, not yet read by the model (zerod's `delivery`).
   const held = s.stuck && !text.startsWith("<!-- from: ");
-  const kind = {
+  const kind: ItemKind = {
     type: "user",
     text,
     sent,
@@ -1393,7 +1499,7 @@ function yourMessage(s: Session, id: string) {
   if (item?.kind.type !== "user" || item.kind.text.startsWith("<!-- from: ")) {
     throw new Error("That isn't a message of yours");
   }
-  return { at, item };
+  return { at, item, kind: item.kind };
 }
 // What a rewind to `at` removes: it, the answers and the messages after it.
 const going = (s: Session, at: number) =>
@@ -1521,8 +1627,10 @@ async function accountServer(req: Request, path: string): Promise<Response> {
   return no(501, "The mock's account server doesn't do that");
 }
 
-const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
-const everyone = (message: Json) => {
+const send = (ws: ServerWebSocket<Socket>, message: object) => {
+  ws.send(JSON.stringify(message));
+};
+const everyone = (message: object) => {
   for (const ws of sockets) {
     if (ws.data.subscribed) {
       send(ws, message);
@@ -1530,7 +1638,7 @@ const everyone = (message: Json) => {
   }
 };
 // To each subscriber: with `macs`, the other Macs' rows too (federation.rs's board: an away Mac has none).
-const rowsFor = (ws: any) => [
+const rowsFor = (ws: ServerWebSocket<Socket>) => [
   ...leads().map(row),
   ...(ws.data.macs ? macRows() : []),
 ];
@@ -1545,12 +1653,12 @@ const board = () => {
 // An issue's row as `zero issue` sets it, its steps from one before it (model.rs Issue::set, shortened).
 function issue(
   ticket: string,
-  state: string,
+  state: IssueState,
   text: string,
   since: number,
-  more: Json = {},
-  before?: Json
-): Json {
+  more: Partial<Issue> = {},
+  before?: Issue
+): Issue {
   const history = [
     ...(before?.history ?? []),
     { state, text, at: since },
@@ -1564,7 +1672,7 @@ function issue(
     ...more,
   };
 }
-function change(s: Session, event: Json) {
+function change(s: Session, event: Change) {
   s.seq += 1;
   if (event.type === "item") {
     const at = s.items.findIndex((i) => i.id === event.item.id);
@@ -1577,7 +1685,7 @@ function change(s: Session, event: Json) {
     const item = s.items.find((i) => i.id === event.item);
     if (item?.kind.type === "command") {
       item.kind.output += event.text;
-    } else if (item) {
+    } else if (item && "text" in item.kind) {
       item.kind.text += event.text;
     }
   } else if (event.type === "status") {
@@ -1607,7 +1715,7 @@ function change(s: Session, event: Json) {
     s.workspace = event.workspace;
   } else if (event.type === "issue") {
     s.issues = [
-      ...(s.issues ?? []).filter((i: Json) => i.ticket !== event.issue.ticket),
+      ...(s.issues ?? []).filter((i) => i.ticket !== event.issue.ticket),
       event.issue,
     ];
   }
@@ -1642,10 +1750,9 @@ async function streamHuge(s: Session) {
     change(s, {
       type: "item",
       item: {
-        ...ran,
+        ...ranWith(ran, { output: "", exitCode: null }),
         status: "running",
         at: now(),
-        kind: { ...ran.kind, output: "", exitCode: null },
       },
     });
     await inTurn(outputLines(t), async (out) => {
@@ -1660,11 +1767,7 @@ async function streamHuge(s: Session) {
     );
     change(s, {
       type: "item",
-      item: {
-        ...shown,
-        status: "done",
-        kind: { ...shown.kind, exitCode: 0 },
-      },
+      item: { ...ranWith(shown, { exitCode: 0 }), status: "done" },
     });
     change(s, { type: "item", item: { ...edited, at: now() } });
     change(s, { type: "item", item: { ...said, at: now() } });
@@ -1684,10 +1787,10 @@ async function streamHuge(s: Session) {
         change(s, { type: "delta", item: id, text: word });
       }
     });
-    change(s, {
-      type: "item",
-      item: { ...s.items.find((i) => i.id === id), status: "done" },
-    });
+    const answered = s.items.find((i) => i.id === id);
+    if (answered) {
+      change(s, { type: "item", item: { ...answered, status: "done" } });
+    }
     return nextTurn(t + 1);
   };
   await nextTurn(s.items.length);
@@ -1710,7 +1813,7 @@ async function turn(s: Session, reply: string, pace = 40) {
   edit(s.id, send);
   change(s, {
     type: "item",
-    item: { ...step, status: "done", kind: { ...step.kind, exitCode: 0 } },
+    item: { ...ranWith(step, { exitCode: 0 }), status: "done" },
   });
   const id = `a-${now()}`;
   // Running while it streams, as zerod's adapters send a reply, then done with all it said.
@@ -1742,7 +1845,9 @@ async function turn(s: Session, reply: string, pace = 40) {
   };
   await stream(reply.split(AFTER_SPACE));
   const said = s.items.find((i) => i.id === id);
-  change(s, { type: "item", item: { ...said, status: "done" } });
+  if (said) {
+    change(s, { type: "item", item: { ...said, status: "done" } });
+  }
   s.turns -= 1;
   if (s.turns > 0) {
     return;
@@ -1775,7 +1880,7 @@ async function turn(s: Session, reply: string, pace = 40) {
 function respond(s: Session, text: string) {
   // The mock's own: "approve my edit" asks to change three files.
   if (APPROVE_MY_EDIT.test(text)) {
-    const approval = {
+    const approval: MockApproval = {
       id: `ap-${now()}`,
       item: null,
       kind: "fileChange",
@@ -1796,7 +1901,7 @@ function respond(s: Session, text: string) {
     return;
   }
   if (APPROVE_ME.test(text)) {
-    const approval = {
+    const approval: MockApproval = {
       id: `ap-${now()}`,
       item: null,
       kind: "command",
@@ -1847,7 +1952,7 @@ function respond(s: Session, text: string) {
     turn(s, `Fake reply to: ${text}`);
     return;
   }
-  const ask = {
+  const ask: MockAsk = {
     id: `ask-${now()}`,
     kind: "choice",
     title: "Which one?",
@@ -1919,7 +2024,8 @@ function start(r: Json, parent?: string) {
   }
   const s = session(
     id,
-    r.label ?? r.prompt.split(" ").slice(0, 5).join(" "),
+    maybeTextOf(r, "label") ??
+      textOf(r, "prompt").split(" ").slice(0, 5).join(" "),
     "starting",
     []
   );
@@ -1931,21 +2037,24 @@ function start(r: Json, parent?: string) {
     model: r.model ?? null,
     effort: r.effort ?? null,
     advisor: r.advisor ?? null,
-    ...(r.signin && { signin: r.signin }),
+    ...(r.signin ? { signin: r.signin } : {}),
   });
   if (parent) {
     s.parent = parent;
   }
   board();
   setTimeout(() => {
-    const first = user(`u-${now()}`, r.prompt, now());
+    const images = textsOf(r, "images");
     change(s, {
       type: "item",
-      item: r.images?.length
-        ? { ...first, kind: { ...first.kind, images: r.images } }
-        : first,
+      item: user(
+        `u-${now()}`,
+        textOf(r, "prompt"),
+        now(),
+        images?.length ? images : undefined
+      ),
     });
-    respond(s, r.prompt);
+    respond(s, textOf(r, "prompt"));
   }, 200);
   return { session: id };
 }
@@ -1962,13 +2071,14 @@ const spawn = (leadId: string, prompt: string, label?: string) =>
   start({ prompt, label }, leadId);
 
 // Later (later.rs): notes and tasks saved whole, with what zerod refuses and its order: open first, then the newest.
-type LaterItem = Json & {
-  id: string;
-  note: string;
+// later.rs's item: what the page lists (src/lib/zero.ts LaterItem), and what it keeps beside it.
+type LaterItem = Omit<Later, "artifact"> & {
   artifact: string;
-  created: number;
-  done: boolean;
-  suggested: boolean;
+  workspace: string | null;
+  saved: number;
+  updated: number;
+  version: number;
+  versions: string[];
 };
 const seconds = (ms: number) => Math.floor(ms / 1000);
 let laterId = 0;
@@ -2283,24 +2393,26 @@ function saveLater(r: Json): LaterItem {
     laterId += 1;
   }
   const id = given ?? `l${laterId}x`;
-  const item = {
+  const at = typeof r.at === "number" ? r.at : now();
+  const resume = maybeTextOf(r, "resume");
+  const item: LaterItem = {
     id,
     note,
-    artifact: r.artifact ?? "",
-    from: r.from ?? null,
-    task: r.task ?? null,
-    workspace: r.workspace ?? null,
-    links: r.links ?? [],
+    artifact: maybeTextOf(r, "artifact") ?? "",
+    from: maybeTextOf(r, "from") ?? null,
+    task: maybeTextOf(r, "task") ?? null,
+    workspace: maybeTextOf(r, "workspace") ?? null,
+    links: textsOf(r, "links") ?? [],
     files: [],
-    created: seconds(r.at ?? now()),
-    saved: r.at ?? now(),
+    created: seconds(at),
+    saved: at,
     updated: seconds(now()),
     done: false,
     suggested: !r.asked && !!r.from,
     version: 1,
     versions: [],
     link: `zero://later/${id}`,
-    ...(r.resume && { resume: r.resume }),
+    ...(resume && { resume }),
   };
   shelved.push(item);
   return item;
@@ -2432,7 +2544,7 @@ const defaults: Record<string, string> = { claude: "c-work" };
 // Their usage as their CLIs last said it (model.rs Usage, Unix seconds): the default near its week's limit, the other at
 // its 5-hour one; when a turn last ended on each; the models a provider refused one.
 const secs = (ms: number) => Math.floor(ms / 1000);
-const usage: Record<string, Json> = {
+const usage: Record<string, TaskUsage> = {
   "c-work": {
     limited: false,
     resetsAt: null,
@@ -2510,7 +2622,7 @@ const refused: Record<string, string[]> = {
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
 const awaitingCode = new Set<string>();
 // Those that went without signing in, for ten minutes, in zerod's words (signins.rs `failed`): never a cancelled one.
-const failed: Record<string, Json> = {};
+const failed: Record<string, { cli: string; reason?: string; at: number }> = {};
 const signins = () => everyone({ event: "signins" });
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
@@ -2802,12 +2914,12 @@ const mcpServers: Json[] = [
 ];
 const hidden = (server: Json) => ({
   ...server,
-  env: server.env.map((v: Json) => ({ ...v, value: null })),
-  headers: server.headers.map((v: Json) => ({ ...v, value: null })),
+  env: recordsOf(server, "env").map((v) => ({ ...v, value: null })),
+  headers: recordsOf(server, "headers").map((v) => ({ ...v, value: null })),
 });
 const mcpChanged = () => everyone({ event: "mcp" });
 // Connections (server/integrations.rs state_of): GitHub through gh, one Slack workspace, Linear not connected.
-const integrations: Json = {
+const integrations: Integrations = {
   github: "you",
   linear: null,
   linearTeams: [],
@@ -2944,7 +3056,7 @@ const told = (what: "added" | "removed", name: string, kind = "browser") =>
     kind,
     at: Math.round(now() / 1000),
   });
-const devicesFor = (ws: any) => [
+const devicesFor = (ws: ServerWebSocket<Socket>) => [
   ...[...keys].map((key) => ({
     key,
     name: names.get(key) ?? "Browser",
@@ -2994,8 +3106,8 @@ const macTask = (
   id: string,
   label: string,
   workspace: string,
-  items: Json[],
-  status = "idle"
+  items: Item[],
+  status: SessionStatus = "idle"
 ) => {
   const s = session(`${id}@${mac.short}`, label, status, items);
   Object.assign(s, { device: mac.key, workspace, cwd: "/Users/them/Zero" });
@@ -3132,7 +3244,7 @@ const joined: {
   removed?: boolean;
 }[] = [];
 const levelOf = (r: Json) => {
-  const level = String(r.args?.level ?? "work");
+  const level = String(fieldsOf(r, "args").level ?? "work");
   if (level === "owner") {
     throw new Error(
       "A Mac linked in Zero's page is at Watch or Work, never Owner"
@@ -3155,46 +3267,53 @@ let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null =
   null;
 
 // Every op the mock answers: lib/mock.test.ts checks the pages call none it lacks.
-export const ops: Record<string, (ws: any, r: Json) => unknown> = {
+export const ops: Record<
+  string,
+  // null: an op as an agent or the Mac makes it (POST /op), on no page's socket.
+  (ws: ServerWebSocket<Socket> | null, r: Json) => unknown
+> = {
   // The user saw a task's reply (its answer's item): Replied settles to read for every device (daemon mark_seen).
   // The task's menu (TaskMenu.tsx): renamed, the user's word on where it stands (until their next message), paused,
   // its agent restarted, moved under a lead or let go of one, introduced to another task, asked for a status update.
   label: (_ws, r) => {
-    const s = task(r.session);
-    s.label = r.label;
-    s.ticket = r.ticket ?? null;
+    const s = task(textOf(r, "session"));
+    s.label = maybeTextOf(r, "label") ?? null;
+    s.ticket = maybeTextOf(r, "ticket") ?? null;
     change(s, { type: "named", label: s.label, ticket: s.ticket });
     board();
     return null;
   },
   setStatus: (_ws, r) => {
-    if (!["done", "waiting", "blocked"].includes(r.state)) {
+    const state = textOf(r, "state");
+    if (!["done", "waiting", "blocked"].includes(state)) {
       throw new Error("A task's status is one of done, waiting or blocked");
     }
-    task(r.session).mark = r.state;
+    task(textOf(r, "session")).mark = state;
     board();
     return null;
   },
   pause: (_ws, r) => {
-    for (const id of r.sessions) {
+    const ids = textsOf(r, "sessions") ?? [];
+    for (const id of ids) {
       task(id).paused = true;
     }
     board();
-    return r.sessions;
+    return ids;
   },
   unpause: (_ws, r) => {
-    for (const id of r.sessions) {
+    const ids = textsOf(r, "sessions") ?? [];
+    for (const id of ids) {
       task(id).paused = false;
       if (task(id).status === "idle") {
         drain(task(id));
       }
     }
     board();
-    return r.sessions;
+    return ids;
   },
   // Its stopped agent started in the background (session.rs resume): idle, ready for the message.
   resume: (_ws, r) => {
-    const s = task(r.session);
+    const s = task(textOf(r, "session"));
     if (s.status === "offline") {
       change(s, { type: "status", status: "idle" });
       board();
@@ -3202,23 +3321,24 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   restartAgent: (_ws, r) => {
-    task(r.session);
+    task(textOf(r, "session"));
     return null;
   },
   setParent: (_ws, r) => {
-    const s = task(r.session);
-    s.parent = r.args?.parent ? task(r.args.parent).id : undefined;
+    const s = task(textOf(r, "session"));
+    const parent = maybeTextOf(fieldsOf(r, "args"), "parent");
+    s.parent = parent ? task(parent).id : undefined;
     board();
     return null;
   },
   introduce: (_ws, r) => {
-    task(r.session);
-    task(r.args?.other);
+    task(textOf(r, "session"));
+    task(textOf(fieldsOf(r, "args"), "other"));
     return null;
   },
   // The command a message waits behind, stopped: the model reads the held message, and the turn goes on.
   stopCommand: (_ws, r) => {
-    const s = task(r.session);
+    const s = task(textOf(r, "session"));
     const step = s.items.find((i) => i.id === r.item && i.status === "running");
     if (!step || s.stuck !== step.id) {
       throw new Error("That command isn't running");
@@ -3226,40 +3346,37 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     s.stuck = undefined;
     change(s, {
       type: "item",
-      item: {
-        ...step,
-        status: "failed",
-        kind: { ...step.kind, exitCode: 143 },
-      },
+      item: { ...ranWith(step, { exitCode: 143 }), status: "failed" },
     });
-    const held = s.items.filter(
-      (i) =>
-        i.kind.type === "user" &&
-        i.kind.delivery &&
-        (i.kind.delivery.received === null ||
-          i.kind.delivery.received === undefined)
+    const held = s.items.flatMap((i) =>
+      i.kind.type === "user" &&
+      i.kind.delivery &&
+      (i.kind.delivery.received === null ||
+        i.kind.delivery.received === undefined)
+        ? [{ item: i, kind: i.kind, delivery: i.kind.delivery }]
+        : []
     );
-    for (const i of held) {
+    for (const { item, kind, delivery } of held) {
       change(s, {
         type: "item",
         item: {
-          ...i,
-          kind: {
-            ...i.kind,
-            delivery: { ...i.kind.delivery, received: now() },
-          },
+          ...item,
+          kind: { ...kind, delivery: { ...delivery, received: now() } },
         },
       });
     }
-    s.turns -= 1;
+    s.turns = (s.turns ?? 0) - 1;
     respond(s, held.at(-1)?.kind.text ?? "");
     return null;
   },
   // Going back to a message of yours (rewind.rs): every message has its folder kept here, two files changed since.
   rewindPreview: (_ws, r) => {
-    const { at } = yourMessage(task(r.session), r.message);
+    const { at } = yourMessage(
+      task(textOf(r, "session")),
+      textOf(r, "message")
+    );
     return {
-      messages: going(task(r.session), at),
+      messages: going(task(textOf(r, "session")), at),
       snapshot: true,
       files: 2,
       insertions: 16,
@@ -3268,8 +3385,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
   },
   rewind: (_ws, r) => {
-    const s = task(r.session);
-    const { at, item } = yourMessage(s, r.message);
+    const s = task(textOf(r, "session"));
+    const { at, item, kind } = yourMessage(s, textOf(r, "message"));
     if (
       r.messages !== null &&
       r.messages !== undefined &&
@@ -3289,14 +3406,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       board();
     }
     return {
-      text: item.kind.text,
-      images: item.kind.images ?? [],
+      text: kind.text,
+      images: kind.images ?? [],
       code: null,
       undo: r.code ? `refs/zero/${s.id}/restore-${now()}` : null,
     };
   },
   unrewind: (_ws, r) => {
-    const s = task(r.session);
+    const s = task(textOf(r, "session"));
     if (r.conversation) {
       if (!s.rewound) {
         throw new Error("There's no rewind to undo: something was said since");
@@ -3309,8 +3426,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   branch: (_ws, r) => {
-    const s = task(r.session);
-    const { at, item } = yourMessage(s, r.message);
+    const s = task(textOf(r, "session"));
+    const { at, kind } = yourMessage(s, textOf(r, "message"));
     const b = session(
       `s-${now()}-branch`,
       `${s.label} (branch)`,
@@ -3326,25 +3443,25 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     board();
     return {
       session: b.id,
-      text: item.kind.text,
-      images: item.kind.images ?? [],
+      text: kind.text,
+      images: kind.images ?? [],
     };
   },
   // Zero's words to it, as zerod gives them to the agent (`<!-- from: zero -->` first).
   notify: (_ws, r) => {
     post(
-      task(r.session),
-      `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`,
+      task(textOf(r, "session")),
+      `<!-- from: ${maybeTextOf(r, "from") ?? "zero"} -->\n${textOf(r, "text")}`,
       undefined
     );
     return null;
   },
   seen: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
-    s.seen = r.answer;
+    s.seen = maybeTextOf(r, "answer");
     board();
     return null;
   },
@@ -3450,7 +3567,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return { step };
   },
   pairCode: (_ws, r) => {
-    if (r.args?.kind !== "mac") {
+    if (fieldsOf(r, "args").kind !== "mac") {
       throw new Error(
         "Zero's page makes a code for a Mac only: add a browser with Add device"
       );
@@ -3464,7 +3581,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   pairWith: (_ws, r) => {
     lastLevel = levelOf(r);
-    const link = String(r.args?.link ?? "").trim();
+    const link = String(fieldsOf(r, "args").link ?? "").trim();
     if (!link.startsWith("zero://pair?")) {
       throw new Error(
         "That isn't a pair link: copy it from the other Mac's Add device"
@@ -3475,14 +3592,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   tunnel: () => ({ pairings }),
   pairConfirm: async (_ws, r) => {
-    const at = pairings.findIndex((pairing) => pairing.id === r.args?.pairing);
+    const at = pairings.findIndex(
+      (pairing) => pairing.id === fieldsOf(r, "args").pairing
+    );
     if (at < 0) {
       throw new Error(
         "That pairing has ended: it was cancelled, or took longer than five minutes"
       );
     }
     const [p] = pairings.splice(at, 1);
-    if (r.args?.ok !== true) {
+    if (fieldsOf(r, "args").ok !== true) {
       throw new Error("Cancelled: neither Mac keeps the other");
     }
     await new Promise((done) => setTimeout(done, 300));
@@ -3498,7 +3617,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
   },
   ...accountOps,
-  devices: (ws) => devicesFor(ws),
+  devices: (ws) => devicesFor(must(ws, "A page's socket")),
   // As zerod's (PROTOCOL.md): the name kept as plain text, then a devices event.
   renameDevice: (_ws, r) => {
     const key = String(r.key ?? "");
@@ -3531,7 +3650,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       addedAt: now() / 1000,
       state: "online",
       via: "direct",
-    } as any);
+    });
     everyone({ event: "devices" });
     told("added", String(r.name), String(r.kind ?? "browser"));
     return null;
@@ -3677,7 +3796,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   }),
   // As zerod's: a field left out is kept.
   saveBrowserSettings: (_ws, r) => {
-    const next = r.browser ?? {};
+    const next = fieldsOf(r, "browser");
     if (Array.isArray(next.blocked)) {
       browserKept.blocked = next.blocked.map(String);
     }
@@ -3692,7 +3811,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A check's switch: every op from a page waits `ms` before it runs (a slow relay), and those in `fail` are refused
   // then, changing nothing (the optimistic changes' undo). With neither, back to at once.
   mockSlow: (_ws, r) => {
-    slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] };
+    slow = { ms: Number(r.ms ?? 0), fail: textsOf(r, "fail") ?? [] };
     return null;
   },
   // A check's switch (not zerod's): whether this zerod is on a relay.
@@ -3860,7 +3979,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A check's switch: these ops are never answered (a reply lost, zerod stuck on one), until `ops` is empty again.
   mockSilent: (_ws, r) => {
-    silent = new Set(r.ops ?? []);
+    silent = new Set(textsOf(r, "ops") ?? []);
     return null;
   },
   // zerod starts again on the same port: every connection closes, and the page connects again.
@@ -3877,7 +3996,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   watchFiles: (ws, r) =>
     macOf(r.session)
       ? Promise.reject(new Error("No such task"))
-      : fileOps.watchFiles(ws, r),
+      : fileOps.watchFiles(must(ws, "A page's socket"), r),
   settings: () => ({
     ...settings,
     ...writes,
@@ -3892,7 +4011,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     for (const key of settingKeys) {
       if (r[key] !== undefined) {
         settings[key] =
-          key === "stuck" ? { ...stuckDefaults, ...r.stuck } : r[key];
+          key === "stuck"
+            ? { ...stuckDefaults, ...fieldsOf(r, "stuck") }
+            : r[key];
       }
     }
     for (const key of ["slackPosts", "linearChanges"] as const) {
@@ -3953,7 +4074,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // Agents › Defaults › Git's lookups on GitHub (server.rs git): "nobody" isn't an account.
   gitAccount: (_ws, r) => {
-    const login = String(r.args?.login ?? "")
+    const login = String(fieldsOf(r, "args").login ?? "")
       .trim()
       .replace(LEADING_AT, "");
     if (!login || login === "nobody") {
@@ -3966,7 +4087,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
   },
   gitCheck: (_ws, r) => ({
-    title: r.args?.login === "zero-agent" ? "Zero agents (signing)" : null,
+    title:
+      fieldsOf(r, "args").login === "zero-agent"
+        ? "Zero agents (signing)"
+        : null,
   }),
   gitTokenStatus: () => ({ configured: false }),
   // Each account's usage read again (signins.rs read_now), then a signins event.
@@ -3980,7 +4104,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   }),
   // A URL server's sign-in page (server.rs mcp_sign_in): it finishes in a browser on zerod's machine.
   mcpSignIn: (_ws, r) => {
-    const server = mcpServers.find((s) => s.id === r.args?.server);
+    const server = mcpServers.find((s) => s.id === fieldsOf(r, "args").server);
     if (!server?.url) {
       throw new Error("Which server?");
     }
@@ -3993,8 +4117,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As mcp_servers.rs save: a name, a command or a URL; a Keychain or command value never kept; a file value left out
   // keeps the one it had.
   saveMcpServer: (_ws, r) => {
-    const server = { ...r.server, name: String(r.server?.name ?? "").trim() };
-    if (!server.name) {
+    const given = fieldsOf(r, "server");
+    const name = String(given.name ?? "").trim();
+    const server: Json = { ...given, name };
+    if (!name) {
       throw new Error("A server needs a name");
     }
     if (
@@ -4005,7 +4131,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const kept = mcpServers.find((s) => s.id === server.id);
     for (const field of ["env", "headers"]) {
       // A value read from a file keeps the one kept when none is given; any other is never kept.
-      server[field] = (server[field] ?? []).map((v: Json) => {
+      server[field] = recordsOf(server, field).map((v) => {
         if (v.from !== "file") {
           return { ...v, value: null };
         }
@@ -4015,15 +4141,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         return {
           ...v,
           value:
-            kept?.[field].find(
-              (o: Json) => o.name === v.name && o.from === "file"
+            (kept ? recordsOf(kept, field) : []).find(
+              (o) => o.name === v.name && o.from === "file"
             )?.value ?? null,
         };
       });
     }
     if (!server.id) {
       const base =
-        server.name
+        name
           .toLowerCase()
           .replace(/[^a-z0-9]+/gu, "-")
           .replace(/^-|-$/gu, "") || "server";
@@ -4072,7 +4198,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (r.token !== "xoxp-good") {
       throw new Error("Slack auth.test: invalid_auth");
     }
-    if (!integrations.slack.some((t: Json) => t.team.id === "T2")) {
+    if (!integrations.slack.some((t) => t.team.id === "T2")) {
       integrations.slack.push({
         team: { id: "T2", name: "Side project", domain: "side" },
         channels: [],
@@ -4081,9 +4207,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return integrations;
   },
   disconnectSlack: (_ws, r) => {
-    integrations.slack = integrations.slack.filter(
-      (t: Json) => t.team.id !== r.team
-    );
+    integrations.slack = integrations.slack.filter((t) => t.team.id !== r.team);
     return integrations;
   },
   refreshSlack: () => integrations,
@@ -4094,21 +4218,23 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     }
     return projects;
   },
-  upload: (_ws, r) => keep(r.name, r.data),
+  upload: (_ws, r) => keep(textOf(r, "name"), textOf(r, "data")),
   uploadPart: (_ws, r) => {
-    parts.set(r.upload, [
-      ...(parts.get(r.upload) ?? []),
-      Buffer.from(r.data, "base64"),
+    const upload = textOf(r, "upload");
+    parts.set(upload, [
+      ...(parts.get(upload) ?? []),
+      Buffer.from(textOf(r, "data"), "base64"),
     ]);
     return null;
   },
   uploadDone: (_ws, r) => {
-    const whole = Buffer.concat(parts.get(r.upload) ?? []);
-    parts.delete(r.upload);
+    const upload = textOf(r, "upload");
+    const whole = Buffer.concat(parts.get(upload) ?? []);
+    parts.delete(upload);
     if (whole.length !== r.size) {
       throw new Error("The upload's parts don't make its size");
     }
-    return keep(r.name, whole.toString("base64"));
+    return keep(textOf(r, "name"), whole.toString("base64"));
   },
   image: (_ws, r) => {
     // The huge task's screenshots: one picture under many paths, each fetched (and decoded) on its own, as real ones are.
@@ -4116,7 +4242,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       shot ??= png(1600, 1000).toString("base64");
       return shot;
     }
-    const data = files.get(r.path);
+    const data = files.get(textOf(r, "path"));
     if (!data) {
       throw new Error("Not a file a device may read");
     }
@@ -4124,37 +4250,41 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   hello: () => ({ version: 1, relay: relayed, bridge: true }),
   board: () => leads().map(row),
-  list: (_ws, r) =>
-    [...sessions.values()]
-      .filter((s) => !s.device)
-      .map(summary)
-      .concat(r.macs ? macSummaries() : []),
-  spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
+  list: (_ws, r) => [
+    ...[...sessions.values()].filter((s) => !s.device).map(summary),
+    ...(r.macs ? macSummaries() : []),
+  ],
+  spawn: (_ws, r) =>
+    spawn(textOf(r, "session"), textOf(r, "prompt"), maybeTextOf(r, "label")),
   // An agent's ask or note, as the CLI's socket takes it (`zero note`, `zero ask`).
   create: (_ws, r) => {
     // An ask is about the agent's words just before it in this turn (about.rs `automatic`).
-    const items: Json[] =
-      sessions.get(r.ask.agent.name.replace(ZEROD, ""))?.items ?? [];
+    const ask = askOf(fieldsOf(r, "ask"));
+    const items = sessions.get(ask.agent.name.replace(ZEROD, ""))?.items ?? [];
     const turnItems = items.slice(
       items.findLastIndex((i) => i.kind.type === "user") + 1
     );
-    const words = turnItems.findLast(
-      (i) => i.kind.type === "agent" && i.kind.text.trim()
-    );
-    if (r.ask.kind !== "note" && words) {
-      r.ask.about ??= {
+    const words = turnItems
+      .flatMap((i) =>
+        i.kind.type === "agent" && i.kind.text.trim()
+          ? [{ id: i.id, text: i.kind.text }]
+          : []
+      )
+      .at(-1);
+    if (ask.kind !== "note" && words) {
+      ask.about ??= {
         item: words.id,
-        title: words.kind.text.split("\n")[0].slice(0, 60),
+        title: words.text.split("\n")[0].slice(0, 60),
       };
     }
-    asks.push(r.ask);
-    everyone({ event: "ask", ask: r.ask });
+    asks.push(ask);
+    everyone({ event: "ask", ask });
     board();
-    return { id: r.ask.id };
+    return { id: ask.id };
   },
   // Archived with its workers (archive.rs): they go `with` it, and come back with it.
   archive: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error(`No session ${r.session}`);
     }
@@ -4194,64 +4324,67 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       })),
   // A lead's issue row set (`zero issue TICKET state "…" --needs --pr --field`).
   issue: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error(`No session ${r.session}`);
     }
-    const before = (s.issues ?? []).find((i: Json) => i.ticket === r.ticket);
+    const ticket = textOf(r, "ticket");
+    const state = oneOf(r, "state", ISSUE_STATES);
+    const before = (s.issues ?? []).find((i) => i.ticket === ticket);
     const kept = {
       needs:
-        r.needs ??
-        (["you", "over"].includes(r.state) ? before?.needs : undefined),
-      pr: r.pr ?? before?.pr,
+        maybeTextOf(r, "needs") ??
+        (["you", "over"].includes(state) ? before?.needs : undefined),
+      pr: maybeTextOf(r, "pr") ?? before?.pr,
       fields: before?.fields ?? [],
     };
-    for (const field of r.fields ?? []) {
-      const [name, value] = field.split("=").map((w: string) => w.trim());
-      const had = kept.fields.some((f: Json) => f.name === name);
+    for (const field of textsOf(r, "fields") ?? []) {
+      const [name, value] = field.split("=").map((w) => w.trim());
+      const had = kept.fields.some((f) => f.name === name);
       if (value) {
         kept.fields = had
-          ? kept.fields.map((f: Json) =>
-              f.name === name ? { name, value } : f
-            )
+          ? kept.fields.map((f) => (f.name === name ? { name, value } : f))
           : [...kept.fields, { name, value }];
       } else {
-        kept.fields = kept.fields.filter((f: Json) => f.name !== name);
+        kept.fields = kept.fields.filter((f) => f.name !== name);
       }
     }
     change(s, {
       type: "issue",
-      issue: issue(r.ticket, r.state, r.text ?? "", now(), kept, before),
+      issue: issue(ticket, state, textOf(r, "text"), now(), kept, before),
     });
     return null;
   },
   // A task becomes this lead's worker (`zero adopt`), or a worker a task of its own (`zero detach`).
   adopt: (_ws, r) => {
-    if (sessions.get(r.thread)?.parent) {
+    if (sessions.get(textOf(r, "thread"))?.parent) {
       throw new Error(
         "It has a lead already: a task adopts only a task of its own"
       );
     }
-    return lead(r.thread, r.session);
+    return lead(textOf(r, "thread"), textOf(r, "session"));
   },
-  detach: (_ws, r) => lead(r.thread, undefined),
-  workspaces: (_ws, r) => (r.device ? macWorkspaces(r.device) : workspaces),
+  detach: (_ws, r) => lead(textOf(r, "thread"), undefined),
+  workspaces: (_ws, r) =>
+    r.device ? macWorkspaces(textOf(r, "device")) : workspaces,
   // As workspaces.rs: a new one's id from its name, Zero keeps its name and stays; a removed one's tasks go to Zero.
   saveWorkspace: (_ws, r) => {
-    const w = {
-      glyph: "",
-      color: "",
-      ...r.workspace,
-      name: String(r.workspace?.name ?? "").trim(),
+    const given = fieldsOf(r, "workspace");
+    const w: Workspace = {
+      ...given,
+      id: maybeTextOf(given, "id") ?? "",
+      name: String(given.name ?? "").trim(),
+      glyph: maybeTextOf(given, "glyph") ?? "",
+      color: maybeTextOf(given, "color") ?? "",
     };
     if (!w.name) {
       throw new Error("A workspace needs a name");
     }
     if (r.new) {
       callerId(
-        w.id,
-        ID_SLUG.test(String(w.id)),
-        workspaces.some((x) => x.id === w.id)
+        given.id,
+        ID_SLUG.test(String(given.id)),
+        workspaces.some((x) => x.id === given.id)
       );
     }
     if (!w.id) {
@@ -4311,11 +4444,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return workspaces;
   },
   placeInWorkspace: (_ws, r) => {
-    const t = sessions.get(r.session);
+    const t = sessions.get(textOf(r, "session"));
     if (!t) {
       throw new Error("No such session");
     }
-    const to = r.workspace || "zero";
+    const to = maybeTextOf(r, "workspace") || "zero";
     if (!workspaces.some((w) => w.id === to)) {
       throw new Error(`No workspace ${to}`);
     }
@@ -4327,7 +4460,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // As zerod's feed: the board at once, then on each change.
   // The feed's first events once per socket, as zerod starts a connection's feed once (connection.rs).
-  subscribe: (ws, r) => {
+  subscribe: (page, r) => {
+    const ws = must(page, "A page's socket");
     const first = !ws.data.subscribed;
     ws.data.subscribed = true;
     ws.data.macs = r.macs === true;
@@ -4346,7 +4480,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const gone = follows.filter(
       (f) =>
         f.session === r.session &&
-        (r.all === true || r.topics?.includes(f.topic))
+        (r.all === true || textsOf(r, "topics")?.includes(f.topic))
     );
     for (const f of gone) {
       follows.splice(follows.indexOf(f), 1);
@@ -4355,23 +4489,23 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return { removed: gone.length };
   },
   stopLeft: (_ws, r) => {
-    const mine = left[r.session];
+    const mine = left[textOf(r, "session")];
     if (!mine) {
       return { stopped: 0 };
     }
-    const things: string[] | undefined = r.args?.things;
+    const things = textsOf(fieldsOf(r, "args"), "things");
     const stoppedThings = mine.things.filter(
-      (t: Json) => !things || things.includes(t.id)
+      (t) => !things || things.includes(t.id)
     );
-    mine.things = mine.things.filter((t: Json) => !stoppedThings.includes(t));
+    mine.things = mine.things.filter((t) => !stoppedThings.includes(t));
     if (!mine.things.length) {
-      delete left[r.session];
+      delete left[textOf(r, "session")];
     }
     everyone({ event: "left", tasks: left });
     return { stopped: stoppedThings.length };
   },
   inbox: (ws, r) => {
-    send(ws, {
+    send(must(ws, "A page's socket"), {
       event: "asks",
       asks: [...asks, ...(r.macs ? macAsks() : [])],
       offline: [],
@@ -4380,7 +4514,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   recent: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
@@ -4390,20 +4524,20 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
   },
   items: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
     const end = s.items.findIndex((i) => i.id === r.before);
     const from = r.from ? s.items.findIndex((i) => i.id === r.from) : -1;
     return s.items.slice(
-      from >= 0 && from < end ? from : Math.max(0, end - (r.limit ?? 60)),
+      from >= 0 && from < end ? from : Math.max(0, end - Number(r.limit ?? 60)),
       end
     );
   },
   // A window of the items (pages.rs `window`): from an item, or after one, `limit` of them, with how many before and after.
   window: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
@@ -4412,7 +4546,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       return { items: [], earlier: 0, later: 0 };
     }
     const first = r.from ? at : at + 1;
-    const end = Math.min(first + (r.limit ?? 60), s.items.length);
+    const end = Math.min(first + Number(r.limit ?? 60), s.items.length);
     return {
       items: s.items.slice(first, end),
       earlier: first,
@@ -4421,7 +4555,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // The user's own messages, each with the final answer of its turn (pages.rs `outline`).
   outline: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
@@ -4431,9 +4565,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       }
       const after = s.items.slice(n + 1);
       const next = after.findIndex((t) => t.kind.type === "user");
-      const reply = (next < 0 ? after : after.slice(0, next)).find(
+      const final = (next < 0 ? after : after.slice(0, next)).find(
         (t) => t.kind.type === "agent" && t.kind.finalAnswer
-      )?.kind.text;
+      );
+      const reply = final?.kind.type === "agent" ? final.kind.text : undefined;
       return [
         {
           id: i.id,
@@ -4446,7 +4581,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // The task's CLI in the terminal on zerod's machine, and back (daemon/terminals.rs): here, only the change.
   // Move to project (start.rs move_to): out of its own ~/Zero folder into a project, between turns.
   setCwd: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
@@ -4455,8 +4590,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         "Only a task in a folder of its own in ~/Zero moves to a project"
       );
     }
-    if (!(r.cwd in disk) || r.cwd === s.cwd) {
-      throw new Error(`${r.cwd} isn't a folder to move it to`);
+    const cwd = textOf(r, "cwd");
+    if (!(cwd in disk) || cwd === s.cwd) {
+      throw new Error(`${cwd} isn't a folder to move it to`);
     }
     if (["working", "waiting", "starting"].includes(s.status)) {
       throw new Error("It's in a turn: move it once the turn ends");
@@ -4465,12 +4601,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     disk[`${home}/Zero`] = disk[`${home}/Zero`].filter(
       (name) => `${home}/Zero/${name}` !== s.cwd
     );
-    s.cwd = r.cwd;
-    change(s, { type: "moved", cwd: r.cwd });
+    s.cwd = cwd;
+    change(s, { type: "moved", cwd });
     return null;
   },
   openTerminal: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
@@ -4479,7 +4615,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return { terminal: "4242" };
   },
   closeTerminal: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (s?.terminal) {
       change(s, { type: "terminal", terminal: null });
       board();
@@ -4488,38 +4624,39 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // Stopped: what's queued is held until the user says (queueing again, or Send).
   interrupt: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (s?.queue?.length) {
       s.held = true;
       board();
     }
-    stopped.add(r.session);
+    stopped.add(textOf(r, "session"));
     return null;
   },
   // For after the current turn; between turns it goes now. Queueing lets a held queue go on.
   queue: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
-    const queued = {
-      id: r.item ?? `q-${now()}`,
-      text: r.text,
-      ...(r.images?.length && { images: r.images }),
+    const images = textsOf(r, "images");
+    const queued: Queued = {
+      id: maybeTextOf(r, "item") ?? `q-${now()}`,
+      text: textOf(r, "text"),
+      ...(images?.length && { images }),
     };
     s.held = false;
     // Paused, it waits for Resume.
     if (s.paused || ["working", "waiting", "starting"].includes(s.status)) {
       s.queue = [...(s.queue ?? []), queued];
     } else {
-      post(s, r.text, r.images, queued.id);
+      post(s, queued.text, images, queued.id);
     }
     board();
     return queued;
   },
   unqueue: (_ws, r) => {
-    const s = sessions.get(r.session);
-    const gone = s?.queue?.find((q: Json) => q.id === r.item);
+    const s = sessions.get(textOf(r, "session"));
+    const gone = s?.queue?.find((q) => q.id === r.item);
     if (!(s && gone)) {
       throw new Error("It isn't queued: Zero sent it on already");
     }
@@ -4527,7 +4664,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (CANT_UNQUEUE.test(gone.text)) {
       throw new Error("its agent isn't answering");
     }
-    s.queue = s.queue.filter((q: Json) => q !== gone);
+    s.queue = s.queue?.filter((q) => q !== gone) ?? [];
     if (!s.queue.length) {
       s.held = false;
     }
@@ -4535,7 +4672,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return gone;
   },
   release: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
@@ -4547,20 +4684,20 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   decide: (_ws, r) => {
-    const s = sessions.get(r.session);
-    const approval = s?.approvals.find((a: Json) => a.id === r.approval);
+    const s = sessions.get(textOf(r, "session"));
+    const approval = s?.approvals.find((a) => a.id === r.approval);
     if (!(s && approval)) {
       throw new Error("That approval isn't waiting");
     }
-    settle(s, approval, r.choice);
+    settle(s, approval, textOf(r, "choice"));
     return null;
   },
   send: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
-    post(s, r.text, r.images, r.item);
+    post(s, textOf(r, "text"), textsOf(r, "images"), maybeTextOf(r, "item"));
     // The user's own message lets a task its browser stopped act again (browserControl resume).
     const drives = browserDriving.get(String(r.session));
     if (drives?.stopped) {
@@ -4570,9 +4707,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   start: (_ws, r) => start(r),
-  pad: (_ws, r) => padTool(String(r.tool), r.args ?? {}),
+  pad: (_ws, r) => padTool(String(r.tool), fieldsOf(r, "args")),
   padPurge: (_ws, r) => {
-    const at = trashed.findIndex((p) => p.id === r.args?.pad);
+    const at = trashed.findIndex((p) => p.id === fieldsOf(r, "args").pad);
     if (at < 0) {
       throw new Error("Not in the trash");
     }
@@ -4613,7 +4750,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   later: (_ws, r) => {
-    const args = r.args ?? {};
+    const args = fieldsOf(r, "args");
     const result = (() => {
       switch (r.tool) {
         case "list": {
@@ -4638,7 +4775,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         case "edit": {
           const item = laterItem(args.item);
           if (args.done !== undefined) {
-            item.done = args.done;
+            item.done = args.done === true;
           }
           if (args.keep) {
             item.suggested = false;
@@ -4665,7 +4802,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return result;
   },
   saveForLater: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error(`No session ${r.session}`);
     }
@@ -4683,7 +4820,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return item;
   },
   resumeLater: (_ws, r) => {
-    const item = laterItem(r.args?.item);
+    const item = laterItem(fieldsOf(r, "args").item);
     if (!item.resume) {
       throw new Error("That item isn't a task saved for later");
     }
@@ -4775,7 +4912,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     },
   ],
   agentModels: (_ws, r) => {
-    if (!setUp(r.provider)) {
+    if (!setUp(textOf(r, "provider"))) {
       return [];
     }
     if (r.provider === "codex") {
@@ -4815,50 +4952,48 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
   switch: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such session");
     }
+    const provider = maybeTextOf(r, "provider");
+    const model = maybeTextOf(r, "model");
+    const effort = maybeTextOf(r, "effort");
     if (s.status === "working") {
       // Each one given replaces what was kept, and is dropped when it's what the task has already.
       const next = { ...s.next };
-      if (r.provider && r.provider !== s.provider) {
-        next.provider = r.provider;
-        next.model = r.model ?? undefined;
+      if (provider && provider !== s.provider) {
+        next.provider = provider;
+        next.model = model;
         next.effort = undefined;
-      } else if (r.model) {
-        next.model = r.model === s.model ? undefined : r.model;
+      } else if (model) {
+        next.model = model === s.model ? undefined : model;
       }
-      if (r.effort) {
-        next.effort = r.effort === s.effort ? undefined : r.effort;
+      if (effort) {
+        next.effort = effort === s.effort ? undefined : effort;
       }
       s.next = next;
       board();
-    } else if (r.provider && r.provider !== s.provider) {
+    } else if (provider && provider !== s.provider) {
       change(s, {
         type: "switched",
-        provider: r.provider,
-        model: r.model ?? null,
-        effort: r.effort ?? null,
+        provider,
+        model: model ?? null,
+        effort: effort ?? null,
       });
     } else {
-      change(s, {
-        type: "thread",
-        thread: s.id,
-        model: r.model,
-        effort: r.effort,
-      });
+      change(s, { type: "thread", thread: s.id, model, effort });
     }
     return null;
   },
   // As send.rs set_advisor: mid-turn kept for the next turn ("" for none, dropped when it's the one it has); between
   // turns, now.
   setAdvisor: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such session");
     }
-    const advisor = r.advisor || null;
+    const advisor = maybeTextOf(r, "advisor") || null;
     if (s.status === "working") {
       const { advisor: _, ...rest } = s.next ?? {};
       s.next =
@@ -4872,19 +5007,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   setPermissions: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such session");
     }
+    const permissions = oneOf(r, "permissions", PERMISSIONS);
     if (s.status === "working") {
-      const { permissions, ...rest } = s.next ?? {};
-      s.next =
-        r.permissions === s.permissions
-          ? rest
-          : { ...rest, permissions: r.permissions };
+      const { permissions: _, ...rest } = s.next ?? {};
+      s.next = permissions === s.permissions ? rest : { ...rest, permissions };
       board();
-    } else if (r.permissions !== s.permissions) {
-      change(s, { type: "permitted", permissions: r.permissions });
+    } else if (permissions !== s.permissions) {
+      change(s, { type: "permitted", permissions });
     }
     return null;
   },
@@ -4926,7 +5059,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const { id } = pendingSignIn(
       "claude",
       "token",
-      String(r.signin?.label ?? "").trim() || "Claude"
+      String(fieldsOf(r, "signin").label ?? "").trim() || "Claude"
     );
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?code=true" };
@@ -4937,7 +5070,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const { id } = pendingSignIn(
       "claude",
       "claudeHome",
-      String(r.signin?.label ?? "").trim() || "Claude"
+      String(fieldsOf(r, "signin").label ?? "").trim() || "Claude"
     );
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?login=true" };
@@ -4952,8 +5085,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   signInCode: (_ws, r) => {
-    const { id, code } = r.signin ?? {};
-    const typed = String(code ?? "").trim();
+    const signin = fieldsOf(r, "signin");
+    const id = textOf(signin, "id");
+    const typed = String(signin.code ?? "").trim();
     if (
       !typed ||
       typed.length > 2048 ||
@@ -4981,7 +5115,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   codexSignIn: (_ws, r) => {
-    if (!r.signin?.device) {
+    if (!fieldsOf(r, "signin").device) {
       throw new Error(
         "codexSignIn isn't open to this device: only its device code is"
       );
@@ -4989,7 +5123,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const { id } = pendingSignIn(
       "codex",
       "codexHome",
-      String(r.signin.label ?? "").trim() || "Codex"
+      String(fieldsOf(r, "signin").label ?? "").trim() || "Codex"
     );
     return {
       id,
@@ -5012,11 +5146,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // The op proposed to zerod for a browser's Rename (Beta daemon 2): only the label changes.
   renameSignIn: (_ws, r) => {
-    const signin = accounts.find((a) => a.id === r.signin?.id && !a.pending);
+    const signin = accounts.find(
+      (a) => a.id === fieldsOf(r, "signin").id && !a.pending
+    );
     if (!signin) {
       throw new Error("No such account");
     }
-    const label = String(r.signin?.label ?? "").trim();
+    const label = String(fieldsOf(r, "signin").label ?? "").trim();
     if (!label) {
       throw new Error("A name, please");
     }
@@ -5025,8 +5161,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return signin;
   },
   saveSignIn: (_ws, r) => {
-    const { cli, kind, label, variable, value } = r.signin ?? {};
-    if (kind !== "apiKey" || cli === "codex") {
+    const given = fieldsOf(r, "signin");
+    const cli = textOf(given, "cli");
+    const variable = maybeTextOf(given, "variable");
+    if (given.kind !== "apiKey" || cli === "codex") {
       throw new Error(
         "A browser saves an API key only: sign other accounts in by their CLI's own flow"
       );
@@ -5035,11 +5173,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const signin: Account = {
       id: `s-${signinIds}`,
       cli,
-      kind,
-      label,
+      kind: "apiKey",
+      label: textOf(given, "label"),
       ...(variable && { variable }),
     };
-    if (!String(value ?? "").trim()) {
+    if (!String(given.value ?? "").trim()) {
       throw new Error("Which key?");
     }
     accounts.push(signin);
@@ -5060,7 +5198,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   defaultSignIn: (_ws, r) => {
-    const { cli, id } = r.signin ?? {};
+    const signin = fieldsOf(r, "signin");
+    const cli = textOf(signin, "cli");
+    const id = textOf(signin, "id");
     if (!accounts.some((a) => a.id === id && a.cli === cli && !a.pending)) {
       throw new Error(`No sign-in ${id}`);
     }
@@ -5070,7 +5210,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // As send.rs move_to_account: between turns, onto another account of the task's own agent.
   switchAccount: (_ws, r) => {
-    const s = sessions.get(r.session);
+    const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such session");
     }
@@ -5094,7 +5234,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // An account change a browser asked for through the relay, as account.rs `allowed` puts it in the inbox: answered only
   // on zerod's own machine, open 5 minutes.
   mockAllowAsk: () => {
-    const ask = {
+    const ask: MockAsk = {
       id: `allow-${now()}`,
       kind: "approve",
       title: "Allow changing your Zero account's password?",
@@ -5113,7 +5253,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A check's switch: an agent's proposed MCP server (inbox.rs mcp_ask), as zerod words it, its env names without values.
   mockMcpAsk: () => {
-    const ask = {
+    const ask: MockAsk = {
       id: `ask-mcp-${now()}`,
       kind: "approve",
       title: "Add the MCP server Sentry?",
@@ -5152,9 +5292,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       if (!answerHere) {
         throw new Error("Answer it in Zero's page on its own machine");
       }
-      return accountOps
-        .accountAllow(_ws, { answer: r.option === 0 ? "allow" : "refuse" })
-        .then(() => null);
+      return allow(r.option === 0 ? "allow" : "refuse").then(() => null);
     }
     const ask = asks.find((a) => a.id === r.ask);
     if (ask?.onThisMachine && !answerHere) {
@@ -5165,16 +5303,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         "An MCP server is approved in Zero's page on its own machine"
       );
     }
-    const s = ask?.request && sessions.get(askTask(ask));
-    const approval =
-      ask && s?.approvals.find((a: Json) => a.id === ask.request);
-    if (!approval) {
-      return answer(r.ask, ask?.options[r.option]);
+    const s = ask?.request ? sessions.get(askTask(ask)) : undefined;
+    const approval = ask && s?.approvals.find((a) => a.id === ask.request);
+    const option = Number(r.option);
+    if (!(s && approval)) {
+      return answer(textOf(r, "ask"), ask?.options[option]);
     }
-    settle(s, approval, approval.choices[r.option].id);
+    settle(s, approval, approval.choices[option].id);
     return null;
   },
-  answerAsk: (_ws, r) => answer(r.ask, r.text),
+  answerAsk: (_ws, r) => answer(textOf(r, "ask"), maybeTextOf(r, "text")),
   // A finished ask off the Inbox (inbox.rs `dismiss`): one still open stays.
   dismiss: (_ws, r) => {
     const at = asks.findIndex(
@@ -5193,7 +5331,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     }
     return null;
   },
-  reply: (_ws, r) => answer(r.ask, r.text),
+  reply: (_ws, r) => answer(textOf(r, "ask"), maybeTextOf(r, "text")),
   // Esc after an answer: the card waits again (what the mock already told the task stays said).
   takeBack: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
@@ -5213,16 +5351,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
 };
 
 let answerHere = true;
-const askTask = (ask: Json) => ask.agent.name.replace("zerod-", "");
+const askTask = (ask: MockAsk) => ask.agent.name.replace("zerod-", "");
 
 // The inbox's copy of a task's approval, as bridge.rs makes it: answering either settles both.
-function copy(s: Session, approval: Json, at = now()) {
-  const ask = {
+function copy(s: Session, approval: MockApproval, at = now()) {
+  const ask: MockAsk = {
     id: `perm-${approval.id}`,
     kind: "permission",
     title: approval.command ? "Allow this command?" : approval.title,
     body: approval.reason ?? "",
-    options: approval.choices.map((c: Json) => c.label),
+    options: approval.choices.map((c) => c.label),
     command: approval.command,
     request: approval.id,
     state: "waiting",
@@ -5234,8 +5372,8 @@ function copy(s: Session, approval: Json, at = now()) {
   return ask;
 }
 
-function settle(s: Session, approval: Json, choice: string) {
-  s.approvals = s.approvals.filter((a: Json) => a !== approval);
+function settle(s: Session, approval: MockApproval, choice: string) {
+  s.approvals = s.approvals.filter((a) => a !== approval);
   change(s, { type: "resolved", approval: approval.id });
   const copied = asks.find(
     (a) => a.request === approval.id && a.state === "waiting"
@@ -5247,7 +5385,7 @@ function settle(s: Session, approval: Json, choice: string) {
   turn(s, choice === "allow" ? "You allowed it." : "You denied it.");
 }
 
-function answer(id: string, said: string) {
+function answer(id: string, said: string | undefined) {
   const ask = asks.find((a) => a.id === id);
   if (ask?.state !== "waiting") {
     throw new Error("That ask isn't waiting");
@@ -5275,7 +5413,7 @@ function answer(id: string, said: string) {
 
 // A run as zerod's runs.rs follows one, faked: never run here (this mock's op door takes any local caller). Its output
 // is what its `printf '…'` says, a line at a time, then it waits out its `sleep N`; its exit code its `exit N`, else 0.
-async function run(ask: Json) {
+async function run(ask: MockAsk) {
   ask.state = "running";
   ask.output ??= "";
   everyone({ event: "ask", ask });
@@ -5315,8 +5453,9 @@ async function run(ask: Json) {
   }
   everyone({ event: "ask", ask });
   // zerod's word to the task on how it ended (inbox.rs `delivery`): the conversation's line for it.
-  const printed = ask.output.trim()
-    ? `Last of its output:\n\`\`\`\n${ask.output.trim()}\n\`\`\``
+  const output = ask.output?.trim();
+  const printed = output
+    ? `Last of its output:\n\`\`\`\n${output}\n\`\`\``
     : "It printed nothing.";
   const note = ask.stopped
     ? `The user stopped your command ${ask.id} (\`${ask.command}\`) while it ran. ${printed}`
@@ -5330,9 +5469,10 @@ async function run(ask: Json) {
   }
 }
 
-interface Socket {
+export interface Socket {
   proved: boolean;
   subscribed: boolean;
+  macs?: boolean;
   origin: string;
   challenge: string;
   key?: string;
@@ -5466,9 +5606,12 @@ if (import.meta.main) {
         return Response.json({ now: now(), epoch });
       }
       if (path === "/op" && req.method === "POST") {
-        const r = (await req.json()) as Json;
+        const r: Json = await req.json();
         try {
-          return Response.json({ ok: true, result: await ops[r.op](null, r) });
+          return Response.json({
+            ok: true,
+            result: await ops[textOf(r, "op")](null, r),
+          });
         } catch (e) {
           return Response.json({ ok: false, error: String(e) });
         }
@@ -5502,11 +5645,12 @@ if (import.meta.main) {
         sockets.delete(ws);
       },
       async message(ws, raw) {
-        const r = JSON.parse(String(raw));
+        const r: Json = JSON.parse(String(raw));
+        const op = textOf(r, "op");
         if (!ws.data.proved) {
           if (await proves(r, ws.data)) {
             ws.data.proved = true;
-            ws.data.key = r.key;
+            ws.data.key = maybeTextOf(r, "key");
             return send(ws, { event: "authed" });
           }
           send(ws, { event: "refused", error: "This browser isn't paired." });
@@ -5516,16 +5660,16 @@ if (import.meta.main) {
           send(ws, { id: r.id, ok: true, result });
         const refuse = (error: string) =>
           send(ws, { id: r.id, ok: false, error });
-        if (silent.has(r.op)) {
+        if (silent.has(op)) {
           return;
         }
-        const op = ops[r.op];
+        const handle = ops[op];
         // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
-        if (!op) {
-          return refuse(`The mock has no ${r.op} (mock/server.ts)`);
+        if (!handle) {
+          return refuse(`The mock has no ${op} (mock/server.ts)`);
         }
-        if (old && newOps.includes(r.op)) {
-          return refuse(`Unknown op ${r.op}`);
+        if (old && newOps.includes(op)) {
+          return refuse(`Unknown op ${op}`);
         }
         const away = awayFor(r);
         if (away) {
@@ -5537,10 +5681,10 @@ if (import.meta.main) {
           : Promise.resolve()
         )
           .then(() => {
-            if (slow.fail.includes(r.op)) {
-              throw new Error(`The mock refused ${r.op}`);
+            if (slow.fail.includes(op)) {
+              throw new Error(`The mock refused ${op}`);
             }
-            return op(ws, r);
+            return handle(ws, r);
           })
           .then(reply, (e) =>
             refuse(e instanceof Error ? e.message : String(e))

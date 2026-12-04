@@ -3,12 +3,22 @@
 // the views must draw: many files, a long diff, a binary, a renamed file, a huge file, ignored folders. `edit` is the
 // fake agent changing a file mid-turn.
 import { createTwoFilesPatch, structuredPatch } from "diff";
+import type { ServerWebSocket } from "bun";
 import { must } from "../src/lib/must";
+import { type Json, textOf } from "./json";
+import type { Socket } from "./server";
 
 const TRAILING_SLASH = /\/$/u;
 const INPUT_EDIT = /input\); \/\/ 1(?<edit> \(edit \d+\))?\n/u;
 
-type Json = Record<string, any>;
+// A folder's entry, as zerod lists it.
+interface Entry {
+  name: string;
+  kind: "dir" | "file";
+  size: number;
+  ignored?: boolean;
+  status?: string | null;
+}
 const FOLDER = "/Users/you/Zero";
 const TEXT_CAP = 48 * 1024;
 const PATCH_CAP = 96 * 1024;
@@ -141,7 +151,7 @@ function status(path: string) {
   return a === b ? null : "modified";
 }
 
-function row(path: string): Json {
+function row(path: string) {
   const s = must(status(path), `The change to ${path}`);
   const from = renamed.get(path);
   const a = head.get(from ?? path),
@@ -205,9 +215,12 @@ function inside(path: unknown): string {
   return p.replace(TRAILING_SLASH, "");
 }
 
-const watchers = new Map<any, Set<string>>();
+const watchers = new Map<ServerWebSocket<Socket>, Set<string>>();
 
-export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
+export const fileOps: Record<
+  string,
+  (ws: ServerWebSocket<Socket>, r: Json) => unknown
+> = {
   taskChanges: () => ({
     repo: true,
     folder: FOLDER,
@@ -257,14 +270,14 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
   folder: (_ws, r) => {
     const path = inside(r.path);
     const prefix = path ? `${path}/` : "";
-    const all = new Map<string, Json>();
+    const all = new Map<string, Entry>();
     const add = (file: string, value: string | Uint8Array, hidden: boolean) => {
       if (!file.startsWith(prefix)) {
         return;
       }
       const [name, ...rest] = file.slice(prefix.length).split("/");
       const kind = rest.length ? "dir" : "file";
-      const entry = all.get(name) ?? {
+      const entry: Entry = all.get(name) ?? {
         name,
         kind,
         size: 0,
@@ -325,11 +338,11 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
     };
   },
   watchFiles: (ws, r) => {
-    watchers.set(ws, (watchers.get(ws) ?? new Set()).add(r.session));
+    watchers.set(ws, (watchers.get(ws) ?? new Set()).add(textOf(r, "session")));
     return null;
   },
   unwatchFiles: (ws, r) => {
-    watchers.get(ws)?.delete(r.session);
+    watchers.get(ws)?.delete(textOf(r, "session"));
     return null;
   },
 };
@@ -337,7 +350,10 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
 // The fake agent edits two files mid-turn (one a line near store.ts's top, which must not move the open diff's
 // scroll), and the task's watchers hear of it, as zerod's debounced event says it.
 let edits = 0;
-export function edit(session: string, send: (ws: any, message: Json) => void) {
+export function edit(
+  session: string,
+  send: (ws: ServerWebSocket<Socket>, message: Json) => void
+) {
   edits += 1;
   const storeFile = work.get("src/lib/store.ts") as string;
   work.set(
