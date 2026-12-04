@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
+  "root": false,
+  // Ultracite's presets for a React app on TanStack Start (its own detection: @tanstack/react-start → react,
+  // tanstack). Tailwind v4's directives are parsed by core's css.parser.tailwindDirectives.
+  "extends": [
+    "ultracite/biome/core",
+    "ultracite/biome/react",
+    "ultracite/biome/tanstack"
+  ],
+  "files": {
+    // Core already keeps out dist, out (noise/out), *.gen.* (routeTree.gen.ts) and lockfiles.
+    "includes": ["!!**/.tanstack"]
+  }
+}
