@@ -62,12 +62,12 @@ function Item({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} actions={menu} />
-      <TopBar crumbs={[<CrumbLink key="later" to="/later">Later</CrumbLink>]} title={missing ? "No such note" : (item?.note ?? null)} menu={menu} />
+      <TopBar crumbs={[<CrumbLink key="later" to="/later">Later</CrumbLink>]} title={missing ? "Note" : (item?.note ?? null)} menu={menu} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
           {missing ? (
             <p role="alert" className="pt-10 text-center text-[15px] text-muted">
-              No such note: {missing}
+              Zero can't open this note: {missing}
             </p>
           ) : (
             // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
