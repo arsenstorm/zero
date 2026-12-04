@@ -574,7 +574,45 @@ interface Guess {
   keys: string[];
   answered: boolean;
 }
-type Fields = Record<string, any>;
+// An op's guess from the fields its callers send it.
+type Guesser<F> = (f: F) => ((state: State) => Partial<State>) | undefined;
+interface Session {
+  session: string;
+}
+interface Answer {
+  ask: string;
+}
+// The pad tools and Later tools guessed, with the args the page sends them (pads.rs, later.rs).
+interface PadMade {
+  id: string;
+  title?: string;
+  folder?: string;
+  workspace?: string;
+}
+type PadCall =
+  | { tool: "create"; args: PadMade }
+  | { tool: "rename"; args: { pad: string; title: string } }
+  | { tool: "move"; args: { pad: string; folder: string } }
+  | { tool: "place"; args: { pad: string; workspace: string } }
+  | { tool: "delete" | "restore"; args: { pad: string } };
+type LaterCall =
+  | { tool: "save"; args: { id?: string; note: string } }
+  | { tool: "edit"; args: { item: string; done?: boolean; keep?: boolean } }
+  | { tool: "delete"; args: { item: string } };
+// A task started (Zero.start): its pickers' picks, and the id made here when there is one.
+interface Starting {
+  provider: Provider;
+  prompt: string;
+  workspace?: string;
+  cwd?: string;
+  model?: string;
+  effort?: string;
+  advisor?: string;
+  permissions: Permissions;
+  signin?: string;
+  images?: string[];
+  newSession?: string;
+}
 
 // A task's own state, on its row and as a worker on its lead's; a lead's shown state stays raised while a worker needs
 // the user (board.rs `state` against `own`).
@@ -697,16 +735,17 @@ export const backoff = (tries: number, relayed = true) =>
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
 // item, a workspace, a loop) is drawn when the page gives its id; without one, its place is zerod's to give.
-const guessed: Record<
-  string,
-  (f: Fields) => ((state: State) => Partial<State>) | undefined
-> = {
-  label: (f) => (state) => named(state, f.session, f.label),
-  setStatus: (f) => (state) => marked(state, f.session, f.state),
-  pause: (f) => (state) => owning(state, f.sessions, "paused"),
+const guessed: Record<string, Guesser<never>> = {
+  label: (f: { session: string; label: string }) => (state) =>
+    named(state, f.session, f.label),
+  setStatus: (f: { session: string; state: BoardState }) => (state) =>
+    marked(state, f.session, f.state),
+  pause: (f: { sessions: string[] }) => (state) =>
+    owning(state, f.sessions, "paused"),
   // What it shows once going again is zerod's to say: idle until its row comes.
-  unpause: (f) => (state) => owning(state, f.sessions, "idle"),
-  seen: (f) => (state) => ({
+  unpause: (f: { sessions: string[] }) => (state) =>
+    owning(state, f.sessions, "idle"),
+  seen: (f: { session: string }) => (state) => ({
     rows: state.rows.map((r) =>
       r.session === f.session && r.own === "answered"
         ? {
@@ -717,45 +756,49 @@ const guessed: Record<
         : r
     ),
   }),
-  setParent: (f) => (state) => {
-    const parent: string | null = f.args?.parent ?? null;
-    const row = state.rows.find((r) => r.session === f.session);
-    const tasks = state.tasks.map((t) =>
-      t.id === f.session ? { ...t, parent } : t
-    );
-    // Under a lead: off the board, onto the lead's team. Its own row when detached is zerod's to make.
-    if (!(parent && row)) {
-      return { tasks };
-    }
-    const member: Member = {
-      session: row.session,
-      state: row.own ?? row.state,
-      now: row.now,
-      needs: row.needs,
-      asks: row.asks,
-    };
-    return {
-      tasks,
-      rows: state.rows
-        .filter((r) => r !== row)
-        .map((r) =>
-          r.session === parent ? { ...r, team: [...(r.team ?? []), member] } : r
-        ),
-    };
-  },
-  archive: (f) => (state) => without(state, f.session),
+  setParent:
+    (f: { session: string; args?: { parent?: string | null } }) => (state) => {
+      const parent: string | null = f.args?.parent ?? null;
+      const row = state.rows.find((r) => r.session === f.session);
+      const tasks = state.tasks.map((t) =>
+        t.id === f.session ? { ...t, parent } : t
+      );
+      // Under a lead: off the board, onto the lead's team. Its own row when detached is zerod's to make.
+      if (!(parent && row)) {
+        return { tasks };
+      }
+      const member: Member = {
+        session: row.session,
+        state: row.own ?? row.state,
+        now: row.now,
+        needs: row.needs,
+        asks: row.asks,
+      };
+      return {
+        tasks,
+        rows: state.rows
+          .filter((r) => r !== row)
+          .map((r) =>
+            r.session === parent
+              ? { ...r, team: [...(r.team ?? []), member] }
+              : r
+          ),
+      };
+    },
+  archive: (f: Session) => (state) => without(state, f.session),
   // Later's done and delete; its list is read again on zerod's `later` event.
   // An answer: its card goes (pending while it can be taken back; a run kept shows as running).
-  choose: (f) => (state) => answered(state, f.ask),
-  answerAsk: (f) => (state) => answered(state, f.ask),
-  reply: (f) => (state) => answered(state, f.ask),
-  decide: (f) => (state) => answered(state, undefined, f.approval),
+  choose: (f: Answer) => (state) => answered(state, f.ask),
+  answerAsk: (f: Answer) => (state) => answered(state, f.ask),
+  reply: (f: Answer) => (state) => answered(state, f.ask),
+  decide: (f: { approval: string }) => (state) =>
+    answered(state, undefined, f.approval),
   // A finished ask off the Inbox (zerod's `removed` event follows).
-  dismiss: (f) => (state) => ({
+  dismiss: (f: Answer) => (state) => ({
     asks: state.asks.filter((a) => a.id !== f.ask),
   }),
   // Stopped: its turn ends (zerod's status follows).
-  interrupt: (f) => (state) =>
+  interrupt: (f: Session) => (state) =>
     state.conversations[f.session]
       ? {
           conversations: {
@@ -765,18 +808,27 @@ const guessed: Record<
         }
       : {},
   // What it runs as: now between turns, kept for the next one (the board's `next`) while one runs.
-  switch: (f) => (state) =>
-    runAs(
-      state,
-      f.session,
-      f.model || f.provider !== state.conversations[f.session]?.provider
-        ? { provider: f.provider, model: f.model, effort: f.effort }
-        : { effort: f.effort }
-    ),
-  setAdvisor: (f) => (state) => runAs(state, f.session, { advisor: f.advisor }),
-  setPermissions: (f) => (state) =>
-    runAs(state, f.session, { permissions: f.permissions }),
-  switchAccount: (f) => (state) =>
+  switch:
+    (f: {
+      session: string;
+      provider: Provider;
+      model: string | null;
+      effort: string | null;
+    }) =>
+    (state) =>
+      runAs(
+        state,
+        f.session,
+        f.model || f.provider !== state.conversations[f.session]?.provider
+          ? { provider: f.provider, model: f.model, effort: f.effort }
+          : { effort: f.effort }
+      ),
+  setAdvisor: (f: { session: string; advisor: string | null }) => (state) =>
+    runAs(state, f.session, { advisor: f.advisor }),
+  setPermissions:
+    (f: { session: string; permissions: Permissions }) => (state) =>
+      runAs(state, f.session, { permissions: f.permissions }),
+  switchAccount: (f: { session: string; signin: string | null }) => (state) =>
     state.conversations[f.session]
       ? {
           conversations: {
@@ -789,7 +841,7 @@ const guessed: Record<
         }
       : {},
   // A queued message taken off, or the held queue let go.
-  unqueue: (f) => (state) => ({
+  unqueue: (f: { session: string; item: string }) => (state) => ({
     queuing: state.queuing.filter((q) => q.id !== f.item),
     rows: state.rows.map((r) => ({
       ...r,
@@ -804,7 +856,7 @@ const guessed: Record<
       }),
     })),
   }),
-  release: (f) => (state) => ({
+  release: (f: Session) => (state) => ({
     rows: state.rows.map((r) => {
       if (r.session === f.session) {
         return { ...r, held: false };
@@ -821,7 +873,7 @@ const guessed: Record<
     }),
   }),
   // Its follows and what it left running, off the lists.
-  unfollow: (f) => (state) =>
+  unfollow: (f: { session: string; topics: string[] }) => (state) =>
     state.follows?.[f.session]
       ? {
           follows: {
@@ -832,28 +884,30 @@ const guessed: Record<
           },
         }
       : {},
-  stopLeft: (f) => (state) => {
-    const left = state.left?.[f.session];
-    if (!left) {
-      return {};
-    }
-    const things = f.args?.things
-      ? left.things.filter((t) => !f.args.things.includes(t.id))
-      : [];
-    return { left: { ...state.left, [f.session]: { ...left, things } } };
-  },
-  saveMcpServer: (f) => (state) => ({
+  stopLeft:
+    (f: { session: string; args?: { things?: string[] } }) => (state) => {
+      const left = state.left?.[f.session];
+      if (!left) {
+        return {};
+      }
+      const stopped = f.args?.things;
+      const things = stopped
+        ? left.things.filter((t) => !stopped.includes(t.id))
+        : [];
+      return { left: { ...state.left, [f.session]: { ...left, things } } };
+    },
+  saveMcpServer: (f: { server: McpServer }) => (state) => ({
     mcpServers: state.mcpServers?.map((m) =>
       m.id === f.server.id ? { ...m, ...f.server } : m
     ),
   }),
-  deleteMcpServer: (f) => (state) => ({
+  deleteMcpServer: (f: { server: string }) => (state) => ({
     mcpServers: state.mcpServers?.filter((m) => m.id !== f.server),
   }),
-  deleteWorkspace: (f) => (state) => ({
+  deleteWorkspace: (f: { workspace: string }) => (state) => ({
     workspaces: state.workspaces.filter((w) => w.id !== f.workspace),
   }),
-  deleteSignIn: (f) => (state) =>
+  deleteSignIn: (f: { signin: string }) => (state) =>
     state.accounts
       ? {
           accounts: {
@@ -863,14 +917,14 @@ const guessed: Record<
         }
       : {},
   // Settings' names and order: workspaces, accounts, devices; each list is read again on zerod's event.
-  saveWorkspace: (f) => {
+  saveWorkspace: (f: { new?: boolean; workspace: Workspace }) => {
     if (f.new) {
       return (state) =>
         state.workspaces.some((w) => w.id === f.workspace.id)
           ? {}
           : { workspaces: [...state.workspaces, f.workspace] };
     }
-    if (!f.workspace?.id) {
+    if (!f.workspace.id) {
       return;
     }
     return (state) => ({
@@ -879,15 +933,18 @@ const guessed: Record<
       ),
     });
   },
-  start: (f) => (f.newSession ? (state) => starting(state, f) : undefined),
-  reorderWorkspaces: (f) => (state) => ({
+  start: (f: Starting) => {
+    const id = f.newSession;
+    return id ? (state) => starting(state, f, id) : undefined;
+  },
+  reorderWorkspaces: (f: { order: string[] }) => (state) => ({
     workspaces: [...state.workspaces].sort(
       (a, b) =>
         (f.order.indexOf(a.id) + 1 || Number.POSITIVE_INFINITY) -
         (f.order.indexOf(b.id) + 1 || Number.POSITIVE_INFINITY)
     ),
   }),
-  renameSignIn: (f) => (state) =>
+  renameSignIn: (f: { signin: { id: string; label: string } }) => (state) =>
     state.accounts
       ? {
           accounts: {
@@ -898,7 +955,7 @@ const guessed: Record<
           },
         }
       : {},
-  defaultSignIn: (f) => (state) =>
+  defaultSignIn: (f: { signin: { cli: string; id: string } }) => (state) =>
     state.accounts
       ? {
           accounts: {
@@ -910,19 +967,19 @@ const guessed: Record<
           },
         }
       : {},
-  removeDevice: (f) => (state) => ({
+  removeDevice: (f: { key: string }) => (state) => ({
     devices: state.devices?.filter((d) => d.key !== f.key),
   }),
-  padPurge: (f) => (state) => ({
+  padPurge: (f: { args: { pad: string } }) => (state) => ({
     padTrash: state.padTrash?.filter((p) => p.id !== f.args.pad),
   }),
-  renameDevice: (f) => (state) => ({
+  renameDevice: (f: { key: string; name: string }) => (state) => ({
     devices: state.devices?.map((d) =>
       d.key === f.key ? { ...d, name: f.name } : d
     ),
   }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
-  pad: (f) => {
+  pad: (f: PadCall) => {
     if (f.tool === "create") {
       return (state) =>
         !state.pads || state.pads.pads.some((p) => p.id === f.args.id)
@@ -937,7 +994,7 @@ const guessed: Record<
     if (f.tool === "delete" || f.tool === "restore") {
       return (state) => trashed(state, f.args.pad, f.tool === "delete");
     }
-    const change = padChange(f.tool, f.args);
+    const change = padChange(f);
     return change
       ? (state) =>
           state.pads
@@ -953,44 +1010,53 @@ const guessed: Record<
       : undefined;
   },
   // A loop's words in the list at once (its page has them as typed); a new one at the list's end until zerod's list comes.
-  saveLoop: (f) => (state) => {
-    if (!f.new) {
+  saveLoop:
+    (f: {
+      name: string;
+      description: string;
+      body: string;
+      workspace?: string;
+      new?: boolean;
+    }) =>
+    (state) => {
+      if (!f.new) {
+        return {
+          loops: state.loops?.map((l) =>
+            l.name === f.name
+              ? {
+                  ...l,
+                  description: f.description,
+                  body: f.body,
+                  ...(f.workspace && { workspace: f.workspace }),
+                }
+              : l
+          ),
+        };
+      }
+      if (!state.loops || state.loops.some((l) => l.name === f.name)) {
+        return {};
+      }
       return {
-        loops: state.loops?.map((l) =>
-          l.name === f.name
-            ? {
-                ...l,
-                description: f.description,
-                body: f.body,
-                ...(f.workspace && { workspace: f.workspace }),
-              }
-            : l
-        ),
+        loops: [
+          ...state.loops,
+          {
+            name: f.name,
+            description: f.description,
+            body: f.body,
+            workspace: f.workspace ?? state.workspace,
+            children: [],
+            uses: [],
+          },
+        ],
       };
-    }
-    if (!state.loops || state.loops.some((l) => l.name === f.name)) {
-      return {};
-    }
-    return {
-      loops: [
-        ...state.loops,
-        {
-          name: f.name,
-          description: f.description,
-          body: f.body,
-          workspace: f.workspace ?? state.workspace,
-          children: [],
-          uses: [],
-        },
-      ],
-    };
-  },
-  later: (f) => {
-    if (f.tool === "save" && f.args.id) {
+    },
+  later: (f: LaterCall) => {
+    const id = f.tool === "save" && f.args.id;
+    if (f.tool === "save" && id) {
       return (state) =>
-        !state.later || state.later.some((i) => i.id === f.args.id)
+        !state.later || state.later.some((i) => i.id === id)
           ? {}
-          : { later: [laterOf(f.args), ...state.later] };
+          : { later: [laterOf({ ...f.args, id }), ...state.later] };
     }
     if (f.tool === "edit") {
       return (state) => ({
@@ -1011,8 +1077,8 @@ const guessed: Record<
       });
     }
   },
-  saveForLater: (f) => (state) => without(state, f.session),
-  resumeLater: (f) => (state) => ({
+  saveForLater: (f: Session) => (state) => without(state, f.session),
+  resumeLater: (f: { args: { item: string } }) => (state) => ({
     later: state.later?.map((i) =>
       i.id === f.args.item ? { ...i, done: true } : i
     ),
@@ -1049,7 +1115,7 @@ export function workspaceId(name: string, taken: string[]) {
 }
 
 // A pad and a Later item made here, as zerod lists them, until its list comes.
-const padOf = (a: Fields): PadSummary => ({
+const padOf = (a: PadMade): PadSummary => ({
   id: a.id,
   title: String(a.title ?? "").trim() || "Untitled",
   folder: a.folder ?? "",
@@ -1057,7 +1123,7 @@ const padOf = (a: Fields): PadSummary => ({
   updated: Math.floor(Date.now() / 1000),
   workspace: a.workspace ?? "zero",
 });
-const laterOf = (a: Fields): LaterItem => ({
+const laterOf = (a: { id: string; note: string }): LaterItem => ({
   id: a.id,
   note: a.note,
   from: null,
@@ -1071,8 +1137,7 @@ const laterOf = (a: Fields): LaterItem => ({
 });
 
 // A task started here, drawn until zerod's own row, task and conversation come: each only while zerod's isn't there.
-function starting(state: State, f: Fields): Partial<State> {
-  const id: string = f.newSession;
+function starting(state: State, f: Starting, id: string): Partial<State> {
   const task =
     String(f.prompt).trim().split("\n")[0].slice(0, 120) || "New task";
   const at = Date.now();
@@ -1235,7 +1300,7 @@ const runAs = (
   };
 };
 // What a pad tool changes on the pad in the list: renamed, moved to a folder or placed in a workspace.
-const padChange = (tool: string, args: Fields) => {
+const padChange = ({ tool, args }: PadCall) => {
   if (tool === "rename") {
     return { title: args.title };
   }
@@ -1734,7 +1799,10 @@ class Zero {
     if (shared.has(op) && !Object.keys(fields).length) {
       return this.read(op);
     }
-    const change = guessed[op]?.(fields);
+    // The fields its callers send for the op (`guessed` names each op's).
+    const guess = guessed[op] as Guesser<Record<string, unknown>> | undefined;
+    const change: ((state: State) => Partial<State>) | undefined =
+      guess?.(fields);
     return change
       ? this.guess(change, this.request(op, fields), !rough.has(op))
       : this.request(op, fields);
@@ -1776,7 +1844,7 @@ class Zero {
   }
 
   private receive(line: string) {
-    let message: Record<string, any>;
+    let message: Message | Reply;
     try {
       message = JSON.parse(line);
     } catch {
@@ -1815,7 +1883,7 @@ class Zero {
     }
   }
 
-  private event(message: Record<string, any>) {
+  private event(message: Message) {
     switch (message.event) {
       case "authed":
         this.proved = true;
@@ -1945,10 +2013,7 @@ class Zero {
         );
         return;
       case "session":
-        return this.fresh(
-          message.conversation as Conversation,
-          message.earlier ?? 0
-        );
+        return this.fresh(message.conversation, message.earlier ?? 0);
       case "change":
         return this.change(message.session, message.seq, message.change);
       case "asks": {
@@ -1956,7 +2021,7 @@ class Zero {
         return this.set({ asks });
       }
       case "ask": {
-        const ask = message.ask as Ask;
+        const { ask } = message;
         // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
         const asks = this.truth.asks.some((a) => a.id === ask.id)
           ? this.truth.asks.map((a) =>
@@ -2038,7 +2103,7 @@ class Zero {
   }
 
   // One change to a conversation held here, in order; a gap fetches it again.
-  private change(session: string, seq: number, change: Record<string, any>) {
+  private change(session: string, seq: number, change: Change) {
     const held = this.truth.conversations[session];
     if (!held) {
       return;
@@ -3048,11 +3113,80 @@ class Zero {
   restart = () => this.call("restart");
 }
 
+// What zerod sends this page (PROTOCOL.md, Events): an event by its name, else the answer to an op by its id.
+type Message =
+  | { event: "challenge"; challenge: string }
+  | {
+      event:
+        | "authed"
+        | "signins"
+        | "later"
+        | "mcp"
+        | "devices"
+        | "browsers"
+        | "following"
+        | "pads"
+        | "loops"
+        | "workspaces";
+    }
+  | { event: "limited"; text?: string }
+  | { event: "refused"; error?: string }
+  | { event: "board"; rows?: BoardRow[] }
+  | { event: "uses"; tasks?: Record<string, Uses> }
+  | { event: "left"; tasks?: Record<string, Left> }
+  | ({ event: "device" } & DeviceNotice)
+  | { event: "session"; conversation: Conversation; earlier?: number }
+  | { event: "change"; session: string; seq: number; change: Change }
+  | { event: "asks"; asks?: Ask[] }
+  | { event: "ask"; ask: Ask }
+  | { event: "removed"; ask: string }
+  | { event: "files"; session: string; paths?: string[] }
+  | { event: "output"; ask: string; chunk: string };
+interface Reply {
+  event?: undefined;
+  id: number;
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}
+// One change to a conversation (model.rs Change), as apply takes it.
+export type Change =
+  | { type: "usage"; usage: TaskUsage | null }
+  | { type: "failed"; failure?: Failure | null }
+  | { type: "stalled"; reason?: string | null; command?: string | null }
+  | { type: "title"; title: string | null }
+  | { type: "named"; label: string | null; ticket?: string | null }
+  | { type: "place"; place: string | null }
+  | { type: "moved"; cwd: string }
+  | { type: "attribute"; name: string; value?: string | null }
+  | { type: "placed"; workspace: string | null }
+  | {
+      type: "thread";
+      thread: string | null;
+      model?: string | null;
+      effort?: string | null;
+    }
+  | { type: "terminal"; terminal?: Conversation["terminal"] }
+  | {
+      type: "switched";
+      provider: Provider;
+      model?: string | null;
+      effort?: string | null;
+    }
+  | { type: "permitted"; permissions: Permissions }
+  | { type: "signedIn"; signin: string | null }
+  | { type: "advised"; advisor?: string | null }
+  | { type: "rewound"; before: string }
+  | { type: "unrewound" | "archived" }
+  | { type: "status"; status: SessionStatus }
+  | { type: "approval"; approval: Approval }
+  | { type: "resolved"; approval: string }
+  | { type: "issue"; issue: Issue }
+  | { type: "item"; item: Item }
+  | { type: "delta"; item: string; text: string };
+
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.
-export function apply(
-  c: Conversation,
-  change: Record<string, any>
-): Conversation {
+export function apply(c: Conversation, change: Change): Conversation {
   switch (change.type) {
     case "usage":
       return { ...c, usage: change.usage };
@@ -3116,7 +3250,7 @@ export function apply(
     case "status":
       return { ...c, status: change.status };
     case "approval": {
-      const approval = change.approval as Approval;
+      const { approval } = change;
       return {
         ...c,
         approvals: [
@@ -3131,7 +3265,7 @@ export function apply(
         approvals: c.approvals.filter((a) => a.id !== change.approval),
       };
     case "issue": {
-      const issue = change.issue as Issue;
+      const { issue } = change;
       return {
         ...c,
         issues: [
@@ -3141,7 +3275,7 @@ export function apply(
       };
     }
     case "item": {
-      const item = change.item as Item;
+      const { item } = change;
       const at = c.items.findIndex((i) => i.id === item.id);
       const items =
         at < 0

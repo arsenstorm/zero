@@ -911,7 +911,7 @@ test("a task's failure, usage and stall follow zerod's changes", () => {
     seq: 0,
   } as never;
   const failure = {
-    kind: "limit",
+    kind: "limit" as const,
     message: "You hit your limit",
     again: "Zero carries it on at 5:00 PM.",
   };
