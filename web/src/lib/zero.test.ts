@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { sleep } from "bun";
 import {
   apply,
   type BoardRow,
@@ -6,6 +7,7 @@ import {
   inInbox,
   linkLost,
   markWaits,
+  SUMMARIES,
   sessionId,
   shortId,
   showsRun,
@@ -1176,4 +1178,106 @@ test("a file past 10 MB goes up in parts, in order, one at a time, then is done"
   expect(sent.at(-1)?.[0]).toBe("uploadDone");
   expect(path).toBe("/tmp/big.bin");
   (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
+});
+
+// zerod's quiet subscriber (hello names "summary"): a task not open here comes as its summary; one open is followed
+// until the last thing holding it closes, then left.
+test("the quiet subscriber: summaries for the rest, the open tasks followed, left at the last close", async () => {
+  const z = zero as unknown as {
+    summaries: boolean;
+    event: (m: Record<string, unknown>) => void;
+  };
+  const talk = (seq: number, items: string[] = []) => ({
+    id: "q1",
+    provider: "claude",
+    cwd: "/",
+    status: "working",
+    approvals: [],
+    seq,
+    items: items.map((id) => ({ id, kind: { type: "user", text: id } })),
+  });
+  truth({
+    conversations: {},
+    earlier: {},
+    newer: {},
+    rows: [{ session: "q2", task: "Two", state: "idle", asks: [] }],
+    tasks: [
+      { id: "q1", provider: "claude", cwd: "/", title: "Old" },
+      { id: "q2", provider: "claude", cwd: "/" },
+    ],
+  });
+  z.summaries = true;
+  const sent = made();
+  // A summary changes its row, or adds one, and never makes a conversation.
+  z.event({ event: "summary", conversation: { ...talk(4), title: "New" } });
+  z.event({ event: "summary", conversation: { ...talk(1), id: "q3" } });
+  // Taken in together, a moment later; one archived meanwhile doesn't come back.
+  z.event({ event: "summary", conversation: { ...talk(1), id: "q4" } });
+  z.event({
+    event: "change",
+    session: "q4",
+    seq: 2,
+    change: { type: "archived" },
+  });
+  expect(zero.state.tasks[0].title).toBe("Old");
+  await sleep(SUMMARIES);
+  expect(zero.state.tasks.map((t) => [t.id, t.title])).toEqual([
+    ["q1", "New"],
+    ["q2", undefined],
+    ["q3", undefined],
+  ]);
+  // Not open here: its snapshot and changes aren't kept; archived, its row goes all the same.
+  z.event({ event: "session", conversation: talk(5, ["a"]) });
+  z.event({ event: "change", session: "q1", seq: 6, change: { type: "x" } });
+  z.event({
+    event: "change",
+    session: "q2",
+    seq: 2,
+    change: { type: "archived" },
+  });
+  expect(zero.state.conversations).toEqual({});
+  expect(zero.state.tasks.map((t) => t.id)).toEqual(["q1", "q3"]);
+  expect(zero.state.rows).toEqual([]);
+  // Opened twice (its page, a docked ask's About): read, and an older answer than held dropped.
+  const closePage = zero.openTask("q1");
+  const closeAbout = zero.openTask("q1");
+  const read = zero.recent("q1");
+  await tick();
+  sent[0].resolve({ conversation: talk(7, ["a", "b"]), earlier: 0 });
+  await read;
+  expect(zero.state.conversations.q1.seq).toBe(7);
+  const stale = zero.recent("q1");
+  await tick();
+  sent[1].resolve({ conversation: talk(6, ["a"]), earlier: 0 });
+  await stale;
+  expect(zero.state.conversations.q1.seq).toBe(7);
+  // One closed: still followed. The last: left, its conversation gone, its row kept.
+  closePage();
+  expect(sent.map((s) => s.op)).toEqual(["recent", "recent"]);
+  const late = zero.recent("q1");
+  await tick();
+  closeAbout();
+  expect([sent[3].op, sent[3].fields]).toEqual(["leave", { session: "q1" }]);
+  expect(zero.state.conversations.q1).toBeUndefined();
+  // An answer that comes after it closed isn't kept.
+  sent[2].resolve({ conversation: talk(8, ["a"]), earlier: 0 });
+  await late;
+  expect(zero.state.conversations.q1).toBeUndefined();
+  expect(zero.state.tasks.map((t) => t.id)).toEqual(["q1", "q3"]);
+  // Read whole for a moment (a rename, a copy): zerod follows it, so it's left again once answered.
+  const peek = zero.call("recent", { session: "q3" });
+  sent[4].resolve({ conversation: talk(1), earlier: 0 });
+  await peek;
+  await tick();
+  expect([sent[5].op, sent[5].fields]).toEqual(["leave", { session: "q3" }]);
+  // An older zerod: nothing is left, and what was held stays (the memory fix trims it).
+  z.summaries = false;
+  const closeOld = zero.openTask("q1");
+  const readOld = zero.recent("q1");
+  await tick();
+  sent[6].resolve({ conversation: talk(9, ["a"]), earlier: 0 });
+  await readOld;
+  closeOld();
+  expect(sent.length).toBe(7);
+  expect(zero.state.conversations.q1.seq).toBe(9);
 });

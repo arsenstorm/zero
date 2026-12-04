@@ -67,6 +67,7 @@ test("a task open here, archived while the link was down: ready again, its conve
     zero.state.rows.find((r) => !r.team?.length),
     "A task with no team"
   ).session;
+  zero.openTask(gone);
   await zero.recent(gone);
   expect(zero.state.conversations[gone]).toBeDefined();
   await op({ op: "mockLink", down: true });

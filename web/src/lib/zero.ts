@@ -425,6 +425,8 @@ interface State {
   // Reached through a relay, not zerod's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
   relayed?: boolean;
   rows: BoardRow[];
+  // hello's `events`: what this zerod sends that an older one didn't (server.rs EVENTS); unset from one before them.
+  said?: string[];
   sending: Sending[];
   // Settings' pages, once asked for: zerod's settings, its MCP servers (again on each `mcp` event), its connections.
   settings?: ZeroSettings;
@@ -715,6 +717,7 @@ const quiet = new Set([
   "board",
   "inbox",
   "recent",
+  "leave",
   "items",
   "outline",
   "image",
@@ -1647,7 +1650,14 @@ class Zero {
       this.firstBoard = resolve;
       return this.firstBoard;
     });
-    const subscribed = this.call("subscribe", { lazy: true, macs: true });
+    // `summaries`: a zerod that has them (hello's `events`) sends only the tasks opened here whole, the rest as their
+    // summary when it changes. Asked here rather than after hello, so the first screen stays one round trip; an older
+    // zerod ignores it, and is lazy as before.
+    const subscribed = this.call("subscribe", {
+      lazy: true,
+      macs: true,
+      summaries: true,
+    });
     // Bounded: a board that doesn't come in 3 s of the answer (a link whose first board went before) is asked for.
     const late = subscribed
       .then(() => new Promise((wait) => setTimeout(wait, 3000)))
@@ -1657,6 +1667,7 @@ class Zero {
         relay?: boolean;
         bridge?: boolean;
         pairedAt?: number | null;
+        events?: string[];
       } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
@@ -1666,7 +1677,9 @@ class Zero {
     ]);
     this.firstBoard = null;
     this.teams = teamsOf(rows);
+    this.summaries = !!hello?.events?.includes("summary");
     this.set({
+      said: hello?.events,
       relayed: this.relay || hello?.bridge === false || checksRelayed(),
       pairedAt: hello?.pairedAt,
       onRelay: hello?.relay,
@@ -1810,9 +1823,18 @@ class Zero {
     const guess = guessed[op] as Guesser<Record<string, unknown>> | undefined;
     const change: ((state: State) => Partial<State>) | undefined =
       guess?.(fields);
-    return change
-      ? this.guess(change, this.request(op, fields), !rough.has(op))
-      : this.request(op, fields);
+    if (change) {
+      return this.guess(change, this.request(op, fields), !rough.has(op));
+    }
+    const answer = this.request(op, fields);
+    // Read whole for a moment, not opened (rename, a copy): zerod follows any task it reads whole, so it leaves again.
+    if (op === "recent" && this.left(String(fields.session))) {
+      answer.then(
+        () => this.leaveTask(String(fields.session)),
+        () => undefined
+      );
+    }
+    return answer;
   }
 
   // Shared reads in flight, by op. An op that may change something forgets them: a read asked after it is sent anew.
@@ -1942,10 +1964,17 @@ class Zero {
           () => undefined
         );
         return;
+      // A task left here may still come, sent before zerod read the leave: it isn't kept.
       case "session":
-        return this.fresh(message.conversation, message.earlier ?? 0);
+        return this.left(message.conversation.id)
+          ? undefined
+          : this.fresh(message.conversation, message.earlier ?? 0);
       case "change":
-        return this.change(message.session, message.seq, message.change);
+        return message.change.type !== "archived" && this.left(message.session)
+          ? undefined
+          : this.change(message.session, message.seq, message.change);
+      case "summary":
+        return this.summarized(message.conversation);
       case "asks": {
         const asks: Ask[] = message.asks ?? [];
         return this.set({ asks });
@@ -2094,16 +2123,39 @@ class Zero {
     });
   }
 
+  // A task not opened here, as `list` gives it: its row in place, or a new one. Never a conversation. Taken in
+  // together every SUMMARIES ms: each is a render of every list of tasks, and fifty busy tasks send many a second.
+  private readonly summarizing = new Map<string, Summary>();
+  private summarized(task: Summary) {
+    if (!this.summarizing.size) {
+      setTimeout(() => this.takeSummaries(), SUMMARIES);
+    }
+    this.summarizing.set(task.id, task);
+  }
+  private takeSummaries() {
+    const came = this.summarizing;
+    const { tasks } = this.truth;
+    const fresh = [...came.values()].filter(
+      (c) => !tasks.some((t) => t.id === c.id)
+    );
+    this.set({
+      tasks: [...tasks.map((t) => came.get(t.id) ?? t), ...fresh],
+    });
+    came.clear();
+  }
+
   // One change to a conversation held here, in order; a gap fetches it again.
   private change(session: string, seq: number, change: Change) {
+    // Archived (here, from another device, or put away by Zero): it's no longer here to show, nor its row, even one
+    // never opened here.
+    if (change.type === "archived") {
+      this.summarizing.delete(session);
+      const { [session]: _gone, ...rest } = this.truth.conversations;
+      return this.set({ conversations: rest, ...without(this.truth, session) });
+    }
     const held = this.truth.conversations[session];
     if (!held) {
       return;
-    }
-    // Archived (here, from another device, or put away by Zero): it's no longer here to show.
-    if (change.type === "archived") {
-      const { [session]: _gone, ...rest } = this.truth.conversations;
-      return this.set({ conversations: rest });
     }
     if (seq <= held.seq) {
       return;
@@ -2166,9 +2218,48 @@ class Zero {
     this.events.dispatchEvent(new CustomEvent("seen", { detail: session }));
   }
 
-  // A task opened: its latest items, and how many came before.
+  // The tasks open on this page (its page, a docked ask's About, a report) by how many hold each: zerod follows one while
+  // any does (it keeps them per connection, and one `leave` lets go whatever opened it).
+  private readonly opens = new Map<string, number>();
+  // Whether zerod sends a task not opened here as its summary alone (hello's `events`): leaving one is then said.
+  private summaries?: boolean;
+  private left(session: string) {
+    return this.summaries === true && !this.opens.has(session);
+  }
+
+  // A task opened on the page; what it gives back closes it. The last one closed, zerod leaves it and its
+  // conversation goes from here, its summary all that is left of it.
+  openTask(session: string) {
+    this.opens.set(session, (this.opens.get(session) ?? 0) + 1);
+    return () => {
+      const n = (this.opens.get(session) ?? 1) - 1;
+      if (n > 0) {
+        this.opens.set(session, n);
+        return;
+      }
+      this.opens.delete(session);
+      if (!this.left(session)) {
+        return;
+      }
+      this.leaveTask(session);
+      this.outlines.delete(session);
+      const { [session]: _c, ...conversations } = this.truth.conversations;
+      const { [session]: _e, ...earlier } = this.truth.earlier;
+      const { [session]: _n, ...newer } = this.truth.newer;
+      this.set({ conversations, earlier, newer });
+    };
+  }
+
+  // zerod told to leave a task none here holds (one read whole for a moment follows it too: rename, a copy).
+  private leaveTask(session: string) {
+    if (this.left(session)) {
+      this.request("leave", { session }).catch(() => undefined);
+    }
+  }
+
+  // A task opened: its latest items, and how many came before. Not kept for one left meanwhile, nor older than held.
   async recent(session: string) {
-    if (!(await this.ready(session))) {
+    if (this.left(session) || !(await this.ready(session))) {
       return;
     }
     // Refused (no such task, the link down): told, so a page waiting on it (the splash) stops waiting.
@@ -2183,7 +2274,12 @@ class Zero {
           earlier?: number;
         }
       | undefined;
-    if (result?.conversation) {
+    const held = this.truth.conversations[session];
+    if (
+      result?.conversation &&
+      !this.left(session) &&
+      !(held && result.conversation.seq < held.seq)
+    ) {
       this.fresh(result.conversation, result.earlier ?? 0);
     }
   }
@@ -2952,7 +3048,7 @@ class Zero {
     this.guess(
       (state) => named(state, session, label),
       (async () => {
-        const { conversation } = (await this.request("recent", {
+        const { conversation } = (await this.call("recent", {
           session,
         })) as { conversation: { ticket?: string | null } };
         await this.request("label", {
@@ -3133,6 +3229,7 @@ type Message =
   | { event: "left"; tasks?: Record<string, Left> }
   | ({ event: "device" } & DeviceNotice)
   | { event: "session"; conversation: Conversation; earlier?: number }
+  | { event: "summary"; conversation: Summary }
   | { event: "change"; session: string; seq: number; change: Change }
   | { event: "asks"; asks?: Ask[] }
   | { event: "ask"; ask: Ask }
@@ -3304,6 +3401,8 @@ export function apply(c: Conversation, change: Change): Conversation {
   }
 }
 
+// How long summary events gather before the list takes them, in ms.
+export const SUMMARIES = 250;
 // zerod's first page of a conversation (server.rs RECENT), what a task left keeps.
 const RECENT = 40;
 // The pictures this page keeps, in characters of their data URLs (a byte each): 50 MB.

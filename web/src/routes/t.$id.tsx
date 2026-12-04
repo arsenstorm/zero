@@ -322,6 +322,8 @@ function TaskPage() {
     zero.release(id).catch(failed("send"));
   }, [id, setQueueError, failed]);
 
+  // Open while this page shows it: zerod follows it, and leaves it once nothing here holds it (lib/zero.ts openTask).
+  useEffect(() => zero.openTask(id), [id]);
   // Opened: its latest items fetched, once connected.
   // A refusal counts for the task it was asked for, never for the one opened since.
   const [gone, setGone] = useState<Kept<string>>(null);

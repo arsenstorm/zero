@@ -70,6 +70,8 @@ test("load: one round trip to the first screen, two to ready, the board once", a
 
 test("outline: read once, then extended from the items held as messages come", async () => {
   const { zero } = await import("../src/lib/zero");
+  // Opened, as its page does: zerod follows it, and the page keeps what it reads.
+  zero.openTask("s-lead");
   await zero.recent("s-lead");
   const outlines = () => sent.filter((s) => s.op === "outline").length;
   const first = await zero.outline("s-lead");
@@ -133,6 +135,7 @@ test("outline, on a task its workers drive: read once, though the user's last me
     15_000,
     { every: 100, late: "The reports didn't end" }
   );
+  zero.openTask("s-dark");
   await zero.recent("s-dark");
   expect(mine(dark().items)).toEqual([]);
 
@@ -162,6 +165,7 @@ test("outline after a gap: what came while the link was down is read again, once
     fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
       (r) => r.json()
     );
+  zero.openTask("s-readme");
   await zero.recent("s-readme");
   const outlines = () => sent.filter((s) => s.op === "outline").length;
   const before = outlines();
