@@ -4,9 +4,9 @@ import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef, u
 import { folder } from "../files/ops";
 import { goesWith } from "../lib/board";
 import { capital } from "../lib/models";
-import { type BoardState, errorText, markWaits, placeOf, useZero, zero } from "../lib/zero";
+import { type BoardState, errorText, markWaits, nameOf, placeOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
-import { copy } from "../lib/copy";
+import { copy, copyLater, lastAnswer, markdown, taskPrompt, titleLink, whole } from "../lib/copy";
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
 import { RowMenu } from "./ui/context-menu";
@@ -106,6 +106,10 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
   // Paused by the user: its own state on its row, or a worker's on its lead's.
   const paused = row ? row.own === "paused" : lead?.team?.find((m) => m.session === id)?.state === "paused";
   const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
+  const title = row?.task ?? (own ? nameOf(own) : id);
+  const link = `${location.origin}/t/${id}`;
+  // Its ticket rides on its summary too (zerod sends a task whole but for its items), so a row never opened has it.
+  const ticket = conversation?.ticket ?? (own as { ticket?: string | null } | undefined)?.ticket;
   const status = conversation?.status;
   const turn = status === "working" || status === "waiting" || status === "starting";
   // Leads it could go under: the other leads of its machine and workspace (a task joins a tree at its lead).
@@ -237,14 +241,42 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
           <Icon name="copy" />
           Copy
         </DropdownMenuSubTrigger>
+        {/* As the Mac's (TaskCopyMenu), in its order. Its "Copy branch name" is left out: zerod has no op for the branch
+            a task's folder is on now. */}
         <DropdownMenuContent side="right" align="start" sideOffset={4}>
-          <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>
-            <Icon name="link" />
-            Copy link
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => copy(id)}>
             <Icon name="hashtag" />
             Copy ID
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copy(link)}>
+            <Icon name="link" />
+            Copy link
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copy(title)}>
+            <Icon name="text" />
+            Copy title
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copy(titleLink(title, link))}>
+            <Icon name="file-link" />
+            Copy title as link
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copyLater(whole(id).then((c) => lastAnswer(c.items)), "It has no answer yet to copy.")}>
+            <Icon name="quote" />
+            Copy last answer
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copyLater(whole(id).then((c) => markdown(title, c.items)), "")}>
+            <Icon name="file-content" />
+            Copy conversation as Markdown
+          </DropdownMenuItem>
+          {ticket && (
+            <DropdownMenuItem onClick={() => copy(ticket)}>
+              <Icon name="ticket" />
+              Copy ticket
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => copyLater(taskPrompt(id, title, row ?? lead?.team?.find((m) => m.session === id), row?.issues), "")}>
+            <Icon name="wand-sparkle" />
+            Copy as prompt
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenuSub>

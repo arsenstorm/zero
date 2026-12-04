@@ -1,4 +1,4 @@
-import { LayoutGrid, Archive, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, Link2Off, TextQuote, List, Play, RotateCw, Ban, Info, CircleUser, CircleX, Copy, CornerRightUp, GitPullRequest, Hash, Keyboard, Plug, SlidersHorizontal, ArrowDownAZ, Trash2 } from "virtual:lucide";
+import { LayoutGrid, Archive, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, Link2Off, TextQuote, List, Play, RotateCw, Ban, Info, CircleUser, CircleX, Copy, CornerRightUp, GitPullRequest, Hash, Keyboard, Plug, SlidersHorizontal, ArrowDownAZ, Trash2, Type, FileSymlink, Ticket } from "virtual:lucide";
 import type { LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
@@ -49,6 +49,9 @@ import grid from "virtual:nucleo/grid-outline";
 import linkSlash from "virtual:nucleo/link-slash-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
 import quote from "virtual:nucleo/quote-outline";
+import text from "virtual:nucleo/text-outline";
+import fileLink from "virtual:nucleo/file-link-outline";
+import ticket from "virtual:nucleo/ticket-outline";
 import archiveGlyph from "virtual:nucleo/archive-glyph";
 import folderDownloadGlyph from "virtual:nucleo/folder-download-glyph";
 import folderPlusGlyph from "virtual:nucleo/folder-plus-glyph";
@@ -80,6 +83,9 @@ import trashGlyph from "virtual:nucleo/trash-glyph";
 export const icons = {
   "archive": [Archive, archive, archiveGlyph],
   "file-content": [FileText, fileContent, null],
+  "file-link": [FileSymlink, fileLink, null],
+  "text": [Type, text, null],
+  "ticket": [Ticket, ticket, null],
   "folder-download": [FolderDown, folderDownload, folderDownloadGlyph],
   "folder-plus": [FolderPlus, folderPlus, folderPlusGlyph],
   "link": [Link, link, linkGlyph],
