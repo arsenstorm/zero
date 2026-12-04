@@ -16,7 +16,22 @@ export interface ViewProps {
   compact?: boolean;
 }
 
-const Pierre = lazy(() => import("./pierre"));
+const load = () => import("./pierre");
+const Pierre = lazy(load);
+// Read before it's needed (a group about to open, the page idle): the first diff then draws at once.
+export const readAhead = () => void load().catch(() => undefined);
+
+const HEADER_LINE = /^(diff --git|index |--- |\+\+\+ )/u;
+// Its lines as they'll read, plain, while the code view loads: the box never shows blank.
+const plain = (shown: Shown) =>
+  "file" in shown
+    ? shown.file.contents
+    : "patch" in shown
+      ? shown.patch
+          .split("\n")
+          .filter((l) => !HEADER_LINE.test(l))
+          .join("\n")
+      : shown.new.contents || shown.old.contents;
 
 // Its height while the code loads (18 px lines, diffs.css; a header and padding): up to a compact box's 420 px, else a
 // screenful, so nothing below jumps.
@@ -33,7 +48,15 @@ export function Diff(props: ViewProps) {
   return (
     // A style set by React is CSSOM, which the console's CSP allows (a style="" in HTML it refuses).
     <Suspense
-      fallback={<div aria-busy="true" style={{ height: lines * 18 + 44 }} />}
+      fallback={
+        <div
+          aria-busy="true"
+          className="text-faint overflow-hidden pt-[44px] font-mono text-[12px] leading-[18px] whitespace-pre"
+          style={{ height: lines * 18 + 44 }}
+        >
+          {plain(props.shown).split("\n").slice(0, lines).join("\n")}
+        </div>
+      }
     >
       <Pierre {...props} />
     </Suspense>

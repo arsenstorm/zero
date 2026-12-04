@@ -16,6 +16,7 @@ import {
 } from "react";
 import remend from "remend";
 import { ChangeStep, Folder } from "../files/ChangeStep";
+import { readAhead } from "../files/Diff";
 import { startable } from "../lib/agents";
 import { keys, pressed } from "../lib/keys";
 import {
@@ -342,6 +343,16 @@ export function Conversation({
     }
     zero.trim(conversation.id, ...keep);
   }, [items, later, conversation.id]);
+  // Its edits' code view read once the page is idle, so the first group opened draws its diffs at once.
+  const edits = items.some((i) => i.kind.type === "fileChange");
+  useEffect(() => {
+    if (!edits) {
+      return;
+    }
+    const idle =
+      window.requestIdleCallback ?? ((go: () => void) => setTimeout(go, 2000));
+    idle(readAhead);
+  }, [edits]);
   // A task's page left: it keeps only its newest page.
   useEffect(() => {
     const id = conversation.id;
@@ -2074,6 +2085,9 @@ function Work({
         className="text-muted enabled:hover:text-ink relative flex h-5 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
         disabled={!steps.length}
         onClick={() => setOpen(!open)}
+        // About to open: its diffs' code view read now, so they draw at once.
+        onFocus={readAhead}
+        onPointerEnter={readAhead}
         title={
           steps.length
             ? open
