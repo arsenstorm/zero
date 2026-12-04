@@ -162,7 +162,11 @@ test("a link cut after zerod took the code pairs by the key", async ({ browser }
 
 test("through the relay, what is done on zerod's machine is off, and says why", async () => {
   await answered(page);
-  await off(page.getByRole("button", { name: "Add device" }), "Add a device in Zero on the machine itself: not through the relay");
+  // Add device opens, and says where a device and the extension are added: no link is made through the relay.
+  await page.getByRole("button", { name: "Add device" }).click();
+  await expect(page.getByRole("alert")).toContainText("Through the relay, this page adds no device");
+  await expect(page.getByRole("region", { name: "Add a browser extension" })).toContainText("zero.localhost");
+  await page.getByRole("button", { name: "Done" }).click();
   // Another browser (paired earlier in this run): neither removed nor renamed from here.
   const rows = page.locator('ul[aria-label="In this network"] li');
   await expect(rows).not.toHaveCount(1);

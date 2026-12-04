@@ -836,6 +836,9 @@ const seededDevices = [
   // A second, on another machine and asleep; a third connected: two connected, so New task offers the choice.
   { key: "ext-2", name: "Chrome on M1", kind: "extension", level: "work", addedAt: (epoch - 3_600_000) / 1000, state: "offline", via: "relay" },
   { key: "ext-3", name: "Chrome on build box", kind: "extension", level: "work", addedAt: (epoch - 1_800_000) / 1000, state: "online", via: "relay" },
+  // Not seen for 30 days (one never seen since it joined): Devices folds them under "Not seen lately".
+  { key: "browser-old", name: "Chrome on iOS", kind: "browser", level: "work", addedAt: (epoch - 70 * 86_400_000) / 1000, state: "offline", lastSeen: (epoch - 45 * 86_400_000) / 1000 },
+  { key: "browser-join", name: "Safari on macOS", kind: "browser", level: "work", addedAt: (epoch - 40 * 86_400_000) / 1000, state: "offline" },
 ];
 // Settings › Browsers (browser.rs BrowserSettings): the sites no task may open, and pages' dialogs answered for agents.
 // Each task's browser, picked from its page or New task (browserPick).

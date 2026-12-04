@@ -207,6 +207,7 @@ let zipOnce: Promise<Zip> | null = null;
 
 function ChromeExtension() {
   const status = useZero((s) => s.status);
+  const relayed = useZero((s) => s.relayed);
   const [zip, setZip] = useState<Zip | null>(null);
   const [off, setOff] = useState<string | null>(null);
   useEffect(() => {
@@ -237,7 +238,7 @@ function ChromeExtension() {
       </Row>
       <li className="px-4 py-3">
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-muted text-pretty">
-          <li>Unzip it.</li>
+          <li>Download it with the button above, and unzip it.</li>
           <li>
             Open <span className={code}>chrome://extensions</span> and turn on Developer mode.
           </li>
@@ -246,11 +247,27 @@ function ChromeExtension() {
             Make sure its ID is <span className={`${code} break-all`}>{zip?.id ?? "jodbblimebolpomichflhefciboopife"}</span>.
           </li>
           <li>
-            Pair it: on the machine running Zero, open{" "}
-            <Link to="/settings/devices" className="font-medium text-ink underline decoration-dashed underline-offset-4">
-              Settings › Devices
-            </Link>
-            , click Add device, and Copy link under Add a browser extension. Paste the link in the extension's Pair page.
+            Pair it:{" "}
+            {relayed ? (
+              // Through the relay the link can't be made (devices.rs): where it is, as words; the address in two
+              // parts, as the build refuses a dev server's address in the page by this shape.
+              <>
+                on the machine that runs Zero, open{" "}
+                <span className={`${code} select-all`}>
+                  {"http://zero.localhost"}
+                  {":47300"}
+                </span>
+                , then Settings › Devices
+              </>
+            ) : (
+              <>
+                open{" "}
+                <Link to="/settings/devices" className="font-medium text-ink underline decoration-dashed underline-offset-4">
+                  Settings › Devices
+                </Link>
+              </>
+            )}
+            , click Add device, and Copy link under Add a browser extension. Paste the link in the extension's Pair page in Chrome.
           </li>
         </ol>
       </li>

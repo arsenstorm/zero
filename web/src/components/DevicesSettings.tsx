@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
-import { type DeviceRow, deviceRows } from "../lib/network";
+import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 
@@ -13,7 +13,7 @@ import { Skeleton } from "./ui/skeleton";
 import { button, control, field, ghost, more, primary } from "./ui/look";
 
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zerod's own machine.
-const relayedAdd = "Add a device in Zero on the machine itself: not through the relay";
+const relayedAdd = "Through the relay, this page adds no device. Add one in Zero's page on the machine itself.";
 const relayedRemove = "Remove other devices in Zero on the machine itself: through the relay, only this browser";
 const relayedRename = "Rename other devices in Zero on the machine itself: through the relay, only this browser";
 const noRelayAdd = "Zero isn't on a relay: start it with --relay to add a phone or a browser elsewhere.";
@@ -38,6 +38,9 @@ export function DevicesSettings() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Device | null>(null);
   const [renaming, setRenaming] = useState<Device | null>(null);
+  // Those not seen for 30 days: one row, opened to list them, and one Remove all (asked once).
+  const [oldOpen, setOldOpen] = useState(false);
+  const [removingOld, setRemovingOld] = useState<Device[] | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
     zero.loadDevices().catch((e: Error) => setError(`Zero couldn't list the devices: ${e.message}`));
@@ -49,8 +52,12 @@ export function DevicesSettings() {
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
   }, [status, relayed]);
-  // With no relay, Add still opens on this machine: a browser extension pairs here without one.
-  const off = relayed ? relayedAdd : null;
+  // Add opens everywhere: with no relay a browser extension still pairs here, and through the relay it says where a
+  // device is added.
+  const old = devices ? notSeenLately(devices) : [];
+  const line = (row: DeviceRow) => (
+    <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} renaming={renaming?.key === row.device?.key && !!row.device} rename={setRenaming} save={(d, name) => zero.renameDevice(d.key, name).catch((e: Error) => setError(`Zero couldn't rename it: ${e.message}`))} done={() => setRenaming(null)} remove={setRemoving} />
+  );
   const listed = devices && deviceRows(devices, !relayed, relayed ? [] : pairings);
   return (
     <Frame title="Devices" error={error}>
@@ -60,16 +67,29 @@ export function DevicesSettings() {
           <Section
             title="In this network"
             accessory={
-              <button type="button" disabled={!!off} title={off ?? undefined} onClick={() => setAdding(true)} className={ghost}>
+              <button type="button" onClick={() => setAdding(true)} className={ghost}>
                 <Icon name="plus" className="size-4" />
                 Add device
               </button>
             }
           >
-            {list.map((row) => (
-              <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} renaming={renaming?.key === row.device?.key && !!row.device} rename={setRenaming} save={(d, name) => zero.renameDevice(d.key, name).catch((e: Error) => setError(`Zero couldn't rename it: ${e.message}`))} done={() => setRenaming(null)} remove={setRemoving} />
-            ))}
-            {!list.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+            {list.map(line)}
+            {!list.length && !old.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+            {old.length > 0 && (
+              <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+                <button type="button" aria-expanded={oldOpen} onClick={() => setOldOpen(!oldOpen)} className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-left">
+                  <Icon name="chevron-right" className={`size-[18px] shrink-0 text-muted transition-transform duration-150 ${oldOpen ? "rotate-90" : ""}`} />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-[15px] font-medium md:text-sm">Not seen lately</span>
+                    <span className="truncate text-[13px] text-muted md:text-xs">{old.length === 1 ? "1 device" : `${old.length} devices`}, not seen for 30 days</span>
+                  </span>
+                </button>
+                <button type="button" disabled={relayed} title={relayed ? relayedRemove : undefined} onClick={() => setRemovingOld(old)} className={ghost}>
+                  Remove all
+                </button>
+              </li>
+            )}
+            {oldOpen && old.map((device) => line({ id: `device:${device.key}`, name: device.name, kind: device.kind, device }))}
           </Section>
         )}
       </Skeleton>
@@ -77,6 +97,7 @@ export function DevicesSettings() {
         <AddDevice
           macs={!relayed && onRelay === true}
           here={!relayed}
+          relayed={relayed}
           checking={checking}
           setChecking={setChecking}
           onClose={() => (setAdding(false), setChecking(null))}
@@ -102,6 +123,21 @@ export function DevicesSettings() {
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
           // browser's own removal closes its connection, maybe before the answer: no refusal to say.
           run={async () => void zero.removeDevice(removing.key).catch((e) => removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`))}
+        />
+      )}
+      {removingOld && (
+        <Confirm
+          title={removingOld.length === 1 ? "Remove 1 device?" : `Remove ${removingOld.length} devices?`}
+          detail="None of them was seen for 30 days. They can't reach Zero until you add them again."
+          action="Remove all"
+          onClose={() => setRemovingOld(null)}
+          // Closes at once, as one row's Remove: each goes from the list; those refused come back, and the Rail says why.
+          run={async () =>
+            void Promise.allSettled(removingOld.map((d) => zero.removeDevice(d.key))).then((ends) => {
+              const refused = ends.filter((e) => e.status === "rejected");
+              if (refused.length) zero.fail(`Zero couldn't remove ${refused.length} of ${ends.length}: ${errorText(refused[0].reason)}`);
+            })
+          }
         />
       )}
     </Frame>
@@ -195,11 +231,12 @@ function ago(seconds: number) {
 // copy, and the code it asks for. Made again in place once it ends.
 // With `macs` (zerod's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
 // to paste, or the other Mac's link pasted here; then both pages show one code, and the user compares them.
-function AddDevice({ onClose, noRelay, macs, here, checking, setChecking }: {
+function AddDevice({ onClose, noRelay, macs, here, relayed, checking, setChecking }: {
   onClose: () => void;
   noRelay: boolean;
   macs: boolean;
   here: boolean;
+  relayed: boolean;
   checking: Check | null;
   setChecking: (pairing: Check | null) => void;
 }) {
@@ -209,22 +246,23 @@ function AddDevice({ onClose, noRelay, macs, here, checking, setChecking }: {
     if (macs && !checking && pairings?.length) setChecking({ ...pairings[0], listed: true });
   }, [pairings?.length]);
   if (checking) return <CheckCode pairing={checking} onClose={onClose} again={() => setChecking(null)} />;
-  return <Offer onClose={onClose} noRelay={noRelay} macs={macs} here={here} took={setChecking} />;
+  return <Offer onClose={onClose} noRelay={noRelay} macs={macs} here={here} relayed={relayed} took={setChecking} />;
 }
 
 // Not on a relay (or the link refused), zerod's reason stands where the link would be, and a browser extension
-// can still be added below.
-function Offer({ onClose, noRelay, macs, here, took }: {
+// can still be added below. Through the relay zerod makes no link (devices.rs): said, with where one is made.
+function Offer({ onClose, noRelay, macs, here, relayed, took }: {
   onClose: () => void;
   noRelay: boolean;
   macs: boolean;
   here: boolean;
+  relayed: boolean;
   took: (pairing: Check) => void;
 }) {
   const [pair, setPair] = useState<PairLink | null>(null);
   const [left, setLeft] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [why, setWhy] = useState<string | null>(noRelay ? noRelayAdd : null);
+  const [why, setWhy] = useState<string | null>(relayed ? relayedAdd : noRelay ? noRelayAdd : null);
   const make = () =>
     zero.pairBrowser().then(
       (p) => (setPair(p), setCopied(false)),
@@ -295,7 +333,7 @@ function Offer({ onClose, noRelay, macs, here, took }: {
               </>
             )}
             {macs && <AddMac took={took} />}
-            {here && <AddExtension />}
+            {here ? <AddExtension /> : <ExtensionElsewhere />}
           </div>
         </div>
         <div className="flex justify-end p-5 pt-4">
@@ -329,6 +367,25 @@ function AddExtension() {
         {copied ? "Copied" : "Copy link"}
       </button>
       {error && <span role="alert" className="text-[13px] text-red">{error}</span>}
+    </section>
+  );
+}
+
+// Through the relay (the console): zerod makes an extension's link only for its own page, so no button here. Where
+// the link is made, in one line; the address is words, as it opens only on that machine.
+function ExtensionElsewhere() {
+  return (
+    <section aria-label="Add a browser extension" className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 className="text-sm font-semibold">Add a browser extension</h3>
+      <span className="text-[13px] text-muted text-pretty">
+        Its link is made on the machine that runs Zero. There, open{" "}
+        {/* In two parts: the build refuses a dev server's address in the page, by this very shape. */}
+        <span className="font-mono text-[12px] text-ink select-all">
+          {"http://zero.localhost"}
+          {":47300"}
+        </span>
+        , then Settings › Devices › Add device, and copy the link under Add a browser extension. Paste it in the Zero extension's Pair page in Chrome.
+      </span>
     </section>
   );
 }

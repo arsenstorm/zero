@@ -84,16 +84,26 @@ export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], device
 
 // Settings › Devices' one list, as the Mac's (DeviceRows.swift): This Mac (on its own page, once another Mac is in the
 // list), the linked Macs by name,
-// pairings waiting for the user to check their code, then the browsers and phones, this browser first.
+// pairings waiting for the user to check their code, then the browsers and phones, this browser first, the rest by
+// when each was last seen; those not seen for 30 days apart (notSeenLately).
 export type DeviceRow = { id: string; name: string; kind: Device["kind"]; detail?: string; device?: Device; pairing?: MacPairing };
 
-export function deviceRows(devices: Device[], local: boolean, pairings: MacPairing[] = []): DeviceRow[] {
+/** When a device was last here (seconds): now while connected, else zerod's `lastSeen`, else when it was added. */
+export const seenAt = (d: Device, now: number) => (d.you || d.state === "online" ? now : (d.lastSeen ?? d.addedAt));
+const STALE = 30 * 86_400;
+/** The browsers, phones and extensions not seen for 30 days, the latest first: folded under one row. Never this
+ *  browser, a connected one or a machine. */
+export const notSeenLately = (devices: Device[], now = Date.now() / 1000) =>
+  devices.filter((d) => d.kind !== "mac" && now - seenAt(d, now) > STALE).sort((a, b) => seenAt(b, now) - seenAt(a, now));
+
+export function deviceRows(devices: Device[], local: boolean, pairings: MacPairing[] = [], now = Date.now() / 1000): DeviceRow[] {
   const macs: DeviceRow[] = devices
     .filter((d) => d.kind === "mac")
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
     .map((device) => ({ id: `device:${device.key}`, name: device.name || "A machine", kind: "mac", device }));
   const waiting: DeviceRow[] = pairings.map((pairing) => ({ id: `waiting:${pairing.id}`, name: pairing.name || "A machine", kind: "mac", detail: "Waiting for you to check its code", pairing }));
   const me: DeviceRow[] = local && (macs.length || waiting.length) ? [{ id: "me", name: "This machine", kind: "mac", detail: "This page runs on it" }] : [];
-  const rest = devices.filter((d) => d.kind !== "mac").sort((a, b) => Number(b.you) - Number(a.you));
+  const old = new Set(notSeenLately(devices, now));
+  const rest = devices.filter((d) => d.kind !== "mac" && !old.has(d)).sort((a, b) => Number(b.you) - Number(a.you) || seenAt(b, now) - seenAt(a, now));
   return [...me, ...macs, ...waiting, ...rest.map((device) => ({ id: `device:${device.key}`, name: device.name, kind: device.kind, device }))];
 }

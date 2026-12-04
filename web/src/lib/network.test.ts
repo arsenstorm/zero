@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { away, deviceRows, macNames, machineName, machines, mirrored } from "./network";
+import { away, deviceRows, macNames, machineName, machines, mirrored, notSeenLately } from "./network";
 import { type Device, macLevel } from "./settings";
 import type { BoardRow, Summary } from "./zero";
 
@@ -85,4 +85,22 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
 
 test("a page grants another Mac Watch or Work, never more", () => {
   expect(["watch", "work", "owner", "", "WATCH"].map(macLevel)).toEqual(["watch", "work", "work", "work", "work"]);
+});
+
+test("Devices: this browser, then by last seen; not seen for 30 days folds apart, never this browser, a connected one or a machine", () => {
+  const now = 100 * 86_400;
+  const day = (n: number) => now - n * 86_400;
+  const d = (key: string, more: Partial<Device>): Device => ({ key, name: key, kind: "browser", level: "work", addedAt: day(90), state: "offline", you: false, ...more });
+  const devices = [
+    d("old-join", {}),
+    d("week", { lastSeen: day(7) }),
+    d("me", { you: true, lastSeen: day(60) }),
+    d("old-phone", { kind: "phone", lastSeen: day(31) }),
+    d("yesterday", { kind: "extension", lastSeen: day(1) }),
+    d("on", { state: "online", lastSeen: day(40) }),
+    d("new", { addedAt: day(2) }),
+    d("old-mac", { kind: "mac", lastSeen: day(80) }),
+  ];
+  expect(deviceRows(devices, false, [], now).map((r) => r.name)).toEqual(["old-mac", "me", "on", "yesterday", "new", "week"]);
+  expect(notSeenLately(devices, now).map((x) => x.key)).toEqual(["old-phone", "old-join"]);
 });
