@@ -1105,6 +1105,37 @@ fn no_task_replaces_a_codex_accounts_sign_in() {
     }
 }
 
+/// Codex makes its home a real path as it starts (a stat of each folder above it) and stops when one is refused: a
+/// task stats the folders a Codex account's homes are in, and lists and reads none of them, nor anything else in Zero's.
+#[test]
+fn a_task_stats_the_folders_above_a_codex_home_and_reads_none() {
+    for (name, permissions) in [("ma", Permissions::Auto), ("mu", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let homes = w.beside.join("zerod/codex-homes");
+        let own = homes.join("acct/a");
+        std::fs::create_dir_all(&own).unwrap();
+        write(&homes.join("other/a/auth.json"), "{}");
+        let run = |command: &str| {
+            let argv = wrapped(&w.file, &(own.clone(), false), &["/bin/sh", "-c", command]);
+            Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
+        };
+        let above = [w.beside.clone(), w.beside.join("zerod"), homes.clone(), homes.join("acct")];
+        for folder in &above {
+            assert!(run(&format!("stat '{}' >/dev/null", folder.display())), "{name}: stat {}", folder.display());
+            assert!(!run(&format!("ls '{}'", folder.display())), "{name}: listed {}", folder.display());
+        }
+        let real =
+            "import os, sys; os.chdir('/'); assert os.path.realpath(sys.argv[1]) == sys.argv[1]; [os.lstat(p) for p in sys.argv[2:]]";
+        let chain: Vec<String> = above.iter().map(|f| format!("'{}'", f.display())).collect();
+        assert!(run(&format!("python3 -I -c \"{real}\" '{}' {}", own.display(), chain.join(" "))), "{name}: its home as a real path");
+        for secret in [w.beside.join("code"), w.beside.join("zerod/secrets.json"), homes.join("other/a/auth.json")] {
+            assert!(!run(&format!("stat '{}' >/dev/null", secret.display())), "{name}: stat {}", secret.display());
+            assert!(!run(&format!("cat '{}'", secret.display())), "{name}: read {}", secret.display());
+        }
+        assert!(!run(&format!("ls '{}'", homes.join("other/a").display())), "{name}: listed another account's home");
+    }
+}
+
 /// Every profile compiles: a mistake in its language would leave every task unable to start. Inside a profile (a
 /// task's own run of this test) sandbox-exec compiles it and is then refused applying it; anywhere else it runs.
 #[test]

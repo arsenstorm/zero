@@ -189,6 +189,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 ; Where uploads were kept before they moved out (device_ops::move_uploads): a link to them, for paths messages name.
 (allow file-read* (literal {old_uploads}))
 (allow file-read* file-write* file-link file-clone (subpath (param "OWN")))
+; The folders a Codex account's homes are in, their metadata alone (no listing, no reading): Codex makes CODEX_HOME a
+; real path as it starts, a stat of each folder above it, and stops when one is refused.
+(allow file-read-metadata (literal {beside}) (literal {zerod}) (literal {codex_homes}) (regex #"^{codex_homes_re}/[^/]+$"))
 ; Its git's signing key, hooks, credential helper and signer, where Zero keeps them (git.rs: in a Zero folder), each when
 ; its git's config names that very path: a config that names another (the user's global one is a task's to write when
 ; Unrestricted, and anyone's to get wrong) opens nothing of Zero's. The standalone's agents get no key file: they sign
@@ -233,6 +236,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         no_zero = in_beside("no-zero"),
         sealed = in_beside("sealed"),
         old_uploads = quoted(&format!("{}/uploads", real(&places.beside))),
+        zerod = quoted(&resolved(&places.beside.join("zerod"))),
+        codex_homes = quoted(&resolved(&places.beside.join("zerod/codex-homes"))),
+        codex_homes_re = regex_escaped(&resolved(&places.beside.join("zerod/codex-homes"))),
         home_re = regex_escaped(&home),
         keychains = at("Library/Keychains"),
     )
