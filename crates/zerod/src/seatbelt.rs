@@ -246,9 +246,26 @@ pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
 /// A standalone Claude agent's command: under a profile written beside the standalone, made fresh for its web port. Any other
 /// build's, or where the profile can't be written, as before.
 pub fn login_shell(args: &[&str], permissions: Permissions) -> Vec<String> {
-    match standalone_profile(permissions) {
-        Some(file) => wrapped(&file, args),
-        None => crate::adapter::login_shell(args),
+    match under(on(), standalone_profile(permissions)) {
+        Ok(Some(file)) => wrapped(&file, args),
+        Ok(None) => crate::adapter::login_shell(args),
+        // Never with no limits where there should be some: a command that only says why (a start is refused before
+        // this, daemon/start.rs; this is for any path that isn't).
+        Err(why) => ["/bin/sh", "-c", "echo \"$1\" >&2; exit 78", "sh", &why].map(String::from).to_vec(),
+    }
+}
+
+/// Said when a task's profile can't be written: nothing of the task's runs until it can.
+pub const NO_PROFILE: &str = "Zero couldn't write this task's profile (the file that limits what the task reaches), so it runs nothing \
+                              for it. Check that Zero's folder can be written and the disk isn't full, then try again.";
+
+/// The profile a task's process runs under: `profile` where this zerod has them (`on`), none where it doesn't; and
+/// where it has them and the file couldn't be written, a refusal, never no limits.
+pub fn under(on: bool, profile: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
+    match (on, profile) {
+        (true, None) => Err(NO_PROFILE.into()),
+        (true, profile) => Ok(profile),
+        (false, _) => Ok(None),
     }
 }
 

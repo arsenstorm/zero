@@ -151,6 +151,12 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
     assert!(wrapped.iter().any(|part| part.contains("exec /usr/bin/sandbox-exec")), "{wrapped:?}");
     assert!(wrapped.iter().any(|part| part == "/tmp/zero test/agent.sb"), "{wrapped:?}");
     assert_eq!(wrapped.last().map(String::as_str), Some("cat ~/.zero/code"), "the command whole, as one argument");
+    // Where this zerod has profiles and one can't be written, nothing of the task's runs: never with no limits.
+    let under = zerod::seatbelt::under;
+    assert_eq!(under(true, Some(profile.into())), Ok(Some(profile.into())));
+    assert_eq!(under(false, None), Ok(None), "a build with no profiles runs as before");
+    let refused = under(true, None).unwrap_err();
+    assert!(refused.contains("couldn't write this task's profile") && refused.contains("try again"), "{refused}");
     let plain = zerod::process::shell_command("cat ~/.zero/code", None);
     assert!(!plain.iter().any(|part| part.contains("sandbox-exec")), "{plain:?}");
     assert_eq!(plain.last().map(String::as_str), Some("cat ~/.zero/code"));
