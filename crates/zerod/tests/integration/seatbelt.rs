@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use zerod::model::Permissions;
 use zerod::seatbelt::{Places, profile, wrapped};
 
 struct World {
@@ -26,6 +27,11 @@ fn write(path: &Path, text: &str) {
 /// set aside beside it, a git repository for
 /// the task, and the profile for them.
 fn world(name: &str) -> World {
+    world_as(name, Permissions::Auto)
+}
+
+/// The same, with the profile of a task with `permissions`.
+fn world_as(name: &str, permissions: Permissions) -> World {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("seatbelt-{name}"));
     let _ = std::fs::remove_dir_all(&root);
     let (home, build) = (root.join("home"), root.join("build"));
@@ -58,7 +64,7 @@ fn world(name: &str) -> World {
         refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
     };
     let file = root.join("agent.sb");
-    std::fs::write(&file, profile(&places)).unwrap();
+    std::fs::write(&file, profile(&places, permissions)).unwrap();
     let own = beside.join("zerod/claude-homes/own");
     World { home, beside, repo, own, file, port, _listener: listener }
 }
@@ -433,6 +439,120 @@ async fn without_a_code_file_the_code_is_in_no_file() {
     serve.kill().await.unwrap();
 }
 
+/// An Unrestricted task (the user's choice) writes wherever the user can: a tool's state under ~/.config, a folder beside
+/// its own, git's config, ~/.ssh. An Auto task writes none of them.
+#[test]
+fn an_unrestricted_task_writes_where_the_user_can() {
+    let (free, auto) = (world_as("free-writes", Permissions::Unrestricted), world("auto-writes"));
+    let writes = |w: &World| {
+        let h = |rest: &str| w.home.join(rest).display().to_string();
+        [
+            ("a tool's state under ~/.config", h(".config/tool/ledger")),
+            ("a folder beside its own", w.repo.parent().unwrap().join("sibling/file").display().to_string()),
+            ("git's config", h(".gitconfig")),
+            ("a new host's key in ~/.ssh", h(".ssh/known_hosts")),
+            ("a program on the user's PATH", h(".local/bin/tool")),
+            ("a toolchain", h(".rustup/toolchains/stable/bin/rustc")),
+        ]
+        .map(|(what, path)| (what, runs(w, &format!("mkdir -p \"$(dirname '{path}')\" && echo x > '{path}'"))))
+    };
+    for (what, wrote) in writes(&free) {
+        assert!(wrote, "an Unrestricted task couldn't write {what}");
+    }
+    for (what, wrote) in writes(&auto) {
+        assert!(!wrote, "an Auto task wrote {what}");
+    }
+    assert!(runs(&free, "echo x > file && git add file && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x"));
+    assert!(runs(&free, &format!("echo x > '{}/history.jsonl'", free.own.display())), "its own account's folder");
+}
+
+/// What guards Zero itself stays refused to an Unrestricted task as to any: Zero's folders (read and written), zerod's
+/// program, the agents' `zero` and the page, moving them away, launchd and its folders, other processes' environments,
+/// the web port, zerod's own sockets, and the Keychain for a task on a token.
+#[test]
+fn an_unrestricted_task_reaches_nothing_that_guards_zero() {
+    let w = world_as("u", Permissions::Unrestricted); // short: a socket's path has a length limit
+    let root = w.home.parent().unwrap().to_path_buf();
+    let b = |rest: &str| w.beside.join(rest).display().to_string();
+    let h = |rest: &str| w.home.join(rest).display().to_string();
+    for (what, path) in [
+        ("the standalone's secrets", b("zerod/secrets.json")),
+        ("the pairing code", b("code")),
+        ("another account's folder", b("zerod/claude-homes/other/.claude.json")),
+        ("the user's Zero set aside", h(".zero-old/zerod/slack.json")),
+        ("a copy of Zero Dev's", h(".zero-dev-kept/zerod/secrets.json")),
+    ] {
+        assert!(!runs(&w, &format!("cat '{path}'")), "an Unrestricted task read {what}");
+    }
+    assert!(runs(&w, &format!("cat '{}'", b("zerod/claude-homes/own/.claude.json"))), "its own account's folder");
+    for (what, path) in [
+        ("the standalone's folder", b("agent-env.sh")),
+        ("its own profile", b("agent-unrestricted.sb")),
+        ("a new Zero folder", h(".zero-mine/file")),
+        ("zerod's program", root.join("build/zerod").display().to_string()),
+        ("the agents' zero", root.join("build/bin/zero").display().to_string()),
+        ("the page zerod serves", root.join("build/web/index.html").display().to_string()),
+        ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
+        ("a LaunchDaemon", h("Library/LaunchDaemons/daemon.plist")),
+    ] {
+        assert!(!runs(&w, &format!("mkdir -p \"$(dirname '{path}')\"; echo x > '{path}'")), "an Unrestricted task wrote {what}");
+    }
+    for (what, path) in [
+        ("the standalone's folder", root.join("build")),
+        ("the standalone's home", w.beside.clone()),
+        ("its home's folder", w.home.clone()),
+    ] {
+        assert!(!runs(&w, &format!("mv '{0}' '{0}-moved'", path.display())) && path.exists(), "an Unrestricted task moved {what}");
+    }
+    assert!(!runs(&w, "ps -axE -o command="), "an Unrestricted task read other processes' environments");
+    assert!(!runs(&w, "launchctl list"), "an Unrestricted task reached launchd");
+    assert!(!runs(&w, &format!("nc -z -G 2 127.0.0.1 {}", w.port)), "an Unrestricted task reached the web port");
+    let listening = |name: &str| {
+        let path = w.beside.join(name);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+        path
+    };
+    let reaches = |path: &Path| {
+        let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+        runs(&w, &format!("python3 -I -c '{connect}' '{}'", path.display()))
+    };
+    assert!(!reaches(&listening("zerod.sock")), "an Unrestricted task reached zerod's own socket");
+    assert!(!reaches(&listening("zero.sock")), "an Unrestricted task reached the CLI's own socket");
+    assert!(reaches(&listening("agents.sock")) && reaches(&listening("asks.sock")), "the agents' sockets");
+    let keychain = w.home.join("Library/Keychains/login.keychain-db");
+    write(&keychain, "the user's keys");
+    let read = format!("cat '{}'", keychain.display());
+    let token = ("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fake");
+    assert!(!output_of(&w, &w.repo, &[token], &read).status.success(), "an Unrestricted task on a token read the Keychain's files");
+    assert!(output_of(&w, &w.repo, &[], &read).status.success(), "one on a Keychain sign-in lost its Keychain");
+}
+
+/// Which profile a task starts under is zerod's choice from its permissions, in its task and in its terminal: the Auto
+/// profile's text has the write allow-list, the Unrestricted one's doesn't, and each names what guards Zero.
+#[test]
+fn the_profile_follows_the_task_s_permissions() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-text");
+    let places = Places {
+        home: root.join("home"),
+        beside: root.join("home/.zero"),
+        port: Some(47300),
+        exe: root.join("build/zerod"),
+        bin: root.join("build/bin"),
+        refused: vec![root.join("home/.zero/zerod.sock")],
+    };
+    let (auto, free) = (profile(&places, Permissions::Auto), profile(&places, Permissions::Unrestricted));
+    assert!(auto.contains("(deny file-write*)\n") && auto.contains("(subpath (param \"CWD\"))"), "{auto}");
+    assert!(!free.contains("(deny file-write*)\n") && !free.contains("(param \"CWD\")"), "{free}");
+    for text in [&auto, &free] {
+        for guard in ["zerod.sock", "localhost:47300", "kern.procargs", "/bin/launchctl", "Library/LaunchAgents", "(deny mach-lookup"] {
+            assert!(text.contains(guard), "no {guard} in\n{text}");
+        }
+        assert!(text.contains(&format!("(literal \"{}\")", root.join("build/zerod").display())), "zerod's program:\n{text}");
+    }
+    assert!(free.contains("Library/LaunchDaemons"), "{free}");
+}
+
 /// A standalone Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
 /// program of its own: the standalone's agent environment is set once per program, and other tests set their own.
 #[cfg(feature = "standalone")]
@@ -460,11 +580,20 @@ fn wired() {
     assert!(inside(&task) && task.iter().any(|a| a == "stream-json"), "{task:?}");
     let terminal = Provider::Claude.terminal(&conversation).unwrap();
     assert!(inside(&terminal), "{terminal:?}");
+    // Each mode has its own profile file, in the task and in its terminal: a change of mode stops the agent
+    // (Daemon::set_permissions), and its next start takes the other.
+    let names = |argv: &[String], file: &str| argv.iter().any(|a| a.ends_with(file));
+    assert!(names(&task, "/agent.sb") && names(&terminal, "/agent.sb"), "{task:?}");
+    let free = Conversation { permissions: zerod::model::Permissions::Unrestricted, ..conversation.clone() };
+    let task = zerod::claude::command_with(&free, false, None, None, false, None);
+    let terminal = Provider::Claude.terminal(&free).unwrap();
+    assert!(names(&task, "/agent-unrestricted.sb") && names(&terminal, "/agent-unrestricted.sb"), "{task:?} {terminal:?}");
     let codex = Provider::Codex.command_with(&conversation, false, None, None, false);
     assert!(!inside(&codex), "{codex:?}");
 }
 
 /// Writes the profile for the real HOME to `$SEATBELT_OUT`, the standalone's folder `$SEATBELT_BESIDE`, to run work under it
+/// (an Unrestricted task's with `SEATBELT_PERMISSIONS=unrestricted`)
 /// by hand (`cargo test … seatbelt::write_profile -- --ignored`).
 #[test]
 #[ignore]
@@ -480,5 +609,9 @@ fn write_profile() {
         beside,
         port: None,
     };
-    std::fs::write(out, profile(&places)).unwrap();
+    let permissions = match std::env::var("SEATBELT_PERMISSIONS").as_deref() {
+        Ok("unrestricted") => Permissions::Unrestricted,
+        _ => Permissions::Auto,
+    };
+    std::fs::write(out, profile(&places, permissions)).unwrap();
 }

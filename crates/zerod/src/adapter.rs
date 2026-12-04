@@ -384,7 +384,7 @@ impl Provider {
         let own = if self == Provider::Claude { claude::terminal_tools(crate::own::tools()) } else { vec![] };
         args.extend(own.iter().map(String::as_str));
         // The standalone's Claude agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
-        Ok(if self == Provider::Claude { crate::seatbelt::login_shell(&args) } else { login_shell(&args) })
+        Ok(if self == Provider::Claude { crate::seatbelt::login_shell(&args, conversation.permissions) } else { login_shell(&args) })
     }
 
     /// How the provider is named to the user.

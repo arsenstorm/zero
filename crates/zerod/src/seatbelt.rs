@@ -2,11 +2,14 @@
 //! so file modes stop nothing; the profile is what keeps it from Zero's own state. It refuses every Zero folder
 //! (~/.zero, ~/.zero-dev, any other ~/.zero-* and this standalone's own) but the agent's own Claude folder, its environment
 //! script and its skills; other processes' arguments and environments; a connection to the standalone's web port; and every
-//! write outside the task's folder, its git folder, temporary folders and the toolchains' caches. A task on a token or an API
+//! write outside the task's folder, its git folder, temporary folders and the toolchains' caches; an Unrestricted task
+//! (the user's choice) writes anywhere but Zero's own (`profile`). A task on a token or an API
 //! key reaches no Keychain either (F2); one on a Keychain sign-in (an account's /login folder, or the user's ~/.claude)
 //! still does, as Claude Code reads its sign-in there and saves it when refreshed, until `KEYCHAIN_REFUSED` is turned on.
 
 use std::path::{Path, PathBuf};
+
+use crate::model::Permissions;
 
 /// The program that applies a profile. Deprecated in its man page since 2017, still how Claude Code and Codex sandbox
 /// commands on macOS.
@@ -35,11 +38,16 @@ fn quoted(path: &str) -> String {
     format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The profile. Its parameters come from the agent's start (`login_shell`): CWD, its task's folder; GIT, that
+/// The profile for a task with `permissions`. An Auto task writes only where its work is. An Unrestricted one (a mode only
+/// the user gives: server/connection.rs) writes wherever the user can and runs what the user can, but for what guards Zero
+/// itself: its folders, sockets, programs and web port, other processes' environments, the Keychain for a task on a token,
+/// and launchd. For it that guard is a speed bump against accidents, not a wall: what it writes elsewhere (a shell start-up
+/// file, a program on PATH, git's config, which the next start reads below) runs or is read later outside the profile.
+/// Its parameters come from the agent's start (`login_shell`): CWD, its task's folder; GIT, that
 /// folder's git folder (a worktree's is in its main checkout); OWN, its account's Claude folder; KEY, HOOKS and
 /// HELPER, its git's signing key, hooks folder and credential helper; SIGNER, its git's signing program (/dev/null when
 /// none).
-pub fn profile(places: &Places) -> String {
+pub fn profile(places: &Places, permissions: Permissions) -> String {
     let home = real(&places.home);
     let at = |rest: &str| quoted(&format!("{home}/{rest}"));
     let beside = quoted(&real(&places.beside));
@@ -60,25 +68,10 @@ pub fn profile(places: &Places) -> String {
         .iter()
         .map(|socket| format!("(deny network-outbound (remote unix-socket (path-literal {})))\n", quoted(&real(socket))))
         .collect();
-    format!(
-        r#"(version 1)
-(allow default)
-; Zero's state: every ~/.zero* folder (every build's, and copies of them) and this standalone's, but the agent's own Claude
-; folder, environment and skills.
-(deny file-read* file-write* (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
-(allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}) (subpath {sealed}))
-(allow file-read* file-write* (subpath (param "OWN")))
-; Its git's signing key, hooks, credential helper and signer, wherever Zero keeps them (git.rs: in a Zero folder). The
-; standalone's agents get no key file: they sign through zerod's ssh-agent (git.rs `through_agent`).
-(allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER"))
-  (literal (param "SIGNER")))
-; Other processes' arguments and environments (agents' MCP tokens are in theirs).
-(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
-; launchd starts jobs outside any profile.
-(deny process-exec (literal "/bin/launchctl"))
-; The standalone's web port: its pairing.
-{port}; zerod's own sockets: its agents speak to it through the agents' sockets beside them, as their task (F1).
-{daemon}; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
+    let held = held.join(" ");
+    let writes = match permissions {
+        Permissions::Auto => format!(
+            r#"; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
 ; run later outside); nothing that runs later outside.
 (deny file-write*)
 (allow file-write*
@@ -101,7 +94,73 @@ pub fn profile(places: &Places) -> String {
 ; The standalone's folder, its home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
-; A task on a token or a key: no Keychain, neither its files nor the services the security command and the Security
+"#,
+            claude = at(".claude"),
+            claude_json = at(".claude.json"),
+            claude_json_more = regex_escaped(&format!("{home}/.claude.json")),
+            cargo_registry = at(".cargo/registry"),
+            cargo_git = at(".cargo/git"),
+            bun_cache = at(".bun/install/cache"),
+            bundle = at(".bundle"),
+            gradle_caches = at(".gradle/caches"),
+            m2_repository = at(".m2/repository"),
+            derived_data = at("Library/Developer/Xcode/DerivedData"),
+            npm = at(".npm"),
+            cache = at(".cache"),
+            caches = at("Library/Caches"),
+            claude_dir = regex_escaped(&format!("{home}/.claude")),
+            home_re = regex_escaped(&home),
+            local_bin = at(".local/bin"),
+            launch_agents = at("Library/LaunchAgents"),
+            ssh = at(".ssh"),
+            gitconfig = at(".gitconfig"),
+            xdg_git = at(".config/git"),
+            claude_hooks = at(".claude/hooks"),
+            claude_plugins = at(".claude/plugins"),
+            claude_skills = at(".claude/skills"),
+            exe = quoted(&real(&places.exe)),
+            bin = quoted(&real(&places.bin)),
+            // The page published beside it (web::published), which the standalone serves.
+            web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
+        ),
+        Permissions::Unrestricted => format!(
+            r#"; Unrestricted: writes wherever the user can, but Zero's own folders and programs, and what launchd would start outside the
+; profile. A speed bump, not a wall: what the task writes elsewhere (a shell start-up file, a program on PATH) runs later
+; outside it.
+(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
+(allow file-write* (subpath (param "OWN")))
+(deny file-write* (subpath {launch_agents}) (subpath {launch_daemons}))
+(deny file-write* {held})
+"#,
+            home_re = regex_escaped(&home),
+            launch_agents = at("Library/LaunchAgents"),
+            exe = quoted(&real(&places.exe)),
+            bin = quoted(&real(&places.bin)),
+            // The page published beside it (web::published), which the standalone serves.
+            web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
+            launch_daemons = at("Library/LaunchDaemons"),
+        ),
+    };
+    format!(
+        r#"(version 1)
+(allow default)
+; Zero's state: every ~/.zero* folder (every build's, and copies of them) and this standalone's, but the agent's own Claude
+; folder, environment and skills.
+(deny file-read* file-write* (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
+(allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}) (subpath {sealed}))
+(allow file-read* file-write* (subpath (param "OWN")))
+; Its git's signing key, hooks, credential helper and signer, wherever Zero keeps them (git.rs: in a Zero folder). The
+; standalone's agents get no key file: they sign through zerod's ssh-agent (git.rs `through_agent`).
+(allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER"))
+  (literal (param "SIGNER")))
+; Other processes' arguments and environments: other tasks' sign-in tokens and git token are in theirs (signins.rs,
+; git.rs), and the secrets of whatever else the user runs.
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
+; launchd starts jobs outside any profile.
+(deny process-exec (literal "/bin/launchctl"))
+; The standalone's web port: its pairing.
+{port}; zerod's own sockets: its agents speak to it through the agents' sockets beside them, as their task (F1).
+{daemon}{writes}; A task on a token or a key: no Keychain, neither its files nor the services the security command and the Security
 ; framework reach it through (F2): securityd's, secd's (the data protection and iCloud keychains), the system
 ; keychain's, the stasher's, the keychain sharing ones, and the agent that would ask the user on screen. trustd stays:
 ; TLS needs it. A task on a Keychain sign-in writes there: the Security framework writes the keychain's files itself, and
@@ -118,39 +177,12 @@ pub fn profile(places: &Places) -> String {
       (global-name "com.apple.keychainsharingmessagingd") (global-name "com.apple.security.agent"))
     (deny file-read* file-write* (subpath {keychains}))))
 "#,
-        held = held.join(" "),
         env = in_beside("agent-env.sh"),
         plugin = in_beside("plugin"),
         no_zero = in_beside("no-zero"),
         sealed = in_beside("sealed"),
-        claude = at(".claude"),
-        claude_json = at(".claude.json"),
-        claude_json_more = regex_escaped(&format!("{home}/.claude.json")),
-        cargo_registry = at(".cargo/registry"),
-        cargo_git = at(".cargo/git"),
-        bun_cache = at(".bun/install/cache"),
-        bundle = at(".bundle"),
-        gradle_caches = at(".gradle/caches"),
-        m2_repository = at(".m2/repository"),
-        derived_data = at("Library/Developer/Xcode/DerivedData"),
-        npm = at(".npm"),
-        cache = at(".cache"),
-        caches = at("Library/Caches"),
-        claude_dir = regex_escaped(&format!("{home}/.claude")),
         home_re = regex_escaped(&home),
-        local_bin = at(".local/bin"),
-        launch_agents = at("Library/LaunchAgents"),
-        ssh = at(".ssh"),
-        gitconfig = at(".gitconfig"),
-        xdg_git = at(".config/git"),
-        claude_hooks = at(".claude/hooks"),
-        claude_plugins = at(".claude/plugins"),
-        claude_skills = at(".claude/skills"),
         keychains = at("Library/Keychains"),
-        exe = quoted(&real(&places.exe)),
-        bin = quoted(&real(&places.bin)),
-        // The page published beside it (web::published), which the standalone serves.
-        web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
     )
 }
 
@@ -189,8 +221,8 @@ pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
 
 /// A standalone Claude agent's command: under a profile written beside the standalone, made fresh for its web port. Any other
 /// build's, or where the profile can't be written, as before.
-pub fn login_shell(args: &[&str]) -> Vec<String> {
-    match standalone_profile() {
+pub fn login_shell(args: &[&str], permissions: Permissions) -> Vec<String> {
+    match standalone_profile(permissions) {
         Some(file) => wrapped(&file, args),
         None => crate::adapter::login_shell(args),
     }
@@ -223,7 +255,7 @@ pub fn on() -> bool {
     crate::own::STANDALONE && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
 }
 
-fn standalone_profile() -> Option<PathBuf> {
+fn standalone_profile(permissions: Permissions) -> Option<PathBuf> {
     if !on() {
         return None;
     }
@@ -232,10 +264,14 @@ fn standalone_profile() -> Option<PathBuf> {
     let bin = exe.parent()?.join("bin");
     let home = PathBuf::from(std::env::var_os("HOME")?);
     let port = std::fs::read_to_string(crate::own::web_port_file(&beside)).ok().and_then(|p| p.trim().parse().ok());
-    let file = beside.join("agent.sb");
+    // Which file is zerod's choice, from the task's permissions: nothing in the agent's environment names it.
+    let file = beside.join(match permissions {
+        Permissions::Auto => "agent.sb",
+        Permissions::Unrestricted => "agent-unrestricted.sb",
+    });
     let refused = crate::own::own_sockets().to_vec();
-    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, refused });
-    let temporary = beside.join(format!("agent.sb.{}", std::process::id()));
+    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, refused }, permissions);
+    let temporary = file.with_extension(format!("sb.{}", std::process::id()));
     std::fs::write(&temporary, text).and_then(|_| std::fs::rename(&temporary, &file)).ok()?;
     Some(file)
 }

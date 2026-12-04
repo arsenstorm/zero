@@ -148,3 +148,31 @@ async fn a_task_asks_for_a_run_and_approves_none() {
         assert_eq!(zerod.inbox.ask(id).unwrap().state, zerod::ask::AskState::Waiting);
     }
 }
+
+/// An Auto task raises neither itself nor a task it starts or spawns to Unrestricted through the agents' socket, its one
+/// door to zerod: the mode is the user's to give, and it decides the profile the agent runs in (seatbelt.rs).
+#[tokio::test]
+async fn an_auto_task_makes_nothing_unrestricted() {
+    use zerod::model::Permissions;
+    let (socket, zerod) = serving("agents-socket-free").await;
+    let cwd = socket.parent().unwrap().to_str().unwrap();
+    let options = zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() };
+    let own = zerod.daemon.start(Provider::Claude, "own", options).unwrap();
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let raised = call(&socket, json!({"op": "setPermissions", "permissions": "unrestricted"})).await;
+    assert!(raised.is_err(), "an agent set its own permissions: {raised:?}");
+    assert_eq!(zerod.daemon.get(&own).unwrap().permissions, Permissions::Auto);
+    for op in ["start", "spawn"] {
+        let made = call(&socket, json!({"op": op, "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": "unrestricted"}))
+            .await
+            .unwrap();
+        let got = zerod.daemon.get(made["session"].as_str().unwrap()).unwrap().permissions;
+        assert_eq!(got, Permissions::Auto, "{op} from an Auto task: {made}");
+        assert_eq!(made["permissions"], "auto", "{op} says what it gave: {made}");
+    }
+    // A session taken in comes as its lead's worker there, with no permissions of its own asked.
+    let adopted = call(&socket, json!({"op": "adopt", "thread": "no-such-session", "cwd": cwd, "permissions": "unrestricted"})).await;
+    assert!(adopted.is_err(), "{adopted:?}");
+    assert!(zerod.daemon.list().iter().all(|c| c.permissions == Permissions::Auto), "a task was made Unrestricted");
+}

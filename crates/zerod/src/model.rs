@@ -268,7 +268,8 @@ pub enum Provider {
 
 /// How freely an agent acts. `Auto` is how the user works: the provider's own judgement decides what is safe (Claude's
 /// auto-mode classifier; Codex's on-request approvals in a workspace-write sandbox; OpenCode's own rules), and Zero
-/// hears what it won't allow alone. `Unrestricted` lets the agent do anything without asking, sandbox off.
+/// hears what it won't allow alone. `Unrestricted` lets the agent do anything without asking, the provider's sandbox off; the standalone's
+/// Claude agents keep a profile that guards Zero itself alone (seatbelt.rs).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Permissions {
