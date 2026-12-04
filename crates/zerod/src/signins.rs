@@ -166,7 +166,9 @@ fn copy_plain(file: &Path, into: &Path, rest: &Path) -> std::io::Result<()> {
             Err(_) => std::fs::create_dir(&folder)?,
         }
     }
-    let copy = folder.join(format!(".zero-carry-{}", std::process::id()));
+    static COPIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let copy = folder.join(format!(".zero-carry-{}-{n}", std::process::id()));
     let _ = std::fs::remove_file(&copy);
     let mut written = std::fs::File::options().write(true).create_new(true).custom_flags(libc::O_NOFOLLOW).open(&copy)?;
     std::io::copy(&mut source, &mut written)?;
