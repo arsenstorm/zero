@@ -336,7 +336,11 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       arrived(hash);
     }
   }, [served, hash]);
-  const back = standalone ? { to: "/", label: "Zero" } : undefined;
+  // One way back at a time: the Join step draws its own ("Zero account"), so the page's goes while it shows.
+  const back =
+    standalone && step?.kind !== "join"
+      ? { to: "/", label: "Zero" }
+      : undefined;
   const Shell = standalone ? Alone : Frame;
   // No account server, or one this browser couldn't reach (accountServed answers no for both): told apart by whether
   // anything answers at its address.

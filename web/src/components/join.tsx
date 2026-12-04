@@ -10,6 +10,7 @@ import { joinByAsk, joinByKey, keyProblem } from "../lib/join";
 import { must } from "../lib/must";
 import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
 import { symbolsOf } from "../lib/secret-key";
+import { PasteLink } from "./paste-link";
 
 import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
@@ -217,15 +218,12 @@ export function Join({
           No Secret Key, and no machine to ask on?
         </h3>
         <p className="text-muted text-sm text-pretty">
-          Pair this browser by a link from the machine itself. Once in, your
-          account page can make a new Secret Key for that machine.
+          Pair this browser by a link from the machine itself: on its own page,
+          Settings › Devices › Add device › Copy link. Open the link in this
+          browser, or paste it here. Once in, your account page can make a new
+          Secret Key for that machine.
         </p>
-        <div>
-          {/* A plain link, as `into` leaves by the address too: this screen is drawn outside the router as well. */}
-          <a className={`${outlined} flex w-fit items-center`} href="/">
-            Pair by a link
-          </a>
-        </div>
+        <PasteLink cant={cant} />
       </section>
     </div>
   );

@@ -14,11 +14,11 @@ import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
 import { useKeeps } from "./join";
 import { Logo } from "./logo";
+import { PasteLink } from "./paste-link";
 import { Icon } from "./ui/icon";
-import { field, primary } from "./ui/look";
+import { primary } from "./ui/look";
 
 const TRAILING_PERIOD = /\.?$/u;
-const ZERO_PAIR = /^zero:\/\/pair\?(?<query>.+)$/u;
 
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
@@ -198,55 +198,6 @@ function JoinWords({ email, none }: { email?: string; none?: boolean }) {
       Join one of your account's machines with your Secret Key, or ask on a
       machine already in.
     </>
-  );
-}
-
-function PasteLink({ cant }: { cant: boolean }) {
-  const [wrong, setWrong] = useState(false);
-  const submit = useCallback((event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const query = String(new FormData(event.currentTarget).get("link") ?? "")
-      .trim()
-      .match(ZERO_PAIR)?.[1];
-    if (!query) {
-      return setWrong(true);
-    }
-    location.hash = query;
-    location.reload();
-  }, []);
-  const typed = useCallback(() => setWrong(false), []);
-  return (
-    <form className="flex flex-col gap-2" onSubmit={submit}>
-      <div className="flex gap-2">
-        <input
-          aria-invalid={wrong}
-          aria-label="Pair link"
-          autoCapitalize="none"
-          autoComplete="off"
-          className={`${field} min-w-0 flex-1 font-mono`}
-          disabled={cant}
-          name="link"
-          onChange={typed}
-          placeholder="zero://pair?relay=…"
-          required
-          spellCheck={false}
-          title={cant ? CANT_KEEP : undefined}
-        />
-        <button
-          className={cn(primary, "h-11 md:h-9")}
-          disabled={cant}
-          title={cant ? CANT_KEEP : undefined}
-          type="submit"
-        >
-          Pair
-        </button>
-      </div>
-      {wrong ? (
-        <p className="text-red text-sm" role="alert">
-          That isn't a pair link: it starts with zero://pair?
-        </p>
-      ) : null}
-    </form>
   );
 }
 
