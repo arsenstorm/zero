@@ -1,4 +1,4 @@
-import { LayoutGrid, Archive, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, Link2Off, TextQuote, List, Play, RotateCw, Ban, Info, CircleUser, CircleX, Copy, CornerRightUp, GitPullRequest, Hash, Keyboard, Plug, SlidersHorizontal, ArrowDownAZ, Trash2, Type, FileSymlink, Ticket } from "virtual:lucide";
+import { Command, LayoutGrid, Archive, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, Link2Off, TextQuote, List, Play, RotateCw, Ban, Info, CircleUser, CircleX, Copy, CornerRightUp, GitPullRequest, Hash, Keyboard, Plug, SlidersHorizontal, ArrowDownAZ, Trash2, Type, FileSymlink, Ticket } from "virtual:lucide";
 import type { LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
@@ -25,6 +25,7 @@ import githubGlyph from "virtual:nucleo/github-glyph";
 import plug from "virtual:nucleo/plug-outline";
 import plugGlyph from "virtual:nucleo/plug-glyph";
 import slackGlyph from "virtual:nucleo/slack-glyph";
+import command from "virtual:nucleo/command-outline";
 import fileContent from "virtual:nucleo/file-content-outline";
 import folderDownload from "virtual:nucleo/folder-download-outline";
 import folderPlus from "virtual:nucleo/folder-plus-outline";
@@ -82,6 +83,7 @@ import trashGlyph from "virtual:nucleo/trash-glyph";
 // where icon.tsx has that part (or its Lucide).
 export const icons = {
   "archive": [Archive, archive, archiveGlyph],
+  "command": [Command, command, null],
   "file-content": [FileText, fileContent, null],
   "file-link": [FileSymlink, fileLink, null],
   "text": [Type, text, null],

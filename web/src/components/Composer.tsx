@@ -1,7 +1,9 @@
-import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
-import { MESSAGE_SIDE, zero } from "../lib/zero";
+import { suggestions, take, type Word, wordAt } from "../lib/suggest";
+import { MESSAGE_SIDE, useZero, zero } from "../lib/zero";
+import { Suggestions } from "./Suggestions";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -96,6 +98,32 @@ export function Composer({
     }
   }, [paths]);
   const box = useRef<HTMLTextAreaElement>(null);
+  // "/" or "@" at the start of the word at the caret: what it offers, over the box (lib/suggest.ts). Esc closes it
+  // until the words or the caret change.
+  const [word, setWord] = useState<Word | null>(null);
+  const [selected, setSelected] = useState(0);
+  const loops = useZero((s) => s.loops);
+  const offered = word ? suggestions(word, loops ?? []) : [];
+  const loadingLoops = word?.symbol === "@" && !loops;
+  const suggesting = !!word && (offered.length > 0 || loadingLoops);
+  const at = Math.max(0, Math.min(selected, offered.length - 1));
+  const listId = useId();
+  function look(el: HTMLTextAreaElement) {
+    const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
+    setWord(next);
+    // Another word starts at the first row; the same word keeps its pick.
+    if (next?.start !== word?.start) setSelected(0);
+  }
+  function pick(i: number) {
+    if (!word || !offered[i]) return;
+    const put = take(text, word, offered[i].insert);
+    setText(put.text);
+    setWord(null);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(put.caret, put.caret);
+    });
+  }
   const picker = useRef<HTMLInputElement>(null);
   const picks = useRef<HTMLDivElement>(null);
   const [cut, setCut] = useState<Cut>("none");
@@ -321,7 +349,16 @@ export function Composer({
         ref={box}
         aria-label={label}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => (setText(e.target.value), look(e.target))}
+        onSelect={(e) => look(e.currentTarget)}
+        // The list is read ahead, so it draws whole as "@" is typed.
+        onFocus={() => void (!zero.state.loops && zero.loopsList().catch(() => {}))}
+        onBlur={() => setWord(null)}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={suggesting}
+        aria-controls={suggesting ? listId : undefined}
+        aria-activedescendant={suggesting && offered.length ? `${listId}-${at}` : undefined}
         onPaste={(e) => {
           // As the Mac: files copied are attached (their names come as words too), but an image beside other
           // words, as a spreadsheet's cells copy, pastes the words.
@@ -331,6 +368,22 @@ export function Composer({
           if (attach(pasted)) e.preventDefault();
         }}
         onKeyDown={(e) => {
+          // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
+          if (suggesting && !e.nativeEvent.isComposing) {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              return setSelected(Math.max(0, Math.min(offered.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))));
+            }
+            if (offered.length && ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !e.shiftKey && !e.altKey))) {
+              e.preventDefault();
+              return pick(at);
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              return setWord(null);
+            }
+          }
           const now = pressed(e, keys.sendNow.chord);
           if ((now || pressed(e, keys.send.chord)) && !e.nativeEvent.isComposing && !touch) {
             e.preventDefault();
@@ -424,6 +477,7 @@ export function Composer({
           </Tooltip>
         )}
       </div>
+      {suggesting && <Suggestions id={listId} items={offered} selected={at} loading={loadingLoops} pick={pick} hover={setSelected} />}
       {dropping > 0 && (
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] bg-composer/90 text-[13px] font-medium text-blue ring-[1.5px] ring-blue ring-inset dark:text-ink dark:ring-ink">
           Drop to attach
