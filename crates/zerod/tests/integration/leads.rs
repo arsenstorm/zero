@@ -806,6 +806,54 @@ async fn a_transcript_keeps_the_finished_words_not_each_piece() {
     assert!(said, "replayed with its words");
 }
 
+/// A session read back from its transcript (zerod started again, as every install does) is the one that was live:
+/// each of the user's messages keeps its id, though the pieces counted between them aren't kept (Rewind's snapshots,
+/// a link to a message and the outline go by that id); and a reply the user stopped keeps the words that had
+/// streamed, though no finished message ever came with them.
+#[tokio::test]
+async fn a_session_read_back_keeps_its_messages_ids_and_a_stopped_replys_words() {
+    let w = world("leads-transcript-replay");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "say hello");
+    let seen = lead_runtime(&w).await;
+    seen.said("user", 1).await;
+    let starts = |m: &str| json!({"type": "stream_event", "api_message_id": m, "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}});
+    let piece = |m: &str, text: &str| json!({"type": "stream_event", "api_message_id": m, "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text}}});
+    seen.say(starts("m1"));
+    for word in ["Hello ", "there, ", "this ", "is ", "long."] {
+        seen.say(piece("m1", word));
+    }
+    seen.say(json!({"type": "assistant", "message": {"id": "m1", "role": "assistant", "content": [{"type": "text", "text": "Hello there, this is long."}]}}));
+    seen.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() != Attention::Working).await;
+    // A second message, its reply stopped part way: pieces, then the turn's end, and no finished message.
+    w.daemon.send(&lead, zerod::session::Message::text("and a slow one"), zerod::session::ModelChoice::default()).await.unwrap();
+    seen.said("user", 2).await;
+    seen.say(starts("m2"));
+    for word in ["A slow ", "reply: ", "word1 ", "word2"] {
+        seen.say(piece("m2", word));
+    }
+    seen.say(turn_ends());
+    until(&w.daemon, &lead, |c| c.attention() != Attention::Working).await;
+    w.daemon.send(&lead, zerod::session::Message::text("a third"), zerod::session::ModelChoice::default()).await.unwrap();
+    seen.said("user", 3).await;
+    let shape = |c: &Conversation| -> Vec<(String, String)> {
+        c.items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                zerod::model::ItemKind::User { text, .. } => Some((i.id.clone(), text.clone())),
+                zerod::model::ItemKind::Agent { text, .. } => Some((i.id.clone(), text.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    let live = shape(&w.daemon.get(&lead).unwrap());
+    assert_eq!(live.iter().filter(|(id, _)| id.starts_with("user-")).count(), 3, "{live:?}");
+    assert!(live.iter().any(|(_, text)| text == "A slow reply: word1 word2"), "{live:?}");
+
+    let again = Daemon::open(&w.home, runtime(w.claude.clone())).unwrap();
+    assert_eq!(shape(&again.get(&lead).unwrap()), live, "read back, every message has its id and its words");
+}
+
 /// Claude says who it is (system/init, 15 KB with its tools and skills) on every start: the transcript keeps it only
 /// when it says something new, not again for a fresh uuid or socket. Replayed, the latest is what counts.
 #[tokio::test]

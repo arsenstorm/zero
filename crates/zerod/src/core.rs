@@ -102,6 +102,11 @@ impl Core {
         self.conversation.seq = self.conversation.seq.max(seq);
     }
 
+    /// Numbered exactly `seq`, as the live session was when the record being read back was made.
+    pub fn number_at(&mut self, seq: u64) {
+        self.conversation.seq = seq;
+    }
+
     /// The MCP servers its CLI was given: what the adapter may sign in to.
     pub fn set_mcp(&mut self, servers: Vec<crate::mcp_servers::Resolved>) {
         self.conversation.mcp = servers;

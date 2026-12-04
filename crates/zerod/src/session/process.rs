@@ -210,6 +210,7 @@ impl Session {
                 return None;
             }
             // Nothing more goes to it from here, and the end of this attach is no longer its end.
+            inner.keep_pieces();
             inner.out = None;
             inner.generation += 1;
             (inner.stop_reading.take()?, inner.writing.take(), pid, fds, inner.core().conversation().id.clone())
@@ -251,7 +252,16 @@ impl Session {
         };
         // Nor an echo's copy of the message (its images and all): its id is what says the model has it.
         let echo = (message["isReplay"] == true).then(|| json!({"type": message["type"], "isReplay": true, "uuid": message["uuid"]}));
-        if !piece && !repeated {
+        // The pieces of a message wait for its finished one, which makes them needless. A turn that ends without it
+        // (the user stopped the reply) keeps them after all: they are all there is of its words.
+        if message["type"] == "assistant" {
+            inner.pieces.clear()
+        } else if message["type"] == "result" {
+            inner.keep_pieces()
+        }
+        if piece {
+            inner.pieces.push(json!({"in": message, "at": at}))
+        } else if !repeated {
             let kept = echo.or_else(|| crate::mcp_servers::redacted(&message));
             inner.record(json!({"in": kept.as_ref().unwrap_or(&message), "at": at}));
         }
@@ -310,6 +320,7 @@ impl Session {
         if inner.generation != generation {
             return;
         }
+        inner.keep_pieces();
         inner.out = None;
         // Taken over from the zerod before, it's this zerod's child with no handle to reap it by: reaped by pid.
         if inner.child.is_none()
@@ -625,6 +636,20 @@ impl Inner {
         let id = format!("z{}", self.next);
         self.next += 1;
         id
+    }
+
+    /// The streamed pieces no finished message has come for, kept in the transcript: at a turn's end, the process's,
+    /// or as it is handed to the next zerod. ponytail: after the records between (a block's end), which a replay
+    /// takes as well; held in memory meanwhile, one message's worth.
+    pub(super) fn keep_pieces(&mut self) {
+        let pieces = std::mem::take(&mut self.pieces);
+        // Each numbered as when it came (a piece is one change), so read back they end on the number the session is
+        // at now and count nothing twice.
+        let first = self.core.as_ref().map_or(0, |core| core.conversation().seq).saturating_sub(pieces.len() as u64);
+        for (n, mut piece) in pieces.into_iter().enumerate() {
+            piece["seq"] = json!(first + n as u64);
+            self.record(piece)
+        }
     }
 
     /// Every line to the runtime goes through the adapter first, which may change the conversation (Claude's and

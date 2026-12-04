@@ -82,6 +82,8 @@ struct Inner {
     commands: process::Commands,
     /// Claude's last init recorded (its hash), without what changes every time: the same again isn't recorded.
     init: Option<u64>,
+    /// The streamed pieces of the message under way, not in the transcript yet (process.rs `keep_pieces`).
+    pieces: Vec<Value>,
 }
 
 /// A session not in memory, as parked.json keeps it: enough for the board, a list and a snapshot's latest items.
@@ -171,6 +173,7 @@ impl Session {
                 running: HashMap::new(),
                 commands: Default::default(),
                 init: None,
+                pieces: vec![],
             })));
             return Ok(session);
         }
@@ -269,6 +272,7 @@ impl Session {
             running: HashMap::new(),
             commands: Default::default(),
             init: None,
+            pieces: vec![],
         })))
     }
 
@@ -544,7 +548,16 @@ impl Inner {
         self.core.as_mut().unwrap()
     }
 
-    fn record(&mut self, entry: Value) {
+    fn record(&mut self, mut entry: Value) {
+        // What the runtime said or was sent goes with the conversation's number as it stood: a replay counts fewer
+        // changes than the live session made (streamed pieces aren't kept), and a message's id is made from that
+        // number, so read back it starts each record from the same one (replay_entry).
+        if (entry.get("in").is_some() || entry.get("out").is_some() || entry.get("offline").is_some())
+            && entry.get("seq").is_none()
+            && let Some(core) = self.core.as_ref()
+        {
+            entry["seq"] = json!(core.conversation().seq)
+        }
         self.lines += 1;
         if self.transcript.is_none() {
             self.transcript = self.dir.as_deref().and_then(|dir| append(dir).ok());
@@ -633,17 +646,23 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64)> {
     conversation.parent = meta.parent;
     conversation.branch = meta.branch;
     let mut core = Core::new(conversation);
-    let mut lines = 0;
+    let (mut lines, mut ended) = (0, false);
     if let Ok(file) = File::open(dir.join("transcript.jsonl")) {
         for line in io::BufReader::new(file).lines() {
             lines += 1;
             // A line cut short by a crash is the last one; everything before it still counts.
             let Ok(entry) = serde_json::from_str::<Value>(&line?) else { continue };
             replay_entry(&mut core, &entry);
+            ended = entry.get("offline").is_some();
         }
     }
     if !running {
+        // Said again of a session whose last record was its end, it changes nothing a client hasn't seen: not counted.
+        let seq = core.conversation().seq;
         core.offline();
+        if ended {
+            core.number_at(seq)
+        }
     }
     Ok((core, lines))
 }
@@ -652,6 +671,10 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64)> {
 pub fn replay_entry(core: &mut Core, entry: &Value) {
     if let Some(at) = entry["at"].as_i64() {
         core.at(at)
+    }
+    // Numbered as it was when this was recorded (Inner::record); a transcript from before has none, and counts on.
+    if let Some(seq) = entry["seq"].as_u64() {
+        core.number_at(seq)
     }
     if let Some(images) = entry["attach"].as_array() {
         core.attach(images.iter().filter_map(|i| i.as_str().map(String::from)).collect())
