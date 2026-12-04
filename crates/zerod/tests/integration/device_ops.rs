@@ -326,3 +326,24 @@ async fn uploads_kept_in_zeros_folder_move_out_and_their_old_paths_still_read() 
     let read = device.call(json!({"op": "downloadPart", "path": uploads.join("private.png"), "at": 0})).await;
     assert!(read.is_err(), "read through a link in the uploads folder's place: {read:?}");
 }
+
+/// A device's message names only files sent up to this Mac (device_ops::uploads), by their path or their old one:
+/// zerod gives an image's bytes to the agent, so a device naming any other file would read it through the task.
+#[tokio::test]
+async fn a_device_names_only_its_uploads_in_a_message() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-13", "work").await;
+    std::fs::write(zero.join("secret.png"), b"png").unwrap();
+    let elsewhere = temp_dir("device-ops-13-elsewhere").join("mine.png");
+    std::fs::write(&elsewhere, b"png").unwrap();
+    let image = device.call(json!({"op": "upload", "data": base64(b"jpeg"), "name": "shot.jpg"})).await.unwrap();
+    let uploads = zerod::device_ops::uploads(&zero);
+    let traversal = uploads.join("../../../../secret.png");
+    for path in [zero.join("secret.png"), elsewhere, traversal] {
+        for op in ["send", "queue", "start"] {
+            let sent = device.call(json!({"op": op, "session": "s1", "text": "look", "images": [path], "cwd": "/tmp"})).await;
+            assert!(sent.as_ref().is_err_and(|e| e.contains("sent up")), "{op} {}: {sent:?}", path.display());
+        }
+    }
+    let sent = device.call(json!({"op": "send", "session": "s1", "text": "look", "images": [image]})).await;
+    assert!(!sent.as_ref().is_err_and(|e| e.contains("sent up")), "its own upload: {sent:?}");
+}

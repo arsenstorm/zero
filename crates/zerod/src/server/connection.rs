@@ -675,6 +675,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             });
             continue;
         }
+        // zerod gives an image's bytes to the agent: a device names only what it sent up here (another Mac's task's, there).
+        if bound.get().is_some() && request.images.iter().flatten().any(|path| !crate::device_ops::uploaded(&zerod, path)) {
+            let error = "A message names only files sent up to this Mac";
+            let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+            continue;
+        }
         // The user's own message to a task (Zero.app, or their page or phone; never an agent's `zero`, nor another Mac's
         // forwarding) lets a browser they stopped it in act for it again. The strip's Stop, Take over and Hand back are
         // the user's alone: an agent lifts no Stop.

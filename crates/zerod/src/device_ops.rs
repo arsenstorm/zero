@@ -55,6 +55,15 @@ pub fn roots(zerod: &Zerod) -> Vec<PathBuf> {
     uploads.into_iter().chain([zero]).chain(tasks).collect()
 }
 
+/// Whether `path` is a file sent up to this Mac (by its path now, or its old one in Zero's folder), once links and
+/// `..` are resolved: what a device's message may name.
+pub fn uploaded(zerod: &Zerod, path: &str) -> bool {
+    let uploads = uploads(&zero(zerod));
+    let folder = std::fs::symlink_metadata(&uploads).is_ok_and(|m| m.is_dir()).then(|| uploads.canonicalize().ok()).flatten();
+    let file = Path::new(path).canonicalize().ok().filter(|f| f.is_file());
+    folder.zip(file).is_some_and(|(folder, file)| file.starts_with(folder))
+}
+
 /// Whether a device may read `path`: an image or a video, under one of `roots` once links and `..` are resolved, so
 /// neither leads out of them. Zero's folder holds sign-ins: those are neither. A root that is the whole disk is none.
 pub fn readable(path: &str, roots: &[PathBuf]) -> Option<PathBuf> {

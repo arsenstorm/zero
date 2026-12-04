@@ -77,6 +77,54 @@ fn each_provider_gets_images_its_own_way() {
     );
 }
 
+/// Only what the agent can see goes as an image: a PNG, JPEG, GIF or WebP (a HEIC or TIFF as a JPEG copy). Any other
+/// file (a video, a PDF, a zip, an SVG) goes as its path where its token stands, which the agent opens itself; one
+/// not named comes last the same way. For every provider.
+#[test]
+fn a_file_goes_to_the_agent_as_its_path() {
+    let dir = temp_dir("images-files-as-paths");
+    let [png, pdf, clip, svg, zip] = ["shot.png", "report.pdf", "clip.mov", "logo.svg", "logs.zip"].map(|name| {
+        let path = dir.join(format!("ab12cd34-{name}"));
+        std::fs::write(&path, [0x89, b'P', b'N', b'G']).unwrap();
+        path.to_str().unwrap().to_string()
+    });
+    let files = [png.clone(), pdf.clone(), clip.clone(), svg.clone(), zip.clone()];
+    let text = "see [Image #1] and [File #2], then [Video #3] and [File #4]";
+    let mut said = zerod::claude::user_message(text, &files);
+    said.as_object_mut().unwrap().remove("uuid");
+    let content = said["message"]["content"].clone();
+    assert_eq!(
+        content,
+        json!([
+            {"type": "text", "text": "see [Image #1]"},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}},
+            {"type": "text", "text": format!(" and [File #2: {pdf}], then [Video #3: {clip}] and [File #4: {svg}]")},
+            {"type": "text", "text": format!("[File #5: {zip}]")},
+        ]),
+    );
+    let input = zerod::codex::input(text, &files);
+    assert_eq!(input.as_array().unwrap().iter().filter(|p| p["type"] == "localImage").count(), 1, "{input}");
+    assert!(input[2]["text"].as_str().unwrap().contains(&format!("[File #2: {pdf}]")), "{input}");
+    let blocks = zerod::acp::blocks("look", std::slice::from_ref(&clip));
+    assert_eq!(blocks, json!([{"type": "text", "text": "look"}, {"type": "text", "text": format!("[Video #1: {clip}]")}]));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_heic_or_tiff_goes_as_a_jpeg_copy() {
+    let dir = temp_dir("images-converted");
+    let small = picture(&dir, "small.png", 40, 30);
+    let tiff = dir.join("scan.tiff").to_str().unwrap().to_string();
+    let made = std::process::Command::new("/usr/bin/sips").args(["-s", "format", "tiff", &small, "--out", &tiff]).output().unwrap();
+    assert!(made.status.success());
+    let message = zerod::claude::user_message("look", std::slice::from_ref(&tiff));
+    let image = &message["message"]["content"][1]["source"];
+    assert_eq!(image["media_type"], "image/jpeg", "{message}");
+    let sent = dir.join("sent.jpg");
+    std::fs::write(&sent, zerod::images::unbase64(image["data"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(size(sent.to_str().unwrap()), (40, 30), "never made larger");
+}
+
 #[cfg(target_os = "macos")]
 /// A tiny PNG made `width`×`height` by sips, as a screenshot would be.
 fn picture(dir: &std::path::Path, name: &str, width: u32, height: u32) -> String {

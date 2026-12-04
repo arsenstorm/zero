@@ -4,34 +4,65 @@ use std::path::Path;
 
 /// A message's parts in order: its words, and each image where its "[Image #n]" (n counting from 1) stands in them.
 /// The token stays in the words, so the agent can call the image by its number; images never named come last.
-/// Each image as the agent gets it: at most LARGEST a side (sent()).
+/// Each image as the agent gets it: at most LARGEST a side (sent()). Any other file ("[Video #n]", "[File #n]", or an
+/// image of a type the agent can't see) goes as words, its path in its token, "[File #n: <path>]", for the agent to open.
 pub enum Part {
     Text(String),
     Image(String),
 }
 
+/// What the agent sees as an image, and what it does once made a JPEG (sent()).
+const SEEN: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
+const CONVERTED: &[&str] = &["heic", "heif", "tif", "tiff"];
+const VIDEOS: &[&str] = &["mov", "mp4", "m4v", "avi", "mkv", "webm", "3gp"];
+
+fn extension(path: &str) -> String {
+    Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase()
+}
+
+/// The file as an image the agent sees, or none: it goes as its path.
+fn seen(path: &str) -> Option<String> {
+    if !SEEN.contains(&extension(path).as_str()) && !CONVERTED.contains(&extension(path).as_str()) {
+        return None;
+    }
+    Some(sent(path)).filter(|sent| SEEN.contains(&extension(sent).as_str()))
+}
+
+/// A file named by its path in its token's place.
+fn named(kind: &str, n: usize, path: &str) -> String {
+    format!("[{kind} #{n}: {path}]")
+}
+
 pub fn parts(text: &str, images: &[String]) -> Vec<Part> {
-    const TOKEN: &str = "[Image #";
+    let sent: Vec<Option<String>> = images.iter().map(|path| seen(path)).collect();
     let mut parts = vec![];
     let mut placed = vec![false; images.len()];
     let mut words = String::new();
     let mut rest = text;
-    while let Some(start) = rest.find(TOKEN) {
-        let after = &rest[start + TOKEN.len()..];
+    while let Some((start, kind)) = ["[Image #", "[Video #", "[File #"].iter().filter_map(|t| Some((rest.find(t)?, *t))).min() {
+        let after = &rest[start + kind.len()..];
         let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
         let number = after[..digits].parse::<usize>().ok().filter(|_| after[digits..].starts_with(']'));
+        let end = start + kind.len() + digits + 1;
         match number {
             Some(n) if (1..=images.len()).contains(&n) && !placed[n - 1] => {
-                let end = start + TOKEN.len() + digits + 1;
-                words.push_str(&rest[..end]);
-                parts.push(Part::Text(std::mem::take(&mut words)));
-                parts.push(Part::Image(sent(&images[n - 1])));
                 placed[n - 1] = true;
+                match &sent[n - 1] {
+                    Some(image) => {
+                        words.push_str(&rest[..end]);
+                        parts.push(Part::Text(std::mem::take(&mut words)));
+                        parts.push(Part::Image(image.clone()));
+                    }
+                    None => {
+                        words.push_str(&rest[..start]);
+                        words.push_str(&named(&kind[1..kind.len() - 2], n, &images[n - 1]));
+                    }
+                }
                 rest = &rest[end..];
             }
             _ => {
-                words.push_str(&rest[..start + TOKEN.len()]);
-                rest = &rest[start + TOKEN.len()..];
+                words.push_str(&rest[..start + kind.len()]);
+                rest = &rest[start + kind.len()..];
             }
         }
     }
@@ -39,7 +70,12 @@ pub fn parts(text: &str, images: &[String]) -> Vec<Part> {
     if !words.trim().is_empty() {
         parts.push(Part::Text(words))
     }
-    parts.extend(images.iter().zip(placed).filter(|(_, placed)| !placed).map(|(path, _)| Part::Image(sent(path))));
+    for (n, (path, image)) in images.iter().zip(sent).enumerate().filter(|(n, _)| !placed[*n]) {
+        parts.push(match image {
+            Some(image) => Part::Image(image),
+            None => Part::Text(named(if VIDEOS.contains(&extension(path).as_str()) { "Video" } else { "File" }, n + 1, path)),
+        })
+    }
     parts
 }
 
@@ -48,7 +84,8 @@ pub fn parts(text: &str, images: &[String]) -> Vec<Part> {
 const LARGEST: u32 = 1600;
 
 /// The image's file as the agent gets it: a JPEG copy beside it at most LARGEST a side (macOS's sips makes it, once),
-/// the user's file kept as it was; the file itself when it's small enough or can't be read as an image.
+/// the user's file kept as it was; the file itself when it's small enough and a type the agent sees, or can't be read
+/// as an image. A HEIC or TIFF always gets its copy.
 pub fn sent(path: &str) -> String {
     let copy = format!("{path}.{LARGEST}.jpg");
     if Path::new(&copy).exists() {
@@ -57,10 +94,11 @@ pub fn sent(path: &str) -> String {
     let sips = |args: &[&str]| std::process::Command::new("/usr/bin/sips").args(args).stderr(std::process::Stdio::null()).output().ok();
     let Some(sizes) = sips(&["-g", "pixelWidth", "-g", "pixelHeight", path]).filter(|o| o.status.success()) else { return path.into() };
     let largest = String::from_utf8_lossy(&sizes.stdout).split_whitespace().filter_map(|w| w.parse::<u32>().ok()).max().unwrap_or(0);
-    if largest <= LARGEST {
+    if largest <= LARGEST && !CONVERTED.contains(&extension(path).as_str()) {
         return path.into();
     }
-    match sips(&["-Z", &LARGEST.to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "80", path, "--out", &copy]) {
+    // Never made larger: -Z scales the longest side to it either way.
+    match sips(&["-Z", &largest.min(LARGEST).to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "80", path, "--out", &copy]) {
         Some(done) if done.status.success() => copy,
         _ => path.into(),
     }
