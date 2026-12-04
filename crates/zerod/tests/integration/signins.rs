@@ -145,7 +145,9 @@ fn a_codex_account_has_a_home_per_mode_and_one_sign_in() {
     assert!(auto.join("auth.json").symlink_metadata().unwrap().is_file() && !folder.join("auth.json").exists(), "moved in");
     let (free, free_own) = store.codex_home(&account, Permissions::Unrestricted).unwrap();
     assert_eq!((free.clone(), free_own), (folder.join("u"), folder.clone()));
-    assert_eq!(std::fs::read_link(free.join("auth.json")).unwrap(), std::path::PathBuf::from("../a/auth.json"));
+    for name in ["auth.json", "auth.json.lock", "auth.lock"] {
+        assert_eq!(std::fs::read_link(free.join(name)).unwrap(), std::path::PathBuf::from("../a").join(name), "{name}");
+    }
     assert_eq!(std::fs::read_to_string(free.join("config.toml")).unwrap(), "model = \"gpt\"", "the user's config there too");
     // An Auto task that makes its sign-in a link (to a file the Unrestricted one would then write): refused.
     std::fs::remove_file(auto.join("auth.json")).unwrap();

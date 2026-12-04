@@ -735,10 +735,12 @@ impl SignIns {
         std::fs::create_dir_all(&free).map_err(|e| e.to_string())?;
         let shared = self.codex.lock().unwrap().clone();
         self.share(Provider::Codex, &shared, "auth.json", &free)?;
-        if free.join("auth.json").symlink_metadata().is_err() {
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(Path::new("..").join(CODEX_AUTO).join("auth.json"), free.join("auth.json"))
-                .map_err(|e| e.to_string())?;
+        // With its locks, so a refresh in one mode waits for one in the other: two at once would spend the token twice.
+        for name in ["auth.json", "auth.json.lock", "auth.lock"] {
+            if free.join(name).symlink_metadata().is_err() {
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(Path::new("..").join(CODEX_AUTO).join(name), free.join(name)).map_err(|e| e.to_string())?;
+            }
         }
         Ok((free, account))
     }
