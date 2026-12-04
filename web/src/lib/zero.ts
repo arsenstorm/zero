@@ -30,6 +30,7 @@ import {
   type SettingsChange,
   type ZeroSettings,
 } from "./settings";
+import { forgetShown, keepShown, keptShown } from "./shown";
 import { spoken } from "./words";
 
 const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
@@ -1375,6 +1376,12 @@ function readAgain(asked: unknown, read: () => Promise<unknown>) {
   }
 }
 
+// The list and the open task as the page last showed them (lib/shown.ts), drawn until zerod's answers take their place.
+const shownBefore =
+  typeof localStorage === "undefined"
+    ? null
+    : keptShown<BoardRow, Summary, Workspace, Conversation>();
+
 class Zero {
   // zerod's own word, as its answers and events said it; what pages read (`state`) is this with the guesses over it.
   private truth: State = {
@@ -1383,13 +1390,13 @@ class Zero {
       (typeof localStorage === "undefined"
         ? null
         : localStorage.getItem("zero.currentWorkspace")) ?? "zero",
-    rows: [],
-    tasks: [],
-    conversations: {},
-    earlier: {},
+    rows: shownBefore?.rows ?? [],
+    tasks: shownBefore?.tasks ?? [],
+    conversations: shownBefore?.conversations ?? {},
+    earlier: shownBefore?.earlier ?? {},
     newer: {},
     asks: [],
-    workspaces: [],
+    workspaces: shownBefore?.workspaces ?? [],
     sending: [],
     queuing: [],
     steering: [],
@@ -1485,6 +1492,8 @@ class Zero {
   }
 
   private key: Key | undefined;
+  // Whether zerod's first read is in on this page: before it, the state is what was kept, not to be kept again.
+  private readOnce?: boolean;
   // Paired through a relay (a pair link, remote.ts): the transport is the relay link, not /ws.
   private relay?: boolean;
 
@@ -1493,6 +1502,11 @@ class Zero {
   connect() {
     if (!this.woken && typeof window !== "undefined") {
       this.woken = true;
+      // Kept as the page goes out of sight (a reload, Update, a phone locked): what the next load draws first.
+      const hide = () =>
+        document.visibilityState === "hidden" && this.keepWhatShows();
+      document.addEventListener("visibilitychange", hide);
+      window.addEventListener("pagehide", () => this.keepWhatShows());
       const wake = () =>
         document.visibilityState === "visible" && this.retryNow();
       document.addEventListener("visibilitychange", wake);
@@ -1696,6 +1710,7 @@ class Zero {
     this.network();
     await this.call("inbox", { macs: true });
     this.retries = 0;
+    this.readOnce = true;
     this.set({ status: "ready", tries: 0, limited: null });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => undefined);
@@ -2044,6 +2059,7 @@ class Zero {
     }
     this.key = undefined;
     keys.remove();
+    forgetShown();
     this.authed?.reject(new Error(error ?? "This browser isn't paired"));
     this.authed = null;
     this.close();
@@ -2283,6 +2299,26 @@ class Zero {
         this.forgetConversation(oldest);
       }
     };
+  }
+
+  // Only zerod's word, once this page has had it: the list, the rail, and the open tasks' newest pages (none held as
+  // a window far up).
+  private keepWhatShows() {
+    if (!this.readOnce) {
+      return;
+    }
+    const { rows, tasks, workspaces } = this.truth;
+    const conversations: Record<string, Conversation> = {};
+    const earlier: Record<string, number> = {};
+    for (const id of this.opens.keys()) {
+      const held = this.truth.conversations[id];
+      if (held && !this.truth.newer[id]) {
+        const cut = Math.max(0, held.items.length - RECENT);
+        conversations[id] = { ...held, items: held.items.slice(cut) };
+        earlier[id] = (this.truth.earlier[id] ?? 0) + cut;
+      }
+    }
+    keepShown({ rows, tasks, workspaces, conversations, earlier });
   }
 
   private forgetConversation(session: string) {

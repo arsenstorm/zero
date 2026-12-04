@@ -33,6 +33,8 @@ export function Splash() {
     const id = opened();
     return !id || id in s.conversations;
   });
+  // What the page showed last time, kept in this browser (lib/shown.ts): drawn at once while the link comes up.
+  const shown = useZero((s) => s.rows.length > 0);
   const [refused, setRefused] = useState(false);
   const since = useRef(Date.now());
   useEffect(() => {
@@ -52,6 +54,7 @@ export function Splash() {
     // The account's page needs no zerod; pairing and offline have pages of their own.
     if (
       (status !== "connecting" && (status !== "ready" || held || refused)) ||
+      (status === "connecting" && shown && held) ||
       location.pathname === "/account" ||
       location.pathname === "/diag"
     ) {
@@ -62,7 +65,7 @@ export function Splash() {
       longest - (Date.now() - since.current)
     );
     return () => clearTimeout(late);
-  }, [status, phase, held, refused]);
+  }, [status, phase, held, refused, shown]);
   const faded = useCallback(
     (e: TransitionEvent) => e.target === e.currentTarget && setPhase("gone"),
     []

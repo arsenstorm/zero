@@ -14,6 +14,7 @@ import {
   wrapKey,
 } from "./passkey-wrap";
 import { endorsement, symbolsOf } from "./secret-key";
+import { forgetShown } from "./shown";
 import { answersHere, zero } from "./zero";
 
 const ZERO_LOCALHOST_LOCALHOST =
@@ -298,7 +299,11 @@ export function changingEmail(token: string) {
 
 export const signIn = (email: string, password: string) =>
   forget(api("/sign-in/email", { body: { email: address(email), password } }));
-export const signOut = () => forget(api("/sign-out", { body: {} }));
+// What the page showed goes with the account (lib/shown.ts).
+export const signOut = () => {
+  forgetShown();
+  return forget(api("/sign-out", { body: {} }));
+};
 export const machines = () => api<Machine[]>("/zero/devices");
 export const passkeys = () => api<Passkey[]>("/passkey/list-user-passkeys");
 

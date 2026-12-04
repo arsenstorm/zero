@@ -1340,3 +1340,62 @@ test("a page's last read is kept until an op that may change something", async (
   await zero.request("clearStorage").catch(() => undefined);
   expect(zero.answered("storage")).toBeUndefined();
 });
+
+// What the page shows, kept as it hides for the next load to draw at once: zerod's word only, the open task's newest
+// page, nothing before the first read.
+test("the page keeps what it showed as it hides, once zerod has answered", () => {
+  const kept = new Map<string, string>();
+  globalThis.localStorage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => kept.set(k, v),
+    removeItem: (k: string) => kept.delete(k),
+  } as unknown as Storage;
+  const z = zero as unknown as {
+    readOnce?: boolean;
+    keepWhatShows: () => void;
+  };
+  const items = Array.from({ length: 50 }, (_, n) => ({
+    id: `h-${n}`,
+    kind: { type: "user", text: "x" },
+  }));
+  truth({
+    rows: [{ session: "h1", task: "One", state: "idle", asks: [] }],
+    tasks: [{ id: "h1", provider: "claude", cwd: "/" }],
+    workspaces: [],
+    conversations: {
+      h1: {
+        id: "h1",
+        provider: "claude",
+        cwd: "/",
+        status: "idle",
+        approvals: [],
+        seq: 3,
+        items,
+      },
+      h2: {
+        id: "h2",
+        provider: "claude",
+        cwd: "/",
+        status: "idle",
+        approvals: [],
+        seq: 1,
+        items,
+      },
+    },
+    earlier: { h1: 5 },
+    newer: {},
+  });
+  const close = zero.openTask("h1");
+  z.readOnce = undefined;
+  z.keepWhatShows();
+  expect(kept.size).toBe(0);
+  z.readOnce = true;
+  z.keepWhatShows();
+  const shown = JSON.parse(kept.get("zero.shown") ?? "{}");
+  expect(shown.rows.map((r: { session: string }) => r.session)).toEqual(["h1"]);
+  expect(Object.keys(shown.conversations)).toEqual(["h1"]);
+  expect(shown.conversations.h1.items[0].id).toBe("h-10");
+  expect(shown.earlier.h1).toBe(15);
+  close();
+  Reflect.deleteProperty(globalThis, "localStorage");
+});
