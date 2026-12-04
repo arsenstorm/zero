@@ -265,7 +265,10 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     const el = scroller.current;
     const message = sent ? [...(el?.querySelectorAll<HTMLElement>("[data-sending]") ?? [])].at(-1) : null;
     if (!el || !page.current || !message) return;
-    const top = el.scrollTop + message.getBoundingClientRect().top - el.getBoundingClientRect().top - 52;
+    // Under the pinned issue strip's closed row where the task has one (it lies over the page's top): the message's own row keeps 16 px over its bubble.
+    const strip = document.querySelector('section[aria-label="Issues"]')?.firstElementChild;
+    const under = Math.max(52, strip ? strip.getBoundingClientRect().bottom - el.getBoundingClientRect().top : 0);
+    const top = el.scrollTop + message.getBoundingClientRect().top - el.getBoundingClientRect().top - under;
     // As tall as the scroll needs to bring it there: a page shorter than the view has no end to scroll to.
     const short = top + el.clientHeight - page.current.offsetHeight;
     if (short > 0) {
