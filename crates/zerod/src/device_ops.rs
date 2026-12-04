@@ -45,10 +45,14 @@ fn zero(zerod: &Zerod) -> PathBuf {
     home.parent().unwrap_or(home).to_path_buf()
 }
 
-/// What a device may read under, whatever its level: Zero's folder (uploads, runs' output) and each task's.
+/// What a device may read under, whatever its level: Zero's folder (runs' output, uploads kept there before they moved),
+/// its uploads and each task's folder.
 pub fn roots(zerod: &Zerod) -> Vec<PathBuf> {
+    let zero = zero(zerod);
     let tasks = zerod.daemon.list().into_iter().map(|task| PathBuf::from(task.cwd));
-    std::iter::once(zero(zerod)).chain(tasks).collect()
+    // The uploads' folder itself never a link: one put there would open wherever it leads (the profile holds the rest).
+    let uploads = Some(uploads(&zero)).filter(|u| std::fs::symlink_metadata(u).is_ok_and(|m| m.is_dir()));
+    uploads.into_iter().chain([zero]).chain(tasks).collect()
 }
 
 /// Whether a device may read `path`: an image or a video, under one of `roots` once links and `..` are resolved, so
@@ -80,8 +84,48 @@ fn media(path: &Path) -> bool {
     kind_of(path, IMAGES) || kind_of(path, VIDEOS)
 }
 
-fn uploads(zero: &Path) -> PathBuf {
-    zero.join("uploads")
+/// Where the files devices send are kept, for the Zero folder `zero` (~/.zero): beside it, outside every ~/.zero* folder,
+/// so a task's profile reads them (seatbelt.rs refuses those) and writes none. By that folder's name: Zero Dev's apart.
+/// macOS: ~/Library/Application Support/Zero/zero/uploads; elsewhere XDG's default, ~/.local/share/zero/zero/uploads.
+pub fn uploads(zero: &Path) -> PathBuf {
+    let base = if cfg!(target_os = "macos") { "Library/Application Support/Zero" } else { ".local/share/zero" };
+    let name = zero.file_name().map(|n| n.to_string_lossy().trim_start_matches('.').to_string()).unwrap_or_default();
+    zero.parent().unwrap_or(zero).join(base).join(name).join("uploads")
+}
+
+/// Uploads kept in Zero's folder (before they moved out of it) moved into `uploads`, merged with any there, and a link
+/// left where they were, so the paths messages already name still lead to them; the new folder made either way, before
+/// any task starts. A file that won't move (another volume: copied, then removed) keeps the old folder as it is.
+pub fn move_uploads(zero: &Path) {
+    let (old, new) = (zero.join("uploads"), uploads(zero));
+    if let Err(error) = std::fs::create_dir_all(&new) {
+        eprintln!("zerod: couldn't make {}: {error}", new.display());
+        return;
+    }
+    if !std::fs::symlink_metadata(&old).is_ok_and(|m| m.is_dir()) {
+        return;
+    }
+    let moved = move_files(&old, &new).and_then(|_| std::fs::remove_dir_all(&old)).and_then(|_| std::os::unix::fs::symlink(&new, &old));
+    if let Err(error) = moved {
+        eprintln!("zerod: couldn't move {} to {}: {error}", old.display(), new.display());
+    }
+}
+
+/// Every file under `from` moved to the same place under `to`; links and what isn't a file left behind.
+fn move_files(from: &Path, to: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (here, there) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            std::fs::create_dir_all(&there)?;
+            move_files(&here, &there)?;
+        } else if kind.is_file() && std::fs::rename(&here, &there).is_err() {
+            std::fs::copy(&here, &there)?;
+            std::fs::remove_file(&here)?;
+        }
+    }
+    Ok(())
 }
 
 /// Where a finished upload is kept, by its device: its own name (a name only, never a path) after a few random

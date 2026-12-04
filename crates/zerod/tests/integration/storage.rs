@@ -90,11 +90,11 @@ async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
     crate::common::until(&daemon.session(&archived).unwrap(), |c| !c.items.is_empty()).await;
     daemon.archive(&archived).await.unwrap();
     // Uploads (one named by the live task, one loose, one new, a part on its way) and pictures, the same.
-    let uploads = zero.join("uploads").join("phone-1");
+    let uploads = zerod::device_ops::uploads(&zero).join("phone-1");
     let named = file(&uploads.join("ab12-named.png"), 100, false);
     let loose = file(&uploads.join("cd34-loose.png"), 200, false);
     let recent = file(&uploads.join("ef56-recent.png"), 300, true);
-    let part = file(&zero.join("uploads/parts/phone-1/x1"), 50, false);
+    let part = file(&zerod::device_ops::uploads(&zero).join("parts/phone-1/x1"), 50, false);
     let shown = file(&home.join("media/shown.png"), 10, false);
     let old_shot = file(&home.join("media/old.png"), 20, false);
     let sent = local.call("send", json!({"session": live, "text": "look at ab12-named.png and shown.png"})).await;

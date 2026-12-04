@@ -60,8 +60,14 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         Some(port) => format!("(deny network-outbound (remote tcp \"localhost:{port}\"))\n"),
         None => String::new(),
     };
-    // The standalone's folder, its home and every folder they're in, themselves (what's in them is ruled on below).
-    let held: std::collections::BTreeSet<String> = [places.exe.parent().unwrap_or(Path::new("/")), places.beside.as_path()]
+    // The files devices send (device_ops::uploads): every task reads them, none writes them, nor anything in the folder
+    // every Zero's uploads are in (Zero Dev's task can't change the user's).
+    let mine = crate::device_ops::uploads(&places.beside);
+    let every_zeros = mine.ancestors().nth(2).unwrap_or(&mine).to_path_buf();
+    let uploads = quoted(&real(&every_zeros));
+    // The standalone's folder, its home, the uploads' and every folder they're in, themselves (what's in them is ruled on
+    // below).
+    let held: std::collections::BTreeSet<String> = [places.exe.parent().unwrap_or(Path::new("/")), places.beside.as_path(), &every_zeros]
         .iter()
         .flat_map(|folder| Path::new(&real(folder)).ancestors().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>())
         .filter(|folder| folder != "/")
@@ -86,7 +92,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
   (subpath {bun_cache}) (subpath {npm}) (subpath {cache}) (subpath {caches})
   (subpath {bundle}) (subpath {gradle_caches}) (subpath {m2_repository}) (subpath {derived_data}))
 ; Never Zero's folders, whatever the task's folder or its git folder are.
-(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
+(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside})
+  (subpath {uploads}))
 (allow file-write* (subpath (param "OWN")))
 ; What runs later outside the profile, or holds the user's keys and git config, even for a task started in HOME or above
 ; it: shell start-up files, ~/.local/bin, LaunchAgents, ~/.ssh, git's config, and what the user's own Claude sessions run
@@ -139,7 +146,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             r#"; Unrestricted: writes wherever the user can, but Zero's own folders and programs, and what launchd would start outside the
 ; profile. A speed bump, not a wall: what the task writes elsewhere (a shell start-up file, a program on PATH) runs later
 ; outside it.
-(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
+(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside})
+  (subpath {uploads}))
 (allow file-write* (subpath (param "OWN")))
 (deny file-write* (subpath {launch_agents}) (subpath {launch_daemons}))
 (deny file-write* {held})
@@ -160,6 +168,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 ; folder, environment and skills.
 (deny file-read* file-write* (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
 (allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}) (subpath {sealed}))
+; Where uploads were kept before they moved out (device_ops::move_uploads): a link to them, for paths messages name.
+(allow file-read* (literal {old_uploads}))
 (allow file-read* file-write* (subpath (param "OWN")))
 ; Its git's signing key, hooks, credential helper and signer, where Zero keeps them (git.rs: in a Zero folder), each when
 ; its git's config names that very path: a config that names another (the user's global one is a task's to write when
@@ -203,6 +213,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         plugin = in_beside("plugin"),
         no_zero = in_beside("no-zero"),
         sealed = in_beside("sealed"),
+        old_uploads = quoted(&format!("{}/uploads", real(&places.beside))),
         home_re = regex_escaped(&home),
         keychains = at("Library/Keychains"),
     )

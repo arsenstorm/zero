@@ -18,7 +18,8 @@ const PART: usize = 4 * 47 * 1024;
 /// A Mac whose zerod lives in Zero's folder as the user's does (`<zero>/zerod`), and a phone paired at `level` (a
 /// browser in the standalone, which serves no phone: the same ops).
 async fn mac_and_phone(name: &str, level: &str) -> (PathBuf, PathBuf, Phone, Relay) {
-    let (zero, relay) = (temp_dir(name), relay().await);
+    // ~/.zero in a home of the test's own: uploads are kept beside Zero's folder (device_ops::uploads), so in it too.
+    let (zero, relay) = (temp_dir(name).join(".zero"), relay().await);
     let home = zero.join("zerod");
     std::fs::create_dir_all(&home).unwrap();
     let (socket, _zerod, mac) = host(&home, &relay, name).await;
@@ -59,7 +60,8 @@ async fn a_video_goes_up_in_parts_and_comes_back_byte_for_byte() {
     assert!(short.is_err(), "a size the parts don't add up to is refused");
     let kept = device.call(json!({"op": "uploadDone", "upload": id, "name": "../clip.mov", "size": video.len()})).await.unwrap();
     let kept = kept.as_str().unwrap();
-    assert!(Path::new(kept).starts_with(zero.join("uploads")) && kept.ends_with("-clip.mov"), "{kept}");
+    let uploads = zerod::device_ops::uploads(&zero);
+    assert!(Path::new(kept).starts_with(&uploads) && !kept.starts_with(zero.to_str().unwrap()) && kept.ends_with("-clip.mov"), "{kept}");
     assert_eq!(std::fs::read(kept).unwrap(), video);
     assert_eq!(download(&mut device, kept).await.unwrap(), video, "the same bytes back, in parts");
     let image = device.call(json!({"op": "upload", "data": base64(b"jpeg"), "name": "shot.jpg"})).await.unwrap();
@@ -263,7 +265,7 @@ async fn an_upload_missing_a_part_is_refused_whole() {
 #[tokio::test]
 async fn a_device_has_one_large_video_unfinished_at_most_and_a_days_old_parts_go() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-10", "work").await;
-    let parts = zero.join("uploads").join("parts");
+    let parts = zerod::device_ops::uploads(&zero).join("parts");
     // Given up a day and more ago, on whatever device: swept as the next part comes.
     let old = parts.join("0a0b0c0d").join("2f14e45f-ceea-467a-9575-1b0a8a6e5b4c");
     std::fs::create_dir_all(old.parent().unwrap()).unwrap();
@@ -286,11 +288,41 @@ async fn a_devices_finished_uploads_count_inside_its_four_gigabytes() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-11", "work").await;
     let image = device.call(json!({"op": "upload", "data": base64(b"jpeg"), "name": "shot.jpg"})).await.unwrap();
     let mine = Path::new(image.as_str().unwrap()).parent().unwrap().to_path_buf();
-    assert!(mine.starts_with(zero.join("uploads")) && mine != zero.join("uploads"), "kept by its device: {mine:?}");
+    let uploads = zerod::device_ops::uploads(&zero);
+    assert!(mine.starts_with(&uploads) && mine != uploads, "kept by its device: {mine:?}");
     // A video sent before, finished, near the 4 GiB.
     std::fs::File::create(mine.join("ab12cd34-long.mov")).unwrap().set_len((4u64 << 30) - 10).unwrap();
     let refused = device.call(json!({"op": "upload", "data": base64(b"another jpeg"), "name": "two.jpg"})).await.unwrap_err();
     assert!(refused.contains("4 GiB"), "{refused}");
     let part = device.call(json!({"op": "uploadPart", "upload": "5F14E45F-CEEA-467A-9575-1B0A8A6E5B4C", "at": 0, "data": base64(b"x".repeat(100).as_slice())})).await;
     assert!(part.unwrap_err().contains("4 GiB"), "parts count against the same");
+}
+
+/// Uploads kept in Zero's folder before they moved out of it go at zerod's start, once, and the paths messages already
+/// name still read; what's sent after goes to the new place.
+#[tokio::test]
+async fn uploads_kept_in_zeros_folder_move_out_and_their_old_paths_still_read() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-12", "work").await;
+    let old = zero.join("uploads/0a0b0c0d/ab12cd34-old.png");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, b"old png").unwrap();
+    // Some already in the new place (a start that made it, then an older zerod back on the old one): merged.
+    let uploads = zerod::device_ops::uploads(&zero);
+    std::fs::create_dir_all(uploads.join("0a0b0c0d")).unwrap();
+    std::fs::write(uploads.join("0a0b0c0d/ef56-new.png"), b"new png").unwrap();
+    zerod::device_ops::move_uploads(&zero);
+    zerod::device_ops::move_uploads(&zero);
+    assert_eq!(std::fs::read(uploads.join("0a0b0c0d/ab12cd34-old.png")).unwrap(), b"old png", "moved");
+    assert_eq!(std::fs::read(uploads.join("0a0b0c0d/ef56-new.png")).unwrap(), b"new png", "kept");
+    assert!(std::fs::symlink_metadata(zero.join("uploads")).unwrap().file_type().is_symlink(), "a link where they were");
+    assert_eq!(download(&mut device, old.to_str().unwrap()).await.unwrap(), b"old png", "the old path reads");
+    let image = device.call(json!({"op": "upload", "data": base64(b"jpeg"), "name": "shot.jpg"})).await.unwrap();
+    assert!(Path::new(image.as_str().unwrap()).starts_with(&uploads), "{image}");
+    // A link put in the uploads folder's place opens nothing of where it leads.
+    let elsewhere = temp_dir("device-ops-12-elsewhere");
+    std::fs::write(elsewhere.join("private.png"), b"png").unwrap();
+    std::fs::rename(&uploads, uploads.with_extension("away")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &uploads).unwrap();
+    let read = device.call(json!({"op": "downloadPart", "path": uploads.join("private.png"), "at": 0})).await;
+    assert!(read.is_err(), "read through a link in the uploads folder's place: {read:?}");
 }

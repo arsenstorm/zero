@@ -105,6 +105,8 @@ async fn main() {
             Err(error) => eprintln!("zerod: couldn't write its agents' plugin folder: {error}"),
         }
     }
+    // Before any task starts: its profile holds the folder's place (seatbelt.rs).
+    zerod::device_ops::move_uploads(&args.beside);
     // The standalone's Claude agents call the `zero` built from source in `bin` beside it (own::agent_env).
     if zerod::own::STANDALONE {
         // Beside its own file, not a link's (macOS names the program by the path it was started as).

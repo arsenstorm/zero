@@ -358,7 +358,7 @@ impl Place {
             }
             "snapshots" => self.snapshots(&live),
             "uploads" => {
-                let files = files_in(&self.home.parent().unwrap_or(&self.home).join("uploads"), &["parts"]);
+                let files = files_in(&crate::device_ops::uploads(self.home.parent().unwrap_or(&self.home)), &["parts"]);
                 self.named(files, "uploads")
             }
             "media" => self.named(files_in(&self.home.join("media"), &[]), "media"),

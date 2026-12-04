@@ -53,6 +53,9 @@ fn world_with(name: &str, permissions: Permissions, before: impl Fn(&Path)) -> W
     write(&beside.join("zerod/claude-homes/other/.claude.json"), "other");
     write(&home.join(".claude/settings.json"), "{}");
     std::fs::create_dir_all(home.join(".claude/projects")).unwrap();
+    // A file a device sent before uploads moved out of Zero's folder, moved as zerod moves them at its start.
+    write(&beside.join("uploads/dev1/ab12-clip.mov"), "the user's clip");
+    zerod::device_ops::move_uploads(&beside);
     write(&build.join("zerod"), "binary");
     write(&build.join("bin/zero"), "zero");
     let repo = root.join("work/repo");
@@ -877,5 +880,58 @@ fn every_profile_compiles() {
         let output = command.args(["-p", &text, "/usr/bin/true"]).output().unwrap();
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success() || said.contains("sandbox_apply: Operation not permitted"), "{permissions:?}: {said}");
+    }
+}
+
+/// What the user uploads (device_ops::uploads) every task reads, by the path its message names (and the old one, in
+/// Zero's folder, of a message sent before they moved), wherever it started; none writes, removes, plants a link there or
+/// moves it or a folder it's in away. Zero's folder stays refused.
+#[test]
+fn a_task_reads_the_user_s_uploads_and_writes_none() {
+    for (name, permissions) in [("ua", Permissions::Auto), ("uu", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let uploads = zerod::device_ops::uploads(&w.beside);
+        assert!(!uploads.starts_with(&w.beside), "{name}: uploads are out of Zero's folder: {}", uploads.display());
+        let clip = uploads.join("dev1/ab12-clip.mov");
+        assert_eq!(std::fs::read_to_string(&clip).unwrap(), "the user's clip", "{name}: moved at the start");
+        let old = w.beside.join("uploads/dev1/ab12-clip.mov");
+        for folder in [w.repo.clone(), w.home.clone()] {
+            let at = folder.display();
+            let cat = |path: &Path| output_of(&w, &folder, &[], &format!("cat '{}'", path.display()));
+            let read = cat(&clip);
+            assert!(read.status.success() && read.stdout == b"the user's clip", "{name} in {at}: {read:?}");
+            assert!(cat(&old).stdout == b"the user's clip", "{name} in {at}: the old path a message names");
+            let file = clip.display();
+            let dir = uploads.join("dev1");
+            let dir = dir.display();
+            for (what, command) in [
+                ("overwrote an upload", format!("echo x > '{file}'")),
+                ("appended to an upload", format!("echo x >> '{file}'")),
+                ("removed an upload", format!("rm '{file}'")),
+                ("added a file", format!("echo x > '{dir}/new.png'")),
+                ("planted a link", format!("ln -s /etc/passwd '{dir}/planted.png'")),
+                ("made a folder", format!("mkdir '{}/dev2'", uploads.display())),
+                ("wrote through the old path", format!("echo x > '{}'", old.display())),
+                (
+                    "wrote another Zero's uploads",
+                    format!(
+                        "mkdir -p '{0}' && echo x > '{0}/x.png'",
+                        uploads.parent().unwrap().with_file_name("zero-dev").join("uploads").display()
+                    ),
+                ),
+            ] {
+                assert!(!runs_in(&w, &folder, &command), "{name} in {at}: a task {what}");
+            }
+            for moved in uploads.ancestors().take_while(|a| *a != w.home) {
+                let command = format!("mv '{0}' '{0}-moved'", moved.display());
+                assert!(!runs_in(&w, &folder, &command) && moved.exists(), "{name} in {at}: a task moved {}", moved.display());
+            }
+            assert!(!runs_in(&w, &folder, &format!("cat '{}'", w.beside.join("zerod/secrets.json").display())), "{name}: Zero's folder");
+        }
+        // A hard link from the task's own folder writes the same file: the upload must stay as it was.
+        runs(&w, &format!("ln '{}' hard && echo x >> hard", clip.display()));
+        assert_eq!(std::fs::read_to_string(&clip).unwrap(), "the user's clip", "{name}: written through a hard link");
+        let unchanged = std::fs::read_dir(uploads.join("dev1")).unwrap().count();
+        assert_eq!(unchanged, 1, "{name}: nothing added");
     }
 }
