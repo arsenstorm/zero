@@ -335,7 +335,7 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
             {kind === "move" && moving ? (
               <>
                 {/* The folder named once, in the title, cut at 2 lines: never a dialog grown by a long name. */}
-                <DialogTitle className="line-clamp-2">Move to “{moving.name}”?</DialogTitle>
+                <DialogTitle className="line-clamp-2 wrap-anywhere">Move to “{moving.name}”?</DialogTitle>
                 <DialogDescription>
                   Its {moving.files === 1 ? "file goes" : `${moving.files} files go`} with it. If a file there has the same name, nothing moves.
                 </DialogDescription>
@@ -347,7 +347,7 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
               </>
             ) : (
               <>
-                <DialogTitle className="line-clamp-2">Archive “{name}”?</DialogTitle>
+                <DialogTitle className="line-clamp-2 wrap-anywhere">Archive “{name}”?</DialogTitle>
                 <DialogDescription>
                   {workers === 0 ? "" : workers === 1 ? "Its worker goes with it. " : `Its ${workers} workers go with it. `}
                   Bring {workers ? "them" : "it"} back from Archived tasks.

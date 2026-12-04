@@ -22,7 +22,7 @@ export function NameDialog({ title, label, value, placeholder = "Name", finalFoc
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent finalFocus={finalFocus} className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">{title}</DialogTitle>
           <input data-1p-ignore aria-label="Name" placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />
           {error && (
             <p role="alert" className="text-sm text-red">

@@ -79,7 +79,7 @@ function EditWorkspace({ workspace, onClose, save: saved }: { workspace: Workspa
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <form onSubmit={save} className="flex flex-col gap-4">
-          <DialogTitle className="line-clamp-2">Edit {workspace.name}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">Edit {workspace.name}</DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Name
             <input data-1p-ignore value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={workspace.id === "zero"} className={field} />

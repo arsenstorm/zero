@@ -79,7 +79,7 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2">Delete “{item.note}”?</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">Delete “{item.note}”?</DialogTitle>
           <DialogDescription>It goes at once: Later has no trash.</DialogDescription>
         </div>
         <div className="flex justify-end gap-2">

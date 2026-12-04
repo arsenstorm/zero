@@ -20,7 +20,7 @@ export function Confirm({ title, detail, action, run, onClose }: { title: string
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">{title}</DialogTitle>
           <DialogDescription>{detail}</DialogDescription>
         </div>
         {error && (
