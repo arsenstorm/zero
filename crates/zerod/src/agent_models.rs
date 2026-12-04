@@ -77,9 +77,10 @@ pub fn opencode(said: &str) -> Value {
     Value::Array(models.collect())
 }
 
-/// What `opencode models` prints in Zero's own OpenCode folder with an account's key, the models that key opens: under
-/// the Auto profile, as what Auto tasks wrote in that folder runs in whatever reads it (seatbelt::opencode_run), with
-/// OpenCode's own server, never the user's background service. Read at most once a minute per account. No account: none.
+/// What `opencode models` prints with an account's key, the models that key opens: in a folder of Zero's no task writes
+/// (seatbelt::opencode_models_environment: the run holds that key), under the Auto profile, with OpenCode's own server,
+/// never the user's background service; stopped whole, its server too, after 20 seconds. Read at most once a minute per
+/// account. No account: none.
 async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, String> {
     static KEPT: Mutex<Option<std::collections::HashMap<String, (Instant, String)>>> = Mutex::new(None);
     let signin = match signin {
@@ -92,7 +93,12 @@ async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, S
     {
         return Ok(said.clone());
     }
-    let Some((argv, env)) = crate::seatbelt::opencode_run(&["opencode", "models", "--standalone"], crate::model::Permissions::Auto)? else {
+    let Some((argv, env)) = crate::seatbelt::opencode_run(
+        &["opencode", "models", "--standalone"],
+        crate::seatbelt::opencode_models_environment(),
+        crate::model::Permissions::Auto,
+    )?
+    else {
         return Ok(String::new());
     };
     let key = daemon.signins.environment(&signin)?;
@@ -106,10 +112,21 @@ async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, S
         .envs(key)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .process_group(0)
         .kill_on_drop(true);
-    let said = match tokio::time::timeout(Duration::from_secs(20), command.output()).await {
+    let child = command.spawn().map_err(|e| format!("OpenCode didn't run: {e}"))?;
+    let group = child.id().and_then(|pid| i32::try_from(pid).ok());
+    let said = match tokio::time::timeout(Duration::from_secs(20), child.wait_with_output()).await {
         Ok(Ok(output)) => String::from_utf8_lossy(&output.stdout).into_owned(),
-        _ => String::new(),
+        _ => {
+            // Its own server (`--standalone`) with it: the whole group.
+            if let Some(group) = group {
+                // Safety: a signal to the group this run started, by its id.
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+            }
+            String::new()
+        }
     };
     KEPT.lock().unwrap().get_or_insert_default().insert(signin.id.clone(), (Instant::now(), said.clone()));
     Ok(said)

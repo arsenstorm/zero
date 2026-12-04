@@ -260,10 +260,11 @@ fn resolved(path: &Path) -> String {
     out.to_string_lossy().into_owned()
 }
 
-/// The folders of Zero's OpenCode for Auto and Unrestricted tasks, in `opencode_folder`: short, as the terminals'
-/// service's socket is in them and a socket's path has a limit.
+/// The folders of Zero's OpenCode for Auto and Unrestricted tasks, and for zerod's lists of models, in `opencode_folder`:
+/// short, as the terminals' service's socket is in them and a socket's path has a limit.
 const OPENCODE_AUTO: &str = "a";
 const OPENCODE_UNRESTRICTED: &str = "u";
+const OPENCODE_MODELS: &str = "m";
 
 /// Zero's own OpenCode folder beside the standalone's (its `zerod` folder, as the Claude accounts' are): inside Zero's,
 /// so no other task reads its sessions or its terminals' service tokens, and outside the user's own OpenCode, whose
@@ -292,16 +293,6 @@ pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
         // would run here with no profile).
         Permissions::Full => return vec![],
     });
-    let folders = [
-        ("XDG_DATA_HOME", home.join("data")),
-        ("XDG_CONFIG_HOME", home.join("config")),
-        ("XDG_CACHE_HOME", home.join("cache")),
-        ("XDG_STATE_HOME", home.join("state")),
-        ("OPENCODE_PTY_SOCKET_DIR", home.clone()),
-    ];
-    for (_, folder) in &folders {
-        let _ = std::fs::create_dir_all(folder);
-    }
     let config = home.join("config/opencode");
     let _ = std::fs::create_dir_all(&config);
     let user = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/opencode")).unwrap_or_default();
@@ -312,9 +303,44 @@ pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
             let _ = std::os::unix::fs::symlink(entry.path(), config.join(&name));
         }
     }
+    opencode_variables(&home)
+}
+
+/// OpenCode's folders in `home` (made as needed), as the variables that point it there, with `home` the agent's own.
+fn opencode_variables(home: &Path) -> Vec<(String, String)> {
+    let folders = [
+        ("XDG_DATA_HOME", home.join("data")),
+        ("XDG_CONFIG_HOME", home.join("config")),
+        ("XDG_CACHE_HOME", home.join("cache")),
+        ("XDG_STATE_HOME", home.join("state")),
+        ("OPENCODE_PTY_SOCKET_DIR", home.to_path_buf()),
+    ];
+    for (_, folder) in &folders {
+        let _ = std::fs::create_dir_all(folder);
+    }
     std::iter::once(("ZERO_AGENT_HOME".to_string(), home.to_string_lossy().into_owned()))
         .chain(folders.into_iter().map(|(name, folder)| (name.to_string(), folder.to_string_lossy().into_owned())))
         .collect()
+}
+
+/// The folder zerod lists an account's models in (`agent_models`): its own, that no task writes, since that run holds
+/// the key of whichever account is asked about, and what a task wrote where it runs (its config's plugins) would read
+/// it. Of the user's config only which providers they turned on or off, copied, never linked: nothing of theirs that
+/// runs code. None in a build that runs no profiles.
+pub fn opencode_models_environment() -> Vec<(String, String)> {
+    let Some(beside) = crate::own::agent_env_file().and_then(|file| file.parent().map(Path::to_path_buf)).filter(|_| armed()) else {
+        return vec![];
+    };
+    let home = opencode_folder(&beside).join(OPENCODE_MODELS);
+    let env = opencode_variables(&home);
+    let user = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/opencode/opencode.json")).unwrap_or_default();
+    let said: serde_json::Value = std::fs::read(&user).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let kept: serde_json::Map<String, serde_json::Value> =
+        ["enabled_providers", "disabled_providers"].iter().filter_map(|key| Some((key.to_string(), said.get(*key)?.clone()))).collect();
+    let config = home.join("config/opencode/opencode.json");
+    let _ = std::fs::create_dir_all(config.parent().unwrap_or(&home));
+    let _ = std::fs::write(&config, serde_json::to_vec_pretty(&kept).unwrap_or_default());
+    env
 }
 
 /// Said when an OpenCode task has no key Zero can give it: OpenCode then offers no model at all.
@@ -329,11 +355,13 @@ pub fn opencode_key_check(signin: Option<&crate::signins::SignIn>) -> Result<(),
     }
 }
 
-/// zerod's own run of OpenCode (its models, a session's import) over Zero's folder for `permissions`: under that mode's
-/// profile, as its tasks run, since what a task wrote there (its config's plugins) runs in whatever reads it. Its
-/// command line and environment; none in a build that runs no profiles; refused where the profile can't be written.
-pub fn opencode_run(args: &[&str], permissions: Permissions) -> Result<Option<(Vec<String>, crate::process::Variables)>, String> {
-    let env = opencode_environment(permissions);
+/// zerod's own run of OpenCode (its models, a session's import) in the folder `env` names (`opencode_environment`,
+/// `opencode_models_environment`): under the profile for `permissions` with that folder its own, as its tasks run, since
+/// what a task wrote in a mode's folder (its config's plugins) runs in whatever reads it. Its command line and
+/// environment; none in a build that runs no profiles; refused where the profile can't be written.
+pub fn opencode_run(
+    args: &[&str], env: crate::process::Variables, permissions: Permissions,
+) -> Result<Option<(Vec<String>, crate::process::Variables)>, String> {
     let Some(home) = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| PathBuf::from(home)) else {
         return Ok(None);
     };

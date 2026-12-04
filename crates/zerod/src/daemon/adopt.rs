@@ -301,8 +301,11 @@ fn claude_cwd(file: &Path) -> Option<String> {
 fn import_opencode(thread: &str, cwd: &str, _user: &Path, export: &str, permissions: crate::model::Permissions) -> Result<(), String> {
     // Under the mode's profile (what a task wrote in its folder runs in whatever reads it), the export on its input:
     // the whole conversation, in no file.
-    let Some((argv, env)) =
-        crate::seatbelt::opencode_run(&["opencode", "session", "import", "--standalone", "--directory", cwd, "/dev/stdin"], permissions)?
+    let Some((argv, env)) = crate::seatbelt::opencode_run(
+        &["opencode", "session", "import", "--standalone", "--directory", cwd, "/dev/stdin"],
+        crate::seatbelt::opencode_environment(permissions),
+        permissions,
+    )?
     else {
         return Ok(());
     };

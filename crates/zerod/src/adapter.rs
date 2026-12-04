@@ -70,14 +70,18 @@ impl Effects {
         self.changes.push(Change::Item { item });
     }
 
-    /// Something failed: a notice, and the error on the session until its next turn.
-    /// The same failure again, right after itself (a start tried again and again), is one notice.
-    pub fn fail(&mut self, conversation: &Conversation, text: &str) {
+    /// An error notice, unless the conversation's last item is that same one (a start tried again and again).
+    pub fn say_once(&mut self, conversation: &Conversation, text: &str) {
         let again =
             matches!(conversation.items.last().map(|i| &i.kind), Some(ItemKind::Notice { text: said, error: true }) if said == text);
         if !again {
             self.notice(conversation, text, true);
         }
+    }
+
+    /// Something failed: a notice (once: `say_once`), and the error on the session until its next turn.
+    pub fn fail(&mut self, conversation: &Conversation, text: &str) {
+        self.say_once(conversation, text);
         let status = if conversation.status == Status::Starting { Status::Idle } else { conversation.status };
         self.changes.push(Change::Status { status, turn: conversation.turn.clone(), error: Some(text.into()) });
     }

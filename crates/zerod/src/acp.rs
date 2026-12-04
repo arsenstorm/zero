@@ -124,7 +124,12 @@ impl Acp {
             return self.finished(conversation, message, effects);
         }
         if let Some(error) = message.get("error") {
-            return effects.fail(conversation, &failure(&method, error));
+            let text = failure(&method, error);
+            // A model gone is said, the task going on with OpenCode's default: no error kept on it.
+            if is_gone(error) {
+                return effects.say_once(conversation, &text);
+            }
+            return effects.fail(conversation, &text);
         }
         let thread = result["sessionId"].as_str().map(String::from).or(conversation.thread.clone());
         let option =
@@ -387,17 +392,22 @@ fn failure(method: &str, error: &Value) -> String {
     if error["data"]["errorName"] == "CatalogNotReady" {
         return crate::seatbelt::NO_OPENCODE_KEY.into();
     }
-    if let Some(model) = said.split("model not found: ").nth(1) {
+    if let Some(model) = said.split("model not found: ").nth(1).filter(|_| is_gone(error)) {
         return format!("The model {model} isn't offered any more: this task goes on with OpenCode's default. Pick another model for it.");
     }
     format!("{method} failed: {said}")
 }
 
+/// Whether OpenCode refused a model it no longer offers.
+fn is_gone(error: &Value) -> bool {
+    error["message"].as_str().is_some_and(|said| said.contains("model not found: "))
+}
+
 /// A model kept for the task told to OpenCode: one it no longer offers is said (`failure`) and left, the task going on
-/// with OpenCode's default, rather than the start failing.
+/// with OpenCode's default and the effort still set, rather than the start failing.
 async fn configure_kept(session: &Session, choice: ModelChoice<'_>) -> Result<(), String> {
     match configure(session, choice).await {
-        Err(error) if error.contains("model not found") => Ok(()),
+        Err(error) if error.contains("model not found") => configure(session, ModelChoice { model: None, ..choice }).await,
         other => other,
     }
 }

@@ -135,6 +135,7 @@ fn a_model_that_is_gone_says_so() {
         answered("session/set_config_option", json!({"sessionId": "ses_1", "configId": "model", "value": "opencode-go/old-1"}), error);
     let said = notices(&conversation);
     assert!(said.len() == 1 && said[0].contains("opencode-go/old-1") && said[0].contains("isn't offered"), "{said:?}");
+    assert_eq!(conversation.error, None, "the task goes on: no error kept on it");
 }
 
 /// The same failure again (every start the page or a message asks for) is said once, not once per try.

@@ -757,12 +757,22 @@ fn wired() {
     }
     // zerod's own runs of OpenCode over that folder (its models, an import) run under the mode's profile too: what a task
     // wrote there runs in whatever reads it. Its own folder, the Keychain closed.
-    let (argv, env) = zerod::seatbelt::opencode_run(&["opencode", "models", "--standalone"], zerod::model::Permissions::Auto)
+    let mode = zerod::seatbelt::opencode_environment(zerod::model::Permissions::Auto);
+    let (argv, env) = zerod::seatbelt::opencode_run(&["opencode", "session", "import"], mode, zerod::model::Permissions::Auto)
         .unwrap()
         .expect("a run where this zerod has profiles");
     let at = argv.iter().position(|a| a.ends_with("/agent.sb")).expect("under the Auto profile");
     assert_eq!(argv[at + 1..at + 3], [folder.as_str(), "closed"], "{argv:?}");
     assert!(env.iter().any(|(n, v)| n == "XDG_DATA_HOME" && v.starts_with(&folder)), "{env:?}");
+    // Its lists of models, which hold an account's key, in a folder no task writes, with none of the user's config linked.
+    let models = zerod::seatbelt::opencode_models_environment();
+    let models: std::collections::HashMap<String, String> = models.into_iter().collect();
+    let listing = home.join("zero/zerod/oc/m").display().to_string();
+    assert_eq!(models["ZERO_AGENT_HOME"], listing);
+    let config = Path::new(&models["XDG_CONFIG_HOME"]).join("opencode");
+    for entry in std::fs::read_dir(&config).unwrap().flatten() {
+        assert!(!entry.file_type().unwrap().is_symlink(), "linked: {}", entry.path().display());
+    }
     // Full access (the user's to give, to the tasks they pick): no profile at all, as the user's own terminal, in the
     // task, its terminal, and the commands run for it (a watch, a review).
     let full = Conversation { permissions: zerod::model::Permissions::Full, ..conversation.clone() };
