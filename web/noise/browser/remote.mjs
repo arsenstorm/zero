@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "@playwright/test";
+import { inTurn } from "./in-turn.mjs";
 
 const WHITESPACE = /\s+/u;
 
@@ -137,12 +138,13 @@ const invite = Object.fromEntries(
 await onRelay(invite);
 
 /** Until the relay holds zerod's socket: it refuses a phone side before. */
-async function onRelay({ relay: relayUrl, mac }) {
-  for (
-    const until = Date.now() + 30_000;
-    Date.now() < until;
-    await new Promise((r) => setTimeout(r, 250))
-  ) {
+function onRelay({ relay: relayUrl, mac }) {
+  const until = Date.now() + 30_000;
+  // A try every 250 ms, each after the last one's answer.
+  const tryRelay = async () => {
+    if (Date.now() >= until) {
+      throw new Error("zerod never reached the relay");
+    }
     const opened = await new Promise((resolve) => {
       const ws = new WebSocket(`${relayUrl}/phone/${mac}`);
       ws.onopen = () => {
@@ -154,8 +156,10 @@ async function onRelay({ relay: relayUrl, mac }) {
     if (opened) {
       return;
     }
-  }
-  throw new Error("zerod never reached the relay");
+    await new Promise((r) => setTimeout(r, 250));
+    return tryRelay();
+  };
+  return tryRelay();
 }
 
 // In the page: everything below runs in the browser.
@@ -194,18 +198,19 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
         socket.onopen = () => resolve(true);
         socket.onerror = () => resolve(false);
       });
-    let ws;
-    for (const until = Date.now() + 15_000; ; ) {
-      ws = new WebSocket(`${theInvite.relay}/phone/${theInvite.mac}`);
-      const opened = await opens(ws);
-      if (opened) {
-        break;
+    const relayBy = Date.now() + 15_000;
+    const openToRelay = async () => {
+      const socket = new WebSocket(`${theInvite.relay}/phone/${theInvite.mac}`);
+      if (await opens(socket)) {
+        return socket;
       }
-      if (Date.now() > until) {
+      if (Date.now() > relayBy) {
         throw new Error("The relay never let this page through");
       }
       await new Promise((r) => setTimeout(r, 250));
-    }
+      return openToRelay();
+    };
+    const ws = await openToRelay();
     ws.binaryType = "arraybuffer";
     const frames = [];
     let wake = null;
@@ -224,12 +229,16 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
         wake = r;
         setTimeout(r, 100);
       });
-    const frame = async (ms = 8000) => {
-      const until = Date.now() + ms;
-      while (!(frames.length || closed) && Date.now() < until) {
+    const frame = (ms = 8000) => {
+      const end = Date.now() + ms;
+      const waitFrame = async () => {
+        if (frames.length || closed || Date.now() >= end) {
+          return frames.shift() ?? null;
+        }
         await nap();
-      }
-      return frames.shift() ?? null;
+        return waitFrame();
+      };
+      return waitFrame();
     };
     const [p] = put(publicKey);
     const [e] = put(crypto.getRandomValues(new Uint8Array(32)));
@@ -281,34 +290,36 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
         at += 4 + n;
       }
     };
-    const line = async () => {
+    const line = () => {
       if (lines.length) {
         return lines.shift();
       }
-      for (;;) {
+      // Frames until one opens to a line: empty ones and those still mid-handshake (-2) are passed over.
+      const nextLine = async () => {
         const got = await frame();
         if (!got) {
           return null;
         }
         if (!got.length) {
-          continue;
+          return nextLine();
         }
         const n = x.noise_open(...put(got));
         if (n === -2) {
-          continue;
+          return nextLine();
         }
         if (n < 0) {
           return null;
         }
         return JSON.parse(new TextDecoder().decode(out(n)));
-      }
+      };
+      return nextLine();
     };
-    const call = async (op, fields = {}) => {
+    const call = (op, fields = {}) => {
       next += 1;
       const id = next;
       send({ id, op, ...fields });
-      const kept = [];
-      for (;;) {
+      // Lines until its answer; the others are kept for whoever reads next.
+      const answer = async (kept) => {
         const got = await line();
         if (!got) {
           return { ok: false, error: "closed" };
@@ -317,19 +328,16 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
           lines.push(...kept);
           return got;
         }
-        kept.push(got);
-      }
+        return answer([...kept, got]);
+      };
+      return answer([]);
     };
     const until = async (check) => {
-      for (;;) {
-        const got = await line();
-        if (!got) {
-          return null;
-        }
-        if (check(got)) {
-          return got;
-        }
+      const got = await line();
+      if (!got || check(got)) {
+        return got;
       }
+      return until(check);
     };
     return { call, until, close: () => ws.close() };
   }
@@ -422,13 +430,13 @@ const page = `http://127.0.0.1:${server.address().port}/`;
 
 let failed = false;
 let first = true;
-for (const kind of [chromium, firefox, webkit]) {
+await inTurn([chromium, firefox, webkit], async (kind) => {
   let browser;
   try {
     browser = await kind.launch({ headless: true });
   } catch {
     console.log(`${kind.name()}: not installed for this Playwright`);
-    continue;
+    return;
   }
   const tab = await browser.newPage();
   await tab.goto(page);
@@ -454,7 +462,7 @@ for (const kind of [chromium, firefox, webkit]) {
       `${kind.name()} ${browser.version()}: ${s.ok ? "ok" : "FAILED"} ${s.name}${s.ok || !s.detail ? "" : ` (${JSON.stringify(s.detail)})`}`
     );
   }
-}
+});
 
 /** A new browser code: zerod prints one at start only, so a second zerod on the same home and relay id. */
 async function freshInvite() {
@@ -465,9 +473,9 @@ async function freshInvite() {
     children.length,
     ...children.filter((child) => !before.includes(child))
   );
-  for (const child of before) {
+  await inTurn(before, async (child) => {
     if (child.exitCode !== null || child.signalCode !== null) {
-      continue;
+      return;
     }
     const gone = new Promise((resolve) => child.once("exit", resolve));
     try {
@@ -476,7 +484,7 @@ async function freshInvite() {
       // Already gone: its exit is in.
     }
     await gone;
-  }
+  });
   const fresh = await start(
     zerod,
     [

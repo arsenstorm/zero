@@ -12,6 +12,7 @@ import {
 import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
+import { inTurn } from "../src/lib/in-turn";
 
 const FRACTION_Z = /\.\d+Z$/u;
 const AFTER_SPACE = /(?<= )/u;
@@ -1624,7 +1625,11 @@ async function streamHuge(s: Session) {
   hugeLoop = true;
   change(s, { type: "status", status: "working" });
   board();
-  for (let t = s.items.length; hugeStreaming; t += 1) {
+  // One turn after another while the stream is on.
+  const nextTurn = async (t: number): Promise<void> => {
+    if (!hugeStreaming) {
+      return;
+    }
     const [message, tool, ran, edited, said] = hugeTurn(t, now());
     for (const item of [message, tool]) {
       change(s, { type: "item", item: { ...item, at: now() } });
@@ -1638,12 +1643,12 @@ async function streamHuge(s: Session) {
         kind: { ...ran.kind, output: "", exitCode: null },
       },
     });
-    for (const out of outputLines(t)) {
+    await inTurn(outputLines(t), async (out) => {
       if (hugeStreaming) {
         await sleep(hugePace);
         change(s, { type: "delta", item: ran.id, text: out });
       }
-    }
+    });
     const shown = must(
       s.items.find((i) => i.id === ran.id),
       "The huge task's command"
@@ -1668,17 +1673,19 @@ async function streamHuge(s: Session) {
         at: now(),
       },
     });
-    for (const word of answerWords(t)) {
+    await inTurn(answerWords(t), async (word) => {
       if (hugeStreaming) {
         await sleep(hugePace);
         change(s, { type: "delta", item: id, text: word });
       }
-    }
+    });
     change(s, {
       type: "item",
       item: { ...s.items.find((i) => i.id === id), status: "done" },
     });
-  }
+    return nextTurn(t + 1);
+  };
+  await nextTurn(s.items.length);
   change(s, { type: "status", status: "idle" });
   board();
   hugeLoop = false;
@@ -1706,7 +1713,12 @@ async function turn(s: Session, reply: string, pace = 40) {
     type: "item",
     item: { ...agent(id, "", now()), status: "running" },
   });
-  for (const word of reply.split(AFTER_SPACE)) {
+  // Word by word at the pace, until all is said or the user stops it.
+  const stream = async (words: string[]): Promise<void> => {
+    const [word, ...rest] = words;
+    if (word === undefined) {
+      return;
+    }
     await sleep(pace);
     if (stopped.has(s.id)) {
       change(s, {
@@ -1718,10 +1730,12 @@ async function turn(s: Session, reply: string, pace = 40) {
           at: now(),
         },
       });
-      break;
+      return;
     }
     change(s, { type: "delta", item: id, text: word });
-  }
+    return stream(rest);
+  };
+  await stream(reply.split(AFTER_SPACE));
   const said = s.items.find((i) => i.id === id);
   change(s, { type: "item", item: { ...said, status: "done" } });
   s.turns -= 1;
@@ -5249,16 +5263,22 @@ async function run(ask: Json) {
   everyone({ event: "ask", ask });
   const said =
     PRINTF.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ?? "";
-  for (const line of said.split(AFTER_NEWLINE).filter(Boolean)) {
+  await inTurn(said.split(AFTER_NEWLINE).filter(Boolean), async (line) => {
     await sleep(300);
     ask.output += line;
     everyone({ event: "output", ask: ask.id, chunk: line });
-  }
+  });
   const until =
     now() + 1000 * Number(SLEEP.exec(ask.command ?? "")?.[1] ?? 0.3);
-  while (now() < until && !ask.stopped) {
+  // Its sleep, looked at every 100 ms so a stop ends it early.
+  const sleepOut = async (): Promise<void> => {
+    if (now() >= until || ask.stopped) {
+      return;
+    }
     await sleep(100);
-  }
+    return sleepOut();
+  };
+  await sleepOut();
   // Stopped by the user (cancelRun): answered, its output kept, no exit code.
   if (ask.stopped) {
     Object.assign(ask, {

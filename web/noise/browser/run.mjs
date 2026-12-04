@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "@playwright/test";
+import { inTurn } from "./in-turn.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "../../../crates/zerod/tests/fixtures");
@@ -109,7 +110,7 @@ async function inPage({ wasm: wasmBase64, vectors: vectorFiles, keep }) {
 }
 
 let failed = false;
-for (const kind of [chromium, firefox, webkit]) {
+await inTurn([chromium, firefox, webkit], async (kind) => {
   let browser;
   try {
     browser = await kind.launch({ headless: true });
@@ -117,7 +118,7 @@ for (const kind of [chromium, firefox, webkit]) {
     console.log(
       `${kind.name()}: not installed for this Playwright (npx playwright install ${kind.name()})`
     );
-    continue;
+    return;
   }
   const page = await browser.newPage();
   await page.route("http://localhost/**", (route) =>
@@ -140,5 +141,5 @@ for (const kind of [chromium, firefox, webkit]) {
     failed = true;
   }
   console.log(`${kind.name()} ${version}: X25519 ${result.x25519}; ${checks}`);
-}
+});
 process.exit(failed ? 1 : 0);

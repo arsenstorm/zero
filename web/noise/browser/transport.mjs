@@ -140,18 +140,21 @@ async function socket() {
   const s = new RemoteSocket();
   s.onmessage = ({ data }) => lines.push(JSON.parse(data));
   s.onclose = () => lines.push({ closed: true });
-  const until = async (test, ms = 20_000) => {
-    for (
-      const end = Date.now() + ms;
-      Date.now() < end;
-      await new Promise((r) => setTimeout(r, 50))
-    ) {
+  const until = (test, ms = 20_000) => {
+    const end = Date.now() + ms;
+    // A look every 50 ms until the line is in or the time is up.
+    const look = async () => {
+      if (Date.now() >= end) {
+        return null;
+      }
       const found = lines.find(test);
       if (found) {
         return found;
       }
-    }
-    return null;
+      await new Promise((r) => setTimeout(r, 50));
+      return look();
+    };
+    return look();
   };
   window.zeroProbe = { s, lines, until };
   return (await until((l) => l.event || l.closed))?.event ?? "closed";
