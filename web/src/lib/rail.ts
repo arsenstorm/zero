@@ -66,7 +66,9 @@ export const level = (used: number): Level =>
 
 // A window's share while it hasn't reset (at most all of it), none once it has.
 export const windowUsed = (window: UsageWindow, now: number) =>
-  (window.resetsAt ?? Infinity) > now ? Math.min(1, window.used) : 0;
+  (window.resetsAt ?? Number.POSITIVE_INFINITY) > now
+    ? Math.min(1, window.used)
+    : 0;
 
 // An account's fullest window: the one that stops it first; level, the week.
 export function fullest(usage: Usage, now: number): UsageWindow | undefined {
@@ -86,7 +88,7 @@ export function fullest(usage: Usage, now: number): UsageWindow | undefined {
 
 // At its limit until its reset (one not known: until a read says otherwise).
 export const limited = (usage: Usage, now: number) =>
-  usage.limited && (usage.resetsAt ?? Infinity) > now;
+  usage.limited && (usage.resetsAt ?? Number.POSITIVE_INFINITY) > now;
 
 // An account's fullest window's share; all of it while it's at its limit, whatever the figures say.
 export function used(usage: Usage, now: number) {
@@ -175,8 +177,8 @@ export function shown(
       return fullA ? 1 : -1;
     }
     const [x, y] = [
-      accounts.lastTurn[a.signin.id] ?? -Infinity,
-      accounts.lastTurn[b.signin.id] ?? -Infinity,
+      accounts.lastTurn[a.signin.id] ?? Number.NEGATIVE_INFINITY,
+      accounts.lastTurn[b.signin.id] ?? Number.NEGATIVE_INFINITY,
     ];
     return x !== y ? y - x : used(b.usage, now) - used(a.usage, now);
   });

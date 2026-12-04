@@ -59,8 +59,8 @@ export function catalogue(provider: Provider, list: unknown): Model[] {
     return [];
   }
   if (provider === "claude") {
-    return (list as ClaudeListed[]).map((m) => {
-      return defined({
+    return (list as ClaudeListed[]).map((m) =>
+      defined({
         id: m.value,
         name: m.displayName ?? readable(m.value),
         levels: levels(
@@ -74,8 +74,8 @@ export function catalogue(provider: Provider, list: unknown): Model[] {
         context: (m.resolvedModel ?? m.value).endsWith("[1m]")
           ? "1M tokens"
           : undefined,
-      });
-    });
+      })
+    );
   }
   return (list as (CodexListed & Partial<OpenCodeListed>)[]).map((m) =>
     defined({
@@ -251,7 +251,7 @@ export function startAdvisor(
   advisor: string
 ) {
   if (provider !== "claude" || !advisor) {
-    return undefined;
+    return;
   }
   const shown = rowOf(listed(models), model === "default" ? null : model);
   return advisorsFor(shown?.resolved ?? shown?.id ?? model).some(

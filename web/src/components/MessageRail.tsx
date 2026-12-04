@@ -93,7 +93,8 @@ export function MessageRail({
         starts
           .filter(
             ([, top], i) =>
-              top < view.bottom && (starts[i + 1]?.[1] ?? Infinity) > view.top
+              top < view.bottom &&
+              (starts[i + 1]?.[1] ?? Number.POSITIVE_INFINITY) > view.top
           )
           .map(([id]) => id)
       );

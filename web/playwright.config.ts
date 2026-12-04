@@ -132,7 +132,7 @@ export default defineConfig({
         },
         {
           command: "ZERO_CHECKS=1 bunx vite dev",
-          url: url,
+          url,
           reuseExistingServer: true,
         },
       ]

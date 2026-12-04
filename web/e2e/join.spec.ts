@@ -176,7 +176,7 @@ test("by approval: refused, then admitted with the code the page shows", async (
   // Another code is refused there, and the request stays open.
   const typed = ask.getByRole("textbox", { name: "Admit" });
   await typed.fill(
-    "000000" === (await code.textContent())!.replace(" ", "")
+    (await code.textContent())!.replace(" ", "") === "000000"
       ? "111111"
       : "000000"
   );

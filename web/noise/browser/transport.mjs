@@ -20,7 +20,7 @@ const zerod = process.env.ZEROD;
 if (!zerod || !existsSync(zerod)) {
   throw new Error("ZEROD: the zerod built with --features standalone");
 }
-const [relayPort, inspectorPort, vitePort] = [48711, 48712, 48720];
+const [relayPort, inspectorPort, vitePort] = [48_711, 48_712, 48_720];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
 const run = mkdtempSync(join(work, "run-"));
@@ -135,7 +135,7 @@ async function socket() {
   const s = new RemoteSocket();
   s.onmessage = ({ data }) => lines.push(JSON.parse(data));
   s.onclose = () => lines.push({ closed: true });
-  const until = async (test, ms = 20000) => {
+  const until = async (test, ms = 20_000) => {
     for (
       const end = Date.now() + ms;
       Date.now() < end;

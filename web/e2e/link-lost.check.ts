@@ -4,7 +4,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { installPage } from "./fake-browser";
 
-const port = 48861;
+const port = 48_861;
 const page = `http://127.0.0.1:${port}`;
 const mock = Bun.spawn(["bun", "mock/server.ts"], {
   cwd: `${import.meta.dir}/..`,

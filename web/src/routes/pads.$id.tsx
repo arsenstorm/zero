@@ -19,14 +19,7 @@ import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
 import { CrumbLink, TopBar } from "../components/TopBar";
 import { RowMenu } from "../components/ui/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "../components/ui/dropdown-menu";
+import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
 import { button, primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";

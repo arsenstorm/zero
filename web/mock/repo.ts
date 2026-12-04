@@ -24,7 +24,7 @@ const store = lines(1400, (i) =>
       : `  state = reduce(state, "${i}", input); // ${i}`
 );
 const fixtures = JSON.stringify(
-  Array.from({ length: 30000 }, (_, i) => ({
+  Array.from({ length: 30_000 }, (_, i) => ({
     id: i,
     name: `row ${i}`,
     tags: ["a", "b"],
@@ -33,7 +33,8 @@ const fixtures = JSON.stringify(
   null,
   1
 );
-const util = `export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));\nexport const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);\n`;
+const util =
+  "export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));\nexport const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);\n";
 
 // HEAD's files, then the working folder's: what the agent changed.
 const head = new Map<string, string | Uint8Array>([

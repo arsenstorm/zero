@@ -32,7 +32,7 @@ test("a message the CLI holds waits behind what runs; a command can be stopped",
     id: "c1",
     status: "running",
     at: 3,
-    kind: { type: "command", command: `bun test --watch\nmore` },
+    kind: { type: "command", command: "bun test --watch\nmore" },
   };
   expect(held(mine, [step, mine])).toEqual({
     written: 5,

@@ -218,7 +218,7 @@ export function UsageTiles({
   return (
     <div className="flex gap-2.5">
       {windows.map((w) => {
-        const live = (w.resetsAt ?? Infinity) > now;
+        const live = (w.resetsAt ?? Number.POSITIVE_INFINITY) > now;
         const share = windowUsed(w, now);
         return (
           <div

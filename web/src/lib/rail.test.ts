@@ -34,7 +34,7 @@ const usage = (
       resetsAt: now + 3600,
       readAt: now - 60,
     },
-    { name: "7 days", used: week, resetsAt: now + 86400, readAt: now - 60 },
+    { name: "7 days", used: week, resetsAt: now + 86_400, readAt: now - 60 },
   ],
   ...more,
 });

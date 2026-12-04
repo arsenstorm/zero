@@ -92,7 +92,7 @@ test("a step that asked through Zero is found by its ask's id, else by its comma
       title: "Run a command",
       state: "answered",
       options: [],
-      createdAt: new Date(9_000).toISOString(),
+      createdAt: new Date(9000).toISOString(),
       ...over,
     }) as never;
   expect(
@@ -103,7 +103,7 @@ test("a step that asked through Zero is found by its ask's id, else by its comma
   ).toMatchObject({ id: "abc123" });
   expect(
     askOf(step("zero run 'make test'"), [
-      ask("old111", { createdAt: new Date(1_000).toISOString() }),
+      ask("old111", { createdAt: new Date(1000).toISOString() }),
       ask("new222"),
     ])
   ).toMatchObject({ id: "new222" });

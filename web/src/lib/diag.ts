@@ -672,7 +672,7 @@ export async function prfRoundTrip(): Promise<Line[]> {
 // first screen's ops through it, each with its time and size, or the machine's refusal, or no answer. Only sizes and
 // times are shown, never what came.
 export async function link(
-  wait = { open: 20_000, answer: 15_000, board: 5_000 }
+  wait = { open: 20_000, answer: 15_000, board: 5000 }
 ): Promise<Line[]> {
   const { JOINED, linkPort, pairing } = {
     ...(await import("./remote")),

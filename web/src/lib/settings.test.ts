@@ -20,9 +20,9 @@ import {
 
 test("unset, each setting is zerod's default", () => {
   expect(ttlOf({})).toBe(60);
-  expect(archiveOf({})).toBe(86400);
+  expect(archiveOf({})).toBe(86_400);
   // One set to a time not among the choices reads as the default; one kept is among the choices.
-  expect(archiveOf({ archiveCompleted: 1234 })).toBe(86400);
+  expect(archiveOf({ archiveCompleted: 1234 })).toBe(86_400);
   expect(archiveOf({ archiveCompleted: -1 })).toBe(-1);
   expect(stuckOf({ stuck: { when: "stop" } })).toEqual({
     when: "stop",
@@ -122,7 +122,7 @@ test("an MCP server's arguments keep one with a space in it, there and back", ()
     `say "hi" now`,
     "",
     `it's "x" y`,
-    `a\\b c`,
+    "a\\b c",
   ];
   expect(argsOf(argsLine(kept))).toEqual(kept);
   expect(argsLine(["-y", "@acme/mcp"])).toBe("-y @acme/mcp");

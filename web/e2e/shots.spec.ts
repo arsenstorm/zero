@@ -158,7 +158,7 @@ test("screens", async ({ page }) => {
   // On touch, a finger's 44 px to hit it by, around the same small words.
   if (test.info().project.name === "phone") {
     const hit = await fold.evaluate((el) =>
-      parseFloat(getComputedStyle(el, "::before").height)
+      Number.parseFloat(getComputedStyle(el, "::before").height)
     );
     expect(hit, "the tap area").toBeGreaterThanOrEqual(44);
   }
@@ -179,7 +179,7 @@ test("screens", async ({ page }) => {
   const shape = await block.evaluate((el) => ({
     wide: el.scrollWidth > el.clientWidth,
     height: el.clientHeight,
-    line: parseFloat(getComputedStyle(el).lineHeight),
+    line: Number.parseFloat(getComputedStyle(el).lineHeight),
   }));
   expect(shape.wide, "the line scrolls sideways").toBe(true);
   expect(shape.height, "one line high").toBeLessThan(shape.line * 1.5);
@@ -202,7 +202,7 @@ test("screens", async ({ page }) => {
       const hit = await button.evaluate((el) =>
         Math.max(
           el.getBoundingClientRect().height,
-          parseFloat(getComputedStyle(el, "::before").height) || 0
+          Number.parseFloat(getComputedStyle(el, "::before").height) || 0
         )
       );
       expect(
@@ -293,7 +293,9 @@ test("screens", async ({ page }) => {
     const hit = await page
       .getByRole("button", { name: /^Unarchive / })
       .first()
-      .evaluate((el) => parseFloat(getComputedStyle(el, "::before").height));
+      .evaluate((el) =>
+        Number.parseFloat(getComputedStyle(el, "::before").height)
+      );
     expect(hit, "Unarchive's tap area").toBeGreaterThanOrEqual(44);
   }
   await page.goto("/t/s-lead");

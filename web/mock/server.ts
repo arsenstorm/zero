@@ -1823,7 +1823,7 @@ let started = 0;
 const SHORT_ID = /^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/;
 function callerId(id: unknown, valid: boolean, taken: boolean) {
   if (id === undefined || id === null) {
-    return undefined;
+    return;
   }
   if (!valid) {
     throw new Error(`Not an id zerod makes: ${id}`);
@@ -1836,7 +1836,7 @@ function callerId(id: unknown, valid: boolean, taken: boolean) {
 // A task's: 12 hex digits of ms from a day behind the clock to 5 minutes ahead (the real clock: the page's ids are made
 // from it), then 4 more.
 const sessionIdOk = (id: unknown) => {
-  const off = parseInt(String(id).slice(0, 12), 16) - Date.now();
+  const off = Number.parseInt(String(id).slice(0, 12), 16) - Date.now();
   return (
     /^[0-9a-f]{16}$/.test(String(id)) && off >= -86_400_000 && off <= 300_000
   );
@@ -2365,13 +2365,13 @@ const usage: Record<string, Json> = {
       {
         name: "5 hours",
         used: 0.31,
-        resetsAt: secs(now() + 2 * 3600_000),
+        resetsAt: secs(now() + 2 * 3_600_000),
         readAt: secs(minutes(4)),
       },
       {
         name: "7 days",
         used: 0.86,
-        resetsAt: secs(now() + 2 * 86400_000),
+        resetsAt: secs(now() + 2 * 86_400_000),
         readAt: secs(minutes(4)),
       },
     ],
@@ -2389,7 +2389,7 @@ const usage: Record<string, Json> = {
       {
         name: "7 days",
         used: 0.54,
-        resetsAt: secs(now() + 5 * 86400_000),
+        resetsAt: secs(now() + 5 * 86_400_000),
         readAt: secs(minutes(2)),
       },
     ],

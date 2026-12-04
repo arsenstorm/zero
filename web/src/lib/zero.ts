@@ -499,8 +499,8 @@ const keys = {
 const base64 = (buffer: ArrayBuffer) => {
   const bytes = new Uint8Array(buffer);
   let text = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) {
-    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  for (let at = 0; at < bytes.length; at += 0x80_00) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x80_00));
   }
   return btoa(text);
 };
@@ -677,7 +677,7 @@ const quiet = new Set([
 
 // On zerod's own page a try costs nothing, so at most 5 s apart (C-7); through the relay, up to a minute.
 export const backoff = (tries: number, relayed = true) =>
-  Math.min(relayed ? 60_000 : 5_000, 500 * 2 ** tries);
+  Math.min(relayed ? 60_000 : 5000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
 // item, a workspace, a loop) is drawn when the page gives its id; without one, its place is zerod's to give.
@@ -862,8 +862,8 @@ const guessed: Record<
   reorderWorkspaces: (f) => (state) => ({
     workspaces: [...state.workspaces].sort(
       (a, b) =>
-        (f.order.indexOf(a.id) + 1 || Infinity) -
-        (f.order.indexOf(b.id) + 1 || Infinity)
+        (f.order.indexOf(a.id) + 1 || Number.POSITIVE_INFINITY) -
+        (f.order.indexOf(b.id) + 1 || Number.POSITIVE_INFINITY)
     ),
   }),
   renameSignIn: (f) => (state) =>

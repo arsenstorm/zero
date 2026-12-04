@@ -124,13 +124,13 @@ export function duration(minutes: number) {
 export const archiveChoices: [string, number][] = [
   ["Once you've read it", -1],
   ["After an hour", 3600],
-  ["After a day", 86400],
-  ["After a week", 7 * 86400],
+  ["After a day", 86_400],
+  ["After a week", 7 * 86_400],
   ["Never", 0],
 ];
 export const archiveOf = (settings: ZeroSettings) => {
-  const kept = settings.archiveCompleted ?? 86400;
-  return archiveChoices.some(([, value]) => value === kept) ? kept : 86400;
+  const kept = settings.archiveCompleted ?? 86_400;
+  return archiveChoices.some(([, value]) => value === kept) ? kept : 86_400;
 };
 export const compactSizes = [200_000, 400_000, 600_000, 800_000];
 // A size the user typed, "350k" or "350000", in tokens; null when it isn't one.

@@ -35,7 +35,7 @@ const zerod = process.env.ZEROD;
 if (!zerod || !existsSync(zerod)) {
   throw new Error("ZEROD: the zerod built with --features standalone");
 }
-const [relayPort, inspectorPort] = [48711, 48712];
+const [relayPort, inspectorPort] = [48_711, 48_712];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
 const run = mkdtempSync(join(work, "run-"));
@@ -182,7 +182,7 @@ async function inPage({ wasm, invite, steps }) {
         : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice();
     // zerod prints its link before its relay socket is up: the relay refuses a phone side until then.
     let ws;
-    for (const until = Date.now() + 15000; ; ) {
+    for (const until = Date.now() + 15_000; ; ) {
       ws = new WebSocket(`${invite.relay}/phone/${invite.mac}`);
       const opened = await new Promise(
         (resolve) => (

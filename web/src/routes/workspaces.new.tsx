@@ -6,7 +6,6 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 
 import { PhoneBar } from "../components/PhoneBar";
-import { Icon } from "../components/ui/icon";
 import { primary } from "../components/ui/look";
 import {
   WorkspaceGlyph,

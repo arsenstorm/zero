@@ -5,7 +5,7 @@
 // needs no chunk, and the console's CSP takes it (no inline script, no style attribute: styles are set from here).
 (() => {
   const KEY = "zero.guard";
-  const AGAIN = 60000;
+  const AGAIN = 60_000;
   const last = () => {
     try {
       return Number(sessionStorage.getItem(KEY)) || 0;
