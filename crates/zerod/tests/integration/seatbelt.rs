@@ -625,8 +625,8 @@ fn the_profile_follows_the_task_s_permissions() {
         git: root.join("home/.zero/zerod"),
     };
     let (auto, free) = (profile(&places, Permissions::Auto), profile(&places, Permissions::Unrestricted));
-    assert!(auto.contains("(deny file-write*)\n") && auto.contains("(subpath (param \"CWD\"))"), "{auto}");
-    assert!(!free.contains("(deny file-write*)\n") && !free.contains("(param \"CWD\")"), "{free}");
+    assert!(auto.contains("(deny file-write* file-link)\n") && auto.contains("(subpath (param \"CWD\"))"), "{auto}");
+    assert!(!free.contains("(deny file-write* file-link)\n") && !free.contains("(param \"CWD\")"), "{free}");
     for text in [&auto, &free] {
         for guard in ["zerod.sock", "localhost:47300", "kern.procargs", "/bin/launchctl", "Library/LaunchAgents", "(deny mach-lookup"] {
             assert!(text.contains(guard), "no {guard} in\n{text}");
@@ -982,8 +982,11 @@ fn a_codex_task_writes_its_threads_never_what_codex_loads() {
             let argv = wrapped(&w.file, &(own.clone(), false), &["/bin/sh", "-c", command]);
             Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
         };
-        let session = home.join("sessions/2026/12/04/rollout-t.jsonl");
-        assert!(run(&format!("mkdir -p \"$(dirname '{0}')\" && echo x > '{0}'", session.display())), "{name}: its own threads");
+        // From the home: `mkdir -p` of a whole path is refused at ~/.zero itself (not "it exists"); Codex makes its
+        // folders from the deepest up (create_dir_all), as this does.
+        let session = "sessions/2026/12/04/rollout-t.jsonl";
+        let wrote = run(&format!("cd '{}' && mkdir -p \"$(dirname {session})\" && echo x > {session}", home.display()));
+        assert!(wrote && home.join(session).is_file(), "{name}: its own threads");
         assert!(run(&format!("echo x > '{}'", home.join("state_5.sqlite").display())), "{name}: its own state");
         assert!(run(&format!("cat '{0}' && echo '{{}}' > '{0}'", home.join("auth.json").display())), "{name}: its sign-in");
         assert!(run(&format!("cat '{}'", home.join("config.toml").display())), "{name}: the user's config, read");
@@ -998,12 +1001,23 @@ fn a_codex_task_writes_its_threads_never_what_codex_loads() {
             "prompts/p.md",
         ] {
             for at in [&auto, &free] {
+                // zerod's link to the user's config: written through only as the user's own config may be (refused in
+                // Auto, a speed bump in Unrestricted), never removed or replaced (below).
+                if *at == home && rest == "config.toml" {
+                    continue;
+                }
                 let path = at.join(rest);
-                let wrote = run(&format!("rm -f '{0}'; mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
+                // Its folder made here, so the write itself is what's refused.
+                if let Some(parent) = path.parent().filter(|p| !p.exists()) {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                let wrote = run(&format!("rm -f '{0}'; echo x > '{0}'", path.display()));
                 assert!(!wrote, "{name}: a task wrote {rest} in {}", path.display());
             }
         }
-        assert!(home.join("config.toml").symlink_metadata().unwrap().file_type().is_symlink(), "{name}: the link stays");
+        let link = home.join("config.toml");
+        assert!(!run(&format!("rm '{}'", link.display())), "{name}: a task removed zerod's link to the user's config");
+        assert!(link.symlink_metadata().unwrap().file_type().is_symlink(), "{name}: the link stays");
         if permissions == Permissions::Auto {
             assert!(!run(&format!("ls '{}'", free.display())), "an Auto task listed the Unrestricted home");
             assert!(!run(&format!("echo x > '{}'", free.join("shell_snapshots/s.sh").display())), "and planted in it");
