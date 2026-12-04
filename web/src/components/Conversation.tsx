@@ -266,10 +266,11 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     const message = sent ? [...(el?.querySelectorAll<HTMLElement>("[data-sending]") ?? [])].at(-1) : null;
     if (!el || !page.current || !message) return;
     const top = el.scrollTop + message.getBoundingClientRect().top - el.getBoundingClientRect().top - 52;
-    const short = top + el.clientHeight - el.scrollHeight;
+    // As tall as the scroll needs to bring it there: a page shorter than the view has no end to scroll to.
+    const short = top + el.clientHeight - page.current.offsetHeight;
     if (short > 0) {
       room.current += short;
-      page.current.style.minHeight = `${page.current.offsetHeight + short}px`;
+      page.current.style.minHeight = `${top + el.clientHeight}px`;
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Until the slide is over (or 1.5 s, where the browser doesn't say).
