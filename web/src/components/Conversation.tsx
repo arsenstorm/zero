@@ -4,7 +4,7 @@ import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, type ReactNode, type RefObject, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, heldHeight, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
 import { StatePill } from "./StateIcon";
 import { delivered, quoted, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
@@ -245,18 +245,18 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
   // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
   const hadRoom = useRef(endRoom);
   useLayoutEffect(() => {
-    const drop = hadRoom.current - endRoom;
+    const was = hadRoom.current;
     hadRoom.current = endRoom;
     const el = scroller.current;
-    if (!page.current || !el || !drop) return;
-    if (drop > 0 && pinned.current) {
-      room.current += drop;
-      page.current.style.minHeight = `${page.current.offsetHeight + drop}px`;
-      el.scrollTop = el.scrollHeight;
-    } else if (drop < 0 && room.current) {
-      room.current += drop;
-      if (room.current <= 0) giveBack();
-    }
+    if (!page.current || !el || was === endRoom) return;
+    const at = page.current;
+    const min = Number.parseFloat(at.style.minHeight) || 0;
+    at.style.minHeight = "";
+    const natural = at.offsetHeight;
+    const held = heldHeight(min, natural, was, endRoom, pinned.current);
+    at.style.minHeight = held ? `${held}px` : "";
+    room.current = held ? held - natural : 0;
+    if (pinned.current) el.scrollTop = el.scrollHeight;
   }, [endRoom]);
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, its items loaded first and straight there.

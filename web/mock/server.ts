@@ -174,6 +174,12 @@ asks.push({
   options: ["Rerun it", "Leave it", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-rows", host: "mac" }, createdAt: iso(minutes(1)),
   about: { item: "w6", title: "The suite ran: 228 pass, one spec fails in checkout." },
 });
+asks.push({
+  id: "ask-rows-run", kind: "run", title: "Run a command", body: "To see the spec fail before the fix. It prints for a few seconds.",
+  command: "printf 'lint ok\\nunit ok\\nsystem: 1 failure\\n' && sleep 4 && exit 1", options: ["Run", "Reject", "Something else…"],
+  terms: "Runs as you, outside the task's limits, in /Users/you/Zero. Its output goes to the task.",
+  state: "waiting", output: "", agent: { name: "zerod-s-rows", host: "mac" }, createdAt: iso(minutes(1)),
+});
 // A task in trouble (model.rs `failure`, `usage`, `stalled`, `stuck`): a turn that failed, a usage limit, a stall.
 Object.assign(session("s-failed", "Failed: push the branch", "idle", [
   user("t1", "Push the branch and open the pull request.", minutes(7)),

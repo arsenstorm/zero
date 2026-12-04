@@ -571,3 +571,13 @@ export function followed(text: string): Followed[] {
 // record natively (Claude Code resumes it, Codex imports it), other than its own, that this machine can really start
 // (`can`: lib/agents `startable`). None: no button, the callout keeps its words.
 export const carryOns = (provider: string, can: string[]) => ["claude", "codex"].filter((p) => p !== provider && can.includes(p));
+
+// The height the page holds (its min-height, 0 for none) after what's docked over its end changed height (`was` to
+// `now`, px). `held`: what it holds already; `natural`: its own height now, the new room in it. A card leaving or
+// shrinking while the page is at its end: the page stays as tall as it was, so the words keep their place. One coming
+// or growing fills what's held first, so they don't move up either; once the page outgrows it, nothing is held.
+export function heldHeight(held: number, natural: number, was: number, now: number, pinned: boolean) {
+  const before = Math.max(held, natural + (was - now));
+  const next = now < was && pinned ? before : held;
+  return next > natural ? next : 0;
+}

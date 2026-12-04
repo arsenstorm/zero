@@ -174,3 +174,18 @@ test("Continue with … is offered only for another agent this machine can start
   expect(carryOns("opencode", [...two, "opencode"])).toEqual(["claude", "codex"]);
   expect(carryOns("claude", [])).toEqual([]);
 });
+
+test("the room a docked card leaves is held, and taken back first by the next one", async () => {
+  const { heldHeight } = await import("./timeline");
+  // Answered: the page (1000 with the card's 120) stays 1000. Scrolled up, nothing to hold.
+  expect(heldHeight(0, 880, 120, 0, true)).toBe(1000);
+  expect(heldHeight(0, 880, 120, 0, false)).toBe(0);
+  // Paging to a shorter card, then a taller one: held, still held, then outgrown.
+  expect(heldHeight(0, 918, 200, 118, true)).toBe(1000);
+  expect(heldHeight(1000, 960, 118, 160, true)).toBe(1000);
+  expect(heldHeight(1000, 1060, 160, 260, true)).toBe(0);
+  // A run ended, then the next ask answered: held once, not added twice.
+  expect(heldHeight(1000, 800, 118, 0, true)).toBe(1000);
+  // An answer grew under it meanwhile, past what was held: the taller of the two.
+  expect(heldHeight(1000, 1010, 118, 0, true)).toBe(1128);
+});
