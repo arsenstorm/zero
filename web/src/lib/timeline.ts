@@ -62,30 +62,9 @@ export function blocks(listed: Item[], working: boolean): Block[] {
       : []
   );
   for (const [index, original] of items.entries()) {
-    let item = original;
-    const words = heldWords(item);
-    if (words) {
-      if (given.some((g) => g.at > index && g.text.includes(words))) {
-        continue;
-      }
-      // Held events in a row are one message, as zerod joins them: one turn, a row per part.
-      const last = out.at(-1);
-      if (
-        !work.length &&
-        last?.type === "user" &&
-        last.item.id.startsWith("held-") &&
-        last.item.kind.type === "user"
-      ) {
-        out[out.length - 1] = {
-          type: "user",
-          item: {
-            ...last.item,
-            kind: { type: "user", text: `${last.item.kind.text}\n\n${words}` },
-          },
-        };
-        continue;
-      }
-      item = { ...item, kind: { type: "user", text: words } };
+    const item = heldAs(original, index, given, out, !work.length);
+    if (!item) {
+      continue;
     }
     const { kind } = item;
     if (kind.type === "user") {
@@ -95,20 +74,13 @@ export function blocks(listed: Item[], working: boolean): Block[] {
     } else if (kind.type === "agent" && kind.finalAnswer) {
       // Ending on an ask: the words just before it are the reasoning behind the question, shown in full above it
       // rather than folded with the commands. Only words that are the work's last.
-      const before =
-        ZERO_ASKED.test(kind.text) && work.at(-1)?.kind.type === "agent"
-          ? work.pop()
-          : undefined;
+      const before = reasoningBefore(kind.text, work);
       flush(at(item), false);
       if (before) {
         out.push({ type: "answer", item: before });
       }
       out.push({ type: "answer", item });
-    } else if (kind.type === "notice" && !kind.error) {
-      flush(at(item), false);
-      start = undefined;
-      out.push({ type: "step", item });
-    } else if (kind.type === "table") {
+    } else if (isStep(kind)) {
       flush(at(item), false);
       start = undefined;
       out.push({ type: "step", item });
@@ -125,6 +97,58 @@ export function blocks(listed: Item[], working: boolean): Block[] {
 }
 
 const at = (item: Item) => item.at ?? undefined;
+
+// A held event as the message it went in; null when a later given message holds its words, or it joined the held
+// one before it (`joinable`: no work between them).
+function heldAs(
+  item: Item,
+  index: number,
+  given: { at: number; text: string }[],
+  out: Block[],
+  joinable: boolean
+): Item | null {
+  const words = heldWords(item);
+  if (!words) {
+    return item;
+  }
+  if (given.some((g) => g.at > index && g.text.includes(words))) {
+    return null;
+  }
+  if (joinable && joinedHeld(out, words)) {
+    return null;
+  }
+  return { ...item, kind: { type: "user", text: words } };
+}
+
+// Held events in a row are one message, as zerod joins them: one turn, a row per part. Whether `words` joined the last.
+function joinedHeld(out: Block[], words: string): boolean {
+  const last = out.at(-1);
+  if (
+    last?.type !== "user" ||
+    !last.item.id.startsWith("held-") ||
+    last.item.kind.type !== "user"
+  ) {
+    return false;
+  }
+  out[out.length - 1] = {
+    type: "user",
+    item: {
+      ...last.item,
+      kind: { type: "user", text: `${last.item.kind.text}\n\n${words}` },
+    },
+  };
+  return true;
+}
+
+// The words before an ask, taken off the work when they are its last.
+const reasoningBefore = (text: string, work: Item[]) =>
+  ZERO_ASKED.test(text) && work.at(-1)?.kind.type === "agent"
+    ? work.pop()
+    : undefined;
+
+// A line of its own between the work: a notice that is no error, or a table.
+const isStep = (kind: Item["kind"]) =>
+  (kind.type === "notice" && !kind.error) || kind.type === "table";
 
 // An event zerod held for a paused task (send.rs `tell_as`): its words whole, as they'll be delivered, so it reads as
 // a given message does. A held notice without a from-line stays a notice.
@@ -805,41 +829,54 @@ export function advised(items: Item[]): Item[] {
       out.push(item);
       continue;
     }
-    if (k.type === "agent") {
-      // Words not yet come, or none left once the line was taken away: nothing to show.
-      if (!k.text) {
+    // Words not yet come, or none left once the line was taken away: nothing to show.
+    if (k.type === "agent" && !k.text) {
+      continue;
+    }
+    if (k.type === "agent" && waiting !== null) {
+      const next = afterAdvice(item, k, out, waiting);
+      waiting = next.waiting;
+      if (!next.item) {
         continue;
       }
-      if (waiting !== null) {
-        const words = k.text.trimStart();
-        // Its first words still arriving: not shown as words, then taken away.
-        if (words.length < MARK.length && MARK.startsWith(words)) {
-          continue;
-        }
-        if (words.startsWith(MARK)) {
-          const [line] = words.split("\n");
-          const step = out[waiting];
-          out[waiting] = {
-            ...step,
-            kind: {
-              type: "tool",
-              name: "advisor-took",
-              detail: line.slice(MARK.length).trim(),
-            },
-          };
-          waiting = null;
-          const rest = words.slice(line.length).trim();
-          if (!rest) {
-            continue;
-          }
-          item = { ...item, kind: { ...k, text: rest } };
-        }
-      }
+      item = next.item;
     }
     waiting = null;
     out.push(item);
   }
   return out;
+}
+
+// The agent's words after an advisor's step (`out[waiting]`): its "Advisor:" line folded into the step, and what is
+// left of the words to show (null for nothing), with the step still waiting while the line's first words arrive.
+function afterAdvice(
+  item: Item,
+  k: Extract<Item["kind"], { type: "agent" }>,
+  out: Item[],
+  waiting: number
+): { item: Item | null; waiting: number | null } {
+  const words = k.text.trimStart();
+  // Its first words still arriving: not shown as words, then taken away.
+  if (words.length < MARK.length && MARK.startsWith(words)) {
+    return { item: null, waiting };
+  }
+  if (!words.startsWith(MARK)) {
+    return { item, waiting: null };
+  }
+  const [line] = words.split("\n");
+  out[waiting] = {
+    ...out[waiting],
+    kind: {
+      type: "tool",
+      name: "advisor-took",
+      detail: line.slice(MARK.length).trim(),
+    },
+  };
+  const rest = words.slice(line.length).trim();
+  return {
+    item: rest ? { ...item, kind: { ...k, text: rest } } : null,
+    waiting: null,
+  };
 }
 
 // A command line's words as a shell reads them: quotes group, backslashes escape.
@@ -850,6 +887,13 @@ export function shellWords(line: string) {
   let quote = "";
   let escaped = false;
   let started = false;
+  const endWord = () => {
+    if (started) {
+      words.push(word);
+      word = "";
+      started = false;
+    }
+  };
   for (const c of line.trim()) {
     if (escaped) {
       word += c;
@@ -857,31 +901,26 @@ export function shellWords(line: string) {
     } else if (c === "\\" && quote !== "'") {
       escaped = true;
       started = true;
+    } else if (c === quote) {
+      // A character is never "": only a quote open ends here.
+      quote = "";
     } else if (quote) {
-      if (c === quote) {
-        quote = "";
-      } else {
-        word += c;
-      }
-    } else if (c === '"' || c === "'") {
+      word += c;
+    } else if (QUOTES.has(c)) {
       quote = c;
       started = true;
-    } else if (c === " " || c === "\t" || c === "\n") {
-      if (started) {
-        words.push(word);
-        word = "";
-        started = false;
-      }
+    } else if (BLANKS.has(c)) {
+      endWord();
     } else {
       word += c;
       started = true;
     }
   }
-  if (started) {
-    words.push(word);
-  }
+  endWord();
   return words;
 }
+const QUOTES = new Set(['"', "'"]);
+const BLANKS = new Set([" ", "\t", "\n"]);
 
 // A `zero` command the agent ran, named for what it did (the Mac's AgentIcons.step); null for the rest (asks have
 // their own line, lookups stay commands). Shown so only once it succeeded.
@@ -899,28 +938,32 @@ export interface ZeroStep {
   words: string;
   detail: string;
 }
+// A command's arguments up to `--`: the words, and each `--flag` with the word after it ("" for none).
+function parsedArgs(args: string[]) {
+  const positional: string[] = [];
+  const flags: Record<string, string | undefined> = {};
+  for (let i = 0; i < args.length && args[i] !== "--"; i += 1) {
+    if (!args[i].startsWith("--")) {
+      positional.push(args[i]);
+      continue;
+    }
+    const next = args[i + 1];
+    const value =
+      next === undefined || next.startsWith("--") ? undefined : next;
+    flags[args[i].slice(2)] = value ?? "";
+    if (value !== undefined) {
+      i += 1;
+    }
+  }
+  return { positional, flags };
+}
 export function zeroStep(command: string): ZeroStep | null {
   const words = shellWords(command);
   if (words.length < 2 || words[0] !== "zero") {
     return null;
   }
   const args = words.slice(2);
-  const positional: string[] = [];
-  const flags: Record<string, string | undefined> = {};
-  for (let i = 0; i < args.length && args[i] !== "--"; i += 1) {
-    if (args[i].startsWith("--")) {
-      const next =
-        i + 1 < args.length && !args[i + 1].startsWith("--")
-          ? args[i + 1]
-          : undefined;
-      flags[args[i].slice(2)] = next ?? "";
-      if (next !== undefined) {
-        i += 1;
-      }
-    } else {
-      positional.push(args[i]);
-    }
-  }
+  const { positional, flags } = parsedArgs(args);
   const first = positional[0] ?? "";
   const short = (url: string) =>
     HTTPS_PULL_ISSUES.exec(url)
@@ -1082,39 +1125,48 @@ export function followed(text: string): Followed[] {
       continue;
     }
     if (line.startsWith("    ")) {
-      if (!event) {
-        continue;
-      }
-      if (words.startsWith("http") && !words.includes(" ")) {
-        event.url = words;
-      } else {
-        event.body += (event.body ? "\n" : "") + words;
+      if (event) {
+        addToEvent(event, words);
       }
     } else if (line.startsWith("  ")) {
-      const mine = words.endsWith(ECHO);
-      group?.events.push({
-        summary: mine ? words.slice(0, -ECHO.length) : words,
-        body: "",
-        mine,
-      });
+      group?.events.push(followedEvent(words));
     } else if (group && !group.events.length && words.startsWith("http")) {
       group.url = words;
     } else {
-      const [topic, ...title] = words.split("  —  ");
-      const pieces = topic.split("/");
-      // What it is, short: a pull request as `repo#123`, anything else by its last part.
-      groups.push({
-        topic,
-        name:
-          pieces.length === 4 && pieces[0] === "github"
-            ? `${pieces[2]}#${pieces[3]}`
-            : (pieces.at(-1) ?? topic),
-        title: title.join("  —  "),
-        events: [],
-      });
+      groups.push(followedGroup(words));
     }
   }
   return groups;
+}
+// An event's next line: its link, or more of its words.
+function addToEvent(event: Followed["events"][number], words: string) {
+  if (words.startsWith("http") && !words.includes(" ")) {
+    event.url = words;
+  } else {
+    event.body += (event.body ? "\n" : "") + words;
+  }
+}
+function followedEvent(words: string): Followed["events"][number] {
+  const mine = words.endsWith(ECHO);
+  return {
+    summary: mine ? words.slice(0, -ECHO.length) : words,
+    body: "",
+    mine,
+  };
+}
+function followedGroup(words: string): Followed {
+  const [topic, ...title] = words.split("  —  ");
+  const pieces = topic.split("/");
+  // What it is, short: a pull request as `repo#123`, anything else by its last part.
+  return {
+    topic,
+    name:
+      pieces.length === 4 && pieces[0] === "github"
+        ? `${pieces[2]}#${pieces[3]}`
+        : (pieces.at(-1) ?? topic),
+    title: title.join("  —  "),
+    events: [],
+  };
 }
 
 // Out of usage: the agents the task can carry on with, each a "Continue with <name>" button. Those that read Zero's

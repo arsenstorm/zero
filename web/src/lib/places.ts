@@ -134,23 +134,26 @@ export function Places() {
       if (own) {
         keep(own, open);
       }
-    } else if (fresh(at.pathname)) {
-      if (
-        placeAt(at.pathname, matchMedia("(max-width: 767px)").matches) === "new"
-      ) {
-        keep(current, null);
-      }
-      // Not while another page is on its way: the mark is this entry's, not the next one's.
-      if (marked !== current && router.state.location.href === at.href) {
-        router.navigate({
-          to: at.pathname as "/",
-          replace: true,
-          search: true,
-          hash: true,
-          resetScroll: false,
-          state: (s) => ({ ...s, workspace: current }),
-        });
-      }
+      return;
+    }
+    if (!fresh(at.pathname)) {
+      return;
+    }
+    if (
+      placeAt(at.pathname, matchMedia("(max-width: 767px)").matches) === "new"
+    ) {
+      keep(current, null);
+    }
+    // Not while another page is on its way: the mark is this entry's, not the next one's.
+    if (marked !== current && router.state.location.href === at.href) {
+      router.navigate({
+        to: at.pathname as "/",
+        replace: true,
+        search: true,
+        hash: true,
+        resetScroll: false,
+        state: (s) => ({ ...s, workspace: current }),
+      });
     }
   }, [entry, own, current, open, marked]);
   return null;

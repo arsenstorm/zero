@@ -1894,79 +1894,26 @@ class Zero {
       case "limited":
         this.set({ limited: relayLimit(String(message.text)) });
         return;
-      case "refused": {
-        // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds (a
-        // joined one too, so its mark stays). Or a browser forgotten (remote-link.ts): its pairing went, said here, not
-        // as a key lost.
-        if (this.relay) {
-          if (message.error === FORGOTTEN) {
-            localStorage.removeItem(JOINED);
-          }
-          this.relay = false;
-          this.set({ relayed: false });
-          this.set({
-            refused: message.error ?? "Zero didn't take that pair link",
-          });
-          this.authed?.reject(new Error(this.truth.refused));
-          this.authed = null;
-          this.close();
-          // A try, counted: a refusal that comes again each time (a pairing the link can't see) ends as the lost line
-          // with its words, never Connecting for good.
-          return this.tryLater();
-        }
-        this.key = undefined;
-        keys.remove();
-        this.authed?.reject(
-          new Error(message.error ?? "This browser isn't paired")
-        );
-        this.authed = null;
-        this.close();
-        return this.set({ status: "pairing" });
-      }
-      case "board": {
-        const rows: BoardRow[] = message.rows ?? [];
-        // The first, while load() waits for it: it sets the board with the list it asked beside it.
-        if (this.firstBoard) {
-          this.firstBoard(rows);
-          this.firstBoard = null;
-          return;
-        }
-        this.set({ rows });
-        // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
-        // the list again, for names and leads.
-        const teams = teamsOf(rows);
-        if (teams !== this.teams) {
-          this.teams = teams;
-          this.relist();
-        }
-        return;
-      }
+      case "refused":
+        return this.refused(message.error);
+      case "board":
+        return this.board(message.rows ?? []);
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        if (this.truth.accounts) {
-          this.signIns(true).catch(() => undefined);
-        }
-        return;
+        return this.readAgain(this.truth.accounts, () => this.signIns(true));
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
-        if (this.truth.later) {
-          this.laterList().catch(() => undefined);
-        }
-        return;
+        return this.readAgain(this.truth.later, () => this.laterList());
       case "mcp":
-        if (this.truth.mcpServers) {
-          this.loadMcpServers().catch(() => undefined);
-        }
-        return;
+        return this.readAgain(this.truth.mcpServers, () =>
+          this.loadMcpServers()
+        );
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) {
           this.relist();
         }
-        if (this.truth.devices) {
-          this.loadDevices().catch(() => undefined);
-        }
-        return;
+        return this.readAgain(this.truth.devices, () => this.loadDevices());
       case "browsers":
         return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
       case "uses":
@@ -1977,35 +1924,13 @@ class Zero {
         return this.set({ followingSeen: (this.truth.followingSeen ?? 0) + 1 });
       case "pads":
         this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 });
-        if (this.truth.pads) {
-          this.padsList().catch(() => undefined);
-        }
-        return;
+        return this.readAgain(this.truth.pads, () => this.padsList());
       case "loops":
         this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 });
-        if (this.truth.loops) {
-          this.loopsList().catch(() => undefined);
-        }
-        return;
+        return this.readAgain(this.truth.loops, () => this.loopsList());
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
-      case "device": {
-        const notice = {
-          change: message.change,
-          name: message.name,
-          kind: message.kind,
-          at: message.at,
-        } as DeviceNotice;
-        this.set({
-          deviceNotices: [
-            ...(this.truth.deviceNotices ?? []).slice(-4),
-            notice,
-          ],
-        });
-        if (this.truth.devices) {
-          this.loadDevices().catch(() => undefined);
-        }
-        return;
-      }
+      case "device":
+        return this.device(message);
       case "workspaces":
         this.call("workspaces").then(
           (w) => this.set(this.spaces(w)),
@@ -2020,16 +1945,8 @@ class Zero {
         const asks: Ask[] = message.asks ?? [];
         return this.set({ asks });
       }
-      case "ask": {
-        const { ask } = message;
-        // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
-        const asks = this.truth.asks.some((a) => a.id === ask.id)
-          ? this.truth.asks.map((a) =>
-              a.id === ask.id ? { ...ask, output: ask.output || a.output } : a
-            )
-          : [...this.truth.asks, ask];
-        return this.set({ asks });
-      }
+      case "ask":
+        return this.ask(message.ask);
       case "removed":
         return this.set({
           asks: this.truth.asks.filter((a) => a.id !== message.ask),
@@ -2050,6 +1967,83 @@ class Zero {
       default:
         break;
     }
+  }
+
+  // A list read again on its event, once a page has asked for it (`asked`); one that fails keeps the list it had.
+  private readAgain(asked: unknown, read: () => Promise<unknown>) {
+    if (asked) {
+      read().catch(() => undefined);
+    }
+  }
+
+  private refused(error: string | undefined) {
+    // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds (a
+    // joined one too, so its mark stays). Or a browser forgotten (remote-link.ts): its pairing went, said here, not
+    // as a key lost.
+    if (this.relay) {
+      if (error === FORGOTTEN) {
+        localStorage.removeItem(JOINED);
+      }
+      this.relay = false;
+      this.set({ relayed: false });
+      this.set({
+        refused: error ?? "Zero didn't take that pair link",
+      });
+      this.authed?.reject(new Error(this.truth.refused));
+      this.authed = null;
+      this.close();
+      // A try, counted: a refusal that comes again each time (a pairing the link can't see) ends as the lost line
+      // with its words, never Connecting for good.
+      return this.tryLater();
+    }
+    this.key = undefined;
+    keys.remove();
+    this.authed?.reject(new Error(error ?? "This browser isn't paired"));
+    this.authed = null;
+    this.close();
+    return this.set({ status: "pairing" });
+  }
+
+  private board(rows: BoardRow[]) {
+    // The first, while load() waits for it: it sets the board with the list it asked beside it.
+    if (this.firstBoard) {
+      this.firstBoard(rows);
+      this.firstBoard = null;
+      return;
+    }
+    this.set({ rows });
+    // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
+    // the list again, for names and leads.
+    const teams = teamsOf(rows);
+    if (teams !== this.teams) {
+      this.teams = teams;
+      this.relist();
+    }
+  }
+
+  private device(message: Extract<Message, { event: "device" }>) {
+    const notice = {
+      change: message.change,
+      name: message.name,
+      kind: message.kind,
+      at: message.at,
+    } as DeviceNotice;
+    this.set({
+      deviceNotices: [...(this.truth.deviceNotices ?? []).slice(-4), notice],
+    });
+    if (this.truth.devices) {
+      this.loadDevices().catch(() => undefined);
+    }
+  }
+
+  private ask(ask: Ask) {
+    // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
+    const asks = this.truth.asks.some((a) => a.id === ask.id)
+      ? this.truth.asks.map((a) =>
+          a.id === ask.id ? { ...ask, output: ask.output || a.output } : a
+        )
+      : [...this.truth.asks, ask];
+    return this.set({ asks });
   }
 
   // zerod's newest page of a conversation. Held as a window (newer > 0), the window stays: only the rest is taken.

@@ -256,112 +256,123 @@ async function dial(
       socket.send(first);
       waitFor(WAIT.answer, silent);
     };
+    // Message 2 in, message 3 out: the machine's record checked, then this browser's name and the symbols.
+    const answerSecond = async (frame: Uint8Array) => {
+      step = 2;
+      const re = out(x.noise_join_second(...put(frame)));
+      if (!re) {
+        return end(notListed());
+      }
+      const theirs = await crypto.subtle.importKey(
+        "raw",
+        re,
+        { name: "X25519" },
+        false,
+        []
+      );
+      const se = new Uint8Array(
+        await crypto.subtle.deriveBits(
+          { name: "X25519", public: theirs },
+          privateKey,
+          256
+        )
+      );
+      const third = out(
+        x.noise_join_third(
+          put(se)[0],
+          ...put(new TextEncoder().encode(browserName(navigator.userAgent))),
+          ...put(new TextEncoder().encode(symbols))
+        )
+      );
+      if (!third) {
+        return end(new Error(then.refused));
+      }
+      socket.send(third);
+      step = 3;
+      waitFor(
+        then.shown ? WAIT.ask : WAIT.answer,
+        then.shown ? then.refused : silent
+      );
+      if (then.shown) {
+        const code = out(x.noise_join_code());
+        if (!code) {
+          return end(new Error("The machine's join code couldn't be read"));
+        }
+        then.shown(new TextDecoder().decode(code));
+      }
+    };
+    // By the Secret Key, the machine proves it is in the network the key opens; by approval there is nothing to prove.
+    const endorsed = (joined: { endorsement?: unknown }) =>
+      way !== 0 ||
+      (typeof joined.endorsement === "string" &&
+        x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0);
+    // In once the first line says so (and, by the Secret Key, the machine is endorsed).
+    // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
+    // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
+    const keepJoined = async (joined?: { endorsement?: unknown }) => {
+      if (!joined) {
+        throw new Error(then.refused);
+      }
+      if (!endorsed(joined)) {
+        throw new Error(
+          "That machine isn't in the network your Secret Key opens"
+        );
+      }
+      step = 4;
+      leaving = await keep({
+        relay,
+        mac: machine.mac,
+        macKey: machine.noise,
+        publicKey,
+        ...kept,
+      });
+      if (!leaving) {
+        localStorage.setItem(JOINED, publicKey);
+        end();
+        return;
+      }
+      say({ op: "removeDevice", key: publicKey, id: 1 });
+      setTimeout(() => end(unkept(false)), 5000);
+    };
+    // A line on the joined session; null for a frame that holds none yet (empty, or the part of one).
+    const lineIn = (frame: Uint8Array) => {
+      if (!frame.length) {
+        return null;
+      }
+      const n = x.noise_open(...put(frame));
+      if (n === -2) {
+        return null;
+      }
+      const line = out(n);
+      if (!line) {
+        throw new Error(then.refused);
+      }
+      return JSON.parse(new TextDecoder().decode(line)) as {
+        joined?: { endorsement?: unknown };
+        id?: unknown;
+        ok?: boolean;
+      };
+    };
+    const forgetAnswered = (said: { id?: unknown; ok?: boolean }) => {
+      if (leaving && said.id === 1) {
+        end(unkept(!!said.ok));
+      }
+    };
     socket.onmessage = async (event) => {
       const frame = new Uint8Array(event.data as ArrayBuffer);
       try {
         if (step === 1) {
-          step = 2;
-          const re = out(x.noise_join_second(...put(frame)));
-          if (!re) {
-            return end(notListed());
-          }
-          const theirs = await crypto.subtle.importKey(
-            "raw",
-            re,
-            { name: "X25519" },
-            false,
-            []
-          );
-          const se = new Uint8Array(
-            await crypto.subtle.deriveBits(
-              { name: "X25519", public: theirs },
-              privateKey,
-              256
-            )
-          );
-          const third = out(
-            x.noise_join_third(
-              put(se)[0],
-              ...put(
-                new TextEncoder().encode(browserName(navigator.userAgent))
-              ),
-              ...put(new TextEncoder().encode(symbols))
-            )
-          );
-          if (!third) {
-            return end(new Error(then.refused));
-          }
-          socket.send(third);
-          step = 3;
-          waitFor(
-            then.shown ? WAIT.ask : WAIT.answer,
-            then.shown ? then.refused : silent
-          );
-          if (then.shown) {
-            const code = out(x.noise_join_code());
-            if (!code) {
-              return end(new Error("The machine's join code couldn't be read"));
-            }
-            then.shown(new TextDecoder().decode(code));
-          }
+          return await answerSecond(frame);
+        }
+        const said = lineIn(frame);
+        if (!said) {
           return;
         }
-        if (!frame.length) {
-          return;
-        }
-        const n = x.noise_open(...put(frame));
-        if (n === -2) {
-          return;
-        }
-        const line = out(n);
-        if (!line) {
-          return end(new Error(then.refused));
-        }
-        const said = JSON.parse(new TextDecoder().decode(line)) as {
-          joined?: { endorsement?: unknown };
-          id?: unknown;
-          ok?: boolean;
-        };
         // Past the first line: only the answer to forgetting this browser counts (events may come first).
         if (step === 4) {
-          if (leaving && said.id === 1) {
-            end(unkept(!!said.ok));
-          }
-          return;
+          return forgetAnswered(said);
         }
-        const { joined } = said;
-        if (!joined) {
-          return end(new Error(then.refused));
-        }
-        if (way === 0) {
-          const endorsed =
-            typeof joined.endorsement === "string" &&
-            x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0;
-          if (!endorsed) {
-            return end(
-              new Error(
-                "That machine isn't in the network your Secret Key opens"
-              )
-            );
-          }
-        }
-        // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
-        // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
-        step = 4;
-        leaving = await keep({
-          relay,
-          mac: machine.mac,
-          macKey: machine.noise,
-          publicKey,
-          ...kept,
-        });
-        if (!leaving) {
-          localStorage.setItem(JOINED, publicKey);
-          end();
-          return;
-        }
-        say({ op: "removeDevice", key: publicKey, id: 1 });
-        setTimeout(() => end(unkept(false)), 5000);
+        await keepJoined(said.joined);
       } catch (error) {
         end(error instanceof Error ? error : new Error(String(error)));
       }

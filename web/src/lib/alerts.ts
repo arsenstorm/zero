@@ -114,6 +114,58 @@ function body(row: BoardRow, state: BoardState, worker: boolean) {
   return (NAMES[state] ?? "Done") + (detail ? `: ${detail}` : "");
 }
 
+type Standing = NonNullable<ReturnType<typeof standing>>;
+
+// The issues on the user that weren't before.
+const freshIssues = (previous: BoardRow | undefined, row: BoardRow) => {
+  const was = previous ? onYou(previous) : [];
+  return onYou(row).filter(
+    (mine) => !was.some((i) => i.ticket === mine.ticket)
+  );
+};
+
+// Whether a task is back at what it was last announced as (`said`), so there's nothing to tell.
+function alreadySaid(
+  row: BoardRow,
+  now: Standing,
+  words: string,
+  fresh: Issue[],
+  said: string | undefined
+) {
+  if (now.worker) {
+    return false;
+  }
+  if (
+    (SETTLED.includes(now.state) || now.state === "needsYou") &&
+    said === words
+  ) {
+    return true;
+  }
+  // Its issues alone again, all announced already: nothing new.
+  const issues = issuesLine(row);
+  return (
+    now.state === "needsYou" &&
+    !row.asks.length &&
+    !!issues &&
+    !fresh.length &&
+    !!said?.endsWith(`#${issues}`)
+  );
+}
+
+function alertOf(row: BoardRow, now: Standing, fresh: Issue[]): Alert {
+  const issue = fresh[0] ?? onYou(row)[0];
+  const news =
+    now.state === "needsYou" && !now.worker && issue
+      ? `${issue.ticket}: ${issue.text}`
+      : null;
+  return {
+    session: row.session,
+    kind: now.kind,
+    title: brief(row.task),
+    body: brief(news ?? body(row, now.state, now.worker)),
+  };
+}
+
 // From one board to the next: the tasks whose standing changed to one that asks something of the user, and those
 // whose notification is out of date. `said` keeps what each task was last announced as, across boards.
 export function changes(
@@ -127,10 +179,7 @@ export function changes(
     const previous = old.find((r) => r.session === row.session);
     const now = standing(row);
     const before = previous ? standing(previous) : null;
-    const was = previous ? onYou(previous) : [];
-    const fresh = onYou(row).filter(
-      (mine) => !was.some((i) => i.ticket === mine.ticket)
-    );
+    const fresh = freshIssues(previous, row);
     if (
       now?.state === before?.state &&
       now?.worker === before?.worker &&
@@ -145,37 +194,11 @@ export function changes(
       continue;
     }
     const words = announcement(row, now.state);
-    if (
-      !now.worker &&
-      (SETTLED.includes(now.state) || now.state === "needsYou") &&
-      said.get(row.session) === words
-    ) {
-      continue;
-    }
-    // Its issues alone again, all announced already: nothing new.
-    const issues = issuesLine(row);
-    if (
-      !now.worker &&
-      now.state === "needsYou" &&
-      !row.asks.length &&
-      issues &&
-      !fresh.length &&
-      said.get(row.session)?.endsWith(`#${issues}`)
-    ) {
+    if (alreadySaid(row, now, words, fresh, said.get(row.session))) {
       continue;
     }
     said.set(row.session, words);
-    const issue = fresh[0] ?? onYou(row)[0];
-    const news =
-      now.state === "needsYou" && !now.worker && issue
-        ? `${issue.ticket}: ${issue.text}`
-        : null;
-    alerts.push({
-      session: row.session,
-      kind: now.kind,
-      title: brief(row.task),
-      body: brief(news ?? body(row, now.state, now.worker)),
-    });
+    alerts.push(alertOf(row, now, fresh));
   }
   for (const row of old) {
     if (!rows.some((r) => r.session === row.session) && standing(row)) {

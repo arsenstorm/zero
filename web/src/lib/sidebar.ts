@@ -14,6 +14,19 @@ import {
 const named = (ask: Waiting) =>
   ask.kind === "run" && ask.command ? ask.command : ask.title;
 
+// Needing the user: the task's own ask, else the issue row on them, else a worker's ask.
+function askedWhy(
+  asks: Waiting[],
+  workers: Set<string>,
+  issue: () => string | null
+) {
+  const mine = asks.find((a) => !workers.has(a.id));
+  if (mine) {
+    return `Ask: ${named(mine)}`;
+  }
+  return issue() || (asks[0] ? `A worker's ask: ${named(asks[0])}` : null);
+}
+
 /**
  * Why a row is in the state its icon shows, for the icon's tip (the Mac's BoardRow.why): the ask or the issue's row
  * that needs the user, what is over to them, or what went wrong; else the state's name. `member`: a worker's own row
@@ -34,16 +47,9 @@ export function why(row: BoardRow, member?: Member): string {
       : null;
   };
   if (own === "needsYou") {
-    const mine = asks.find((a) => !workers.has(a.id));
-    if (mine) {
-      return `Ask: ${named(mine)}`;
-    }
-    const issue = rows("you", "on you");
-    if (issue) {
-      return issue;
-    }
-    if (asks[0]) {
-      return `A worker's ask: ${named(asks[0])}`;
+    const asked = askedWhy(asks, workers, () => rows("you", "on you"));
+    if (asked) {
+      return asked;
     }
   }
   if (own === "handed") {

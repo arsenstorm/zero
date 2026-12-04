@@ -33,6 +33,45 @@ function message(text: string) {
     .join("\n\n");
 }
 
+// A message, an answer or a notice under its heading (none for an answer with no words); null for the rest.
+function headed(item: Item): string[] | null {
+  const k = item.kind;
+  if (k.type === "user") {
+    return [message(k.text)];
+  }
+  if (k.type === "agent") {
+    const words = spoken(k.text);
+    return words ? [`### Agent\n\n${words}`] : [];
+  }
+  if (k.type !== "notice") {
+    return null;
+  }
+  // Held for a paused task: shown as the message it will be, so copied as one.
+  return [
+    item.id.startsWith("held-") && !k.error && from(k.text)
+      ? message(k.text)
+      : `> ${oneLine(k.text)}`,
+  ];
+}
+
+// A step folded to its line; null for what isn't a step.
+function stepLine(k: Item["kind"]): string | null {
+  switch (k.type) {
+    case "plan":
+      return "- Planned";
+    case "command":
+      return `- ${k.description ? oneLine(k.description) : `\`${oneLine(k.command)}\``}`;
+    case "fileChange":
+      return `- Edited ${k.changes.map((c) => c.path.split("/").pop()).join(", ")}`;
+    case "tool":
+      return `- ${k.name}${k.detail ? `: ${oneLine(k.detail)}` : ""}`;
+    case "table":
+      return `- Table: ${k.title}`;
+    default:
+      return null;
+  }
+}
+
 /** The whole conversation: the user's messages, the answers and Zero's notices, each under its heading; the steps
  *  between them folded to a line each. */
 export function markdown(title: string, items: Item[]): string {
@@ -45,38 +84,15 @@ export function markdown(title: string, items: Item[]): string {
     steps = [];
   };
   for (const item of items) {
-    const k = item.kind;
-    if (k.type === "user") {
+    const step = stepLine(item.kind);
+    if (step) {
+      steps.push(step);
+      continue;
+    }
+    const own = headed(item);
+    if (own) {
       flush();
-      blocks.push(message(k.text));
-    } else if (k.type === "agent") {
-      flush();
-      const words = spoken(k.text);
-      if (words) {
-        blocks.push(`### Agent\n\n${words}`);
-      }
-    } else if (k.type === "notice") {
-      flush();
-      // Held for a paused task: shown as the message it will be, so copied as one.
-      blocks.push(
-        item.id.startsWith("held-") && !k.error && from(k.text)
-          ? message(k.text)
-          : `> ${oneLine(k.text)}`
-      );
-    } else if (k.type === "plan") {
-      steps.push("- Planned");
-    } else if (k.type === "command") {
-      steps.push(
-        `- ${k.description ? oneLine(k.description) : `\`${oneLine(k.command)}\``}`
-      );
-    } else if (k.type === "fileChange") {
-      steps.push(
-        `- Edited ${k.changes.map((c) => c.path.split("/").pop()).join(", ")}`
-      );
-    } else if (k.type === "tool") {
-      steps.push(`- ${k.name}${k.detail ? `: ${oneLine(k.detail)}` : ""}`);
-    } else if (k.type === "table") {
-      steps.push(`- Table: ${k.title}`);
+      blocks.push(...own);
     }
   }
   flush();
