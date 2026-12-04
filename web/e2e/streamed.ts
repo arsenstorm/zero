@@ -7,13 +7,13 @@ const ANGLE_TAIL = / <.*/u;
 // each link's and image's address in <>. `skip` replies starting the same way came before it.
 export function streamed(page: Page, start: string, end: string, skip = 0) {
   return page.evaluate(
-    ([start, end, skip]) =>
+    ([first, last, skipped]) =>
       new Promise<string[]>((done) => {
         const frames: string[] = [];
         const look = () => {
           const reply = [...document.querySelectorAll(".prose-zero")].filter(
-            (el) => el.textContent?.startsWith(start)
-          )[skip];
+            (el) => el.textContent?.startsWith(first)
+          )[skipped];
           const text = reply?.textContent;
           const links = [...(reply?.querySelectorAll("a, img") ?? [])].map(
             (el) => ` <${el.getAttribute("href") ?? el.getAttribute("src")}>`
@@ -21,7 +21,7 @@ export function streamed(page: Page, start: string, end: string, skip = 0) {
           if (text) {
             frames.push(text + links.join(""));
           }
-          text?.endsWith(end) ? done(frames) : requestAnimationFrame(look);
+          text?.endsWith(last) ? done(frames) : requestAnimationFrame(look);
         };
         look();
       }),

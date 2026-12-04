@@ -145,23 +145,23 @@ export function Rail() {
       setDrag(moved.current);
     },
     onPointerUp: () => {
-      const drag = moved.current;
+      const moving = moved.current;
       press.current = moved.current = null;
-      if (!drag) {
+      if (!moving) {
         return;
       }
-      const to = dropAt(drag.from, drag.dy, workspaces.length);
+      const to = dropAt(moving.from, moving.dy, workspaces.length);
       dragged.current = true;
       setTimeout(() => {
         dragged.current = false;
       }, 300);
       setDrag(null);
-      if (to !== drag.from) {
+      if (to !== moving.from) {
         zero
           .reorderWorkspaces(
             movedTo(
               workspaces.map((w) => w.id),
-              drag.from,
+              moving.from,
               to
             )
           )
@@ -226,7 +226,7 @@ export function Rail() {
             }}
           >
             {listed.map((w, n) => {
-              const shown = marked === `workspace:${w.id}`;
+              const marking = marked === `workspace:${w.id}`;
               return (
                 <SidebarMenuItem
                   className={`shrink-0 ${drag?.id === w.id ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
@@ -254,7 +254,7 @@ export function Rail() {
                     }
                   >
                     <SidebarMenuButton
-                      aria-current={shown ? "page" : undefined}
+                      aria-current={marking ? "page" : undefined}
                       aria-label={w.name}
                       data-mark={`workspace:${w.id}`}
                       onClick={() => !dragged.current && show(w.id)}
@@ -264,7 +264,7 @@ export function Rail() {
                       // Every tile its own fill: the pointer's would sit behind it.
                       className="scroll-my-4 hover:bg-transparent"
                     >
-                      <WorkspaceMark selected={shown} workspace={w} />
+                      <WorkspaceMark selected={marking} workspace={w} />
                       {needsYouIn(rows, w.id) && <Dot />}
                     </SidebarMenuButton>
                   </RowMenu>

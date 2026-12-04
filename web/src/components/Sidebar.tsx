@@ -200,7 +200,7 @@ export function Sidebar() {
   const toggle = toggleOpened;
   // A machine's label folds its tasks: its name first and whole, its state beside it cut to the room left (the whole
   // on hover). With the sidebar's icons, the short line alone.
-  const machineLabel = (key: string, name: string, state?: string | null) => (
+  const machineLabel = (key: string, label: string, state?: string | null) => (
     <SidebarGroupLabel
       className="text-ink hover:bg-hover icons:pointer-events-none mt-3 h-11 w-full gap-1.5 rounded-md font-medium transition-colors duration-150 md:h-8"
       render={
@@ -210,9 +210,9 @@ export function Sidebar() {
           type="button"
         />
       }
-      title={state ? `${name} · ${state}` : undefined}
+      title={state ? `${label} · ${state}` : undefined}
     >
-      <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{name}</span>
+      <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{label}</span>
       {state && (
         <span className="text-muted min-w-0 truncate font-normal">{state}</span>
       )}
@@ -292,13 +292,13 @@ export function Sidebar() {
   const peeked = peek && seen(peek.id);
   const leadRow = (
     row: BoardRow,
-    elsewhere: boolean,
+    isElsewhere: boolean,
     hide = false,
     away = false
   ) => (
     <Lead
       away={away}
-      elsewhere={elsewhere}
+      elsewhere={isElsewhere}
       hide={hide}
       holder={at?.lead === row.session && at.holder !== open ? at.holder : null}
       holding={at?.lead === row.session && open !== row.session}
@@ -700,7 +700,7 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return;
     }
-    const glide = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
+    const easing = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
     const plan = glidePlan(before.tops, tops);
     const row = (id: string) => was.current!.rows.get(id)!;
     for (const id of plan.arrive) {
@@ -709,13 +709,13 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
           { opacity: 0, transform: "translateY(-12px)" },
           { opacity: 1, transform: "none" },
         ],
-        glide
+        easing
       );
     }
     for (const [id, by] of plan.move) {
       row(id).animate(
         [{ transform: `translateY(${by}px)` }, { transform: "none" }],
-        glide
+        easing
       );
     }
     for (const id of plan.leave) {
@@ -736,7 +736,7 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
         pointerEvents: "none",
       });
       ul.append(ghost);
-      ghost.animate([{ opacity: 1 }, { opacity: 0 }], glide).finished.then(
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], easing).finished.then(
         () => ghost.remove(),
         () => ghost.remove()
       );
@@ -946,14 +946,14 @@ function Lead({
 }
 
 // A row's name; under it, what it says: shown on a phone, read out elsewhere (the card beside it is for the eye).
-function Name({ name, said }: { name: string; said: string }) {
+function Name({ name, said: saying }: { name: string; said: string }) {
   return (
     <span className="icons:sr-only flex min-w-0 flex-1 flex-col">
       <span className="truncate" data-name>
         {plain(name)}
       </span>
       <span className="text-muted truncate text-[13px] md:sr-only">
-        {plain(said)}
+        {plain(saying)}
       </span>
     </span>
   );

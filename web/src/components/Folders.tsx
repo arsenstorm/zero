@@ -184,7 +184,10 @@ function AddFolder({
     }
   }
   return (
-    <Dialog onOpenChange={(open) => !busy && onOpenChange(open)} open={open}>
+    <Dialog
+      onOpenChange={(opening) => !busy && onOpenChange(opening)}
+      open={open}
+    >
       <DialogContent
         className="w-[min(400px,calc(100vw-2rem))]"
         finalFocus={finalFocus}

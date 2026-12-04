@@ -296,7 +296,7 @@ const urlTransform = (url: string) =>
 
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors.
 // Memoized: a conversation draws many, and a reply streaming in parses only its own again.
-export const Prose = memo(function Prose({
+export const Prose = memo(function ProseText({
   text,
   sections,
   fold,

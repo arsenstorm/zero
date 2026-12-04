@@ -64,8 +64,8 @@ export const accountsOf = (
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.
 export type Level = "normal" | "high" | "critical";
-export const level = (used: number): Level =>
-  used >= 0.9 ? "critical" : used >= 0.7 ? "high" : "normal";
+export const level = (share: number): Level =>
+  share >= 0.9 ? "critical" : share >= 0.7 ? "high" : "normal";
 
 // A window's share while it hasn't reset (at most all of it), none once it has.
 export const windowUsed = (window: UsageWindow, now: number) =>

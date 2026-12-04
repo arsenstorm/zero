@@ -212,8 +212,8 @@ export function Composer({
     const measure = () => setCut(cutOf(row));
     const watch = new ResizeObserver(measure);
     watch.observe(row);
-    for (const pick of row.children) {
-      watch.observe(pick);
+    for (const option of row.children) {
+      watch.observe(option);
     }
     return () => watch.disconnect();
   }, [children]);
@@ -244,8 +244,8 @@ export function Composer({
       const id = crypto.randomUUID();
       const kept = upload(file);
       const settle = (change: Partial<Attached>) =>
-        setFiles((all) =>
-          all.map((a) => (a.id === id ? { ...a, ...change } : a))
+        setFiles((current) =>
+          current.map((a) => (a.id === id ? { ...a, ...change } : a))
         );
       kept.then(
         (path) => settle({ path }),
@@ -258,7 +258,7 @@ export function Composer({
         kept,
       };
     });
-    setFiles((all) => [...all, ...added]);
+    setFiles((current) => [...current, ...added]);
     // Each leaves its token in the words at the caret: the sentence there is about it.
     insert(
       added
@@ -273,9 +273,9 @@ export function Composer({
       URL.revokeObjectURL(gone.preview);
     }
     setFiles((all) => all.filter((a) => a.id !== id));
-    const at = files.findIndex((a) => a.id === id);
-    if (at >= 0) {
-      setText(removed(text, at + 1));
+    const index = files.findIndex((a) => a.id === id);
+    if (index >= 0) {
+      setText(removed(text, index + 1));
     }
   }
   // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
@@ -450,14 +450,14 @@ export function Composer({
     let emptied = false;
     try {
       // The words and images stay in the box until every image is kept on the Mac, so they go together.
-      const paths = await Promise.all(sent.map((a) => a.kept));
+      const keptPaths = await Promise.all(sent.map((a) => a.kept));
       emptied = true;
       setText("");
       setFiles([]);
       // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
       await go(
         words,
-        paths,
+        keptPaths,
         sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : ""))
       );
     } catch (e) {
@@ -471,7 +471,7 @@ export function Composer({
             emptied
           )
         );
-        setFiles((now) => keptWith(sent, now));
+        setFiles((current) => keptWith(sent, current));
       }
       setError(e instanceof Error ? e.message : String(e));
     } finally {

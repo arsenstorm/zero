@@ -126,7 +126,7 @@ function TaskPage() {
   const queueError = forTask(saidHere, id);
   const setQueueError = (text: string | null) =>
     setSaidHere(text === null ? null : { id, value: text });
-  const said = (what: string) => (e: unknown) =>
+  const failed = (what: string) => (e: unknown) =>
     setQueueError(
       `Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`
     );
@@ -144,7 +144,7 @@ function TaskPage() {
     setQueueError(null);
     zero.queue(id, text, images, previews).catch((e) => {
       back({ text, images });
-      said("queue")(e);
+      failed("queue")(e);
     });
     return Promise.resolve();
   }
@@ -188,23 +188,27 @@ function TaskPage() {
   }, [undoable, holding]);
   useEffect(() => setUndoable(null), [id]);
   const rewinds: Rewinds = {
-    rewound(back, choice) {
-      const conversation = choice !== "files";
-      if (conversation) {
-        withImages(back);
+    rewound(text, choice) {
+      const toConversation = choice !== "files";
+      if (toConversation) {
+        withImages(text);
       } else {
         composer.current?.focus();
       }
-      setUndoable({ undo: back.undo, conversation, text: back.text });
+      setUndoable({
+        undo: text.undo,
+        conversation: toConversation,
+        text: text.text,
+      });
     },
     // The bar closed with the focus in it: the composer takes it, not the page.
     cancelled: () => composer.current?.focus(),
-    branched(back) {
-      if (!back.session) {
+    branched(text) {
+      if (!text.session) {
         return;
       }
-      branched.set(back.session, back);
-      navigate({ to: "/t/$id", params: { id: back.session } });
+      branched.set(text.session, text);
+      navigate({ to: "/t/$id", params: { id: text.session } });
     },
   };
   function undoRewind() {
@@ -217,17 +221,17 @@ function TaskPage() {
       .unrewind(id, done.undo, done.conversation)
       .then(
         () => done.conversation && composer.current?.take(done.text),
-        said("undo")
+        failed("undo")
       );
   }
   // A branch's message, waiting for its page: in the box to send there.
   useEffect(() => {
-    const draft = branched.get(id);
-    if (!draft) {
+    const kept = branched.get(id);
+    if (!kept) {
       return;
     }
     branched.delete(id);
-    withImages(draft);
+    withImages(kept);
   }, [id]);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
@@ -272,7 +276,7 @@ function TaskPage() {
       await zero.steer(id, item);
     } catch (e) {
       back(item);
-      said("send")(e);
+      failed("send")(e);
     }
   }
 
@@ -368,7 +372,7 @@ function TaskPage() {
       .then(() => resuming.current && resume())
       .catch((e) => {
         back({ text, images });
-        said("queue")(e);
+        failed("queue")(e);
       });
     return Promise.resolve();
   }
@@ -480,7 +484,7 @@ function TaskPage() {
             {/* Never hidden while it drives: Stop and Hand back are the user's brake (the lead's rule). */}
             {conversation && !away && !conversation.device && (
               <BrowserStrip
-                fail={said("pass that to the browser for")}
+                fail={failed("pass that to the browser for")}
                 over={
                   open.length || approvals.length
                     ? queued.length > 0 || held || paused
@@ -516,12 +520,12 @@ function TaskPage() {
                   queued={queued}
                   release={() => {
                     setQueueError(null);
-                    zero.release(id).catch(said("send"));
+                    zero.release(id).catch(failed("send"));
                   }}
                   remove={(item) => unqueue(item, "delete it")}
                   resume={() => {
                     setQueueError(null);
-                    resume().catch(said("resume"));
+                    resume().catch(failed("resume"));
                   }}
                   steer={steer}
                   working={busy}
@@ -669,14 +673,14 @@ function RunAs({
   );
   // Kept for the next turn while one runs ("" kept is none).
   const advisor = next?.advisor ?? c.advisor ?? "";
-  const said = (e: unknown) =>
+  const failedWith = (e: unknown) =>
     failed(
       `Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`
     );
   // Each pick clears what a refused one said.
   const pick = (change: Promise<unknown>) => {
     failed(null);
-    change.catch(said);
+    change.catch(failedWith);
   };
   return (
     <>

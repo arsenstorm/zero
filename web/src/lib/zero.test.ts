@@ -956,7 +956,7 @@ test("each `browsers` event from zerod is counted; none yet is unset", () => {
 });
 
 test("a task's branch now is zerod's word; none, refused or an older zerod: null, nothing thrown", async () => {
-  const answers: Record<string, () => unknown> = {
+  const replies: Record<string, () => unknown> = {
     on: () => ({ branch: "fix/cart" }),
     detached: () => ({ branch: null }),
     old: () => {
@@ -964,7 +964,7 @@ test("a task's branch now is zerod's word; none, refused or an older zerod: null
     },
   };
   zero.call = async (op, fields = {}) =>
-    op === "branchNow" ? answers[String(fields.session)]() : null;
+    op === "branchNow" ? replies[String(fields.session)]() : null;
   expect(await zero.branchNow("on")).toBe("fix/cart");
   expect(await zero.branchNow("detached")).toBeNull();
   expect(await zero.branchNow("old")).toBeNull();

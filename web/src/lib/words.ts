@@ -44,17 +44,17 @@ export function toolName(raw: string) {
   if (!raw.startsWith("mcp__")) {
     return raw;
   }
-  const parts = raw.slice(5).split("__");
-  if (parts.length < 2) {
+  const pieces = raw.slice(5).split("__");
+  if (pieces.length < 2) {
     return raw;
   }
   const server =
-    parts[0]
+    pieces[0]
       .replace("-server", "")
       .split(DASH_OR_UNDERSCORE)
       .filter(Boolean)
-      .pop() ?? parts[0];
-  return `${server[0].toUpperCase()}${server.slice(1).toLowerCase()} · ${parts.slice(1).join(" ").replaceAll("_", " ")}`;
+      .pop() ?? pieces[0];
+  return `${server[0].toUpperCase()}${server.slice(1).toLowerCase()} · ${pieces.slice(1).join(" ").replaceAll("_", " ")}`;
 }
 
 // A given message in its parts (the Mac's ConversationItem.parts): zerod joins the reports that waited, each with its

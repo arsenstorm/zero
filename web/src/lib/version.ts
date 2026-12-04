@@ -18,14 +18,14 @@ export function liveOf(answer: unknown): string | null {
 }
 
 /** Whether to offer the update: both known, and not the same. */
-export const newer = (loaded: string | null, live: string | null) =>
-  !!loaded && !!live && loaded !== live;
+export const newer = (was: string | null, now: string | null) =>
+  !!was && !!now && was !== now;
 
 const EVERY = 5 * 60_000;
 const SOONEST = 60_000;
 /** Whether to ask now: every five minutes by the clock, and on coming back in front if a minute has passed. */
-export const due = (now: number, asked: number, why: "clock" | "front") =>
-  now - asked >= (why === "front" ? SOONEST : EVERY);
+export const due = (now: number, last: number, why: "clock" | "front") =>
+  now - last >= (why === "front" ? SOONEST : EVERY);
 
 // The build this page runs: its entry script's, read once. A dev server has none ("dev", as the mock answers).
 const loaded = () =>

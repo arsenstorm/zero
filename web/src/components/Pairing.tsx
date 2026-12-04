@@ -240,10 +240,10 @@ function WithCode() {
     tried ?? (refused ? refused.replace(TRAILING_PERIOD, ".") : null);
   const [again, setAgain] = useState<Again | null>(null);
   // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
-  const field = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!matchMedia("(pointer: coarse)").matches) {
-      field.current?.focus();
+      input.current?.focus();
     }
   }, []);
   useEffect(() => {
@@ -264,7 +264,7 @@ function WithCode() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       // The wrong code selected: the next one typed takes its place.
-      field.current?.select();
+      input.current?.select();
     } finally {
       setPairing(false);
     }
@@ -299,7 +299,7 @@ function WithCode() {
             name="code"
             onChange={(e) => setCode(e.target.value)}
             placeholder="000 000"
-            ref={field}
+            ref={input}
             spellCheck={false}
             value={code}
           />

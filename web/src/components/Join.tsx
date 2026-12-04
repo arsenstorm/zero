@@ -41,8 +41,8 @@ export function Join({
     }
     setBusy("key");
     setError(null);
-    joinByKey(machine, typed).then(into, (e: Error) => {
-      setError({ way: "key", said: e.message });
+    joinByKey(machine, typed).then(into, (failure: Error) => {
+      setError({ way: "key", said: failure.message });
       setBusy(null);
       return setRefused((n) => n + 1);
     });

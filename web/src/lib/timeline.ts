@@ -56,9 +56,9 @@ export function blocks(items: Item[], working: boolean): Block[] {
   };
   // The messages given to the agent: a held event (a paused task's) gives way to the later one it went in.
   items = advised(items);
-  const given = items.flatMap((item, at) =>
+  const given = items.flatMap((item, index) =>
     item.kind.type === "user" && from(item.kind.text)
-      ? [{ at, text: item.kind.text }]
+      ? [{ at: index, text: item.kind.text }]
       : []
   );
   for (const [index, original] of items.entries()) {
@@ -246,8 +246,8 @@ function gistOf(prompt: string) {
   if (words.length < 3) {
     return null;
   }
-  const kept = words.slice(0, 5).join(" ");
-  return kept[0].toUpperCase() + kept.slice(1) + (words.length > 5 ? "…" : "");
+  const head = words.slice(0, 5).join(" ");
+  return head[0].toUpperCase() + head.slice(1) + (words.length > 5 ? "…" : "");
 }
 
 // Zero's words to a task about one of its asks (inbox.rs `delivery`), read as the Mac's NoticeText does: written for
@@ -501,11 +501,11 @@ export function worker(text: string): { name: string; says: string } | null {
     return null;
   }
   const line = text.split("\n")[0];
-  const at = Math.min(
+  const index = Math.min(
     ...states.map((s) => line.indexOf(s)).filter((i) => i >= 0)
   );
-  return Number.isFinite(at)
-    ? { name: line.slice(7, at), says: line.slice(at + 1) }
+  return Number.isFinite(index)
+    ? { name: line.slice(7, index), says: line.slice(index + 1) }
     : null;
 }
 
@@ -514,15 +514,15 @@ export function worker(text: string): { name: string; says: string } | null {
 export function moved(
   text: string
 ): { says: string; name: string; id: string } | null {
-  const named = (says: string, task: string) => {
+  const named = (saying: string, task: string) => {
     const open = task.lastIndexOf(" (");
     return open < 0
       ? null
-      : { says, name: task.slice(0, open), id: task.slice(open + 2) };
+      : { says: saying, name: task.slice(0, open), id: task.slice(open + 2) };
   };
-  const took = text.indexOf(") took this task on: you're its worker now");
-  if (took >= 0) {
-    return named("Moved under", text.slice(0, took));
+  const tookAt = text.indexOf(") took this task on: you're its worker now");
+  if (tookAt >= 0) {
+    return named("Moved under", text.slice(0, tookAt));
   }
   const under = text.indexOf(" moved this task under ");
   const end = text.indexOf("): you're its worker now");
@@ -530,11 +530,11 @@ export function moved(
     return named("Moved under", text.slice(under + 23, end));
   }
   const gave = text.indexOf(" gave you a worker: ");
-  const from =
+  const sender =
     gave < 0
       ? -1
       : text.indexOf("). Its reports come to you from now on", gave);
-  return from < 0 ? null : named("Took on", text.slice(gave + 20, from));
+  return sender < 0 ? null : named("Took on", text.slice(gave + 20, sender));
 }
 
 // A row of the conversation (the Mac's TimelineRow): a block, or turns Zero started that changed nothing for the user,
@@ -596,10 +596,10 @@ function quiet(turn: Block[]) {
 
 // Consecutive quiet turns fold together, so what changed for the user stands out. The last turn, being read, never
 // folds; what the agent said to the user stays out, where it was, and the group ends before it.
-export function rows(blocks: Block[]): Row[] {
+export function rows(list: Block[]): Row[] {
   let turn: Block[] = [];
   const turns = [turn];
-  for (const b of blocks) {
+  for (const b of list) {
     if (b.type === "user" && turn.length) {
       turn = [];
       turns.push(turn);
@@ -634,22 +634,22 @@ export function rows(blocks: Block[]): Row[] {
     }
     folded = [];
   };
-  turns.forEach((turn, index) => {
-    if (index < turns.length - 1 && quiet(turn)) {
-      const words = turn.findIndex(says);
+  turns.forEach((group, index) => {
+    if (index < turns.length - 1 && quiet(group)) {
+      const words = group.findIndex(says);
       if (words < 0) {
-        folded.push(turn);
+        folded.push(group);
         return;
       }
-      folded.push(turn.slice(0, words));
+      folded.push(group.slice(0, words));
       fold();
       out.push(
-        ...turn.slice(words).map((block): Row => ({ type: "block", block }))
+        ...group.slice(words).map((block): Row => ({ type: "block", block }))
       );
       return;
     }
     fold();
-    out.push(...turn.map((block): Row => ({ type: "block", block })));
+    out.push(...group.map((block): Row => ({ type: "block", block })));
   });
   fold();
   return out;
@@ -697,7 +697,7 @@ export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
 // `unanswered`): its id, why, and what Zero does next. `time` says a moment as the page does.
 export function unanswered(
   c: Troubled,
-  time: (at: number) => string = (at) => stamp(at)
+  time: (at: number) => string = (when) => stamp(when)
 ): { id: string; what: string; again?: string } | null {
   const why = trouble(c);
   if (why !== "failed" && why !== "limited") {
@@ -734,7 +734,7 @@ export function unanswered(
 // Stuck or out of usage, said at the end of the work (the Mac's `health`): the callout's label and words.
 export function health(
   c: Troubled,
-  time: (at: number) => string = (at) => stamp(at)
+  time: (at: number) => string = (when) => stamp(when)
 ): { label: string; text: string } | null {
   const why = trouble(c);
   if (why === "stuck") {
@@ -1086,14 +1086,14 @@ export function followed(text: string): Followed[] {
       group.url = words;
     } else {
       const [topic, ...title] = words.split("  —  ");
-      const parts = topic.split("/");
+      const pieces = topic.split("/");
       // What it is, short: a pull request as `repo#123`, anything else by its last part.
       groups.push({
         topic,
         name:
-          parts.length === 4 && parts[0] === "github"
-            ? `${parts[2]}#${parts[3]}`
-            : (parts.at(-1) ?? topic),
+          pieces.length === 4 && pieces[0] === "github"
+            ? `${pieces[2]}#${pieces[3]}`
+            : (pieces.at(-1) ?? topic),
         title: title.join("  —  "),
         events: [],
       });

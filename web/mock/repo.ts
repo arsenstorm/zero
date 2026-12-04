@@ -14,8 +14,8 @@ const PATCH_CAP = 96 * 1024;
 const CHUNK = 64 * 1024;
 const REFUSED = "Not a file a device may read";
 
-const binary = (size: number) =>
-  new Uint8Array(size).map((_, i) => (i * 31) % 256);
+const binary = (bytes: number) =>
+  new Uint8Array(bytes).map((_, i) => (i * 31) % 256);
 const lines = (n: number, line: (i: number) => string) =>
   `${Array.from({ length: n }, (_, i) => line(i)).join("\n")}\n`;
 
@@ -339,10 +339,10 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
 let edits = 0;
 export function edit(session: string, send: (ws: any, message: Json) => void) {
   edits += 1;
-  const store = work.get("src/lib/store.ts") as string;
+  const storeFile = work.get("src/lib/store.ts") as string;
   work.set(
     "src/lib/store.ts",
-    store.replace(INPUT_EDIT, `input); // 1 (edit ${edits})\n`)
+    storeFile.replace(INPUT_EDIT, `input); // 1 (edit ${edits})\n`)
   );
   work.set(
     "src/files/Panel.tsx",

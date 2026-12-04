@@ -141,9 +141,9 @@ function Account({
     try {
       await use(login.trim());
       onClose();
-    } catch (e) {
+    } catch (failure) {
       setError(
-        `Zero couldn't find it: ${e instanceof Error ? e.message : String(e)}`
+        `Zero couldn't find it: ${failure instanceof Error ? failure.message : String(failure)}`
       );
       setBusy(false);
     }

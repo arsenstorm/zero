@@ -697,14 +697,14 @@ export async function link(
   };
   const lines: Line[] = [];
   // Bounded: a read IndexedDB never answers would hang every check after it, and the app's connect with it.
-  const late = new Promise<never>((_, fail) =>
+  const timeout = new Promise<never>((_, fail) =>
     setTimeout(
       () =>
         fail(new Error(`no answer from IndexedDB in ${wait.open / 1000} s`)),
       wait.open
     )
   );
-  const kept = await Promise.race([pairing.read(), late]).catch(
+  const kept = await Promise.race([pairing.read(), timeout]).catch(
     (e) => e as Error
   );
   if (kept instanceof Error) {
@@ -732,10 +732,10 @@ export async function link(
     ok: true,
     said: `kept: ${kept.wrap ? "wrapped key" : kept.privateKey ? "plain key" : "no private key"}${kept.code ? ", pair link not taken yet" : ""}`,
   });
-  let link: MessagePort;
+  let port: MessagePort;
   try {
     const opened = await linkPort();
-    link = opened.port;
+    port = opened.port;
     lines.push({ name: "Link: runs in", ok: null, said: opened.runs });
   } catch (e) {
     return [...lines, { name: "Link: opened", ok: false, said: said(e) }];
@@ -744,7 +744,7 @@ export async function link(
   let board: ((bytes: number) => void) | null = null;
   let down: ((why: string) => void) | null = null;
   let up: (() => void) | null = null;
-  link.onmessage = (
+  port.onmessage = (
     event: MessageEvent<{ type: string; text?: string; refused?: string }>
   ) => {
     const m = event.data;
@@ -764,10 +764,10 @@ export async function link(
       answers.get(line.id)?.(m.text);
     }
   };
-  link.start();
-  const timed = <T>(ms: number, run: (done: (v: T) => void) => void) =>
+  port.start();
+  const timed = <T>(limit: number, run: (done: (v: T) => void) => void) =>
     new Promise<T | "late">((resolve) => {
-      const timer = setTimeout(() => resolve("late"), ms);
+      const timer = setTimeout(() => resolve("late"), limit);
       run((v) => {
         clearTimeout(timer);
         return resolve(v);
@@ -777,7 +777,7 @@ export async function link(
   const opened = await timed<string>(wait.open, (done) => {
     up = () => done("up");
     down = (why) => done(`down: ${why}`);
-    return link.postMessage({ type: "open" });
+    return port.postMessage({ type: "open" });
   });
   const ms = () => `${Math.round(performance.now() - started)} ms`;
   lines.push({
@@ -791,7 +791,7 @@ export async function link(
           : opened,
   });
   if (opened !== "up") {
-    link.postMessage({ type: "close" });
+    port.postMessage({ type: "close" });
     return lines;
   }
   down = (why) =>
@@ -815,7 +815,7 @@ export async function link(
         : null;
     const got = await timed<string>(wait.answer, (done) => {
       answers.set(id, done);
-      return link.postMessage({
+      return port.postMessage({
         type: "line",
         text: JSON.stringify({ ...fields, op, id }),
       });
@@ -850,6 +850,6 @@ export async function link(
       board = null;
     }
   }
-  link.postMessage({ type: "close" });
+  port.postMessage({ type: "close" });
   return lines;
 }

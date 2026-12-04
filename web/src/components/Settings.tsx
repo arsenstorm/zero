@@ -231,12 +231,12 @@ function useSearch() {
   const [at, setAt] = useState(0);
   const found = search(query);
   const results = found.flatMap((f) => f.entries);
-  const picked = results[Math.min(at, results.length - 1)];
+  const choice = results[Math.min(at, results.length - 1)];
   useEffect(() => {
     document
       .querySelector("[data-picked]")
       ?.scrollIntoView({ block: "nearest" });
-  }, [picked]);
+  }, [choice]);
   const onKeyDown = (e: KeyboardEvent) => {
     const step = pressed(e, keys.searchAfter.chord)
       ? 1
@@ -247,11 +247,11 @@ function useSearch() {
       setAt(
         Math.max(
           0,
-          Math.min(results.length - 1, results.indexOf(picked) + step)
+          Math.min(results.length - 1, results.indexOf(choice) + step)
         )
       );
-    } else if (pressed(e, keys.searchOpen.chord) && picked) {
-      navigate({ to: picked.page, hash: slug(picked.title) });
+    } else if (pressed(e, keys.searchOpen.chord) && choice) {
+      navigate({ to: choice.page, hash: slug(choice.title) });
     } else {
       return;
     }
@@ -264,7 +264,7 @@ function useSearch() {
       return setAt(0);
     },
     found,
-    picked,
+    picked: choice,
     onKeyDown,
   };
 }
@@ -274,7 +274,7 @@ function useSearch() {
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const account = useAccountLine();
-  const { query, setQuery, found, picked, onKeyDown } = useSearch();
+  const { query, setQuery, found, picked: choice, onKeyDown } = useSearch();
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton
@@ -303,17 +303,17 @@ export function SettingsSidebar() {
       </div>
       {query.trim() ? (
         found.length ? (
-          found.map(({ page, entries }, i) => (
-            <SidebarGroup className={i ? "mt-3" : undefined} key={page}>
-              <SidebarGroupLabel>{pageTitles[page]}</SidebarGroupLabel>
+          found.map(({ page: pageName, entries }, i) => (
+            <SidebarGroup className={i ? "mt-3" : undefined} key={pageName}>
+              <SidebarGroupLabel>{pageTitles[pageName]}</SidebarGroupLabel>
               <SidebarMenu>
                 {entries.map((e) => (
                   <SidebarMenuItem
-                    data-picked={e === picked || undefined}
+                    data-picked={e === choice || undefined}
                     key={e.id}
                   >
                     <SidebarMenuButton
-                      isActive={e === picked}
+                      isActive={e === choice}
                       render={<Link hash={slug(e.title)} to={e.page} />}
                     >
                       <span className="truncate">{e.title}</span>
@@ -357,7 +357,7 @@ export function SettingsSidebar() {
 // On a phone, Settings is this list (its sidebar's place).
 export function SettingsList() {
   const account = useAccountLine();
-  const { query, setQuery, found, picked, onKeyDown } = useSearch();
+  const { query, setQuery, found, picked: choice, onKeyDown } = useSearch();
   // The picked result's fill reaches past the column's edge, its text where the others' is.
   const link = (
     key: string,
@@ -386,8 +386,8 @@ export function SettingsList() {
       </div>
       {query.trim() ? (
         found.length ? (
-          found.map(({ page, entries }) => (
-            <Section key={page} title={pageTitles[page]}>
+          found.map(({ page: pageName, entries }) => (
+            <Section key={pageName} title={pageTitles[pageName]}>
               {entries.map((e) =>
                 link(
                   e.id,
@@ -395,7 +395,7 @@ export function SettingsList() {
                   e.title,
                   undefined,
                   slug(e.title),
-                  e === picked
+                  e === choice
                 )
               )}
             </Section>
@@ -827,28 +827,28 @@ export function InboxSettings() {
       <NotificationsSection />
       {!retry && (
         <Skeleton data={settings} label="Loading the settings" sample={{}}>
-          {(settings) => (
+          {(loaded) => (
             <Section title="Answers">
               <Row setting="undoAnswer">
                 <Choice
-                  choices={takeBackChoices(takeBackOf(settings)).map((s) => [
+                  choices={takeBackChoices(takeBackOf(loaded)).map((s) => [
                     takeBackTitle(s),
                     s,
                   ])}
                   label="Undo an answer"
                   onChange={(takeBack) => change({ takeBack })}
-                  value={takeBackOf(settings)}
+                  value={takeBackOf(loaded)}
                 />
               </Row>
               <Row setting="askExpiry">
                 <Choice
-                  choices={ttlChoices(ttlOf(settings)).map((m) => [
+                  choices={ttlChoices(ttlOf(loaded)).map((m) => [
                     duration(m),
                     m,
                   ])}
                   label="Unanswered asks expire after"
                   onChange={(minutes) => change({ ttl: minutes * 60 })}
-                  value={ttlOf(settings)}
+                  value={ttlOf(loaded)}
                 />
               </Row>
             </Section>
@@ -905,7 +905,7 @@ export function AgentDefaults() {
       <Said error={error} retry={retry} />
       {!retry && (
         <Skeleton data={settings} label="Loading the settings" sample={{}}>
-          {(settings) => <Agents change={change} settings={settings} />}
+          {(loaded) => <Agents change={change} settings={loaded} />}
         </Skeleton>
       )}
     </>
@@ -1158,13 +1158,13 @@ function Thresholds({
     });
     onClose();
   }
-  const line = (title: string, detail: string, control: ReactNode) => (
+  const line = (title: string, detail: string, controlNode: ReactNode) => (
     <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
         <span className="text-muted text-xs">{detail}</span>
       </div>
-      {control}
+      {controlNode}
     </div>
   );
   return (
@@ -1285,7 +1285,7 @@ export function WorkspacesSettings() {
         label="Loading the workspaces"
         sample={sampleWorkspaces(railBones)}
       >
-        {(workspaces) => (
+        {(listed) => (
           <Section
             accessory={
               <Link className={ghost} to="/workspaces/new">
@@ -1295,7 +1295,7 @@ export function WorkspacesSettings() {
             }
             title="In the rail"
           >
-            {workspaces.map((w) => {
+            {listed.map((w) => {
               const items = menu.items(w);
               return (
                 <RowMenu items={items} key={w.id}>
@@ -1331,9 +1331,9 @@ export function WorkspacesSettings() {
           label="Loading the projects"
           sample={sampleProjects(projectBones)}
         >
-          {(projects) => (
+          {(listed) => (
             <Section title="Projects">
-              {projects.map((p) => {
+              {listed.map((p) => {
                 const items = (
                   <DropdownMenuItem
                     onClick={() =>
@@ -1376,7 +1376,7 @@ export function WorkspacesSettings() {
                   </RowMenu>
                 );
               })}
-              {!projects.length && (
+              {!listed.length && (
                 <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet: add one in New task's folder pick
                 </li>
@@ -1447,7 +1447,7 @@ function ConnectCard({
 // Whether agents may write through a connection, each write still the user's to approve. Changed while connected, the
 // service needs a step of its own, said once.
 function AgentWrites({
-  setting,
+  setting: settingKey,
   title,
   after,
   service,
@@ -1478,9 +1478,9 @@ function AgentWrites({
         <Switch
           disabled={!settings}
           label={title}
-          on={settings?.[setting] ?? false}
+          on={settings?.[settingKey] ?? false}
           onChange={(on) =>
-            change({ [setting]: on }).then(
+            change({ [settingKey]: on }).then(
               (saved) => saved && connected && setTold(true)
             )
           }
@@ -1514,12 +1514,12 @@ export function GitHubSettings() {
           label="Loading the connection"
           sample={connectionsSample}
         >
-          {(integrations) =>
-            integrations.github ? (
+          {(listed) =>
+            listed.github ? (
               <Section title="Connection">
                 <Row
                   detail="Through the GitHub CLI on Zero's machine, signed in as it already is."
-                  title={`Connected as ${integrations.github}`}
+                  title={`Connected as ${listed.github}`}
                 />
               </Section>
             ) : (
@@ -1596,12 +1596,12 @@ export function LinearSettings() {
           label="Loading the connection"
           sample={connectionsSample}
         >
-          {(integrations) =>
-            integrations.linear ? (
+          {(listed) =>
+            listed.linear ? (
               <Section title="Connection">
                 <Row
                   detail="Kept on Zero's machine."
-                  title={`Connected to ${integrations.linear}`}
+                  title={`Connected to ${listed.linear}`}
                 />
               </Section>
             ) : (
@@ -1682,8 +1682,8 @@ export function SlackSettings() {
           label="Loading the connection"
           sample={connectionsSample}
         >
-          {(integrations) =>
-            integrations.slack.length ? (
+          {(listed) =>
+            listed.slack.length ? (
               <Section
                 accessory={
                   <button
@@ -1699,7 +1699,7 @@ export function SlackSettings() {
                 }
                 title="Workspaces"
               >
-                {integrations.slack.map(({ team }) => (
+                {listed.slack.map(({ team }) => (
                   <Row
                     detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}
                     key={team.id}
@@ -1762,8 +1762,8 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
     try {
       await zero.connectSlack(token.trim());
       onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
     }
   }

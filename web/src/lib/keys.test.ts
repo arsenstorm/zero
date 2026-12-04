@@ -9,13 +9,13 @@ import {
 } from "./keys";
 
 const key = (
-  key: string,
+  name: string,
   code: string,
   held: Partial<
     Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>
   > = {}
 ) => ({
-  key,
+  key: name,
   code,
   metaKey: false,
   ctrlKey: false,

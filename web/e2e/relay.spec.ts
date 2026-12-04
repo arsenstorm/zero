@@ -28,8 +28,8 @@ test.afterAll(() => context?.close());
 const link = () => `/#${process.env.ZERO_PAIR_LINK!.split("?")[1]}`;
 
 // The relay pairing this browser keeps (remote-link.ts): its public key, and the code while it pairs.
-const kept = (page: Page) =>
-  page.evaluate(
+const kept = (tab: Page) =>
+  tab.evaluate(
     () =>
       new Promise<{ publicKey: string; code: string | null } | null>(
         (resolve) => {
@@ -54,13 +54,13 @@ const kept = (page: Page) =>
   );
 
 // Paired, and answered: the page's own ops come back through the relay.
-async function answered(page: Page) {
-  await page.goto("/settings/devices");
-  await expect(page.locator("[aria-busy=true]")).toHaveCount(0, {
+async function answered(tab: Page) {
+  await tab.goto("/settings/devices");
+  await expect(tab.locator("[aria-busy=true]")).toHaveCount(0, {
     timeout: 20_000,
   });
-  await expect(page.getByRole("button", { name: "Add device" })).toBeVisible();
-  await expect(page.getByText("didn't take that pair link")).toHaveCount(0);
+  await expect(tab.getByRole("button", { name: "Add device" })).toBeVisible();
+  await expect(tab.getByText("didn't take that pair link")).toHaveCount(0);
 }
 
 // One request on zerod's own socket, its one-line answer.
@@ -216,12 +216,12 @@ test("a link cut after zerod took the code pairs by the key", async ({
 
   // A used code in a browser that never paired: still refused, after the one more try.
   const stranger = await browser.newContext();
-  const page = await stranger.newPage();
-  await page.goto(link());
+  const strangerPage = await stranger.newPage();
+  await strangerPage.goto(link());
   await expect(
-    page.getByRole("heading", { name: "Pair this browser with Zero" })
+    strangerPage.getByRole("heading", { name: "Pair this browser with Zero" })
   ).toBeVisible({ timeout: 20_000 });
-  expect(await kept(page)).toBeNull();
+  expect(await kept(strangerPage)).toBeNull();
   await stranger.close();
 });
 

@@ -353,12 +353,12 @@ export function PageMenu({ children }: { children: ReactNode }) {
           // still opens for it.
           (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented =
             false;
-          const { offer, field } = read(e.target as Element);
-          if (!offer) {
+          const { offer: offered, field: fieldAt } = read(e.target as Element);
+          if (!offered) {
             return e.preventBaseUIHandler();
           }
-          setOpened({ offer, field, paste: false });
-          if (offer.kind === "field" && offer.paste) {
+          setOpened({ offer: offered, field: fieldAt, paste: false });
+          if (offered.kind === "field" && offered.paste) {
             clipboardRead().then((paste) =>
               setOpened((o) => o && { ...o, paste })
             );

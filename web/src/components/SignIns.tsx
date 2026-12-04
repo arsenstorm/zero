@@ -755,8 +755,8 @@ function AddModel({
     try {
       await zero.setModels(list);
       onClose();
-    } catch (e) {
-      setError(`Zero couldn't add it: ${errorText(e)}`);
+    } catch (failure) {
+      setError(`Zero couldn't add it: ${errorText(failure)}`);
       setBusy(false);
     }
   }
@@ -940,8 +940,8 @@ function FormDialog({
     try {
       await submit(e);
       onClose();
-    } catch (e) {
-      setError(`Zero couldn't do that: ${errorText(e)}`);
+    } catch (failure) {
+      setError(`Zero couldn't do that: ${errorText(failure)}`);
       setBusy(false);
     }
   }
@@ -1144,8 +1144,8 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     try {
       await zero.signInCode(started.id, code.trim());
       setSent(true);
-    } catch (e) {
-      setRefused(errorText(e));
+    } catch (error) {
+      setRefused(errorText(error));
     } finally {
       setSending(false);
     }
@@ -1375,8 +1375,8 @@ function KeyForm({
         value: key.trim(),
       });
       onClose();
-    } catch (e) {
-      setError(`Zero couldn't save it: ${errorText(e)}`);
+    } catch (failure) {
+      setError(`Zero couldn't save it: ${errorText(failure)}`);
       setBusy(false);
     }
   }

@@ -58,15 +58,15 @@ export function holdOf(
 }
 export function heldAt<T extends { session: string }>(
   rows: T[],
-  held: Held
+  holding: Held
 ): T[] {
-  const from = held ? rows.findIndex((r) => r.session === held.id) : -1;
-  if (!held || from < 0 || from === held.index) {
+  const from = holding ? rows.findIndex((r) => r.session === holding.id) : -1;
+  if (!holding || from < 0 || from === holding.index) {
     return rows;
   }
   const out = [...rows];
   const [row] = out.splice(from, 1);
-  out.splice(Math.min(held.index, out.length), 0, row);
+  out.splice(Math.min(holding.index, out.length), 0, row);
   return out;
 }
 // The hold under way, one for the page: the sidebar and the top bar's steps list the same rows.

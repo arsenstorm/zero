@@ -130,15 +130,15 @@ const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
 };
 
 test("a browser that keeps a throwaway key and uses it again can keep Zero's; the entry is dropped", async () => {
-  const store = scratch((kept) => kept);
-  expect(await canKeep(store, true)).toBe(true);
-  expect(store.removed).toBe(true);
+  const scratchStore = scratch((kept) => kept);
+  expect(await canKeep(scratchStore, true)).toBe(true);
+  expect(scratchStore.removed).toBe(true);
 });
 
 test("a browser that gives the throwaway key back empty can't; the entry is dropped all the same", async () => {
-  const store = scratch(() => undefined);
-  expect(await canKeep(store, false)).toBe(false);
-  expect(store.removed).toBe(true);
+  const emptyStore = scratch(() => undefined);
+  expect(await canKeep(emptyStore, false)).toBe(false);
+  expect(emptyStore.removed).toBe(true);
 });
 
 test("a browser whose storage fails can't", async () => {
@@ -223,7 +223,7 @@ const probing = (back: (kept: Pairing) => Pairing | undefined) => {
 };
 
 test("a browser whose probe keeps a plain key stores no AES key and no wrapped bytes: the key stays non-extractable", async () => {
-  const plain = await keepsPlain(probing((kept) => kept));
+  const plain = await keepsPlain(probing((key) => key));
   expect(plain).toBe(true);
   const { kept, privateKey } = await newKey(plain);
   expect(kept.wrap).toBeUndefined();
@@ -249,7 +249,7 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
   expect(
     await keep(
       pairing,
-      store((kept) => kept)
+      store((key) => key)
     )
   ).toBeNull();
   const bent = new Uint8Array(kept.wrap!.wrapped.slice(0));
@@ -257,9 +257,9 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
   expect(
     await keep(
       pairing,
-      store((kept) => ({
-        ...kept,
-        wrap: { ...kept.wrap!, wrapped: bent.buffer },
+      store((key) => ({
+        ...key,
+        wrap: { ...key.wrap!, wrapped: bent.buffer },
       }))
     )
   ).toMatch(COULDNT_KEEP);

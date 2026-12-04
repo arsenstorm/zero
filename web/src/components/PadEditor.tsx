@@ -253,8 +253,8 @@ export default function PadEditor(props: PadEditorProps) {
                 view.state.schema.nodes.image.create({ src })
               )
             ),
-          (e: Error) =>
-            on.current.fail(`Zero couldn't keep the image: ${e.message}`)
+          (error: Error) =>
+            on.current.fail(`Zero couldn't keep the image: ${error.message}`)
         );
         return true;
       },
@@ -263,9 +263,9 @@ export default function PadEditor(props: PadEditorProps) {
     onFocus: () => on.current.focused(true),
     onBlur: () => on.current.focused(false),
     // Only a change made here writes: text read in (below) says nothing.
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor: changed }) => {
       const was = base.current.doc;
-      const now = editor.state.doc;
+      const now = changed.state.doc;
       if (!was) {
         return;
       }

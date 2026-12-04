@@ -137,14 +137,14 @@ const invite = Object.fromEntries(
 await onRelay(invite);
 
 /** Until the relay holds zerod's socket: it refuses a phone side before. */
-async function onRelay({ relay, mac }) {
+async function onRelay({ relay: relayUrl, mac }) {
   for (
     const until = Date.now() + 30_000;
     Date.now() < until;
     await new Promise((r) => setTimeout(r, 250))
   ) {
     const opened = await new Promise((resolve) => {
-      const ws = new WebSocket(`${relay}/phone/${mac}`);
+      const ws = new WebSocket(`${relayUrl}/phone/${mac}`);
       ws.onopen = () => {
         ws.close();
         return resolve(true);
@@ -159,8 +159,8 @@ async function onRelay({ relay, mac }) {
 }
 
 // In the page: everything below runs in the browser.
-async function inPage({ wasm, invite, steps }) {
-  const bytes = Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0));
+async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
+  const bytes = Uint8Array.from(atob(wasmBase64), (c) => c.charCodeAt(0));
   const unbase64 = (text) =>
     Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
   const result = { steps: [] };
@@ -176,7 +176,7 @@ async function inPage({ wasm, invite, steps }) {
   step("static key non-extractable", !pair.privateKey.extractable);
 
   /** A Noise session in its own wasm instance, through the relay's /phone side. */
-  async function connect(pinned, hello) {
+  async function connect(pinnedKey, hello) {
     const { instance } = await WebAssembly.instantiate(bytes, {});
     const x = instance.exports;
     const put = (data) => {
@@ -191,7 +191,7 @@ async function inPage({ wasm, invite, steps }) {
     // zerod prints its link before its relay socket is up: the relay refuses a phone side until then.
     let ws;
     for (const until = Date.now() + 15_000; ; ) {
-      ws = new WebSocket(`${invite.relay}/phone/${invite.mac}`);
+      ws = new WebSocket(`${theInvite.relay}/phone/${theInvite.mac}`);
       const opened = await new Promise((resolve) => {
         ws.onopen = () => resolve(true);
         ws.onerror = () => resolve(false);
@@ -209,8 +209,8 @@ async function inPage({ wasm, invite, steps }) {
     const frames = [];
     let wake = null;
     let closed = false;
-    ws.onmessage = (e) => {
-      frames.push(new Uint8Array(e.data));
+    ws.onmessage = (event) => {
+      frames.push(new Uint8Array(event.data));
       wake?.();
     };
     ws.onclose = () => {
@@ -229,7 +229,7 @@ async function inPage({ wasm, invite, steps }) {
     };
     const [p] = put(publicKey);
     const [e] = put(crypto.getRandomValues(new Uint8Array(32)));
-    const [k] = put(pinned);
+    const [k] = put(pinnedKey);
     ws.send(out(x.noise_start(p, e, k)));
     const second = await frame();
     if (!second) {
@@ -330,12 +330,12 @@ async function inPage({ wasm, invite, steps }) {
     return { call, until, close: () => ws.close() };
   }
 
-  const pinned = unbase64(invite.key);
+  const pinned = unbase64(theInvite.key);
   if (steps.includes("pin")) {
     const wrong = await connect(crypto.getRandomValues(new Uint8Array(32)), {
       name: "Browser",
       kind: "browser",
-      code: invite.code,
+      code: theInvite.code,
     });
     step(
       "a page pinning another key is refused at message 2, no third",
@@ -343,24 +343,24 @@ async function inPage({ wasm, invite, steps }) {
       wrong
     );
   }
-  const link = await connect(pinned, {
+  const pinnedLink = await connect(pinned, {
     name: "Headless",
     kind: "browser",
-    ...(steps.includes("pair") ? { code: invite.code } : {}),
+    ...(steps.includes("pair") ? { code: theInvite.code } : {}),
   });
-  if (link.refused) {
-    step("paired", false, link.refused);
+  if (pinnedLink.refused) {
+    step("paired", false, pinnedLink.refused);
     return result;
   }
-  const listed = await link.call("list");
+  const listed = await pinnedLink.call("list");
   step("lists tasks", listed.ok, listed.error);
   if (!listed.ok) {
     return result;
   }
-  await link.call("subscribe", { lazy: true });
-  await link.call("inbox");
+  await pinnedLink.call("subscribe", { lazy: true });
+  await pinnedLink.call("inbox");
   const said = (text) => (m) => JSON.stringify(m).includes(text);
-  const started = await link.call("start", {
+  const started = await pinnedLink.call("start", {
     provider: "claude",
     prompt: "hello from a browser",
     workspace: "zero",
@@ -369,30 +369,30 @@ async function inPage({ wasm, invite, steps }) {
   step("starts a task", !!session, started.error);
   step(
     "reads the reply",
-    !!(await link.until(said("Fake reply to: hello from a browser")))
+    !!(await pinnedLink.until(said("Fake reply to: hello from a browser")))
   );
-  const again = await link.call("list");
+  const again = await pinnedLink.call("list");
   step(
     "the task is listed",
     JSON.stringify(again.result ?? []).includes(session)
   );
   step(
     "sends a message",
-    (await link.call("send", { session, text: "please ask me" })).ok
+    (await pinnedLink.call("send", { session, text: "please ask me" })).ok
   );
-  const ask = await link.until(
+  const ask = await pinnedLink.until(
     (m) => m.event === "ask" && m.ask?.state === "waiting"
   );
   step("an ask comes", !!ask);
   step(
     "answers it",
-    ask && (await link.call("choose", { ask: ask.ask.id, option: 0 })).ok
+    ask && (await pinnedLink.call("choose", { ask: ask.ask.id, option: 0 })).ok
   );
   step(
     "the agent reads the answer",
-    !!(await link.until(said("You chose Yes.")))
+    !!(await pinnedLink.until(said("You chose Yes.")))
   );
-  const key = await link.call("saveSignIn", {
+  const key = await pinnedLink.call("saveSignIn", {
     signin: {
       cli: "claude",
       kind: "apiKey",
@@ -401,11 +401,11 @@ async function inPage({ wasm, invite, steps }) {
     },
   });
   step("a typed key is refused", !key.ok, key.error);
-  const slack = await link.call("connectSlack", {
+  const slack = await pinnedLink.call("connectSlack", {
     token: "xoxp-remote-marker",
   });
   step("a Slack token is refused", !slack.ok, slack.error);
-  link.close();
+  pinnedLink.close();
   return result;
 }
 
@@ -473,7 +473,7 @@ async function freshInvite() {
     }
     await gone;
   }
-  const link = await start(
+  const fresh = await start(
     zerod,
     [
       "serve",
@@ -491,11 +491,11 @@ async function freshInvite() {
     (line) =>
       line.split(WHITESPACE).find((word) => word.startsWith("zero://pair?"))
   );
-  const invite = Object.fromEntries(
-    new URL(link.replace("zero://", "https://x/")).searchParams
+  const reinvite = Object.fromEntries(
+    new URL(fresh.replace("zero://", "https://x/")).searchParams
   );
-  await onRelay(invite);
-  return invite;
+  await onRelay(reinvite);
+  return reinvite;
 }
 
 server.close();

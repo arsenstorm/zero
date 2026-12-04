@@ -116,8 +116,8 @@ const code =
     ? readFileSync(process.env.ZERO_CODE_FILE, "utf8").trim()
     : "483920");
 // What the run saw, for review beside the screens' shots: flow-<step>.png.
-const shot = (page: Page, step: string) =>
-  page.screenshot({
+const shot = (shown: Page, step: string) =>
+  shown.screenshot({
     animations: "disabled",
     path: `${process.env.SHOTS ?? "../build-dev/web/shots"}/flow-${step}.png`,
   });
@@ -742,21 +742,21 @@ function talk(path: string, request: unknown): Promise<unknown> {
 // composer.
 async function give(how: "paste" | "drop", name: string, words = "") {
   await page.evaluate(
-    async ({ how, name, words }) => {
+    async ({ how: given, name: fileName, words: content }) => {
       const canvas = Object.assign(document.createElement("canvas"), {
         width: 320,
         height: 200,
       });
       const pen = canvas.getContext("2d")!;
-      pen.fillStyle = how === "paste" ? "#7a9" : "#a79";
+      pen.fillStyle = given === "paste" ? "#7a9" : "#a79";
       pen.fillRect(0, 0, 320, 200);
       const blob = await new Promise<Blob>((done) =>
         canvas.toBlob((b) => done(b!), "image/png")
       );
       const data = new DataTransfer();
-      data.items.add(new File([blob], name, { type: "image/png" }));
-      if (words) {
-        data.setData("text/plain", words);
+      data.items.add(new File([blob], fileName, { type: "image/png" }));
+      if (content) {
+        data.setData("text/plain", content);
       }
       const box = document.querySelector<HTMLTextAreaElement>(
         "textarea[aria-label=Message]"
@@ -767,7 +767,7 @@ async function give(how: "paste" | "drop", name: string, words = "") {
         cancelable: true,
       });
       Object.defineProperty(paste, "clipboardData", { value: data });
-      if (how === "paste") {
+      if (given === "paste") {
         box.dispatchEvent(paste);
       } else {
         for (const type of ["dragover", "drop"]) {
@@ -1429,9 +1429,9 @@ test("Loops: the workspace's list, a new one, its words saved, its names and run
 });
 
 test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
-  const items = async (id: string) =>
+  const items = async (task: string) =>
     (
-      (await op({ op: "recent", session: id })) as {
+      (await op({ op: "recent", session: task })) as {
         conversation: { items: { id: string; kind: { text?: string } }[] };
       }
     ).conversation.items;
@@ -1500,9 +1500,9 @@ test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
 });
 
 test("the advisor: at start, between turns and for the next turn", async () => {
-  const advisorOf = async (id: string) =>
+  const advisorOf = async (task: string) =>
     (
-      (await op({ op: "recent", session: id })) as {
+      (await op({ op: "recent", session: task })) as {
         conversation: { advisor?: string | null };
       }
     ).conversation.advisor ?? null;
@@ -1578,7 +1578,7 @@ test("a task's account, between turns only", async () => {
             .onsuccess;
         });
         const socket = new WebSocket(`ws://${location.host}/ws`);
-        const answers: unknown[] = [];
+        const answered: unknown[] = [];
         return new Promise<unknown[]>((resolve) => {
           socket.onmessage = async (m) => {
             const message = JSON.parse(m.data);
@@ -1617,9 +1617,9 @@ test("a task's account, between turns only", async () => {
               );
             } else if (
               "id" in message &&
-              answers.push(message.ok || message.error) === labels.length
+              answered.push(message.ok || message.error) === labels.length
             ) {
-              resolve(answers);
+              resolve(answered);
               socket.close();
             }
           };
@@ -1947,9 +1947,9 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   });
   // Red, not the knob's fill: the two never share a class list.
   const fill = (css: string) =>
-    page.evaluate((css) => {
+    page.evaluate((rule) => {
       const probe = Object.assign(document.createElement("p"), {
-        className: css,
+        className: rule,
       });
       document.body.append(probe);
       const color = getComputedStyle(probe).backgroundColor;
@@ -2133,10 +2133,10 @@ test("the sidebar resizes and snaps to its icons", async () => {
     await page.mouse.move(box.x + box.width / 2 + by, 400, { steps: 8 });
     await page.mouse.up();
   };
-  const start = await width();
+  const before = await width();
   await drag(60);
-  await expect.poll(width).toBeCloseTo(start + 60, 0);
-  await drag(-start);
+  await expect.poll(width).toBeCloseTo(before + 60, 0);
+  await drag(-before);
   await expect(edge).toHaveAttribute("aria-valuenow", "52");
   await expect(tasks).toBeVisible();
   await expect(

@@ -1315,9 +1315,9 @@ class Zero {
   private set(change: Partial<State>) {
     this.truth = { ...this.truth, ...change };
     // A guess zerod answered goes once zerod's word on what it changed lands, so nothing jumps between the two.
-    const keys = Object.keys(change);
+    const changed = Object.keys(change);
     this.guesses = this.guesses.filter(
-      (g) => !(g.answered && g.keys.some((k) => keys.includes(k)))
+      (g) => !(g.answered && g.keys.some((k) => changed.includes(k)))
     );
     this.show();
   }
@@ -2423,18 +2423,18 @@ class Zero {
   // Other Macs' tasks listed: their names (the devices list) and each one's workspaces, asked once a Mac shows. An
   // away Mac refuses: its groups keep their ids until it's back (a relist then).
   private network() {
-    const keys = [
+    const order = [
       ...new Set(
         this.truth.tasks.map((t) => t.device).filter((k): k is string => !!k)
       ),
     ];
-    if (!keys.length) {
+    if (!order.length) {
       return;
     }
     if (!this.truth.devices) {
       this.loadDevices().catch(() => undefined);
     }
-    for (const key of keys.filter((k) => !this.truth.macSpaces?.[k])) {
+    for (const key of order.filter((k) => !this.truth.macSpaces?.[k])) {
       this.call("workspaces", { device: key }).then(
         (got) =>
           this.set({

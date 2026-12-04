@@ -557,12 +557,12 @@ export function Conversation({
     const el = scroller.current;
     const view = el?.getBoundingClientRect().top ?? 0;
     // The first row starting in view: one cut by the view's top may be what grows (a picture above what's read).
-    const rows = [...(page.current?.children ?? [])].filter(
+    const children = [...(page.current?.children ?? [])].filter(
       (r) => r !== top.current
     );
     const row =
-      rows.find((r) => r.getBoundingClientRect().top >= view) ??
-      rows.findLast((r) => r.getBoundingClientRect().top < view);
+      children.find((r) => r.getBoundingClientRect().top >= view) ??
+      children.findLast((r) => r.getBoundingClientRect().top < view);
     reading.current = row
       ? { row, top: row.getBoundingClientRect().top }
       : null;
@@ -638,16 +638,16 @@ export function Conversation({
         ? strip.getBoundingClientRect().bottom - el.getBoundingClientRect().top
         : 0
     );
-    const top =
+    const topEdge =
       el.scrollTop +
       message.getBoundingClientRect().top -
       el.getBoundingClientRect().top -
       under;
     // As tall as the scroll needs to bring it there: a page shorter than the view has no end to scroll to.
-    const short = top + el.clientHeight - page.current.offsetHeight;
+    const short = topEdge + el.clientHeight - page.current.offsetHeight;
     if (short > 0) {
       room.current += short;
-      page.current.style.minHeight = `${top + el.clientHeight}px`;
+      page.current.style.minHeight = `${topEdge + el.clientHeight}px`;
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Until the slide is over (or 1.5 s, where the browser doesn't say).
@@ -660,7 +660,7 @@ export function Conversation({
     const late = setTimeout(over, 1500);
     el.addEventListener("scrollend", over);
     pinned.current = false;
-    el.scrollTo({ top, behavior: still ? "auto" : "smooth" });
+    el.scrollTo({ top: topEdge, behavior: still ? "auto" : "smooth" });
     return over;
   }, [sent]);
   // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
@@ -677,9 +677,9 @@ export function Conversation({
     const min = Number.parseFloat(at.style.minHeight) || 0;
     at.style.minHeight = "";
     const natural = at.offsetHeight;
-    const held = heldHeight(min, natural, was, endRoom, pinned.current);
-    at.style.minHeight = held ? `${held}px` : "";
-    room.current = held ? held - natural : 0;
+    const holding = heldHeight(min, natural, was, endRoom, pinned.current);
+    at.style.minHeight = holding ? `${holding}px` : "";
+    room.current = holding ? holding - natural : 0;
     if (pinned.current) {
       el.scrollTop = el.scrollHeight;
     }
@@ -701,13 +701,13 @@ export function Conversation({
       if (!(el && message)) {
         return;
       }
-      const top =
+      const topEdge =
         el.scrollTop +
         message.getBoundingClientRect().top -
         el.getBoundingClientRect().top -
         (conversation.issues?.length ? 84 : 24);
       el.scrollTo({
-        top,
+        top: topEdge,
         behavior:
           loaded && !matchMedia("(prefers-reduced-motion: reduce)").matches
             ? "smooth"
@@ -811,9 +811,9 @@ export function Conversation({
                                 rewinding === block.item.id && (
                                   <Suspense fallback={null}>
                                     <RewindBar
-                                      branched={(back) => {
+                                      branched={(text) => {
                                         setPicked(null);
-                                        return rewinds.branched(back);
+                                        return rewinds.branched(text);
                                       }}
                                       cancel={() => {
                                         setPicked(null);
@@ -822,15 +822,15 @@ export function Conversation({
                                       choice={choice}
                                       message={rewinding}
                                       move={(step) => {
-                                        const at =
+                                        const index =
                                           mine.indexOf(rewinding) + step;
-                                        if (mine[at]) {
-                                          setPicked(mine[at]);
+                                        if (mine[index]) {
+                                          setPicked(mine[index]);
                                         }
                                       }}
-                                      rewound={(back, how) => {
+                                      rewound={(text, how) => {
                                         setPicked(null);
-                                        return rewinds.rewound(back, how);
+                                        return rewinds.rewound(text, how);
                                       }}
                                       session={conversation.id}
                                       setChoice={setChoice}
@@ -1891,7 +1891,7 @@ const risks = { low: "text-green", medium: "text-orange", high: "text-red" };
 function Table({
   title,
   columns,
-  rows,
+  rows: tableRows,
 }: {
   title: string;
   columns: string[];
@@ -1916,12 +1916,12 @@ function Table({
             ))}
           </div>
           <div className="bg-card rounded-[10px]">
-            {rows.length === 0 && (
+            {tableRows.length === 0 && (
               <p className="text-muted py-4 text-center text-sm">
                 Nothing in it
               </p>
             )}
-            {rows.map((row, r) => (
+            {tableRows.map((row, r) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: rows as given, never reordered.
               <div
                 className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-stroke border-t" : ""}`}

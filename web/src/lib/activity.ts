@@ -63,7 +63,7 @@ export function columns(weeks: number, today: Date): Date[][] {
   return Array.from({ length: weeks }, (_, w) =>
     Array.from(
       { length: 7 },
-      (_, d) =>
+      (_day, d) =>
         new Date(
           start.getFullYear(),
           start.getMonth(),
@@ -74,9 +74,9 @@ export function columns(weeks: number, today: Date): Date[][] {
 }
 
 // A day's shade, 0 (none) to 4, against the busiest day's turns.
-export const shade = (turns: number, busiest: number) =>
-  turns
-    ? Math.min(4, 1 + Math.floor((turns / Math.max(1, busiest)) * 3.999))
+export const shade = (count: number, busiest: number) =>
+  count
+    ? Math.min(4, 1 + Math.floor((count / Math.max(1, busiest)) * 3.999))
     : 0;
 
 export const turns = (n: number) =>

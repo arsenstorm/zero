@@ -47,13 +47,13 @@ export function GeneralSettings() {
       </Section>
       {!retry && (
         <Skeleton data={settings} label="Loading the settings" sample={{}}>
-          {(settings) => (
+          {(loaded) => (
             <Section title="Tasks">
               <Row setting="terminalApp">
                 <TextSetting
-                  kept={settings.terminal ?? ""}
+                  kept={loaded.terminal ?? ""}
                   label={setting("terminalApp").title}
-                  placeholder={settings.terminalApp}
+                  placeholder={loaded.terminalApp}
                   save={(terminal) => change({ terminal })}
                 />
               </Row>

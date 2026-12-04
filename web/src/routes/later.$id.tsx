@@ -105,37 +105,40 @@ function Item({ id }: { id: string }) {
           ) : (
             // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
             <Skeleton data={item} label="Loading the note" sample={sample}>
-              {(item) => (
-                <article aria-label={item.note} className="flex flex-col gap-4">
+              {(shown) => (
+                <article
+                  aria-label={shown.note}
+                  className="flex flex-col gap-4"
+                >
                   <div className="flex flex-col gap-2">
                     <h1
                       className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
                     >
-                      {item.note}
+                      {shown.note}
                     </h1>
                     <p className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                      {item.from && item.task && !waiting && (
+                      {shown.from && shown.task && !waiting && (
                         <>
                           <Link
                             className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
-                            params={{ id: item.from }}
+                            params={{ id: shown.from }}
                             title="Open the task it came from"
                             to="/t/$id"
                           >
                             {/* A resumed task's name is the title: the link says what became of it (C-3). */}
-                            {item.resume ? "Resumed" : item.task}
+                            {shown.resume ? "Resumed" : shown.task}
                           </Link>
                           <span aria-hidden>·</span>
                         </>
                       )}
                       <time
                         className="tabular-nums"
-                        dateTime={new Date(item.created * 1000).toISOString()}
+                        dateTime={new Date(shown.created * 1000).toISOString()}
                       >
                         {suggested && !done ? "Suggested" : "Saved"}{" "}
-                        {stamp(item.created * 1000)}
+                        {stamp(shown.created * 1000)}
                       </time>
-                      {done && !item.resume && (
+                      {done && !shown.resume && (
                         <span className={pill}>Done</span>
                       )}
                       {waiting && <span className={pill}>Task</span>}
@@ -145,7 +148,7 @@ function Item({ id }: { id: string }) {
                     {waiting ? (
                       <button
                         className={primary}
-                        onClick={() => resume(item, navigate)}
+                        onClick={() => resume(shown, navigate)}
                         type="button"
                       >
                         Resume task
@@ -154,7 +157,7 @@ function Item({ id }: { id: string }) {
                       <button
                         className={primary}
                         onClick={() => {
-                          startFrom(pickUp(item));
+                          startFrom(pickUp(shown));
                           navigate({ to: "/new" });
                         }}
                         type="button"
@@ -163,12 +166,12 @@ function Item({ id }: { id: string }) {
                       </button>
                     )}
                   </div>
-                  {item.links.length > 0 && (
+                  {shown.links.length > 0 && (
                     <ul
                       aria-label="Links"
                       className="flex flex-col gap-0.5 text-sm"
                     >
-                      {item.links.map((link) => (
+                      {shown.links.map((link) => (
                         // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
                         <li className="truncate pb-1" key={link}>
                           {HTTPS.test(link) ? (
@@ -185,21 +188,21 @@ function Item({ id }: { id: string }) {
                       ))}
                     </ul>
                   )}
-                  {item.files.length > 0 && (
+                  {shown.files.length > 0 && (
                     <ul
                       aria-label="Files"
                       className="text-muted flex flex-col gap-1 text-sm"
                     >
-                      {item.files.map((file) => (
+                      {shown.files.map((file) => (
                         <li className="truncate" key={file}>
                           {file.slice(file.lastIndexOf("/") + 1)}
                         </li>
                       ))}
                     </ul>
                   )}
-                  {item.artifact?.trim() && (
+                  {shown.artifact?.trim() && (
                     <div className="prose-zero border-stroke border-t pt-4 text-[15px]">
-                      <Prose text={item.artifact} />
+                      <Prose text={shown.artifact} />
                     </div>
                   )}
                 </article>

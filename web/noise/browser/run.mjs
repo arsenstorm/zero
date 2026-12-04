@@ -24,7 +24,7 @@ const vectors = ["noise-xx.json", "mesh-vectors.json"].map((name) =>
 );
 
 // Runs in the page (page.evaluate sends only this function's source, so its helpers live inside it).
-async function inPage({ wasm, vectors, keep }) {
+async function inPage({ wasm: wasmBase64, vectors: vectorFiles, keep }) {
   const derive = async (mine, theirs) =>
     new Uint8Array(
       await crypto.subtle.deriveBits(
@@ -91,13 +91,13 @@ async function inPage({ wasm, vectors, keep }) {
   } catch (error) {
     result.x25519 = `none (${error.name}: ${error.message})`;
   }
-  if (!wasm) {
+  if (!wasmBase64) {
     return result;
   }
-  const bytes = Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(wasmBase64), (c) => c.charCodeAt(0));
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const { memory, alloc, release, check } = instance.exports;
-  result.vectors = vectors.map((json, kind) => {
+  result.vectors = vectorFiles.map((json, kind) => {
     const data = new TextEncoder().encode(json);
     const at = alloc(data.length);
     new Uint8Array(memory.buffer, at, data.length).set(data);

@@ -549,34 +549,34 @@ test("attaching a Mac in another account says so, refused on the Mac or by the s
 test("a page without an account server shows none of it", async ({
   browser,
 }) => {
-  const other = await browser.newPage();
+  const otherPage = await browser.newPage();
   // As zerod's own page answers /api/auth/ok: with its HTML.
-  await other.route("**/api/auth/**", (route) =>
+  await otherPage.route("**/api/auth/**", (route) =>
     route.fulfill({
       status: 200,
       contentType: "text/html",
       body: "<!doctype html>",
     })
   );
-  await other.goto("/");
-  await other.getByLabel("Pairing code").fill(code);
-  await other.getByRole("button", { name: "Pair" }).click();
+  await otherPage.goto("/");
+  await otherPage.getByLabel("Pairing code").fill(code);
+  await otherPage.getByRole("button", { name: "Pair" }).click();
   await expect(
-    other
+    otherPage
       .getByRole("navigation", { name: "Tasks" })
-      .or(other.getByRole("link", { name: "Tasks" }))
+      .or(otherPage.getByRole("link", { name: "Tasks" }))
       .first()
   ).toBeVisible();
-  await other.goto("/settings/general");
+  await otherPage.goto("/settings/general");
   await expect(
-    other
+    otherPage
       .getByRole("navigation", { name: "Settings" })
       .getByRole("link", { name: "General" })
   ).toBeVisible();
   await expect(
-    other.getByRole("link", { name: ZERO_ACCOUNT_NOT_SIGNED })
+    otherPage.getByRole("link", { name: ZERO_ACCOUNT_NOT_SIGNED })
   ).toHaveCount(0);
-  await other.goto("/new");
-  await expect(other.getByRole("link", { name: "Sign up" })).toHaveCount(0);
-  await other.close();
+  await otherPage.goto("/new");
+  await expect(otherPage.getByRole("link", { name: "Sign up" })).toHaveCount(0);
+  await otherPage.close();
 });

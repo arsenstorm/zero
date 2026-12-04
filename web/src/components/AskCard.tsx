@@ -396,7 +396,7 @@ function Row({
   keyed = true,
   picked,
   off,
-  tight,
+  tight: dense,
   carry,
   onClick,
   children,
@@ -413,7 +413,7 @@ function Row({
   const ref = useCarried<HTMLButtonElement>(carry);
   return (
     <button
-      className={`bg-selected flex w-full items-start gap-3 rounded-xl px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
+      className={`bg-selected flex w-full items-start gap-3 rounded-xl px-3 ${dense ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
       disabled={picked !== null || off}
       onClick={onClick}
       ref={number === 1 ? ref : undefined}
@@ -423,7 +423,7 @@ function Row({
         <Key chosen={picked === number - 1} number={number} />
       )}
       <span
-        className={`flex min-w-0 flex-1 ${tight ? "flex-wrap items-baseline gap-x-2" : "flex-col gap-0.5"}`}
+        className={`flex min-w-0 flex-1 ${dense ? "flex-wrap items-baseline gap-x-2" : "flex-col gap-0.5"}`}
       >
         {children}
       </span>

@@ -47,11 +47,11 @@ Bun.serve<Pipe, never>({
     }
     // The account server (apps/account under wrangler dev), as the console's own Worker serves it at /api.
     if (account && url.pathname.startsWith("/api/")) {
-      const headers = new Headers(req.headers);
-      headers.set("cf-connecting-ip", "127.0.0.1");
+      const forwarded = new Headers(req.headers);
+      forwarded.set("cf-connecting-ip", "127.0.0.1");
       const answer = await fetch(`${account}${url.pathname}${url.search}`, {
         method: req.method,
-        headers,
+        headers: forwarded,
         body: req.method === "GET" ? undefined : await req.arrayBuffer(),
         redirect: "manual",
       });

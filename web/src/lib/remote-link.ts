@@ -558,13 +558,13 @@ class Link {
       if (event.code === 1008 && relayLimit(event.reason)) {
         return this.limit(event.reason);
       }
-      const pairing = !this.up && step === 2 && !!kept.code;
-      if (pairing && !bare) {
+      const pairingStep = !this.up && step === 2 && !!kept.code;
+      if (pairingStep && !bare) {
         this.open(true);
         return;
       }
       this.down(
-        pairing
+        pairingStep
           ? "Zero didn't take that pair link: it was used, or has expired"
           : undefined,
         kept
@@ -732,7 +732,7 @@ async function refusedCode(kept: Pairing) {
 const ports = new Set<MessagePort>();
 let link: Link | null = null;
 
-const tell = (message: FromLink, to?: MessagePort) => {
+const tellPorts = (message: FromLink, to?: MessagePort) => {
   if (message.type === "down") {
     link = null;
   }
@@ -771,7 +771,7 @@ export function serve(port: MessagePort) {
       return port.postMessage({ type: "up" } satisfies FromLink);
     }
     if (!link) {
-      link = new Link(tell);
+      link = new Link(tellPorts);
       link.open();
     }
   };

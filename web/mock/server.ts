@@ -108,11 +108,11 @@ const agent = (id: string, text: string, at: number, finalAnswer = true) => ({
   status: "done",
   at,
 });
-const command = (id: string, cmd: string, at: number, status = "done") => ({
+const command = (id: string, line: string, at: number, status = "done") => ({
   id,
   kind: {
     type: "command",
-    command: cmd,
+    command: line,
     cwd: "/Users/you/Zero",
     output: "",
     exitCode: status === "done" ? 0 : null,
@@ -321,7 +321,7 @@ session("s-index", "Rebuild the search index", "waiting", [
 // folded; a message received, one the model never got. Long enough to scroll, for the way down.
 const cmd = (
   id: string,
-  cmd: string,
+  line: string,
   at: number,
   more: Record<string, unknown> = {},
   status = "done"
@@ -329,7 +329,7 @@ const cmd = (
   id,
   kind: {
     type: "command",
-    command: cmd,
+    command: line,
     cwd: "/Users/you/Zero",
     output: "",
     exitCode: status === "done" ? 0 : null,
@@ -894,7 +894,7 @@ Object.assign(sessions.get("s-lead")!, {
 });
 const followed = (
   topic: string,
-  summary: string,
+  gist: string,
   name = "",
   state = "",
   closed = false,
@@ -905,7 +905,7 @@ const followed = (
   mine: false,
   about: [],
   at: minutes(200) / 1000,
-  summary,
+  summary: gist,
   name,
   state,
   closed,
@@ -1108,7 +1108,7 @@ function own(s: Session) {
   const note = asks.findLast(
     (a) => a.agent.name === `zerod-${s.id}` && a.kind === "note"
   );
-  const answer = s.items
+  const reply = s.items
     .findLast((i) => i.kind.type === "agent")
     ?.kind.text.split("\n")[0];
   const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
@@ -1133,7 +1133,7 @@ function own(s: Session) {
               : s.done
                 ? "done"
                 : replied));
-  const asked = waiting.map((a) => ({
+  const open = waiting.map((a) => ({
     id: a.id,
     title: a.title,
     kind: a.kind,
@@ -1141,15 +1141,15 @@ function own(s: Session) {
   }));
   return {
     state,
-    asks: asked,
-    now: note?.body ?? answer ?? null,
+    asks: open,
+    now: note?.body ?? reply ?? null,
     needs: note?.needs ?? null,
   };
 }
 // Its workers and theirs, as board.rs gathers a lead's team.
-const team = (lead: string): Session[] =>
+const team = (leadId: string): Session[] =>
   [...sessions.values()]
-    .filter((w) => w.parent === lead)
+    .filter((w) => w.parent === leadId)
     .flatMap((w) => [w, ...team(w.id)]);
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
 function row(s: Session): any {
@@ -1553,54 +1553,54 @@ function issue(
     ...more,
   };
 }
-function change(s: Session, change: Json) {
+function change(s: Session, event: Json) {
   s.seq += 1;
-  if (change.type === "item") {
-    const at = s.items.findIndex((i) => i.id === change.item.id);
+  if (event.type === "item") {
+    const at = s.items.findIndex((i) => i.id === event.item.id);
     if (at < 0) {
-      s.items.push(change.item);
+      s.items.push(event.item);
     } else {
-      s.items[at] = change.item;
+      s.items[at] = event.item;
     }
-  } else if (change.type === "delta") {
-    const item = s.items.find((i) => i.id === change.item);
+  } else if (event.type === "delta") {
+    const item = s.items.find((i) => i.id === event.item);
     if (item?.kind.type === "command") {
-      item.kind.output += change.text;
+      item.kind.output += event.text;
     } else if (item) {
-      item.kind.text += change.text;
+      item.kind.text += event.text;
     }
-  } else if (change.type === "status") {
-    s.status = change.status;
-  } else if (change.type === "approval") {
-    s.approvals.push(change.approval);
-  } else if (change.type === "thread") {
+  } else if (event.type === "status") {
+    s.status = event.status;
+  } else if (event.type === "approval") {
+    s.approvals.push(event.approval);
+  } else if (event.type === "thread") {
     Object.assign(s, {
-      model: change.model ?? s.model,
-      effort: change.effort ?? s.effort,
+      model: event.model ?? s.model,
+      effort: event.effort ?? s.effort,
     });
-  } else if (change.type === "permitted") {
-    s.permissions = change.permissions;
-  } else if (change.type === "terminal") {
-    s.terminal = change.terminal;
-  } else if (change.type === "switched") {
+  } else if (event.type === "permitted") {
+    s.permissions = event.permissions;
+  } else if (event.type === "terminal") {
+    s.terminal = event.terminal;
+  } else if (event.type === "switched") {
     Object.assign(s, {
-      provider: change.provider,
-      model: change.model,
-      effort: change.effort,
+      provider: event.provider,
+      model: event.model,
+      effort: event.effort,
     });
-  } else if (change.type === "signedIn") {
-    s.signin = change.signin;
-  } else if (change.type === "advised") {
-    s.advisor = change.advisor;
-  } else if (change.type === "placed") {
-    s.workspace = change.workspace;
-  } else if (change.type === "issue") {
+  } else if (event.type === "signedIn") {
+    s.signin = event.signin;
+  } else if (event.type === "advised") {
+    s.advisor = event.advisor;
+  } else if (event.type === "placed") {
+    s.workspace = event.workspace;
+  } else if (event.type === "issue") {
     s.issues = [
-      ...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket),
-      change.issue,
+      ...(s.issues ?? []).filter((i: Json) => i.ticket !== event.issue.ticket),
+      event.issue,
     ];
   }
-  everyone({ event: "change", session: s.id, seq: s.seq, change });
+  everyone({ event: "change", session: s.id, seq: s.seq, change: event });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -1620,31 +1620,31 @@ async function streamHuge(s: Session) {
   change(s, { type: "status", status: "working" });
   board();
   for (let t = s.items.length; hugeStreaming; t += 1) {
-    const [message, tool, run, edited, said] = hugeTurn(t, now());
+    const [message, tool, ran, edited, said] = hugeTurn(t, now());
     for (const item of [message, tool]) {
       change(s, { type: "item", item: { ...item, at: now() } });
     }
     change(s, {
       type: "item",
       item: {
-        ...run,
+        ...ran,
         status: "running",
         at: now(),
-        kind: { ...run.kind, output: "", exitCode: null },
+        kind: { ...ran.kind, output: "", exitCode: null },
       },
     });
     for (const out of outputLines(t)) {
       if (hugeStreaming) {
         await sleep(hugePace);
-        change(s, { type: "delta", item: run.id, text: out });
+        change(s, { type: "delta", item: ran.id, text: out });
       }
     }
     change(s, {
       type: "item",
       item: {
-        ...s.items.find((i) => i.id === run.id),
+        ...s.items.find((i) => i.id === ran.id),
         status: "done",
-        kind: { ...s.items.find((i) => i.id === run.id)!.kind, exitCode: 0 },
+        kind: { ...s.items.find((i) => i.id === ran.id)!.kind, exitCode: 0 },
       },
     });
     change(s, { type: "item", item: { ...edited, at: now() } });
@@ -1930,8 +1930,8 @@ function lead(id: string, parent: string | undefined) {
   board();
   return parent ? { session: id } : null;
 }
-const spawn = (lead: string, prompt: string, label?: string) =>
-  start({ prompt, label }, lead);
+const spawn = (leadId: string, prompt: string, label?: string) =>
+  start({ prompt, label }, leadId);
 
 // Later (later.rs): notes and tasks saved whole, with what zerod refuses and its order: open first, then the newest.
 type LaterItem = Json & {
@@ -2285,8 +2285,8 @@ const laterItem = (id: string) => {
   return item;
 };
 // A task saved whole leaves the board; resumed or put back, it's on it again.
-const bringBack = (session?: string) => {
-  const s = session && sessions.get(session);
+const bringBack = (sessionId?: string) => {
+  const s = sessionId && sessions.get(sessionId);
   if (s) {
     s.savedForLater = false;
     board();
@@ -2902,10 +2902,10 @@ const pairedAt = new Map<string, number>();
 // Each paired browser's name: the one its page sent as it paired ("Chrome on macOS"), or one the user gave it.
 const names = new Map<string, string>();
 // A device paired or removed, told to every connection (job 19's `device` event).
-const told = (change: "added" | "removed", name: string, kind = "browser") =>
+const told = (what: "added" | "removed", name: string, kind = "browser") =>
   everyone({
     event: "device",
-    change,
+    change: what,
     name,
     kind,
     at: Math.round(now() / 1000),
@@ -3048,8 +3048,8 @@ const macAsks = () =>
         },
       ]
     : [];
-const clockOf = (seconds: number) =>
-  new Date(seconds * 1000).toTimeString().slice(0, 5);
+const clockOf = (totalSeconds: number) =>
+  new Date(totalSeconds * 1000).toTimeString().slice(0, 5);
 // zerod's own words (federation.rs offline_now) for what's asked of an away Mac.
 const awayFor = (r: Json) => {
   const mac =
@@ -3439,7 +3439,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   tunnel: () => ({ pairings }),
   pairConfirm: async (_ws, r) => {
-    const at = pairings.findIndex((p) => p.id === r.args?.pairing);
+    const at = pairings.findIndex((pairing) => pairing.id === r.args?.pairing);
     if (at < 0) {
       throw new Error(
         "That pairing has ended: it was cancelled, or took longer than five minutes"
@@ -3864,25 +3864,25 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     walking: Date.now() < walkUntil,
   }),
   storageClear: (_ws, r) => {
-    const row = storageKinds.find((k) => k.kind === r.kind);
-    if (!row) {
+    const kind = storageKinds.find((k) => k.kind === r.kind);
+    if (!kind) {
       throw new Error(`There is no storage kind "${r.kind}"`);
     }
-    if (!row.clear) {
-      throw new Error(`Zero does not clear ${r.kind} here: ${row.keeps.why}`);
+    if (!kind.clear) {
+      throw new Error(`Zero does not clear ${r.kind} here: ${kind.keeps.why}`);
     }
-    const cleared = { count: row.clear.count, size: row.clear.size };
+    const cleared = { count: kind.clear.count, size: kind.clear.size };
     walkAfter(() =>
-      Object.assign(row, {
-        count: row.keeps.count,
-        size: row.keeps.size,
-        clear: { ...row.clear, count: 0, size: row.size === null ? null : 0 },
+      Object.assign(kind, {
+        count: kind.keeps.count,
+        size: kind.keeps.size,
+        clear: { ...kind.clear, count: 0, size: kind.size === null ? null : 0 },
       })
     );
     return {
       kind: r.kind,
       cleared,
-      kept: { count: row.keeps.count, why: row.keeps.why },
+      kept: { count: kind.keeps.count, why: kind.keeps.why },
     };
   },
   worktrees: () => ({
@@ -4084,10 +4084,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     // An ask is about the agent's words just before it in this turn (about.rs `automatic`).
     const items: Json[] =
       sessions.get(r.ask.agent.name.replace(ZEROD, ""))?.items ?? [];
-    const turn = items.slice(
+    const turnItems = items.slice(
       items.findLastIndex((i) => i.kind.type === "user") + 1
     );
-    const words = turn.findLast(
+    const words = turnItems.findLast(
       (i) => i.kind.type === "agent" && i.kind.text.trim()
     );
     if (r.ask.kind !== "note" && words) {
@@ -4306,15 +4306,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       return { stopped: 0 };
     }
     const things: string[] | undefined = r.args?.things;
-    const stopped = mine.things.filter(
+    const stoppedThings = mine.things.filter(
       (t: Json) => !things || things.includes(t.id)
     );
-    mine.things = mine.things.filter((t: Json) => !stopped.includes(t));
+    mine.things = mine.things.filter((t: Json) => !stoppedThings.includes(t));
     if (!mine.things.length) {
       delete left[r.session];
     }
     everyone({ event: "left", tasks: left });
-    return { stopped: stopped.length };
+    return { stopped: stoppedThings.length };
   },
   inbox: (ws, r) => {
     send(ws, {
@@ -4357,11 +4357,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (at < 0) {
       return { items: [], earlier: 0, later: 0 };
     }
-    const start = r.from ? at : at + 1;
-    const end = Math.min(start + (r.limit ?? 60), s.items.length);
+    const first = r.from ? at : at + 1;
+    const end = Math.min(first + (r.limit ?? 60), s.items.length);
     return {
-      items: s.items.slice(start, end),
-      earlier: start,
+      items: s.items.slice(first, end),
+      earlier: first,
       later: s.items.length - end,
     };
   },
@@ -4375,16 +4375,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       if (i.kind.type !== "user" || FROM.test(i.kind.text)) {
         return [];
       }
-      const turn = s.items.slice(n + 1);
-      const next = turn.findIndex((t) => t.kind.type === "user");
-      const answer = (next < 0 ? turn : turn.slice(0, next)).find(
+      const after = s.items.slice(n + 1);
+      const next = after.findIndex((t) => t.kind.type === "user");
+      const reply = (next < 0 ? after : after.slice(0, next)).find(
         (t) => t.kind.type === "agent" && t.kind.finalAnswer
       )?.kind.text;
       return [
         {
           id: i.id,
           text: i.kind.text.slice(0, 300),
-          answer: answer?.slice(0, 400) ?? null,
+          answer: reply?.slice(0, 400) ?? null,
         },
       ];
     });
@@ -4886,7 +4886,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   finishClaude: () => {
     for (const a of accounts.filter(
-      (a) => a.kind === "claudeHome" && a.pending
+      (pending) => pending.kind === "claudeHome" && pending.pending
     )) {
       awaitingCode.delete(a.id);
       endSignIn(a.id, loggedIn(a));
@@ -4904,7 +4904,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!awaitingCode.delete(id)) {
       throw new Error("No sign-in is waiting for a code");
     }
-    const a = accounts.find((a) => a.id === id);
+    const a = accounts.find((entry) => entry.id === id);
     const login = a?.kind === "claudeHome";
     const reason = login
       ? "Claude Code didn't sign in"
@@ -4940,7 +4940,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   finishCodex: () => {
     // A label given at the start stays; one still called Codex takes its email (signins.rs name_accounts).
     for (const a of accounts.filter(
-      (a) => a.cli === "codex" && a.pending && a.id !== "x-new"
+      (pending) =>
+        pending.cli === "codex" && pending.pending && pending.id !== "x-new"
     )) {
       endSignIn(a.id, {
         ...(a.label === "Codex" && { label: "you@chatgpt.example" }),
@@ -5251,14 +5252,14 @@ async function run(ask: Json) {
   const printed = ask.output.trim()
     ? `Last of its output:\n\`\`\`\n${ask.output.trim()}\n\`\`\``
     : "It printed nothing.";
-  const told = ask.stopped
+  const note = ask.stopped
     ? `The user stopped your command ${ask.id} (\`${ask.command}\`) while it ran. ${printed}`
     : `The user ran your command ${ask.id} (\`${ask.command}\`). ${ask.exitCode ? `It FAILED with exit ${ask.exitCode}.` : "It succeeded (exit 0)."} ${printed}`;
   const s = sessions.get(askTask(ask));
   if (s) {
     change(s, {
       type: "item",
-      item: user(`g-${now()}`, `<!-- from: zero -->\n${told}`, now()),
+      item: user(`g-${now()}`, `<!-- from: zero -->\n${note}`, now()),
     });
   }
 }
@@ -5375,8 +5376,8 @@ if (import.meta.main) {
       // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
       if (path === "/version.json") {
         const built = Bun.file(`${import.meta.dir}/../dist/version.json`);
-        const own = new URL(req.url).port === String(server.port);
-        return !liveBuild && own && (await built.exists())
+        const ownPort = new URL(req.url).port === String(server.port);
+        return !liveBuild && ownPort && (await built.exists())
           ? new Response(built)
           : Response.json(
               { build: liveBuild || "dev" },

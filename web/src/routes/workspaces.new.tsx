@@ -63,11 +63,11 @@ function NewWorkspace() {
     zero.showWorkspace(id);
     navigate({ to: "/", state: { workspace: id } });
     const picked = { name: name.trim(), glyph, color };
-    made.catch((e) => {
+    made.catch((error) => {
       if (zero.state.workspace === id) {
         zero.showWorkspace(shown);
       }
-      zero.fail(`Zero couldn't make ${picked.name}: ${errorText(e)}`);
+      zero.fail(`Zero couldn't make ${picked.name}: ${errorText(error)}`);
       // Its name and picks back in the form: there at once if the user is still where making it left them.
       refused = picked;
       if (router.state.location.pathname === "/") {
@@ -130,13 +130,13 @@ function NewWorkspace() {
               >
                 <span className="border-faint after:bg-faint relative size-[18px] rounded-full border after:absolute after:top-1/2 after:left-1/2 after:h-px after:w-[18px] after:-translate-1/2 after:-rotate-45" />
               </button>
-              {Object.entries(workspaceColors).map(([name, value]) => (
+              {Object.entries(workspaceColors).map(([colorName, value]) => (
                 <button
-                  aria-label={name}
-                  aria-pressed={color === name}
+                  aria-label={colorName}
+                  aria-pressed={color === colorName}
                   className={cell}
-                  key={name}
-                  onClick={() => setColor(name)}
+                  key={colorName}
+                  onClick={() => setColor(colorName)}
                   type="button"
                 >
                   <span

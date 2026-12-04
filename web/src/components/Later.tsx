@@ -39,8 +39,8 @@ export function NewNote({
     const { id, made } = zero.saveNote(note, artifact);
     // Refused: the words are back in the box for the next New note.
     const [said, details] = [note, artifact];
-    made.catch((e) => {
-      zero.fail(`Zero couldn't save it: ${errorText(e)}`);
+    made.catch((error) => {
+      zero.fail(`Zero couldn't save it: ${errorText(error)}`);
       setNote(said);
       setArtifact(details);
     });

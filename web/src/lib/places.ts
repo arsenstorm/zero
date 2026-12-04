@@ -54,7 +54,7 @@ export function placeAt(
 export function whereTo(
   picked: string,
   here: { workspace: string; path: string },
-  kept: Kept,
+  given: Kept,
   lists: Lists
 ): { task: string } | "new" | null {
   const open = task(here.path);
@@ -64,7 +64,7 @@ export function whereTo(
   ) {
     return null;
   }
-  const last = kept[picked];
+  const last = given[picked];
   return last && spaceOf(last, lists) === picked ? { task: last } : "new";
 }
 

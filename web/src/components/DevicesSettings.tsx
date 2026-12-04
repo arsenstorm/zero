@@ -23,9 +23,9 @@ import { errorText, useZero, zero } from "../lib/zero";
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
 const put = (text: string) =>
   new Promise<void>((done, no) => {
-    copyWith(navigator.clipboard, text, (said) => no(new Error(said))).then(
-      () => done()
-    );
+    copyWith(navigator.clipboard, text, (message) =>
+      no(new Error(message))
+    ).then(() => done());
   });
 
 import { Confirm, Frame, InlineName, Section } from "./Settings";

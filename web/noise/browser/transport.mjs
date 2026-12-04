@@ -209,11 +209,11 @@ try {
   );
   const both = await Promise.all(
     [page, second].map((p, n) =>
-      p.evaluate(async (n) => {
+      p.evaluate(async (index) => {
         zeroProbe.s.send(JSON.stringify({ op: "workspaces", id: 1 }));
         const answer = await zeroProbe.until((l) => l.id === 1);
         return {
-          n,
+          n: index,
           answers: zeroProbe.lines.filter((l) => l.id === 1).length,
           ok: answer?.ok,
         };

@@ -135,7 +135,7 @@ function useAllow() {
       cancellable: boolean,
       allowing?: () => Promise<string | null>
     ) => {
-      const held = {
+      const holding = {
         waiting: true as const,
         cancel: cancellable ? cancel : undefined,
       };
@@ -144,10 +144,10 @@ function useAllow() {
         (() => {
           allowing().then(
             (refused) =>
-              current() && refused && setHeld({ ...held, allow, refused })
+              current() && refused && setHeld({ ...holding, allow, refused })
           );
         });
-      return current() && setHeld({ ...held, allow });
+      return current() && setHeld({ ...holding, allow });
     };
     const answered = () => current() && setHeld(null);
     work({ waiting, answered, signal: stop.signal }).then(
@@ -401,29 +401,29 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
         label="Loading your account"
         sample={out}
       >
-        {(step) => (
+        {(shown) => (
           <div className="flex flex-col gap-8">
-            {step.kind === "out" && (
+            {shown.kind === "out" && (
               <SignedOut
                 check={(email, why) => setStep({ kind: "check", email, why })}
                 code={(code, email) => setStep({ kind: "code", code, email })}
-                first={step.mode}
-                key={`${step.mode}-${step.note}`}
-                note={step.note}
+                first={shown.mode}
+                key={`${shown.mode}-${shown.note}`}
+                note={shown.note}
                 signedIn={signedIn}
               />
             )}
-            {step.kind === "check" && (
+            {shown.kind === "check" && (
               <CheckMail
                 back={() => setStep({ kind: "out", mode: "in" })}
-                email={step.email}
-                why={step.why}
+                email={shown.email}
+                why={shown.why}
               />
             )}
-            {step.kind === "verify" && (
-              <Verify done={(note) => refresh(note)} token={step.token} />
+            {shown.kind === "verify" && (
+              <Verify done={(note) => refresh(note)} token={shown.token} />
             )}
-            {step.kind === "reset" && (
+            {shown.kind === "reset" && (
               <Reset
                 done={() =>
                   setStep({
@@ -432,48 +432,48 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                     note: "Your password is set, and every session is signed out. Sign in with it.",
                   })
                 }
-                token={step.token}
+                token={shown.token}
               />
             )}
-            {step.kind === "code" && (
+            {shown.kind === "code" && (
               <ShowCode
-                code={step.code}
+                code={shown.code}
                 done={signedIn}
-                email={step.email}
-                noKey={step.noKey}
+                email={shown.email}
+                noKey={shown.noKey}
               />
             )}
-            {step.kind === "key" && (
+            {shown.kind === "key" && (
               <ShowKey
                 done={() =>
-                  step.after === "in"
+                  shown.after === "in"
                     ? refresh()
-                    : setStep({ kind: "passkey", email: step.email })
+                    : setStep({ kind: "passkey", email: shown.email })
                 }
-                email={step.email}
-                secretKey={step.key}
+                email={shown.email}
+                secretKey={shown.key}
               />
             )}
-            {step.kind === "passkey" && (
+            {shown.kind === "passkey" && (
               <OfferPasskey
                 done={(code) =>
                   code
-                    ? setStep({ kind: "code", code, email: step.email })
+                    ? setStep({ kind: "code", code, email: shown.email })
                     : refresh()
                 }
-                email={step.email}
+                email={shown.email}
               />
             )}
-            {step.kind === "in" && (
+            {shown.kind === "in" && (
               <SignedIn
                 join={(machine) =>
-                  setStep({ kind: "join", who: step.who, machine })
+                  setStep({ kind: "join", who: shown.who, machine })
                 }
                 newCode={(code, noKey) =>
                   setStep({
                     kind: "code",
                     code,
-                    email: step.who.user.email,
+                    email: shown.who.user.email,
                     noKey,
                   })
                 }
@@ -481,19 +481,19 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                   setStep({
                     kind: "key",
                     key,
-                    email: step.who.user.email,
+                    email: shown.who.user.email,
                     after,
                   })
                 }
-                note={step.note}
+                note={shown.note}
                 out={() => setStep({ kind: "out", mode: "in" })}
-                who={step.who}
+                who={shown.who}
               />
             )}
-            {step.kind === "join" && (
+            {shown.kind === "join" && (
               <Join
-                back={() => setStep({ kind: "in", who: step.who })}
-                machine={step.machine}
+                back={() => setStep({ kind: "in", who: shown.who })}
+                machine={shown.machine}
                 statement={<Statement />}
               />
             )}
@@ -837,8 +837,8 @@ function Reset({ token, done }: { token: string; done: () => void }) {
         resetPassword(
           token,
           String(new FormData(e.currentTarget).get("password"))
-        ).then(done, (e: Error) => {
-          setError(e.message);
+        ).then(done, (failure: Error) => {
+          setError(failure.message);
           return setBusy(false);
         });
       }}
@@ -1229,7 +1229,7 @@ type Ask =
 function SignedIn({
   who,
   note,
-  out,
+  out: signedOut,
   newKey,
   newCode,
   join,
@@ -1433,7 +1433,7 @@ function SignedIn({
             <button
               className={control}
               onClick={() =>
-                signOut().then(out, (e: Error) => setError(e.message))
+                signOut().then(signedOut, (e: Error) => setError(e.message))
               }
               type="button"
             >
@@ -1499,10 +1499,10 @@ function SignedIn({
         label="Loading machines and passkeys"
         sample={sampleLists}
       >
-        {(listed) => (
+        {(loaded) => (
           <div className="flex flex-col gap-8">
             <Section title="Machines">
-              {listed.machines.map((m) => (
+              {loaded.machines.map((m) => (
                 <Row
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
                   detail={`${m.mac.slice(0, 8)} · ${m === thisMac ? (keyless ? "No Secret Key on this machine" : host(m.relay)) : "Not joined from this browser"}`}
@@ -1534,7 +1534,7 @@ function SignedIn({
               ))}
               {canAttach && (
                 <Row
-                  detail={`Paired with this browser, not in your account yet.${listed.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
+                  detail={`Paired with this browser, not in your account yet.${loaded.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
                   title="This machine"
                 >
                   {held("attach") ?? (
@@ -1549,7 +1549,7 @@ function SignedIn({
                   )}
                 </Row>
               )}
-              {!(listed.machines.length || canAttach) && (
+              {!(loaded.machines.length || canAttach) && (
                 <Row
                   detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then."
                   title="No machine is in your account yet"
@@ -1579,7 +1579,7 @@ function SignedIn({
               }
               title="Passkeys and security keys"
             >
-              {listed.keys.map((k) => (
+              {loaded.keys.map((k) => (
                 <Row
                   detail={`Added ${stamp(Date.parse(k.createdAt))}`}
                   key={k.id}
@@ -1597,7 +1597,7 @@ function SignedIn({
                   </button>
                 </Row>
               ))}
-              {!listed.keys.length && (
+              {!loaded.keys.length && (
                 <Row
                   detail="Your password is the only way in."
                   title="None yet"
@@ -1714,7 +1714,7 @@ function SignedIn({
           action="Delete"
           detail="Your passkeys and the list of your machines go. Your machines keep their data and their Secret Key."
           onClose={() => setAsk(null)}
-          run={async () => sensitive.run(deleteAccount, out)}
+          run={async () => sensitive.run(deleteAccount, signedOut)}
           title="Delete your Zero account?"
         />
       )}

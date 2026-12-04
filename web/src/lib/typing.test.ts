@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { type At, type Key, keyGoes } from "./typing";
 
-const key = (key: string, held: Partial<Key> = {}): Key => ({
-  key,
+const key = (name: string, held: Partial<Key> = {}): Key => ({
+  key: name,
   meta: false,
   ctrl: false,
   alt: false,

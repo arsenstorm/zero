@@ -106,14 +106,14 @@ test("screens", async ({ page }) => {
   await shot(page, "selector-model");
   // Each agent's, found by typing: the details follow the highlighted row, nothing picked yet.
   const search = page.getByLabel("Search models");
-  for (const [words, name, agent] of [
+  for (const [words, name, shownAgent] of [
     ["gpt", "GPT-6.1", "codex"],
     ["glm", "glm-5.3", "opencode"],
   ]) {
     await search.fill(words);
     await page.keyboard.press("ArrowDown");
     await expect(page.getByLabel(`${name} details`)).toBeVisible();
-    await shot(page, `selector-${agent}`);
+    await shot(page, `selector-${shownAgent}`);
   }
   await search.fill("");
   await page.keyboard.press("Escape");
@@ -236,8 +236,8 @@ test("screens", async ({ page }) => {
   // On touch, a finger's 44 px for each of a row's buttons.
   if (test.info().project.name === "phone") {
     const queue = page.getByRole("region", { name: "Queued" });
-    for (const button of await queue.getByRole("button").all()) {
-      const hit = await button.evaluate((el) =>
+    for (const queued of await queue.getByRole("button").all()) {
+      const hit = await queued.evaluate((el) =>
         Math.max(
           el.getBoundingClientRect().height,
           Number.parseFloat(getComputedStyle(el, "::before").height) || 0
@@ -245,7 +245,7 @@ test("screens", async ({ page }) => {
       );
       expect(
         hit,
-        `${(await button.getAttribute("aria-label")) ?? (await button.textContent())}'s tap area`
+        `${(await queued.getAttribute("aria-label")) ?? (await queued.textContent())}'s tap area`
       ).toBeGreaterThanOrEqual(44);
     }
   }
@@ -1173,7 +1173,7 @@ test("join", async ({ browser, baseURL }) => {
     relay: "https://relay.example",
     mac: "a1b2c3d4e5f60718",
   };
-  const answers: Record<string, unknown> = {
+  const replies: Record<string, unknown> = {
     ok: { ok: true },
     "get-session": {
       user: { id: "u1", email: "you@home.example" },
@@ -1212,8 +1212,8 @@ test("join", async ({ browser, baseURL }) => {
         "/api/auth/",
         ""
       );
-      return path in answers
-        ? route.fulfill({ json: answers[path] })
+      return path in replies
+        ? route.fulfill({ json: replies[path] })
         : route.fulfill({ status: 404, json: {} });
     });
     return [context, await context.newPage()] as const;

@@ -90,12 +90,12 @@ export function McpSettings() {
   const retry = error && !servers ? read : undefined;
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
-    const read = () => {
+    const readServers = () => {
       zero.state.status === "ready" &&
         zero.loadMcpServers().catch(() => undefined);
     };
-    addEventListener("focus", read);
-    return () => removeEventListener("focus", read);
+    addEventListener("focus", readServers);
+    return () => removeEventListener("focus", readServers);
   }, []);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
@@ -120,7 +120,7 @@ export function McpSettings() {
     <Frame error={error} retry={retry} title="MCP servers">
       {!retry && (
         <Skeleton data={servers} label="Loading the servers" sample={sample}>
-          {(servers) => (
+          {(listed) => (
             <Section
               accessory={
                 <button
@@ -136,7 +136,7 @@ export function McpSettings() {
               }
               title="Zero's servers"
             >
-              {servers.map((s) => {
+              {listed.map((s) => {
                 // Zero signs in to it itself (it says which it does): what it knows of that, beside its name.
                 const needs = !s.signedIn && (s.waiting || s.notNow);
                 const items = (
@@ -241,7 +241,7 @@ export function McpSettings() {
                   </RowMenu>
                 );
               })}
-              {!servers.length && (
+              {!listed.length && (
                 <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet
                 </li>
@@ -321,9 +321,9 @@ function EditServer({
       await zero.saveMcpServer(sent);
       saved();
       onClose();
-    } catch (e) {
+    } catch (failure) {
       setError(
-        `Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`
+        `Zero couldn't save it: ${failure instanceof Error ? failure.message : String(failure)}`
       );
       setBusy(false);
     }
