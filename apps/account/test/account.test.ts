@@ -14,11 +14,13 @@ import {
   mails,
   NEW,
   PASSWORD,
+  passkeyIn,
   passkeySignIn,
   signedIn,
   signedUp,
   verify,
 } from "./helpers";
+import { registration } from "./webauthn";
 
 const rows = async (table: string) =>
   (
@@ -41,6 +43,21 @@ async function attach(browser: Browser, address: string, mac: Mac) {
   const challenge = await browser.challenge();
   return browser.json("/zero/devices/attach", {
     body: await mac.statement(address, challenge),
+  });
+}
+
+/** A wrapped Secret Key's shape (0x01 and 54 bytes): the server can't tell a real one from this. */
+const blobOf = (version = 1, length = 55) =>
+  btoa(
+    String.fromCharCode(
+      version,
+      ...crypto.getRandomValues(new Uint8Array(length - 1))
+    )
+  );
+
+function keep(browser: Browser, credentialID: string, mac: Mac, blob: string) {
+  return browser.json("/zero/wrap", {
+    body: { blob, credentialID, signing: mac.signing },
   });
 }
 
@@ -76,6 +93,8 @@ describe("the allow-list", () => {
         "/zero/devices",
         "/zero/devices/attach",
         "/zero/devices/remove",
+        "/zero/wrap",
+        "/zero/wrap/drop",
         "/ok",
       ].sort()
     );
@@ -551,6 +570,8 @@ describe("the wall: a session, a reset or a backup code alone admits no device",
     const mac = await Mac.make();
     const owner = await passkeySignIn(key, id);
     expect((await attach(owner, address, mac)).status).toBe(200);
+    const wrapped = blobOf();
+    expect((await keep(owner, id, mac, wrapped)).status).toBe(200);
     // Three ways in: a password sign-in after a reset, and a backup code (the passkey account can't reset by
     // e-mail, so the reset runs on a second, password-only account with the same Mac's listing in view).
     const backup = (await backupSignIn(address, code)).browser;
@@ -587,6 +608,8 @@ describe("the wall: a session, a reset or a backup code alone admits no device",
     }
     const everything = seen.join("\n");
     expect(everything).not.toMatch(/Z1-|admit|endorsement|secret/iu);
+    // The wrapped key reaches only a sign-in with its own passkey.
+    expect(everything).not.toContain(wrapped);
     const devices = await rows("device");
     for (const row of devices) {
       expect(Object.keys(row).sort()).toEqual(
@@ -595,9 +618,15 @@ describe("the wall: a session, a reset or a backup code alone admits no device",
     }
     const dump = JSON.stringify(
       await Promise.all(
-        ["user", "session", "account", "verification", "passkey", "device"].map(
-          rows
-        )
+        [
+          "user",
+          "session",
+          "account",
+          "verification",
+          "passkey",
+          "device",
+          "wrap",
+        ].map(rows)
       )
     );
     expect(dump).not.toMatch(/Z1-|endorsement/u);
@@ -808,5 +837,133 @@ describe("the recorded mail", () => {
       );
       expect(response.status, JSON.stringify(changed)).toBe(404);
     }
+  });
+});
+
+describe("the Secret Key kept with a passkey", () => {
+  /** An account with passkeys A and B, a machine attached, and a fresh sign-in with A. */
+  async function twoPasskeys() {
+    const a = await withPasskey();
+    const mac = await Mac.make();
+    const inA = await passkeySignIn(a.key, a.id);
+    expect((await attach(inA, a.email, mac)).status).toBe(200);
+    const b = await addPasskey(inA);
+    expect(b.status, JSON.stringify(b.body)).toBe(200);
+    return { ...a, b, inA, mac };
+  }
+
+  test("a sign-in with that passkey answers its blobs; another passkey's sign-in doesn't", async () => {
+    const { key, id, b, inA, mac } = await twoPasskeys();
+    const wrapped = blobOf();
+    expect((await keep(inA, id, mac, wrapped)).body).toEqual({ kept: true });
+    expect((await passkeyIn(key, id)).body.wraps).toEqual({
+      [mac.signing]: wrapped,
+    });
+    expect((await passkeyIn(b.key, b.id)).body.wraps).toEqual({});
+    // Kept again: the one before is replaced.
+    const again = blobOf();
+    expect((await keep(inA, id, mac, again)).status).toBe(200);
+    expect((await passkeyIn(key, id)).body.wraps).toEqual({
+      [mac.signing]: again,
+    });
+  });
+
+  test("refused: a password session, another passkey's id, an unlisted machine, a bad blob, a stale session", async () => {
+    const { email: address, userId, id, b, inA, mac } = await twoPasskeys();
+    const password = await signedIn(address);
+    expect((await keep(password, id, mac, blobOf())).status).toBe(403);
+    expect((await keep(inA, b.id, mac, blobOf())).status).toBe(403);
+    expect((await keep(inA, id, await Mac.make(), blobOf())).status).toBe(404);
+    expect((await keep(inA, id, mac, blobOf(2))).status).toBe(400);
+    expect((await keep(inA, id, mac, blobOf(1, 54))).status).toBe(400);
+    expect((await keep(inA, id, mac, "not base64!")).status).toBe(400);
+    await age(userId);
+    expect((await keep(inA, id, mac, blobOf())).status).toBe(403);
+    expect(await rows("wrap")).not.toContainEqual(
+      expect.objectContaining({ userId })
+    );
+  });
+
+  test("a passkey's answer that carries extension results other than credProps is refused, at sign-in and at registration", async () => {
+    const { key, id } = await withPasskey();
+    const prf = { prf: { results: { first: "AAAA" } } };
+    expect((await passkeyIn(key, id, prf)).status).toBe(403);
+    expect((await passkeyIn(key, id, { prf: { enabled: true } })).status).toBe(
+      403
+    );
+    // What today's page posts (toJSON() after simplewebauthn's credProps) still goes through.
+    expect((await passkeyIn(key, id, { credProps: { rk: true } })).status).toBe(
+      200
+    );
+    // A second passkey needs a passkey sign-in.
+    const browser = await passkeySignIn(key, id);
+    const options = await browser.json("/passkey/generate-register-options");
+    const response = {
+      ...(await registration(options.body)),
+      clientExtensionResults: prf,
+    };
+    expect(
+      (
+        await browser.json("/passkey/verify-registration", {
+          body: { response },
+        })
+      ).status
+    ).toBe(403);
+    const today = {
+      ...(await registration(options.body)),
+      clientExtensionResults: { credProps: { rk: true } },
+    };
+    expect(
+      (
+        await browser.json("/passkey/verify-registration", {
+          body: { response: today },
+        })
+      ).status
+    ).toBe(200);
+  });
+
+  test("removing a passkey drops its blobs and names their machines; the other passkey's stay", async () => {
+    const { key, id, b, inA, mac, row } = await twoPasskeys();
+    await keep(inA, id, mac, blobOf());
+    const inB = await passkeySignIn(b.key, b.id);
+    await keep(inB, b.id, mac, blobOf());
+    const removed = await inB.json("/passkey/delete-passkey", {
+      body: { id: row },
+    });
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect(removed.body.hadKeysFor).toEqual([mac.signing]);
+    expect((await rows("wrap")).filter((w) => w.passkeyId === row)).toEqual([]);
+    expect((await passkeyIn(b.key, b.id)).body.wraps).toHaveProperty(
+      mac.signing
+    );
+    expect((await passkeyIn(key, id)).status).not.toBe(200);
+  });
+
+  test("dropping by machine: one passkey's blob, or every passkey's; removing the machine drops them", async () => {
+    const { key, id, b, inA, mac, email: address } = await twoPasskeys();
+    const other = await Mac.make();
+    expect((await attach(inA, address, other)).status).toBe(200);
+    await keep(inA, id, mac, blobOf());
+    await keep(inA, id, other, blobOf());
+    const inB = await passkeySignIn(b.key, b.id);
+    await keep(inB, b.id, mac, blobOf());
+    // One passkey's, from any session.
+    const password = await signedIn(address);
+    await password.json("/zero/wrap/drop", {
+      body: { credentialID: b.id, signing: mac.signing },
+    });
+    expect(Object.keys((await passkeyIn(b.key, b.id)).body.wraps)).toEqual([]);
+    expect(Object.keys((await passkeyIn(key, id)).body.wraps).sort()).toEqual(
+      [mac.signing, other.signing].sort()
+    );
+    // Every passkey's, for a new Secret Key on that machine.
+    await password.json("/zero/wrap/drop", { body: { signing: mac.signing } });
+    expect(Object.keys((await passkeyIn(key, id)).body.wraps)).toEqual([
+      other.signing,
+    ]);
+    await password.json("/zero/devices/remove", {
+      body: { signing: other.signing },
+    });
+    expect((await passkeyIn(key, id)).body.wraps).toEqual({});
   });
 });

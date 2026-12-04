@@ -144,19 +144,20 @@ function der(raw: Uint8Array) {
   return new Uint8Array([0x30, body.length, ...body]);
 }
 
+// Each sign-in counts one more, as an authenticator's does: the server refuses a count that doesn't grow.
+let signCount = 0;
+
 /** The browser's answer to `options` (from generate-authenticate-options), signed by the passkey `id` with `key`. */
 export async function assertion(
   options: { challenge: string; rpId?: string },
   key: CryptoKeyPair,
   id: string
 ) {
+  signCount += 1;
   const authenticatorData = new Uint8Array([
     ...(await sha256(new TextEncoder().encode(options.rpId ?? "localhost"))),
     0x05, // user present, user verified
-    0,
-    0,
-    0,
-    1,
+    ...new Uint8Array(new Uint32Array([signCount]).buffer).reverse(),
   ]);
   const clientDataJSON = new TextEncoder().encode(
     JSON.stringify({

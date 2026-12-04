@@ -27,6 +27,8 @@ import {
 const SIGN_UP = "/sign-up/email";
 const ATTACH = "/zero/devices/attach";
 const BACKUP_SIGN_IN = "/zero/backup/sign-in";
+const WRAP = "/zero/wrap";
+const PASSKEY_IN = "/passkey/verify-authentication";
 
 /** Every endpoint the server answers. One a later better-auth adds stays closed until it is named here. */
 export const ALLOWED = new Set([
@@ -58,17 +60,26 @@ export const ALLOWED = new Set([
   "/zero/devices",
   ATTACH,
   "/zero/devices/remove",
+  WRAP,
+  "/zero/wrap/drop",
   "/ok",
 ]);
 
 /** How a session was signed in, by the endpoint that made it. Anything else is never strong. */
 const METHODS: Record<string, string> = {
-  "/passkey/verify-authentication": "passkey",
+  [PASSKEY_IN]: "passkey",
   "/sign-in/email": "password",
   "/verify-email": "email",
   [BACKUP_SIGN_IN]: "backup",
 };
 export const methodOf = (path: string | undefined) => METHODS[path ?? ""] ?? "";
+/** The credential a passkey sign-in was made with (the plugin found it by this id and verified it), else none. */
+export const passkeyOf = (
+  context: { path?: string; body?: unknown } | null | undefined
+) =>
+  context?.path === PASSKEY_IN
+    ? text((context.body as { response?: Body } | undefined)?.response?.id)
+    : "";
 const STRONG_METHODS = new Set(["passkey", "backup"]);
 
 const FRESH_AGE = 10 * 60 * 1000;
@@ -83,6 +94,7 @@ const FRESH = new Set([
   "/zero/backup/new",
   "/zero/password",
   ATTACH,
+  WRAP,
 ]);
 /** Once the account has a passkey: a sign-in by passkey or backup code, so a phished password can't lock the owner out. */
 const STRONG = new Set([
@@ -133,6 +145,22 @@ const statementSchema = machineSchema.extend({
 
 type Body = Record<string, unknown>;
 const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** A wrapped Secret Key (design-passkey-join.md): 0x01, a 12-byte IV, the 26 symbols and the 16-byte tag, base64. */
+const BLOB_LENGTH = 1 + 12 + 26 + 16;
+const blob = z.string().refine((s) => {
+  try {
+    const bytes = atob(s);
+    return bytes.length === BLOB_LENGTH && bytes.charCodeAt(0) === 1;
+  } catch {
+    return false;
+  }
+}, "a wrapped Secret Key");
+interface Wrap {
+  blob: string;
+  passkeyId: string;
+  signing: string;
+}
 const refuse = (message: string, code?: string) =>
   new APIError("FORBIDDEN", code ? { code, message } : { message });
 
@@ -285,6 +313,18 @@ export function gate() {
     ) {
       throw refuse("a passkey takes no name here");
     }
+    // A PRF output in the body would hand the server the passkey's wrap key: the page posts none, and a page that
+    // does is refused, so the bug shows. Only credProps passes (simplewebauthn asks for it at registration; it holds
+    // one boolean); simplewebauthn reads none of these results.
+    if (
+      (path === PASSKEY_IN || path === "/passkey/verify-registration") &&
+      Object.keys(
+        ((body.response as Body | undefined)?.clientExtensionResults ??
+          {}) as Body
+      ).some((name) => name !== "credProps")
+    ) {
+      throw refuse("a passkey's answer goes with no extension results here");
+    }
     if (path === "/verify-email") {
       await checkSignUpPassword(ctx);
     }
@@ -347,8 +387,43 @@ export function after(env: MailEnv) {
         return ctx.json({ ...returned, backupCode: code });
       }
     }
+    if (path === PASSKEY_IN) {
+      // This passkey's wrapped keys, for the page to open with its PRF output: in this answer only.
+      const user = returned.user as { id?: string } | undefined;
+      const passkey = await ctx.context.adapter.findOne<{ id: string }>({
+        model: "passkey",
+        where: [
+          { field: "userId", value: text(user?.id) },
+          { field: "credentialID", value: passkeyOf(ctx) },
+        ],
+      });
+      const rows = passkey
+        ? await ctx.context.adapter.findMany<Wrap>({
+            model: "wrap",
+            where: [{ field: "passkeyId", value: passkey.id }],
+          })
+        : [];
+      return ctx.json({
+        ...returned,
+        wraps: Object.fromEntries(rows.map((w) => [w.signing, w.blob])),
+      });
+    }
     if (path === "/passkey/delete-passkey") {
+      // Its blobs go; the keys it opened before stay opened, so the page names the machines to give a new Secret Key.
+      const where = [
+        { field: "userId", value: text(session?.user.id) },
+        { field: "passkeyId", value: text((ctx.body as Body | undefined)?.id) },
+      ];
+      const rows = await ctx.context.adapter.findMany<Wrap>({
+        model: "wrap",
+        where,
+      });
+      await ctx.context.adapter.deleteMany({ model: "wrap", where });
       await mail(words.passkeyRemoved());
+      return ctx.json({
+        ...returned,
+        hadKeysFor: rows.map((w) => w.signing),
+      });
     }
     if (path === "/change-password") {
       await mail(words.passwordChanged());
@@ -363,7 +438,7 @@ async function addDevice(ctx: Ctx, userId: string, machine: Machine) {
   });
 }
 
-/** zero(): the device table, the backup code's column, and the account's own endpoints. */
+/** zero(): the device and wrap tables, the backup code's column, and the account's own endpoints. */
 export function zero(env: MailEnv) {
   const mailTo = (ctx: Ctx, to: string, m: { subject: string; text: string }) =>
     ctx.context.runInBackgroundOrAwait(send(env, { to, ...m }));
@@ -563,13 +638,12 @@ export function zero(env: MailEnv) {
           ) {
             throw new APIError("NOT_FOUND");
           }
-          await ctx.context.adapter.delete({
-            model: "device",
-            where: [
-              { field: "userId", value: userId },
-              { field: "signing", value: ctx.body.signing },
-            ],
-          });
+          const where = [
+            { field: "userId", value: userId },
+            { field: "signing", value: ctx.body.signing },
+          ];
+          await ctx.context.adapter.delete({ model: "device", where });
+          await ctx.context.adapter.deleteMany({ model: "wrap", where });
           return ctx.json({ removed: true });
         }
       ),
@@ -606,6 +680,95 @@ export function zero(env: MailEnv) {
           });
         }
       ),
+      zeroWrap: createAuthEndpoint(
+        WRAP,
+        {
+          body: z.object({
+            blob,
+            credentialID: z.string().min(1).max(1024),
+            signing: key32,
+          }),
+          method: "POST",
+          use: [sessionMiddleware],
+        },
+        async (ctx) => {
+          const c = ctx as unknown as Ctx;
+          const { user, session } = ctx.context.session;
+          const { credentialID, signing, blob: wrapped } = ctx.body;
+          // Only the passkey this session was signed in with: a cookie from another passkey's session can't
+          // overwrite this one's blobs.
+          if (
+            (session as { passkey?: string | null }).passkey !== credentialID
+          ) {
+            throw refuse(
+              "Sign in with that passkey to keep your Secret Key with it.",
+              "PASSKEY_NEEDED"
+            );
+          }
+          const passkey = await ctx.context.adapter.findOne<{ id: string }>({
+            model: "passkey",
+            where: [
+              { field: "userId", value: user.id },
+              { field: "credentialID", value: credentialID },
+            ],
+          });
+          if (!(passkey && (await listed(c, user.id)).includes(signing))) {
+            throw new APIError("NOT_FOUND");
+          }
+          const where = [
+            { field: "passkeyId", value: passkey.id },
+            { field: "signing", value: signing },
+          ];
+          // Delete, then write: D1 has no transactions; the unique index refuses a second row from a race.
+          await ctx.context.adapter.deleteMany({ model: "wrap", where });
+          await ctx.context.adapter.create({
+            data: {
+              blob: wrapped,
+              createdAt: new Date(),
+              passkeyId: passkey.id,
+              signing,
+              userId: user.id,
+            },
+            model: "wrap",
+          });
+          return ctx.json({ kept: true });
+        }
+      ),
+      zeroWrapDrop: createAuthEndpoint(
+        "/zero/wrap/drop",
+        {
+          body: z.object({
+            credentialID: z.string().min(1).max(1024).optional(),
+            signing: key32,
+          }),
+          method: "POST",
+          use: [sessionMiddleware],
+        },
+        async (ctx) => {
+          // Any session: dropping only ever costs a typed key once more. One passkey's blob, or every passkey's (a
+          // new Secret Key on that machine).
+          const userId = ctx.context.session.user.id;
+          const where = [
+            { field: "userId", value: userId },
+            { field: "signing", value: ctx.body.signing },
+          ];
+          if (ctx.body.credentialID) {
+            const passkey = await ctx.context.adapter.findOne<{ id: string }>({
+              model: "passkey",
+              where: [
+                { field: "userId", value: userId },
+                { field: "credentialID", value: ctx.body.credentialID },
+              ],
+            });
+            if (!passkey) {
+              return ctx.json({ dropped: true });
+            }
+            where.push({ field: "passkeyId", value: passkey.id });
+          }
+          await ctx.context.adapter.deleteMany({ model: "wrap", where });
+          return ctx.json({ dropped: true });
+        }
+      ),
     },
     id: "zero",
     schema: {
@@ -616,6 +779,20 @@ export function zero(env: MailEnv) {
           noise: { required: true, type: "string" },
           relay: { required: true, type: "string" },
           signing: { required: true, type: "string", unique: true },
+          userId: {
+            index: true,
+            references: { field: "id", model: "user", onDelete: "cascade" },
+            required: true,
+            type: "string",
+          },
+        },
+      },
+      wrap: {
+        fields: {
+          blob: { required: true, type: "string" },
+          createdAt: { required: true, type: "date" },
+          passkeyId: { required: true, type: "string" },
+          signing: { required: true, type: "string" },
           userId: {
             index: true,
             references: { field: "id", model: "user", onDelete: "cascade" },

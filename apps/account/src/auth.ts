@@ -5,7 +5,7 @@
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { type MailEnv, send, words } from "./mail";
-import { after, gate, methodOf, zero } from "./zero";
+import { after, gate, methodOf, passkeyOf, zero } from "./zero";
 
 export type Env = MailEnv & {
   DB: D1Database;
@@ -62,7 +62,7 @@ export function account(
     database: env.DB,
     databaseHooks: {
       // better-auth always writes the user agent (no switch): a session keeps neither it nor an IP. It keeps how it was
-      // signed in, which the gate reads for the strong changes.
+      // signed in, which the gate reads for the strong changes, and by a passkey, which one (/zero/wrap).
       session: {
         create: {
           before: async (session, context) => ({
@@ -70,6 +70,7 @@ export function account(
               ...session,
               ipAddress: "",
               method: methodOf(context?.path),
+              passkey: passkeyOf(context),
               userAgent: "",
             },
           }),
@@ -125,6 +126,7 @@ export function account(
     session: {
       additionalFields: {
         method: { input: false, required: false, type: "string" },
+        passkey: { input: false, required: false, type: "string" },
       },
       freshAge: 600,
     },

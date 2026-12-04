@@ -238,14 +238,29 @@ export async function addPasskey(browser: Browser) {
   return { body, id: response.id, key, row: String(body?.id ?? ""), status };
 }
 
-/** A passkey sign-in in a new browser. */
-export async function passkeySignIn(key: CryptoKeyPair, id: string) {
+/** A passkey sign-in in a new browser, its answer as given; `extensions` stands for the page's clientExtensionResults. */
+export async function passkeyIn(
+  key: CryptoKeyPair,
+  id: string,
+  extensions: Record<string, unknown> = {}
+) {
   const browser = new Browser();
   const options = await browser.json("/passkey/generate-authenticate-options");
-  const { status, body } = await browser.json(
-    "/passkey/verify-authentication",
-    { body: { response: await assertion(options.body, key, id) } }
-  );
+  const response = {
+    ...(await assertion(options.body, key, id)),
+    clientExtensionResults: extensions,
+  };
+  return {
+    browser,
+    ...(await browser.json("/passkey/verify-authentication", {
+      body: { response },
+    })),
+  };
+}
+
+/** A passkey sign-in in a new browser. */
+export async function passkeySignIn(key: CryptoKeyPair, id: string) {
+  const { browser, status, body } = await passkeyIn(key, id);
   if (status !== 200) {
     throw new Error(`passkey sign-in: ${status} ${JSON.stringify(body)}`);
   }
