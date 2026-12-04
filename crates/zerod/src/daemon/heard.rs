@@ -55,6 +55,9 @@ impl Daemon {
                     daemon.switching.lock().unwrap().remove(&id);
                     return;
                 }
+                // ponytail: a thread that can't be copied resumes as a new one there (Codex says no record).
+                let snapshot = session.snapshot();
+                let _ = daemon.carry_thread(&snapshot, &next, snapshot.permissions);
                 session.change(Change::Usage { usage: crate::model::Usage::default() });
                 session.change(Change::SignedIn { signin: Some(next.id) });
                 session.change(Change::Status { status: Status::Offline, turn: None, error: None });

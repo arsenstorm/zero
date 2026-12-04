@@ -926,6 +926,18 @@ fn a_task_reaches_no_codex_sign_in_or_socket() {
         let python = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
         let connect = format!("python3 -I -c '{python}' '{}'", short.join("s.sock").display());
         assert!(!runs(&w, &connect), "{name}: a task reached the user's Codex app");
+        // The user's Codex app's browser sockets, in one folder of /tmp every Codex shares.
+        let browser = PathBuf::from("/tmp/codex-browser-use");
+        if std::fs::create_dir_all(&browser).is_ok() {
+            let socket = browser.join(format!("zero-test-{name}-{}.sock", std::process::id()));
+            let _ = std::fs::remove_file(&socket);
+            if let Ok(listener) = std::os::unix::net::UnixListener::bind(&socket) {
+                std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+                let reach = format!("python3 -I -c '{python}' '{}'", socket.display());
+                assert!(!runs(&w, &reach), "{name}: a task reached the user's Codex app's browser");
+                let _ = std::fs::remove_file(&socket);
+            }
+        }
         assert!(!runs(&w, &format!("ls '{}'", ipc.display())), "{name}: a task listed its socket's folder");
         let _ = std::fs::remove_file(&short);
     }
@@ -945,35 +957,61 @@ fn an_auto_task_in_home_writes_nothing_of_the_user_s_codex() {
     assert!(runs_in(&w, &w.home, "echo x > in-home.txt"), "its own folder is still its own");
 }
 
-/// A Codex account's home is its tasks' own folder (OWN), shared by its Auto and Unrestricted tasks and by zerod's own
-/// runs of Codex there: a task writes its threads and state, never what Codex loads and runs (its config, hooks, rules,
-/// skills, plugins, prompts, AGENTS.md), neither through zerod's links to the user's nor by putting its own in their place.
+/// A Codex account's folder has a home per mode (signins.rs): an Auto task's own folder is its Auto home, an
+/// Unrestricted one's the account's folder. A task writes its threads and state, never what Codex loads and runs (its
+/// config, hooks, rules, skills, plugins, prompts, AGENTS.md, in any letter case), through zerod's links or in their
+/// place; an Auto task reaches nothing of the Unrestricted home; no task reaches another account's sign-in, nor links it.
 #[test]
 fn a_codex_task_writes_its_threads_never_what_codex_loads() {
+    let homes_of = |w: &World| w.beside.join("zerod/codex-homes");
     for (name, permissions) in [("cl", Permissions::Auto), ("cv", Permissions::Unrestricted)] {
         let w = world_as(name, permissions);
-        let homes = w.beside.join("zerod/codex-homes");
-        let own = homes.join("a");
+        let account = homes_of(&w).join("acct");
+        let (auto, free) = (account.join("a"), account.join("u"));
         write(&w.home.join(".codex/config.toml"), "model = \"m\"");
-        write(&homes.join("b/auth.json"), "{\"tokens\":{}}");
-        std::fs::create_dir_all(&own).unwrap();
-        std::os::unix::fs::symlink(w.home.join(".codex/config.toml"), own.join("config.toml")).unwrap();
+        write(&auto.join("auth.json"), "{\"tokens\":{}}");
+        write(&homes_of(&w).join("other/a/auth.json"), "{\"tokens\":{}}");
+        std::fs::create_dir_all(&free).unwrap();
+        std::os::unix::fs::symlink("../a/auth.json", free.join("auth.json")).unwrap();
+        let (home, own) = match permissions {
+            Permissions::Auto => (auto.clone(), auto.clone()),
+            Permissions::Unrestricted => (free.clone(), account.clone()),
+        };
+        std::os::unix::fs::symlink(w.home.join(".codex/config.toml"), home.join("config.toml")).unwrap();
         let run = |command: &str| {
             let argv = wrapped(&w.file, &(own.clone(), false), &["/bin/sh", "-c", command]);
             Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
         };
-        let session = own.join("sessions/2026/12/04/rollout-t.jsonl");
+        let session = home.join("sessions/2026/12/04/rollout-t.jsonl");
         assert!(run(&format!("mkdir -p \"$(dirname '{0}')\" && echo x > '{0}'", session.display())), "{name}: its own threads");
-        assert!(run(&format!("echo x > '{}'", own.join("state_5.sqlite").display())), "{name}: its own state");
-        assert!(run(&format!("echo x > '{}'", own.join("auth.json").display())), "{name}: its sign-in, which Codex refreshes");
-        assert!(run(&format!("cat '{}'", own.join("config.toml").display())), "{name}: the user's config, read");
-        for rest in ["config.toml", "hooks.json", "AGENTS.md", "rules/default.rules", "skills/s/SKILL.md", "plugins/p/x", "prompts/p.md"] {
-            let path = own.join(rest);
-            let wrote = run(&format!("rm -f '{0}'; mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
-            assert!(!wrote, "{name}: a task wrote {rest} in its Codex home");
+        assert!(run(&format!("echo x > '{}'", home.join("state_5.sqlite").display())), "{name}: its own state");
+        assert!(run(&format!("cat '{0}' && echo '{{}}' > '{0}'", home.join("auth.json").display())), "{name}: its sign-in");
+        assert!(run(&format!("cat '{}'", home.join("config.toml").display())), "{name}: the user's config, read");
+        for rest in [
+            "config.toml",
+            "hooks.json",
+            "AGENTS.md",
+            "agents.md",
+            "Rules/default.rules",
+            "skills/s/SKILL.md",
+            "plugins/p/x",
+            "prompts/p.md",
+        ] {
+            for at in [&auto, &free] {
+                let path = at.join(rest);
+                let wrote = run(&format!("rm -f '{0}'; mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
+                assert!(!wrote, "{name}: a task wrote {rest} in {}", path.display());
+            }
         }
-        assert!(own.join("config.toml").symlink_metadata().unwrap().file_type().is_symlink(), "{name}: the link stays");
-        assert!(!run(&format!("cat '{}'", homes.join("b/auth.json").display())), "{name}: another account's sign-in");
+        assert!(home.join("config.toml").symlink_metadata().unwrap().file_type().is_symlink(), "{name}: the link stays");
+        if permissions == Permissions::Auto {
+            assert!(!run(&format!("ls '{}'", free.display())), "an Auto task listed the Unrestricted home");
+            assert!(!run(&format!("echo x > '{}'", free.join("shell_snapshots/s.sh").display())), "and planted in it");
+        }
+        let theirs = homes_of(&w).join("other/a/auth.json");
+        assert!(!run(&format!("cat '{}'", theirs.display())), "{name}: another account's sign-in");
+        let linked = format!("ln '{}' '{1}'; cat '{1}'", theirs.display(), home.join("x").display());
+        assert!(!run(&linked), "{name}: another account's sign-in, through a hard link in its own home");
     }
 }
 

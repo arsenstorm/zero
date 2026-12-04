@@ -531,11 +531,18 @@ impl Daemon {
             Some(signin) => self.signins.task_environment(signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
             None => vec![],
         };
-        // A Codex thread is kept in its account's home: its latest record goes with it from another account's, or the user's.
+        // A Codex account has a home per mode, its own folder that home (Auto) or the account's (Unrestricted). A thread
+        // taken in from the user's own Codex (or a task from before) gets the user's record there, if it has none.
         if conversation.provider == Provider::Codex
-            && let (Some(signin), Some(thread)) = (signin.as_ref(), conversation.thread.as_deref())
+            && let Some(signin) = signin.as_ref()
         {
-            self.signins.carry_thread(signin, thread)?;
+            let (home, own) = self.signins.codex_home(signin, conversation.permissions)?;
+            env.retain(|(name, _)| name != "CODEX_HOME");
+            env.push(("CODEX_HOME".into(), home.to_string_lossy().into()));
+            env.push(("ZERO_AGENT_HOME".into(), own.to_string_lossy().into()));
+            if let Some(thread) = conversation.thread.as_deref() {
+                self.signins.carry_thread(None, &home, thread)?;
+            }
         }
         // The standalone's OpenCode tasks: OpenCode's folders of Zero's own, never the user's (seatbelt.rs).
         if conversation.provider == Provider::Opencode {

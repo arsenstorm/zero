@@ -240,7 +240,7 @@ pub fn codex_app_server(subagents: bool) -> Vec<String> {
 }
 
 /// Codex under the profile: no Keychain, so its servers' sign-ins in its home.
-const CODEX_IN_PROFILE: &[&str] = &["-c", "mcp_oauth_credentials_store=\"file\""];
+pub const CODEX_IN_PROFILE: &[&str] = &["-c", "mcp_oauth_credentials_store=\"file\""];
 
 /// `args` run through the user's login shell, so their PATH (nvm, ~/.local/bin, Homebrew) finds the provider's CLI.
 pub fn login_shell(args: &[&str]) -> Vec<String> {

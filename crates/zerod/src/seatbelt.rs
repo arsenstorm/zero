@@ -176,11 +176,11 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (allow default)
 ; Zero's state: every ~/.zero* folder (every build's, and copies of them) and this standalone's, but the agent's own Claude
 ; folder, environment and skills.
-(deny file-read* file-write* (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
+(deny file-read* file-write* file-link file-clone (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
 (allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}) (subpath {sealed}))
 ; Where uploads were kept before they moved out (device_ops::move_uploads): a link to them, for paths messages name.
 (allow file-read* (literal {old_uploads}))
-(allow file-read* file-write* (subpath (param "OWN")))
+(allow file-read* file-write* file-link file-clone (subpath (param "OWN")))
 ; Its git's signing key, hooks, credential helper and signer, where Zero keeps them (git.rs: in a Zero folder), each when
 ; its git's config names that very path: a config that names another (the user's global one is a task's to write when
 ; Unrestricted, and anyone's to get wrong) opens nothing of Zero's. The standalone's agents get no key file: they sign
@@ -433,21 +433,33 @@ fn codex_rules(home: &Path, beside: &Path) -> String {
             above.insert(format!("(literal {})", quoted(&ancestor.to_string_lossy())));
         }
     }
-    let loads = crate::signins::CODEX_LOADS.iter().map(|name| regex_escaped(name)).collect::<Vec<_>>().join("|");
+    // In any letter case: the disk's names are (APFS by default), so Codex opens `agents.md` as AGENTS.md.
+    let loads = crate::signins::CODEX_LOADS.iter().map(|name| any_case(&regex_escaped(name))).collect::<Vec<_>>().join("|");
     format!(
         r#"; The user's own Codex runs outside every profile (codex_rules).
 (deny file-read* file-write* file-link file-clone {secrets})
 (deny file-write-unlink {above})
 (deny network-outbound {sockets})
+; The user's Codex app's browser sockets, in a folder of /tmp every Codex shares.
+(deny file-read* file-write* file-link file-clone (subpath "/private/tmp/codex-browser-use"))
+(deny network-outbound (remote unix-socket (path-regex #"^(/private)?/tmp/codex-browser-use/")))
 ; What Codex loads from an account's home and runs, linked to the user's (signins.rs): no task writes it there, through
 ; no link nor in its place. Every task on the account (Auto, Unrestricted) and zerod's own runs of Codex load it.
-(deny file-write* file-link file-clone (regex #"^{homes}/[^/]+/({loads})(/|$)"))
+(deny file-write* file-link file-clone (regex #"^{homes}/[^/]+/[^/]+/({loads})(/|$)"))
 "#,
         homes = regex_escaped(&resolved(&beside.join("zerod/codex-homes"))),
         secrets = secrets.join(" "),
         sockets = sockets.join(" "),
         above = above.into_iter().collect::<Vec<_>>().join(" "),
     )
+}
+
+/// A regex's letters matched in either case, each as a class of both (`[aA]`): the profile's regexes have no flag for it.
+fn any_case(pattern: &str) -> String {
+    pattern
+        .chars()
+        .map(|c| if c.is_ascii_alphabetic() { format!("[{}{}]", c.to_ascii_lowercase(), c.to_ascii_uppercase()) } else { c.to_string() })
+        .collect()
 }
 
 /// `text` matched literally in a profile's raw regex (`#"…"`).

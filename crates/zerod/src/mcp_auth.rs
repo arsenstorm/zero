@@ -359,19 +359,24 @@ pub fn runner() -> Runner {
                 Provider::Codex => {
                     // Zero's servers at a URL, as Codex is given them (their headers aren't for the command line).
                     let mut args = vec!["codex".to_string(), "app-server".to_string()];
+                    if crate::seatbelt::armed() {
+                        args.extend(crate::adapter::CODEX_IN_PROFILE.iter().map(|a| a.to_string()));
+                    }
                     for server in job.mcp.iter().filter(|s| s.command.is_none()) {
                         if let Some(url) = &server.url {
                             args.extend(["-c".into(), format!("mcp_servers.{}.url={}", server.id, json!(url))])
                         }
                     }
                     let argv = crate::adapter::login_shell(&args.iter().map(String::as_str).collect::<Vec<_>>());
-                    // Under the profile, with the account's home its own: it runs in the task's folder, which the task writes.
+                    // Under the profile, in the account's home, its own: zerod's folder is refused to it.
                     let home = job.env.iter().find(|(name, _)| name == "CODEX_HOME").map(|(_, home)| std::path::PathBuf::from(home));
-                    let argv = crate::seatbelt::codex_own_run(argv, &home.unwrap_or_else(|| "/dev/null".into()))?;
+                    let profiled = crate::seatbelt::armed() && home.is_some();
+                    let argv = crate::seatbelt::codex_own_run(argv, home.as_deref().unwrap_or(std::path::Path::new("/dev/null")))?;
+                    let cwd = home.filter(|_| profiled).unwrap_or_else(|| job.cwd.clone().into());
                     let mut child = tokio::process::Command::new(&argv[0])
                         .args(&argv[1..])
                         .envs(job.env.iter().cloned())
-                        .current_dir(&job.cwd)
+                        .current_dir(&cwd)
                         .stdin(std::process::Stdio::piped())
                         .stdout(std::process::Stdio::piped())
                         .stderr(std::process::Stdio::null())

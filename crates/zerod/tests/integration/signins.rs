@@ -122,8 +122,40 @@ fn a_codex_account_has_a_home_of_its_own_sharing_only_what_codex_loads() {
     assert!(!own.join("sessions").exists() && !own.join("state_5.sqlite").exists() && linked("config.toml"));
 }
 
-/// A Codex thread is kept in its account's home: moved to another account (a usage limit, the user's choice) or taken in
-/// from the user's own Codex (`zero migrate`), its latest record goes with it, as Codex resumes a thread from its file.
+/// A Codex account has a home for each mode, so nothing an Auto task writes in its home (what Codex sources, loads or
+/// resumes) is an Unrestricted one's: the Auto home holds the sign-in, the Unrestricted home links to it (Codex
+/// rewrites it in place, so one refresh token, one holder). An Auto task's own folder is its home; an Unrestricted
+/// one's, the account's whole folder. A home from before (its sign-in at the top) has it moved into the Auto home.
+#[test]
+fn a_codex_account_has_a_home_per_mode_and_one_sign_in() {
+    use zerod::model::Permissions;
+    let home = temp_dir("signins-codex-modes");
+    let codex = home.join("dot-codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    std::fs::write(codex.join("config.toml"), "model = \"gpt\"").unwrap();
+    let store = SignIns::open(&home);
+    store.set_codex_dir(codex.clone());
+    let account = store.save(signin(Provider::Codex, Kind::CodexHome, "c@example.com")).unwrap();
+    let folder = home.join("codex-homes").join(&account.id);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("auth.json"), "{}").unwrap();
+    let (auto, auto_own) = store.codex_home(&account, Permissions::Auto).unwrap();
+    assert_eq!((auto.clone(), auto_own), (folder.join("a"), folder.join("a")));
+    assert_eq!(store.folder(Provider::Codex, &account.id).unwrap(), folder.join("a"), "its sign-in's home");
+    assert!(auto.join("auth.json").symlink_metadata().unwrap().is_file() && !folder.join("auth.json").exists(), "moved in");
+    let (free, free_own) = store.codex_home(&account, Permissions::Unrestricted).unwrap();
+    assert_eq!((free.clone(), free_own), (folder.join("u"), folder.clone()));
+    assert_eq!(std::fs::read_link(free.join("auth.json")).unwrap(), std::path::PathBuf::from("../a/auth.json"));
+    assert_eq!(std::fs::read_to_string(free.join("config.toml")).unwrap(), "model = \"gpt\"", "the user's config there too");
+    // An Auto task that makes its sign-in a link (to a file the Unrestricted one would then write): refused.
+    std::fs::remove_file(auto.join("auth.json")).unwrap();
+    std::os::unix::fs::symlink(home.join("elsewhere"), auto.join("auth.json")).unwrap();
+    assert!(store.codex_home(&account, Permissions::Unrestricted).is_err());
+}
+
+/// A Codex thread is kept in its account's home: moved to another account (a usage limit, the user's choice), the record
+/// of the account it leaves goes with it; taken in from the user's own Codex (`zero migrate`, a task from before), the
+/// user's, unless its account has one. Codex resumes a thread from its file alone.
 #[test]
 fn a_codex_thread_goes_with_its_task_to_another_account() {
     let home = temp_dir("signins-codex-thread");
@@ -136,20 +168,67 @@ fn a_codex_thread_goes_with_its_task_to_another_account() {
     let day = "sessions/2026/12/04/rollout-2026-12-04T10-00-00-t1.jsonl";
     std::fs::create_dir_all(a_home.join(day).parent().unwrap()).unwrap();
     std::fs::write(a_home.join(day), "on a").unwrap();
-    store.carry_thread(&b, "t1").unwrap();
+    store.carry_thread(Some(&a_home), &b_home, "t1").unwrap();
     assert_eq!(std::fs::read_to_string(b_home.join(day)).unwrap(), "on a", "where Codex looks for it, by its date");
-    // Back to a after more turns on b: b's newer record goes, a's older one is replaced.
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    // Back to a after more turns on b: b's record goes, a's replaced, whatever the files' times say.
     std::fs::write(b_home.join(day), "on a, then b").unwrap();
-    store.carry_thread(&a, "t1").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(a_home.join(day))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(9999))
+        .unwrap();
+    store.carry_thread(Some(&b_home), &a_home, "t1").unwrap();
     assert_eq!(std::fs::read_to_string(a_home.join(day)).unwrap(), "on a, then b");
     // The user's own Codex's thread, taken in.
     let mine = "sessions/2026/11/30/rollout-2026-11-30T09-00-00-t2.jsonl";
     std::fs::create_dir_all(codex.join(mine).parent().unwrap()).unwrap();
     std::fs::write(codex.join(mine), "the user's").unwrap();
-    store.carry_thread(&a, "t2").unwrap();
+    store.carry_thread(None, &a_home, "t2").unwrap();
     assert_eq!(std::fs::read_to_string(a_home.join(mine)).unwrap(), "the user's");
-    assert!(store.carry_thread(&a, "nowhere").is_ok(), "a thread with no record anywhere: Codex says so as it resumes");
+    std::fs::write(a_home.join(mine), "on a since").unwrap();
+    store.carry_thread(None, &a_home, "t2").unwrap();
+    assert_eq!(std::fs::read_to_string(a_home.join(mine)).unwrap(), "on a since", "its account's own record stays");
+    assert!(store.carry_thread(None, &a_home, "nowhere").is_ok(), "a thread with no record anywhere: Codex says so as it resumes");
+}
+
+/// A task writes its account's home, but zerod copies its thread outside every profile: it follows no link a task put
+/// there, to a file or a folder, at either end, and copies only a plain file, never through one.
+#[test]
+fn a_codex_thread_is_carried_through_no_link() {
+    use std::os::unix::fs::symlink;
+    let home = temp_dir("signins-codex-links");
+    let store = SignIns::open(&home);
+    store.set_codex_dir(home.join("dot-codex"));
+    let a = store.save(signin(Provider::Codex, Kind::CodexHome, "a@example.com")).unwrap();
+    let b = store.save(signin(Provider::Codex, Kind::CodexHome, "b@example.com")).unwrap();
+    let (a_home, b_home) = (store.folder(Provider::Codex, &a.id).unwrap(), store.folder(Provider::Codex, &b.id).unwrap());
+    let secret = home.join("secret");
+    std::fs::write(&secret, "the user's").unwrap();
+    // A record that is a link to another file: never read, so never copied.
+    std::fs::create_dir_all(a_home.join("sessions/d")).unwrap();
+    symlink(&secret, a_home.join("sessions/d/rollout-x-t1.jsonl")).unwrap();
+    store.carry_thread(Some(&a_home), &b_home, "t1").unwrap();
+    assert!(!b_home.join("sessions/d/rollout-x-t1.jsonl").exists(), "a link's file isn't a thread");
+    // A link where the copy goes: replaced, never written through.
+    let victim = home.join("victim");
+    std::fs::write(&victim, "kept").unwrap();
+    std::fs::create_dir_all(b_home.join("sessions/e")).unwrap();
+    std::fs::create_dir_all(a_home.join("sessions/e")).unwrap();
+    symlink(&victim, b_home.join("sessions/e/rollout-x-t2.jsonl")).unwrap();
+    std::fs::write(a_home.join("sessions/e/rollout-x-t2.jsonl"), "thread").unwrap();
+    store.carry_thread(Some(&a_home), &b_home, "t2").unwrap();
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "kept", "nothing written through a link");
+    // A folder on the way that's a link out of the home: not followed.
+    std::fs::create_dir_all(home.join("elsewhere")).unwrap();
+    std::fs::create_dir_all(a_home.join("sessions/f")).unwrap();
+    std::fs::write(a_home.join("sessions/f/rollout-x-t3.jsonl"), "thread").unwrap();
+    symlink(home.join("elsewhere"), b_home.join("sessions/f")).unwrap();
+    let _ = store.carry_thread(Some(&a_home), &b_home, "t3");
+    assert!(!home.join("elsewhere/rollout-x-t3.jsonl").exists(), "nothing written outside the home");
+    // A link to a folder above (a loop): no endless walk.
+    symlink("..", a_home.join("sessions/loop")).unwrap();
+    store.carry_thread(Some(&a_home), &b_home, "t4").unwrap();
 }
 
 #[tokio::test]

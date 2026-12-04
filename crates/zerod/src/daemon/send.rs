@@ -313,12 +313,25 @@ impl Daemon {
             return Err(format!("{} is open in Terminal; bring it back to Zero first", conversation.provider.title()));
         }
         self.take_offline(&session).await;
+        self.carry_thread(&conversation, &to, conversation.permissions)?;
         // A limit it stopped at was the account it leaves: nothing of it goes with the task.
         session.change(Change::Usage { usage: crate::model::Usage::default() });
         session.change(Change::SignedIn { signin: Some(to.id) });
         session.change(Change::Status { status: Status::Offline, turn: None, error: None });
         session.change(Change::Failed { failure: None });
         Ok(())
+    }
+
+    /// A Codex task's thread, from the home it leaves (its account's, in its mode) into `to`'s in `permissions`
+    /// (signins.rs carry_thread).
+    pub(super) fn carry_thread(
+        &self, conversation: &crate::model::Conversation, to: &crate::signins::SignIn, permissions: crate::model::Permissions,
+    ) -> Result<(), String> {
+        let (Provider::Codex, Some(thread)) = (conversation.provider, conversation.thread.as_deref()) else { return Ok(()) };
+        let from = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        let from = from.map(|from| self.signins.codex_home(&from, conversation.permissions)).transpose()?;
+        let (to, _) = self.signins.codex_home(to, permissions)?;
+        self.signins.carry_thread(from.as_ref().map(|(home, _)| home.as_path()), &to, thread)
     }
 
     /// Changes what the task's agent may do without asking, between turns: its process is stopped, and the next message
@@ -340,6 +353,10 @@ impl Daemon {
             return Err(format!("{} is open in Terminal; bring it back to Zero first", conversation.provider.title()));
         }
         self.take_offline(&session).await;
+        // Codex keeps a home per mode: its thread goes to the other's.
+        if let Some(signin) = conversation.signin.as_deref().and_then(|id| self.signins.get(id)) {
+            self.carry_thread(&conversation, &signin, permissions)?;
+        }
         // The standalone's OpenCode keeps its sessions per mode: a new one in the other mode's folder.
         let fresh = conversation.provider == Provider::Opencode && crate::seatbelt::armed();
         session.change(Change::Permitted { permissions, fresh });

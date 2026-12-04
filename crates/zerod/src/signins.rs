@@ -121,25 +121,56 @@ pub struct SignIns {
     failed: Mutex<std::collections::HashMap<String, (Provider, String, i64)>>,
 }
 
+/// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
+pub const CODEX_AUTO: &str = "a";
+pub const CODEX_UNRESTRICTED: &str = "u";
+
 /// What Codex loads from its home and runs: shared from the user's own, and written by no task (seatbelt.rs).
 /// ponytail: by name; a newer Codex that loads another file from its home runs that one from the account's own folder.
 pub const CODEX_LOADS: [&str; 9] =
     ["config.toml", "hooks.json", "AGENTS.md", "AGENTS.override.md", "rules", "skills", "plugins", "prompts", "managed_config.toml"];
 
-/// The file of Codex thread `thread` in `folder` (its `sessions`, by date) or below.
+/// The file of Codex thread `thread` in `folder` (its `sessions`, by date) or below: a plain file, through no link.
 pub fn rollout(folder: &Path, thread: &str) -> Option<PathBuf> {
     let suffix = format!("-{thread}.jsonl");
     for entry in std::fs::read_dir(folder).ok()?.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if let Some(found) = rollout(&path, thread) {
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            if let Some(found) = rollout(&entry.path(), thread) {
                 return Some(found);
             }
-        } else if path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&suffix)) {
-            return Some(path);
+        } else if kind.is_file() && entry.file_name().to_string_lossy().ends_with(&suffix) {
+            return Some(entry.path());
         }
     }
     None
+}
+
+/// `file` copied to `into`/`rest` through no link: read only if it's a plain file, each folder on the way made or
+/// found as a folder, the copy written to a file of its own and moved into place (so a link there is replaced, not
+/// written through).
+fn copy_plain(file: &Path, into: &Path, rest: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut source = std::fs::File::options().read(true).custom_flags(libc::O_NOFOLLOW).open(file)?;
+    if !source.metadata()?.is_file() {
+        return Err(std::io::Error::other("not a file"));
+    }
+    let mut folder = into.to_path_buf();
+    let parts: Vec<_> = rest.components().collect();
+    let (name, folders) = parts.split_last().ok_or_else(|| std::io::Error::other("no name"))?;
+    for part in folders {
+        folder.push(part);
+        match std::fs::symlink_metadata(&folder) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(std::io::Error::other("a link on the way")),
+            Err(_) => std::fs::create_dir(&folder)?,
+        }
+    }
+    let copy = folder.join(format!(".zero-carry-{}", std::process::id()));
+    let _ = std::fs::remove_file(&copy);
+    let mut written = std::fs::File::options().write(true).create_new(true).custom_flags(libc::O_NOFOLLOW).open(&copy)?;
+    std::io::copy(&mut source, &mut written)?;
+    std::fs::rename(&copy, folder.join(name))
 }
 
 /// An account's turns by hour, by its id.
@@ -639,24 +670,19 @@ impl SignIns {
             Provider::Claude => (self.claude.lock().unwrap().clone(), ".credentials.json"),
             Provider::Opencode => return Err("OpenCode's sign-ins are keys".into()),
         };
-        let folder = self.home.join(format!("{}-homes", name(cli))).join(id);
+        let account = self.home.join(format!("{}-homes", name(cli))).join(id);
+        // A Codex account's sign-in is in its Auto home (`codex_home`); a home from before had it at the top.
+        let folder = if cli == Provider::Codex { account.join(CODEX_AUTO) } else { account.clone() };
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        // A Codex home shares only what Codex loads: its threads, state and sockets are its own (a home from before
-        // loses its links to the user's), as its tasks write them and the user's own Codex runs outside every profile.
-        let loads = |name: &std::ffi::OsStr| cli != Provider::Codex || CODEX_LOADS.iter().any(|l| name == *l);
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
-            if !loads(&entry.file_name()) && std::fs::read_link(entry.path()).is_ok_and(|to| to.starts_with(&shared)) {
-                let _ = std::fs::remove_file(entry.path());
+        if cli == Provider::Codex {
+            for name in ["auth.json", "sessions"] {
+                let (old, new) = (account.join(name), folder.join(name));
+                if old.symlink_metadata().is_ok_and(|m| m.is_file() || m.is_dir()) && new.symlink_metadata().is_err() {
+                    std::fs::rename(&old, &new).map_err(|e| e.to_string())?;
+                }
             }
         }
-        for entry in std::fs::read_dir(&shared).into_iter().flatten().flatten() {
-            let entry_name = entry.file_name();
-            if entry_name == sign_in || !loads(&entry_name) || folder.join(&entry_name).symlink_metadata().is_ok() {
-                continue;
-            }
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(entry.path(), folder.join(&entry_name)).map_err(|e| e.to_string())?;
-        }
+        self.share(cli, &shared, sign_in, &folder)?;
         if cli == Provider::Claude
             && !folder.join(".claude.json").exists()
             && let Some(user) = shared.parent().map(|p| p.join(".claude.json"))
@@ -670,24 +696,66 @@ impl SignIns {
         Ok(folder)
     }
 
-    /// Codex thread `thread`'s latest record, in whichever Codex home (another account's, or the user's own Codex's) has
-    /// it, copied into `signin`'s where Codex looks for it, unless that one is the latest: Codex resumes a thread from its
-    /// file alone. None anywhere: nothing to do, Codex says so as it resumes.
-    pub fn carry_thread(&self, signin: &SignIn, thread: &str) -> Result<(), String> {
-        let target = self.folder(Provider::Codex, &signin.id)?;
-        let homes = std::fs::read_dir(self.home.join("codex-homes")).into_iter().flatten().flatten().map(|e| e.path());
-        let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
-        let latest = homes
-            .chain([self.codex.lock().unwrap().clone()])
-            .filter_map(|home| rollout(&home.join("sessions"), thread).map(|file| (home, file)))
-            .max_by_key(|(_, file)| modified(file));
-        let Some((home, file)) = latest.filter(|(home, _)| *home != target) else { return Ok(()) };
-        let into = target.join(file.strip_prefix(&home).map_err(|e| e.to_string())?);
-        if modified(&into) >= modified(&file) {
-            return Ok(());
+    /// The user's own folder `shared` linked into `folder`, but its sign-in. A Codex home shares only what Codex loads:
+    /// its threads, state and sockets are its own (a home from before loses its links to the user's), as its tasks write
+    /// them and the user's own Codex runs outside every profile.
+    fn share(&self, cli: Provider, shared: &Path, sign_in: &str, folder: &Path) -> Result<(), String> {
+        let loads = |name: &std::ffi::OsStr| cli != Provider::Codex || CODEX_LOADS.iter().any(|l| name == *l);
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            if !loads(&entry.file_name()) && std::fs::read_link(entry.path()).is_ok_and(|to| to.starts_with(shared)) {
+                let _ = std::fs::remove_file(entry.path());
+            }
         }
-        std::fs::create_dir_all(into.parent().unwrap_or(&target)).map_err(|e| e.to_string())?;
-        std::fs::copy(&file, &into).map(|_| ()).map_err(|e| format!("Couldn't take the thread to {}: {e}", signin.label))
+        for entry in std::fs::read_dir(shared).into_iter().flatten().flatten() {
+            let entry_name = entry.file_name();
+            if entry_name == sign_in || !loads(&entry_name) || folder.join(&entry_name).symlink_metadata().is_ok() {
+                continue;
+            }
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(entry.path(), folder.join(&entry_name)).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// A Codex task's home on `signin` in a task of `permissions`, and its own folder (seatbelt.rs OWN). One per mode,
+    /// as what an Auto task writes in its home (what Codex sources before a command, loads as it starts, resumes) would
+    /// otherwise run in an Unrestricted one: Auto's holds the sign-in and is an Auto task's own; Unrestricted's links to
+    /// that sign-in (Codex rewrites it in place: one refresh token, one holder), and the account's whole folder is an
+    /// Unrestricted task's own. A sign-in an Auto task made a link (a file elsewhere for Unrestricted to write) refuses.
+    pub fn codex_home(&self, signin: &SignIn, permissions: crate::model::Permissions) -> Result<(PathBuf, PathBuf), String> {
+        let auto = self.folder(Provider::Codex, &signin.id)?;
+        if permissions == crate::model::Permissions::Auto {
+            return Ok((auto.clone(), auto));
+        }
+        let account = auto.parent().ok_or("No account folder")?.to_path_buf();
+        if auto.join("auth.json").symlink_metadata().is_ok_and(|m| !m.is_file()) {
+            return Err(format!("{}'s sign-in was changed by a task: sign in again", signin.label));
+        }
+        let free = account.join(CODEX_UNRESTRICTED);
+        std::fs::create_dir_all(&free).map_err(|e| e.to_string())?;
+        let shared = self.codex.lock().unwrap().clone();
+        self.share(Provider::Codex, &shared, "auth.json", &free)?;
+        if free.join("auth.json").symlink_metadata().is_err() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(Path::new("..").join(CODEX_AUTO).join("auth.json"), free.join("auth.json"))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok((free, account))
+    }
+
+    /// Codex thread `thread`'s record, from home `from` (of the account or mode the task leaves) into home `to`, where
+    /// Codex looks for it: Codex resumes a thread from its file alone. With no `from`, the user's own Codex's (a thread
+    /// taken in, or a task from before), only if `to` has none. None to copy: nothing to do, Codex says so as it resumes.
+    /// zerod copies outside every profile, from and into homes tasks write: it follows no link (`rollout`, `copy_plain`).
+    pub fn carry_thread(&self, from: Option<&Path>, to: &Path, thread: &str) -> Result<(), String> {
+        let source = match from {
+            Some(from) => from.to_path_buf(),
+            None if rollout(&to.join("sessions"), thread).is_some() => return Ok(()),
+            None => self.codex.lock().unwrap().clone(),
+        };
+        let Some(file) = rollout(&source.join("sessions"), thread).filter(|_| source != to) else { return Ok(()) };
+        let rest = file.strip_prefix(&source).map_err(|e| e.to_string())?;
+        copy_plain(&file, to, rest).map_err(|e| format!("Couldn't take the Codex thread along: {e}"))
     }
 
     /// MCP servers' sign-ins (their OAuth), which Claude Code keeps in each folder's Keychain item, made every Claude

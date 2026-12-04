@@ -1787,7 +1787,7 @@ pub(crate) mod isolated {
         let named = named(&mut socket, &id, &mut seen).await;
         assert_eq!((&named["label"], &named["plan"]), (&json!("device@example.com"), &json!("plus")), "{named}");
         assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
-        assert!(daemon.home().join("codex-homes").join(&id).join("auth.json").exists(), "Codex kept it in its home");
+        assert!(daemon.home().join("codex-homes").join(&id).join("a/auth.json").exists(), "Codex kept it in its Auto home");
     }
 
     /// A sign-in that fails says why, in the browser's list (`failed`), in zerod's words: never what its CLI showed.
