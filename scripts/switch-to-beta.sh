@@ -157,7 +157,7 @@ plist() {
 <plist version="1.0"><dict>
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key><array>
-    <string>$share/zerod</string><string>serve</string><string>--port</string><string>$port</string>
+    <string>$share/launch/zerod</string><string>serve</string><string>--port</string><string>$port</string>
     <string>--relay</string><string>$relay</string>
     <string>--code-file</string><string>$work/code</string>
   </array>
@@ -270,7 +270,7 @@ if [ $mode = back ] || [ $mode = back-dry ]; then
   fi
   "$open" "$app" || fail "couldn't open $app (it starts the retired Zero's zerod): $switch is kept"
   rm -rf "$switch"
-  rmdir "$share/bin" "$share" 2>/dev/null || true
+  rmdir "$share/bin" "$share/launch" "$share" 2>/dev/null || true
   echo "Back as before the cut."
   exit 0
 fi
@@ -476,7 +476,8 @@ if [ -L "$bin/zero-beta" ]; then keep "$bin/zero-beta"; rm -f "$bin/zero-beta"; 
 writes "$bin/zerod"
 writes "$share/zerod"
 writes "$share/bin/zero"
-BIN="$bin" SHARE="$share" sh "$here/install-zerod.sh" "$from" >/dev/null || fail "the install from $from failed: run --back"
+writes "$share/launch/zerod"
+BIN="$bin" SHARE="$share" AGENTS="$agents" sh "$here/install-zerod.sh" "$from" >/dev/null || fail "the install from $from failed: run --back"
 [ "$(readlink "$zero")" = "$share/bin/zero" ] || fail "$zero isn't the new zero: run --back"
 if [ -f "$agents/$beta_label.plist" ]; then keep "$agents/$beta_label.plist"; rm -f "$agents/$beta_label.plist"; fi
 mkdir -p "$agents"

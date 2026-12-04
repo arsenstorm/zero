@@ -7,8 +7,13 @@
 # Puts them in ~/.local/share/zero (zerod, and bin/zero beside it, where zerod gives its agents their `zero`) and
 # links ~/.local/bin/zerod. It links ~/.local/bin/zero too, unless another Zero's `zero` is there (a Mac with the
 # retired app: scripts/switch-to-beta.sh moves that one first). On Linux it writes a systemd user unit (not enabled,
-# not started). On a Mac it prints the LaunchAgent it would need and writes nothing there.
-# For a test: BIN, SHARE, UNIT_DIR and SYSTEMCTL override where it writes and what it runs.
+# not started). On a Mac it writes a launcher beside zerod (launch/zerod) for the LaunchAgent to name, and moves an
+# agent that names zerod itself onto it, once; it writes no agent of its own (scripts/switch-to-beta.sh does, at the cut).
+#
+#   ZERO_SIGN="Developer ID Application: …"   on a Mac, signs both programs with that identity from your keychain,
+#                                             under Zero's own identifiers. Unset, they stay as the build left them.
+#
+# For a test: BIN, SHARE, AGENTS, UNIT_DIR and SYSTEMCTL override where it writes and what it runs.
 set -eu
 
 from=${1:?usage: sh scripts/install-zerod.sh DIR}
@@ -38,19 +43,31 @@ for file in "$zerod" "$zero"; do
 done
 
 mkdir -p "$bin" "$share/bin"
-# Through a temporary name, so a running zerod keeps its file until the rename.
+# Through a temporary name, so a running zerod keeps its file until the rename. On a Mac, signed first when an
+# identity is given ($3 its identifier): one name and one signer for every build, where the linker's own signature
+# names each build apart (zerod-<hash>, no signer).
 put() {
   cp "$1" "$2.new"
   chmod 755 "$2.new"
+  if [ $os = macos ] && [ -n "${ZERO_SIGN:-}" ]; then
+    codesign --force --sign "$ZERO_SIGN" --identifier "$3" "$2.new" ||
+      { rm -f "$2.new"; echo "install-zerod.sh: couldn't sign $2 as $ZERO_SIGN: nothing was installed over it" >&2; exit 1; }
+  fi
   mv -f "$2.new" "$2"
+}
+# Written only when its text differs: a file an install doesn't change keeps its inode and its time.
+keep() {
+  [ -f "$1" ] && [ "$(cat "$1")" = "$2" ] && return 1
+  printf '%s\n' "$2" >"$1.new"
+  mv -f "$1.new" "$1"
 }
 # A build from before the rename keeps its data in another folder: installed under these names it would start empty.
 if grep -a -q '\.zero-beta' "$zerod"; then
   echo "install-zerod.sh: $zerod is a build from before the rename (it names ~/.zero-beta): build again" >&2
   exit 1
 fi
-put "$zerod" "$share/zerod"
-put "$zero" "$share/bin/zero"
+put "$zerod" "$share/zerod" dev.withzero.zerod
+put "$zero" "$share/bin/zero" dev.withzero.zero
 # A page published for an older build (publish-web.sh) would shadow this one's own.
 rm -rf "$share/web"
 ln -sf "$share/zerod" "$bin/zerod"
@@ -88,6 +105,29 @@ EOF
   echo "At boot without a login: loginctl enable-linger \$USER; systemctl --user enable zerod"
   echo "Pairing code: cat ~/.zero/code (or journalctl --user -u zerod)"
 else
+  # macOS tells the user of a background item again ("zerod" can run in the background) whenever the LaunchAgent's
+  # plist, or the file its ProgramArguments name, is another file than the one it recorded: with zerod itself named
+  # there, at every update. So the agent names this launcher, which no update touches, and it becomes the zerod
+  # installed beside it (the same process: launchd, the restart op and zerod's own path are as before).
+  mkdir -p "$share/launch"
+  if keep "$share/launch/zerod" '#!/bin/sh
+# Zero'"'"'s LaunchAgent runs this file, which an update never changes (scripts/install-zerod.sh says why).
+exec "${0%/*}/../zerod" "$@"'; then
+    chmod 755 "$share/launch/zerod"
+  fi
+  agent=${AGENTS:-$HOME/Library/LaunchAgents}/dev.withzero.zerod.plist
+  if [ -f "$agent" ] && grep -q -F "<string>$share/zerod</string>" "$agent"; then
+    # Once. The loaded agent goes on as it is (no bootout: that would end every task); launchd reads this at the next
+    # login, and macOS, which reads the file, tells of the item one last time.
+    moved=$(awk -v from="<string>$share/zerod</string>" -v to="<string>$share/launch/zerod</string>" '{
+      at = index($0, from)
+      if (at) $0 = substr($0, 1, at - 1) to substr($0, at + length(from))
+      print
+    }' "$agent")
+    keep "$agent" "$moved" && echo "Moved the LaunchAgent onto $share/launch/zerod: macOS says \"zerod can run in the background\" one more time, then no more at updates."
+  fi
+  [ -n "${ZERO_SIGN:-}" ] && echo "Signed zerod and zero as $ZERO_SIGN" ||
+    echo "Not signed with an identity: ZERO_SIGN=\"Developer ID Application: …\" sh scripts/install-zerod.sh … signs them, so Login Items names their developer."
   echo "On a Mac, zerod runs as the LaunchAgent dev.withzero.zerod, which scripts/switch-to-beta.sh writes at the cut."
   echo "After an install: launchctl kickstart -k gui/$(id -u)/dev.withzero.zerod, or the graceful restart:"
   echo "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock"

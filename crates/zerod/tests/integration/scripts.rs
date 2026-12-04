@@ -147,6 +147,79 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     assert!(!ok && said.contains("before the rename") && run(&share.join("zerod")) == "daemon", "{said}");
 }
 
+/// On a Mac the LaunchAgent's program is a launcher that an update never touches, and the installed zerod is what it
+/// becomes: macOS's Background Task Management tells the user of a background item again ("zerod can run in the
+/// background") whenever the plist, or the file its ProgramArguments name, is another file than it recorded, so an
+/// update that replaces that file is a notice at every update. An install moves an agent the cut wrote onto the
+/// launcher once, and from then on changes neither file (same inode, same time), whatever build it installs.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_update_on_a_mac_changes_neither_the_launch_agent_nor_the_program_it_names() {
+    use std::os::unix::fs::MetadataExt;
+    let home = temp_dir("install-launcher");
+    let built = home.join("build-beta");
+    program(&built.join("zero-beta"), "daemon");
+    program(&built.join("bin/zero"), "source");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-zerod.sh");
+    let install = |sign: Option<&str>| {
+        let mut command = std::process::Command::new("/bin/sh");
+        command.arg(&script).arg(&built).env_clear().env("HOME", &home).env("PATH", "/usr/bin:/bin");
+        if let Some(identity) = sign {
+            command.env("ZERO_SIGN", identity);
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8_lossy(&output.stdout).to_string()
+    };
+    let share = home.join(".local/share/zero");
+    let (launcher, agent) = (share.join("launch/zerod"), home.join("Library/LaunchAgents/dev.withzero.zerod.plist"));
+    // The agent as the cut wrote it: its program the installed zerod itself.
+    let wrote = format!(
+        "<plist version=\"1.0\"><dict>\n  <key>Label</key><string>dev.withzero.zerod</string>\n  <key>ProgramArguments</key><array>\n    \
+         <string>{}</string><string>serve</string><string>--port</string><string>47300</string>\n  </array>\n</dict></plist>\n",
+        share.join("zerod").display()
+    );
+    std::fs::create_dir_all(agent.parent().unwrap()).unwrap();
+    std::fs::write(&agent, &wrote).unwrap();
+
+    let said = install(None);
+    let runs = |path: &Path| {
+        let output = std::process::Command::new(path).arg("serve").output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+    assert_eq!(runs(&launcher), "daemon", "the launcher becomes the zerod installed beside it");
+    let moved = std::fs::read_to_string(&agent).unwrap();
+    assert_eq!(moved, wrote.replace(share.join("zerod").to_str().unwrap(), launcher.to_str().unwrap()), "only its program changes");
+    assert!(said.contains("one more time"), "it says macOS tells of the background item once more: {said}");
+    assert!(said.contains("ZERO_SIGN"), "and that nothing was signed, with how to: {said}");
+
+    // An update: another build, installed twice. Neither file macOS recorded is another file after.
+    let same = |path: &Path| {
+        let file = std::fs::metadata(path).unwrap();
+        (file.ino(), file.mtime(), file.mtime_nsec(), file.len())
+    };
+    let before = (same(&launcher), same(&agent));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    program(&built.join("zero-beta"), "newer");
+    for _ in 0..2 {
+        let said = install(None);
+        assert!(!said.contains("one more time"), "nothing of the agent's changed: {said}");
+    }
+    assert_eq!((same(&launcher), same(&agent)), before, "an update replaced the agent or its program");
+    assert_eq!(runs(&launcher), "newer", "and the launcher runs the new build");
+    assert_eq!(std::fs::read_link(home.join(".local/bin/zerod")).unwrap(), share.join("zerod"), "the link is the daemon's, as before");
+
+    // With an identity given, both programs are signed under Zero's own names (here ad hoc: no key is used).
+    let said = install(Some("-"));
+    assert!(!said.contains("ZERO_SIGN"), "{said}");
+    for (file, identifier) in [(share.join("zerod"), "dev.withzero.zerod"), (share.join("bin/zero"), "dev.withzero.zero")] {
+        let shown = std::process::Command::new("/usr/bin/codesign").args(["-dv"]).arg(&file).output().unwrap();
+        let shown = String::from_utf8_lossy(&shown.stderr).to_string();
+        assert!(shown.contains(&format!("Identifier={identifier}\n")), "{}: {shown}", file.display());
+    }
+    assert_eq!((same(&launcher), same(&agent)), before, "signing changes neither");
+}
+
 /// scripts/publish-web.sh puts a built web/dist beside zerod (web::published): its assets kept for the two
 /// publishes before, older ones pruned; a folder with no index.html refused. Installing a new zero-beta removes it, so
 /// an older page never shadows the one built in.
@@ -414,7 +487,10 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     assert_eq!(std::fs::read_link(home.join(".local/bin/zerod")).unwrap(), share.join("zerod"));
     assert!(!home.join(".local/bin/zero-beta").exists() && !home.join("Library/LaunchAgents/dev.withzero.beta.plist").exists());
     let agent = read("Library/LaunchAgents/dev.withzero.zerod.plist");
-    for part in [share.join("zerod").display().to_string(), "<string>47999</string>".into(), "wss://relay.withzero.dev".into()] {
+    // Its program is the launcher an update never touches (install-zerod.sh), not zerod itself.
+    let launcher = format!("<string>{}</string>", share.join("launch/zerod").display());
+    assert!(share.join("launch/zerod").is_file(), "the launcher the agent names is installed");
+    for part in [launcher, "<string>47999</string>".into(), "wss://relay.withzero.dev".into()] {
         assert!(agent.contains(&part), "the LaunchAgent has {part}: {agent}");
     }
     let server: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&mcp).unwrap()).unwrap();
