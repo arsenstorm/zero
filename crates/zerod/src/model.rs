@@ -269,13 +269,22 @@ pub enum Provider {
 /// How freely an agent acts. `Auto` is how the user works: the provider's own judgement decides what is safe (Claude's
 /// auto-mode classifier; Codex's on-request approvals in a workspace-write sandbox; OpenCode's own rules), and Zero
 /// hears what it won't allow alone. `Unrestricted` lets the agent do anything without asking, the provider's sandbox off; the standalone's
-/// Claude agents keep a profile that guards Zero itself alone (seatbelt.rs).
+/// Claude agents keep a profile that guards Zero itself alone (seatbelt.rs). `Full` is Unrestricted with no profile at all,
+/// as the user's own terminal: the user's alone to give, to the tasks they pick (server/connection.rs), never inherited.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Permissions {
     #[default]
     Auto,
     Unrestricted,
+    Full,
+}
+
+impl Permissions {
+    /// Whether the agent acts without asking: Unrestricted or Full.
+    pub fn free(self) -> bool {
+        self != Permissions::Auto
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -1064,6 +1073,7 @@ impl Conversation {
         let text = match permissions {
             Permissions::Auto => "Auto from here: it asks before what isn't safe",
             Permissions::Unrestricted => "Unrestricted from here: it acts without asking",
+            Permissions::Full => "Full access from here: it runs as you with no limits",
         };
         self.items.push(Item {
             at: None,

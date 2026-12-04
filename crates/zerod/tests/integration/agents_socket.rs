@@ -195,3 +195,40 @@ async fn an_auto_task_makes_nothing_unrestricted() {
     assert_eq!((taken.permissions, taken.parent.as_deref()), (Permissions::Auto, Some(own.as_str())), "{adopted}");
     assert!(zerod.daemon.list().iter().all(|c| c.permissions == Permissions::Auto), "a task was made Unrestricted");
 }
+
+/// Full access is the user's alone: a task on the agents' socket, an Auto one or a Full one, sets it on nothing, and what
+/// a Full task starts, spawns or adopts acts freely at most, inside its profile.
+#[tokio::test]
+async fn no_task_gives_full_access() {
+    use zerod::model::Permissions;
+    let (socket, zerod) = serving("agents-socket-full").await;
+    let cwd = socket.parent().unwrap().to_str().unwrap();
+    for mode in [Permissions::Auto, Permissions::Full] {
+        let options = zerod::daemon::Options { cwd: Some(cwd.into()), permissions: Some(mode), ..Default::default() };
+        let own = zerod.daemon.start(Provider::Claude, "own", options).unwrap();
+        let inside = own.clone();
+        zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+        let raised = call(&socket, json!({"op": "setPermissions", "permissions": "full"})).await;
+        assert!(raised.is_err(), "{mode:?} set its own permissions: {raised:?}");
+        for asked in [json!("full"), serde_json::Value::Null] {
+            for op in ["start", "spawn"] {
+                let request = json!({"op": op, "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": asked});
+                let made = call(&socket, request).await.unwrap();
+                let got = zerod.daemon.get(made["session"].as_str().unwrap()).unwrap().permissions;
+                assert_ne!(got, Permissions::Full, "{op} asking {asked} from a {mode:?} task: {made}");
+                assert!(mode == Permissions::Full || got == Permissions::Auto, "{op} from an Auto task: {got:?}");
+            }
+        }
+        let user = socket.parent().unwrap().join(format!("user-{mode:?}"));
+        zerod.daemon.place(&user);
+        let thread = format!("9f0{}", mode as u8);
+        let file = zerod::handoff::claude_folder(&user, cwd).join(format!("{thread}.jsonl"));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let line = json!({"type": "user", "cwd": cwd, "uuid": "u1", "message": {"role": "user", "content": "hi"}});
+        std::fs::write(&file, line.to_string() + "\n").unwrap();
+        let adopted = call(&socket, json!({"op": "adopt", "thread": thread, "cwd": cwd, "permissions": "full"})).await.unwrap();
+        assert_ne!(zerod.daemon.get(adopted["session"].as_str().unwrap()).unwrap().permissions, Permissions::Full, "{adopted}");
+    }
+    let full = zerod.daemon.list().iter().filter(|c| c.permissions == Permissions::Full).count();
+    assert_eq!(full, 1, "only the one the test gave");
+}

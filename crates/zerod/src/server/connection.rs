@@ -481,19 +481,24 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             continue;
         }
         // An agent's `zero` (a socket peer that isn't Zero.app) starts or spawns no task freer than the one it runs in:
-        // Unrestricted only for an Unrestricted task's request from inside that task (Daemon::peer_inside: the id alone
-        // is only a claim); otherwise start takes the default, spawn its lead's.
-        let unrestricted =
-            |session: &str| zerod.daemon.get(session).is_some_and(|s| s.permissions == crate::model::Permissions::Unrestricted);
-        // What it would get: what it asks, or for a worker that asks nothing, its lead's.
+        // Unrestricted only for an Unrestricted or Full task's request from inside that task (Daemon::peer_inside: the id
+        // alone is only a claim); otherwise start takes the default, spawn its lead's. Full access is never a task's to
+        // give: asked by one, it's Unrestricted at most.
+        use crate::model::Permissions;
+        if request.permissions == Some(Permissions::Full) && bound.get().is_none() && !*app.get_or_insert_with(|| (zerod.peers)(token)) {
+            request.permissions = Some(Permissions::Unrestricted);
+        }
+        let unrestricted = |session: &str| zerod.daemon.get(session).is_some_and(|s| s.permissions.free());
+        // What it would get: what it asks, or for a worker that asks nothing, its lead's (Full taken as Unrestricted).
         let asked = match request.op.as_str() {
             "start" => request.permissions,
-            "spawn" => {
-                request.permissions.or_else(|| request.session().ok().and_then(|lead| zerod.daemon.get(&lead)).map(|l| l.permissions))
-            }
+            "spawn" => request
+                .permissions
+                .or_else(|| request.session().ok().and_then(|lead| zerod.daemon.get(&lead)).map(|l| l.permissions))
+                .map(|p| if p == Permissions::Full { Permissions::Unrestricted } else { p }),
             _ => None,
         };
-        let downgraded = asked == Some(crate::model::Permissions::Unrestricted)
+        let downgraded = asked == Some(Permissions::Unrestricted)
             && bound.get().is_none()
             && !*app.get_or_insert_with(|| (zerod.peers)(token))
             && !request.session().is_ok_and(|session| unrestricted(&session) && zerod.daemon.peer_inside(token, &session));

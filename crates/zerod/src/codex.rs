@@ -18,7 +18,7 @@ use crate::session::{Session, Transport};
 pub fn policy(permissions: Permissions) -> (&'static str, &'static str) {
     match permissions {
         Permissions::Auto => ("on-request", "workspace-write"),
-        Permissions::Unrestricted => ("never", "danger-full-access"),
+        Permissions::Unrestricted | Permissions::Full => ("never", "danger-full-access"),
     }
 }
 
@@ -26,7 +26,7 @@ pub fn policy(permissions: Permissions) -> (&'static str, &'static str) {
 fn reviewer(permissions: Permissions) -> &'static str {
     match permissions {
         Permissions::Auto => "auto_review",
-        Permissions::Unrestricted => "user",
+        Permissions::Unrestricted | Permissions::Full => "user",
     }
 }
 

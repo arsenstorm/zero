@@ -699,6 +699,17 @@ fn wired() {
     for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "OPENCODE_PTY_SOCKET_DIR"] {
         assert!(auto[name].starts_with(&folder) && Path::new(&auto[name]).is_dir(), "{name}: {auto:?}");
     }
+    // Full access (the user's to give, to the tasks they pick): no profile at all, as the user's own terminal, in the
+    // task, its terminal, and the commands run for it (a watch, a review).
+    let full = Conversation { permissions: zerod::model::Permissions::Full, ..conversation.clone() };
+    let task = zerod::claude::command_with(&full, false, None, None, false, None);
+    assert!(!inside(&task) && task.iter().any(|a| a == "bypassPermissions"), "{task:?}");
+    assert!(!inside(&Provider::Claude.terminal(&full).unwrap()));
+    let full = Conversation { provider: Provider::Opencode, ..full };
+    assert!(!inside(&Provider::Opencode.command(&full, false, None, None)));
+    assert_eq!(zerod::seatbelt::limits(zerod::model::Permissions::Full), Ok(None));
+    assert!(zerod::seatbelt::opencode_environment(zerod::model::Permissions::Full).is_empty(), "as in the user's own terminal");
+    assert!(zerod::seatbelt::limits(zerod::model::Permissions::Unrestricted).unwrap().is_some());
 }
 
 /// Writes the profile for the real HOME to `$SEATBELT_OUT`, the standalone's folder `$SEATBELT_BESIDE`, to run work under it

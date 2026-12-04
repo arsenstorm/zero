@@ -83,6 +83,43 @@ async fn zero_app_starts_and_spawns_what_it_asks() {
     assert_eq!(permissions(&zerod, &spawned), Permissions::Unrestricted);
 }
 
+/// Full access is the user's alone to give: a task asks it for no task it starts or spawns, its own workers included
+/// (they take Unrestricted, from inside it), and nothing inherits it, even a worker Zero.app spawns asking nothing.
+#[tokio::test]
+async fn full_access_is_never_a_tasks_to_give_nor_inherited() {
+    let (socket, zerod) = serving("start-permissions-full", false).await;
+    let cwd = socket.parent().unwrap().to_str().unwrap();
+    let full = lead(&zerod, Permissions::Full);
+    let inside = full.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    for asked in [json!("full"), Value::Null] {
+        for op in ["spawn", "start"] {
+            let request = json!({"op": op, "session": full, "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": asked});
+            let made = call(&socket, request).await.unwrap();
+            let expected = if op == "start" && asked.is_null() { Permissions::Auto } else { Permissions::Unrestricted };
+            assert_eq!(permissions(&zerod, &made), expected, "{op} asking {asked} from inside a Full task: {made}");
+        }
+    }
+    let auto = lead(&zerod, Permissions::Auto);
+    let spawned = call(&socket, json!({"op": "spawn", "session": auto, "prompt": "hi", "permissions": "full"})).await.unwrap();
+    assert_eq!(permissions(&zerod, &spawned), Permissions::Auto, "an Auto lead's worker asking full");
+    let set = call(&socket, json!({"op": "setPermissions", "session": full, "permissions": "full"})).await;
+    assert!(set.is_err(), "{set:?}");
+    let set = call(&socket, json!({"op": "setPermissions", "session": auto, "permissions": "full"})).await;
+    assert!(set.is_err() && zerod.daemon.get(&auto).unwrap().permissions == Permissions::Auto, "{set:?}");
+
+    let (socket, zerod) = serving("start-permissions-full-app", true).await;
+    let started = call(&socket, json!({"op": "start", "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": "full"})).await;
+    let started = started.unwrap();
+    assert_eq!(permissions(&zerod, &started), Permissions::Full, "Zero.app gives it");
+    let lead = started["session"].as_str().unwrap();
+    let spawned = call(&socket, json!({"op": "spawn", "session": lead, "prompt": "hi"})).await.unwrap();
+    assert_eq!(permissions(&zerod, &spawned), Permissions::Unrestricted, "never inherited");
+    let auto = self::lead(&zerod, Permissions::Auto);
+    let set = call(&socket, json!({"op": "setPermissions", "session": auto, "permissions": "full"})).await;
+    assert!(set.is_ok(), "Zero.app sets it: {set:?}");
+}
+
 /// The real check: a process is inside a session when it descends from the session's CLI process.
 #[cfg(target_os = "macos")]
 #[test]

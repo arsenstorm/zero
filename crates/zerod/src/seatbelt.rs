@@ -148,7 +148,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             // The page published beside it (web::published), which the standalone serves.
             web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
         ),
-        Permissions::Unrestricted => format!(
+        Permissions::Unrestricted | Permissions::Full => format!(
             r#"; Unrestricted: writes wherever the user can, but Zero's own folders and programs, and what launchd would start outside the
 ; profile. A speed bump, not a wall: what the task writes elsewhere (a shell start-up file, a program on PATH) runs later
 ; outside it.
@@ -260,6 +260,7 @@ pub fn opencode_folder(beside: &Path) -> PathBuf {
 /// ponytail: the terminals' socket is ~/.zero/zerod/oc/u/opencode-pty-<uid>/<32 hex>.sock, 78 characters and the user
 /// name's: the kernel's limit is 104, so a user name of 26 characters or more has no terminals for OpenCode. A task
 /// whose mode changes starts a new OpenCode session there, the conversation going with it as context (send.rs).
+/// A Full task has none: it runs OpenCode as the user does.
 pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
     let Some(beside) = crate::own::agent_env_file().and_then(|file| file.parent().map(Path::to_path_buf)).filter(|_| armed()) else {
         return vec![];
@@ -267,6 +268,9 @@ pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
     let home = opencode_folder(&beside).join(match permissions {
         Permissions::Auto => OPENCODE_AUTO,
         Permissions::Unrestricted => OPENCODE_UNRESTRICTED,
+        // As in the user's own terminal: never a folder of Zero's a profiled task writes (an Unrestricted one's plugins
+        // would run here with no profile).
+        Permissions::Full => return vec![],
     });
     let folders = [
         ("XDG_DATA_HOME", home.join("data")),
@@ -465,7 +469,7 @@ pub fn wrapped(file: &Path, own: &(PathBuf, bool), args: &[&str]) -> Vec<String>
 /// A standalone Claude or OpenCode agent's command, for session `id`: under a profile written beside the standalone, made
 /// fresh for its web port. Any other build's, or where the profile can't be written, as before.
 pub fn login_shell(args: &[&str], permissions: Permissions, id: &str) -> Vec<String> {
-    match under(armed(), standalone_profile(permissions)) {
+    match limits(permissions) {
         Ok(Some(file)) => wrapped(&file, &own_of(id), args),
         Ok(None) => crate::adapter::login_shell(args),
         // Never with no limits where there should be some: a command that only says why (a start is refused before
@@ -485,6 +489,15 @@ pub fn under(on: bool, profile: Option<PathBuf>) -> Result<Option<PathBuf>, Stri
         (true, None) => Err(NO_PROFILE.into()),
         (true, profile) => Ok(profile),
         (false, _) => Ok(None),
+    }
+}
+
+/// The profile a task with `permissions` runs under (`under`), written fresh; none for Full access, which the user gave it
+/// to run as them with no limits.
+pub fn limits(permissions: Permissions) -> Result<Option<PathBuf>, String> {
+    match permissions {
+        Permissions::Full => Ok(None),
+        _ => under(armed(), profile_for(permissions)),
     }
 }
 
@@ -549,6 +562,7 @@ fn standalone_profile(permissions: Permissions) -> Option<PathBuf> {
     let file = beside.join(match permissions {
         Permissions::Auto => "agent.sb",
         Permissions::Unrestricted => "agent-unrestricted.sb",
+        Permissions::Full => return None,
     });
     let refused = crate::own::own_sockets().to_vec();
     let git = crate::git::folder().unwrap_or_else(|| beside.join("zerod"));

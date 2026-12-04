@@ -23,7 +23,12 @@ impl Daemon {
             return Err(format!("{} isn't set up in this Zero: start the worker with Claude", provider.title()));
         }
         options.cwd = options.cwd.or(Some(parent.cwd.clone()));
-        options.permissions = options.permissions.or(Some(parent.permissions));
+        // Full access is never inherited: the lead's worker acts freely, inside its profile.
+        let inherited = match parent.permissions {
+            crate::model::Permissions::Full => crate::model::Permissions::Unrestricted,
+            permissions => permissions,
+        };
+        options.permissions = options.permissions.or(Some(inherited));
         // On its lead's model unless told otherwise: left to itself, the provider would start it on its own default.
         if provider == parent.provider {
             options.model = options.model.or(parent.model.clone());
@@ -511,7 +516,7 @@ impl Daemon {
         }
         // A Claude or OpenCode task whose profile can't be written doesn't start: never with no limits in its place.
         if conversation.provider != Provider::Codex && crate::seatbelt::on() {
-            crate::seatbelt::under(crate::seatbelt::armed(), crate::seatbelt::profile_for(conversation.permissions))?;
+            crate::seatbelt::limits(conversation.permissions)?;
         }
         let mut env = match signin {
             Some(signin) => self.signins.task_environment(&signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,

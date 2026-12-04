@@ -390,8 +390,12 @@ async fn a_session_can_start_unrestricted_and_keeps_it_across_a_restart() {
         client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "uname", "permissions": "yolo"})).await;
     assert_eq!(refused["ok"], false);
 
+    let full = client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "uname", "permissions": "full"})).await;
+    let full = full["result"]["session"].as_str().unwrap().to_string();
+
     let daemon = Daemon::open(&h.home, runtime(h.seen.clone(), h.commands.clone())).unwrap();
     assert_eq!(daemon.get(&session).unwrap().permissions, zerod::model::Permissions::Unrestricted);
+    assert_eq!(daemon.get(&full).unwrap().permissions, zerod::model::Permissions::Full);
 }
 
 #[tokio::test]

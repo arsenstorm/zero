@@ -351,7 +351,7 @@ impl Provider {
     /// The provider's own terminal UI on the task's thread, with the task's permissions and model.
     pub fn terminal(self, conversation: &Conversation) -> Result<Vec<String>, String> {
         let thread = conversation.thread.as_deref().ok_or_else(|| format!("{} hasn't started this task's thread yet", self.title()))?;
-        let unrestricted = conversation.permissions == crate::model::Permissions::Unrestricted;
+        let unrestricted = conversation.permissions.free();
         let compact = codex_compact();
         let mut args: Vec<&str> = match self {
             Provider::Claude => [&[

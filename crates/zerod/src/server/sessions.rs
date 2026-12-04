@@ -183,7 +183,7 @@ pub(super) async fn properties(zerod: &Zerod, request: Request) -> Result<Value,
     match request.op.as_str() {
         "label" => daemon.label(&request.session()?, request.label.as_deref(), request.ticket.as_deref()).map(|_| Value::Null),
         "setPermissions" => daemon
-            .set_permissions(&request.session()?, request.permissions.ok_or("Which permissions: auto or unrestricted?")?)
+            .set_permissions(&request.session()?, request.permissions.ok_or("Which permissions: auto, unrestricted or full?")?)
             .await
             .map(|_| Value::Null),
         "setAdvisor" => daemon.set_advisor(&request.session()?, request.advisor.as_deref()).await.map(|_| Value::Null),

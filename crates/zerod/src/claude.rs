@@ -122,7 +122,7 @@ pub fn command_with(
         "--permission-mode",
         match conversation.permissions {
             Permissions::Auto => "auto",
-            Permissions::Unrestricted => "bypassPermissions",
+            Permissions::Unrestricted | Permissions::Full => "bypassPermissions",
         },
         "--append-system-prompt",
         &instructions,

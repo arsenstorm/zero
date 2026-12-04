@@ -221,6 +221,18 @@ async fn a_branch_is_a_new_task_from_before_the_message_and_this_one_stays() {
     assert_eq!(texts(&daemon.get(&id).unwrap()).len(), 4, "the original is as it was");
 }
 
+/// Full access is never inherited, a branch's included: it acts freely, inside its profile.
+#[tokio::test]
+async fn a_full_tasks_branch_is_unrestricted() {
+    use zerod::model::Permissions;
+    let (daemon, id, _, _) = task("branch-full");
+    daemon.set_permissions(&id, Permissions::Full).await.unwrap();
+    assert_eq!(daemon.get(&id).unwrap().permissions, Permissions::Full);
+    let second = message(&daemon, &id, "second");
+    let branched = daemon.branch(&id, &second).unwrap();
+    assert_eq!(daemon.get(branched["session"].as_str().unwrap()).unwrap().permissions, Permissions::Unrestricted);
+}
+
 #[test]
 fn opencode_gets_the_earlier_conversation_as_context_not_as_your_words() {
     let mut core = zerod::core::Core::new(Conversation::new("s", Provider::Opencode, "/w"));

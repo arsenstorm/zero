@@ -300,7 +300,7 @@ impl Session {
             })
             .collect();
         inner.broadcast(effects.changes);
-        if inner.core().conversation().permissions == Permissions::Unrestricted {
+        if inner.core().conversation().permissions.free() {
             for approval in asked {
                 inner.allow(&approval);
             }

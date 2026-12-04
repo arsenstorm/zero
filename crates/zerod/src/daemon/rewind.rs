@@ -101,7 +101,11 @@ impl Daemon {
         let (at, text, images) = yours(&original, item)?;
         let branch = own_id(&self.home)?;
         let mut conversation = Conversation::new(&branch, original.provider, &original.cwd);
-        conversation.permissions = original.permissions;
+        // Full access is never inherited: each Full task is the user's pick.
+        conversation.permissions = match original.permissions {
+            crate::model::Permissions::Full => crate::model::Permissions::Unrestricted,
+            permissions => permissions,
+        };
         conversation.parent = original.parent.clone();
         conversation.branch = original.branch.clone();
         let dir = self.home.join("sessions").join(&branch);
