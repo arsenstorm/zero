@@ -442,9 +442,6 @@ fn a_task_on_a_token_reaches_no_keychain() {
     for signin in [("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fake"), ("ANTHROPIC_API_KEY", "sk-ant-api03-fake")] {
         assert!(!output_of(&w, &w.repo, &[signin], &read).status.success(), "{}: a task read the Keychain's files", signin.0);
         assert!(!output_of(&w, &w.repo, &[signin], &list).status.success(), "{}: a task listed the Keychain's folder", signin.0);
-        let searched = output_of(&w, &w.repo, &[signin], "security find-generic-password -s zero-test-no-such-item");
-        let said = String::from_utf8_lossy(&searched.stderr);
-        assert!(said.contains("SecKeychainSearchCreateFromAttributes"), "{}: a task searched the Keychain: {said}", signin.0);
     }
     // On a Keychain sign-in (its own Claude folder, or the user's ~/.claude) the Keychain stays open for now: Claude
     // Code reads its sign-in there (seatbelt::KEYCHAIN_REFUSED), and saves it there when it refreshes it.
@@ -454,6 +451,48 @@ fn a_task_on_a_token_reaches_no_keychain() {
     assert!(output_of(&w, &w.repo, &[], &save).status.success(), "a task on a Keychain sign-in can't save a refreshed sign-in");
     let token = ("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fake");
     assert!(!output_of(&w, &w.repo, &[token], &save).status.success(), "a task on a token wrote to the Keychain");
+}
+
+/// F2 with TLS: a task with the Keychain closed reaches SecurityServer, as Security.framework's trust evaluation needs it
+/// (Codex's HTTPS failed without, 2026-12-04), and still reads no item: the keychain's file is refused, and SecurityServer
+/// decrypts only what a client reads from it. A test keychain of its own, unlocked, with an item, in the refused folder.
+#[test]
+fn a_task_with_the_keychain_closed_has_https_and_no_keychain_item() {
+    let w = world("keychain-tls");
+    let token = [("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fake")];
+    // HTTPS through Security.framework (nscurl is NSURLSession's), where this machine has a network at all.
+    let https = "/usr/bin/nscurl --no-output https://www.apple.com/library/test/success.html";
+    if Command::new("/bin/sh").args(["-c", https]).status().is_ok_and(|s| s.success()) {
+        let reached = output_of(&w, &w.repo, &token, https);
+        assert!(reached.status.success(), "no HTTPS with the Keychain closed: {}", String::from_utf8_lossy(&reached.stderr));
+    }
+    // A keychain of the test's own, in the task's refused Library/Keychains, made and unlocked outside the profile, and
+    // taken off the user's search list again however the test ends.
+    struct Made(PathBuf);
+    impl Drop for Made {
+        fn drop(&mut self) {
+            let _ = Command::new("security").arg("delete-keychain").arg(&self.0).status();
+        }
+    }
+    let keychain = w.home.join("Library/Keychains/zero-test.keychain-db");
+    std::fs::create_dir_all(keychain.parent().unwrap()).unwrap();
+    let security = |args: &[&str]| Command::new("security").args(args).output().unwrap();
+    let path = keychain.to_str().unwrap();
+    let before = security(&["list-keychains", "-d", "user"]).stdout;
+    assert!(security(&["create-keychain", "-p", "zero-test", path]).status.success());
+    let _made = Made(keychain.clone());
+    let listed: Vec<String> = String::from_utf8_lossy(&before).split_whitespace().map(|k| k.trim_matches('"').to_string()).collect();
+    let mut restore = vec!["list-keychains", "-d", "user", "-s"];
+    restore.extend(listed.iter().map(String::as_str));
+    let _ = security(&restore);
+    assert!(security(&["unlock-keychain", "-p", "zero-test", path]).status.success());
+    let added = security(&["add-generic-password", "-s", "zero-test-item", "-a", "zero", "-w", "the-secret", "-A", path]);
+    assert!(added.status.success(), "{}", String::from_utf8_lossy(&added.stderr));
+    let outside = security(&["find-generic-password", "-s", "zero-test-item", "-w", path]);
+    assert_eq!(String::from_utf8_lossy(&outside.stdout).trim(), "the-secret", "the item is there and readable outside");
+    let inside = output_of(&w, &w.repo, &token, &format!("security find-generic-password -s zero-test-item -w '{path}'"));
+    assert!(!String::from_utf8_lossy(&inside.stdout).contains("the-secret"), "a task with the Keychain closed read an item");
+    assert!(!inside.status.success());
 }
 
 /// F2: a task on a Keychain sign-in is told so (the page shows it on the account), and is refused once the switch is

@@ -208,15 +208,16 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 ; The standalone's web port: its pairing.
 {port}; zerod's own sockets: its agents speak to it through the agents' sockets beside them, as their task (F1).
 {daemon}{writes}; A task on a token or a key: no Keychain, neither its files nor the services the security command and the Security
-; framework reach it through (F2): securityd's, secd's (the data protection and iCloud keychains), the system
-; keychain's, the stasher's, the keychain sharing ones, and the agent that would ask the user on screen. trustd stays:
-; TLS needs it. A task on a Keychain sign-in writes there: the Security framework writes the keychain's files itself, and
+; framework reach it through (F2): secd's (the data protection and iCloud keychains), the system keychain's, the
+; stasher's, the keychain sharing ones, and the agent that would ask the user on screen. trustd and SecurityServer stay:
+; Security.framework's TLS trust needs them (a Codex task had no HTTPS without SecurityServer), and SecurityServer
+; decrypts only what a client reads from a keychain's file, which stays refused. A task on a Keychain sign-in writes there: the Security framework writes the keychain's files itself, and
 ; Claude Code saves its refreshed sign-in.
 (if (equal? (param "KEYCHAIN") "open")
   (allow file-write* (subpath {keychains}))
   (begin
     (deny mach-lookup
-      (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.systemkeychain")
+      (global-name "com.apple.securityd.systemkeychain")
       (global-name "com.apple.securityd.xpc") (global-name "com.apple.securityd.general") (global-name "com.apple.securityd.ckks")
       (global-name "com.apple.securityd.sos") (global-name "com.apple.securityd.aps") (global-name "com.apple.security.octagon")
       (global-name "com.apple.security.kcsharing") (global-name "com.apple.security.escrow-update")
