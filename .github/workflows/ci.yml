@@ -122,8 +122,8 @@ jobs:
       - name: Test what a deploy keeps of the builds before
         run: sh apps/console/keep.test.sh
 
-  # What deploy-console.yml checks before it deploys, for every push and pull request. web/ isn't Biome's
-  # (biome.jsonc): its types and tests are its check.
+  # What deploy-console.yml checks before it deploys, for every push and pull request, and web/'s Biome check
+  # (Ultracite, web/biome.jsonc): its lint, formatting and sorts, as the pre-commit hook formats it.
   web:
     name: Web UI and account server (TypeScript)
     concurrency:
@@ -150,8 +150,12 @@ jobs:
 
       - name: Install
         run: |
+          bun install --frozen-lockfile
           (cd web && bun install --frozen-lockfile)
           (cd apps/account && bun install --frozen-lockfile)
+
+      - name: Lint and format the web UI (Ultracite)
+        run: bunx biome check web
 
       - name: Check the web UI
         working-directory: web
