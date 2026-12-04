@@ -14,6 +14,7 @@ import { spoken } from "./words";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
+import { relayLimit } from "./remote-link";
 import { FORGOTTEN } from "./remote-link";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -243,6 +244,8 @@ type State = {
   refused?: string;
   // Tries since the link went (offline): past a few, the page says it can't reach zerod, with a Retry.
   tries?: number;
+  // The relay refusing this Mac's link for the day, in its words: said in place of Can't reach, no try until `until`.
+  limited?: { text: string; until: number } | null;
   // Reached through a relay, not zerod's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
   relayed?: boolean;
   // When this browser was paired with the machine by a code made on it, in seconds (hello's `pairedAt`); none for one
@@ -425,11 +428,11 @@ const without = (state: State, id: string): Partial<State> => {
 // is (`load`: past it, it runs once more, then the link counts as lost).
 export const WAIT = { link: 20_000, load: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
-export const linkLost = (s: Pick<State, "status" | "tries">) => s.status !== "ready" && (s.tries ?? 0) >= 4;
+export const linkLost = (s: Pick<State, "status" | "tries" | "limited">) => s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited);
 // Lost on a console through a relay, or refused by it (the pairing forgotten, or one its link can't see): joining again
 // may be the way back. The user picks it, and a join replaces the pairing only once it is in.
-export const joinAgain = (s: Pick<State, "status" | "tries" | "relayed" | "refused">) =>
-  linkLost(s) && (!!s.relayed || !!s.refused) && /^console\.withzero\.dev$/.test(location.hostname);
+export const joinAgain = (s: Pick<State, "status" | "tries" | "relayed" | "refused" | "limited">) =>
+  linkLost(s) && !s.limited && (!!s.relayed || !!s.refused) && /^console\.withzero\.dev$/.test(location.hostname);
 export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
@@ -752,9 +755,11 @@ class Zero {
   }
 
   // A try that failed: said (the lost line past a blip's tries), and another after the backoff.
+  // The relay's limit: no try before the time it names (Retry still tries at once); past it, forgotten.
   private tryLater() {
-    this.set({ status: "offline", tries: ++this.retries });
-    this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
+    const limited = this.truth.limited && this.truth.limited.until > Date.now() ? this.truth.limited : null;
+    this.set({ status: "offline", tries: ++this.retries, limited });
+    this.retry = setTimeout(() => this.connect(), limited ? limited.until - Date.now() : backoff(this.retries - 1));
   }
 
   // The code `zerod serve` printed, given with this browser's new public key: from now on it proves that key.
@@ -846,7 +851,7 @@ class Zero {
     this.network();
     await this.call("inbox", { macs: true });
     this.retries = 0;
-    this.set({ status: "ready", tries: 0 });
+    this.set({ status: "ready", tries: 0, limited: null });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => {});
     void this.reread();
@@ -976,6 +981,9 @@ class Zero {
         this.authed?.resolve();
         this.authed = null;
         return;
+      // The relay's daily limit (remote-link.ts relayLimit): not a refused pairing; its link closes after this.
+      case "limited":
+        return void this.set({ limited: relayLimit(String(message.text)) });
       case "refused": {
         // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds (a
         // joined one too, so its mark stays). Or a browser forgotten (remote-link.ts): its pairing went, said here, not

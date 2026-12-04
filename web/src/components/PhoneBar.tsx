@@ -19,6 +19,7 @@ export function PhoneBar({
   // The machine out of reach a while (the list's line, hidden here): said, with a Retry, in the bar's own height.
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
+  const limited = useZero((s) => s.limited?.text);
   return (
     <header
       className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden"
@@ -45,8 +46,8 @@ export function PhoneBar({
         </Skeleton>
       </h1>
       {lost && (
-        <span title="Can't reach your machine" className="flex h-11 shrink-0 items-center px-2 text-[13px] text-muted">
-          Can't reach ·&nbsp;
+        <span title={limited ?? "Can't reach your machine"} className={`flex h-11 items-center px-2 text-[13px] whitespace-nowrap text-muted ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}>
+          {limited ? <span className="min-w-0 truncate">{limited}</span> : "Can't reach"}&nbsp;·&nbsp;
           <button type="button" onClick={() => zero.retryNow()} className="h-11 font-medium text-ink">
             Retry
           </button>

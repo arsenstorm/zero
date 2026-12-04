@@ -1429,6 +1429,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (linkDown) sockets.forEach((s) => s.close());
     return null;
   },
+  // `make web`'s (curl -d '{"op":"mockLimit","on":true}' 127.0.0.1:5198/op): the relay's daily limit, as RemoteSocket
+  // tells zero.ts (its `limited` event, then the link closed), new links refused until `on` is false.
+  mockLimit: (_ws, r) => {
+    linkDown = !!r.on;
+    const text = "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
+    if (linkDown) sockets.forEach((s) => (send(s, { event: "limited", text }), s.close()));
+    return null;
+  },
   // A check's switch, and `make web`'s (curl -d '{"op":"mockMany","count":250}' 127.0.0.1:5198/op): that many more tasks
   // in Zero's workspace, every tenth with a very long name, one a single unbroken word; reload the page to list them.
   mockMany: (_ws, r) => {

@@ -373,10 +373,12 @@ export function LinkLine() {
   const status = useZero((s) => s.status);
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
+  // The relay's daily limit: its own words in Can't reach's place, cut to the line, whole on hover.
+  const limited = useZero((s) => s.limited?.text);
   if (!lost) return status === "offline" ? <span className="ml-auto shrink-0 text-[13px] whitespace-nowrap text-muted icons:hidden">Reconnecting…</span> : null;
   return (
-    <span role="status" title="Can't reach your machine" className="ml-auto flex shrink-0 items-center gap-1 text-[13px] whitespace-nowrap text-muted icons:hidden">
-      Can't reach ·
+    <span role="status" title={limited ?? "Can't reach your machine"} className={`ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap text-muted icons:hidden ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}>
+      {limited ? <span className="min-w-0 truncate">{limited}</span> : "Can't reach"} ·
       <button type="button" onClick={() => zero.retryNow()} className="font-medium text-ink">
         Retry
       </button>

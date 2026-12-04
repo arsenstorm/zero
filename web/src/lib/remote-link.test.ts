@@ -170,3 +170,14 @@ test("the Noise wasm's fetch that failed is asked again: one blip isn't kept for
   expect(await read()).toBe("wasm");
   expect(asked).toBe(3);
 });
+
+// The relay's limit, in its exact words (apps/relay/relay.js `spent`): the words, and the next 00:00 UTC.
+test("the relay's daily limit is read from its words; another 1008 is not a limit", async () => {
+  const { relayLimit } = await import("./remote-link");
+  const spent = "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
+  const now = Date.parse("2026-12-04T21:30:00Z");
+  expect(relayLimit(spent, now)).toEqual({ text: spent, until: Date.parse("2026-12-05T00:00:00Z") });
+  expect(relayLimit(spent, Date.parse("2026-12-04T00:00:00Z"))?.until).toBe(Date.parse("2026-12-05T00:00:00Z"));
+  expect(relayLimit("2 phones at once at most", now)).toBeNull();
+  expect(relayLimit("Mac reconnected", now)).toBeNull();
+});

@@ -528,3 +528,15 @@ test("a task's branch now is zerod's word; none, refused or an older zerod: null
   expect(await zero.branchNow("old")).toBeNull();
   delete (zero as { call?: unknown }).call;
 });
+
+// The relay's limit: the lost line at once, with its words; no Join again; cleared once the link is in.
+test("a relay limit is the lost line at once, never Join again, and goes when the link is up", () => {
+  const limited = { text: "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.", until: Date.now() + 3_600_000 };
+  expect(linkLost({ status: "offline", tries: 1, limited })).toBe(true);
+  expect(linkLost({ status: "ready", tries: 1, limited })).toBe(false);
+  const hear = (message: Record<string, unknown>) => (zero as unknown as { event: (m: Record<string, unknown>) => void }).event(message);
+  hear({ event: "limited", text: limited.text });
+  expect(zero.state.limited?.text).toBe(limited.text);
+  hear({ event: "limited", text: "2 phones at once at most" });
+  expect(zero.state.limited).toBeNull();
+});

@@ -111,6 +111,7 @@ export class RemoteSocket {
     if (message.type === "line") return this.onmessage?.({ data: message.text });
     if (message.type === "pong") return;
     if (message.refused) this.onmessage?.({ data: JSON.stringify({ event: "refused", error: message.refused }) });
+    if (message.limited) this.onmessage?.({ data: JSON.stringify({ event: "limited", text: message.limited }) });
     this.ended();
   }
 

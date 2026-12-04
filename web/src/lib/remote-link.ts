@@ -32,7 +32,27 @@ export const again = (hostname: string) =>
 // `ping`: whether this side sees the pairing (a SharedWorker may not see the tab's storage: WKWebView), answered `pong`.
 // `drop`: the link itself closed (a tab gave up on it: answers that never came), so the next open makes a new one.
 export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" } | { type: "ping" } | { type: "drop" };
-export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string } | { type: "pong"; paired: boolean };
+// `limited`: the relay's own words, refusing this Mac's link for the rest of the day (relayLimit).
+export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string; limited?: string } | { type: "pong"; paired: boolean };
+
+/** The relay's daily limit (apps/relay/relay.js `spent`, a close 1008 or a text frame): its words, and the next 00:00
+ *  UTC they name, when no link is tried. Null for any other words (another 1008: "2 phones at once at most"). */
+export function relayLimit(said: string, now = Date.now()): { text: string; until: number } | null {
+  if (!/through the relay are used: .* after 00:00 UTC/.test(said)) return null;
+  const until = new Date(now);
+  until.setUTCHours(24, 0, 0, 0);
+  return { text: said, until: until.getTime() };
+}
+
+// A text frame from the relay itself (zerod's are binary, sealed): its limit's words, bare or as `{ limit }`.
+const limitIn = (data: string) => {
+  try {
+    const said = (JSON.parse(data) as { limit?: unknown }).limit;
+    return typeof said === "string" ? said : data;
+  } catch {
+    return data;
+  }
+};
 
 const STORE = "relay";
 
@@ -282,6 +302,11 @@ class Link {
       socket.send(this.out(this.x!.noise_start(publicKey, ephemeral, pinned))!);
     };
     socket.onmessage = async (event) => {
+      // The relay's word, never zerod's: its limit ends the link, before or after up; any other isn't for Noise.
+      if (typeof event.data === "string") {
+        const said = limitIn(event.data);
+        return void (relayLimit(said) && this.limit(said));
+      }
       const frame = new Uint8Array(event.data as ArrayBuffer);
       if (step === 0) {
         step = 1;
@@ -306,8 +331,9 @@ class Link {
     // zerod took it. One more try by the key alone tells which; only then is the code refused.
     // A bare close keeps the pairing whatever its moment (a restart, the relay, a phone's sleep): only zerod's word,
     // `forgotten` (heard), drops it. With a code offered, one more try by the key alone tells a code not taken.
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.ended || this.socket !== socket) return;
+      if (event.code === 1008 && relayLimit(event.reason)) return this.limit(event.reason);
       const pairing = !this.up && step === 2 && !!kept.code;
       if (pairing && !bare) return void this.open(true);
       this.down(pairing ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
@@ -387,6 +413,14 @@ class Link {
       .get()
       .then((now) => (now?.publicKey === kept.publicKey ? pairing.remove() : undefined))
       .finally(() => this.tell({ type: "down", refused: FORGOTTEN }));
+  }
+
+  // Refused by the relay for the day: every tab told its words; the pairing holds.
+  private limit(said: string) {
+    if (this.ended) return;
+    this.ended = true;
+    this.socket?.close();
+    this.tell({ type: "down", limited: said });
   }
 
   // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
