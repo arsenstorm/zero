@@ -64,3 +64,17 @@ test("the list never answered after a reconnect: load once more, then lost with 
   expect(zero.state.rows.length).toBeGreaterThan(0);
   expect(zero.state.workspaces.length).toBeGreaterThan(0);
 }, 20_000);
+
+test("a task open here, archived while the link was down: ready again, its conversation gone", async () => {
+  const { zero } = await import("../src/lib/zero");
+  const gone = zero.state.rows.find((r) => !r.team?.length)!.session;
+  await zero.recent(gone);
+  expect(zero.state.conversations[gone]).toBeDefined();
+  await op({ op: "mockLink", down: true });
+  await until(() => zero.state.status === "offline", 5000);
+  await op({ op: "archive", session: gone });
+  await op({ op: "mockLink", down: false });
+  zero.retryNow();
+  await until(() => zero.state.status === "ready", 5000);
+  expect(zero.state.conversations[gone]).toBeUndefined();
+}, 20_000);

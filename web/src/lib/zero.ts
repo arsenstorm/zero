@@ -818,23 +818,38 @@ class Zero {
     });
     this.network();
     await this.call("inbox", { macs: true });
-    // The tasks open here may have moved on while away.
-    for (const id of Object.keys(this.truth.conversations)) await this.recent(id);
-    if (this.truth.later) await this.laterList();
-    // Pads changed while away: the list again, and the open pad reads itself again.
-    if (this.truth.pads) await this.padsList().then(() => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }));
-    if (this.truth.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }));
     this.retries = 0;
     this.set({ status: "ready", tries: 0 });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => {});
+    void this.reread();
+  }
+
+  // What this tab had read before the link went, again: after the first screen is in, so a tab that opened many tasks
+  // is ready as soon as a new one, and each on its own, so one that fails keeps what it had and never fails the link.
+  private async reread() {
+    // The tasks open here may have moved on while away. One gone meanwhile (archived from another device: its
+    // `archived` change was missed) is no longer listed, and leaves as that change would have made it.
+    for (const id of Object.keys(this.truth.conversations)) {
+      await this.recent(id).catch(() => {
+        if (this.truth.status !== "ready" || this.truth.tasks.some((t) => t.id === id)) return;
+        const { [id]: _gone, ...rest } = this.truth.conversations;
+        this.set({ conversations: rest });
+      });
+    }
+    if (this.truth.later) await this.laterList().catch(() => {});
+    // Pads changed while away: the list again, and the open pad reads itself again.
+    if (this.truth.pads) await this.padsList().then(() => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }), () => {});
+    if (this.truth.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }), () => {});
   }
 
   private closed(socket: WebSocket) {
     if (this.socket !== socket) return;
     this.socket = null;
     this.settle();
-    if (this.truth.status === "pairing") return;
+    // On the Pair screen with no key, there is nothing to try again. With one (its code just taken, then the socket
+    // or its load gone), it is a paired browser's lost link: tried again and said, never the form left with no word.
+    if (this.truth.status === "pairing" && !this.key) return;
     this.tryLater();
   }
 
@@ -992,7 +1007,7 @@ class Zero {
         return void (this.truth.devices && this.loadDevices().catch(() => {}));
       }
       case "workspaces":
-        return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
+        return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }), () => {});
       case "session":
         return this.keep(message.conversation as Conversation, message.earlier ?? 0);
       case "change":
