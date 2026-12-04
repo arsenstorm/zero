@@ -334,7 +334,7 @@ function SignIn({ name, page, relayed, onClose }: { name: string; page: string; 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2">Sign in to {name}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">Sign in to {name}</DialogTitle>
           <DialogDescription>
             {relayed
               ? "Open the page in a browser on Zero's machine: the page answers Zero there, so the sign-in finishes only there."

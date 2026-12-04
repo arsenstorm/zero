@@ -178,7 +178,7 @@ export function Sheet({ title, mark, locked, width, finalFocus, onClose, childre
       <DialogContent finalFocus={finalFocus} className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}>
         <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
           {mark && <Mark provider={mark} className="size-4" />}
-          <DialogTitle className="flex-1 truncate text-sm">{title}</DialogTitle>
+          <DialogTitle className="min-w-0 flex-1 truncate text-sm">{title}</DialogTitle>
           {!locked && (
             <button
               type="button"
@@ -573,7 +573,7 @@ function FormDialog({
       <DialogContent finalFocus={finalFocus} className="w-[min(380px,calc(100vw-2rem))]">
         <form onSubmit={run} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <DialogTitle className="line-clamp-2">{title}</DialogTitle>
+            <DialogTitle className="line-clamp-2 wrap-anywhere">{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
           </div>
           {children}
@@ -607,7 +607,7 @@ function RemoveAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; 
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent finalFocus={finalFocus} className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2">{signin.pending ? `Stop signing in ${signin.label}?` : `Remove ${signin.label}?`}</DialogTitle>
+          <DialogTitle className="line-clamp-2 wrap-anywhere">{signin.pending ? `Stop signing in ${signin.label}?` : `Remove ${signin.label}?`}</DialogTitle>
           <DialogDescription>
             {signin.pending ? "It goes from the list. Start again to sign it in." : "Its tasks can't restart as it, and it has to be signed in again to come back."}
           </DialogDescription>
