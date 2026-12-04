@@ -347,6 +347,7 @@ fn a_beta_codex_is_given_the_path_with_its_zero_first() {
 /// makes zero-beta's folder ~/.zero, installs under Zero's names and starts it; refused while a turn runs; --back
 /// puts every byte back, keeping what Zero made since in a folder of its own.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "the cut is a Mac's: it retires Zero.app and its LaunchAgents")]
 fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     use std::process::Command;
     let home = temp_dir("beta-cut").canonicalize().unwrap();
