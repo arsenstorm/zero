@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { held, padTitle, quoted, sendButton } from "./message";
+import { held, padTitle, quoted, sendButton, givenBack, keptWith } from "./message";
 
 test("a quote puts each line after > and leaves room for the reply", () => {
   expect(quoted("One\n\nTwo")).toBe("> One\n> \n> Two\n\n");
@@ -34,4 +34,15 @@ test("the send button: off with nothing to send; off with the box's reason while
   expect(sendButton({ ...box, text: "Hi", sending: true }).disabled).toBe(true);
   const lost = "Can't reach your machine. What you type stays here";
   expect(sendButton({ ...box, text: "A draft", queue: true, off: lost })).toEqual({ disabled: true, label: lost });
+});
+
+test("a refused send's words go back before what was typed since, never over it", () => {
+  expect(givenBack("first", "")).toBe("first");
+  expect(givenBack("first", "second, typed while it was out")).toBe("first\n\nsecond, typed while it was out");
+});
+
+test("a refused send's files go back beside those attached since, none twice", () => {
+  expect(keptWith(["a"], [])).toEqual(["a"]);
+  expect(keptWith(["a"], ["b"])).toEqual(["a", "b"]);
+  expect(keptWith(["a"], ["a", "b"])).toEqual(["a", "b"]);
 });

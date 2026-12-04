@@ -41,3 +41,8 @@ export function held(item: Step, items: Step[]): Held | null {
       return { written: delivery.written, behind: "the model" };
   }
 }
+
+// Words given back to the box (a send refused, a queued message to edit, a quote): before what is typed there since.
+export const givenBack = (words: string, typed: string) => (typed ? `${words}\n\n${typed}` : words);
+// Their files with them: before those attached since, none twice.
+export const keptWith = <T>(back: T[], now: T[]) => [...back, ...now.filter((a) => !back.includes(a))];
