@@ -281,6 +281,8 @@ export function Conversation({
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
   // Held as a window that doesn't reach the end: newer pages read as the page nears its foot.
   const later = useZero((s) => s.newer[conversation.id] ?? 0);
+  const windowed = useRef(later);
+  windowed.current = later;
   const [earlierError, setEarlierError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -580,6 +582,13 @@ export function Conversation({
         el.scrollTop += was.row.getBoundingClientRect().top - was.top;
       }
       mark();
+      // The page shorter with no scroll (a group closed at the top, and it fits): no way down left to show.
+      if (!lifting.current) {
+        setAway(
+          el.scrollHeight - el.scrollTop - el.clientHeight > 200 ||
+            windowed.current > 0
+        );
+      }
     });
     watch.observe(at);
     return () => watch.disconnect();
