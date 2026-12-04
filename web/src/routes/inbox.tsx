@@ -71,9 +71,9 @@ function InboxPage() {
             {done.map((ask) => (
               <li key={ask.id}>
                 <AskRow ask={ask} remove>
-                  <Link
-                    to="/t/$id"
-                    params={{ id: askTask(ask) ?? "" }}
+                  {/* An ask of no task (Zero's own): its row, with nowhere to go. */}
+                  <Row
+                    task={askTask(ask)}
                     className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 ${columns}`}
                   >
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
@@ -82,7 +82,7 @@ function InboxPage() {
                     </span>
                     {agent(ask)}
                     <When at={ask.answeredAt ?? ask.createdAt} />
-                  </Link>
+                  </Row>
                 </AskRow>
               </li>
             ))}
@@ -126,6 +126,17 @@ function InboxPage() {
         read ? <EmptyState className="mt-6 md:-mx-4" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
       )}
     </Page>
+  );
+}
+
+// An answered ask's row: a link to its task, or the row alone when it has none.
+function Row({ task, className, children }: { task?: string | null; className: string; children: React.ReactNode }) {
+  return task ? (
+    <Link to="/t/$id" params={{ id: task }} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className.replace(/ (hover|active):bg-hover/g, "")}>{children}</div>
   );
 }
 
