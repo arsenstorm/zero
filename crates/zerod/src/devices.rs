@@ -247,7 +247,8 @@ pub const PHONE: [&str; 3] = ["signIns", "mcpServers", "setPermissions"];
 /// What a browser makes beyond a phone, in an isolated build for now (the lead, 2026-12-01): signing an account in by
 /// the CLI's own flow, the value staying on this machine, and renaming one (connection.rs: on the loopback bridge
 /// only). Claude's /login is TYPED's: the loopback bridge's only.
-pub const SIGN_INS: [&str; 6] = ["claudeToken", "codexSignIn", "signInCode", "deleteSignIn", "defaultSignIn", "renameSignIn"];
+pub const SIGN_INS: [&str; 7] =
+    ["claudeToken", "codexSignIn", "codexSignInCallback", "signInCode", "deleteSignIn", "defaultSignIn", "renameSignIn"];
 
 /// The user's own ops a day of work needs, which a browser makes too in an isolated build (DIRECTION.md: there its
 /// non-extractable key meets the bar): settings, workspaces, MCP servers, connections. Still refused to every
@@ -590,6 +591,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("saveSignIn", Owner),
     ("renameSignIn", Owner),
     ("codexSignIn", Owner),
+    ("codexSignInCallback", Owner),
     ("claudeSignIn", Owner),
     ("claudeToken", Owner),
     ("signInCode", Owner),

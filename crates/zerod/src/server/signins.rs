@@ -48,6 +48,12 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         // A Codex account signed in by Codex itself, in a home of its own: its page back now, the rest in the background.
         "codexSignIn" => codex_sign_in(zerod, request.signin.as_ref()).await,
+        // The address OpenAI sent a browser elsewhere back to (localhost:1455, this Mac's), given to the Codex sign-in
+        // waiting on it: {url}.
+        "codexSignInCallback" => {
+            let url = request.signin.as_ref().and_then(|s| s["url"].as_str()).ok_or("Which address?")?;
+            codex_callback(url).await.map(|_| Value::Null)
+        }
         // A Claude account signed in by Claude Code itself, in a folder of its own: the same, through `claude auth login`.
         // With `signin` a token's id: that account signed in again in a folder of its own, the token let go once it is.
         // With `signin` {label}: a new account by that name (else its email).
@@ -297,13 +303,70 @@ async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, St
         let outcome = tokio::time::timeout(SIGN_IN_TIME, crate::codex_login::sign_in(output, input, method, page))
             .await
             .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
+        CALLBACKS.lock().unwrap().remove(&id);
         signed_in(&daemon, &notices, &id, label, outcome);
         drop(child);
         name_accounts(&daemon, &notices).await;
     });
     let _ = zerod.notices.send("signins");
     let page = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
+    // The port its page sends the browser back to, while it waits (`codex_callback`).
+    if let Some(port) = page.as_deref().and_then(redirect_port)
+        && RUNNING.lock().unwrap().contains_key(&signin.id)
+    {
+        CALLBACKS.lock().unwrap().insert(signin.id.clone(), port);
+    }
     Ok(json!({"id": signin.id, "page": page}))
+}
+
+/// Codex's ChatGPT sign-ins waiting for the browser to come back, by id: the port of their `localhost` callback.
+static CALLBACKS: std::sync::Mutex<std::collections::BTreeMap<String, u16>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The port of a sign-in page's `redirect_uri`, when it's `http://localhost:<port>/auth/callback`.
+fn redirect_port(page: &str) -> Option<u16> {
+    let given = page.split(['?', '&']).find_map(|part| part.strip_prefix("redirect_uri="))?;
+    let decoded = given.replace("%3A", ":").replace("%3a", ":").replace("%2F", "/").replace("%2f", "/");
+    decoded.strip_prefix("http://localhost:")?.strip_suffix("/auth/callback")?.parse().ok()
+}
+
+/// The address OpenAI sent the browser back to, given to the Codex sign-in waiting on it: zerod asks Codex's own sign-in
+/// server on this Mac (127.0.0.1, never anything else) for it, as the browser would have. Only `http://localhost` or
+/// `127.0.0.1`, on the port a waiting sign-in's page named, at /auth/callback, in printable characters: never another
+/// host, path or request. Codex checks the rest (its state, the code) and says whether it took it.
+async fn codex_callback(url: &str) -> Result<(), String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const REFUSED: &str =
+        "That isn't the address a Codex sign-in waits for: copy the whole localhost address from the page OpenAI sent you to";
+    let url = url.trim();
+    if url.len() > 4096 || !url.chars().all(|c| c.is_ascii_graphic()) || url.contains('#') {
+        return Err(REFUSED.into());
+    }
+    let rest = url.strip_prefix("http://").ok_or(REFUSED)?;
+    let (authority, path) = rest.split_at(rest.find('/').ok_or(REFUSED)?);
+    let (host, port) = authority.rsplit_once(':').ok_or(REFUSED)?;
+    let port: u16 = port.parse().map_err(|_| REFUSED)?;
+    if !matches!(host, "localhost" | "127.0.0.1") || !(path == "/auth/callback" || path.starts_with("/auth/callback?")) {
+        return Err(REFUSED.into());
+    }
+    if !CALLBACKS.lock().unwrap().values().any(|&waiting| waiting == port) {
+        return Err("No Codex sign-in is waiting for that address: start the sign-in again".into());
+    }
+    let ask = async {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+        stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n").as_bytes()).await?;
+        let mut head = vec![0u8; 64];
+        let read = stream.read(&mut head).await?;
+        Ok::<_, std::io::Error>(String::from_utf8_lossy(&head[..read]).into_owned())
+    };
+    let head = tokio::time::timeout(std::time::Duration::from_secs(15), ask)
+        .await
+        .map_err(|_| "Codex's sign-in didn't answer".to_string())?
+        .map_err(|e| format!("Couldn't reach Codex's sign-in: {e}"))?;
+    let status: u16 = head.split_whitespace().nth(1).and_then(|code| code.parse().ok()).unwrap_or(0);
+    match status {
+        200..=399 => Ok(()),
+        _ => Err(format!("Codex didn't take that address (it answered {status}): start the sign-in again")),
+    }
 }
 
 /// A Codex sign-in by device code (`codex login --device-auth`), for a browser that can't reach this machine's
@@ -492,6 +555,7 @@ fn sign_in_task(id: &str, work: impl std::future::Future<Output = ()> + Send + '
 
 /// A pending sign-in cancelled: its work stopped, which drops its CLI (killed on drop), and its scratch folder gone.
 fn cancel(daemon: &Daemon, id: &str) {
+    CALLBACKS.lock().unwrap().remove(id);
     if let Some(task) = RUNNING.lock().unwrap().remove(id) {
         task.abort();
     }

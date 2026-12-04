@@ -1082,6 +1082,7 @@ async fn an_agent_on_the_socket_signs_no_account_in() {
         ("claudeToken", serde_json::Value::Null),
         ("signInCode", serde_json::json!({"id": "abc123", "code": "123456"})),
         ("codexSignIn", serde_json::json!({"device": true})),
+        ("codexSignInCallback", serde_json::json!({"url": "http://localhost:1455/auth/callback?code=x"})),
         ("claudeSignIn", serde_json::json!("abc123")),
         ("saveSignIn", signin),
         ("deleteSignIn", serde_json::json!("abc123")),

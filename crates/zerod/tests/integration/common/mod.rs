@@ -326,14 +326,39 @@ pub fn stand_ins() {
              sleep 0.3\nprintf '{{\"tokens\":\"{FAKE_TOKEN}\"}}' > \"$CODEX_HOME/auth.json\"\necho 'Successfully logged in'\n"
             ),
         );
-        // Codex's app-server, as asked who an account is: its email and plan.
+        // Codex's app-server, as asked who an account is: its email and plan; and its ChatGPT sign-in, which waits for
+        // the browser on a port of its own (Codex's on 1455) and signs in once /auth/callback?code=good-code comes.
+        let chatgpt = script(
+            "chatgpt.py",
+            "import http.server, json, socketserver, sys\n\
+             server = socketserver.TCPServer(('127.0.0.1', 0), http.server.BaseHTTPRequestHandler)\n\
+             port = server.server_address[1]\n\
+             url = f'https://auth.example/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A{port}%2Fauth%2Fcallback&state=s'\n\
+             print(json.dumps({'id': 2, 'result': {'type': 'chatgpt', 'authUrl': url}}), flush=True)\n\
+             seen = []\n\
+             class Back(http.server.BaseHTTPRequestHandler):\n\
+             \x20   def do_GET(self):\n\
+             \x20       seen.append(self.path); self.send_response(200 if self.path == '/auth/callback?code=good-code&state=s' else 400); self.end_headers()\n\
+             server.RequestHandlerClass = Back\n\
+             while not seen or seen[-1] != '/auth/callback?code=good-code&state=s':\n\
+             \x20   server.handle_request()\n\
+             open('auth.json', 'w').write('{\"tokens\":\"FAKEFAKE\"}')\n\
+             print(json.dumps({'method': 'account/login/completed', 'params': {'success': True}}), flush=True)\n\
+             for line in sys.stdin:\n\
+             \x20   if 'account/read' in line:\n\
+             \x20       print(json.dumps({'id': 3, 'result': {'account': {'type': 'chatgpt', 'email': 'browser@example.com', 'planType': 'pro'}}}), flush=True)\n"
+                .into(),
+        );
         let app_server = script(
             "app-server",
+            format!(
             "while read line; do case \"$line\" in\n\
-             *'\"initialize\"'*) echo '{\"id\":1,\"result\":{\"userAgent\":\"codex\"}}' ;;\n\
-             *'account/read'*) echo '{\"id\":3,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"device@example.com\",\"planType\":\"plus\"}}}'; exit 0 ;;\n\
-             esac; done\n"
-                .into(),
+             *'\"initialize\"'*) echo '{{\"id\":1,\"result\":{{\"userAgent\":\"codex\"}}}}' ;;\n\
+             *'account/login/start'*) exec python3 -I {} ;;\n\
+             *'account/read'*) echo '{{\"id\":3,\"result\":{{\"account\":{{\"type\":\"chatgpt\",\"email\":\"device@example.com\",\"planType\":\"plus\"}}}}}}'; exit 0 ;;\n\
+             esac; done\n",
+                chatgpt[1]
+            ),
         );
         zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device, app_server });
         // `claude auth login`: its page as an OSC 8 link, the code typed in if asked, the login written in its folder

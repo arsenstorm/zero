@@ -1829,6 +1829,47 @@ pub(crate) mod isolated {
         assert!(daemon.home().join("codex-homes").join(&id).join("a/auth.json").exists(), "Codex kept it in its Auto home");
     }
 
+    /// Codex's ChatGPT sign-in from a browser on another machine: OpenAI sends it back to localhost:1455, which is this
+    /// Mac's and not the browser's, so the user copies that address from the page that didn't load and the browser
+    /// gives it to zerod, which hands it to the `codex login` waiting there. Only that: localhost or 127.0.0.1, the port
+    /// the waiting sign-in's page names, /auth/callback; never while no sign-in waits.
+    #[tokio::test]
+    async fn a_browser_elsewhere_signs_codex_in_with_chatgpt() {
+        stand_ins();
+        let (port, daemon, _) = served("web-codex-chatgpt").await;
+        let mut socket = paired(port).await;
+        let back = |url: &str| json!({"signin": {"url": url}});
+        let early = socket.call("codexSignInCallback", back("http://localhost:1455/auth/callback?code=good-code&state=s")).await;
+        assert_eq!(early["ok"], false, "no sign-in waits: {early}");
+        let mut seen = vec![];
+        let started = call_seen(&mut socket, "codexSignIn", json!({"signin": {"label": "Work"}}), &mut seen).await;
+        assert_eq!(started["ok"], true, "{started}");
+        let page = started["result"]["page"].as_str().unwrap().to_string();
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        let waiting = page.split("localhost%3A").nth(1).and_then(|rest| rest.split('%').next()).unwrap().to_string();
+        let good = format!("http://localhost:{waiting}/auth/callback?code=good-code&state=s");
+        for bad in [
+            format!("http://evil.example:{waiting}/auth/callback?code=good-code&state=s"),
+            format!("http://localhost:{waiting}/other?code=good-code"),
+            format!("https://localhost:{waiting}/auth/callback?code=good-code&state=s"),
+            "http://localhost:1/auth/callback?code=good-code&state=s".to_string(),
+            format!("http://user@localhost:{waiting}/auth/callback?code=x"),
+            format!("http://localhost:{waiting}/auth/callback?code=good-code\r\nHost: x"),
+        ] {
+            assert_eq!(socket.call("codexSignInCallback", back(&bad)).await["ok"], false, "{bad}");
+        }
+        let wrong = socket.call("codexSignInCallback", back(&format!("http://127.0.0.1:{waiting}/auth/callback?code=bad&state=s"))).await;
+        assert_eq!(wrong["ok"], false, "Codex refused it, and said so: {wrong}");
+        let given = call_seen(&mut socket, "codexSignInCallback", back(&good), &mut seen).await;
+        assert_eq!(given["ok"], true, "{given}");
+        let signin = settled(&mut socket, &id, &mut seen).await.expect("signed in");
+        assert_eq!(signin["kind"], "codexHome");
+        assert!(daemon.home().join("codex-homes").join(&id).join("a/auth.json").exists(), "Codex kept it in its Auto home");
+        assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
+        let again = socket.call("codexSignInCallback", back(&good)).await;
+        assert_eq!(again["ok"], false, "signed in: no sign-in waits any more: {again}");
+    }
+
     /// A sign-in that fails says why, in the browser's list (`failed`), in zerod's words: never what its CLI showed.
     #[tokio::test]
     async fn a_failed_sign_in_says_why_in_zerods_words() {
