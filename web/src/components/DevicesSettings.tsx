@@ -132,7 +132,11 @@ export function DevicesSettings() {
           onClose={() => setRemoving(null)}
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
           // browser's own removal closes its connection, maybe before the answer: no refusal to say.
-          run={async () => void zero.removeDevice(removing.key).catch((e) => removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`))}
+          run={async () => {
+            void zero.removeDevice(removing.key).catch((e) => removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`));
+            // Its row and its ⋯ go, and focus with them: on to Add device.
+            requestAnimationFrame(() => document.querySelector<HTMLElement>("#in-this-network button")?.focus());
+          }}
         />
       )}
       {removingOld && (
@@ -323,8 +327,9 @@ function Offer({ onClose, noRelay, macs, here, relayed, took }: {
                     <Icon name={copied ? "check" : "copy"} className="size-4" />
                     {copied ? "Copied" : "Copy link"}
                   </button>
+                  {/* Not once it ended: a code that pairs nothing. Its line kept, so nothing moves. */}
                   {pair && (
-                    <span className="text-muted">
+                    <span className={`text-muted ${ended ? "invisible" : ""}`} aria-hidden={ended || undefined}>
                       Code <span className="font-mono font-medium text-ink tabular-nums">{pair.code}</span>
                     </span>
                   )}
