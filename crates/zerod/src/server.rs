@@ -757,6 +757,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         }
         // The branch a task's folder is on now (it may have moved since the task began); none off a repository.
         "branchNow" => Ok(json!({"branch": zerod.daemon.branch_now(&request.session()?)?})),
+        // The relay link's state, keys left out: the user's own to read from a terminal (`tunnel` is the app's).
+        "relayStatus" => Ok(zerod.integrations.tunnel.link_status()),
         "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
         "memory" => Ok(json!(crate::memory::shortage())),
         "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),

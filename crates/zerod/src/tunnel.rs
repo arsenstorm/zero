@@ -292,7 +292,23 @@ impl Tunnel {
     }
 
     fn say(&self, status: &str) {
-        *self.status.lock().unwrap() = status.into()
+        let was = std::mem::replace(&mut *self.status.lock().unwrap(), status.into());
+        // Each change, in zerod's log: when the link went and came back is what a "Zero was unreachable" needs.
+        if let Some(line) = link_change(&was, status) {
+            eprintln!("zerod: {line}")
+        }
+    }
+
+    /// The relay link's state for the user's own reading (`relayStatus`): none of the keys, this Mac's id on the
+    /// relay or a pairing's check code, which `status` has for the app.
+    pub fn link_status(&self) -> Value {
+        json!({
+            "adopted": self.keys().is_some(),
+            "relay": self.keys().map(|k| k.relay),
+            "status": *self.status.lock().unwrap(),
+            "links": *self.links.lock().unwrap(),
+            "port": *self.port.lock().unwrap(),
+        })
     }
 
     fn status(&self) -> Value {
@@ -1633,6 +1649,11 @@ pub(crate) async fn tell_unpaired(zerod: Zerod, mac: Device) {
     if writer.say(br#"{"id":"unpaired","op":"unpaired"}"#).await {
         let _ = tokio::time::timeout(Duration::from_secs(10), async { while reader.line().await.is_some() {} }).await;
     }
+}
+
+/// The line zerod's log gets when the relay link's state changes from `was` to `now`; none when it didn't.
+pub fn link_change(was: &str, now: &str) -> Option<String> {
+    (was != now).then(|| format!("the relay link: {now} (was {})", if was.is_empty() { "off" } else { was }))
 }
 
 /// The tunnel's ops, all Zero.app's own (APP_ONLY).

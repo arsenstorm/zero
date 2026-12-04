@@ -1035,3 +1035,37 @@ async fn a_code_pairs_only_the_kind_it_was_made_for_and_nothing_pairs_as_a_mac_b
     let mut paired = phone(&relay, "m-kinds", mac.public(), &Key::random(), hello("Phone", &offer(Some(kind())).await)).await.unwrap();
     paired.call(json!({"op": "list"})).await.expect("a phone's code pairs a phone");
 }
+
+/// The relay link's state as the user's own process may read it (`relayStatus` on zerod's socket, from a terminal):
+/// whether it is connected, to which relay, and the Macs linked. No key, no id on the relay, no pairing's check
+/// code: `tunnel`, which has those, stays the app's. And each change of that state is one line for zerod's log.
+#[tokio::test]
+async fn the_relay_links_state_is_read_without_its_keys_and_each_change_is_logged() {
+    let home = temp_dir("tunnel-status");
+    let relay = relay().await;
+    let (socket, zerod, _) = host(&home, &relay, "mac-status").await;
+    // Not the app's peer: `tunnel` is refused, the state is read.
+    let mut zerod = zerod;
+    zerod.peers = Arc::new(|_| false);
+    let other = home.join("other.sock");
+    tokio::spawn(zerod::server::serve(zerod.clone(), other.clone()));
+    for _ in 0..200 {
+        if other.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    assert!(call(&other, json!({"op": "tunnel"})).await.is_err(), "the whole of it is the app's");
+    let status = call(&other, json!({"op": "relayStatus"})).await.unwrap();
+    assert!(status["status"].is_string() && status["relay"].is_string(), "{status}");
+    for kept in ["key", "mac", "pairings"] {
+        assert!(status.get(kept).is_none(), "{kept} is not for reading here: {status}");
+    }
+    assert!(!status.to_string().contains("mac-status"), "nor this Mac's id on the relay anywhere in it: {status}");
+    let _ = socket;
+
+    let line = zerod::tunnel::link_change;
+    assert_eq!(line("connecting", "connected").as_deref(), Some("the relay link: connected (was connecting)"));
+    assert_eq!(line("connected", "connected"), None, "said once, when it changes");
+    assert!(line("connected", "failed: timed out").unwrap().contains("failed: timed out"));
+}
