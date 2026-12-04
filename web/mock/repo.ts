@@ -3,6 +3,7 @@
 // the views must draw: many files, a long diff, a binary, a renamed file, a huge file, ignored folders. `edit` is the
 // fake agent changing a file mid-turn.
 import { createTwoFilesPatch, structuredPatch } from "diff";
+import { must } from "../src/lib/must";
 
 const TRAILING_SLASH = /\/$/u;
 const INPUT_EDIT = /input\); \/\/ 1(?<edit> \(edit \d+\))?\n/u;
@@ -142,7 +143,7 @@ function status(path: string) {
 }
 
 function row(path: string): Json {
-  const s = status(path)!;
+  const s = must(status(path), `The change to ${path}`);
   const from = renamed.get(path);
   const a = head.get(from ?? path),
     b = work.get(path);

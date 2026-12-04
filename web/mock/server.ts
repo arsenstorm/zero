@@ -2,6 +2,7 @@
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 
 import * as Bun from "bun";
+import { must } from "../src/lib/must";
 import { sectionsOf } from "../src/lib/pads";
 import {
   accountOps,
@@ -269,7 +270,7 @@ asks.push({
   createdAt: iso(minutes(1)),
 });
 // Written while it works: for after its turn.
-sessions.get("s-spec")!.queue = [
+task("s-spec").queue = [
   {
     id: "q-pr",
     text: "Then open a PR against main,\nand link it in the ticket.",
@@ -294,11 +295,7 @@ session("s-migrate", "Add the appearance column", "waiting", [
     { id: "stop", label: "Deny and stop", kind: "stop" },
   ],
 });
-copy(
-  sessions.get("s-migrate")!,
-  sessions.get("s-migrate")!.approvals[0],
-  minutes(5)
-);
+copy(task("s-migrate"), task("s-migrate").approvals[0], minutes(5));
 session("s-index", "Rebuild the search index", "waiting", [
   user("x1", "Rebuild the search index for the archive.", minutes(8)),
 ]).approvals.push({
@@ -794,7 +791,7 @@ session("s-readme", "Tidy the README", "idle", [
   ),
 ]);
 
-sessions.get("s-readme")!.done = true;
+task("s-readme").done = true;
 
 // The archive: each task put away, when, and the task it went with (a worker archived with its lead).
 let shelf: { session: Session; at: number; with: string | null }[] = [];
@@ -886,7 +883,7 @@ Object.assign(
 );
 // The lead's details pane (Details.tsx): its ticket, branch and attributes, when it wakes, what it follows (an issue with
 // a change in two repos, a merged one, a thread and a channel), what it left running and what its processes use.
-Object.assign(sessions.get("s-lead")!, {
+Object.assign(task("s-lead"), {
   ticket: "WEB-12",
   branch: "web-slice",
   attributes: { Bench: "blue-fox", Docs: "https://withzero.dev/docs/guide" },
@@ -1233,8 +1230,9 @@ for (const [id, workspace] of Object.entries({
   "s-notes": "writing",
   "s-off": "writing",
 })) {
-  if (sessions.has(id)) {
-    sessions.get(id)!.workspace = workspace;
+  const s = sessions.get(id);
+  if (s) {
+    s.workspace = workspace;
   }
 }
 const workspacesChanged = () => everyone({ event: "workspaces" });
@@ -1646,12 +1644,16 @@ async function streamHuge(s: Session) {
         change(s, { type: "delta", item: ran.id, text: out });
       }
     }
+    const shown = must(
+      s.items.find((i) => i.id === ran.id),
+      "The huge task's command"
+    );
     change(s, {
       type: "item",
       item: {
-        ...s.items.find((i) => i.id === ran.id),
+        ...shown,
         status: "done",
-        kind: { ...s.items.find((i) => i.id === ran.id)!.kind, exitCode: 0 },
+        kind: { ...shown.kind, exitCode: 0 },
       },
     });
     change(s, { type: "item", item: { ...edited, at: now() } });
@@ -3017,7 +3019,10 @@ const mirrored = () =>
   );
 const macSummaries = () =>
   mirrored().map((s) => {
-    const mac = macs.find((m) => m.key === s.device)!;
+    const mac = must(
+      macs.find((m) => m.key === s.device),
+      `The Mac of ${s.id}`
+    );
     return {
       ...summary(s),
       deviceName: mac.name,
@@ -3026,15 +3031,12 @@ const macSummaries = () =>
   });
 const macRows = () =>
   macsLinked
-    ? mirrored()
-        .filter(
-          (s) => macs.find((m) => m.key === s.device)?.online && !s.parent
-        )
-        .map((s) => ({
-          ...row(s),
-          device: s.device,
-          deviceName: macs.find((m) => m.key === s.device)!.name,
-        }))
+    ? mirrored().flatMap((s) => {
+        const mac = macs.find((m) => m.key === s.device);
+        return mac?.online && !s.parent
+          ? [{ ...row(s), device: s.device, deviceName: mac.name }]
+          : [];
+      })
     : [];
 const macAsks = () =>
   macsLinked
@@ -3745,10 +3747,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     hugeStreaming = r.stream === true;
     hugePace = Number(r.pace ?? 20);
     if (hugeStreaming) {
-      streamHuge(sessions.get("s-huge")!);
+      streamHuge(task("s-huge"));
     }
     board();
-    return { items: sessions.get("s-huge")!.items.length };
+    return { items: task("s-huge").items.length };
   },
   mockClock: (_ws, r) => {
     ahead += Number(r.ms ?? 0);
@@ -4674,7 +4676,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (path.split("/").includes(".zero")) {
       throw new Error("Zero's own folder isn't a project");
     }
-    const name = String(r.name ?? "").trim() || path.split("/").pop()!;
+    const name =
+      String(r.name ?? "").trim() || path.slice(path.lastIndexOf("/") + 1);
     const kept = projects.find((p) => p.path === path);
     if (kept) {
       kept.name = name;
@@ -5224,7 +5227,7 @@ function answer(id: string, said: string) {
   ask.answer = said;
   ask.answeredAt = iso(now());
   everyone({ event: "ask", ask });
-  const s = sessions.get(askTask(ask))!;
+  const s = task(askTask(ask));
   change(s, {
     type: "item",
     item: user(
