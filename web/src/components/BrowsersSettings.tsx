@@ -31,12 +31,16 @@ export function BrowsersSettings() {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
-    zero.call("browserSettings").then(
-      (k) => setKept(k as Kept),
-      (e) => setError(`Zero couldn't read the browser settings: ${errorText(e)}`),
-    );
+    // A read refused is said and asked again with the others, so the page's bones are never there for good.
+    let unread = true;
+    const settings = () =>
+      zero.call("browserSettings").then(
+        (k) => ((unread = false), setKept(k as Kept), setError(null)),
+        (e) => setError(`Zero couldn't read the browser settings: ${errorText(e)}`),
+      );
     // Which extensions are connected now, read again while the page is open (the Mac's every 3 s).
     const read = () => {
+      if (unread) settings();
       zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
       zero.call("browsers").then((b) => setAttached((b as Attached[]).filter((a) => a.connected !== false)), () => {});
     };

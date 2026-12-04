@@ -149,7 +149,7 @@ export function useKeeps() {
 
 const quietLink = "h-11 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
 
-const host = (relay: string) => {
+export const host = (relay: string) => {
   try {
     return new URL(relay).host;
   } catch {

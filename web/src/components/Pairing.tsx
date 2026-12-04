@@ -25,11 +25,15 @@ function WithLink() {
   // `none`: signed in, and the account lists no machine: no Secret Key was made yet, so Join has nothing to ask for.
   const [account, setAccount] = useState<{ served: boolean; email?: string; none?: boolean } | null>(null);
   useEffect(() => {
+    // An account server that hangs leaves no blank page: after 4 s the screen is drawn as with none answering (a
+    // console still leads to Sign in), and the answer, when it comes, takes its place.
+    const late = setTimeout(() => setAccount((now) => now ?? { served: false }), 4000);
     accountServed().then(async (served) => {
       const email = served ? (await session().catch(() => null))?.user.email : undefined;
       const none = email ? await machines().then((m) => m.length === 0, () => false) : false;
       setAccount({ served, email, none });
     });
+    return () => clearTimeout(late);
   }, []);
   // A browser that can't keep the key pairs and joins in vain: said first, the ways in disabled in place.
   const cant = useKeeps() === false;

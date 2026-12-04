@@ -57,6 +57,9 @@ async function api<T>(path: string, init: { body?: unknown; headers?: Record<str
     credentials: "same-origin",
     headers: { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  }).catch(() => {
+    // Offline, or the server down: the browser's own words ("Failed to fetch", "Load failed") say nothing to do.
+    throw new AccountError("Zero couldn't reach the account server: check this device's connection, then try again.");
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new AccountError(words(response.status, body?.message, body?.code), body?.code);

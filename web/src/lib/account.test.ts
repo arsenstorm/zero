@@ -44,3 +44,14 @@ test("the account page says what this browser has and lacks, from sign-up to joi
   expect(oks({ ...at, machines: 1 })).toEqual([true, true, true, false]);
   expect(standing({ ...at, machines: 1 })[3].detail).toContain("Join");
 });
+
+test("an account server out of reach is said in the page's words, never the browser's", async () => {
+  const { signIn } = await import("./account");
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => Promise.reject(new TypeError("Failed to fetch"))) as unknown as typeof fetch;
+  try {
+    await expect(signIn("a@b.c", "x")).rejects.toThrow("Zero couldn't reach the account server");
+  } finally {
+    globalThis.fetch = real;
+  }
+});

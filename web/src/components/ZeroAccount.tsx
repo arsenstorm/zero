@@ -46,7 +46,7 @@ import { AccountCard, accountPage, useAccountServed } from "./AccountCard";
 import { Logo } from "./Logo";
 import { Confirm, Frame, Row, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { Join } from "./Join";
+import { host, Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { button, control, dangerSoft, field, ghost, primary } from "./ui/look";
@@ -203,7 +203,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     session().then(
       // No one signed in: sign-up first, unless there is something to say (then it was a sign-in that ended), or the
       // link asked for sign-in (#in: the pairing page's "Sign in to join your machines").
-      (who) => setStep(who ? { kind: "in", who, note } : { kind: "out", mode: first ?? (note ? "in" : "up"), note }),
+      (who) => (setError(null), setStep(who ? { kind: "in", who, note } : { kind: "out", mode: first ?? (note ? "in" : "up"), note })),
       (e: Error) => setError(e.message),
     );
   // From the router's location, so a link opened in a tab already on this page (only its fragment changes) counts too.
@@ -225,7 +225,13 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
         <p className="text-sm text-muted">This page has no account server: open Zero's console to sign up.</p>
       </Shell>
     );
-  const signedIn = () => refresh();
+  // After a sign-in the server took: the session read. None kept (cookies refused) is said, with the form usable again;
+  // a read that fails goes back to the form's own error line.
+  const signedIn = () =>
+    session().then((who) => {
+      setError(null);
+      setStep(who ? { kind: "in", who } : { kind: "out", mode: "in", note: "The account server took your sign-in, but this browser kept no session. Allow cookies for this site, then sign in again." });
+    });
   return (
     <Shell title={accountPage.title} error={error} back={back}>
       {/* Until the session is known, Skullet draws the sign-up form's shape, so the page doesn't jump when it lands. */}
@@ -289,7 +295,7 @@ function SignedOut({
 }: {
   first?: Mode;
   note?: string;
-  signedIn: () => void;
+  signedIn: () => Promise<void>;
   check: (email: string, why: "up" | "reset") => void;
   code: (code: string, email: string) => void;
 }) {
@@ -308,7 +314,7 @@ function SignedOut({
     const email = String(form.get("email"));
     const secret = String(form.get("password") ?? "");
     if (mode === "up") return run(async () => (await signUp(email, secret), check(email, "up")));
-    if (mode === "in") return run(async () => (await signIn(email, secret), signedIn()));
+    if (mode === "in") return run(async () => (await signIn(email, secret), await signedIn()));
     if (mode === "forgot") return run(async () => (await askReset(email), check(email, "reset")));
     // A Secret Key typed here never leaves the page (lib/join codeProblem).
     const typed = String(form.get("code"));
@@ -340,7 +346,7 @@ function SignedOut({
       <Alert said={error} />
       <div className="flex flex-wrap items-center gap-2">
         {mode === "in" && (
-          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), signedIn()))} className={`${primary} flex items-center gap-1.5`}>
+          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), await signedIn()))} className={`${primary} flex items-center gap-1.5`}>
             <Icon name="key" className="size-4" />
             Use a passkey
           </button>
@@ -481,7 +487,18 @@ function useKept(kit: string, file: string) {
     // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }
-  const copy = (value: string) => navigator.clipboard.writeText(value).then(() => (setKept(true), setCopied(true)));
+  // Refused (no permission, an old browser): said. The value is selectable, and a copy by hand counts as kept.
+  const [refused, setRefused] = useState(false);
+  const copy = (value: string) =>
+    (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(
+      () => (setKept(true), setCopied(true), setRefused(false)),
+      () => setRefused(true),
+    );
+  const said = refused ? (
+    <p role="alert" className="text-sm text-pretty text-red">
+      This browser didn't copy it. Select it above and copy it yourself.
+    </p>
+  ) : null;
   const print = () => (window.print(), setKept(true));
   // What Print prints (emergency-kit.css): the kit alone.
   const page = createPortal(
@@ -490,7 +507,7 @@ function useKept(kit: string, file: string) {
     </pre>,
     document.body,
   );
-  return { kept, setKept, copied, save, copy, print, page };
+  return { kept, setKept, copied, save, copy, print, page, said };
 }
 
 // The Secret Key, once: made here, never sent. A browser joins the account's machines with it. Copy gives the key
@@ -538,6 +555,7 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
           I kept it
         </button>
       </div>
+      {k.said}
       <Statement />
       {k.page}
     </div>
@@ -594,6 +612,7 @@ function ShowCode({ code, email, noKey, done }: { code: string; email: string; n
           Print
         </button>
       </div>
+      {k.said}
       {k.page}
     </div>
   );
@@ -854,7 +873,7 @@ function SignedIn({
                   key={m.signing}
                   title={m === thisMac ? "This machine" : "A machine"}
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
-                  detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this machine" : new URL(m.relay).host}`}
+                  detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this machine" : host(m.relay)}`}
                 >
                   {m === thisMac &&
                     keyless &&
