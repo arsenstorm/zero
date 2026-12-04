@@ -605,6 +605,11 @@ const named = (state: State, id: string, label: string): Partial<State> => ({
   ...(state.conversations[id] && { conversations: { ...state.conversations, [id]: { ...state.conversations[id], label } } }),
 });
 
+/** The workspace to show: the one kept in this browser while the machine lists it, else Zero's own, else the first.
+ *  With no list read yet, the kept one stands. */
+export const shownWorkspace = (kept: string, workspaces: Workspace[]) =>
+  !workspaces.length || workspaces.some((w) => w.id === kept) ? kept : (workspaces.find((w) => w.id === "zero") ?? workspaces[0]).id;
+
 // An agent's models in flight: told apart from a loaded empty list by identity (catalogue() makes a new array).
 export const asking: Model[] = [];
 
@@ -763,7 +768,8 @@ class Zero {
     socket.onclose = () => this.closed(socket);
     // Not in after this long (a relay that took the socket, a machine that stays silent): closed, so it's tried again
     // and said, never Connecting for good.
-    const late = setTimeout(() => this.socket === socket && !this.proved && socket.close(), WAIT.link);
+    // Over the relay the link itself goes (remote.ts drop): one that never came up would be the one every Retry got.
+    const late = setTimeout(() => this.socket === socket && !this.proved && (socket instanceof RemoteSocket ? socket.drop() : socket.close()), WAIT.link);
     return new Promise<void>((resolve, reject) => {
       this.authed = { resolve, reject };
     })
@@ -814,7 +820,7 @@ class Zero {
       onRelay: hello?.relay,
       rows,
       tasks: (tasks as Summary[]) ?? [],
-      workspaces: (workspaces as Workspace[]) ?? [],
+      ...this.spaces(workspaces),
     });
     this.network();
     await this.call("inbox", { macs: true });
@@ -841,6 +847,16 @@ class Zero {
     // Pads changed while away: the list again, and the open pad reads itself again.
     if (this.truth.pads) await this.padsList().then(() => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }), () => {});
     if (this.truth.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }), () => {});
+  }
+
+  // The machine's workspaces as read, and the one shown if it is no longer among them (deleted from another device, or
+  // this browser now on another machine). Not while one made here is still on its way to zerod.
+  private spaces(read: unknown): Pick<State, "workspaces"> & Partial<Pick<State, "workspace">> {
+    const workspaces = (read as Workspace[]) ?? [];
+    const shown = this.making.has(this.truth.workspace) ? this.truth.workspace : shownWorkspace(this.truth.workspace, workspaces);
+    if (shown === this.truth.workspace) return { workspaces };
+    localStorage.setItem("zero.currentWorkspace", shown);
+    return { workspaces, workspace: shown };
   }
 
   private closed(socket: WebSocket) {
@@ -1007,7 +1023,7 @@ class Zero {
         return void (this.truth.devices && this.loadDevices().catch(() => {}));
       }
       case "workspaces":
-        return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }), () => {});
+        return void this.call("workspaces").then((w) => this.set(this.spaces(w)), () => {});
       case "session":
         return this.keep(message.conversation as Conversation, message.earlier ?? 0);
       case "change":

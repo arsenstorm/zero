@@ -466,3 +466,13 @@ test("the link counts as lost only past a blip's few tries, and never once in", 
   expect(linkLost({ status: "offline", tries: 9 })).toBe(true);
   expect(linkLost({ status: "ready", tries: 9 })).toBe(false);
 });
+
+test("a workspace shown that the machine no longer lists gives way to Zero's own, else the first", async () => {
+  const { shownWorkspace } = await import("./zero");
+  const list = [{ id: "zero", name: "Zero" }, { id: "site", name: "Site" }];
+  expect(shownWorkspace("site", list)).toBe("site");
+  expect(shownWorkspace("gone", list)).toBe("zero");
+  expect(shownWorkspace("gone", [{ id: "site", name: "Site" }])).toBe("site");
+  // Not read yet: nothing to check it against.
+  expect(shownWorkspace("gone", [])).toBe("gone");
+});

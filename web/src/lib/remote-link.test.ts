@@ -158,3 +158,15 @@ test("a pairing kept on the retired beta relay is read on the production one", (
   expect(moved({ ...kept, relay: "wss://relay.example" })?.relay).toBe("wss://relay.example");
   expect(moved(undefined)).toBeUndefined();
 });
+
+test("the Noise wasm's fetch that failed is asked again: one blip isn't kept for good", async () => {
+  const { askedOnce } = await import("./remote-link");
+  let asked = 0;
+  const read = askedOnce(async () => (++asked < 3 ? Promise.reject(new TypeError("Failed to fetch")) : "wasm"));
+  await expect(read()).rejects.toThrow("Failed to fetch");
+  await expect(read()).rejects.toThrow("Failed to fetch");
+  expect(await read()).toBe("wasm");
+  // Got once, it is kept.
+  expect(await read()).toBe("wasm");
+  expect(asked).toBe(3);
+});

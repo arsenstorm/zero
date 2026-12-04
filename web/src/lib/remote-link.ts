@@ -197,7 +197,22 @@ const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(
 // The wasm, fetched once; an instance of it per link (it keeps one session).
 // ponytail: new URL so a build without web/noise/out still builds; pairing through a relay then says it can't.
 const wasm = new URL("../../noise/out/zero_noise.wasm", import.meta.url);
-let module: Promise<WebAssembly.Module> | null = null;
+/** `make`'s answer, asked for once and kept; one that failed is forgotten, so the next call asks again (a fetch that
+ *  failed as the page woke isn't the answer for good). */
+export function askedOnce<T>(make: () => Promise<T>): () => Promise<T> {
+  let got: Promise<T> | null = null;
+  return () =>
+    (got ??= make().catch((error) => {
+      got = null;
+      throw error;
+    }));
+}
+
+const module = askedOnce(() =>
+  fetch(wasm)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("No Noise wasm here"))))
+    .then((buffer) => WebAssembly.compile(buffer)),
+);
 
 export type Exports = {
   memory: WebAssembly.Memory;
@@ -217,10 +232,7 @@ export type Exports = {
 };
 
 export async function session(): Promise<Exports> {
-  module ??= fetch(wasm)
-    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("No Noise wasm here"))))
-    .then((buffer) => WebAssembly.compile(buffer));
-  return (await WebAssembly.instantiate(await module, {})).exports as unknown as Exports;
+  return (await WebAssembly.instantiate(await module(), {})).exports as unknown as Exports;
 }
 
 class Link {
