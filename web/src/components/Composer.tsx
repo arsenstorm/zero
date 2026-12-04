@@ -5,6 +5,7 @@ import {
   type Ref,
   Suspense,
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -141,10 +142,13 @@ export function Composer({
   );
   // The draft's images, by the paths they're kept under (one still uploading isn't kept yet).
   const paths = files.flatMap((a) => (a.path ? [a.path] : [])).join("\n");
-  useEffect(() => draft?.setImages?.(paths ? paths.split("\n") : []), [paths]);
-  // One come back by its path alone (a draft's after a reload): its picture from the machine.
+  const keepImages = useEffectEvent((kept: string[]) =>
+    draft?.setImages?.(kept)
+  );
+  // One come back by its path alone (a draft's after a reload): its picture from the machine. The files as they are
+  // when the paths change: a picture coming in is no reason to read them again.
   // ponytail: this machine's only, and no picture for a video; another machine's task shows the empty tile.
-  useEffect(() => {
+  const readPictures = useEffectEvent(() => {
     for (const a of files) {
       if (a.preview || !a.path || kindOf(a.file.type) !== "Image") {
         continue;
@@ -159,6 +163,10 @@ export function Composer({
         () => undefined
       );
     }
+  });
+  useEffect(() => {
+    keepImages(paths ? paths.split("\n") : []);
+    readPictures();
   }, [paths]);
   const box = useRef<HTMLTextAreaElement>(null);
   // "/" or "@" at the start of the word at the caret: what it offers, over the box (lib/suggest.ts). Esc closes it
@@ -199,20 +207,28 @@ export function Composer({
   const [edges, setEdges] = useState<Cut>("none");
   // Files dragged over the card (enters less leaves, as children fire both).
   const [dropping, setDropping] = useState(0);
-  // As the row or what's in it changes size (a longer model name, a turned phone).
+  // As the row or what's in it changes size (a longer model name, a turned phone), and as picks come or go.
   useEffect(() => {
     const row = picks.current;
     if (!row) {
       return;
     }
-    const measure = () => setCut(cutOf(row));
-    const watch = new ResizeObserver(measure);
-    watch.observe(row);
-    for (const option of row.children) {
-      watch.observe(option);
-    }
-    return () => watch.disconnect();
-  }, [children]);
+    const watch = new ResizeObserver(() => setCut(cutOf(row)));
+    const observe = () => {
+      watch.disconnect();
+      watch.observe(row);
+      for (const option of row.children) {
+        watch.observe(option);
+      }
+    };
+    observe();
+    const changed = new MutationObserver(observe);
+    changed.observe(row, { childList: true });
+    return () => {
+      changed.disconnect();
+      watch.disconnect();
+    };
+  }, []);
 
   // Whether any files were taken; one too large or not a kind taken is left, and said so.
   function attach(list: Iterable<File>) {
@@ -286,28 +302,34 @@ export function Composer({
     ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
     : `Send ${mac ? "↩" : "Enter"}`;
 
-  useLayoutEffect(() => {
+  // Opened with words in it: the caret after them (whatever autoFocus says later, the caret is the user's then).
+  const caretToEnd = useEffectEvent(() => {
     const el = box.current;
     if (el && autoFocus && !touch && el.value) {
       el.setSelectionRange(el.value.length, el.value.length);
     }
-  }, []);
+  });
+  useLayoutEffect(() => caretToEnd(), []);
 
   // The Mac's height while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
   // Measured with what holds it kept at its height: the box shrinking for that moment would let the page above grow,
-  // and a conversation at its end would lose its place (its scroll cut back), a line down with each key.
+  // and a conversation at its end would lose its place (its scroll cut back), a line down with each key. Fit again
+  // only when the words in the box differ from those it was fit to: the page draws the composer with each streamed
+  // line, and measuring forces a layout of the whole page.
+  const fitTo = useRef<string | null>(null);
   useLayoutEffect(() => {
     const el = box.current;
     const holder = el?.parentElement;
-    if (!(el && holder)) {
+    if (!(el && holder) || el.value === fitTo.current) {
       return;
     }
+    fitTo.current = el.value;
     holder.style.minHeight = `${holder.offsetHeight}px`;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
     holder.style.minHeight = "";
     setEdges(edgesOf(el));
-  }, [text]);
+  });
 
   async function stop() {
     setError(null);

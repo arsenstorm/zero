@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -78,19 +79,18 @@ export function AskCard({
   }, [session, has]);
   const room = useRef(onRoom);
   room.current = onRoom;
-  useEffect(() => {
-    const el = dock.current;
-    if (!el) {
-      return;
-    }
+  // The dock is there while there are cards: its height told as it changes, and nothing once it goes.
+  const docked = useCallback((el: HTMLDivElement) => {
+    dock.current = el;
     const tell = () => room.current?.(Math.max(0, el.offsetHeight - TUCK));
     const seen = new ResizeObserver(tell);
     seen.observe(el);
     return () => {
       seen.disconnect();
       room.current?.(0);
+      dock.current = null;
     };
-  }, [has]);
+  }, []);
   const at = Math.min(index, cards.length - 1);
   const card = cards[at];
   if (!card) {
@@ -130,7 +130,7 @@ export function AskCard({
     // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
     <div
       className={`${strip ? "px-9 md:px-16" : "px-6 md:px-12"} pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip`}
-      ref={dock}
+      ref={docked}
     >
       <section
         aria-label="Ask"
@@ -358,10 +358,19 @@ function Folded({ title, text }: { title?: string; text: string }) {
   const measure = () => {
     const el = code.current;
     if (el) {
-      setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+      setMore(cutRight(el));
     }
   };
-  useLayoutEffect(measure, [text, all]);
+  // Measured again as what's shown in it changes (the words, or all of them): the box's own size may not.
+  useLayoutEffect(() => {
+    const el = code.current;
+    if (!el) {
+      return;
+    }
+    const again = () => setMore(cutRight(el));
+    again();
+    return onContent(el, again);
+  }, []);
   return (
     <div className="border-stroke bg-sunk flex min-h-0 flex-col gap-1.5 rounded-xl border py-2.5">
       {title ? (
@@ -765,10 +774,15 @@ function Why({ text }: { text: string }) {
     }
     const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
     measure();
+    // Opened or closed, it changes size; new words in its one line don't.
     const seen = new ResizeObserver(measure);
     seen.observe(el);
-    return () => seen.disconnect();
-  }, [text, all]);
+    const stop = onContent(el, measure);
+    return () => {
+      seen.disconnect();
+      stop();
+    };
+  }, []);
   return (
     <div className="flex items-baseline gap-2">
       <p
@@ -831,33 +845,49 @@ function Answers({
 // The seconds an ask that closes on its own has left, each second; null for one that doesn't.
 function useLeft(at: string | undefined) {
   const until = at ? Date.parse(at) : Number.NaN;
-  const count = () =>
-    Number.isNaN(until)
-      ? null
-      : Math.max(0, Math.round((until - Date.now()) / 1000));
-  const [left, setLeft] = useState(count);
+  const [left, setLeft] = useState(() => secondsTo(until));
   useEffect(() => {
-    setLeft(count());
+    setLeft(secondsTo(until));
     if (Number.isNaN(until)) {
       return;
     }
-    const every = setInterval(() => setLeft(count()), 1000);
+    const every = setInterval(() => setLeft(secondsTo(until)), 1000);
     return () => clearInterval(every);
   }, [until]);
   return left;
 }
+const secondsTo = (until: number) =>
+  Number.isNaN(until)
+    ? null
+    : Math.max(0, Math.round((until - Date.now()) / 1000));
+
+// A box's content changed (words in it, a line added), told before the frame is drawn: a box held to its size by its
+// styles doesn't resize as they change, so a ResizeObserver isn't told. Gives back what stops it.
+function onContent(el: Element, changed: () => void) {
+  const watch = new MutationObserver(changed);
+  watch.observe(el, { childList: true, characterData: true, subtree: true });
+  return () => watch.disconnect();
+}
+const cutRight = (el: Element) =>
+  el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
 
 // Once it runs, the command's box becomes a small terminal of one height: the command on the first line, the output
 // beneath it following the newest line. Docked, the command is on the card's first row and the box holds three lines.
 // Ended, the card is gone (showsRun): how it ended is the conversation's line.
 function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
   const box = useRef<HTMLPreElement>(null);
+  // Kept at its newest line as lines come.
   useLayoutEffect(() => {
     const el = box.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
+    if (!el) {
+      return;
     }
-  }, [ask.output]);
+    const end = () => {
+      el.scrollTop = el.scrollHeight;
+    };
+    end();
+    return onContent(el, end);
+  }, []);
   const output = ask.output?.replace(TRAILING_NEWLINE, "") ?? "";
   return (
     <>
