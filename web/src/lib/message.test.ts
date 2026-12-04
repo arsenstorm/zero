@@ -72,3 +72,25 @@ test("a store that refuses a write loses no keystroke", () => {
   const full = { getItem: () => null, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
   expect(() => taskDraft("a", full).set("words")).not.toThrow();
 });
+
+test("a message the model has says Received and what came since, by time; one it never got says so", async () => {
+  const { delivered } = await import("./message");
+  const now = new Date(2026, 11, 4, 18, 0).getTime();
+  const at = new Date(2026, 11, 4, 17, 39).getTime();
+  const u = (id: string, delivery: { written: number; received?: number; lost?: number }) => ({ id, status: "done", at: at - 5000, kind: { type: "user", text: "hi", delivery } });
+  const items = [
+    u("u1", { written: at - 5000, received: at }),
+    { id: "c0", status: "done", at: at - 1000, kind: { type: "command", command: "ls" } },
+    { id: "c1", status: "done", at: at + 1000, kind: { type: "command", command: "zero note 'Half way'" } },
+    { id: "t1", status: "done", at: at + 2000, kind: { type: "tool", name: "mcp__zero__scratchpad_append", detail: '{"pad":"p1","text":"x"}' } },
+    { id: "a1", status: "done", at: at + 3000, kind: { type: "agent", text: "On it." } },
+    u("u2", { written: at + 4000, received: at + 5000 }),
+    u("u3", { written: at + 6000, lost: at + 7000 }),
+  ];
+  const lines = delivered(items, now);
+  expect(lines.u1.map((p) => p.text).join("")).toBe(`Received · since then 2 tool calls, first words ${new Date(at + 3000).toLocaleString(undefined, { hour: "numeric", minute: "2-digit" })}, 1 note, 1 pad write`);
+  expect(lines.u1.find((p) => p.text === "1 note")?.item).toBe("c1");
+  expect(lines.u1.find((p) => p.text === "1 pad write")?.pad).toBe("zero://pad/p1");
+  expect(lines.u2).toEqual([{ text: "Received" }]);
+  expect(lines.u3).toEqual([{ text: "The model never got this message" }]);
+});
