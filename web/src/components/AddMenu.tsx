@@ -106,8 +106,10 @@ function Files({ session, back, insert }: { session: string; back: () => void; i
 function Pads({ back, insert }: { back: () => void; insert: (words: string) => void }) {
   const list = useZero((s) => s.pads);
   const [query, setQuery] = useState("");
+  // Why the list couldn't be read, in its place: never "Loading…" for good.
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    if (!list) zero.padsList().catch(() => {});
+    if (!list) zero.padsList().catch((e) => setProblem(`Zero couldn't list them: ${errorText(e)}`));
   }, []);
   const found = findPads(list?.pads ?? [], query);
   return (
@@ -130,7 +132,7 @@ function Pads({ back, insert }: { back: () => void; insert: (words: string) => v
         />
       </Header>
       <ul aria-label="Scratchpads" className="h-[264px] overflow-y-auto overscroll-contain">
-        {!found.length && <li className="px-2 py-2 text-[13px] text-faint">{list ? "No scratchpad matches" : "Loading…"}</li>}
+        {!found.length && <li role={!list && problem ? "alert" : undefined} className={`px-2 py-2 text-[13px] ${!list && problem ? "text-red" : "text-faint"}`}>{list ? "No scratchpad matches" : (problem ?? "Loading…")}</li>}
         {found.map((p) => (
           <li key={p.id}>
             <button type="button" onClick={() => insert(padLink(p))} className={`${row} ${keyed}`}>
