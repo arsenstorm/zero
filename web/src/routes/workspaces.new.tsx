@@ -27,7 +27,7 @@ function NewWorkspace() {
     const was = zero.state.workspace;
     const { id, made } = zero.makeWorkspace({ name: name.trim(), glyph, color });
     zero.showWorkspace(id);
-    navigate({ to: "/" });
+    navigate({ to: "/", state: { workspace: id } });
     made.catch((e) => {
       if (zero.state.workspace === id) zero.showWorkspace(was);
       zero.fail(`Zero couldn't make ${name.trim()}: ${errorText(e)}`);

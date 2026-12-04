@@ -2,12 +2,13 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
-import { machines, mirrored, useMacNames } from "../lib/network";
+import { machines, useMacNames } from "../lib/network";
 import { stamp } from "../lib/timeline";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
 import { type BoardRow, joinAgain, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { needsYouIn } from "../lib/rail";
+import { usePick } from "../lib/places";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
@@ -103,13 +104,8 @@ export function Sidebar() {
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
   const at = open ? placeOf(tasks, open) : null;
-  // A task opened from elsewhere (the inbox, a link, a worker's page): its workspace is the one shown.
-  const lead = at?.lead ?? open;
-  // Another Mac's workspace isn't one here: its task leaves the workspace shown as it is.
-  const placed = (lead && !mirrored(lead) && rows.find((r) => r.session === lead)?.workspace) || null;
-  useEffect(() => {
-    if (placed && placed !== zero.state.workspace) zero.showWorkspace(placed);
-  }, [lead, placed]);
+  // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
+  const pick = usePick();
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm), and as a row is pressed. A row reached by the keyboard shows it at once.
@@ -182,7 +178,7 @@ export function Sidebar() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="max-h-[60dvh] w-[calc(100vw-1.5rem)] max-w-80 overflow-y-auto">
                 {workspaces.map((w) => (
-                  <DropdownMenuItem key={w.id} onClick={() => zero.showWorkspace(w.id)}>
+                  <DropdownMenuItem key={w.id} onClick={() => pick(w.id)}>
                     <WorkspaceGlyph glyph={w.glyph} fill="glyph" className="size-4 shrink-0 text-menu-icon" />
                     <span className="truncate">{w.name}</span>
                     {needsYouIn(rows, w.id) && <span aria-label="Needs you" className="size-2 shrink-0 rounded-full bg-blue" />}

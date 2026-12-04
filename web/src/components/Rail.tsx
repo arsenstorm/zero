@@ -1,6 +1,7 @@
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePick } from "../lib/places";
 import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
@@ -24,7 +25,6 @@ export function Rail() {
   const current = useZero((s) => s.workspace);
   const rows = useZero((s) => s.rows);
   const asks = useInboxCount() > 0;
-  const navigate = useNavigate();
   // A tile's right-click: Open, and Edit workspace… as Settings has it; a refusal said in a dialog, as the rail has no
   // line for it.
   const [failed, setFailed] = useState<string | null>(null);
@@ -32,11 +32,8 @@ export function Rail() {
   const menu = useWorkspaceMenu(setFailed);
   const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/agents" ? "agents" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
 
-  // Another workspace: its tasks, leaving a page of no workspace (the inbox, Settings); the one shown: back to its tasks.
-  const show = (id: string) => {
-    if (id !== current) zero.showWorkspace(id);
-    if (marked !== `workspace:${current}` || (id === current && !(path === "/" || path.startsWith("/t/")))) navigate({ to: "/" });
-  };
+  // A workspace picked: the task the user last had open in it, else New task (lib/places).
+  const show = usePick();
 
   const rail = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);

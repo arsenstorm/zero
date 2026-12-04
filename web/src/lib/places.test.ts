@@ -1,0 +1,74 @@
+import { expect, test } from "bun:test";
+import { placeAt, spaceOf, whereTo } from "./places";
+import type { BoardRow, Summary } from "./zero";
+
+const task = (id: string, parent?: string): Summary => ({ id, provider: "claude", cwd: "/x", parent });
+const row = (session: string, workspace?: string, device?: string) => ({ session, task: session, workspace, device, state: "idle", asks: [] }) as unknown as BoardRow;
+const lists = {
+  tasks: [task("a1"), task("a2"), task("b1"), task("w1", "b1"), task("z1"), task("far@mac")],
+  rows: [row("a1", "alpha"), row("a2", "alpha"), row("b1", "beta"), row("z1"), row("far@mac", "alpha", "mac")],
+};
+const at = (workspace: string, path: string) => ({ workspace, path });
+
+test("a task's workspace: its lead's; none for another machine's or one off the board", () => {
+  expect(spaceOf("a1", lists)).toBe("alpha");
+  expect(spaceOf("w1", lists)).toBe("beta");
+  expect(spaceOf("z1", lists)).toBe("zero");
+  expect(spaceOf("far@mac", lists)).toBeNull();
+  expect(spaceOf("archived", lists)).toBeNull();
+});
+
+test("another workspace: its kept task, else New task; never the task open", () => {
+  expect(whereTo("beta", at("alpha", "/t/a1"), { beta: "b1" }, lists)).toEqual({ task: "b1" });
+  expect(whereTo("beta", at("alpha", "/t/a1"), {}, lists)).toBe("new");
+  expect(whereTo("beta", at("alpha", "/"), {}, lists)).toBe("new");
+  expect(whereTo("beta", at("alpha", "/pads/p1"), { beta: "b1" }, lists)).toEqual({ task: "b1" });
+});
+
+test("back to the first workspace: the task the user was in, a worker too", () => {
+  expect(whereTo("alpha", at("beta", "/t/b1"), { alpha: "a2", beta: "b1" }, lists)).toEqual({ task: "a2" });
+  expect(whereTo("beta", at("alpha", "/t/a2"), { alpha: "a2", beta: "w1" }, lists)).toEqual({ task: "w1" });
+});
+
+test("a kept task that is archived or moved away is passed over", () => {
+  expect(whereTo("beta", at("alpha", "/t/a1"), { beta: "gone" }, lists)).toBe("new");
+  // Moved to alpha since: beta doesn't open it.
+  expect(whereTo("beta", at("alpha", "/t/a1"), { beta: "a2" }, lists)).toBe("new");
+  // The board not read yet: New task, and the kept id is the caller's still.
+  const kept = { beta: "b1" };
+  expect(whereTo("beta", at("alpha", "/"), kept, { tasks: [], rows: [] })).toBe("new");
+  expect(kept).toEqual({ beta: "b1" });
+});
+
+test("the workspace shown: nowhere from its own task or New task; from a page of none, its kept place", () => {
+  expect(whereTo("alpha", at("alpha", "/t/a1"), { alpha: "a2" }, lists)).toBeNull();
+  expect(whereTo("alpha", at("alpha", "/"), { alpha: "a2" }, lists)).toBeNull();
+  expect(whereTo("alpha", at("alpha", "/new"), {}, lists)).toBeNull();
+  expect(whereTo("alpha", at("alpha", "/inbox"), { alpha: "a2" }, lists)).toEqual({ task: "a2" });
+  expect(whereTo("alpha", at("alpha", "/settings/general"), {}, lists)).toBe("new");
+  // Another machine's task is no workspace's here: the rail's pick leaves it.
+  expect(whereTo("alpha", at("alpha", "/t/far@mac"), { alpha: "a1" }, lists)).toEqual({ task: "a1" });
+});
+
+test("what a page does to the kept place: a task takes it, New task clears it, a phone's list leaves it", () => {
+  expect(placeAt("/t/a1", false)).toEqual({ task: "a1" });
+  expect(placeAt("/", false)).toBe("new");
+  expect(placeAt("/new", true)).toBe("new");
+  expect(placeAt("/", true)).toBeNull();
+  expect(placeAt("/inbox", false)).toBeNull();
+  expect(placeAt("/pads/p1", false)).toBeNull();
+});
+
+test("on a phone: a task in alpha, the list, beta, the list, alpha again opens that task", () => {
+  const kept: Record<string, string> = {};
+  const visit = (workspace: string, path: string) => {
+    const place = placeAt(path, true);
+    if (place === "new") delete kept[workspace];
+    else if (place) kept[workspace] = place.task;
+  };
+  visit("alpha", "/t/a1");
+  visit("alpha", "/");
+  expect(whereTo("beta", at("alpha", "/"), kept, lists)).toBe("new");
+  visit("beta", "/");
+  expect(whereTo("alpha", at("beta", "/"), kept, lists)).toEqual({ task: "a1" });
+});

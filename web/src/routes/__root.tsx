@@ -10,6 +10,7 @@ import { PageMenu } from "../components/ui/context-menu";
 import { Sidebar as Frame, SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useNotifications } from "../lib/notify";
+import { Places } from "../lib/places";
 import { useZero, zero } from "../lib/zero";
 import { laterIcons } from "../components/ui/icon";
 import css from "../styles.css?url";
@@ -113,6 +114,7 @@ function App() {
       {/* A phone on its side: clear of the notch and the corners at either end. */}
       <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
         <Rail />
+        <Places />
         <div className="flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border md:border-stroke">
           {settings ? (
             <Suspense fallback={<SidebarFrame title="Settings" />}>
