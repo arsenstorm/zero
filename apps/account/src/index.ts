@@ -1,5 +1,5 @@
 // The console's Worker: the account API at /api/auth/*, the console's static files for everything else (wrangler.toml
-// runs this first only for /api/*). Cloudflare's rate limiter stands in front, per address and path, and per e-mail
+// runs this first only for /api/*, /assets/* and /version.json). Cloudflare's rate limiter stands in front, per address and path, and per e-mail
 // for the routes that take an e-mail with no session; a second one caps the mail any one e-mail gets.
 
 import { Hono } from "hono";
@@ -80,5 +80,34 @@ app.use("/api/auth/*", async (c, next) => {
 app.on(["GET", "POST"], "/api/auth/*", (c) =>
   account(c.env, c.executionCtx).handler(c.req.raw)
 );
+
+// A hashed file (/assets/*). One this build doesn't hold (a page of the build before asks for its own) is a 404: the
+// files' fallback would answer it with the page's HTML and 200, which a browser refuses as a script or a style and
+// then keeps. A file's name changes with its content, so one that is there never has to be asked for again.
+app.get("/assets/*", async (c) => {
+  const found = await c.env.ASSETS.fetch(c.req.raw);
+  const html = found.headers.get("content-type")?.startsWith("text/html");
+  if (found.status === 304) {
+    return found;
+  }
+  if (!found.ok || html) {
+    return c.text("Not found", 404, { "cache-control": "no-store" });
+  }
+  const file = new Response(found.body, found);
+  file.headers.set("cache-control", "public, max-age=31536000, immutable");
+  return file;
+});
+
+// The build this deploy serves, for a page to learn it is of an older one: never kept, never the page's HTML.
+app.get("/version.json", async (c) => {
+  const found = await c.env.ASSETS.fetch(c.req.raw);
+  const json = found.headers.get("content-type")?.includes("json");
+  if (!(found.ok && json)) {
+    return c.json({ build: null }, 200, { "cache-control": "no-store" });
+  }
+  const file = new Response(found.body, found);
+  file.headers.set("cache-control", "no-store");
+  return file;
+});
 
 export default app;

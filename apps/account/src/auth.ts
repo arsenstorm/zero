@@ -9,6 +9,8 @@ import { after, gate, methodOf, zero } from "./zero";
 
 export type Env = MailEnv & {
   DB: D1Database;
+  /** The console's static files (apps/console/dist). */
+  ASSETS: Fetcher;
   /** A Worker secret (`wrangler secret put BETTER_AUTH_SECRET`), never in D1 or the repo. */
   BETTER_AUTH_SECRET: string;
   /** The console's origin, as the browser sends it: https://console.withzero.dev. */

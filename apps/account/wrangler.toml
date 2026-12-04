@@ -23,7 +23,10 @@ MAIL_FROM = "no-reply@withzero.dev"
 [assets]
 directory = "../console/dist"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+# The Worker answers the hashed files itself, so one a newer build removed is a 404 and never the page's HTML
+# (src/index.ts), and the build's commit at /version.json.
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/assets/*", "/version.json"]
 
 [[d1_databases]]
 binding = "DB"
