@@ -277,11 +277,16 @@ export function Composer({
   }, []);
 
   // The Mac's height while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
+  // Measured with what holds it kept at its height: the box shrinking for that moment would let the page above grow,
+  // and a conversation at its end would lose its place (its scroll cut back), a line down with each key.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    const holder = el?.parentElement;
+    if (!el || !holder) return;
+    holder.style.minHeight = `${holder.offsetHeight}px`;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
+    holder.style.minHeight = "";
     setEdges(edgesOf(el));
   }, [text]);
 
