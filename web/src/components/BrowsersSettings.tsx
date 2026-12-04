@@ -135,92 +135,24 @@ export function BrowsersSettings() {
               title="Agents' browsers"
             >
               {list.length ? (
-                inOrder(list, k.order).map((d, at, ordered) => {
-                  const on = attached.find((a) => a.id === d.key);
-                  const isDefault =
-                    defaultBrowser(
-                      ordered,
-                      k.order,
-                      attached.map((a) => a.id)
-                    )?.key === d.key;
-                  const order = (keys: string[]) => save({ ...k, order: keys });
-                  const items = (
-                    <>
-                      {!isDefault && (
-                        <DropdownMenuItem
-                          disabled={relayed}
-                          onClick={() => order(firstOf(ordered, d.key))}
-                          title={relayed ? readOnly : undefined}
-                        >
-                          <Icon name="circle-check" />
-                          Make default
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        disabled={relayed || at === 0}
-                        onClick={() => order(moved(ordered, d.key, -1))}
-                        title={relayed ? readOnly : undefined}
-                      >
-                        <Icon name="arrow-up" />
-                        Move up
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={relayed || at === ordered.length - 1}
-                        onClick={() => order(moved(ordered, d.key, 1))}
-                        title={relayed ? readOnly : undefined}
-                      >
-                        <Icon className="rotate-180" name="arrow-up" />
-                        Move down
-                      </DropdownMenuItem>
-                    </>
-                  );
-                  const row = (
-                    <Row
-                      detail={
-                        on
-                          ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
-                          : "Not connected"
-                      }
-                      key={d.key}
-                      title={d.name}
-                    >
-                      {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
-                      {ordered.length > 1 && isDefault && (
-                        <span
-                          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-                          title="New tasks use it unless you pick another"
-                        >
-                          Default
-                        </span>
-                      )}
-                      <span
-                        aria-hidden
-                        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`}
-                      />
-                      {ordered.length > 1 && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            aria-label={`More for ${d.name}`}
-                            className={more}
-                          >
-                            <Icon className="size-4" name="dots" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {items}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </Row>
-                  );
-                  // With one browser, nothing to order: no menu.
-                  return ordered.length > 1 ? (
-                    <RowMenu items={items} key={d.key}>
-                      {row}
-                    </RowMenu>
-                  ) : (
-                    row
-                  );
-                })
+                inOrder(list, k.order).map((d, at, ordered) => (
+                  <BrowserRow
+                    at={at}
+                    attached={attached}
+                    browser={d}
+                    isDefault={
+                      defaultBrowser(
+                        ordered,
+                        k.order,
+                        attached.map((a) => a.id)
+                      )?.key === d.key
+                    }
+                    key={d.key}
+                    order={(keys) => save({ ...k, order: keys })}
+                    ordered={ordered}
+                    relayed={relayed}
+                  />
+                ))
               ) : (
                 <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet
@@ -255,6 +187,94 @@ export function BrowsersSettings() {
       </Skeleton>
     </Frame>
   );
+}
+
+// A paired extension: whether it's connected, whether new tasks use it, and its menu to order it.
+function BrowserRow({
+  browser: d,
+  at,
+  ordered,
+  attached,
+  isDefault,
+  relayed,
+  order,
+}: {
+  browser: Device;
+  at: number;
+  ordered: Device[];
+  attached: Attached[];
+  isDefault: boolean;
+  relayed?: boolean;
+  order: (keys: string[]) => void;
+}) {
+  const on = attached.find((a) => a.id === d.key);
+  const items = (
+    <>
+      {!isDefault && (
+        <DropdownMenuItem
+          disabled={relayed}
+          onClick={() => order(firstOf(ordered, d.key))}
+          title={relayed ? readOnly : undefined}
+        >
+          <Icon name="circle-check" />
+          Make default
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        disabled={relayed || at === 0}
+        onClick={() => order(moved(ordered, d.key, -1))}
+        title={relayed ? readOnly : undefined}
+      >
+        <Icon name="arrow-up" />
+        Move up
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={relayed || at === ordered.length - 1}
+        onClick={() => order(moved(ordered, d.key, 1))}
+        title={relayed ? readOnly : undefined}
+      >
+        <Icon className="rotate-180" name="arrow-up" />
+        Move down
+      </DropdownMenuItem>
+    </>
+  );
+  const row = (
+    <Row
+      detail={
+        on
+          ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
+          : "Not connected"
+      }
+      title={d.name}
+    >
+      {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
+      {ordered.length > 1 && isDefault && (
+        <span
+          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+          title="New tasks use it unless you pick another"
+        >
+          Default
+        </span>
+      )}
+      <span
+        aria-hidden
+        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`}
+      />
+      {ordered.length > 1 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`More for ${d.name}`}
+            className={more}
+          >
+            <Icon className="size-4" name="dots" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </Row>
+  );
+  // With one browser, nothing to order: no menu.
+  return ordered.length > 1 ? <RowMenu items={items}>{row}</RowMenu> : row;
 }
 
 // The sites no task may open, in every browser: one a row, removed from its row, added from the last.

@@ -1,5 +1,6 @@
 import {
   type FormEvent,
+  type KeyboardEvent as KeyEvent,
   lazy,
   type ReactNode,
   type Ref,
@@ -171,23 +172,19 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   // "/" or "@" at the start of the word at the caret: what it offers, over the box (lib/suggest.ts). Esc closes it
   // until the words or the caret change.
-  const [word, setWord] = useState<Word | null>(null);
-  const [selected, setSelected] = useState(0);
-  const loops = useZero((s) => s.loops);
-  const offered = word ? suggestions(word, loops ?? []) : [];
-  const loadingLoops = word?.symbol === "@" && !loops;
-  const suggesting = !!word && (offered.length > 0 || loadingLoops);
-  const at = Math.max(0, Math.min(selected, offered.length - 1));
-  const listId = useId();
+  const {
+    word,
+    setWord,
+    setSelected,
+    offered,
+    loadingLoops,
+    suggesting,
+    at,
+    listId,
+    active,
+    look,
+  } = useSuggest();
   const fieldId = useId();
-  function look(el: HTMLTextAreaElement) {
-    const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
-    setWord(next);
-    // Another word starts at the first row; the same word keeps its pick.
-    if (next?.start !== word?.start) {
-      setSelected(0);
-    }
-  }
   function pick(i: number) {
     if (!(word && offered[i])) {
       return;
@@ -199,6 +196,27 @@ export function Composer({
       box.current?.focus();
       box.current?.setSelectionRange(put.caret, put.caret);
     });
+  }
+  // Whether the key was the list's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
+  function suggestionKey(e: KeyEvent<HTMLTextAreaElement>) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setSelected(Math.max(0, Math.min(offered.length - 1, at + step)));
+      return true;
+    }
+    if (offered.length && takesSuggestion(e)) {
+      e.preventDefault();
+      pick(at);
+      return true;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setWord(null);
+      return true;
+    }
+    return false;
   }
   const picker = useRef<HTMLInputElement>(null);
   const picks = useRef<HTMLDivElement>(null);
@@ -285,22 +303,45 @@ export function Composer({
       setText(removed(text, index + 1));
     }
   }
+  // The word at the caret and what it offers: the row picked, and the list's id for the box's aria.
+  function useSuggest() {
+    const [word, setWord] = useState<Word | null>(null);
+    const [selected, setSelected] = useState(0);
+    const loops = useZero((s) => s.loops);
+    const offered = word ? suggestions(word, loops ?? []) : [];
+    const loadingLoops = word?.symbol === "@" && !loops;
+    const suggesting = !!word && (offered.length > 0 || loadingLoops);
+    const at = Math.max(0, Math.min(selected, offered.length - 1));
+    const listId = useId();
+    const active = suggesting && offered.length ? `${listId}-${at}` : undefined;
+    function look(el: HTMLTextAreaElement) {
+      const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
+      setWord(next);
+      // Another word starts at the first row; the same word keeps its pick.
+      if (next?.start !== word?.start) {
+        setSelected(0);
+      }
+    }
+    return {
+      word,
+      setWord,
+      setSelected,
+      offered,
+      loadingLoops,
+      suggesting,
+      at,
+      listId,
+      active,
+      look,
+    };
+  }
+
   // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
   const named = namedIn(text);
   const shown = files.flatMap((a, i) => (named.has(i + 1) ? [a] : []));
-  const failed = files.find((a) => a.error);
-  const problem =
-    error ??
-    refused ??
-    (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
-  const touch =
-    typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
-  const mac =
-    typeof navigator !== "undefined" &&
-    MAC_IPHONE_IPAD.test(navigator.userAgent);
-  const sendTip = onQueue
-    ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
-    : `Send ${mac ? "↩" : "Enter"}`;
+  const problem = error ?? refused ?? keepFailure(files);
+  const touch = isTouch();
+  const mac = isApple();
 
   // Opened with words in it: the caret after them (whatever autoFocus says later, the caret is the user's then).
   const caretToEnd = useEffectEvent(() => {
@@ -446,7 +487,7 @@ export function Composer({
     queue: !!onQueue,
     off: disabled ? placeholder : offline,
   });
-  const tip = disabled ? button.label : sendTip;
+  const tip = disabled ? button.label : sendTipOf(!!onQueue, mac);
 
   async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
@@ -528,44 +569,10 @@ export function Composer({
       >
         <span className="sr-only">{label}</span>
       </label>
-      {shown.length > 0 && (
-        <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
-          {shown.map((a) => (
-            <li
-              className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
-              key={a.id}
-              title={a.error ?? a.file.name}
-            >
-              <AttachedTile attached={a} />
-              {!(a.path || a.error) && (
-                <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-                  <Icon
-                    className="size-4 animate-spin text-white"
-                    label="Uploading"
-                    name="loader"
-                  />
-                </span>
-              )}
-              {a.error ? (
-                <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
-              ) : null}
-              <button
-                aria-label={`Remove ${a.file.name}`}
-                className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
-                onClick={() => remove(a.id)}
-                type="button"
-              >
-                <Icon className="size-2.5" name="xmark" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Attachments remove={remove} shown={shown} />
       <textarea
         id={fieldId}
-        aria-activedescendant={
-          suggesting && offered.length ? `${listId}-${at}` : undefined
-        }
+        aria-activedescendant={active}
         aria-autocomplete="list"
         aria-controls={suggesting ? listId : undefined}
         aria-expanded={suggesting}
@@ -587,32 +594,8 @@ export function Composer({
         }}
         onKeyDown={(e) => {
           // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
-          if (suggesting && !e.nativeEvent.isComposing) {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              return setSelected(
-                Math.max(
-                  0,
-                  Math.min(
-                    offered.length - 1,
-                    at + (e.key === "ArrowDown" ? 1 : -1)
-                  )
-                )
-              );
-            }
-            if (
-              offered.length &&
-              ((e.key === "Tab" && !e.shiftKey) ||
-                (e.key === "Enter" && !e.shiftKey && !e.altKey))
-            ) {
-              e.preventDefault();
-              return pick(at);
-            }
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              return setWord(null);
-            }
+          if (suggesting && !e.nativeEvent.isComposing && suggestionKey(e)) {
+            return;
           }
           const now = pressed(e, keys.sendNow.chord);
           if (
@@ -705,42 +688,14 @@ export function Composer({
           ) : null}
           {children}
         </div>
-        {onStop && !text.trim() && !shown.length ? (
-          <Tooltip>
-            <TooltipTrigger
-              aria-label="Stop"
-              className="bg-knob text-on-knob relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
-              onClick={stop}
-              type="button"
-            >
-              <Icon className="size-3" fill="glyph" name="media-stop" />
-            </TooltipTrigger>
-            <TooltipContent>{`${stopTip ?? "Stop"} ${mac ? "⌘." : "Ctrl+."}`}</TooltipContent>
-          </Tooltip>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger
-              aria-label={button.label}
-              className="bg-knob text-on-knob disabled:bg-send-idle relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:text-white md:size-7 md:before:-inset-2"
-              // The button's own disabled: the trigger's prop would only keep the tip shut.
-              render={
-                <button
-                  disabled={button.disabled}
-                  title={disabled ? button.label : undefined}
-                  type="submit"
-                />
-              }
-            >
-              {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
-              <Icon
-                className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]"
-                fill="glyph"
-                name="paper-plane"
-              />
-            </TooltipTrigger>
-            <TooltipContent>{tip}</TooltipContent>
-          </Tooltip>
-        )}
+        <SendOrStop
+          button={button}
+          mac={mac}
+          off={disabled}
+          stop={onStop && !text.trim() && !shown.length ? stop : undefined}
+          stopTip={stopTip}
+          tip={tip}
+        />
       </div>
       {suggesting ? (
         <Suggestions
@@ -760,6 +715,129 @@ export function Composer({
     </form>
   );
 }
+
+// The attachments the words name, each with its upload's spinner or failure, and its Remove.
+function Attachments({
+  shown,
+  remove,
+}: {
+  shown: Attached[];
+  remove: (id: string) => void;
+}) {
+  if (shown.length === 0) {
+    return null;
+  }
+  return (
+    <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
+      {shown.map((a) => (
+        <li
+          className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
+          key={a.id}
+          title={a.error ?? a.file.name}
+        >
+          <AttachedTile attached={a} />
+          {!(a.path || a.error) && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
+              <Icon
+                className="size-4 animate-spin text-white"
+                label="Uploading"
+                name="loader"
+              />
+            </span>
+          )}
+          {a.error ? (
+            <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
+          ) : null}
+          <button
+            aria-label={`Remove ${a.file.name}`}
+            className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
+            onClick={() => remove(a.id)}
+            type="button"
+          >
+            <Icon className="size-2.5" name="xmark" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The round button at the row's end: Stop while the agent works and the box is empty, else Send (or Queue).
+function SendOrStop({
+  stop,
+  stopTip,
+  mac,
+  button,
+  tip,
+  off,
+}: {
+  stop?: () => void;
+  stopTip?: string;
+  mac: boolean;
+  button: { disabled: boolean; label: string };
+  tip: string;
+  off?: boolean;
+}) {
+  if (stop) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          aria-label="Stop"
+          className="bg-knob text-on-knob relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
+          onClick={stop}
+          type="button"
+        >
+          <Icon className="size-3" fill="glyph" name="media-stop" />
+        </TooltipTrigger>
+        <TooltipContent>{`${stopTip ?? "Stop"} ${mac ? "⌘." : "Ctrl+."}`}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        aria-label={button.label}
+        className="bg-knob text-on-knob disabled:bg-send-idle relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:text-white md:size-7 md:before:-inset-2"
+        // The button's own disabled: the trigger's prop would only keep the tip shut.
+        render={
+          <button
+            disabled={button.disabled}
+            title={off ? button.label : undefined}
+            type="submit"
+          />
+        }
+      >
+        {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
+        <Icon
+          className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]"
+          fill="glyph"
+          name="paper-plane"
+        />
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const isTouch = () =>
+  typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+const isApple = () =>
+  typeof navigator !== "undefined" && MAC_IPHONE_IPAD.test(navigator.userAgent);
+const sendTipOf = (queue: boolean, mac: boolean) =>
+  queue
+    ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
+    : `Send ${mac ? "↩" : "Enter"}`;
+// Tab, or Return without Shift or Option, takes the suggestion picked.
+const takesSuggestion = (e: KeyEvent<HTMLTextAreaElement>) =>
+  (e.key === "Tab" && !e.shiftKey) ||
+  (e.key === "Enter" && !e.shiftKey && !e.altKey);
+// The first attachment that couldn't be kept on the Mac, said.
+const keepFailure = (files: Attached[]) => {
+  const failed = files.find((a) => a.error);
+  return failed
+    ? `Zero couldn't keep ${failed.file.name}: ${failed.error}`
+    : null;
+};
 
 // A video's tile, as the Mac's VideoBadge: a play mark over it, and its length once its metadata is read.
 function VideoTile({ src }: { src: string }) {

@@ -510,13 +510,72 @@ export function One({
   // A run picked: about to start, or running. Ended, its card is gone.
   const live = ask.kind === "run" && ask.state !== "waiting";
 
-  const notes = (index: number) =>
-    [
-      ask.consequences?.[index],
-      index === 0 && ask.why ? `Recommended: ${ask.why}` : null,
-    ].filter((n): n is string => !!n);
+  return (
+    <div
+      className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
+      data-ask
+    >
+      <Head
+        about={<About ask={ask} docked={docked} said={said} />}
+        ask={ask}
+        body={body}
+        docked={docked}
+        live={live}
+        pager={pager}
+        state={<AskState ask={ask} left={left} live={live} />}
+        task={task}
+        title={title}
+      />
+      {live ? (
+        <Run ask={ask} docked={docked} />
+      ) : (
+        <Asked ask={ask} docked={docked} />
+      )}
+      <Foot
+        act={act}
+        ask={ask}
+        docked={docked}
+        ended={ended}
+        here={here}
+        keyed={keyed}
+        pick={pick}
+        picked={picked}
+        typing={typing}
+      />
+      {error ? (
+        <p className="text-red text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
-  const state = (
+type Act = ReturnType<typeof usePick>["act"];
+
+// What an ask's options say under them: what picking one does, and why the first is the one recommended.
+const notes = (ask: Ask, index: number) =>
+  [
+    ask.consequences?.[index],
+    index === 0 && ask.why ? `Recommended: ${ask.why}` : null,
+  ].filter((n): n is string => !!n);
+
+const onlyThere = (ask: Ask) =>
+  ask.mcp
+    ? "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked: an MCP server is added only there."
+    : "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked.";
+
+// A run's pill and an ask's clock, beside its title.
+function AskState({
+  ask,
+  left,
+  live,
+}: {
+  ask: Ask;
+  left: number | null;
+  live: boolean;
+}) {
+  return (
     <>
       {live ? <RunPill ask={ask} /> : null}
       {left !== null && (
@@ -524,15 +583,29 @@ export function One({
           className="text-muted w-[86px] shrink-0 pt-0.5 text-right text-[13px] tabular-nums"
           role="timer"
         >
-          {ended
+          {left === 0
             ? "Ended"
             : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
         </span>
       )}
     </>
   );
-  // What it's about, as on the Mac: a link to those words in its conversation, unless they're just above.
-  const about = ask.about && ask.about.item !== said && (
+}
+
+// What it's about, as on the Mac: a link to those words in its conversation, unless they're just above.
+function About({
+  ask,
+  said,
+  docked,
+}: {
+  ask: Ask;
+  said?: string;
+  docked?: boolean;
+}) {
+  if (!ask.about || ask.about.item === said) {
+    return null;
+  }
+  return (
     <p
       className={`text-muted flex min-w-0 items-baseline gap-1.5 text-[13px] ${docked ? "flex-[1_1_8rem]" : ""}`}
     >
@@ -549,14 +622,32 @@ export function One({
       </Link>
     </p>
   );
-  const onlyThere = ask.mcp
-    ? "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked: an MCP server is added only there."
-    : "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked.";
-  const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
+}
 
-  let head: ReactNode;
+function Head({
+  ask,
+  task,
+  body,
+  docked,
+  live,
+  pager,
+  title,
+  about,
+  state,
+}: {
+  ask: Ask;
+  task?: string;
+  body: string;
+  docked?: boolean;
+  live: boolean;
+  pager?: ReactNode;
+  title: ReturnType<typeof useCarriedHeading>;
+  about: ReactNode;
+  state: ReactNode;
+}) {
   if (docked && live) {
-    head = (
+    const command = ask.command ?? ask.title;
+    return (
       // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
       // it printed. Smaller than the card that asked, so starting it moves nothing up.
       <div className="flex items-center gap-2">
@@ -564,16 +655,17 @@ export function One({
         <RunPill ask={ask} />
         <span
           className="min-w-0 flex-1 truncate font-mono text-[13px]"
-          title={ask.command ?? ask.title}
+          title={command}
         >
-          {(ask.command ?? ask.title).split("\n")[0]}
+          {command.split("\n")[0]}
         </span>
         <Stop ask={ask} quiet />
         {pager}
       </div>
     );
-  } else if (docked) {
-    head = (
+  }
+  if (docked) {
+    return (
       <div className="flex flex-col gap-0.5">
         {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -589,25 +681,28 @@ export function One({
         {body ? <Why text={body} /> : null}
       </div>
     );
-  } else {
-    head = (
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className={heading} ref={title} tabIndex={-1}>
-            {ask.title}
-          </h2>
-          {state}
-        </div>
-        {task ? <p className="text-muted truncate text-sm">{task}</p> : null}
-        {about}
-        {body ? (
-          <p className="text-muted text-sm leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap">
-            <Linked text={body} />
-          </p>
-        ) : null}
-      </div>
-    );
   }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className={heading} ref={title} tabIndex={-1}>
+          {ask.title}
+        </h2>
+        {state}
+      </div>
+      {task ? <p className="text-muted truncate text-sm">{task}</p> : null}
+      {about}
+      {body ? (
+        <p className="text-muted text-sm leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap">
+          <Linked text={body} />
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// What it asks to run or change, a run's terms on a card, and what it printed: all before it starts.
+function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
   let command: ReactNode = null;
   if (ask.command) {
     command =
@@ -617,147 +712,171 @@ export function One({
         <Folded text={ask.command} />
       );
   }
-  let foot: ReactNode = null;
-  if (ask.state === "waiting" && docked && (ask.kind === "run" || !here)) {
-    foot = (
-      // One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
-      // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
-      // past the whole of it.
-      <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
-        {ask.kind === "run" && ask.terms && (
-          <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
-            {lock}
-            {ask.terms}
-          </p>
-        )}
-        {here ? (
-          <>
-            {/* The option that asks for words opens into its box, the others still there to pick. */}
-            {typing !== null && (
-              <div className="basis-full">
-                <Words
-                  busy={picked === typing}
-                  onSend={(text) =>
-                    act(typing, () => zero.answer(ask.id, typing, text))
-                  }
-                  placeholder={ask.options[typing]}
-                />
-              </div>
-            )}
-            <Answers
-              open={typing}
-              options={ask.options}
-              pick={pick}
-              picked={picked}
-            />
-          </>
-        ) : (
-          <p
-            className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
+  return (
+    <>
+      {command}
+      {!docked && ask.kind === "run" && ask.terms && (
+        <p className="bg-well flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
+          <span
+            aria-hidden
+            className="mt-px flex size-5 shrink-0 items-center justify-center"
           >
-            {!(ask.kind === "run" && ask.terms) && lock}
-            {onlyThere}
-          </p>
-        )}
-      </div>
-    );
-  } else if (ask.state === "waiting" && here) {
-    foot =
-      ask.options.length > 0 ? (
-        <ol
-          className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
-        >
-          {ask.options.map((option, index) =>
-            typing === index ? (
-              <li key={option}>
-                <Words
-                  busy={picked === index}
-                  number={keyed ? index + 1 : undefined}
-                  onSend={(text) =>
-                    act(index, () => zero.answer(ask.id, index, text))
-                  }
-                  placeholder={option}
-                />
-              </li>
-            ) : (
-              <li key={option}>
-                <Row
-                  carry={carriesFocus(ask)}
-                  keyed={keyed}
-                  number={index + 1}
-                  off={ended}
-                  onClick={() => pick(index)}
-                  picked={picked}
-                  tight={docked}
-                >
-                  <span
-                    className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
-                  >
-                    {option}
-                  </span>
-                  {notes(index).map((note) => (
-                    <span className="text-muted text-[13px]" key={note}>
-                      {note}
-                    </span>
-                  ))}
-                </Row>
-              </li>
-            )
+            <Icon className="size-4" name="lock" />
+          </span>
+          {ask.terms}
+        </p>
+      )}
+      {ask.output ? <Folded text={ask.output} title="Output" /> : null}
+    </>
+  );
+}
+
+interface FootProps {
+  ask: Ask;
+  docked?: boolean;
+  here: boolean;
+  typing: number | null;
+  picked: number | null;
+  act: Act;
+  pick: (index: number) => void;
+  keyed: boolean;
+  ended: boolean;
+}
+
+// How a waiting ask is answered: its options or a reply box, or where to answer it when not here.
+function Foot(props: FootProps) {
+  const { ask, docked, here } = props;
+  if (ask.state !== "waiting") {
+    return null;
+  }
+  if (docked && (ask.kind === "run" || !here)) {
+    return <DockedFoot {...props} />;
+  }
+  if (here) {
+    return <Options {...props} />;
+  }
+  return (
+    <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
+      <span
+        aria-hidden
+        className="mt-px flex size-5 shrink-0 items-center justify-center"
+      >
+        <Icon className="size-4" name="lock" />
+      </span>
+      {onlyThere(ask)}
+    </p>
+  );
+}
+
+// One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
+// beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
+// past the whole of it.
+function DockedFoot({ ask, here, typing, picked, act, pick }: FootProps) {
+  const terms = ask.kind === "run" && ask.terms;
+  const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
+  return (
+    <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
+      {terms && (
+        <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
+          {lock}
+          {ask.terms}
+        </p>
+      )}
+      {here ? (
+        <>
+          {/* The option that asks for words opens into its box, the others still there to pick. */}
+          {typing !== null && (
+            <div className="basis-full">
+              <Words
+                busy={picked === typing}
+                onSend={(text) =>
+                  act(typing, () => zero.answer(ask.id, typing, text))
+                }
+                placeholder={ask.options[typing]}
+              />
+            </div>
           )}
-        </ol>
+          <Answers
+            open={typing}
+            options={ask.options}
+            pick={pick}
+            picked={picked}
+          />
+        </>
       ) : (
-        <Words
-          busy={picked !== null}
-          onSend={(text) => act(null, () => zero.reply(ask.id, text))}
-          placeholder="Reply"
-        />
-      );
-  } else if (ask.state === "waiting") {
-    foot = (
-      <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
-        <span
-          aria-hidden
-          className="mt-px flex size-5 shrink-0 items-center justify-center"
+        <p
+          className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${terms ? "max-w-64" : "flex-1"}`}
         >
-          <Icon className="size-4" name="lock" />
-        </span>
-        {onlyThere}
-      </p>
+          {!terms && lock}
+          {onlyThere(ask)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// An ask's options as rows, the one that asks for words open into its box; none, a reply box.
+function Options({
+  ask,
+  docked,
+  typing,
+  picked,
+  act,
+  pick,
+  keyed,
+  ended,
+}: FootProps) {
+  if (ask.options.length === 0) {
+    return (
+      <Words
+        busy={picked !== null}
+        onSend={(text) => act(null, () => zero.reply(ask.id, text))}
+        placeholder="Reply"
+      />
     );
   }
-
   return (
-    <div
-      className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
-      data-ask
+    <ol
+      className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
     >
-      {head}
-      {live ? (
-        <Run ask={ask} docked={docked} />
-      ) : (
-        <>
-          {command}
-          {!docked && ask.kind === "run" && ask.terms && (
-            <p className="bg-well flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
+      {ask.options.map((option, index) =>
+        typing === index ? (
+          <li key={option}>
+            <Words
+              busy={picked === index}
+              number={keyed ? index + 1 : undefined}
+              onSend={(text) =>
+                act(index, () => zero.answer(ask.id, index, text))
+              }
+              placeholder={option}
+            />
+          </li>
+        ) : (
+          <li key={option}>
+            <Row
+              carry={carriesFocus(ask)}
+              keyed={keyed}
+              number={index + 1}
+              off={ended}
+              onClick={() => pick(index)}
+              picked={picked}
+              tight={docked}
+            >
               <span
-                aria-hidden
-                className="mt-px flex size-5 shrink-0 items-center justify-center"
+                className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
               >
-                <Icon className="size-4" name="lock" />
+                {option}
               </span>
-              {ask.terms}
-            </p>
-          )}
-          {ask.output ? <Folded text={ask.output} title="Output" /> : null}
-        </>
+              {notes(ask, index).map((note) => (
+                <span className="text-muted text-[13px]" key={note}>
+                  {note}
+                </span>
+              ))}
+            </Row>
+          </li>
+        )
       )}
-      {foot}
-      {error ? (
-        <p className="text-red text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </ol>
   );
 }
 
