@@ -80,4 +80,7 @@ test("browsers are read by the clock only until zerod has said once that they ch
   expect(browsersEvery(undefined)).toBe(15_000);
   expect(browsersEvery(1)).toBeNull();
   expect(browsersEvery(7)).toBeNull();
+  // hello names the event: no clock from the start.
+  expect(browsersEvery(undefined, ["browsers", "summary"])).toBeNull();
+  expect(browsersEvery(undefined, ["summary"])).toBe(15_000);
 });

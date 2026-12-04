@@ -65,8 +65,9 @@ export function siteOf(typed: string): string | null {
 }
 
 // How often a list of browsers is read by the clock. zerod says when they change (the `browsers` event, c2a09bef): once
-// one came, never. Until then this may be a zerod from before the event, so the list is still read, seldom.
-// ponytail: a zerod with the event and no change yet is read every 15 s too; a word in `hello` for what zerod sends
-// would end that.
-export const browsersEvery = (seen: number | undefined) =>
-  seen ? null : 15_000;
+// hello names it, or one came, never. Until then this may be a zerod from before the event, so the list is still read,
+// seldom.
+export const browsersEvery = (
+  seen: number | undefined,
+  said?: readonly string[]
+) => (seen || said?.includes("browsers") ? null : 15_000);
