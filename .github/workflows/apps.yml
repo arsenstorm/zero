@@ -1,0 +1,54 @@
+# The Mac and iPhone apps (apps/macos, apps/ios): format, build and ZeroCore's tests, when they change. Not on every
+# push: the standalone zerod is Zero now, and a Mac runner can take long to come.
+name: Apps
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/macos/**", "apps/ios/**", ".swift-format", ".github/workflows/apps.yml"]
+  pull_request:
+    paths: ["apps/macos/**", "apps/ios/**", ".swift-format", ".github/workflows/apps.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    name: Apps (Swift)
+    # Needs macOS, whose minutes are costly on a private repository: public only.
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the newest Xcode
+        run: sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode_*.app' | sort -V | tail -1)" && swift --version
+
+      - name: Format
+        run: swift format lint --strict --recursive --parallel apps/macos/Package.swift apps/macos/Sources apps/macos/Tests apps/macos/scripts apps/ios
+
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # ZeroCore's tests talk to a real zerod, at target/debug/zerod.
+      - name: Build zerod
+        run: cargo build -p zerod
+
+      - name: Build
+        run: swift build --package-path apps/macos
+
+      - name: Test
+        run: swift test --package-path apps/macos
