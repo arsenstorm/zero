@@ -25,7 +25,7 @@ fn seen(path: &str) -> Option<String> {
     if !SEEN.contains(&extension(path).as_str()) && !CONVERTED.contains(&extension(path).as_str()) {
         return None;
     }
-    Some(sent(path)).filter(|sent| SEEN.contains(&extension(sent).as_str()))
+    sent(path).filter(|sent| SEEN.contains(&extension(sent).as_str()))
 }
 
 /// A file named by its path in its token's place.
@@ -85,22 +85,37 @@ const LARGEST: u32 = 1600;
 
 /// The image's file as the agent gets it: a JPEG copy beside it at most LARGEST a side (macOS's sips makes it, once),
 /// the user's file kept as it was; the file itself when it's small enough and a type the agent sees, or can't be read
-/// as an image. A HEIC or TIFF always gets its copy.
-pub fn sent(path: &str) -> String {
+/// as an image. A HEIC or TIFF always gets its copy. None where sips says it isn't a picture (a PDF named .png): its
+/// bytes as an image would have the provider refuse the message. Without sips (Linux), the file as it is.
+pub fn sent(path: &str) -> Option<String> {
     let copy = format!("{path}.{LARGEST}.jpg");
     if Path::new(&copy).exists() {
-        return copy;
+        return Some(copy);
     }
-    let sips = |args: &[&str]| std::process::Command::new("/usr/bin/sips").args(args).stderr(std::process::Stdio::null()).output().ok();
-    let Some(sizes) = sips(&["-g", "pixelWidth", "-g", "pixelHeight", path]).filter(|o| o.status.success()) else { return path.into() };
-    let largest = String::from_utf8_lossy(&sizes.stdout).split_whitespace().filter_map(|w| w.parse::<u32>().ok()).max().unwrap_or(0);
-    if largest <= LARGEST && !CONVERTED.contains(&extension(path).as_str()) {
-        return path.into();
+    let sips = |args: &[&str]| std::process::Command::new("/usr/bin/sips").args(args).stderr(std::process::Stdio::null()).output();
+    let sizes = match sips(&["-g", "format", "-g", "pixelWidth", "-g", "pixelHeight", path]) {
+        Ok(sizes) if sizes.status.success() => sizes,
+        Ok(_) => return None,
+        Err(_) => return Some(path.into()),
+    };
+    let said = String::from_utf8_lossy(&sizes.stdout);
+    let largest = said.split_whitespace().filter_map(|w| w.parse::<u32>().ok()).max().unwrap_or(0);
+    if largest == 0 {
+        return None;
+    }
+    // What it is, not what it's called: a JPEG named .png goes as a copy, so its type is right.
+    let format = said.lines().find_map(|l| l.trim().strip_prefix("format: ")).unwrap_or_default().to_lowercase();
+    let named = match extension(path).as_str() {
+        "jpg" => "jpeg".to_string(),
+        ext => ext.to_string(),
+    };
+    if largest <= LARGEST && format.contains(&named) && !CONVERTED.contains(&named.as_str()) {
+        return Some(path.into());
     }
     // Never made larger: -Z scales the longest side to it either way.
     match sips(&["-Z", &largest.min(LARGEST).to_string(), "-s", "format", "jpeg", "-s", "formatOptions", "80", path, "--out", &copy]) {
-        Some(done) if done.status.success() => copy,
-        _ => path.into(),
+        Ok(done) if done.status.success() => Some(copy),
+        _ => None,
     }
 }
 

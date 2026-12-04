@@ -51,11 +51,14 @@ fn the_images_go_on_the_next_message_of_yours_seen() {
     assert_eq!(images, [vec!["/tmp/shot.png".to_string()], vec![]], "once, on the first message of yours after them");
 }
 
+/// A 1×1 PNG, a picture sips reads.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
 #[test]
 fn each_provider_gets_images_its_own_way() {
     let dir = temp_dir("images-files");
     let png = dir.join("shot.png");
-    std::fs::write(&png, [0x89, b'P', b'N', b'G']).unwrap();
+    std::fs::write(&png, zerod::images::unbase64(PNG).unwrap()).unwrap();
     let path = png.to_str().unwrap().to_string();
     let mut said = zerod::claude::user_message("look", std::slice::from_ref(&path));
     said.as_object_mut().unwrap().remove("uuid");
@@ -63,7 +66,7 @@ fn each_provider_gets_images_its_own_way() {
         said,
         json!({"type": "user", "message": {"role": "user", "content": [
             {"type": "text", "text": "look"},
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PNG}},
         ]}})
     );
     assert_eq!(zerod::claude::user_message("look", &[])["message"], json!({"role": "user", "content": "look"}), "no images: as before");
@@ -73,7 +76,7 @@ fn each_provider_gets_images_its_own_way() {
     );
     assert_eq!(
         zerod::acp::blocks("look", std::slice::from_ref(&path)),
-        json!([{"type": "text", "text": "look"}, {"type": "image", "mimeType": "image/png", "data": "iVBORw=="}])
+        json!([{"type": "text", "text": "look"}, {"type": "image", "mimeType": "image/png", "data": PNG}])
     );
 }
 
@@ -85,7 +88,7 @@ fn a_file_goes_to_the_agent_as_its_path() {
     let dir = temp_dir("images-files-as-paths");
     let [png, pdf, clip, svg, zip] = ["shot.png", "report.pdf", "clip.mov", "logo.svg", "logs.zip"].map(|name| {
         let path = dir.join(format!("ab12cd34-{name}"));
-        std::fs::write(&path, [0x89, b'P', b'N', b'G']).unwrap();
+        std::fs::write(&path, zerod::images::unbase64(PNG).unwrap()).unwrap();
         path.to_str().unwrap().to_string()
     });
     let files = [png.clone(), pdf.clone(), clip.clone(), svg.clone(), zip.clone()];
@@ -97,7 +100,7 @@ fn a_file_goes_to_the_agent_as_its_path() {
         content,
         json!([
             {"type": "text", "text": "see [Image #1]"},
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PNG}},
             {"type": "text", "text": format!(" and [File #2: {pdf}], then [Video #3: {clip}] and [File #4: {svg}]")},
             {"type": "text", "text": format!("[File #5: {zip}]")},
         ]),
@@ -107,6 +110,19 @@ fn a_file_goes_to_the_agent_as_its_path() {
     assert!(input[2]["text"].as_str().unwrap().contains(&format!("[File #2: {pdf}]")), "{input}");
     let blocks = zerod::acp::blocks("look", std::slice::from_ref(&clip));
     assert_eq!(blocks, json!([{"type": "text", "text": "look"}, {"type": "text", "text": format!("[Video #1: {clip}]")}]));
+}
+
+/// A file named as a picture that isn't one (a PDF called .png) goes as a file: its bytes as an image would have the
+/// provider refuse the message, and every turn after it that keeps it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_file_named_as_a_picture_that_isnt_one_goes_as_a_file() {
+    let dir = temp_dir("images-not-a-picture");
+    let fake = dir.join("report.png");
+    std::fs::write(&fake, b"%PDF-1.7 not a picture").unwrap();
+    let fake = fake.to_str().unwrap().to_string();
+    let said = zerod::claude::user_message("look at [Image #1]", std::slice::from_ref(&fake));
+    assert_eq!(said["message"]["content"], json!([{"type": "text", "text": format!("look at [Image #1: {fake}]")}]));
 }
 
 #[cfg(target_os = "macos")]
@@ -176,7 +192,7 @@ async fn a_message_with_an_image_keeps_it_through_a_restart() {
     let (transport, _recorder) = play(vec![json!({"out": {"type": "user"}})]);
     session.attach(transport);
     let png = dir.join("shot.png");
-    std::fs::write(&png, [1, 2, 3]).unwrap();
+    std::fs::write(&png, zerod::images::unbase64(PNG).unwrap()).unwrap();
     session
         .send(
             zerod::session::Message { text: "what's this?", images: &[png.to_str().unwrap().to_string()], context: None, sent: None },
@@ -201,7 +217,7 @@ async fn a_task_starts_with_images_as_any_message_has_them() {
     let (events, _) = broadcast::channel(64);
     let session = Session::new(Conversation::new("s1", Provider::Claude, "/work/project"), Some(dir.clone()), events).unwrap();
     let png = dir.join("shot.png");
-    std::fs::write(&png, [1, 2, 3]).unwrap();
+    std::fs::write(&png, zerod::images::unbase64(PNG).unwrap()).unwrap();
     let path = png.to_str().unwrap().to_string();
     let (transport, recorder) = play(vec![json!({"out": {"type": "user"}})]);
     session
@@ -225,8 +241,8 @@ async fn a_task_starts_with_images_as_any_message_has_them() {
 fn an_image_goes_where_its_token_stands_in_the_words() {
     let dir = temp_dir("images-tokens");
     let (a, b) = (dir.join("a.png"), dir.join("b.png"));
-    std::fs::write(&a, [0x89, b'P', b'N', b'G']).unwrap();
-    std::fs::write(&b, [1, 2, 3]).unwrap();
+    std::fs::write(&a, zerod::images::unbase64(PNG).unwrap()).unwrap();
+    std::fs::write(&b, zerod::images::unbase64(PNG).unwrap()).unwrap();
     let images = vec![a.to_str().unwrap().to_string(), b.to_str().unwrap().to_string()];
     let image = |path: &str| json!({"type": "localImage", "path": path});
     let text = |t: &str| json!({"type": "text", "text": t, "text_elements": []});
@@ -246,7 +262,7 @@ fn an_image_goes_where_its_token_stands_in_the_words() {
     assert_eq!(kinds, ["text", "image", "text", "image"]);
     assert_eq!(claude["message"]["content"][0]["text"], "[Image #1]");
     let acp = zerod::acp::blocks("[Image #2] first", &images);
-    assert_eq!(acp[1]["data"], "AQID", "the second image, right after its token");
+    assert_eq!(acp[1]["data"], PNG, "the second image, right after its token");
 }
 
 #[tokio::test]
@@ -257,7 +273,7 @@ async fn the_message_of_yours_keeps_its_words_beside_its_images() {
     let (transport, _recorder) = play(vec![json!({"out": {"type": "user"}})]);
     session.attach(transport);
     let png = dir.join("shot.png");
-    std::fs::write(&png, [1, 2, 3]).unwrap();
+    std::fs::write(&png, zerod::images::unbase64(PNG).unwrap()).unwrap();
     session
         .send(
             zerod::session::Message {

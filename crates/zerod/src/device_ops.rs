@@ -50,18 +50,24 @@ fn zero(zerod: &Zerod) -> PathBuf {
 pub fn roots(zerod: &Zerod) -> Vec<PathBuf> {
     let zero = zero(zerod);
     let tasks = zerod.daemon.list().into_iter().map(|task| PathBuf::from(task.cwd));
-    // The uploads' folder itself never a link: one put there would open wherever it leads (the profile holds the rest).
-    let uploads = Some(uploads(&zero)).filter(|u| std::fs::symlink_metadata(u).is_ok_and(|m| m.is_dir()));
-    uploads.into_iter().chain([zero]).chain(tasks).collect()
+    uploads_folder(&zero).into_iter().chain([zero]).chain(tasks).collect()
 }
 
-/// Whether `path` is a file sent up to this Mac (by its path now, or its old one in Zero's folder), once links and
-/// `..` are resolved: what a device's message may name.
+/// The uploads' folder, never a link: one put there would open wherever it leads (the profile holds the rest).
+fn uploads_folder(zero: &Path) -> Option<PathBuf> {
+    Some(uploads(zero)).filter(|u| std::fs::symlink_metadata(u).is_ok_and(|m| m.is_dir()))
+}
+
+/// Whether a device's message may name `path`: a file sent up to this Mac (by its path now, or its old one in Zero's
+/// folder) or in a task's folder, which its agent reads anyway, once links and `..` are resolved. Nothing else of Zero's
+/// folder: zerod gives an image's bytes to the agent, which reads nothing there.
 pub fn uploaded(zerod: &Zerod, path: &str) -> bool {
-    let uploads = uploads(&zero(zerod));
-    let folder = std::fs::symlink_metadata(&uploads).is_ok_and(|m| m.is_dir()).then(|| uploads.canonicalize().ok()).flatten();
-    let file = Path::new(path).canonicalize().ok().filter(|f| f.is_file());
-    folder.zip(file).is_some_and(|(folder, file)| file.starts_with(folder))
+    let file = Some(Path::new(path)).filter(|p| p.is_absolute()).and_then(|p| p.canonicalize().ok()).filter(|f| f.is_file());
+    let Some(file) = file else { return false };
+    let under = |root: &Path| root.canonicalize().ok().is_some_and(|root| root.parent().is_some() && file.starts_with(root));
+    let zero = zero(zerod);
+    let in_task = zerod.daemon.list().iter().any(|task| under(Path::new(&task.cwd)));
+    uploads_folder(&zero).is_some_and(|u| under(&u)) || in_task && !under(&zero)
 }
 
 /// Whether a device may read `path`: an image or a video, under one of `roots` once links and `..` are resolved, so
@@ -146,6 +152,8 @@ fn move_files(from: &Path, to: &Path) -> std::io::Result<()> {
 /// characters.
 fn kept_upload(zero: &Path, device: &str, name: Option<&str>, default: &str) -> PathBuf {
     let name = name.and_then(|n| Path::new(n).file_name()).and_then(|n| n.to_str()).filter(|n| !n.is_empty()).unwrap_or(default);
+    // The agent reads it in "[File #n: <path>]": no line breaks or brackets to change those words.
+    let name: String = name.chars().map(|c| if c.is_control() || c == '[' || c == ']' { '_' } else { c }).collect();
     let tag: String = crate::noise::random::<4>().iter().map(|b| format!("{b:02x}")).collect();
     uploads(zero).join(device).join(format!("{tag}-{name}"))
 }
