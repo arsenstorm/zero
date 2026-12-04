@@ -195,3 +195,19 @@ test("the room a docked card leaves is held, and taken back first by the next on
   // An answer grew under it meanwhile, past what was held: the taller of the two.
   expect(heldHeight(1000, 1010, 118, 0, true)).toBe(1128);
 });
+
+test("a window keeps whole turns: the newest at the end, the oldest reading up, and nothing while few", async () => {
+  const { kept } = await import("./timeline");
+  const turn = (n: number) => [
+    { id: `u${n}`, kind: { type: "user" as const, text: `m${n}` }, status: "done" as const },
+    { id: `a${n}`, kind: { type: "agent" as const, text: `a${n}`, finalAnswer: true }, status: "done" as const },
+  ];
+  // A page that began mid-turn: its first items before any message.
+  const items = [{ id: "tail", kind: { type: "agent" as const, text: "x", finalAnswer: true }, status: "done" as const }, ...Array.from({ length: 6 }, (_, n) => turn(n)).flat()];
+  expect(kept(items, true, { most: 6, keep: 3 })).toBeNull();
+  expect(kept(items.slice(0, 11), true, { most: 4, keep: 2 })).toEqual([7, 11]);
+  const end = kept(items, true, { most: 5, keep: 3 })!;
+  expect(items.slice(...end).map((i) => i.id)).toEqual(["u3", "a3", "u4", "a4", "u5", "a5"]);
+  const start = kept(items, false, { most: 5, keep: 3 })!;
+  expect(items.slice(...start).map((i) => i.id)).toEqual(["tail", "u0", "a0", "u1", "a1", "u2", "a2"]);
+});

@@ -586,3 +586,13 @@ export function heldHeight(held: number, natural: number, was: number, now: numb
 // "Thinking…") are taller than what they become, and the words above would come back down for a few frames. The
 // height to hold: the tallest it reached. Kept after the turn (room the next rows fill), until it is given back.
 export const liveFloor = (floor: number, height: number, live: boolean, pinned: boolean) => (live && pinned ? Math.max(floor, height) : floor);
+
+// A conversation's page holds a window of it (the rest read again as it scrolls there): past `most` turns held, only
+// `keep` are kept, the newest (`end`) or the oldest, whole turns from a message of anyone's. The items kept, [from, to);
+// null while there are few enough.
+export const WINDOW = { most: 80, keep: 60 };
+export function kept(items: Item[], end: boolean, { most, keep } = WINDOW): [number, number] | null {
+  const starts = items.flatMap((item, n) => (item.kind.type === "user" ? [n] : []));
+  if (starts.length <= most) return null;
+  return end ? [starts[starts.length - keep], items.length] : [0, starts[keep]];
+}
