@@ -11,14 +11,17 @@ import {
   openIcon,
   openIn,
   openOrder,
+  type OpenTarget,
   openTargets,
 } from "../lib/open-in";
 import {
+  type BoardRow,
   type BoardState,
   errorText,
   markWaits,
   nameOf,
   placeOf,
+  type Project,
   teamOf,
   useZero,
   zero,
@@ -86,13 +89,7 @@ export function TaskItems({
   const worker = !!own?.parent;
   const lead = rows.find((r) => r.session === (placeOf(tasks, id)?.lead ?? id));
   const row = rows.find((r) => r.session === id);
-  // Paused by the user: its own state on its row, or a worker's on its lead's.
-  const paused = row
-    ? row.own === "paused"
-    : lead?.team?.find((m) => m.session === id)?.state === "paused";
-  const state = row
-    ? (row.own ?? row.state)
-    : lead?.team?.find((m) => m.session === id)?.state;
+  const { paused, state } = standing(id, row, lead);
   const title = row?.task ?? (own ? nameOf(own) : id);
   const link = `${location.origin}/t/${id}`;
   // Its ticket rides on its summary too (zerod sends a task whole but for its items), so a row never opened has it.
@@ -235,78 +232,14 @@ export function TaskItems({
           </DropdownMenuContent>
         </DropdownMenuSub>
       )}
-      {worker ? (
-        <DropdownMenuItem
-          onClick={act("detach it", "setParent", { args: { parent: null } })}
-        >
-          <Icon name="link-slash" />
-          Detach from lead
-        </DropdownMenuItem>
-      ) : (
-        leads.length > 0 && (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <Icon name="unordered-list" />
-              Move under
-            </DropdownMenuSubTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="max-h-80 max-w-72 overflow-y-auto"
-              side="right"
-              sideOffset={4}
-            >
-              {leads.map((r) => (
-                <DropdownMenuItem
-                  key={r.session}
-                  onClick={act("move it", "setParent", {
-                    args: { parent: r.session },
-                  })}
-                >
-                  <span className="truncate">{r.task}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenuSub>
-        )
-      )}
+      <LeadItems act={act} leads={leads} worker={worker} />
       {movable ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Icon name="folder" />
-            Move to project
-          </DropdownMenuSubTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="max-h-80 max-w-72 overflow-y-auto"
-            side="right"
-            sideOffset={4}
-          >
-            {(projects ?? []).map((p) => (
-              <DropdownMenuItem
-                key={p.path}
-                onClick={() => moveTo(p)}
-                title={p.path}
-              >
-                <Icon name="folder" />
-                <span className="truncate">{p.name}</span>
-              </DropdownMenuItem>
-            ))}
-            {!!projects?.length && <DropdownMenuSeparator />}
-            <DropdownMenuItem
-              onClick={() =>
-                conversation &&
-                zero
-                  .addProjectFolder(conversation.cwd)
-                  .catch((e) =>
-                    fail(`Zero couldn't make it a project: ${errorText(e)}`)
-                  )
-              }
-            >
-              <Icon name="folder-plus" />
-              New project from this folder
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuSub>
+        <ProjectItems
+          cwd={conversation?.cwd}
+          fail={fail}
+          moveTo={moveTo}
+          projects={projects}
+        />
       ) : null}
       {others && (
         <DropdownMenuItem onClick={() => ask({ kind: "pair" })}>
@@ -321,33 +254,7 @@ export function TaskItems({
         <Icon name="message-check" />
         Ask for a status update
       </DropdownMenuItem>
-      {paused ? (
-        <DropdownMenuItem
-          onClick={act("resume it", "unpause", { sessions: [id] })}
-        >
-          <Icon name="media-play" />
-          Resume
-        </DropdownMenuItem>
-      ) : (
-        <>
-          <DropdownMenuItem
-            onClick={act("pause it", "pause", { sessions: [id] })}
-          >
-            <Icon name="circle-pause" />
-            Pause
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={
-              turn
-                ? () => ask({ kind: "restart" })
-                : act("restart its agent", "restartAgent")
-            }
-          >
-            <Icon name="arrow-rotate-clockwise" />
-            Restart agent
-          </DropdownMenuItem>
-        </>
-      )}
+      <RunItems act={act} ask={ask} id={id} paused={paused} turn={turn} />
       <DropdownMenuSeparator />
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
@@ -430,35 +337,7 @@ export function TaskItems({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenuSub>
-      {places.length > 0 && (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Icon name="folder" />
-            Open in
-          </DropdownMenuSubTrigger>
-          <DropdownMenuContent align="start" side="right" sideOffset={4}>
-            {places.map((t) => (
-              <DropdownMenuItem
-                key={t.id}
-                onClick={() =>
-                  openIn(id, t).catch((e) =>
-                    fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
-                  )
-                }
-              >
-                <Icon name={openIcon[t.kind]} />
-                {t.name}
-              </DropdownMenuItem>
-            ))}
-            {path ? (
-              <DropdownMenuItem onClick={() => copy(path)}>
-                <Icon name="copy" />
-                Copy path
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenuSub>
-      )}
+      <OpenInItems fail={fail} id={id} path={path} places={places} />
       <ContinueRow act={act} id={id} />
       <DropdownMenuSeparator />
       {!worker && (
@@ -515,6 +394,214 @@ export function TaskItems({
         Archive
       </DropdownMenuItem>
     </>
+  );
+}
+
+type Act = (
+  what: string,
+  op: string,
+  fields?: Record<string, unknown>
+) => () => unknown;
+
+// Paused by the user: its own state on its row, or a worker's on its lead's. And the state it shows.
+function standing(id: string, row?: BoardRow, lead?: BoardRow) {
+  if (row) {
+    return { paused: row.own === "paused", state: row.own ?? row.state };
+  }
+  const state = lead?.team?.find((m) => m.session === id)?.state;
+  return { paused: state === "paused", state };
+}
+
+// A worker detaches from its lead; a lead goes under another, where there is one.
+function LeadItems({
+  worker,
+  leads,
+  act,
+}: {
+  worker: boolean;
+  leads: BoardRow[];
+  act: Act;
+}) {
+  if (worker) {
+    return (
+      <DropdownMenuItem
+        onClick={act("detach it", "setParent", { args: { parent: null } })}
+      >
+        <Icon name="link-slash" />
+        Detach from lead
+      </DropdownMenuItem>
+    );
+  }
+  if (leads.length === 0) {
+    return null;
+  }
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Icon name="unordered-list" />
+        Move under
+      </DropdownMenuSubTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-80 max-w-72 overflow-y-auto"
+        side="right"
+        sideOffset={4}
+      >
+        {leads.map((r) => (
+          <DropdownMenuItem
+            key={r.session}
+            onClick={act("move it", "setParent", {
+              args: { parent: r.session },
+            })}
+          >
+            <span className="truncate">{r.task}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenuSub>
+  );
+}
+
+// Its own folder into one of the projects, or made a project itself.
+function ProjectItems({
+  projects,
+  cwd,
+  moveTo,
+  fail,
+}: {
+  projects?: Project[];
+  cwd?: string;
+  moveTo: (project: Project) => unknown;
+  fail: Fail;
+}) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Icon name="folder" />
+        Move to project
+      </DropdownMenuSubTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-80 max-w-72 overflow-y-auto"
+        side="right"
+        sideOffset={4}
+      >
+        {(projects ?? []).map((p) => (
+          <DropdownMenuItem
+            key={p.path}
+            onClick={() => moveTo(p)}
+            title={p.path}
+          >
+            <Icon name="folder" />
+            <span className="truncate">{p.name}</span>
+          </DropdownMenuItem>
+        ))}
+        {!!projects?.length && <DropdownMenuSeparator />}
+        <DropdownMenuItem
+          onClick={() =>
+            cwd !== undefined &&
+            zero
+              .addProjectFolder(cwd)
+              .catch((e) =>
+                fail(`Zero couldn't make it a project: ${errorText(e)}`)
+              )
+          }
+        >
+          <Icon name="folder-plus" />
+          New project from this folder
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenuSub>
+  );
+}
+
+// Paused: Resume. Else Pause, and Restart agent (asked first during a turn).
+function RunItems({
+  id,
+  paused,
+  turn,
+  act,
+  ask,
+}: {
+  id: string;
+  paused: boolean;
+  turn: boolean;
+  act: Act;
+  ask: Ask;
+}) {
+  if (paused) {
+    return (
+      <DropdownMenuItem
+        onClick={act("resume it", "unpause", { sessions: [id] })}
+      >
+        <Icon name="media-play" />
+        Resume
+      </DropdownMenuItem>
+    );
+  }
+  return (
+    <>
+      <DropdownMenuItem onClick={act("pause it", "pause", { sessions: [id] })}>
+        <Icon name="circle-pause" />
+        Pause
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={
+          turn
+            ? () => ask({ kind: "restart" })
+            : act("restart its agent", "restartAgent")
+        }
+      >
+        <Icon name="arrow-rotate-clockwise" />
+        Restart agent
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+// The apps on zerod's machine its folder opens in, and its path to copy.
+function OpenInItems({
+  id,
+  places,
+  path,
+  fail,
+}: {
+  id: string;
+  places: OpenTarget[];
+  path?: string;
+  fail: Fail;
+}) {
+  if (places.length === 0) {
+    return null;
+  }
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Icon name="folder" />
+        Open in
+      </DropdownMenuSubTrigger>
+      <DropdownMenuContent align="start" side="right" sideOffset={4}>
+        {places.map((t) => (
+          <DropdownMenuItem
+            key={t.id}
+            onClick={() =>
+              openIn(id, t).catch((e) =>
+                fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
+              )
+            }
+          >
+            <Icon name={openIcon[t.kind]} />
+            {t.name}
+          </DropdownMenuItem>
+        ))}
+        {path ? (
+          <DropdownMenuItem onClick={() => copy(path)}>
+            <Icon name="copy" />
+            Copy path
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenuSub>
   );
 }
 

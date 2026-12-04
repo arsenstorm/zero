@@ -708,52 +708,69 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
     ) {
       return;
     }
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-    const easing = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
-    const plan = glidePlan(before.tops, tops);
-    for (const id of plan.arrive) {
-      byId.get(id)?.animate(
-        [
-          { opacity: 0, transform: "translateY(-12px)" },
-          { opacity: 1, transform: "none" },
-        ],
+    glideLeads(ul, before, byId, tops);
+  });
+}
+
+interface Placed {
+  tops: Map<string, number>;
+  rows: Map<string, HTMLElement>;
+  left: number;
+  width: number;
+}
+
+// The leads from where they were (`before`) to where they are: arriving, moving and leaving, as useGlide says.
+function glideLeads(
+  ul: HTMLElement,
+  before: Placed,
+  byId: Map<string, HTMLElement>,
+  tops: Map<string, number>
+) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
+  const easing = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
+  const plan = glidePlan(before.tops, tops);
+  for (const id of plan.arrive) {
+    byId.get(id)?.animate(
+      [
+        { opacity: 0, transform: "translateY(-12px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      easing
+    );
+  }
+  for (const [id, by] of plan.move) {
+    byId
+      .get(id)
+      ?.animate(
+        [{ transform: `translateY(${by}px)` }, { transform: "none" }],
         easing
       );
+  }
+  for (const id of plan.leave) {
+    const gone = before.rows.get(id);
+    if (!gone) {
+      continue;
     }
-    for (const [id, by] of plan.move) {
-      byId
-        .get(id)
-        ?.animate(
-          [{ transform: `translateY(${by}px)` }, { transform: "none" }],
-          easing
-        );
-    }
-    for (const id of plan.leave) {
-      const gone = before.rows.get(id);
-      if (!gone) {
-        continue;
-      }
-      const ghost = gone.cloneNode(true) as HTMLElement;
-      ghost.removeAttribute("data-lead");
-      ghost.className = "";
-      ghost.inert = true;
-      ghost.setAttribute("aria-hidden", "true");
-      Object.assign(ghost.style, {
-        position: "absolute",
-        top: `${before.tops.get(id)}px`,
-        left: `${before.left}px`,
-        width: `${before.width}px`,
-        pointerEvents: "none",
-      });
-      ul.append(ghost);
-      ghost.animate([{ opacity: 1 }, { opacity: 0 }], easing).finished.then(
-        () => ghost.remove(),
-        () => ghost.remove()
-      );
-    }
-  });
+    const ghost = gone.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute("data-lead");
+    ghost.className = "";
+    ghost.inert = true;
+    ghost.setAttribute("aria-hidden", "true");
+    Object.assign(ghost.style, {
+      position: "absolute",
+      top: `${before.tops.get(id)}px`,
+      left: `${before.left}px`,
+      width: `${before.width}px`,
+      pointerEvents: "none",
+    });
+    ul.append(ghost);
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], easing).finished.then(
+      () => ghost.remove(),
+      () => ghost.remove()
+    );
+  }
 }
 
 // The link to the machine, at the end of a sidebar's header while it is down: Reconnecting… for a blip; past that,

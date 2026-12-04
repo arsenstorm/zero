@@ -1127,11 +1127,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const reason = useZero((s) =>
     started ? s.accounts?.failed[started.id]?.reason : undefined
   );
-  const failed =
-    problem ??
-    (gone
-      ? `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.`
-      : null);
+  const failed = problem ?? (gone ? endedWords(reason) : null);
 
   // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
   // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
@@ -1245,25 +1241,12 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         <p className={sheetSays}>{flowSays[flow]}</p>
       </div>
       {naming ? (
-        <form
-          id="sign-in-name"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setAttempt(1);
-          }}
-        >
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Name
-            <input
-              autoFocus
-              className={field}
-              data-1p-ignore
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder={claude ? "Claude" : "Codex"}
-              value={label}
-            />
-          </label>
-        </form>
+        <NameForm
+          label={label}
+          next={() => setAttempt(1)}
+          placeholder={claude ? "Claude" : "Codex"}
+          setLabel={setLabel}
+        />
       ) : (
         <FlowState
           claude={claude}
@@ -1274,126 +1257,242 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       )}
       {started && waiting ? (
         <ol className="flex flex-col gap-4 text-sm">
-          <li className="flex flex-col gap-1.5">
-            <span className="text-muted">
-              {flow === "login"
-                ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
-                : `1. Sign in on ${name}'s page, in a new tab.`}
-            </span>
-            <Anchor className={`self-start ${link}`} href={waiting}>
-              Open {name}'s sign-in page
-            </Anchor>
-          </li>
+          <PageStep flow={flow} name={name} page={waiting} />
           {flow === "codex" ? (
-            <li className="flex flex-col gap-1.5">
-              <span className="text-muted">2. Type this code there.</span>
-              <div className="flex items-center gap-2">
-                <figure aria-label="Code to type">
-                  <code className="bg-well rounded-lg px-3 py-1.5 font-mono text-lg tracking-wider select-all">
-                    {started.code}
-                  </code>
-                </figure>
-                <button
-                  aria-label={copied ? "Copied" : "Copy the code"}
-                  className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
-                  onClick={copy}
-                  title="Copy the code"
-                  type="button"
-                >
-                  {copied ? (
-                    <Icon className="size-4" name="check" />
-                  ) : (
-                    <Icon className="size-4" name="copy" />
-                  )}
-                </button>
-              </div>
-              <span
-                className="text-muted flex items-center gap-2"
-                role="status"
-              >
-                <Icon className="size-3.5 animate-spin" name="loader" />
-                Waiting for you to sign in…
-              </span>
-            </li>
+            <CodeToType code={started.code} copied={copied} copy={copy} />
           ) : (
-            <li>
-              <form className="flex flex-col gap-1.5" onSubmit={send}>
-                <label className="text-muted" htmlFor="sign-in-code">
-                  {flow === "login"
-                    ? "2. If Claude's page shows a code, paste it here."
-                    : "2. Paste the code Claude shows."}
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    autoComplete="off"
-                    autoFocus
-                    className={`${field} min-w-0 flex-1 font-mono`}
-                    disabled={sent}
-                    id="sign-in-code"
-                    onChange={(e) => setCode(e.target.value)}
-                    spellCheck={false}
-                    value={code}
-                  />
-                  <button
-                    className={primary}
-                    disabled={sent || sending || !code.trim()}
-                    type="submit"
-                  >
-                    Send
-                  </button>
-                </div>
-                {refused ? (
-                  <span className="text-red" role="alert">
-                    {refused}
-                  </span>
-                ) : null}
-                {(sent || flow === "login") && (
-                  <span
-                    className="text-muted flex items-center gap-2"
-                    role="status"
-                  >
-                    <Icon className="size-3.5 animate-spin" name="loader" />
-                    {sent
-                      ? "Checking the code…"
-                      : "Waiting for you to sign in…"}
-                  </span>
-                )}
-              </form>
-            </li>
+            <CodeToPaste
+              code={code}
+              flow={flow}
+              refused={refused}
+              send={send}
+              sending={sending}
+              sent={sent}
+              setCode={setCode}
+            />
           )}
         </ol>
       ) : null}
-      <div className="flex justify-end gap-2">
-        {done ? (
-          <button autoFocus className={primary} onClick={onClose} type="button">
-            Done
-          </button>
-        ) : (
-          <>
-            <button className={button} onClick={close} type="button">
-              Cancel
-            </button>
-            {naming && (
-              <button className={primary} form="sign-in-name" type="submit">
-                Continue
-              </button>
-            )}
-            {failed ? (
-              <button
-                className={primary}
-                onClick={() => {
-                  drop();
-                  setAttempt(attempt + 1);
-                }}
-                type="button"
-              >
-                Try again
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
+      <FlowButtons
+        cancel={close}
+        done={done}
+        failed={!!failed}
+        naming={naming}
+        onClose={onClose}
+        retry={() => {
+          drop();
+          setAttempt(attempt + 1);
+        }}
+      />
     </>
+  );
+}
+
+// Why a sign-in ended with no account, said with what to do.
+const endedWords = (reason?: string) =>
+  `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.`;
+
+// A token's name, asked before its sign-in starts: zerod can't name a token.
+function NameForm({
+  label,
+  setLabel,
+  placeholder,
+  next,
+}: {
+  label: string;
+  setLabel: (label: string) => void;
+  placeholder: string;
+  next: () => void;
+}) {
+  return (
+    <form
+      id="sign-in-name"
+      onSubmit={(e) => {
+        e.preventDefault();
+        next();
+      }}
+    >
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Name
+        <input
+          autoFocus
+          className={field}
+          data-1p-ignore
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder={placeholder}
+          value={label}
+        />
+      </label>
+    </form>
+  );
+}
+
+// Step 1: the provider's sign-in page.
+function PageStep({
+  flow,
+  name,
+  page,
+}: {
+  flow: Flow;
+  name: string;
+  page: string;
+}) {
+  return (
+    <li className="flex flex-col gap-1.5">
+      <span className="text-muted">
+        {flow === "login"
+          ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
+          : `1. Sign in on ${name}'s page, in a new tab.`}
+      </span>
+      <Anchor className={`self-start ${link}`} href={page}>
+        Open {name}'s sign-in page
+      </Anchor>
+    </li>
+  );
+}
+
+// Step 2 for Codex: the code to type on ChatGPT's page, and Copy.
+function CodeToType({
+  code,
+  copied,
+  copy,
+}: {
+  code?: string | null;
+  copied: boolean;
+  copy: () => void;
+}) {
+  return (
+    <li className="flex flex-col gap-1.5">
+      <span className="text-muted">2. Type this code there.</span>
+      <div className="flex items-center gap-2">
+        <figure aria-label="Code to type">
+          <code className="bg-well rounded-lg px-3 py-1.5 font-mono text-lg tracking-wider select-all">
+            {code}
+          </code>
+        </figure>
+        <button
+          aria-label={copied ? "Copied" : "Copy the code"}
+          className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+          onClick={copy}
+          title="Copy the code"
+          type="button"
+        >
+          {copied ? (
+            <Icon className="size-4" name="check" />
+          ) : (
+            <Icon className="size-4" name="copy" />
+          )}
+        </button>
+      </div>
+      <span className="text-muted flex items-center gap-2" role="status">
+        <Icon className="size-3.5 animate-spin" name="loader" />
+        Waiting for you to sign in…
+      </span>
+    </li>
+  );
+}
+
+// Step 2 for Claude: the code its page shows, pasted here and sent to the CLI.
+function CodeToPaste({
+  flow,
+  code,
+  setCode,
+  send,
+  sent,
+  sending,
+  refused,
+}: {
+  flow: Flow;
+  code: string;
+  setCode: (code: string) => void;
+  send: (e: FormEvent) => void;
+  sent: boolean;
+  sending: boolean;
+  refused: string | null;
+}) {
+  return (
+    <li>
+      <form className="flex flex-col gap-1.5" onSubmit={send}>
+        <label className="text-muted" htmlFor="sign-in-code">
+          {flow === "login"
+            ? "2. If Claude's page shows a code, paste it here."
+            : "2. Paste the code Claude shows."}
+        </label>
+        <div className="flex gap-2">
+          <input
+            autoComplete="off"
+            autoFocus
+            className={`${field} min-w-0 flex-1 font-mono`}
+            disabled={sent}
+            id="sign-in-code"
+            onChange={(e) => setCode(e.target.value)}
+            spellCheck={false}
+            value={code}
+          />
+          <button
+            className={primary}
+            disabled={sent || sending || !code.trim()}
+            type="submit"
+          >
+            Send
+          </button>
+        </div>
+        {refused ? (
+          <span className="text-red" role="alert">
+            {refused}
+          </span>
+        ) : null}
+        {(sent || flow === "login") && (
+          <span className="text-muted flex items-center gap-2" role="status">
+            <Icon className="size-3.5 animate-spin" name="loader" />
+            {sent ? "Checking the code…" : "Waiting for you to sign in…"}
+          </span>
+        )}
+      </form>
+    </li>
+  );
+}
+
+// Done once the account is listed; else Cancel, with Continue after the name and Try again after a failure.
+function FlowButtons({
+  done,
+  naming,
+  failed,
+  onClose,
+  cancel,
+  retry,
+}: {
+  done: boolean;
+  naming: boolean;
+  failed: boolean;
+  onClose: () => void;
+  cancel: () => void;
+  retry: () => void;
+}) {
+  return (
+    <div className="flex justify-end gap-2">
+      {done ? (
+        <button autoFocus className={primary} onClick={onClose} type="button">
+          Done
+        </button>
+      ) : (
+        <>
+          <button className={button} onClick={cancel} type="button">
+            Cancel
+          </button>
+          {naming ? (
+            <button className={primary} form="sign-in-name" type="submit">
+              Continue
+            </button>
+          ) : null}
+          {failed ? (
+            <button className={primary} onClick={retry} type="button">
+              Try again
+            </button>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }
 

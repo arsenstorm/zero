@@ -1312,25 +1312,20 @@ function SignedIn({
     );
   }
   const keysCount = listed?.keys.length ?? 0;
-  // The Mac this browser is paired with: by its Mac id (the relay pairing's, else its own word); paired by code with no
-  // id, the account's only machine. A wrong guess is safe: the server keeps one account per Mac, and zerod checks E
-  // under its own key.
-  const paired = kept === null ? null : kept || ready;
-  const id = mac ?? here?.mac;
-  const thisMac = paired ? thisMachine(listed?.machines, id) : undefined;
-  // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
-  // Not while a browser paired by code is still connecting: Join would show for a moment on a page that is in.
-  const joinable = paired === false && status === "pairing";
-  const canAttach =
-    ready && !thisMac && (!!id || listed?.machines.length === 0);
   // Attached, and the key not yet kept: a retry keeps that key, never attaches again.
   const made = useRef<{ first: boolean; network: string; key: string } | null>(
     null
   );
-  // This Mac's network: its signing key, from its row. A wrong one is safe: zerod checks E under its own key.
-  const network = thisMac?.signing ?? made.current?.network;
-  // A Mac other than the account's first keeps no Secret Key until the user types theirs here (accounts-plan 3c).
-  const keyless = !!network && here?.secretKey === false;
+  const { paired, thisMac, joinable, canAttach, network, keyless } =
+    whereThisIs({
+      kept,
+      ready,
+      status,
+      id: mac ?? here?.mac,
+      listed: listed?.machines,
+      made: made.current?.network,
+      keeps: here?.secretKey,
+    });
   function attach() {
     setActing("attach");
     setError(null);
@@ -1428,98 +1423,26 @@ function SignedIn({
       <Alert said={error} />
       {/* What this browser has and lacks, in words (lib/account standing): nobody has to guess the next step. */}
       {listed && paired !== null && (
-        <Section title="Where you are">
-          {standing({
-            email,
-            machines: listed.machines.length,
-            paired,
-            mine: !!thisMac,
-            keeps: here ? here.secretKey : null,
-          }).map((r) => (
-            <Row detail={r.detail} key={r.name} title={r.name}>
-              <span
-                className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}
-              >
-                {r.ok ? "Done" : "Not yet"}
-              </span>
-            </Row>
-          ))}
-        </Section>
+        <WhereYouAre
+          email={email}
+          keeps={here ? here.secretKey : null}
+          machines={listed.machines.length}
+          mine={!!thisMac}
+          paired={paired}
+        />
       )}
-      <Section title="Account">
-        <Row detail="Signed in" title={email}>
-          {/* Under the e-mail on a phone: beside it, the e-mail is cut to a few letters. */}
-          <span className="flex shrink-0 gap-2 max-md:basis-full max-md:pt-1.5">
-            <button
-              className={control}
-              onClick={() => setAsk("email")}
-              type="button"
-            >
-              Change e-mail
-            </button>
-            <button
-              className={control}
-              onClick={() =>
-                signOut().then(signedOut, (e: Error) => setError(e.message))
-              }
-              type="button"
-            >
-              Sign out
-            </button>
-          </span>
-        </Row>
-        <Row
-          detail={
-            strongIn
-              ? "Set a new one: you signed in with a passkey or backup code."
-              : "Change it with your current one."
-          }
-          title="Password"
-        >
-          <button
-            className={control}
-            onClick={() => setAsk("password")}
-            type="button"
-          >
-            Change password
-          </button>
-        </Row>
-        {keysCount > 0 && (
-          <Row
-            detail="Signs you in once if you lose your passkeys."
-            title="Backup code"
-          >
-            <button
-              className={control}
-              onClick={() => setAsk("code")}
-              type="button"
-            >
-              New backup code
-            </button>
-          </Row>
-        )}
-        <Row
-          detail="A new machine joins your machines with it."
-          title="Secret Key"
-        >
-          {held("key") ?? (
-            <button
-              className={control}
-              // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
-              disabled={!network || allow.pending}
-              onClick={() => setAsk("key")}
-              title={
-                network
-                  ? undefined
-                  : "Open this page in a browser that is in a machine of this account"
-              }
-              type="button"
-            >
-              New Secret Key
-            </button>
-          )}
-        </Row>
-      </Section>
+      <AccountSection
+        ask={setAsk}
+        email={email}
+        keyButton={held("key")}
+        keys={keysCount}
+        network={network}
+        pending={allow.pending}
+        leave={() =>
+          signOut().then(signedOut, (e: Error) => setError(e.message))
+        }
+        strongIn={strongIn}
+      />
       {/* Until both lists land, Skullet draws one row of each. */}
       <Skeleton
         data={listed ?? (error ? { machines: [], keys: [] } : null)}
@@ -1670,39 +1593,11 @@ function SignedIn({
         />
       ) : null}
       {ask === "password" && (
-        <FormDialog
-          action="Change password"
-          detail="Every other session is signed out then."
-          fields={
-            strongIn
-              ? [
-                  [
-                    "newPassword",
-                    "New password, 12 characters or more",
-                    "new-password",
-                  ],
-                ]
-              : [
-                  ["currentPassword", "Current password", "current-password"],
-                  [
-                    "newPassword",
-                    "New password, 12 characters or more",
-                    "new-password",
-                  ],
-                ]
-          }
+        <PasswordDialog
+          changed={() => setSaid("Your password is changed.")}
           onClose={() => setAsk(null)}
-          run={(f) =>
-            sensitive.run(
-              () =>
-                changePassword(
-                  f.newPassword,
-                  strongIn ? undefined : f.currentPassword
-                ),
-              () => setSaid("Your password is changed.")
-            )
-          }
-          title={strongIn ? "Set a new password" : "Change password"}
+          sensitive={sensitive}
+          strongIn={strongIn}
         />
       )}
       {ask === "email" && (
@@ -1792,6 +1687,201 @@ function SignedIn({
         />
       )}
     </>
+  );
+}
+
+// Where this browser and the Mac it talks to stand among the account's machines. `made`: the network of a Mac just
+// attached, before the list has its row.
+function whereThisIs({
+  kept,
+  ready,
+  status,
+  id,
+  listed,
+  made,
+  keeps,
+}: {
+  kept: boolean | null;
+  ready: boolean;
+  status: string;
+  id?: string | null;
+  listed?: Machine[];
+  made?: string;
+  keeps?: boolean;
+}) {
+  // The Mac this browser is paired with: by its Mac id (the relay pairing's, else its own word); paired by code with no
+  // id, the account's only machine. A wrong guess is safe: the server keeps one account per Mac, and zerod checks E
+  // under its own key.
+  const paired = kept === null ? null : kept || ready;
+  const thisMac = paired ? thisMachine(listed, id) : undefined;
+  // This Mac's network: its signing key, from its row. A wrong one is safe: zerod checks E under its own key.
+  const network = thisMac?.signing ?? made;
+  return {
+    paired,
+    thisMac,
+    // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
+    // Not while a browser paired by code is still connecting: Join would show for a moment on a page that is in.
+    joinable: paired === false && status === "pairing",
+    canAttach: ready && !thisMac && (!!id || listed?.length === 0),
+    network,
+    // A Mac other than the account's first keeps no Secret Key until the user types theirs here (accounts-plan 3c).
+    keyless: !!network && keeps === false,
+  };
+}
+
+// What this browser has and lacks, in words (lib/account standing): nobody has to guess the next step.
+function WhereYouAre(facts: Parameters<typeof standing>[0]) {
+  return (
+    <Section title="Where you are">
+      {standing(facts).map((r) => (
+        <Row detail={r.detail} key={r.name} title={r.name}>
+          <span
+            className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}
+          >
+            {r.ok ? "Done" : "Not yet"}
+          </span>
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
+// The account's e-mail and sign-out, its password, its backup code (with passkeys) and the Secret Key.
+// `keyButton`: what stands for New Secret Key while the Mac is asked to allow it.
+function AccountSection({
+  email,
+  strongIn,
+  keys,
+  network,
+  pending,
+  keyButton,
+  ask,
+  leave,
+}: {
+  email: string;
+  strongIn: boolean;
+  keys: number;
+  network?: string;
+  pending: boolean;
+  keyButton: ReactNode;
+  ask: (ask: Ask) => void;
+  leave: () => void;
+}) {
+  return (
+    <Section title="Account">
+      <Row detail="Signed in" title={email}>
+        {/* Under the e-mail on a phone: beside it, the e-mail is cut to a few letters. */}
+        <span className="flex shrink-0 gap-2 max-md:basis-full max-md:pt-1.5">
+          <button
+            className={control}
+            onClick={() => ask("email")}
+            type="button"
+          >
+            Change e-mail
+          </button>
+          <button className={control} onClick={leave} type="button">
+            Sign out
+          </button>
+        </span>
+      </Row>
+      <Row
+        detail={
+          strongIn
+            ? "Set a new one: you signed in with a passkey or backup code."
+            : "Change it with your current one."
+        }
+        title="Password"
+      >
+        <button
+          className={control}
+          onClick={() => ask("password")}
+          type="button"
+        >
+          Change password
+        </button>
+      </Row>
+      {keys > 0 && (
+        <Row
+          detail="Signs you in once if you lose your passkeys."
+          title="Backup code"
+        >
+          <button className={control} onClick={() => ask("code")} type="button">
+            New backup code
+          </button>
+        </Row>
+      )}
+      <Row
+        detail="A new machine joins your machines with it."
+        title="Secret Key"
+      >
+        {keyButton ?? (
+          <button
+            className={control}
+            // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
+            disabled={!network || pending}
+            onClick={() => ask("key")}
+            title={
+              network
+                ? undefined
+                : "Open this page in a browser that is in a machine of this account"
+            }
+            type="button"
+          >
+            New Secret Key
+          </button>
+        )}
+      </Row>
+    </Section>
+  );
+}
+
+// A new password: the current one asked too, unless the user signed in with a passkey or a backup code.
+function PasswordDialog({
+  strongIn,
+  sensitive,
+  changed,
+  onClose,
+}: {
+  strongIn: boolean;
+  sensitive: ReturnType<typeof useSensitive>;
+  changed: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <FormDialog
+      action="Change password"
+      detail="Every other session is signed out then."
+      fields={
+        strongIn
+          ? [
+              [
+                "newPassword",
+                "New password, 12 characters or more",
+                "new-password",
+              ],
+            ]
+          : [
+              ["currentPassword", "Current password", "current-password"],
+              [
+                "newPassword",
+                "New password, 12 characters or more",
+                "new-password",
+              ],
+            ]
+      }
+      onClose={onClose}
+      run={(f) =>
+        sensitive.run(
+          () =>
+            changePassword(
+              f.newPassword,
+              strongIn ? undefined : f.currentPassword
+            ),
+          changed
+        )
+      }
+      title={strongIn ? "Set a new password" : "Change password"}
+    />
   );
 }
 
