@@ -33,11 +33,20 @@ export const keys = {
   closePane: { does: "Close the side panel", chord: { key: "Escape" } },
   nextTask: { does: "Next task in the list", chord: { key: "j" } },
   previousTask: { does: "Previous task in the list", chord: { key: "k" } },
+  // On a Mac only, as the Mac app's: elsewhere Alt with a digit is the browser's own (its tabs).
+  workspace: { does: "Show a workspace, by its place in the rail (on a Mac)", label: "⌥ 1–9" },
   searchBefore: { does: "Settings search: the result before", chord: { key: "ArrowUp" } },
   searchAfter: { does: "Settings search: the result after", chord: { key: "ArrowDown" } },
   searchOpen: { does: "Settings search: open the picked result", chord: { key: "Enter" } },
   saveLater: { does: "Save for later, in its dialog", chord: { key: "Enter", mod: true } },
 } satisfies Record<string, Shortcut>;
+
+// The workspace ⌥1 to ⌥9 shows (keys.workspace), from 0, or null: Option alone held, the digit by its key's place, as
+// with Option it types another character ("¡").
+export function workspaceDigit(e: Pressed): number | null {
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  return digit && e.altKey && !(e.metaKey || e.ctrlKey || e.shiftKey) ? Number(digit[1]) - 1 : null;
+}
 
 // The answer 1 to 9 picks (keys.pick), or null: no ⌘, Ctrl or Option held.
 export function pickedDigit(e: Pressed): number | null {

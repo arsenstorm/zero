@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, resets, shown, stale, type Usage, used } from "./rail";
+import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, resets, shown, stale, type Usage, used, middle } from "./rail";
 import type { Ask, BoardRow } from "./zero";
 
 const now = 1_000_000;
@@ -90,4 +90,11 @@ test("when a window resets: minutes, then hours and minutes, then its day", () =
   expect(resets(1000 + 44 * 60, 1000)).toBe("Resets in 44m");
   expect(resets(1000 + (4 * 60 + 44) * 60, 1000)).toBe("Resets in 4h 44m");
   expect(resets(1000 + 3 * 86_400, 1000)).toMatch(/^Resets \S+/);
+});
+
+test("a long name is cut in its middle, its start and end kept", () => {
+  expect(middle("work@example.com")).toBe("work@example.com");
+  expect(middle("a-very-long-account-name@example.com")).toBe("a-very-long-a…@example.com");
+  expect(middle("a-very-long-account-name@example.com")).toHaveLength(26);
+  expect(middle("abcdefghij", 5)).toBe("ab…ij");
 });

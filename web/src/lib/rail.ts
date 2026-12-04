@@ -125,6 +125,9 @@ export function shown(accounts: Accounts, now: number): { signin: SignIn; usage:
   });
 }
 
+// A long name cut in its middle, its start and end kept (the Mac's usage card): the end tells two accounts apart.
+export const middle = (text: string, most = 26) => (text.length <= most ? text : `${text.slice(0, Math.ceil((most - 1) / 2))}…${text.slice(-Math.floor((most - 1) / 2))}`);
+
 // Shown accounts by agent: the agents in the order their first account comes.
 export function byCli<T extends { signin: SignIn }>(rows: T[]): T[][] {
   const groups = new Map<string, T[]>();

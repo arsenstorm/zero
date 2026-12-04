@@ -2,7 +2,8 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePick } from "../lib/places";
-import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
+import { mac, workspaceDigit } from "../lib/keys";
+import { byCli, limited, level, middle, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./Mark";
@@ -35,6 +36,26 @@ export function Rail() {
   // A workspace picked: the task the user last had open in it, else New task (lib/places).
   const show = usePick();
 
+  // ⌥1 to ⌥9 show the first nine workspaces, even while typing, as the Mac's (lib/keys.ts: on a Mac only).
+  const showRef = useRef(show);
+  showRef.current = show;
+  useEffect(() => {
+    if (!mac) return;
+    const key = (e: KeyboardEvent) => {
+      const at = workspaceDigit(e);
+      if (at === null) return;
+      e.preventDefault();
+      const to = zero.state.workspaces[at];
+      if (to) showRef.current(to.id);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+  // The workspace shown: its tile in view, clear of the column's soft ends (its bar is what says which is open).
+  useEffect(() => {
+    list.current?.querySelector(`[data-mark="${CSS.escape(`workspace:${current}`)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [current, workspaces.length]);
+
   const rail = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const bar = useBar(rail, list, marked);
@@ -61,7 +82,7 @@ export function Rail() {
         aria-label="Workspaces"
         className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none] [@media(min-resolution:2dppx)]:gap-1.5"
       >
-        {listed.map((w) => {
+        {listed.map((w, n) => {
           const shown = marked === `workspace:${w.id}`;
           return (
             <SidebarMenuItem key={w.id} className="shrink-0">
@@ -75,13 +96,13 @@ export function Rail() {
               >
                 <SidebarMenuButton
                   size="rail"
-                  tooltip={w.name}
+                  tooltip={mac && n < 9 ? `${w.name}  ⌥${n + 1}` : w.name}
                   data-mark={`workspace:${w.id}`}
                   aria-label={w.name}
                   aria-current={shown ? "page" : undefined}
                   onClick={() => show(w.id)}
                   // Every tile its own fill: the pointer's would sit behind it.
-                  className="hover:bg-transparent"
+                  className="scroll-my-4 hover:bg-transparent"
                 >
                   <WorkspaceMark workspace={w} selected={shown} />
                   {needsYouIn(rows, w.id) && <Dot />}
@@ -129,11 +150,8 @@ function Dot() {
   return <span aria-hidden className="absolute -top-px -right-px size-3 rounded-full border-2 border-shell bg-blue" />;
 }
 
-// How far the bar slides, in px: four items of 32 with their 6 between.
-const near = 152;
-
 // Where the bar sits: beside the marked item's middle; none while that workspace is scrolled out of the column. It slides
-// only when the place changes to one near it, never as the column scrolls (it rides along).
+// when the place changes, as the Mac's, never as the column scrolls (it rides along).
 function useBar(rail: React.RefObject<HTMLElement | null>, list: React.RefObject<HTMLElement | null>, marked: string) {
   const [bar, setBar] = useState<{ y: number; animate: boolean; marked: string } | null>(null);
   const last = useRef<string | null>(null);
@@ -147,9 +165,7 @@ function useBar(rail: React.RefObject<HTMLElement | null>, list: React.RefObject
       const column = list.current?.getBoundingClientRect();
       if (column && list.current?.contains(at) && (mid < column.top || mid > column.bottom)) return setBar(null);
       const y = mid - rail.current.getBoundingClientRect().top;
-      // A slide only between items near one another (four apart at most): from the workspaces down to the agents
-      // or Settings, the length of the rail, it is there at once.
-      setBar((was) => ({ y, marked, animate: animate && !!was && Math.abs(was.y - y) <= near }));
+      setBar((was) => ({ y, marked, animate: animate && !!was }));
     },
     [rail, list, marked],
   );
@@ -214,7 +230,7 @@ function RailUsage() {
       {open && (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
         <div className="absolute bottom-0 left-8 z-40 pl-4">
-          <div className="flex w-[234px] flex-col gap-2.5 rounded-xl border border-menu-stroke bg-menu p-3 text-menu-text shadow-float">
+          <div className="flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 rounded-xl border border-menu-stroke bg-menu p-3 text-menu-text shadow-float">
             {byCli(rows).map((group) => (
               <section key={group[0].signin.cli} aria-label={cliName(group[0].signin.cli)} className="flex flex-col gap-1">
                 <h3 className="text-[11px] font-medium text-muted">{cliName(group[0].signin.cli)}</h3>
@@ -238,7 +254,7 @@ function UsageAccount({ signin, usage, now }: { signin: SignIn; usage: Usage; no
   return (
     <div title={details} className="flex h-8 items-center gap-2">
       <UsageRing cli={signin.cli} usage={usage} now={now} />
-      <span className="truncate text-[12px] font-medium">{signin.label}</span>
+      <span className="truncate text-[12px] font-medium" title={signin.label}>{middle(signin.label)}</span>
       <span className="sr-only">{details}</span>
     </div>
   );
@@ -256,8 +272,8 @@ export function UsageRing({ cli, usage, now }: { cli: string; usage: Usage; now:
   return (
     <span aria-hidden className="relative flex size-8 shrink-0 items-center justify-center">
       <svg viewBox="0 0 32 32" className="absolute inset-0 size-8 -rotate-90">
-        {five !== null && <Ring used={five} r={13} />}
-        <Ring used={stopped ? 1 : (window("7 days") ?? 0)} r={9} />
+        {five !== null && <Ring used={five} r={14} />}
+        <Ring used={stopped ? 1 : (window("7 days") ?? 0)} r={10} />
       </svg>
       {marks.has(cli) ? <Mark provider={cli} className="size-3 text-ink" /> : <Icon name="terminal" className="size-[11px] text-ink" />}
     </span>
