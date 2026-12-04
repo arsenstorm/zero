@@ -61,6 +61,8 @@ async fn a_video_goes_up_in_parts_and_comes_back_byte_for_byte() {
     let kept = device.call(json!({"op": "uploadDone", "upload": id, "name": "../clip.mov", "size": video.len()})).await.unwrap();
     let kept = kept.as_str().unwrap();
     let uploads = zerod::device_ops::uploads(&zero);
+    // A folder that isn't a hidden one in a home (a test's, its parent `/`): its uploads in it, never above it.
+    assert_eq!(zerod::device_ops::uploads(Path::new("/tmp")), Path::new("/tmp/uploads"));
     assert!(Path::new(kept).starts_with(&uploads) && !kept.starts_with(zero.to_str().unwrap()) && kept.ends_with("-clip.mov"), "{kept}");
     assert_eq!(std::fs::read(kept).unwrap(), video);
     assert_eq!(download(&mut device, kept).await.unwrap(), video, "the same bytes back, in parts");

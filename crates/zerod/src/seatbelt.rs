@@ -63,7 +63,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     // The files devices send (device_ops::uploads): every task reads them, none writes them, nor anything in the folder
     // every Zero's uploads are in (Zero Dev's task can't change the user's).
     let mine = crate::device_ops::uploads(&places.beside);
-    let every_zeros = mine.ancestors().nth(2).unwrap_or(&mine).to_path_buf();
+    let every_zeros = if mine.starts_with(&places.beside) { mine.clone() } else { mine.ancestors().nth(2).unwrap_or(&mine).to_path_buf() };
     let uploads = quoted(&real(&every_zeros));
     // The standalone's folder, its home, the uploads' and every folder they're in, themselves (what's in them is ruled on
     // below).

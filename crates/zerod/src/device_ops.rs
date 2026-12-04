@@ -96,10 +96,15 @@ fn media(path: &Path) -> bool {
 /// Where the files devices send are kept, for the Zero folder `zero` (~/.zero): beside it, outside every ~/.zero* folder,
 /// so a task's profile reads them (seatbelt.rs refuses those) and writes none. By that folder's name: Zero Dev's apart.
 /// macOS: ~/Library/Application Support/Zero/zero/uploads; elsewhere XDG's default, ~/.local/share/zero/zero/uploads.
+/// ponytail: a Zero folder that isn't a hidden one in a home (a test's, one given by hand, whose parent may be `/`)
+/// keeps them in it, where its tasks' profile refuses them.
 pub fn uploads(zero: &Path) -> PathBuf {
     let base = if cfg!(target_os = "macos") { "Library/Application Support/Zero" } else { ".local/share/zero" };
-    let name = zero.file_name().map(|n| n.to_string_lossy().trim_start_matches('.').to_string()).unwrap_or_default();
-    zero.parent().unwrap_or(zero).join(base).join(name).join("uploads")
+    let name = zero.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match (name.strip_prefix('.'), zero.parent()) {
+        (Some(name), Some(home)) if !name.is_empty() => home.join(base).join(name).join("uploads"),
+        _ => zero.join("uploads"),
+    }
 }
 
 /// Uploads kept in Zero's folder (before they moved out of it) moved into `uploads`, merged with any there, and a link
