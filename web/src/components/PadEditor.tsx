@@ -17,6 +17,7 @@ import {
   useEditor,
 } from "@tiptap/react";
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -34,6 +35,10 @@ const TASK_BOX = /^\[(?<mark> |x)?\]\s$/u;
 // A task's box beside its words, both on the first line's baseline: the box sits as it does in the read text.
 function TaskView({ node, updateAttributes }: NodeViewProps) {
   const checked = !!node.attrs.checked;
+  const tick = useCallback(
+    () => updateAttributes({ checked: !checked }),
+    [updateAttributes, checked]
+  );
   return (
     <NodeViewWrapper
       className={`flex items-baseline ${checked ? "text-faint" : ""}`}
@@ -45,10 +50,7 @@ function TaskView({ node, updateAttributes }: NodeViewProps) {
         contentEditable={false}
         style={{ whiteSpace: "pre" }}
       >
-        <TickBox
-          checked={checked}
-          tick={() => updateAttributes({ checked: !checked })}
-        />{" "}
+        <TickBox checked={checked} tick={tick} />{" "}
       </span>
       <NodeViewContent className="min-w-0 flex-1" />
     </NodeViewWrapper>

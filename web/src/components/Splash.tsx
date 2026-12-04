@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type TransitionEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useZero, zero } from "../lib/zero";
 import { markParts } from "./Logo";
 
@@ -57,6 +63,10 @@ export function Splash() {
     );
     return () => clearTimeout(late);
   }, [status, phase, held, refused]);
+  const faded = useCallback(
+    (e: TransitionEvent) => e.target === e.currentTarget && setPhase("gone"),
+    []
+  );
   if (phase === "gone") {
     return null;
   }
@@ -65,7 +75,7 @@ export function Splash() {
       aria-label="Loading Zero"
       className="group bg-sidebar md:bg-shell fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0"
       data-leaving={phase === "leaving" || undefined}
-      onTransitionEnd={(e) => e.target === e.currentTarget && setPhase("gone")}
+      onTransitionEnd={faded}
       role="status"
     >
       <svg

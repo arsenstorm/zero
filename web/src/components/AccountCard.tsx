@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { accountServed, session } from "../lib/account";
 import { useZero } from "../lib/zero";
 import { ghost, primary } from "./ui/look";
@@ -39,6 +39,10 @@ export function AccountCard() {
       );
     }
   }, [served, hidden]);
+  const notNow = useCallback(() => {
+    localStorage.setItem(later, "hidden");
+    setHidden(true);
+  }, []);
   if (!(signedOut && agent) || hidden) {
     return null;
   }
@@ -52,14 +56,7 @@ export function AccountCard() {
           Your machines in one account, signed in from any browser.
         </span>
       </div>
-      <button
-        className={`${ghost} shrink-0`}
-        onClick={() => {
-          localStorage.setItem(later, "hidden");
-          setHidden(true);
-        }}
-        type="button"
-      >
+      <button className={`${ghost} shrink-0`} onClick={notNow} type="button">
         Not now
       </button>
       <Link

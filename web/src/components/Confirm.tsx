@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Dialog,
   DialogClose,
@@ -26,7 +26,7 @@ export function Confirm({
   const [error, setError] = useState<string | null>(null);
   // Opened on Cancel, by name and not by its place in the dialog: Return never does the destructive step unread.
   const cancel = useRef<HTMLButtonElement>(null);
-  async function go() {
+  const go = useCallback(async () => {
     setBusy(true);
     try {
       await run();
@@ -35,9 +35,13 @@ export function Confirm({
       setError(`Zero couldn't: ${e instanceof Error ? e.message : String(e)}`);
       setBusy(false);
     }
-  }
+  }, [run, onClose]);
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
   return (
-    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(360px,calc(100vw-2rem))]"
         initialFocus={cancel}

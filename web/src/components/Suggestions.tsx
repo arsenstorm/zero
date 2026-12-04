@@ -1,6 +1,11 @@
-import { useEffect, useRef } from "react";
+import { type MouseEvent, useCallback, useEffect, useRef } from "react";
 import type { Suggestion } from "../lib/suggest";
 import { Icon } from "./ui/icon";
+
+// A row's press never takes the focus from the box.
+function keepFocus(e: MouseEvent) {
+  e.preventDefault();
+}
 
 // The "/" and "@" list over the composer, as the Mac's MentionList: drawn in place 6 px above the box, 32 px rows (an
 // icon, the name, what it does), eight showing at most, then it scrolls. The box keeps the focus and the keys
@@ -34,7 +39,7 @@ export function Suggestions({
       className="border-menu-stroke bg-menu text-menu-text shadow-float absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain rounded-[14px] border p-1.5"
       data-popup-open
       id={id}
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={keepFocus}
       ref={list}
       role="listbox"
     >
@@ -49,30 +54,62 @@ export function Suggestions({
             </div>
           ))
         : items.map((item, i) => (
-            // Out of the tab order: the field keeps the focus and points at the option it has (aria-activedescendant).
-            <button
-              aria-selected={i === selected}
-              className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-[450] whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
-              id={`${id}-${i}`}
+            <SuggestionRow
+              hover={hover}
+              i={i}
+              id={id}
+              item={item}
               key={item.insert}
-              onClick={() => pick(i)}
-              onPointerMove={() => i !== selected && hover(i)}
-              role="option"
-              tabIndex={-1}
-              type="button"
-            >
-              <Icon
-                className="text-menu-icon size-[13px] shrink-0"
-                name={item.kind === "loop" ? "repeat" : "command"}
-              />
-              <span className="shrink-0">{item.insert}</span>
-              {item.detail ? (
-                <span className="text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]">
-                  {item.detail}
-                </span>
-              ) : null}
-            </button>
+              pick={pick}
+              selected={selected}
+            />
           ))}
     </div>
+  );
+}
+
+function SuggestionRow({
+  id,
+  item,
+  i,
+  selected,
+  pick,
+  hover,
+}: {
+  id: string;
+  item: Suggestion;
+  i: number;
+  selected: number;
+  pick: (i: number) => void;
+  hover: (i: number) => void;
+}) {
+  const click = useCallback(() => pick(i), [pick, i]);
+  const move = useCallback(
+    () => i !== selected && hover(i),
+    [i, selected, hover]
+  );
+  return (
+    // Out of the tab order: the field keeps the focus and points at the option it has (aria-activedescendant).
+    <button
+      aria-selected={i === selected}
+      className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-[450] whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
+      id={`${id}-${i}`}
+      onClick={click}
+      onPointerMove={move}
+      role="option"
+      tabIndex={-1}
+      type="button"
+    >
+      <Icon
+        className="text-menu-icon size-[13px] shrink-0"
+        name={item.kind === "loop" ? "repeat" : "command"}
+      />
+      <span className="shrink-0">{item.insert}</span>
+      {item.detail ? (
+        <span className="text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]">
+          {item.detail}
+        </span>
+      ) : null}
+    </button>
   );
 }

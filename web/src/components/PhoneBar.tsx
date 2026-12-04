@@ -5,6 +5,10 @@ import { joinAgain, linkLost, useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
+function retry() {
+  zero.retryNow();
+}
+
 // A page's top line on a phone: back to the list, the title and its state. A wider screen has TopBar instead.
 // `title` null: still loading, its place held. `lead`: on a worker's page, its lead's name before its own, quieter,
 // whole up to 40% of the line (as TopBar's places), so the name is cut first. `actions`: at its end.
@@ -83,7 +87,7 @@ export function PhoneBar({
           &nbsp;·&nbsp;
           <button
             className="text-ink h-11 font-medium"
-            onClick={() => zero.retryNow()}
+            onClick={retry}
             type="button"
           >
             Retry

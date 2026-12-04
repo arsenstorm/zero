@@ -1,5 +1,6 @@
 import {
   type RefObject,
+  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -142,7 +143,7 @@ function AddFolder({
     moved.current = false;
     (list.current?.querySelector("button") ?? list.current)?.focus();
   }, [at]);
-  const go = (path?: string) => {
+  const go = useCallback((path?: string) => {
     moved.current = path !== undefined;
     wanted.current = path;
     setError(null);
@@ -158,7 +159,7 @@ function AddFolder({
         wanted.current === path &&
         setError(`Zero couldn't open it: ${errorText(e)}`)
     );
-  };
+  }, []);
   // Opened: from the start again, at its home.
   const opened = useEffectEvent(() => {
     setAt(null);
@@ -176,7 +177,7 @@ function AddFolder({
     (at.path === home ? "~" : at.path.slice(at.path.lastIndexOf("/") + 1));
   const shown =
     at && home && (at.path === home ? "~" : `~${at.path.slice(home.length)}`);
-  async function add() {
+  const add = useCallback(async () => {
     if (!at) {
       return;
     }
@@ -191,12 +192,17 @@ function AddFolder({
     } finally {
       setBusy(false);
     }
-  }
+  }, [at, onAdded, onOpenChange]);
+  const openChange = useCallback(
+    (opening: boolean) => !busy && onOpenChange(opening),
+    [busy, onOpenChange]
+  );
+  const up = useCallback(
+    () => at && go(at.path.slice(0, at.path.lastIndexOf("/"))),
+    [at, go]
+  );
   return (
-    <Dialog
-      onOpenChange={(opening) => !busy && onOpenChange(opening)}
-      open={open}
-    >
+    <Dialog onOpenChange={openChange} open={open}>
       <DialogContent
         className="w-[min(400px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -214,7 +220,7 @@ function AddFolder({
               <button
                 aria-label="Enclosing folder"
                 className="text-muted hover:bg-hover hover:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
-                onClick={() => go(at.path.slice(0, at.path.lastIndexOf("/")))}
+                onClick={up}
                 type="button"
               >
                 <Icon className="size-4 rotate-180" name="chevron-right" />
@@ -234,20 +240,7 @@ function AddFolder({
             tabIndex={-1}
           >
             {at?.folders.map((folder) => (
-              <li key={folder}>
-                <button
-                  className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:text-[15px]"
-                  onClick={() => go(`${at.path}/${folder}`)}
-                  type="button"
-                >
-                  <Icon className="text-muted size-4 shrink-0" name="folder" />
-                  <span className="flex-1 truncate">{folder}</span>
-                  <Icon
-                    className="text-muted size-3.5 shrink-0"
-                    name="chevron-right"
-                  />
-                </button>
-              </li>
+              <FolderRow folder={folder} go={go} key={folder} path={at.path} />
             ))}
             {at?.folders.length === 0 && (
               <li className="text-muted flex h-full items-center justify-center text-sm">
@@ -282,5 +275,30 @@ function AddFolder({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function FolderRow({
+  path,
+  folder,
+  go,
+}: {
+  path: string;
+  folder: string;
+  go: (path: string) => void;
+}) {
+  const open = useCallback(() => go(`${path}/${folder}`), [go, path, folder]);
+  return (
+    <li>
+      <button
+        className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:text-[15px]"
+        onClick={open}
+        type="button"
+      >
+        <Icon className="text-muted size-4 shrink-0" name="folder" />
+        <span className="flex-1 truncate">{folder}</span>
+        <Icon className="text-muted size-3.5 shrink-0" name="chevron-right" />
+      </button>
+    </li>
   );
 }

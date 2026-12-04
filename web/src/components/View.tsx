@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Icon } from "./ui/icon";
 
 // A page's items as a grid of cards or a list of rows: the user's choice, kept in this browser, one for every such page.
@@ -65,22 +65,36 @@ export function ViewToggle({
       className="bg-well flex min-w-0 shrink-0 gap-0.5 rounded-lg p-0.5"
     >
       {(["grid", "list"] as const).map((v) => (
-        <button
-          aria-label={v === "grid" ? "Grid" : "List"}
-          aria-pressed={view === v}
-          className="text-muted hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink relative flex size-10 items-center justify-center rounded-md transition-colors duration-150 max-md:after:absolute max-md:after:-inset-0.5 md:size-7"
-          key={v}
-          onClick={() => set(v)}
-          title={v === "grid" ? "Grid" : "List"}
-          type="button"
-        >
-          <Icon
-            className="size-4"
-            name={v === "grid" ? "grid" : "unordered-list"}
-          />
-        </button>
+        <ViewButton key={v} set={set} v={v} view={view} />
       ))}
     </fieldset>
+  );
+}
+
+function ViewButton({
+  v,
+  view,
+  set,
+}: {
+  v: View;
+  view: View;
+  set: (view: View) => void;
+}) {
+  const pick = useCallback(() => set(v), [set, v]);
+  return (
+    <button
+      aria-label={v === "grid" ? "Grid" : "List"}
+      aria-pressed={view === v}
+      className="text-muted hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink relative flex size-10 items-center justify-center rounded-md transition-colors duration-150 max-md:after:absolute max-md:after:-inset-0.5 md:size-7"
+      onClick={pick}
+      title={v === "grid" ? "Grid" : "List"}
+      type="button"
+    >
+      <Icon
+        className="size-4"
+        name={v === "grid" ? "grid" : "unordered-list"}
+      />
+    </button>
   );
 }
 

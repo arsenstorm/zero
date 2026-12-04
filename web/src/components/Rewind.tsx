@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -55,6 +56,7 @@ export default function RewindBar({
 }) {
   const [preview, setPreview] = useState<RewindPreview | null>(null);
   const [open, setOpen] = useState(false);
+  const toggle = useCallback(() => setOpen((was) => !was), []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const bar = useRef<HTMLFieldSetElement>(null);
@@ -167,7 +169,7 @@ export default function RewindBar({
           <button
             aria-expanded={open}
             className="hover:bg-hover aria-expanded:bg-hover -mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150"
-            onClick={() => setOpen(!open)}
+            onClick={toggle}
             type="button"
           >
             {told.files}

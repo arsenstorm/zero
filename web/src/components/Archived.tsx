@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { foundIn, workerCount } from "../lib/board";
 import { stamp } from "../lib/words";
 import { type Archived, useZero, zero } from "../lib/zero";
@@ -28,17 +35,24 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
       );
     }
   }, [status]);
-  const ops: Ops = {
-    unarchive: (id) => {
-      setRefused(({ [id]: _was, ...rest }) => rest);
-      zero
-        .unarchive(id)
-        .catch((e: Error) =>
-          setRefused((all) => ({ ...all, [id]: e.message }))
-        );
-    },
-    refused: (id) => refused[id],
-  };
+  const ops: Ops = useMemo(
+    () => ({
+      unarchive: (id) => {
+        setRefused(({ [id]: _was, ...rest }) => rest);
+        zero
+          .unarchive(id)
+          .catch((e: Error) =>
+            setRefused((all) => ({ ...all, [id]: e.message }))
+          );
+      },
+      refused: (id) => refused[id],
+    }),
+    [refused]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
+    []
+  );
 
   return (
     <>
@@ -47,7 +61,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
         autoComplete="off"
         className="border-stroke bg-composer placeholder:text-faint focus-visible:border-muted h-11 rounded-xl border px-3.5 text-base outline-none md:h-9 md:text-sm pointer-coarse:text-base"
         data-1p-ignore
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={type}
         placeholder="Search"
         spellCheck={false}
         type="search"
@@ -86,8 +100,9 @@ export default function ArchivedDialog({
   finalFocus?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
+  const openChange = useCallback((o: boolean) => !o && onClose(), [onClose]);
   return (
-    <Dialog onOpenChange={(o) => !o && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="h-[min(460px,calc(100dvh-2rem))] w-[min(520px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -189,12 +204,13 @@ function Folded({
   ops: Ops;
 }) {
   const [open, setOpen] = useState(false);
+  const toggle = useCallback(() => setOpen((was) => !was), []);
   return (
     <div>
       <button
         aria-expanded={open}
         className="text-muted hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-1.5 px-4 text-[13px] transition-colors duration-150 md:h-8"
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         type="button"
       >
         <Icon
@@ -215,7 +231,7 @@ function Folded({
 }
 
 // One archived task: its name, when it went (or what it last heard while archived), and Unarchive.
-function Row({
+const Row = memo(function ArchivedRow({
   task,
   ops,
   bare,
@@ -233,6 +249,7 @@ function Row({
   ]
     .filter(Boolean)
     .join(" · ");
+  const unarchive = useCallback(() => ops.unarchive(task.id), [ops, task.id]);
   const Tag = bare ? "div" : "li";
   return (
     <Tag className="flex min-h-14 items-center gap-3 px-4 py-2">
@@ -258,11 +275,11 @@ function Row({
       <button
         aria-label={`Unarchive ${task.task}`}
         className="border-stroke hover:bg-hover relative flex h-9 shrink-0 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 md:h-7 md:before:-inset-2"
-        onClick={() => ops.unarchive(task.id)}
+        onClick={unarchive}
         type="button"
       >
         Unarchive
       </button>
     </Tag>
   );
-}
+});

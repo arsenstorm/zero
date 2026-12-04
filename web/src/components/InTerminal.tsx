@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { providerName } from "../lib/models";
 import { type Conversation, errorText, useZero, zero } from "../lib/zero";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
@@ -66,6 +66,14 @@ export function InTerminal({
   const relayed = useZero((s) => s.relayed);
   const [failed, setFailed] = useState<string | null>(null);
   const onZero = relayed ? " on Zero's machine" : "";
+  const back = useCallback(
+    () =>
+      zero.call("closeTerminal", { session: conversation.id }).then(
+        () => setFailed(null),
+        (e) => setFailed(`Zero couldn't bring it back: ${errorText(e)}`)
+      ),
+    [conversation.id]
+  );
   return (
     <div className="bg-composer shadow-card flex min-h-14 items-center gap-2.5 rounded-[26px] py-2 pr-2.5 pl-4">
       <Icon className="text-muted size-4 shrink-0" name="terminal" />
@@ -77,16 +85,7 @@ export function InTerminal({
           `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : onZero}. Exit it there to carry on here.`}
       </p>
       {here(conversation, relayed) && (
-        <button
-          className={ghost}
-          onClick={() =>
-            zero.call("closeTerminal", { session: conversation.id }).then(
-              () => setFailed(null),
-              (e) => setFailed(`Zero couldn't bring it back: ${errorText(e)}`)
-            )
-          }
-          type="button"
-        >
+        <button className={ghost} onClick={back} type="button">
           <Icon className="size-4" name="arrow-left" />
           Back to Zero
         </button>

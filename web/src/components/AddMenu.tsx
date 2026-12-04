@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { type Folder, folder as listFolder } from "../files/ops";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { type Entry, type Folder, folder as listFolder } from "../files/ops";
 import { findPads, mentionOf, padLink } from "../lib/add";
+import type { PadSummary } from "../lib/pads";
 import { FILES } from "../lib/tokens";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
@@ -43,6 +51,8 @@ export default function AddMenu({
     returned.current = true;
     return setPage("add");
   };
+  const openFiles = useCallback(() => setPage("files"), []);
+  const openPads = useCallback(() => setPage("pads"), []);
   if (page === "files" && session) {
     return <Files back={back} insert={insert} session={session} />;
   }
@@ -57,14 +67,14 @@ export default function AddMenu({
         <Row
           detail="From the task's folder, as its path"
           icon="file-content"
-          onClick={() => setPage("files")}
+          onClick={openFiles}
           title="Files and folders"
         />
       ) : null}
       <Row
         detail="Point the agent at one of your pads"
         icon="note-3"
-        onClick={() => setPage("pads")}
+        onClick={openPads}
         title="Scratchpad"
       />
     </div>
@@ -149,17 +159,14 @@ function Files({
       live = false;
     };
   }, [session, path]);
-  const join = (name: string) => (path ? `${path}/${name}` : name);
+  const up = useCallback(
+    () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/")))),
+    [path]
+  );
+  const addFolder = useCallback(() => insert(mentionOf(path)), [insert, path]);
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
-      <Header
-        back={
-          path
-            ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/"))))
-            : back
-        }
-        key={path}
-      >
+      <Header back={path ? up : back} key={path}>
         <span
           className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium"
           title={path || undefined}
@@ -169,7 +176,7 @@ function Files({
         {path ? (
           <button
             className="hover:bg-menu-hover h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium"
-            onClick={() => insert(mentionOf(path))}
+            onClick={addFolder}
             type="button"
           >
             Add this folder
@@ -190,28 +197,46 @@ function Files({
           <li className="text-faint px-2 py-2 text-[13px]">Nothing here</li>
         )}
         {at?.entries.map((e) => (
-          <li key={e.name}>
-            <button
-              className={`${row} ${keyed} ${e.ignored ? "opacity-60" : ""}`}
-              onClick={() =>
-                e.kind === "dir"
-                  ? setPath(join(e.name))
-                  : insert(mentionOf(join(e.name)))
-              }
-              type="button"
-            >
-              <Icon name={e.kind === "dir" ? "folder" : "file-content"} />
-              <span className="min-w-0 flex-1 truncate text-left">
-                {e.name}
-              </span>
-              {e.kind === "dir" && (
-                <Icon className="size-3.5" name="chevron-right" />
-              )}
-            </button>
-          </li>
+          <FileRow
+            entry={e}
+            insert={insert}
+            key={e.name}
+            open={setPath}
+            path={path}
+          />
         ))}
       </ul>
     </div>
+  );
+}
+
+function FileRow({
+  entry: e,
+  path,
+  open,
+  insert,
+}: {
+  entry: Entry;
+  path: string;
+  open: (path: string) => void;
+  insert: (words: string) => void;
+}) {
+  const click = useCallback(() => {
+    const joined = path ? `${path}/${e.name}` : e.name;
+    return e.kind === "dir" ? open(joined) : insert(mentionOf(joined));
+  }, [path, e.name, e.kind, open, insert]);
+  return (
+    <li>
+      <button
+        className={`${row} ${keyed} ${e.ignored ? "opacity-60" : ""}`}
+        onClick={click}
+        type="button"
+      >
+        <Icon name={e.kind === "dir" ? "folder" : "file-content"} />
+        <span className="min-w-0 flex-1 truncate text-left">{e.name}</span>
+        {e.kind === "dir" && <Icon className="size-3.5" name="chevron-right" />}
+      </button>
+    </li>
   );
 }
 
@@ -236,6 +261,20 @@ function Pads({
     }
   }, [unread]);
   const found = findPads(list?.pads ?? [], query);
+  const [first] = found;
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter" && first) {
+        e.preventDefault();
+        insert(padLink(first));
+      }
+    },
+    [first, insert]
+  );
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <Header back={back}>
@@ -245,13 +284,8 @@ function Pads({
           autoFocus={!matchMedia("(pointer: coarse)").matches}
           className="placeholder:text-faint h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none md:text-[13px] pointer-coarse:text-base"
           data-1p-ignore
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && found[0]) {
-              e.preventDefault();
-              insert(padLink(found[0]));
-            }
-          }}
+          onChange={type}
+          onKeyDown={key}
           placeholder="Find a scratchpad"
           value={query}
         />
@@ -269,23 +303,32 @@ function Pads({
           </li>
         )}
         {found.map((p) => (
-          <li key={p.id}>
-            <button
-              className={`${row} ${keyed}`}
-              onClick={() => insert(padLink(p))}
-              type="button"
-            >
-              <Icon name="note-3" />
-              <span className="truncate">{p.title}</span>
-              {p.folder ? (
-                <span className="text-muted min-w-0 truncate text-[12.5px]">
-                  {p.folder}
-                </span>
-              ) : null}
-            </button>
-          </li>
+          <PadRow insert={insert} key={p.id} pad={p} />
         ))}
       </ul>
     </div>
+  );
+}
+
+function PadRow({
+  pad: p,
+  insert,
+}: {
+  pad: PadSummary;
+  insert: (words: string) => void;
+}) {
+  const click = useCallback(() => insert(padLink(p)), [insert, p]);
+  return (
+    <li>
+      <button className={`${row} ${keyed}`} onClick={click} type="button">
+        <Icon name="note-3" />
+        <span className="truncate">{p.title}</span>
+        {p.folder ? (
+          <span className="text-muted min-w-0 truncate text-[12.5px]">
+            {p.folder}
+          </span>
+        ) : null}
+      </button>
+    </li>
   );
 }

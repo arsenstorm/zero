@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { forTask, type Kept } from "../lib/kept";
 import { useBrowsersRead } from "../lib/on-browsers";
 import { zero } from "../lib/zero";
@@ -47,16 +47,32 @@ export function BrowserStrip({
     );
   }, session);
   const driving = rows.find((b) => b.driving);
+  const control = useCallback(
+    (action: "stop" | "hold" | "release" | "resume", next: Partial<Row>) => {
+      clicked.current = Date.now();
+      setSeen({
+        id: session,
+        value: rows.map((b) => (b === driving ? { ...b, ...next } : b)),
+      });
+      zero.call("browserControl", { session, action }).catch(fail);
+    },
+    [rows, driving, session, fail]
+  );
+  const stopped = driving?.stopped;
+  const handBack = useCallback(
+    () =>
+      stopped
+        ? control("resume", { stopped: false })
+        : control("release", { held: null }),
+    [stopped, control]
+  );
+  const takeOver = useCallback(
+    () => control("hold", { held: { tab: 0, title: "" } }),
+    [control]
+  );
+  const stop = useCallback(() => control("stop", { stopped: true }), [control]);
   if (!driving) {
     return null;
-  }
-  function control(
-    action: "stop" | "hold" | "release" | "resume",
-    next: Partial<Row>
-  ) {
-    clicked.current = Date.now();
-    setRows(rows.map((b) => (b === driving ? { ...b, ...next } : b)));
-    zero.call("browserControl", { session, action }).catch(fail);
   }
   let words = driving.name;
   if (driving.stopped) {
@@ -64,9 +80,6 @@ export function BrowserStrip({
   } else if (driving.held) {
     words = "You have the tab";
   }
-  const handBack = driving.stopped
-    ? () => control("resume", { stopped: false })
-    : () => control("release", { held: null });
   return (
     <section
       aria-label="Browser"
@@ -93,7 +106,7 @@ export function BrowserStrip({
             </Action>
           ) : (
             <Action
-              onClick={() => control("hold", { held: { tab: 0, title: "" } })}
+              onClick={takeOver}
               title="Use the tab yourself: the agent can't act in it until you hand it back"
             >
               Take over
@@ -101,10 +114,7 @@ export function BrowserStrip({
           )}
           {/* The lead's rule: Stop stays while the user holds the tab too, as the user's brake. */}
           {!driving.stopped && (
-            <Action
-              onClick={() => control("stop", { stopped: true })}
-              title="Stop the agent and its browser"
-            >
+            <Action onClick={stop} title="Stop the agent and its browser">
               Stop
             </Action>
           )}

@@ -1,10 +1,21 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Machine } from "../lib/account";
 import { joinByAsk, joinByKey, keyProblem } from "../lib/join";
 import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
 
 import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
+
+// In: the page opens the machine's tasks.
+function into() {
+  location.assign("/");
+}
 
 // Join one of the account's machines from this browser (accounts-plan.md, section 3): the account lists it, but only
 // the network's Secret Key or an approval on a machine already in lets this browser in. Two ways on one screen; in,
@@ -30,23 +41,25 @@ export function Join({
   const why = cant ? CANT_KEEP : undefined;
   const asking = useRef<AbortController | null>(null);
   useEffect(() => () => asking.current?.abort(), []);
-  const into = () => location.assign("/");
 
-  function key(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const typed = String(new FormData(e.currentTarget).get("key") ?? "");
-    const wrong = keyProblem(typed);
-    if (wrong) {
-      return setError({ way: "key", said: wrong });
-    }
-    setBusy("key");
-    setError(null);
-    joinByKey(machine, typed).then(into, (failure: Error) => {
-      setError({ way: "key", said: failure.message });
-      setBusy(null);
-      return setRefused((n) => n + 1);
-    });
-  }
+  const key = useCallback(
+    (e: FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      const typed = String(new FormData(e.currentTarget).get("key") ?? "");
+      const wrong = keyProblem(typed);
+      if (wrong) {
+        return setError({ way: "key", said: wrong });
+      }
+      setBusy("key");
+      setError(null);
+      joinByKey(machine, typed).then(into, (failure: Error) => {
+        setError({ way: "key", said: failure.message });
+        setBusy(null);
+        return setRefused((n) => n + 1);
+      });
+    },
+    [machine]
+  );
   // A key refused: the field was off while it was tried, which dropped focus to the page. Back in it, the key selected,
   // once the field is on again.
   const keyField = useRef<HTMLInputElement>(null);
@@ -58,7 +71,7 @@ export function Join({
     }
   }, [refused]);
 
-  function ask() {
+  const ask = useCallback(() => {
     const stop = new AbortController();
     asking.current = stop;
     setBusy("ask");
@@ -70,7 +83,10 @@ export function Join({
       setCode(null);
       setBusy(null);
     });
-  }
+  }, [machine]);
+  const keyRefused = error?.way === "key";
+  const typed = useCallback(() => keyRefused && setError(null), [keyRefused]);
+  const cancel = useCallback(() => asking.current?.abort(), []);
 
   // The second way's action, as a button rather than a bare word beside the first way's solid Join. Made here, not at
   // the module's top: Settings imports ZeroAccount, which imports this file, so `button` isn't set yet while it loads.
@@ -122,7 +138,7 @@ export function Join({
           className={`${field} font-mono`}
           disabled={!!busy || cant}
           name="key"
-          onChange={() => error?.way === "key" && setError(null)}
+          onChange={typed}
           placeholder="Z1-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
           ref={keyField}
           required
@@ -163,11 +179,7 @@ export function Join({
               Waiting for an answer…
             </p>
             <div>
-              <button
-                className={outlined}
-                onClick={() => asking.current?.abort()}
-                type="button"
-              >
+              <button className={outlined} onClick={cancel} type="button">
                 Cancel
               </button>
             </div>

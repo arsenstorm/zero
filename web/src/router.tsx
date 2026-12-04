@@ -1,10 +1,20 @@
 import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { PhoneBar } from "./components/PhoneBar";
 import { primary } from "./components/ui/look";
 import { routeTree } from "./routeTree.gen";
 
 // A page that threw: said in the page's own place, the bar and the list still there, with the one way on.
 function Broken({ error }: ErrorComponentProps) {
+  const reload = useCallback(
+    () =>
+      window.zeroGuard?.missing(
+        error instanceof Error ? error.message : String(error)
+      )
+        ? window.zeroGuard.reload()
+        : location.reload(),
+    [error]
+  );
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Something went wrong" />
@@ -21,17 +31,7 @@ function Broken({ error }: ErrorComponentProps) {
           </p>
         </div>
         {/* A file gone: the reload that reads past the cache (a cached copy of a missing file would come back). */}
-        <button
-          className={primary}
-          onClick={() =>
-            window.zeroGuard?.missing(
-              error instanceof Error ? error.message : String(error)
-            )
-              ? window.zeroGuard.reload()
-              : location.reload()
-          }
-          type="button"
-        >
+        <button className={primary} onClick={reload} type="button">
           Reload
         </button>
       </div>

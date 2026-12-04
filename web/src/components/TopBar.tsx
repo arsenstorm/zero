@@ -1,5 +1,11 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+} from "react";
 import { pageKey } from "../lib/keyboard";
 import { keys, mac, pressed, shortcutKeys } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
@@ -151,6 +157,8 @@ export function TaskSteps({ id }: { id: string }) {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [shown]);
+  const previous = useCallback(() => by.current(-1), []);
+  const next = useCallback(() => by.current(1), []);
   if (!shown) {
     return null;
   }
@@ -163,7 +171,7 @@ export function TaskSteps({ id }: { id: string }) {
         aria-label="Previous task"
         className={`${more} disabled:pointer-events-none disabled:opacity-40`}
         disabled={at === 0}
-        onClick={() => go(at - 1)}
+        onClick={previous}
         title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`}
         type="button"
       >
@@ -173,7 +181,7 @@ export function TaskSteps({ id }: { id: string }) {
         aria-label="Next task"
         className={`${more} disabled:pointer-events-none disabled:opacity-40`}
         disabled={at === order.length - 1}
-        onClick={() => go(at + 1)}
+        onClick={next}
         title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`}
         type="button"
       >

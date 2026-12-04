@@ -1,6 +1,17 @@
-import { type FormEvent, type RefObject, useState } from "react";
+import {
+  type ChangeEvent,
+  type FocusEvent,
+  type FormEvent,
+  type RefObject,
+  useCallback,
+  useState,
+} from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { button, field, primary } from "./ui/look";
+
+function selectAll(e: FocusEvent<HTMLInputElement>) {
+  e.target.select();
+}
 
 // A name asked for in a dialog (a pad's, a folder's, a task's): its refusal said in it.
 export function NameDialog({
@@ -23,19 +34,30 @@ export function NameDialog({
   const [name, setName] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await save(name.trim());
-      onClose();
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
-  }
+  const submit = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      setBusy(true);
+      try {
+        await save(name.trim());
+        onClose();
+      } catch (err) {
+        setError((err as Error).message);
+        setBusy(false);
+      }
+    },
+    [name, save, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value),
+    []
+  );
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(440px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -50,8 +72,8 @@ export function NameDialog({
             autoFocus
             className={field}
             data-1p-ignore
-            onChange={(e) => setName(e.target.value)}
-            onFocus={(e) => e.target.select()}
+            onChange={type}
+            onFocus={selectAll}
             placeholder={placeholder}
             value={name}
           />

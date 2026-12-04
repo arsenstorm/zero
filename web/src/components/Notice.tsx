@@ -1,5 +1,5 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -62,6 +62,11 @@ export function SavedForLater({ className }: { className: string }) {
     const gone = setTimeout(() => expire((n) => n + 1), wait);
     return () => clearTimeout(gone);
   }, [until]);
+  const id = saved?.id;
+  const open = useCallback(
+    () => id && navigate({ to: "/later/$id", params: { id } }),
+    [id, navigate]
+  );
   if (!saved || left <= 0) {
     return null;
   }
@@ -69,7 +74,7 @@ export function SavedForLater({ className }: { className: string }) {
     <Notice
       action="Open"
       className={className}
-      onAction={() => navigate({ to: "/later/$id", params: { id: saved.id } })}
+      onAction={open}
       text="Saved to Later"
       waiting={!saved.id}
     />
