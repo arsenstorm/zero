@@ -188,6 +188,12 @@ fn an_update_on_a_mac_changes_neither_the_launch_agent_nor_the_program_it_names(
         String::from_utf8_lossy(&output.stdout).trim().to_string()
     };
     assert_eq!(runs(&launcher), "daemon", "the launcher becomes the zerod installed beside it");
+    // By its own plain path, as zerod reads it back and hands it on (an agent's MCP server is "<that path> mcp").
+    program(&built.join("zero-beta"), "$0");
+    install(None);
+    assert_eq!(runs(&launcher), share.join("zerod").to_str().unwrap(), "no launch/.. in its path");
+    program(&built.join("zero-beta"), "daemon");
+    install(None);
     let moved = std::fs::read_to_string(&agent).unwrap();
     assert_eq!(moved, wrote.replace(share.join("zerod").to_str().unwrap(), launcher.to_str().unwrap()), "only its program changes");
     assert!(said.contains("one more time"), "it says macOS tells of the background item once more: {said}");
@@ -218,6 +224,20 @@ fn an_update_on_a_mac_changes_neither_the_launch_agent_nor_the_program_it_names(
         assert!(shown.contains(&format!("Identifier={identifier}\n")), "{}: {shown}", file.display());
     }
     assert_eq!((same(&launcher), same(&agent)), before, "signing changes neither");
+    // A signing that fails installs neither program: both are signed before either is moved into place.
+    program(&built.join("zero-beta"), "unsigned");
+    let failed = std::process::Command::new("/bin/sh")
+        .arg(&script)
+        .arg(&built)
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("ZERO_SIGN", "No Such Identity In Any Keychain")
+        .output()
+        .unwrap();
+    assert!(!failed.status.success() && String::from_utf8_lossy(&failed.stderr).contains("nothing was installed"));
+    assert_eq!(runs(&launcher), "newer", "the zerod from before is still the one installed");
+    assert!(!share.join("zerod.new").exists() && !share.join("bin/zero.new").exists(), "and nothing half-installed is left");
 }
 
 /// scripts/publish-web.sh puts a built web/dist beside zerod (web::published): its assets kept for the two

@@ -43,17 +43,23 @@ for file in "$zerod" "$zero"; do
 done
 
 mkdir -p "$bin" "$share/bin"
-# Through a temporary name, so a running zerod keeps its file until the rename. On a Mac, signed first when an
-# identity is given ($3 its identifier): one name and one signer for every build, where the linker's own signature
-# names each build apart (zerod-<hash>, no signer).
-put() {
+# Through a temporary name, so a running zerod keeps its file until the rename: `stage` copies one there, `put` moves
+# it into place. On a Mac, signed while staged when an identity is given ($3 its identifier): one name and one signer
+# for every build, where the linker's own signature names each build apart (zerod-<hash>, no signer). Both are staged
+# before either is put, so a signing that fails installs neither.
+stage() {
   cp "$1" "$2.new"
   chmod 755 "$2.new"
   if [ $os = macos ] && [ -n "${ZERO_SIGN:-}" ]; then
-    codesign --force --sign "$ZERO_SIGN" --identifier "$3" "$2.new" ||
-      { rm -f "$2.new"; echo "install-zerod.sh: couldn't sign $2 as $ZERO_SIGN: nothing was installed over it" >&2; exit 1; }
+    codesign --force --sign "$ZERO_SIGN" --identifier "$3" "$2.new" || {
+      rm -f "$share/zerod.new" "$share/bin/zero.new"
+      echo "install-zerod.sh: couldn't sign $2 as $ZERO_SIGN: nothing was installed" >&2
+      exit 1
+    }
   fi
-  mv -f "$2.new" "$2"
+}
+put() {
+  mv -f "$1.new" "$1"
 }
 # Written only when its text differs: a file an install doesn't change keeps its inode and its time.
 keep() {
@@ -66,8 +72,10 @@ if grep -a -q '\.zero-beta' "$zerod"; then
   echo "install-zerod.sh: $zerod is a build from before the rename (it names ~/.zero-beta): build again" >&2
   exit 1
 fi
-put "$zerod" "$share/zerod" dev.withzero.zerod
-put "$zero" "$share/bin/zero" dev.withzero.zero
+stage "$zerod" "$share/zerod" dev.withzero.zerod
+stage "$zero" "$share/bin/zero" dev.withzero.zero
+put "$share/zerod"
+put "$share/bin/zero"
 # A page published for an older build (publish-web.sh) would shadow this one's own.
 rm -rf "$share/web"
 ln -sf "$share/zerod" "$bin/zerod"
@@ -108,11 +116,12 @@ else
   # macOS tells the user of a background item again ("zerod" can run in the background) whenever the LaunchAgent's
   # plist, or the file its ProgramArguments name, is another file than the one it recorded: with zerod itself named
   # there, at every update. So the agent names this launcher, which no update touches, and it becomes the zerod
-  # installed beside it (the same process: launchd, the restart op and zerod's own path are as before).
+  # installed beside it (the same process, started by its own plain path: launchd, the restart op and what zerod
+  # hands its agents are as before).
   mkdir -p "$share/launch"
   if keep "$share/launch/zerod" '#!/bin/sh
 # Zero'"'"'s LaunchAgent runs this file, which an update never changes (scripts/install-zerod.sh says why).
-exec "${0%/*}/../zerod" "$@"'; then
+exec "$(cd "${0%/*}/.." && pwd)/zerod" "$@"'; then
     chmod 755 "$share/launch/zerod"
   fi
   agent=${AGENTS:-$HOME/Library/LaunchAgents}/dev.withzero.zerod.plist
@@ -127,7 +136,7 @@ exec "${0%/*}/../zerod" "$@"'; then
     keep "$agent" "$moved" && echo "Moved the LaunchAgent onto $share/launch/zerod: macOS says \"zerod can run in the background\" one more time, then no more at updates."
   fi
   [ -n "${ZERO_SIGN:-}" ] && echo "Signed zerod and zero as $ZERO_SIGN" ||
-    echo "Not signed with an identity: ZERO_SIGN=\"Developer ID Application: …\" sh scripts/install-zerod.sh … signs them, so Login Items names their developer."
+    echo "Not signed with an identity (ZERO_SIGN=\"Developer ID Application: …\" signs them): they stay as the build left them."
   echo "On a Mac, zerod runs as the LaunchAgent dev.withzero.zerod, which scripts/switch-to-beta.sh writes at the cut."
   echo "After an install: launchctl kickstart -k gui/$(id -u)/dev.withzero.zerod, or the graceful restart:"
   echo "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock"
