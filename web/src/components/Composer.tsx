@@ -571,11 +571,14 @@ export function Composer({
         className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
         disabled={disabled}
         onBlur={() => setWord(null)}
-        onChange={(e) => (setText(e.target.value), look(e.target))}
+        onChange={(e) => {
+          setText(e.target.value);
+          look(e.target);
+        }}
         // The list is read ahead, so it draws whole as "@" is typed.
-        onFocus={() =>
-          void (!zero.state.loops && zero.loopsList().catch(() => {}))
-        }
+        onFocus={() => {
+          !zero.state.loops && zero.loopsList().catch(() => {});
+        }}
         onKeyDown={(e) => {
           // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
           if (suggesting && !e.nativeEvent.isComposing) {
@@ -669,7 +672,10 @@ export function Composer({
                 <AddMenu
                   images={
                     upload
-                      ? () => (setAdding(false), picker.current?.click())
+                      ? () => {
+                          setAdding(false);
+                          return picker.current?.click();
+                        }
                       : undefined
                   }
                   insert={insert}

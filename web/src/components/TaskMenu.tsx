@@ -27,7 +27,9 @@ import { primary } from "./ui/look";
 // first open draws them with its surface: once the page is idle after its first paint, and as the pointer or the
 // focus comes to a row or its ⋯, or a button goes down on one (`ahead`).
 const parts = () => import("./TaskMenuParts");
-const ahead = () => void parts();
+const ahead = () => {
+  parts();
+};
 const reads = {
   onPointerOverCapture: ahead,
   onFocusCapture: ahead,

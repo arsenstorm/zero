@@ -323,8 +323,9 @@ export function PageMenu({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const touched = useRef(false);
   useEffect(() => {
-    const pointer = (e: PointerEvent) =>
-      void (touched.current = e.pointerType === "touch");
+    const pointer = (e: PointerEvent) => {
+      touched.current = e.pointerType === "touch";
+    };
     // First of all: Shift keeps the browser's menu, and so does a long press on touch outside a row (selecting words, a
     // link's preview). Everywhere else never the browser's, the portals (dialogs, open menus) too: ours, or none.
     const pass = (e: MouseEvent) => {
@@ -337,10 +338,10 @@ export function PageMenu({ children }: { children: ReactNode }) {
     };
     addEventListener("pointerdown", pointer, true);
     addEventListener("contextmenu", pass, true);
-    return () => (
-      removeEventListener("pointerdown", pointer, true),
-      removeEventListener("contextmenu", pass, true)
-    );
+    return () => {
+      removeEventListener("pointerdown", pointer, true);
+      return removeEventListener("contextmenu", pass, true);
+    };
   }, []);
   const offer = opened?.offer;
   const field = opened?.field;

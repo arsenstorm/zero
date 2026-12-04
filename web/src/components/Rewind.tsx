@@ -55,9 +55,10 @@ export default function RewindBar({
   const can = ready(preview, choice, busy, working);
 
   async function look() {
-    const seen = await zero
-      .rewindPreview(session, message)
-      .catch((e) => (setProblem(said(e)), null));
+    const seen = await zero.rewindPreview(session, message).catch((e) => {
+      setProblem(said(e));
+      return null;
+    });
     setPreview(seen);
   }
   useEffect(() => {
@@ -70,7 +71,9 @@ export default function RewindBar({
       (e) => live && setProblem(said(e))
     );
     bar.current?.scrollIntoView({ block: "nearest" });
-    return () => void (live = false);
+    return () => {
+      live = false;
+    };
   }, [session, message]);
 
   async function go() {

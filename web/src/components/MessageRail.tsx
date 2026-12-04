@@ -20,10 +20,10 @@ const md =
   typeof window === "undefined"
     ? ({ matches: false } as MediaQueryList)
     : matchMedia("(min-width: 768px)");
-const onWidth = (change: () => void) => (
-  md.addEventListener?.("change", change),
-  () => md.removeEventListener?.("change", change)
-);
+const onWidth = (change: () => void) => {
+  md.addEventListener?.("change", change);
+  return () => md.removeEventListener?.("change", change);
+};
 
 // Every message of the user's, loaded or not (zerod's `outline`), down the conversation's left edge, as the Mac's
 // MessageRail: a tick each (one for a run when there are many), bright for the turns on screen; under the pointer a
@@ -64,7 +64,9 @@ export function MessageRail({
       (got) => live && setMarks(got),
       () => {}
     );
-    return () => void (live = false);
+    return () => {
+      live = false;
+    };
   }, [session, version, shown]);
 
   useEffect(() => {
@@ -104,16 +106,21 @@ export function MessageRail({
           : next
       );
     };
-    const soon = () => void (frame ||= requestAnimationFrame(read));
+    const soon = () => {
+      frame ||= requestAnimationFrame(read);
+    };
     soon();
     el.addEventListener("scroll", soon, { passive: true });
-    const watch = new ResizeObserver(() => (setPage(el.clientWidth), soon()));
+    const watch = new ResizeObserver(() => {
+      setPage(el.clientWidth);
+      return soon();
+    });
     watch.observe(el);
-    return () => (
-      cancelAnimationFrame(frame),
-      el.removeEventListener("scroll", soon),
-      watch.disconnect()
-    );
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("scroll", soon);
+      return watch.disconnect();
+    };
   }, [scroller, marks]);
 
   // Only in the column's left margin, with 8 px to its words (they start 36 px into it): no tick covers them.
@@ -176,8 +183,12 @@ export function MessageRail({
       {mark && at && !document.querySelector("[data-popup-open]") && (
         <div
           className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
-          onPointerEnter={() => (onCard.current = true)}
-          onPointerLeave={() => (onCard.current = false)}
+          onPointerEnter={() => {
+            onCard.current = true;
+          }}
+          onPointerLeave={() => {
+            onCard.current = false;
+          }}
           style={{
             left: wide,
             top: Math.min(

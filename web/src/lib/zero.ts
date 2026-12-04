@@ -1402,14 +1402,15 @@ class Zero {
     // Bounded: a key IndexedDB never gives back (or fails to) is a try that failed, counted towards the lost line, never
     // Connecting for good.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>(
-      (_, fail) =>
-        (timer = setTimeout(() => fail(new Error("late")), WAIT.link))
-    );
+    const late = new Promise<never>((_, fail) => {
+      timer = setTimeout(() => fail(new Error("late")), WAIT.link);
+      return timer;
+    });
     const read = Promise.all([
-      relayPaired().catch(
-        (e: Error) => (this.set({ refused: e.message }), false)
-      ),
+      relayPaired().catch((e: Error) => {
+        this.set({ refused: e.message });
+        return false;
+      }),
       keys.get(),
     ]);
     void Promise.race([read, late]).then(
@@ -1426,7 +1427,10 @@ class Zero {
         this.key = key;
         this.open().catch(() => {});
       },
-      () => (clearTimeout(timer), !this.socket && this.tryLater())
+      () => {
+        clearTimeout(timer);
+        return !this.socket && this.tryLater();
+      }
     );
   }
 
@@ -1513,9 +1517,10 @@ class Zero {
   private async loaded(socket: WebSocket) {
     for (const again of [true, false]) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<false>(
-        (resolve) => (timer = setTimeout(() => resolve(false), WAIT.load))
-      );
+      const late = new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), WAIT.load);
+        return timer;
+      });
       const done = await Promise.race([
         this.load().then(() => true),
         late,
@@ -1540,9 +1545,10 @@ class Zero {
     // The first screen's data asked at once, one round trip: the board is subscribe's first event (connection.rs
     // feed), not an op of its own. A change in the moment between list's read and its answer can be overwritten by it;
     // asked in turn, every change in that whole round trip was missed instead.
-    const board = new Promise<BoardRow[]>(
-      (resolve) => (this.firstBoard = resolve)
-    );
+    const board = new Promise<BoardRow[]>((resolve) => {
+      this.firstBoard = resolve;
+      return this.firstBoard;
+    });
     const subscribed = this.call("subscribe", { lazy: true, macs: true });
     // Bounded: a board that doesn't come in 3 s of the answer (a link whose first board went before) is asked for.
     const late = subscribed
@@ -1715,8 +1721,9 @@ class Zero {
     }
     const read = this.request(op);
     this.reads.set(op, read);
-    const done = () =>
-      void (this.reads.get(op) === read && this.reads.delete(op));
+    const done = () => {
+      this.reads.get(op) === read && this.reads.delete(op);
+    };
     read.then(done, done);
     return read;
   }
@@ -2429,17 +2436,17 @@ class Zero {
       return void (this.again = true);
     }
     this.listing = this.call("list", { macs: true })
-      .then(
-        (tasks) => (
-          this.set({ tasks: (tasks as Summary[]) ?? [] }), this.network()
-        )
-      )
+      .then((tasks) => {
+        this.set({ tasks: (tasks as Summary[]) ?? [] });
+        return this.network();
+      })
       .catch(() => {})
       .finally(() => {
         this.listing = null;
         // Changed again while it was asked: the list may have missed it.
         if (this.again) {
-          (this.again = false), this.relist();
+          this.again = false;
+          this.relist();
         }
       });
   }
@@ -2578,9 +2585,10 @@ class Zero {
   // Loops (notes.rs): the list kept here; a new one goes in the workspace shown, one already made stays in its own.
   loopsList = async () =>
     this.set({ loops: ((await this.call("loops", {})) as Loop[]) ?? [] });
-  loop = async (name: string) => (
-    await this.ready(name), (await this.call("loop", { name })) as Loop
-  );
+  loop = async (name: string) => {
+    await this.ready(name);
+    return (await this.call("loop", { name })) as Loop;
+  };
   // A new loop, empty, in the list and openable at once; refused, it goes, and the error says why.
   makeLoop = (name: string, workspace: string) =>
     this.make(
@@ -2615,9 +2623,10 @@ class Zero {
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () =>
     this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
-  laterItem = async (item: string) => (
-    await this.ready(item), (await this.later("view", { item })) as LaterItem
-  );
+  laterItem = async (item: string) => {
+    await this.ready(item);
+    return (await this.later("view", { item })) as LaterItem;
+  };
   later = (
     tool: "list" | "view" | "save" | "edit" | "delete",
     args: Record<string, unknown> = {}

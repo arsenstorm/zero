@@ -14,7 +14,9 @@ export const accountPage = {
 /** Whether this page has an account server: undefined until known. */
 export function useAccountServed() {
   const [served, setServed] = useState<boolean>();
-  useEffect(() => void accountServed().then(setServed), []);
+  useEffect(() => {
+    accountServed().then(setServed);
+  }, []);
   return served;
 }
 
@@ -52,7 +54,10 @@ export function AccountCard() {
       </div>
       <button
         className={`${ghost} shrink-0`}
-        onClick={() => (localStorage.setItem(later, "hidden"), setHidden(true))}
+        onClick={() => {
+          localStorage.setItem(later, "hidden");
+          setHidden(true);
+        }}
         type="button"
       >
         Not now

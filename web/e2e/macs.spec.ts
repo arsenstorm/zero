@@ -123,7 +123,9 @@ test("A links B: the same code on both pages, then each lists the other by its n
       { cwd: `${work}/b/Zero/hello-from-b` }
     );
   writeFileSync(`${work}/b/Zero/hello-from-b/README.md`, "B's readme\n");
-  git("init", "-q"), git("add", "."), git("commit", "-qm", "readme");
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-qm", "readme");
   writeFileSync(
     `${work}/b/Zero/hello-from-b/README.md`,
     "B's readme\nChanged on B\n"

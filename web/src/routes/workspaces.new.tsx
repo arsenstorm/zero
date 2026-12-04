@@ -43,10 +43,10 @@ function NewWorkspace() {
   const [glyph, setGlyph] = useState<string>(was?.glyph ?? workspaceIcons[0]);
   const [color, setColor] = useState(was?.color ?? "");
   // The rail shows the mark being made where its + is, while this page is open.
-  useEffect(
-    () => (setDraft({ glyph, color }), () => setDraft(null)),
-    [glyph, color]
-  );
+  useEffect(() => {
+    setDraft({ glyph, color });
+    return () => setDraft(null);
+  }, [glyph, color]);
 
   // Shown at once; refused, the workspace shown before comes back and the Rail says why.
   function create(e: FormEvent) {

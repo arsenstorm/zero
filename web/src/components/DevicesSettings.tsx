@@ -22,12 +22,11 @@ import { errorText, useZero, zero } from "../lib/zero";
 
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
 const put = (text: string) =>
-  new Promise<void>(
-    (done, no) =>
-      void copyWith(navigator.clipboard, text, (said) =>
-        no(new Error(said))
-      ).then(() => done())
-  );
+  new Promise<void>((done, no) => {
+    copyWith(navigator.clipboard, text, (said) => no(new Error(said))).then(
+      () => done()
+    );
+  });
 
 import { Confirm, Frame, InlineName, Section } from "./Settings";
 import { RowMenu } from "./ui/context-menu";
@@ -112,7 +111,10 @@ export function DevicesSettings() {
   const old = devices ? notSeenLately(devices) : [];
   const line = (row: DeviceRow) => (
     <DeviceLine
-      check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))}
+      check={(p) => {
+        setChecking({ ...p, listed: true });
+        return setAdding(true);
+      }}
       done={() => setRenaming(null)}
       key={row.id}
       relayed={relayed}
@@ -120,9 +122,9 @@ export function DevicesSettings() {
       rename={setRenaming}
       renaming={renaming?.key === row.device?.key && !!row.device}
       row={row}
-      save={(d, name) =>
-        void outcome(zero.renameDevice(d.key, name), "rename it", setError)
-      }
+      save={(d, name) => {
+        outcome(zero.renameDevice(d.key, name), "rename it", setError);
+      }}
     />
   );
   // As many rows as the list had the last time (kept in this browser): what loads lands where the bones were.
@@ -225,7 +227,10 @@ export function DevicesSettings() {
           here={!relayed}
           macs={!relayed && onRelay === true}
           noRelay={onRelay === false}
-          onClose={() => (setAdding(false), setChecking(null))}
+          onClose={() => {
+            setAdding(false);
+            setChecking(null);
+          }}
           relayed={relayed}
           setChecking={setChecking}
         />
@@ -273,8 +278,8 @@ export function DevicesSettings() {
           detail="None of them was seen for 30 days. They can't reach Zero until you add them again."
           onClose={() => setRemovingOld(null)}
           // Closes at once, as one row's Remove: each goes from the list; those refused come back, and the Rail says why.
-          run={async () =>
-            void Promise.allSettled(
+          run={async () => {
+            Promise.allSettled(
               removingOld.map((d) => zero.removeDevice(d.key))
             ).then((ends) => {
               const refused = ends.filter((e) => e.status === "rejected");
@@ -283,8 +288,8 @@ export function DevicesSettings() {
                   `Zero couldn't remove ${refused.length} of ${ends.length}: ${errorText(refused[0].reason)}`
                 );
               }
-            })
-          }
+            });
+          }}
           title={
             removingOld.length === 1
               ? "Remove 1 device?"
@@ -526,14 +531,18 @@ function Offer({
   );
   const make = () =>
     zero.pairBrowser().then(
-      (p) => (setPair(p), setCopied(false)),
+      (p) => {
+        setPair(p);
+        return setCopied(false);
+      },
       (e: Error) => setWhy(e.message)
     );
   // One link as the dialog opens, though React runs an effect twice in development.
   const asked = useRef(false);
   useEffect(() => {
     if (!(asked.current || why)) {
-      (asked.current = true), make();
+      asked.current = true;
+      make();
     }
   });
   useEffect(() => {
@@ -866,7 +875,10 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
             autoComplete="off"
             className={field}
             id="mac-link"
-            onChange={(e) => (setPasted(e.target.value), setError(null))}
+            onChange={(e) => {
+              setPasted(e.target.value);
+              setError(null);
+            }}
             placeholder="Paste its link"
             spellCheck={false}
             value={pasted}

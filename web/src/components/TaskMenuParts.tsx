@@ -123,7 +123,9 @@ export function TaskItems({
   // The branch its folder is on now, read as the menu opens (the Copy menu is a step further in): offered once zerod
   // names one, never for a folder off a repository or a zerod without the op.
   const [branch, setBranch] = useState<string | null>(null);
-  useEffect(() => void zero.branchNow(id).then(setBranch), [id]);
+  useEffect(() => {
+    zero.branchNow(id).then(setBranch);
+  }, [id]);
 
   // "Open in": the apps on zerod's machine its folder opens in. A window opens there, so only zerod's own page offers
   // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts).
@@ -596,11 +598,11 @@ export function TaskDialogs({
           finalFocus={back}
           label="Rename"
           onClose={() => setAsking(null)}
-          save={async (label) =>
-            void zero
+          save={async (label) => {
+            zero
               .rename(id, label)
-              .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`))
-          }
+              .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`));
+          }}
           title="Rename"
           value={name}
         />

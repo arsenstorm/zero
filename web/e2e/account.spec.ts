@@ -37,12 +37,10 @@ async function onMac(answer: "allow" | "refuse" | "expire") {
   await expect(async () => {
     asked += 1;
     const id = `check-allow-${asked}`;
-    const r = await new Promise<{ ok: boolean }>(
-      (done) => (
-        answers.set(id, done),
-        toMac(JSON.stringify({ id, op: "accountAllow", answer }))
-      )
-    );
+    const r = await new Promise<{ ok: boolean }>((done) => {
+      answers.set(id, done);
+      return toMac(JSON.stringify({ id, op: "accountAllow", answer }));
+    });
     expect(r.ok, "an Allow open on the Mac").toBe(true);
   }).toPass({ timeout: 5000 });
 }
@@ -434,9 +432,13 @@ test("adding a passkey shows Zero's own dialog; Cancel there adds none", async (
   let release = () => {};
   await page.route(
     "**/api/auth/passkey/generate-register-options",
-    async (route) => (
-      await new Promise<void>((r) => (release = r)), route.continue()
-    ),
+    async (route) => {
+      await new Promise<void>((r) => {
+        release = r;
+        return release;
+      });
+      return route.continue();
+    },
     { times: 1 }
   );
   await account().getByRole("button", { name: "Add" }).click();

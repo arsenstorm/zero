@@ -13,7 +13,10 @@ export function setDraft(next: Draft) {
 }
 export const useDraft = () =>
   useSyncExternalStore(
-    (tell) => (told.add(tell), () => told.delete(tell)),
+    (tell) => {
+      told.add(tell);
+      return () => told.delete(tell);
+    },
     () => draft,
     () => null
   );

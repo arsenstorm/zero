@@ -41,14 +41,11 @@ export function Join({
     }
     setBusy("key");
     setError(null);
-    joinByKey(machine, typed).then(
-      into,
-      (e: Error) => (
-        setError({ way: "key", said: e.message }),
-        setBusy(null),
-        setRefused((n) => n + 1)
-      )
-    );
+    joinByKey(machine, typed).then(into, (e: Error) => {
+      setError({ way: "key", said: e.message });
+      setBusy(null);
+      return setRefused((n) => n + 1);
+    });
   }
   // A key refused: the field was off while it was tried, which dropped focus to the page. Back in it, the key selected,
   // once the field is on again.
@@ -56,7 +53,8 @@ export function Join({
   const [refused, setRefused] = useState(0);
   useEffect(() => {
     if (refused) {
-      keyField.current?.focus(), keyField.current?.select();
+      keyField.current?.focus();
+      keyField.current?.select();
     }
   }, [refused]);
 
@@ -218,7 +216,9 @@ export function Join({
 /** Whether this browser keeps Zero's key (remote-link.ts canKeep): null until its test answers. */
 export function useKeeps() {
   const [keeps, setKeeps] = useState<boolean | null>(null);
-  useEffect(() => void keepsKeys().then(setKeeps), []);
+  useEffect(() => {
+    keepsKeys().then(setKeeps);
+  }, []);
   return keeps;
 }
 

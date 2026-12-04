@@ -65,7 +65,11 @@ export function BrowsersSettings() {
   useBrowsersRead(() => {
     if (unread.current) {
       zero.call("browserSettings").then(
-        (k) => ((unread.current = false), setKept(k as Kept), setError(null)),
+        (k) => {
+          unread.current = false;
+          setKept(k as Kept);
+          return setError(null);
+        },
         (e) =>
           setError(`Zero couldn't read the browser settings: ${errorText(e)}`)
       );
@@ -303,7 +307,10 @@ function BlockedSites({
             className={`${field} aria-[invalid=true]:border-red w-full`}
             data-1p-ignore
             disabled={relayed}
-            onChange={(e) => (setAdding(e.target.value), setWrong(false))}
+            onChange={(e) => {
+              setAdding(e.target.value);
+              setWrong(false);
+            }}
             placeholder="Add a site, such as bank.com"
             spellCheck={false}
             title={

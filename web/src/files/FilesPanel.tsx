@@ -56,10 +56,15 @@ export default function FilesPanel({
 
   const load = () =>
     taskChanges(session).then(
-      (c) => (setChanges(c), setProblem(null)),
+      (c) => {
+        setChanges(c);
+        return setProblem(null);
+      },
       (e: Error) => setProblem(e.message)
     );
-  useEffect(() => void load(), [session]);
+  useEffect(() => {
+    load();
+  }, [session]);
   useFiles(session, (paths) => {
     void load();
     setFresh((f) => ({ n: f.n + 1, paths }));
@@ -154,7 +159,10 @@ export default function FilesPanel({
       {showing && (
         <button
           className="border-line text-muted hover:text-ink flex h-9 shrink-0 items-center gap-1 border-b px-3 text-left text-[13px] pointer-coarse:h-11"
-          onClick={() => (setOpen(null), setSelection(null))}
+          onClick={() => {
+            setOpen(null);
+            setSelection(null);
+          }}
         >
           <Icon className="size-3.5 rotate-180" name="chevron-right" />
           <span className="truncate">
@@ -174,9 +182,10 @@ export default function FilesPanel({
               <ChangeDiff
                 base={base}
                 fresh={fresh}
-                openFile={() => (
-                  setTab("files"), setOpen({ tab: "files", path: showing })
-                )}
+                openFile={() => {
+                  setTab("files");
+                  return setOpen({ tab: "files", path: showing });
+                }}
                 path={showing}
                 select={(range, source) =>
                   setSelection(range ? { path: showing, range, source } : null)
@@ -551,7 +560,8 @@ function Tree({
     if (next.has(path)) {
       next.delete(path);
     } else {
-      next.add(path), folders[path] || void read(path);
+      next.add(path);
+      folders[path] || void read(path);
     }
     setExpanded(next);
   };

@@ -207,7 +207,10 @@ export function ModelSelector({
       <button
         type="button"
         {...trigger}
-        onClick={() => (setOpen(true), void loadPicker())}
+        onClick={() => {
+          setOpen(true);
+          void loadPicker();
+        }}
       >
         {face}
       </button>
@@ -236,8 +239,12 @@ export function ModelSelector({
 // The list, its search and the details pane: ModelPicker.tsx, loaded once the first screen is drawn (it isn't on it).
 let Picker: typeof import("./ModelPicker").Picker | null = null;
 let picker: Promise<void> | null = null;
-const loadPicker = () =>
-  (picker ??= import("./ModelPicker").then((m) => void (Picker = m.Picker)));
+const loadPicker = () => {
+  picker ??= import("./ModelPicker").then((m) => {
+    Picker = m.Picker;
+  });
+  return picker;
+};
 function usePicker() {
   const [, loaded] = useState(false);
   useEffect(() => {

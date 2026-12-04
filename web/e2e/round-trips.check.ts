@@ -136,7 +136,8 @@ test("outline, on a task its workers drive: read once, though the user's last me
   // coming back holds them, hold none of the user's messages.
   // Apart by a few ms: the mock names items by the time.
   for (let n = 0; n < 16; n += 1) {
-    await report(n), await Bun.sleep(15);
+    await report(n);
+    await Bun.sleep(15);
   }
   const latest = async () =>
     ((await zero.call("recent", { session: "s-dark" })) as any).conversation
@@ -203,8 +204,8 @@ test("outline after a gap: what came while the link was down is read again, once
       op: "send",
       session: "s-readme",
       text: `<!-- from: worker -->\naway ${n}`,
-    }),
-      await Bun.sleep(15);
+    });
+    await Bun.sleep(15);
   }
   for (let end = Date.now() + 15_000; ; await Bun.sleep(100)) {
     const items = (await op({ op: "recent", session: "s-readme" })).result

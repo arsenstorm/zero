@@ -150,14 +150,16 @@ const readSet = (key: string) => {
 const none: View = { sort: "state", opened: new Set(), folded: new Set() };
 let view: View | null = null;
 const listeners = new Set<() => void>();
-const current = () =>
-  (view ??= stored
+const current = () => {
+  view ??= stored
     ? {
         sort: localStorage.getItem(SORT) === "name" ? "name" : "state",
         opened: readSet(OPENED),
         folded: readSet(FOLDED),
       }
-    : none);
+    : none;
+  return view;
+};
 const change = (next: View) => {
   view = next;
   for (const l of listeners) {
@@ -175,13 +177,17 @@ const flip = (set: Set<string>, id: string, key: string) => {
 
 export const useView = () =>
   useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
     current,
     () => none
   );
-export const setSort = (sort: Sort) => (
-  localStorage.setItem(SORT, sort), change({ ...current(), sort })
-);
+export const setSort = (sort: Sort) => {
+  localStorage.setItem(SORT, sort);
+  return change({ ...current(), sort });
+};
 export const toggleOpened = (lead: string) =>
   change({ ...current(), opened: flip(current().opened, lead, OPENED) });
 export const toggleFolded = (key: string) =>

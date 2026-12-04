@@ -593,7 +593,10 @@ test("Esc takes back the last answer only while zerod holds it", () => {
   const sent: string[] = [];
   (zero as unknown as { call: (op: string) => Promise<unknown> }).call = (
     op
-  ) => (sent.push(op), Promise.resolve(null));
+  ) => {
+    sent.push(op);
+    return Promise.resolve(null);
+  };
   const ask = (id: string, state: string) => ({
     id,
     state,
@@ -999,9 +1002,10 @@ test("signIns, settings and projectFolders asked together go out once each; afte
   const ids: number[] = [];
   z.socket = {
     readyState: WebSocket.OPEN,
-    send: (line: string) => (
-      sent.push(JSON.parse(line).op), ids.push(JSON.parse(line).id)
-    ),
+    send: (line: string) => {
+      sent.push(JSON.parse(line).op);
+      return ids.push(JSON.parse(line).id);
+    },
   };
   z.proved = true;
   const answer = () =>

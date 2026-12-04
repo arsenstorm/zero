@@ -64,7 +64,10 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
     onerror: (() => void) | null = null;
     onclose: (() => void) | null = null;
     constructor() {
-      setTimeout(() => (this.onerror?.(), this.onclose?.()), 0);
+      setTimeout(() => {
+        this.onerror?.();
+        this.onclose?.();
+      }, 0);
     }
     send() {}
     close() {}
@@ -92,12 +95,17 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
   const asked: string[] = [];
   try {
     // The wasm's own fetch passes; the relay's status is the stub's.
-    const stub = (status: (url: string) => Promise<Response>) =>
-      (globalThis.fetch = ((url: string | URL, init?: RequestInit) =>
+    const stub = (status: (url: string) => Promise<Response>) => {
+      globalThis.fetch = ((url: string | URL, init?: RequestInit) =>
         String(url).endsWith("/status")
           ? status(String(url))
-          : real.fetch(url, init)) as typeof fetch);
-    stub(async (url) => (asked.push(url), new Response(null)));
+          : real.fetch(url, init)) as typeof fetch;
+      return globalThis.fetch;
+    };
+    stub(async (url) => {
+      asked.push(url);
+      return new Response(null);
+    });
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
       WOULDN_T_LINK_TO
     );

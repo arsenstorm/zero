@@ -357,9 +357,10 @@ function Command({ text, label }: { text: string; label: string }) {
         onClick={() =>
           navigator.clipboard
             ?.writeText(text)
-            .then(
-              () => (setCopied(true), setTimeout(() => setCopied(false), 1500))
-            )
+            .then(() => {
+              setCopied(true);
+              return setTimeout(() => setCopied(false), 1500);
+            })
             .catch(() => {})
         }
         title={copied ? "Copied" : "Copy"}

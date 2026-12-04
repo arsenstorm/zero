@@ -114,7 +114,11 @@ function PadView({ id }: { id: string }) {
   const inTrash = useZero((s) => !!s.padTrash?.some((p) => p.id === id));
   const putBack = () =>
     (zero.pad("restore", { pad: id }) as Promise<unknown>).then(read).then(
-      (got) => (took(got), setMissing(null), setProblem(null)),
+      (got) => {
+        took(got);
+        setMissing(null);
+        return setProblem(null);
+      },
       (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`)
     );
 
@@ -130,9 +134,10 @@ function PadView({ id }: { id: string }) {
           ? undefined
           : took(got),
       // Not there: the trash is read, in case that is where it is (said below, with Put back).
-      (e: Error) => (
-        setMissing(e.message), void zero.padsList().catch(() => {})
-      )
+      (e: Error) => {
+        setMissing(e.message);
+        return void zero.padsList().catch(() => {});
+      }
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
     if (revision.current && typed.current !== saved.current) {
@@ -170,9 +175,10 @@ function PadView({ id }: { id: string }) {
         took(got);
       },
       // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
-      (e: Error) => (
-        setMissing(e.message), void zero.padsList().catch(() => {})
-      )
+      (e: Error) => {
+        setMissing(e.message);
+        return void zero.padsList().catch(() => {});
+      }
     );
   }, [seen, polled]);
 
@@ -259,7 +265,10 @@ function PadView({ id }: { id: string }) {
       }
     };
     addEventListener("pagehide", flush);
-    return () => (removeEventListener("pagehide", flush), flush());
+    return () => {
+      removeEventListener("pagehide", flush);
+      return flush();
+    };
   }, [id]);
 
   // Another workspace picked while a pad is open: its list, as the Mac goes back to its Scratchpads.
@@ -298,16 +307,14 @@ function PadView({ id }: { id: string }) {
   const writeAtEnd = () =>
     editor
       ?.chain()
-      .command(
-        ({ tr, state }) => (
-          state.doc.lastChild?.type.name === "paragraph" ||
-            tr.insert(
-              state.doc.content.size,
-              state.schema.nodes.paragraph.create()
-            ),
-          true
-        )
-      )
+      .command(({ tr, state }) => {
+        state.doc.lastChild?.type.name === "paragraph" ||
+          tr.insert(
+            state.doc.content.size,
+            state.schema.nodes.paragraph.create()
+          );
+        return true;
+      })
       .focus("end")
       .run();
   const read0 = pad && (
@@ -650,7 +657,8 @@ function Toolbar({
               link(e.currentTarget.value.trim());
             }
             if (e.key === "Escape") {
-              setLinking(false), editor?.commands.focus();
+              setLinking(false);
+              editor?.commands.focus();
             }
           }}
           placeholder="Paste a link, then Return"
@@ -725,12 +733,16 @@ function Title({
     renamed({ ...pad, title });
     (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then(
       (got) => renamed({ ...pad, title: got.title }),
-      (e: Error) => (renamed(pad), fail(e.message))
+      (e: Error) => {
+        renamed(pad);
+        return fail(e.message);
+      }
     );
   };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter") {
-      e.preventDefault(), done();
+      e.preventDefault();
+      done();
     }
     if (e.key === "Escape") {
       setDraft(null);

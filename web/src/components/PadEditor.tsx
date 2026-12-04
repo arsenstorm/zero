@@ -303,10 +303,9 @@ export default function PadEditor(props: PadEditorProps) {
       zero.loopsList().catch(() => {});
     }
   }, [live]);
-  useEffect(
-    () => void editor?.view.dispatch(editor.state.tr),
-    [loops, props.folded, editor]
-  );
+  useEffect(() => {
+    editor?.view.dispatch(editor.state.tr);
+  }, [loops, props.folded, editor]);
 
   return (
     // biome-ignore lint/a11y: a link's click; the keys' way to it is the caret and ⌘K.

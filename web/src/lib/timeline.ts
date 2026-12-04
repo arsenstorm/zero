@@ -832,19 +832,25 @@ export function shellWords(line: string) {
   let started = false;
   for (const c of line.trim()) {
     if (escaped) {
-      (word += c), (escaped = false);
+      word += c;
+      escaped = false;
     } else if (c === "\\" && quote !== "'") {
-      (escaped = true), (started = true);
+      escaped = true;
+      started = true;
     } else if (quote) {
       c === quote ? (quote = "") : (word += c);
     } else if (c === '"' || c === "'") {
-      (quote = c), (started = true);
+      quote = c;
+      started = true;
     } else if (c === " " || c === "\t" || c === "\n") {
       if (started) {
-        words.push(word), (word = ""), (started = false);
+        words.push(word);
+        word = "";
+        started = false;
       }
     } else {
-      (word += c), (started = true);
+      word += c;
+      started = true;
     }
   }
   if (started) {

@@ -39,7 +39,9 @@ const store = (
 ) => {
   let kept: Pairing | undefined;
   return {
-    put: async (value: Pairing) => void (kept = value),
+    put: async (value: Pairing) => {
+      kept = value;
+    },
     read: async () => back(kept!),
   };
 };
@@ -94,7 +96,10 @@ test("a write is done only once its transaction is: its request's success alone 
   const tx = {} as IDBTransaction;
   const request = { result: "r", onsuccess: null as null | (() => void) };
   let done: unknown = null;
-  void committed(tx, request as unknown as IDBRequest).then((r) => (done = r));
+  void committed(tx, request as unknown as IDBRequest).then((r) => {
+    done = r;
+    return done;
+  });
   request.onsuccess?.();
   await Promise.resolve();
   expect(done).toBeNull();
@@ -113,9 +118,13 @@ const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
   let kept: Pairing | undefined;
   const s = {
     removed: false,
-    put: async (value: Pairing) => void (kept = value),
+    put: async (value: Pairing) => {
+      kept = value;
+    },
     read: async () => back(kept!),
-    remove: async () => void (s.removed = true),
+    remove: async () => {
+      s.removed = true;
+    },
   };
   return s;
 };
@@ -205,7 +214,9 @@ test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-G
 const probing = (back: (kept: Pairing) => Pairing | undefined) => {
   let kept: Pairing | undefined;
   return {
-    put: async (value: Pairing) => void (kept = value),
+    put: async (value: Pairing) => {
+      kept = value;
+    },
     read: async () => back(kept!),
     remove: async () => {},
   };

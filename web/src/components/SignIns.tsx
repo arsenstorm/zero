@@ -116,12 +116,16 @@ export function Accounts() {
   const [adding, setAdding] = useState(false);
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
   const opener = useRef<HTMLElement | null>(null);
-  const from = (el: HTMLElement | null) => (opener.current = el);
+  const from = (el: HTMLElement | null) => {
+    opener.current = el;
+    return opener.current;
+  };
   // Where focus goes once an account is removed: its own ⋯ went with it.
   const add = useRef<HTMLButtonElement>(null);
   // A change that lands clears the line a refusal before it left.
-  const said = (what: string) => (work: Promise<unknown>) =>
-    void outcome(work, what, setError);
+  const said = (what: string) => (work: Promise<unknown>) => {
+    outcome(work, what, setError);
+  };
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   useEffect(() => {
@@ -152,7 +156,10 @@ export function Accounts() {
         <h2 className={partTitle}>Accounts</h2>
         <button
           className={ghost}
-          onClick={(e) => (from(e.currentTarget), setAdding(true))}
+          onClick={(e) => {
+            from(e.currentTarget);
+            setAdding(true);
+          }}
           ref={add}
           type="button"
         >
@@ -201,8 +208,14 @@ export function Accounts() {
                         key={signin.id}
                         makeDefault={() => makeDefault(signin)}
                         now={now}
-                        remove={(el) => (from(el), setRemoving(signin))}
-                        rename={(el) => (from(el), setRenaming(signin))}
+                        remove={(el) => {
+                          from(el);
+                          return setRemoving(signin);
+                        }}
+                        rename={(el) => {
+                          from(el);
+                          return setRenaming(signin);
+                        }}
                         signin={signin}
                         usage={listed.usage[signin.id]}
                       />
@@ -226,9 +239,10 @@ export function Accounts() {
         <RemoveAccount
           finalFocus={opener}
           onClose={() => setRemoving(null)}
-          run={(work) => (
-            (opener.current = add.current), said("remove it")(work)
-          )}
+          run={(work) => {
+            opener.current = add.current;
+            return said("remove it")(work);
+          }}
           signin={removing}
         />
       )}
@@ -536,8 +550,9 @@ export function Models() {
   // Where focus goes once a model is removed: its own ⋯ went with it.
   const add = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = () =>
-    void outcome(zero.loadSettings(), "read your models", setError);
+  const read = () => {
+    outcome(zero.loadSettings(), "read your models", setError);
+  };
   useEffect(() => {
     if (status === "ready") {
       read();
@@ -550,7 +565,10 @@ export function Models() {
         <h2 className={partTitle}>Models</h2>
         <button
           className={ghost}
-          onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))}
+          onClick={(e) => {
+            opener.current = e.currentTarget;
+            setAdding(true);
+          }}
           ref={add}
           type="button"
         >
@@ -588,7 +606,10 @@ export function Models() {
                         [],
                       accounts?.refused ?? {}
                     )}
-                    remove={(el) => ((opener.current = el), setRemoving(model))}
+                    remove={(el) => {
+                      opener.current = el;
+                      return setRemoving(model);
+                    }}
                   />
                 ))}
               </ul>
@@ -613,7 +634,10 @@ export function Models() {
         <RemoveModel
           added={added ?? []}
           finalFocus={opener}
-          gone={() => (opener.current = add.current)}
+          gone={() => {
+            opener.current = add.current;
+            return opener.current;
+          }}
           model={removing}
           onClose={() => setRemoving(null)}
         />
@@ -873,14 +897,14 @@ function RemoveModel({
       finalFocus={finalFocus}
       onClose={onClose}
       ready
-      submit={(e) => (
-        e.preventDefault(),
-        zero
+      submit={(e) => {
+        e.preventDefault();
+        return zero
           .setModels(
             added.filter((m) => !(m.cli === model.cli && m.id === model.id))
           )
-          .then(gone)
-      )}
+          .then(gone);
+      }}
       title={`Remove ${model.name}?`}
     />
   );

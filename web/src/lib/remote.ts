@@ -82,9 +82,10 @@ export async function relayPaired(): Promise<boolean> {
 /** Set once a join's pairing is kept (join.ts): a pairing gone after it is lost, not never made. */
 export const JOINED = "zero.joined";
 
-export const forgetRelay = () => (
-  localStorage.removeItem(JOINED), pairing.remove()
-);
+export const forgetRelay = () => {
+  localStorage.removeItem(JOINED);
+  return pairing.remove();
+};
 
 // The link's port: the browser's SharedWorker (one link for every tab), else a link of this tab's own. The worker is
 // asked once, within `PROBE.ms`, whether it sees the pairing: in Chrome on iOS (WKWebView) it doesn't see the tab's

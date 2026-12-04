@@ -71,7 +71,8 @@ const talk = (request: unknown) =>
     socket.on("data", (chunk) => {
       got += chunk;
       if (got.endsWith("\n")) {
-        resolve(got), socket.end();
+        resolve(got);
+        socket.end();
       }
     });
     socket.on("error", reject);

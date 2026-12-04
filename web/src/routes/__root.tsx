@@ -184,7 +184,9 @@ function App() {
   // Only once something on the page has had the focus: a page just loaded starts at its first stop, the skip link.
   const held = useRef(false);
   useEffect(() => {
-    const had = () => void (held.current = true);
+    const had = () => {
+      held.current = true;
+    };
     document.addEventListener("focusin", had);
     return () => document.removeEventListener("focusin", had);
   }, []);
@@ -196,7 +198,10 @@ function App() {
       (changes) => changes.some((c) => c.removedNodes.length) && land()
     );
     closed.observe(document.body, { childList: true });
-    return () => (clearTimeout(timer), closed.disconnect());
+    return () => {
+      clearTimeout(timer);
+      return closed.disconnect();
+    };
   }, [path]);
   if (!mounted) {
     return null;

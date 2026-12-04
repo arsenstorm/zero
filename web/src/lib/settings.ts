@@ -340,8 +340,14 @@ export const outcome = (
   say: (error: string | null) => void
 ): Promise<boolean> =>
   work.then(
-    () => (say(null), true),
-    (e) => (say(`Zero couldn't ${what}: ${text(e)}`), false)
+    () => {
+      say(null);
+      return true;
+    },
+    (e) => {
+      say(`Zero couldn't ${what}: ${text(e)}`);
+      return false;
+    }
   );
 /** A restart's refusal, for the page; the connection it closes (zero.ts) is the restart itself. */
 export const restartRefused = (e: unknown) =>

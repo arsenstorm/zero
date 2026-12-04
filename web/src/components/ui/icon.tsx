@@ -256,9 +256,10 @@ export const laterIcons = import("./icons-later").then((m) => {
     tell();
   }
 });
-const subscribe = (tell: () => void) => (
-  told.add(tell), () => told.delete(tell)
-);
+const subscribe = (tell: () => void) => {
+  told.add(tell);
+  return () => told.delete(tell);
+};
 const loaded = () => later !== null;
 
 export type IconName = keyof typeof icons | keyof typeof more;

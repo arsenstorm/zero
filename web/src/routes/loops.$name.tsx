@@ -144,7 +144,10 @@ function LoopView({ name }: { name: string }) {
       saved.current = { ...typed.current };
     };
     addEventListener("pagehide", flush);
-    return () => (removeEventListener("pagehide", flush), flush());
+    return () => {
+      removeEventListener("pagehide", flush);
+      return flush();
+    };
   }, [name]);
 
   if (missing && !loop) {

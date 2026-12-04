@@ -18,8 +18,9 @@ export function useBrowsersRead(read: () => void, key = "") {
     const ms = browsersEvery(seen);
     const every = ms ? setInterval(go, ms) : undefined;
     document.addEventListener("visibilitychange", go);
-    return () => (
-      clearInterval(every), document.removeEventListener("visibilitychange", go)
-    );
+    return () => {
+      clearInterval(every);
+      return document.removeEventListener("visibilitychange", go);
+    };
   }, [status, seen, key]);
 }

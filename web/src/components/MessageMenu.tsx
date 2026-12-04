@@ -33,7 +33,10 @@ export function MessageActions({
   const [said, setSaid] = useState<string | null>(null);
   const copy = () =>
     navigator.clipboard?.writeText(text).then(
-      () => (setCopied(true), setTimeout(() => setCopied(false), 1500)),
+      () => {
+        setCopied(true);
+        return setTimeout(() => setCopied(false), 1500);
+      },
       () => {}
     );
   function save() {
@@ -47,10 +50,10 @@ export function MessageActions({
       })
       .then(
         // Said for a moment, as Copied is; a failure stays until the next try.
-        () => (
-          setSaid("Saved to Scratchpads › Saved"),
-          setTimeout(() => setSaid(null), 3000)
-        ),
+        () => {
+          setSaid("Saved to Scratchpads › Saved");
+          return setTimeout(() => setSaid(null), 3000);
+        },
         (e) => setSaid(`Zero couldn't save it: ${errorText(e)}`)
       );
   }

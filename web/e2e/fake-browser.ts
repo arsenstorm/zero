@@ -59,9 +59,13 @@ export function webkitIndexedDB() {
                       isX25519(store.get(key)) ? null : store.get(key)
                     ),
                   put: (value: unknown, key: IDBValidKey) =>
-                    act(() => void store.set(key, value)),
+                    act(() => {
+                      store.set(key, value);
+                    }),
                   delete: (key: IDBValidKey) =>
-                    act(() => void store.delete(key)),
+                    act(() => {
+                      store.delete(key);
+                    }),
                 };
               },
             };
@@ -95,8 +99,12 @@ export function installPage(origin: string) {
     indexedDB: webkitIndexedDB(),
     localStorage: {
       getItem: (k: string) => kept.get(k) ?? null,
-      setItem: (k: string, v: string) => void kept.set(k, v),
-      removeItem: (k: string) => void kept.delete(k),
+      setItem: (k: string, v: string) => {
+        kept.set(k, v);
+      },
+      removeItem: (k: string) => {
+        kept.delete(k);
+      },
     },
     location: {
       origin,

@@ -22,13 +22,11 @@ export function Suggestions({
   hover: (i: number) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  useEffect(
-    () =>
-      void list.current
-        ?.querySelector(`#${CSS.escape(`${id}-${selected}`)}`)
-        ?.scrollIntoView({ block: "nearest" }),
-    [id, selected]
-  );
+  useEffect(() => {
+    list.current
+      ?.querySelector(`#${CSS.escape(`${id}-${selected}`)}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [id, selected]);
   return (
     <div
       aria-busy={loading || undefined}

@@ -44,7 +44,10 @@ if (typeof navigator !== "undefined") {
 }
 export const usePermission = () =>
   useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
     permission,
     () => "unsupported" as Permission
   );

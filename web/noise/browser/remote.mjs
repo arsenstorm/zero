@@ -143,7 +143,10 @@ async function onRelay({ relay, mac }) {
   ) {
     const opened = await new Promise((resolve) => {
       const ws = new WebSocket(`${relay}/phone/${mac}`);
-      ws.onopen = () => (ws.close(), resolve(true));
+      ws.onopen = () => {
+        ws.close();
+        return resolve(true);
+      };
       ws.onerror = () => resolve(false);
     });
     if (opened) {
@@ -187,11 +190,11 @@ async function inPage({ wasm, invite, steps }) {
     let ws;
     for (const until = Date.now() + 15_000; ; ) {
       ws = new WebSocket(`${invite.relay}/phone/${invite.mac}`);
-      const opened = await new Promise(
-        (resolve) => (
-          (ws.onopen = () => resolve(true)), (ws.onerror = () => resolve(false))
-        )
-      );
+      const opened = await new Promise((resolve) => {
+        ws.onopen = () => resolve(true);
+        ws.onerror = () => resolve(false);
+        return ws.onerror;
+      });
       if (opened) {
         break;
       }
@@ -215,7 +218,10 @@ async function inPage({ wasm, invite, steps }) {
     const frame = async (ms = 8000) => {
       const until = Date.now() + ms;
       while (!(frames.length || closed) && Date.now() < until) {
-        await new Promise((r) => ((wake = r), setTimeout(r, 100)));
+        await new Promise((r) => {
+          wake = r;
+          return setTimeout(r, 100);
+        });
       }
       return frames.shift() ?? null;
     };

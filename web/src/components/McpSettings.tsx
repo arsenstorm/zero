@@ -71,16 +71,15 @@ export function McpSettings() {
   // page: Skullet's Skeleton rewrites the elements it is handed, and a ref on one is lost.
   const add = useRef<HTMLElement | null>(null);
   const toAdd = () =>
-    requestAnimationFrame(
-      () => (
-        (add.current = document.querySelector<HTMLElement>(
-          "#zero-s-servers button"
-        )),
-        add.current?.focus()
-      )
-    );
-  const read = () =>
-    void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
+    requestAnimationFrame(() => {
+      add.current = document.querySelector<HTMLElement>(
+        "#zero-s-servers button"
+      );
+      add.current?.focus();
+    });
+  const read = () => {
+    outcome(zero.loadMcpServers(), "read its MCP servers", setError);
+  };
   useEffect(() => {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
     if (status === "ready") {
@@ -91,16 +90,18 @@ export function McpSettings() {
   const retry = error && !servers ? read : undefined;
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
-    const read = () =>
-      void (
-        zero.state.status === "ready" && zero.loadMcpServers().catch(() => {})
-      );
+    const read = () => {
+      zero.state.status === "ready" && zero.loadMcpServers().catch(() => {});
+    };
     addEventListener("focus", read);
     return () => removeEventListener("focus", read);
   }, []);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
-      () => (setError(null), zero.loadMcpServers()),
+      () => {
+        setError(null);
+        return zero.loadMcpServers();
+      },
       (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`)
     );
   const signIn = (s: McpServer) =>
@@ -252,16 +253,20 @@ export function McpSettings() {
         <EditServer
           finalFocus={add}
           kept={editing}
-          onClose={() => (setEditing(null), toAdd())}
+          onClose={() => {
+            setEditing(null);
+            toAdd();
+          }}
           saved={() => zero.loadMcpServers().catch(() => {})}
         />
       )}
       {signing && (
         <SignIn
           {...signing}
-          onClose={() => (
-            setSigning(null), void zero.loadMcpServers().catch(() => {})
-          )}
+          onClose={() => {
+            setSigning(null);
+            void zero.loadMcpServers().catch(() => {});
+          }}
           relayed={relayed}
         />
       )}

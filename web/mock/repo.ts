@@ -328,7 +328,10 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
     watchers.set(ws, (watchers.get(ws) ?? new Set()).add(r.session));
     return null;
   },
-  unwatchFiles: (ws, r) => (watchers.get(ws)?.delete(r.session), null),
+  unwatchFiles: (ws, r) => {
+    watchers.get(ws)?.delete(r.session);
+    return null;
+  },
 };
 
 // The fake agent edits two files mid-turn (one a line near store.ts's top, which must not move the open diff's

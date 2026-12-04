@@ -7,7 +7,11 @@ test("a copy goes to the clipboard and says nothing", async () => {
   const said: string[] = [];
   let held = "";
   await copyWith(
-    { writeText: async (text) => void (held = text) },
+    {
+      writeText: async (text) => {
+        held = text;
+      },
+    },
     "zero://pad/p1",
     (s) => said.push(s)
   );

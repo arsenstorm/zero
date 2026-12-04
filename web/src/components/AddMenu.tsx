@@ -26,7 +26,10 @@ export default function AddMenu({
       rows.current?.querySelector("button")?.focus();
     }
   }, [page]);
-  const back = () => ((returned.current = true), setPage("add"));
+  const back = () => {
+    returned.current = true;
+    return setPage("add");
+  };
   if (page === "files" && session) {
     return <Files back={back} insert={insert} session={session} />;
   }
@@ -144,7 +147,9 @@ function Files({
       (got) => live && setAt(got),
       (e) => live && setProblem(`Zero couldn't open it: ${errorText(e)}`)
     );
-    return () => void (live = false);
+    return () => {
+      live = false;
+    };
   }, [session, path]);
   const join = (name: string) => (path ? `${path}/${name}` : name);
   return (

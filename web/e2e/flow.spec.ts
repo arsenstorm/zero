@@ -126,7 +126,10 @@ test.describe.configure({ mode: "serial" });
 let page: Page;
 // /new's code, held back until the first New task is half typed.
 let release = () => {};
-const held = new Promise<void>((done) => (release = done));
+const held = new Promise<void>((done) => {
+  release = done;
+  return release;
+});
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   // On the mock, the page's clock is the mock's.
@@ -725,7 +728,8 @@ function talk(path: string, request: unknown): Promise<unknown> {
     socket.on("data", (chunk) => {
       got += chunk;
       if (got.endsWith("\n")) {
-        resolve(JSON.parse(got)), socket.end();
+        resolve(JSON.parse(got));
+        socket.end();
       }
     });
     socket.on("error", reject);
@@ -1558,22 +1562,20 @@ test("a task's account, between turns only", async () => {
     [first, second] = ["Check key one", "Check key two"];
     const answers = await page.evaluate(
       async (labels) => {
-        const db = await new Promise<IDBDatabase>(
-          (resolve) =>
-            (indexedDB.open("zero").onsuccess = (e) =>
-              resolve((e.target as IDBOpenDBRequest).result))
-        );
+        const db = await new Promise<IDBDatabase>((resolve) => {
+          indexedDB.open("zero").onsuccess = (e) =>
+            resolve((e.target as IDBOpenDBRequest).result);
+          return indexedDB.open("zero").onsuccess;
+        });
         const key = await new Promise<{
           privateKey: CryptoKey;
           publicKey: string;
-        }>(
-          (resolve) =>
-            (db
-              .transaction("keys")
-              .objectStore("keys")
-              .get("browser").onsuccess = (e) =>
-              resolve((e.target as IDBRequest).result))
-        );
+        }>((resolve) => {
+          db.transaction("keys").objectStore("keys").get("browser").onsuccess =
+            (e) => resolve((e.target as IDBRequest).result);
+          return db.transaction("keys").objectStore("keys").get("browser")
+            .onsuccess;
+        });
         const socket = new WebSocket(`ws://${location.host}/ws`);
         const answers: unknown[] = [];
         return new Promise<unknown[]>((resolve) => {
@@ -1616,7 +1618,8 @@ test("a task's account, between turns only", async () => {
               "id" in message &&
               answers.push(message.ok || message.error) === labels.length
             ) {
-              resolve(answers), socket.close();
+              resolve(answers);
+              socket.close();
             }
           };
         });
@@ -1875,18 +1878,17 @@ test("a used pair link leaves this browser's own pairing", async ({
   await other.goto(`/#${link?.split("?")[1]}`);
   const kept = () =>
     other.evaluate(async () => {
-      const db = await new Promise<IDBDatabase>(
-        (resolve) =>
-          (indexedDB.open("zero").onsuccess = (e) =>
-            resolve((e.target as IDBOpenDBRequest).result))
-      );
+      const db = await new Promise<IDBDatabase>((resolve) => {
+        indexedDB.open("zero").onsuccess = (e) =>
+          resolve((e.target as IDBOpenDBRequest).result);
+        return indexedDB.open("zero").onsuccess;
+      });
       const get = (key: string) =>
-        new Promise(
-          (resolve) =>
-            (db.transaction("keys").objectStore("keys").get(key).onsuccess = (
-              e
-            ) => resolve((e.target as IDBRequest).result))
-        );
+        new Promise((resolve) => {
+          db.transaction("keys").objectStore("keys").get(key).onsuccess = (e) =>
+            resolve((e.target as IDBRequest).result);
+          return db.transaction("keys").objectStore("keys").get(key).onsuccess;
+        });
       return {
         browser: !!(await get("browser")),
         relay: !!(await get("relay")),
@@ -3273,7 +3275,10 @@ test("notifications: told while away, a click opens the task, read settles Repli
   // Away: the next reply is told, with the task's name and its words.
   const message = page.getByLabel("Message");
   await message.fill("And once more");
-  await page.evaluate(() => ((window as any).away = true));
+  await page.evaluate(() => {
+    (window as any).away = true;
+    return (window as any).away;
+  });
   await message.press("Enter");
   await expect
     .poll(() =>
@@ -3294,7 +3299,10 @@ test("notifications: told while away, a click opens the task, read settles Repli
 
   // A click opens the task from elsewhere, and back at it, its reply is read.
   await tasks.getByRole("link", { name: "New task" }).click();
-  await page.evaluate(() => ((window as any).away = false));
+  await page.evaluate(() => {
+    (window as any).away = false;
+    return (window as any).away;
+  });
   await page.evaluate(() => (window as any).notes[0].onclick());
   await expect(page).toHaveURL(new RegExp(`/t/${id}$`, "u"));
   expect(await page.evaluate(() => (window as any).notes[0].closed)).toBe(true);
@@ -3304,7 +3312,10 @@ test("notifications: told while away, a click opens the task, read settles Repli
   const tags = () =>
     page.evaluate(() => (window as any).notes.map((n: any) => n.options.tag));
   // A note only tells: nothing.
-  await page.evaluate(() => ((window as any).away = true));
+  await page.evaluate(() => {
+    (window as any).away = true;
+    return (window as any).away;
+  });
   await note(id, "Looking into it");
   await page.waitForTimeout(500);
   expect(await tags()).toEqual([id]);
@@ -3318,7 +3329,10 @@ test("notifications: told while away, a click opens the task, read settles Repli
     await page.evaluate(() => (window as any).notes[1].options.body)
   ).not.toMatch(REPLIED);
   await expect(page).toHaveTitle(`(${needing + 1}) Zero`);
-  await page.evaluate(() => ((window as any).away = false));
+  await page.evaluate(() => {
+    (window as any).away = false;
+    return (window as any).away;
+  });
   await page
     .getByRole("region", { name: "Ask" })
     .getByRole("button", { name: YES })
@@ -3329,7 +3343,10 @@ test("notifications: told while away, a click opens the task, read settles Repli
     .toBe(true);
 
   // An ask no task asked (a terminal's `zero ask`): told as its agent's, opening the Inbox; answered there, closed.
-  await page.evaluate(() => ((window as any).away = true));
+  await page.evaluate(() => {
+    (window as any).away = true;
+    return (window as any).away;
+  });
   const terminal = {
     name: "terminal-notify",
     host: "mac",
@@ -3349,7 +3366,10 @@ test("notifications: told while away, a click opens the task, read settles Repli
       (window as any).notes.at(-1).options.body,
     ])
   ).toEqual(["terminal-notify", "Deploy the docs now?"]);
-  await page.evaluate(() => ((window as any).away = false));
+  await page.evaluate(() => {
+    (window as any).away = false;
+    return (window as any).away;
+  });
   await page.evaluate(() => (window as any).notes.at(-1).onclick());
   await expect(page).toHaveURL(INBOX_PATH);
   const inbox = page.getByRole("region", { name: "Waiting on you" });

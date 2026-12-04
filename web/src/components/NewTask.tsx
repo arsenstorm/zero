@@ -55,14 +55,19 @@ let first = "";
 let attached: string[] = [];
 const draft = {
   get: () => first,
-  set: (text: string) => void (first = text),
+  set: (text: string) => {
+    first = text;
+  },
   images: () => attached,
-  setImages: (paths: string[]) => void (attached = paths),
+  setImages: (paths: string[]) => {
+    attached = paths;
+  },
 };
 // New task's box with these words in it, the next time it opens (Later's Start a task from this).
 // Before what is typed there already, never over it; the same words twice are put once.
-export const startFrom = (text: string) =>
-  void (first = first.includes(text) ? first : givenBack(text, first));
+export const startFrom = (text: string) => {
+  first = first.includes(text) ? first : givenBack(text, first);
+};
 
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
@@ -98,13 +103,12 @@ export function NewTask({ home }: { home?: boolean }) {
   const [browsers, setBrowsers] = useState<
     { id: string; name: string; used: boolean; connected?: boolean }[]
   >([]);
-  useBrowsersRead(
-    () =>
-      void zero.call("browsers").then(
-        (b) => setBrowsers(b as typeof browsers),
-        () => {}
-      )
-  );
+  useBrowsersRead(() => {
+    zero.call("browsers").then(
+      (b) => setBrowsers(b as typeof browsers),
+      () => {}
+    );
+  });
   const connected = browsers.filter((b) => b.connected);
   const offered = takesPicks(browsers) && connected.length > 1;
   const usual = connected.find((b) => b.used)?.id ?? "";
@@ -216,16 +220,15 @@ export function NewTask({ home }: { home?: boolean }) {
                 const shown = () =>
                   router.state.location.pathname === `/t/${id}`;
                 started.then(
-                  (made) =>
-                    void (
-                      made !== id &&
+                  (made) => {
+                    made !== id &&
                       shown() &&
                       navigate({
                         to: "/t/$id",
                         params: { id: made },
                         replace: true,
-                      })
-                    ),
+                      });
+                  },
                   (e) => {
                     zero.fail(`Zero couldn't start it: ${errorText(e)}`);
                     // The words back in New task's box, wherever the user is now; its page only if the task's still shows.

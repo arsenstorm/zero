@@ -766,17 +766,17 @@ export async function link(
   const timed = <T>(ms: number, run: (done: (v: T) => void) => void) =>
     new Promise<T | "late">((resolve) => {
       const timer = setTimeout(() => resolve("late"), ms);
-      run((v) => (clearTimeout(timer), resolve(v)));
+      run((v) => {
+        clearTimeout(timer);
+        return resolve(v);
+      });
     });
   const started = performance.now();
-  const opened = await timed<string>(
-    wait.open,
-    (done) => (
-      (up = () => done("up")),
-      (down = (why) => done(`down: ${why}`)),
-      link.postMessage({ type: "open" })
-    )
-  );
+  const opened = await timed<string>(wait.open, (done) => {
+    up = () => done("up");
+    down = (why) => done(`down: ${why}`);
+    return link.postMessage({ type: "open" });
+  });
   const ms = () => `${Math.round(performance.now() - started)} ms`;
   lines.push({
     name: "Link: opened",
@@ -805,18 +805,18 @@ export async function link(
     const at = performance.now();
     const first =
       op === "subscribe"
-        ? timed<number>(wait.board, (done) => (board = done))
+        ? timed<number>(wait.board, (done) => {
+            board = done;
+            return board;
+          })
         : null;
-    const got = await timed<string>(
-      wait.answer,
-      (done) => (
-        answers.set(id, done),
-        link.postMessage({
-          type: "line",
-          text: JSON.stringify({ ...fields, op, id }),
-        })
-      )
-    );
+    const got = await timed<string>(wait.answer, (done) => {
+      answers.set(id, done);
+      return link.postMessage({
+        type: "line",
+        text: JSON.stringify({ ...fields, op, id }),
+      });
+    });
     const took = `${Math.round(performance.now() - at)} ms`;
     if (got === "late") {
       lines.push({

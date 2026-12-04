@@ -37,7 +37,10 @@ export function GeneralSettings() {
           <Choice
             choices={appearances}
             label={setting("theme").title}
-            onChange={(a) => (setAppearance(a), setChosen(a))}
+            onChange={(a) => {
+              setAppearance(a);
+              setChosen(a);
+            }}
             value={appearance}
           />
         </Row>
@@ -64,14 +67,14 @@ export function GeneralSettings() {
           <button
             className={control}
             disabled={restarting}
-            onClick={() => (
-              setRestarting(true),
-              setRefused(null),
+            onClick={() => {
+              setRestarting(true);
+              setRefused(null);
               zero
                 .restart()
                 .catch((e) => setRefused(restartRefused(e)))
-                .finally(() => setRestarting(false))
-            )}
+                .finally(() => setRestarting(false));
+            }}
             type="button"
           >
             Restart

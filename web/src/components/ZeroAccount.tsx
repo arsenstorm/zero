@@ -121,13 +121,13 @@ function useAllow() {
     const mine = turn.current;
     const current = () => turn.current === mine;
     const stop = new AbortController();
-    const cancel = () => (
-      stop.abort(),
-      (turn.current += 1),
-      setHeld(null),
-      setPending(false),
-      cancelled?.()
-    );
+    const cancel = () => {
+      stop.abort();
+      turn.current += 1;
+      setHeld(null);
+      setPending(false);
+      return cancelled?.();
+    };
     setHeld(null);
     setPending(true);
     // An Allow zerod refuses keeps the step waiting (it can still be allowed on the machine), its reason under it.
@@ -141,11 +141,12 @@ function useAllow() {
       };
       const allow =
         allowing &&
-        (() =>
-          void allowing().then(
+        (() => {
+          allowing().then(
             (refused) =>
               current() && refused && setHeld({ ...held, allow, refused })
-          ));
+          );
+        });
       return current() && setHeld({ ...held, allow });
     };
     const answered = () => current() && setHeld(null);
@@ -306,14 +307,14 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     session().then(
       // No one signed in: sign-up first, unless there is something to say (then it was a sign-in that ended), or the
       // link asked for sign-in (#in: the pairing page's "Sign in to join your machines").
-      (who) => (
-        setError(null),
-        setStep(
+      (who) => {
+        setError(null);
+        return setStep(
           who
             ? { kind: "in", who, note }
             : { kind: "out", mode: first ?? (note ? "in" : "up"), note }
-        )
-      ),
+        );
+      },
       (e: Error) => setError(e.message)
     );
   // From the router's location, so a link opened in a tab already on this page (only its fragment changes) counts too.
@@ -529,22 +530,37 @@ function SignedOut({
   const run = (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
-    work().catch((e: Error) => (setError(e.message), setBusy(false)));
+    work().catch((e: Error) => {
+      setError(e.message);
+      return setBusy(false);
+    });
   };
-  const to = (next: Mode) => (setMode(next), setError(null));
+  const to = (next: Mode) => {
+    setMode(next);
+    return setError(null);
+  };
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email"));
     const secret = String(form.get("password") ?? "");
     if (mode === "up") {
-      return run(async () => (await signUp(email, secret), check(email, "up")));
+      return run(async () => {
+        await signUp(email, secret);
+        return check(email, "up");
+      });
     }
     if (mode === "in") {
-      return run(async () => (await signIn(email, secret), await signedIn()));
+      return run(async () => {
+        await signIn(email, secret);
+        return await signedIn();
+      });
     }
     if (mode === "forgot") {
-      return run(async () => (await askReset(email), check(email, "reset")));
+      return run(async () => {
+        await askReset(email);
+        return check(email, "reset");
+      });
     }
     // A Secret Key typed here never leaves the page (lib/join codeProblem).
     const typed = String(form.get("code"));
@@ -600,7 +616,10 @@ function SignedOut({
             className={`${primary} flex items-center gap-1.5`}
             disabled={busy}
             onClick={() =>
-              run(async () => (await signInWithPasskey(), await signedIn()))
+              run(async () => {
+                await signInWithPasskey();
+                return await signedIn();
+              })
             }
             type="button"
           >
@@ -735,7 +754,10 @@ function Verify({
   const run = (work: Promise<unknown>, note?: string) =>
     work.then(
       () => done(note),
-      (e: Error) => (setError(e.message), setBusy(false))
+      (e: Error) => {
+        setError(e.message);
+        return setBusy(false);
+      }
     );
   useEffect(() => {
     if (changing) {
@@ -758,17 +780,17 @@ function Verify({
   return (
     <form
       className="flex max-w-sm flex-col gap-3"
-      onSubmit={(e) => (
-        e.preventDefault(),
-        setBusy(true),
-        setError(null),
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
         run(
           confirmEmail(
             token,
             String(new FormData(e.currentTarget).get("password"))
           )
-        )
-      )}
+        );
+      }}
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Confirm your e-mail</h2>
@@ -810,7 +832,10 @@ function Reset({ token, done }: { token: string; done: () => void }) {
         resetPassword(
           token,
           String(new FormData(e.currentTarget).get("password"))
-        ).then(done, (e: Error) => (setError(e.message), setBusy(false)));
+        ).then(done, (e: Error) => {
+          setError(e.message);
+          return setBusy(false);
+        });
       }}
     >
       <div className="flex flex-col gap-1.5">
@@ -859,7 +884,11 @@ function useKept(kit: string, file: string) {
   const [refused, setRefused] = useState(false);
   const copy = (value: string) =>
     (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(
-      () => (setKept(true), setCopied(true), setRefused(false)),
+      () => {
+        setKept(true);
+        setCopied(true);
+        return setRefused(false);
+      },
       () => setRefused(true)
     );
   const said = refused ? (
@@ -867,7 +896,10 @@ function useKept(kit: string, file: string) {
       This browser didn't copy it. Select it above and copy it yourself.
     </p>
   ) : null;
-  const print = () => (window.print(), setKept(true));
+  const print = () => {
+    window.print();
+    return setKept(true);
+  };
   // What Print prints (emergency-kit.css): the kit alone.
   const page = createPortal(
     <pre className="hidden" id="emergency-kit">
@@ -1111,7 +1143,12 @@ function OfferPasskey({
   return (
     <div className="flex max-w-lg flex-col gap-4">
       {adding && !sensitive.asking && (
-        <Adding cancel={() => (adding.abort(), setAdding(null))} />
+        <Adding
+          cancel={() => {
+            adding.abort();
+            return setAdding(null);
+          }}
+        />
       )}
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">
@@ -1145,7 +1182,10 @@ function OfferPasskey({
         <Again
           email={email}
           {...sensitive.asking}
-          onClose={() => (sensitive.setAsking(null), setAdding(null))}
+          onClose={() => {
+            sensitive.setAsking(null);
+            setAdding(null);
+          }}
           passkey={false}
         />
       )}
@@ -1225,7 +1265,10 @@ function SignedIn({
   useEffect(() => {
     load();
     // The Mac this browser is paired with through the relay: the one it has joined.
-    pairing.get().then((p) => (setMac(p?.mac ?? null), setKept(!!p)));
+    pairing.get().then((p) => {
+      setMac(p?.mac ?? null);
+      return setKept(!!p);
+    });
   }, []);
   // Asked once connected: before that every call is refused.
   useEffect(() => {
@@ -1295,9 +1338,10 @@ function SignedIn({
           return newKey(done.key, keysCount ? "in" : "passkey");
         }
         load();
-        keptHere().then(
-          (k) => (setHere(k), k && !k.secretKey && setAsk("set"))
-        );
+        keptHere().then((k) => {
+          setHere(k);
+          return k && !k.secretKey && setAsk("set");
+        });
       },
       (e) => {
         if (again(e)) {
@@ -1331,12 +1375,12 @@ function SignedIn({
     setError(null);
     allow.run(
       (hold) => keepSecretKey(symbolsOf(typed)!, network!, email, hold),
-      () => (
-        setHere((h) => h && { ...h, secretKey: true }),
-        setSaid(
+      () => {
+        setHere((h) => h && { ...h, secretKey: true });
+        return setSaid(
           "This machine keeps your Secret Key now. Browsers join it with that key."
-        )
-      ),
+        );
+      },
       (e) => setError(e.message)
     );
   }
@@ -1574,14 +1618,22 @@ function SignedIn({
       </Skeleton>
       <Statement />
       {adding && !sensitive.asking && (
-        <Adding cancel={() => (adding.abort(), setAdding(null))} />
+        <Adding
+          cancel={() => {
+            adding.abort();
+            return setAdding(null);
+          }}
+        />
       )}
       {sensitive.asking && (
         <Again
           email={email}
           {...sensitive.asking}
           cancelled={load}
-          onClose={() => (sensitive.setAsking(null), setAdding(null))}
+          onClose={() => {
+            sensitive.setAsking(null);
+            setAdding(null);
+          }}
           passkey={keysCount > 0}
         />
       )}
@@ -1698,7 +1750,10 @@ function SignedIn({
             sensitive.run(
               () => removePasskey(gone),
               load,
-              (e) => (setError(e.message), load())
+              (e) => {
+                setError(e.message);
+                return load();
+              }
             );
           }}
           title="Remove this key?"
@@ -1828,14 +1883,20 @@ function Again({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = (work: Promise<unknown>) => (
-    setBusy(true),
-    setError(null),
-    work.then(
-      () => (onClose(), retry()),
-      (e: Error) => (setError(e.message), setBusy(false))
-    )
-  );
+  const run = (work: Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    return work.then(
+      () => {
+        onClose();
+        return retry();
+      },
+      (e: Error) => {
+        setError(e.message);
+        return setBusy(false);
+      }
+    );
+  };
   const strong = mode === "strong";
   return (
     <Dialog
@@ -1845,15 +1906,15 @@ function Again({
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form
           className="flex flex-col gap-4"
-          onSubmit={(e) => (
-            e.preventDefault(),
+          onSubmit={(e) => {
+            e.preventDefault();
             run(
               signIn(
                 email,
                 String(new FormData(e.currentTarget).get("password"))
               )
-            )
-          )}
+            );
+          }}
         >
           <div className="flex flex-col gap-1.5">
             <DialogTitle>Confirm it's you</DialogTitle>

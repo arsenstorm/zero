@@ -259,7 +259,10 @@ function useSearch() {
   };
   return {
     query,
-    setQuery: (q: string) => (setQuery(q), setAt(0)),
+    setQuery: (q: string) => {
+      setQuery(q);
+      return setAt(0);
+    },
     found,
     picked,
     onKeyDown,
@@ -662,7 +665,8 @@ export function InlineName({
         if (e.key === "Enter") {
           finish(true);
         } else if (e.key === "Escape") {
-          e.preventDefault(), finish(false);
+          e.preventDefault();
+          finish(false);
         }
       }}
       ref={input}
@@ -787,8 +791,9 @@ export function useSettings() {
   const settings = useZero((s) => s.settings);
   const [error, setError] = useState<string | null>(null);
   // A read that lands clears the line: a refusal before the link was back isn't said for good.
-  const read = () =>
-    void outcome(zero.loadSettings(), "read the settings", setError);
+  const read = () => {
+    outcome(zero.loadSettings(), "read the settings", setError);
+  };
   useEffect(() => {
     if (status === "ready") {
       read();
@@ -1095,7 +1100,10 @@ function CompactWindow({
           className={`${field} aria-[invalid=true]:border-red h-11! w-24! rounded-lg! md:h-8!`}
           data-1p-ignore
           onBlur={done}
-          onChange={(e) => (setText(e.target.value), setWrong(false))}
+          onChange={(e) => {
+            setText(e.target.value);
+            setWrong(false);
+          }}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           placeholder="350k"
           title={
@@ -1251,14 +1259,10 @@ export function WorkspacesSettings() {
       return;
     }
     setNoProjects(false);
-    zero
-      .projectFolders()
-      .catch(
-        (e: Error) => (
-          setNoProjects(true),
-          setError(`Zero couldn't list the projects: ${e.message}`)
-        )
-      );
+    zero.projectFolders().catch((e: Error) => {
+      setNoProjects(true);
+      return setError(`Zero couldn't list the projects: ${e.message}`);
+    });
   }, [status]);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
@@ -1393,10 +1397,17 @@ function useConnections() {
   const [error, setError] = useState<string | null>(null);
   const run = <T,>(what: string, work: Promise<T>) =>
     work.then(
-      (v) => (setError(null), v),
-      (e: Error) => void setError(`Zero couldn't ${what}: ${e.message}`)
+      (v) => {
+        setError(null);
+        return v;
+      },
+      (e: Error) => {
+        setError(`Zero couldn't ${what}: ${e.message}`);
+      }
     );
-  const read = () => void run("read the connections", zero.loadIntegrations());
+  const read = () => {
+    run("read the connections", zero.loadIntegrations());
+  };
   useEffect(() => {
     if (status === "ready") {
       read();
@@ -1561,7 +1572,10 @@ export function LinearSettings() {
       2000
     );
     const enough = setTimeout(() => setWaiting(null), 5 * 60_000);
-    return () => (clearInterval(again), clearTimeout(enough));
+    return () => {
+      clearInterval(again);
+      return clearTimeout(enough);
+    };
   }, [waiting, integrations?.linear]);
   async function connect() {
     if (waiting) {

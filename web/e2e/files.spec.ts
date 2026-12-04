@@ -121,7 +121,10 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
   // Live: the agent edits store.ts mid-turn; the open diff reads it again in place, its scroll where the user left it.
   const scroller = panel.locator(".overflow-auto").first();
   if (!phone) {
-    await scroller.evaluate((el) => (el.scrollTop = 600));
+    await scroller.evaluate((el) => {
+      el.scrollTop = 600;
+      return el.scrollTop;
+    });
   }
   await box.fill("Go on");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -185,7 +188,10 @@ test("the folder: a tree, a file, ignored files on demand", async ({
   await panel.getByRole("button", { name: "store.ts" }).click();
   await expect(codeLines(page).first()).toBeVisible();
   const scroller = panel.locator(".overflow-auto");
-  await scroller.evaluate((el) => (el.scrollTop = 3000));
+  await scroller.evaluate((el) => {
+    el.scrollTop = 3000;
+    return el.scrollTop;
+  });
   await page.waitForTimeout(300);
   // The turn is sent from the composer under the panel (on a phone, the panel closed and opened again around it).
   const phone = test.info().project.name.endsWith("phone");
@@ -202,7 +208,10 @@ test("the folder: a tree, a file, ignored files on demand", async ({
   } else {
     expect(await scroller.evaluate((el) => el.scrollTop)).toBe(3000);
   }
-  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await scroller.evaluate((el) => {
+    el.scrollTop = 0;
+    return el.scrollTop;
+  });
   await expect(
     page.locator("diffs-container").getByText("(edit")
   ).toBeVisible();

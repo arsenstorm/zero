@@ -261,7 +261,10 @@ try {
     const lines = [];
     const s = new RemoteSocket();
     s.onmessage = ({ data }) => lines.push(JSON.parse(data));
-    await new Promise((r) => (s.onclose = r));
+    await new Promise((r) => {
+      s.onclose = r;
+      return s.onclose;
+    });
     const { pairing } = await import("/src/lib/remote-link.ts");
     return { lines, kept: !!(await pairing.get()) };
   }, undefined);

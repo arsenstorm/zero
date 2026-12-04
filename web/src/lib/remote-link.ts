@@ -287,7 +287,10 @@ export async function keepsPlain(
 }
 
 let plainHere: Promise<boolean> | null = null;
-const keepsPlainHere = () => (plainHere ??= keepsPlain());
+const keepsPlainHere = () => {
+  plainHere ??= keepsPlain();
+  return plainHere;
+};
 
 /**
  * Whether this browser keeps Zero's key at all, before anyone signs in or pairs: a throwaway one kept the way newKey
@@ -304,7 +307,10 @@ export const canKeep = (
 
 let keeps: Promise<boolean> | null = null;
 /** canKeep, once a page. */
-export const keepsKeys = () => (keeps ??= canKeep());
+export const keepsKeys = () => {
+  keeps ??= canKeep();
+  return keeps;
+};
 
 // The key kept works: unwrapped (or as kept before the wrap), one X25519 with its own public half.
 async function usable(kept: Pairing) {
@@ -359,11 +365,13 @@ const wasm = new URL("../../noise/out/zero_noise.wasm", import.meta.url);
  *  failed as the page woke isn't the answer for good). */
 export function askedOnce<T>(make: () => Promise<T>): () => Promise<T> {
   let got: Promise<T> | null = null;
-  return () =>
-    (got ??= make().catch((error) => {
+  return () => {
+    got ??= make().catch((error) => {
       got = null;
       throw error;
-    }));
+    });
+    return got;
+  };
 }
 
 const module = askedOnce(() =>

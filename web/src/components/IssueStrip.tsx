@@ -233,7 +233,10 @@ function Row({
         <button
           aria-expanded={open}
           className="shrink-0 truncate text-left font-medium"
-          onClick={(e) => (e.stopPropagation(), expand())}
+          onClick={(e) => {
+            e.stopPropagation();
+            expand();
+          }}
           type="button"
         >
           {issue.ticket}

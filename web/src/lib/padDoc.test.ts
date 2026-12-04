@@ -55,17 +55,14 @@ test("nothing changed, nothing rewritten", () => {
 });
 
 test("a block changed: every other block keeps its letters", () => {
-  const out = write(
-    hard,
-    (n) => (
-      (n[n.findIndex(head)] = {
-        type: "heading",
-        attrs: { level: 2 },
-        content: [{ type: "text", text: "Moves" }],
-      }),
-      n
-    )
-  );
+  const out = write(hard, (n) => {
+    n[n.findIndex(head)] = {
+      type: "heading",
+      attrs: { level: 2 },
+      content: [{ type: "text", text: "Moves" }],
+    };
+    return n;
+  });
   expect(out).toBe(hard.replace("## Steps", "## Moves"));
 });
 

@@ -80,9 +80,15 @@ function subscribe(listener: () => void) {
     started = true;
     // Not at load: the page just came from the server. The first ask is the first time it comes back in front.
     asked = Date.now();
-    document.addEventListener("visibilitychange", () => void ask("front"));
-    addEventListener("focus", () => void ask("front"));
-    setInterval(() => void ask("clock"), EVERY);
+    document.addEventListener("visibilitychange", () => {
+      ask("front");
+    });
+    addEventListener("focus", () => {
+      ask("front");
+    });
+    setInterval(() => {
+      ask("clock");
+    }, EVERY);
   }
   return () => listeners.delete(listener);
 }

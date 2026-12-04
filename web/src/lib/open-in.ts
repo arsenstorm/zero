@@ -56,13 +56,22 @@ export function openTargets(
   // An answer that doesn't come doesn't hold the menu: none this time, asked again the next.
   let answered = false;
   const late = new Promise<OpenTarget[]>((resolve) =>
-    setTimeout(() => (answered || read.delete(session), resolve([])), wait)
+    setTimeout(() => {
+      answered || read.delete(session);
+      resolve([]);
+    }, wait)
   );
   const asked = zero.call("openTargets", { session }).then(
     (list) => (Array.isArray(list) ? (list as OpenTarget[]) : []),
     () => []
   );
-  const first = Promise.race([asked.finally(() => (answered = true)), late]);
+  const first = Promise.race([
+    asked.finally(() => {
+      answered = true;
+      return answered;
+    }),
+    late,
+  ]);
   read.set(session, first);
   return first;
 }

@@ -74,9 +74,9 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
           detail="Its tasks are Zero's again."
           onClose={() => setDeleting(null)}
           // Closes at once: the workspace goes from the lists (zero.guess); refused, it comes back and `fail` says why.
-          run={async () =>
-            void run("delete it", zero.deleteWorkspace(deleting.id))
-          }
+          run={async () => {
+            run("delete it", zero.deleteWorkspace(deleting.id));
+          }}
           title={`Delete ${deleting.name}?`}
         />
       )}

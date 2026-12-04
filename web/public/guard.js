@@ -181,6 +181,9 @@ const GUARD_URL = /https?:\/\/\S+/gu;
   // For the app's own error screen: whether an error is a file gone, and the reload that reads past the cache.
   window.zeroGuard = {
     missing: (message) => GUARD_MISSING.test(String(message)),
-    reload: () => (mark(), reload([])),
+    reload: () => {
+      mark();
+      return reload([]);
+    },
   };
 })();

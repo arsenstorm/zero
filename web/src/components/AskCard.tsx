@@ -165,10 +165,12 @@ const turn =
 // next answer doesn't start again from the top of the page. When: a card that comes later has nothing to do with it.
 let carried = 0;
 // Only from the keyboard (a visible focus): a click focuses a row in Chrome too, and a stray Enter would then answer.
-const remember = () =>
-  (carried = document.activeElement?.matches("[data-ask] :focus-visible")
+const remember = () => {
+  carried = document.activeElement?.matches("[data-ask] :focus-visible")
     ? Date.now()
-    : 0);
+    : 0;
+  return carried;
+};
 
 // The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
 // run's button shows only once it starts. `on` false (a card that approves, carriesFocus): no control takes the focus,

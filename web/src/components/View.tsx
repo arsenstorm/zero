@@ -10,7 +10,10 @@ export function useView() {
   );
   return [
     view,
-    (next: View) => (localStorage.setItem(KEY, next), set(next)),
+    (next: View) => {
+      localStorage.setItem(KEY, next);
+      return set(next);
+    },
   ] as const;
 }
 

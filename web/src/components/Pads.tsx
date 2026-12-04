@@ -138,13 +138,15 @@ export function PadsPage({
   const [trashOpen, setTrash] = useState(
     () => localStorage.getItem(TRASH) === "1"
   );
-  const setTrashOpen = (on: boolean) => (
-    localStorage.setItem(TRASH, on ? "1" : "0"), setTrash(on)
-  );
+  const setTrashOpen = (on: boolean) => {
+    localStorage.setItem(TRASH, on ? "1" : "0");
+    return setTrash(on);
+  };
   const go = (id: string) => navigate({ to: "/pads/$id", params: { id } });
-  const create = () => (
-    setProblem(null), tried(setProblem, newPad(folder, workspace, go))
-  );
+  const create = () => {
+    setProblem(null);
+    return tried(setProblem, newPad(folder, workspace, go));
+  };
   const words = search.trim().toLowerCase();
   // Nothing at all (no pad, folder or Trash): the empty page, with the one way to start.
   const bare =
@@ -686,13 +688,13 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
             detail="It can't be put back."
             onClose={() => setPurging(false)}
             // Closes at once: it goes from the trash (zero.guess); refused, it comes back and the Rail says why.
-            run={async () =>
-              void zero
+            run={async () => {
+              zero
                 .call("padPurge", { args: { pad: pad.id } })
                 .catch((e) =>
                   zero.fail(`Zero couldn't delete it: ${errorText(e)}`)
-                )
-            }
+                );
+            }}
             title={`Delete “${name}” forever?`}
           />
         )}
@@ -715,9 +717,9 @@ function Rename({
     <NameDialog
       label="Rename"
       onClose={onClose}
-      save={async (title) =>
-        void tried(fail, zero.pad("rename", { pad: pad.id, title }))
-      }
+      save={async (title) => {
+        tried(fail, zero.pad("rename", { pad: pad.id, title }));
+      }}
       title="Rename"
       value={pad.title}
     />

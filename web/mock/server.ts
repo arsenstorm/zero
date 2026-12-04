@@ -1629,8 +1629,8 @@ async function streamHuge(s: Session) {
     });
     for (const out of outputLines(t)) {
       if (hugeStreaming) {
-        await sleep(hugePace),
-          change(s, { type: "delta", item: run.id, text: out });
+        await sleep(hugePace);
+        change(s, { type: "delta", item: run.id, text: out });
       }
     }
     change(s, {
@@ -1655,8 +1655,8 @@ async function streamHuge(s: Session) {
     });
     for (const word of answerWords(t)) {
       if (hugeStreaming) {
-        await sleep(hugePace),
-          change(s, { type: "delta", item: id, text: word });
+        await sleep(hugePace);
+        change(s, { type: "delta", item: id, text: word });
       }
     }
     change(s, {
@@ -2007,7 +2007,9 @@ const pads: MockPad[] = [
       .join("\n")}`,
   },
 ];
-pads.forEach((p, i) => (p.updated = seconds(now()) - (i + 1) * 3600));
+pads.forEach((p, i) => {
+  p.updated = seconds(now()) - (i + 1) * 3600;
+});
 const trashed: MockPad[] = [];
 const revisionOf = (text: string) =>
   Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
@@ -2078,9 +2080,11 @@ const findPad = (id: unknown) => {
   }
   return found;
 };
-const changedPad = (p: MockPad) => (
-  (p.updated = seconds(now())), everyone({ event: "pads" }), padOf(p)
-);
+const changedPad = (p: MockPad) => {
+  p.updated = seconds(now());
+  everyone({ event: "pads" });
+  return padOf(p);
+};
 function padTool(tool: string, args: Json) {
   switch (tool) {
     case "list":
@@ -2270,7 +2274,8 @@ const laterItem = (id: string) => {
 const bringBack = (session?: string) => {
   const s = session && sessions.get(session);
   if (s) {
-    (s.savedForLater = false), board();
+    s.savedForLater = false;
+    board();
   }
 };
 saveLater({
@@ -3122,36 +3127,45 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     board();
     return null;
   },
-  pause: (_ws, r) => (
-    r.sessions.forEach((id: string) => (task(id).paused = true)),
-    board(),
-    r.sessions
-  ),
-  unpause: (_ws, r) => (
-    r.sessions.forEach(
-      (id: string) => (
-        (task(id).paused = false), task(id).status === "idle" && drain(task(id))
-      )
-    ),
-    board(),
-    r.sessions
-  ),
+  pause: (_ws, r) => {
+    r.sessions.forEach((id: string) => {
+      task(id).paused = true;
+    });
+    board();
+    return r.sessions;
+  },
+  unpause: (_ws, r) => {
+    r.sessions.forEach((id: string) => {
+      task(id).paused = false;
+      task(id).status === "idle" && drain(task(id));
+    });
+    board();
+    return r.sessions;
+  },
   // Its stopped agent started in the background (session.rs resume): idle, ready for the message.
   resume: (_ws, r) => {
     const s = task(r.session);
     if (s.status === "offline") {
-      change(s, { type: "status", status: "idle" }), board();
+      change(s, { type: "status", status: "idle" });
+      board();
     }
     return null;
   },
-  restartAgent: (_ws, r) => (task(r.session), null),
+  restartAgent: (_ws, r) => {
+    task(r.session);
+    return null;
+  },
   setParent: (_ws, r) => {
     const s = task(r.session);
     s.parent = r.args?.parent ? task(r.args.parent).id : undefined;
     board();
     return null;
   },
-  introduce: (_ws, r) => (task(r.session), task(r.args?.other), null),
+  introduce: (_ws, r) => {
+    task(r.session);
+    task(r.args?.other);
+    return null;
+  },
   // The command a message waits behind, stopped: the model reads the held message, and the turn goes on.
   stopCommand: (_ws, r) => {
     const s = task(r.session);
@@ -3267,14 +3281,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
   },
   // Zero's words to it, as zerod gives them to the agent (`<!-- from: zero -->` first).
-  notify: (_ws, r) => (
+  notify: (_ws, r) => {
     post(
       task(r.session),
       `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`,
       undefined
-    ),
-    null
-  ),
+    );
+    return null;
+  },
   seen: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) {
@@ -3286,16 +3300,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
   // link (its pairing waits for the user here).
-  mockMacs: (_ws, r) => (
-    (macsLinked = r.on === true),
+  mockMacs: (_ws, r) => {
+    macsLinked = r.on === true;
     r.on ||
       ((pairings = []),
       joined.splice(0),
-      macs.forEach((m) => delete m.removed)),
-    board(),
-    everyone({ event: "devices" }),
-    null
-  ),
+      macs.forEach((m) => delete m.removed));
+    board();
+    everyone({ event: "devices" });
+    return null;
+  },
   mockPairing: () => pairingFrom("MacBook Air"),
   mockLevel: () => lastLevel,
   // A signed-in browser joining (lib/join.ts, under zero.checks.join): by the network's Secret Key, the mock's own
@@ -3327,9 +3341,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       ? { state: "admitted", code: CODE }
       : { state: joinAsk?.state ?? "refused" };
   },
-  mockJoinAnswer: (_ws, r) => (
-    joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused"), null
-  ),
+  mockJoinAnswer: (_ws, r) => {
+    joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused");
+    return null;
+  },
   // The account server beside the page (apps/account), off until asked for, so `make web` can show sign-up to first
   // task: curl -d '{"op":"mockAccount","step":"new"}' 127.0.0.1:5198/op, then reload the page. Steps: "off"; "out"
   // (signed out); "new" (signed up and confirmed: no machine, no passkey); "passkey" (a passkey, no machine: New
@@ -3339,9 +3354,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // /account#verify=mock confirms a sign-up. No passkey is made here (WebAuthn needs the real server).
   // A newer build published: the page's Update pill shows the next time it comes back in front (or within 5 minutes).
   // curl -d '{"op":"mockVersion","build":"next"}' 127.0.0.1:5198/op; "build":"" puts the page's own back.
-  mockVersion: (_ws, r) => (
-    (liveBuild = String(r.build ?? "")), { build: liveBuild || "dev" }
-  ),
+  mockVersion: (_ws, r) => {
+    liveBuild = String(r.build ?? "");
+    return { build: liveBuild || "dev" };
+  },
   mockAccount: (_ws, r) => {
     const step = String(r.step ?? "new");
     const on = step !== "off";
@@ -3615,11 +3631,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A check's switch: every op from a page waits `ms` before it runs (a slow relay), and those in `fail` are refused
   // then, changing nothing (the optimistic changes' undo). With neither, back to at once.
-  mockSlow: (_ws, r) => (
-    (slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] }), null
-  ),
+  mockSlow: (_ws, r) => {
+    slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] };
+    return null;
+  },
   // A check's switch (not zerod's): whether this zerod is on a relay.
-  mockRelay: (_ws, r) => ((relayed = !!r.on), null),
+  mockRelay: (_ws, r) => {
+    relayed = !!r.on;
+    return null;
+  },
   // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
   mockDrive: (_ws, r) => {
     if (r.browser) {
@@ -3664,11 +3684,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mockOpened: () => opened,
-  mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
+  mockOld: (_ws, r) => {
+    old = r.on === true;
+    signins();
+    return null;
+  },
   // A CLI gone from the machine, or back: curl -d '{"op":"mockFound","cli":"codex","on":false}' 127.0.0.1:5198/op
-  mockFound: (_ws, r) => (
-    (found[String(r.cli)] = r.on !== false), signins(), null
-  ),
+  mockFound: (_ws, r) => {
+    found[String(r.cli)] = r.on !== false;
+    signins();
+    return null;
+  },
   // A task the size of a lead's after a day (mock/huge.ts): `turns` of them seeded, then, with `stream`, a turn after
   // another, a delta every `pace` ms, until `stream: false`.
   mockHuge: (_ws, r) => {
@@ -3691,7 +3717,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     board();
     return { items: sessions.get("s-huge")!.items.length };
   },
-  mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
+  mockClock: (_ws, r) => {
+    ahead += Number(r.ms ?? 0);
+    return null;
+  },
   // zerod's `memory`: null while memory is fine. A check's switch, and `make web`'s (curl -d '{"op":"mockMemory","short":true}'
   // 127.0.0.1:5198/op): short, as a busy Mac is.
   memory: () => memoryShort,
@@ -3737,7 +3766,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const text =
       "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
     if (linkDown) {
-      sockets.forEach((s) => (send(s, { event: "limited", text }), s.close()));
+      sockets.forEach((s) => {
+        send(s, { event: "limited", text });
+        s.close();
+      });
     }
     return null;
   },
@@ -3763,7 +3795,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return count;
   },
   // A check's switch: these ops are never answered (a reply lost, zerod stuck on one), until `ops` is empty again.
-  mockSilent: (_ws, r) => ((silent = new Set(r.ops ?? [])), null),
+  mockSilent: (_ws, r) => {
+    silent = new Set(r.ops ?? []);
+    return null;
+  },
   // zerod starts again on the same port: every connection closes, and the page connects again.
   restart: () => {
     setTimeout(() => sockets.forEach((s) => s.close()), 50);
@@ -3867,7 +3902,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   }),
   gitTokenStatus: () => ({ configured: false }),
   // Each account's usage read again (signins.rs read_now), then a signins event.
-  readUsage: () => (setTimeout(signins, 30), null),
+  readUsage: () => {
+    setTimeout(signins, 30);
+    return null;
+  },
   accountActivity: () => ({
     hours: activity,
     accounts: Object.fromEntries(accounts.map((a) => [a.id, a])),
@@ -3949,8 +3987,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   connectLinear: () => ({
     url: "https://linear.example/oauth/authorize?client_id=zero",
   }),
-  finishLinear: () => ((integrations.linear = "Acme"), null),
-  disconnectLinear: () => ((integrations.linear = null), integrations),
+  finishLinear: () => {
+    integrations.linear = "Acme";
+    return null;
+  },
+  disconnectLinear: () => {
+    integrations.linear = null;
+    return integrations;
+  },
   // A pasted user token: "xoxp-good" connects a second workspace, anything else is refused as Slack refuses it.
   connectSlack: (_ws, r) => {
     if (r.token !== "xoxp-good") {
@@ -4250,15 +4294,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     everyone({ event: "left", tasks: left });
     return { stopped: stopped.length };
   },
-  inbox: (ws, r) => (
+  inbox: (ws, r) => {
     send(ws, {
       event: "asks",
       asks: [...asks, ...(r.macs ? macAsks() : [])],
       offline: [],
       reachable: [],
-    }),
-    null
-  ),
+    });
+    return null;
+  },
   recent: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) {
@@ -4361,7 +4405,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   closeTerminal: (_ws, r) => {
     const s = sessions.get(r.session);
     if (s?.terminal) {
-      change(s, { type: "terminal", terminal: null }), board();
+      change(s, { type: "terminal", terminal: null });
+      board();
     }
     return null;
   },
@@ -4369,7 +4414,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   interrupt: (_ws, r) => {
     const s = sessions.get(r.session);
     if (s?.queue?.length) {
-      (s.held = true), board();
+      s.held = true;
+      board();
     }
     stopped.add(r.session);
     return null;
@@ -4442,7 +4488,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     // The user's own message lets a task its browser stopped act again (browserControl resume).
     const drives = browserDriving.get(String(r.session));
     if (drives?.stopped) {
-      (drives.stopped = false), browsersChanged();
+      drives.stopped = false;
+      browsersChanged();
     }
     return null;
   },
@@ -4697,9 +4744,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       // Each one given replaces what was kept, and is dropped when it's what the task has already.
       const next = { ...s.next };
       if (r.provider && r.provider !== s.provider) {
-        (next.provider = r.provider),
-          (next.model = r.model ?? undefined),
-          (next.effort = undefined);
+        next.provider = r.provider;
+        next.model = r.model ?? undefined;
+        next.effort = undefined;
       } else if (r.model) {
         next.model = r.model === s.model ? undefined : r.model;
       }
@@ -4820,7 +4867,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     for (const a of accounts.filter(
       (a) => a.kind === "claudeHome" && a.pending
     )) {
-      awaitingCode.delete(a.id), endSignIn(a.id, loggedIn(a));
+      awaitingCode.delete(a.id);
+      endSignIn(a.id, loggedIn(a));
     }
     return null;
   },
@@ -5012,7 +5060,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return { id: ask.id };
   },
   // A check's switch: answers come as through the relay, so one on such an ask is refused (connection.rs).
-  mockAnswerHere: (_ws, r) => ((answerHere = !!r.on), null),
+  mockAnswerHere: (_ws, r) => {
+    answerHere = !!r.on;
+    return null;
+  },
   choose: (_ws, r) => {
     // The account's Allow (mock/account.ts), refused as any ask on this machine; taken, it answers the oldest open one.
     if (String(r.ask).startsWith("account-allow-")) {
@@ -5048,7 +5099,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       (a) => a.id === r.ask && a.state !== "waiting" && a.state !== "running"
     );
     if (at >= 0) {
-      asks.splice(at, 1), everyone({ event: "removed", ask: r.ask });
+      asks.splice(at, 1);
+      everyone({ event: "removed", ask: r.ask });
     }
     return null;
   },

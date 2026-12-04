@@ -1096,7 +1096,10 @@ test("network", async ({ page, isMobile }) => {
     await dialog
       .getByRole("button", { name: "Done" })
       .locator("xpath=../preceding-sibling::div[1]")
-      .evaluate((body) => (body.scrollTop = body.scrollHeight));
+      .evaluate((body) => {
+        body.scrollTop = body.scrollHeight;
+        return body.scrollTop;
+      });
     await expect(mac.getByRole("button", { name: "Next" })).toBeInViewport();
     await expect(done).toBeInViewport();
     await shot(page, "network-add");

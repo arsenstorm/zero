@@ -15,7 +15,11 @@ export const Skeleton = ((props) => {
 // Whether zerod's first read is in, since the page opened: after it, what was read stays (an empty list says so), not
 // a placeholder again while offline or reconnecting.
 let read = false;
-export const useRead = () => useZero((s) => (read ||= s.status === "ready"));
+export const useRead = () =>
+  useZero((s) => {
+    read ||= s.status === "ready";
+    return read;
+  });
 
 // For a list that scrolls inside a flex column: Skullet's two wrappers pass the column's height down to it.
 export const fills =

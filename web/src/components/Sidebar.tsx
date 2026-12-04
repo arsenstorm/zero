@@ -82,7 +82,9 @@ const peekCard = () => import("./Peek");
 const Peek = lazy(peekCard);
 if (typeof window !== "undefined") {
   (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
-    () => void peekCard()
+    () => {
+      peekCard();
+    }
   );
 }
 
@@ -993,7 +995,10 @@ function MemoryNotice() {
         () => !gone && (timer = setTimeout(read, 30_000))
       );
     read();
-    return () => ((gone = true), clearTimeout(timer));
+    return () => {
+      gone = true;
+      return clearTimeout(timer);
+    };
   }, [ready]);
   if (!short) {
     return null;

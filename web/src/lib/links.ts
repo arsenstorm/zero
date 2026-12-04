@@ -73,5 +73,6 @@ export function linkOf(href: string | null | undefined, origin: string): Link {
 }
 
 // A click without an anchor (a menu's item, an editor's link): a tab of its own, which can't reach this one.
-export const openTab = (href: string) =>
-  void open(href, "_blank", "noopener,noreferrer");
+export const openTab = (href: string) => {
+  open(href, "_blank", "noopener,noreferrer");
+};

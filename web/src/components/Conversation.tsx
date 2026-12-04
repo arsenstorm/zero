@@ -300,7 +300,9 @@ export function Conversation({
       return;
     }
     kept.current = { row, top: row.getBoundingClientRect().top };
-    requestAnimationFrame(() => (kept.current = null));
+    requestAnimationFrame(() => {
+      kept.current = null;
+    });
   };
 
   // An older page put in above what's read leaves it where it was; otherwise the end is kept in view while the
@@ -399,7 +401,8 @@ export function Conversation({
             setLoadingEarlier(false);
             // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
             if (!failed) {
-              watch.unobserve(mark), watch.observe(mark);
+              watch.unobserve(mark);
+              watch.observe(mark);
             }
           });
         }
@@ -795,12 +798,14 @@ export function Conversation({
                                 rewinding === block.item.id && (
                                   <Suspense fallback={null}>
                                     <RewindBar
-                                      branched={(back) => (
-                                        setPicked(null), rewinds.branched(back)
-                                      )}
-                                      cancel={() => (
-                                        setPicked(null), rewinds.cancelled()
-                                      )}
+                                      branched={(back) => {
+                                        setPicked(null);
+                                        return rewinds.branched(back);
+                                      }}
+                                      cancel={() => {
+                                        setPicked(null);
+                                        return rewinds.cancelled();
+                                      }}
                                       choice={choice}
                                       message={rewinding}
                                       move={(step) => {
@@ -810,10 +815,10 @@ export function Conversation({
                                           setPicked(mine[at]);
                                         }
                                       }}
-                                      rewound={(back, how) => (
-                                        setPicked(null),
-                                        rewinds.rewound(back, how)
-                                      )}
+                                      rewound={(back, how) => {
+                                        setPicked(null);
+                                        return rewinds.rewound(back, how);
+                                      }}
                                       session={conversation.id}
                                       setChoice={setChoice}
                                       working={
@@ -1144,12 +1149,12 @@ function Health({ conversation: c }: { conversation: Held }) {
           {stuck && (
             <button
               className={act}
-              onClick={() => (
-                setError(null),
+              onClick={() => {
+                setError(null);
                 zero
                   .call("stopCommand", { session: c.id, item: stuck })
-                  .catch(failed("stop it"))
-              )}
+                  .catch(failed("stop it"));
+              }}
               type="button"
             >
               Stop it
@@ -2429,7 +2434,10 @@ function CommandStep({ item }: { item: Item }) {
   const lines = output.replace(TRAILING_NEWLINE, "").split("\n").length;
   const copy = () =>
     navigator.clipboard?.writeText(output || command).then(
-      () => (setCopied(true), setTimeout(() => setCopied(false), 1500)),
+      () => {
+        setCopied(true);
+        return setTimeout(() => setCopied(false), 1500);
+      },
       () => {}
     );
   return (

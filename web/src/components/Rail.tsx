@@ -151,7 +151,9 @@ export function Rail() {
       }
       const to = dropAt(drag.from, drag.dy, workspaces.length);
       dragged.current = true;
-      setTimeout(() => (dragged.current = false), 300);
+      setTimeout(() => {
+        dragged.current = false;
+      }, 300);
       setDrag(null);
       if (to !== drag.from) {
         zero
@@ -321,7 +323,10 @@ export function Rail() {
       )}
       {menu.dialogs}
       <Failed
-        onClose={() => (setFailed(null), zero.fail(null))}
+        onClose={() => {
+          setFailed(null);
+          zero.fail(null);
+        }}
         said={failed ?? failure ?? null}
       />
     </Sidebar>

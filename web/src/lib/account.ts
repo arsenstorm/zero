@@ -45,7 +45,10 @@ export function accountServed(): Promise<boolean> {
     )
     .catch(() => false)
     // A no is asked again next time: a weak connection's failure isn't the answer for good.
-    .then((ok) => ((served = ok ? served : null), ok));
+    .then((ok) => {
+      served = ok ? served : null;
+      return ok;
+    });
   return served;
 }
 

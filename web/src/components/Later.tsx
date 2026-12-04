@@ -199,12 +199,12 @@ function useLaterMenu(
   // From its page, back to the list at once; refused, it comes back there and the Rail says why (as the page did).
   const remove = (what: string) =>
     gone
-      ? () => (
+      ? () => {
           zero
             .later("delete", { item: item.id })
-            .catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`)),
-          gone()
-        )
+            .catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`));
+          return gone();
+        }
       : act(what, () => zero.later("delete", { item: item.id }));
   const waiting = !!item.resume && !item.done;
   const items = (
@@ -216,7 +216,10 @@ function useLaterMenu(
         </DropdownMenuItem>
       ) : (
         <DropdownMenuItem
-          onClick={() => (startFrom(pickUp(item)), navigate({ to: "/new" }))}
+          onClick={() => {
+            startFrom(pickUp(item));
+            navigate({ to: "/new" });
+          }}
         >
           <Icon name="media-play" />
           Start a task from this

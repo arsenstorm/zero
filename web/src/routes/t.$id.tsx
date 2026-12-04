@@ -157,7 +157,10 @@ function TaskPage() {
     const kept = taskDraft(id);
     return {
       ...kept,
-      set: (text: string) => (kept.set(text), typed.current(text)),
+      set: (text: string) => {
+        kept.set(text);
+        return typed.current(text);
+      },
     };
   }, [id]);
   const composer = useRef<{

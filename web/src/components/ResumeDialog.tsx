@@ -20,7 +20,12 @@ export function ResumeDialog({
 }) {
   return (
     <Dialog onOpenChange={(open) => !open && choose(null)} open>
-      <DialogContent finalFocus={() => (focus(), false)}>
+      <DialogContent
+        finalFocus={() => {
+          focus();
+          return false;
+        }}
+      >
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Resume this task?</DialogTitle>
           <DialogDescription>

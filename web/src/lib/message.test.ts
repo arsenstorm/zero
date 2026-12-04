@@ -115,8 +115,12 @@ test("a task's unsent words are kept by task, and nothing once the box is empty"
   const kept = new Map<string, string>();
   const store = {
     getItem: (k: string) => kept.get(k) ?? null,
-    setItem: (k: string, v: string) => void kept.set(k, v),
-    removeItem: (k: string) => void kept.delete(k),
+    setItem: (k: string, v: string) => {
+      kept.set(k, v);
+    },
+    removeItem: (k: string) => {
+      kept.delete(k);
+    },
   };
   taskDraft("a", store).set("half a thought");
   expect(taskDraft("a", store).get()).toBe("half a thought");

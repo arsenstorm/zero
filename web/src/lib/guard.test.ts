@@ -19,11 +19,15 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
       isConnected: false,
       attributes: {} as Record<string, string>,
     };
-    made.setAttribute = (name: string, value: string) =>
-      (made.attributes[name] = value);
+    made.setAttribute = (name: string, value: string) => {
+      made.attributes[name] = value;
+      return made.attributes[name];
+    };
     made.append = (...nodes: any[]) => made.children.push(...nodes);
-    made.addEventListener = (name: string, run: () => void) =>
-      (made[`on${name}`] = run);
+    made.addEventListener = (name: string, run: () => void) => {
+      made[`on${name}`] = run;
+      return made[`on${name}`];
+    };
     made.focus = () => {};
     return made;
   };
@@ -35,7 +39,10 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
     querySelectorAll: () => links,
     documentElement: {
       dataset: { theme: "dark" },
-      append: (node: any) => ((node.isConnected = true), drawn.push(node)),
+      append: (node: any) => {
+        node.isConnected = true;
+        return drawn.push(node);
+      },
     },
     createElement: element,
   };
@@ -60,7 +67,10 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
       state.reloads += 1;
     },
   };
-  const fetch = (url: string) => (fetched.push(url), Promise.resolve({}));
+  const fetch = (url: string) => {
+    fetched.push(url);
+    return Promise.resolve({});
+  };
   const addEventListener = (name: string, run: (event: any) => void) =>
     (heard[name] ??= []).push(run);
   new Function(
