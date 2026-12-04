@@ -226,18 +226,48 @@ fn resolved(path: &Path) -> String {
 /// OpenCode's folders its service loads from: its config, data and cache.
 const OPENCODE_LOADS: [(&str, &str); 3] = [("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache")];
 
-/// An XDG variable as the user's login shell sets it, which OpenCode sees and zerod (a LaunchAgent) may not: read once.
+/// An XDG variable as the user's login shell sets it, which OpenCode sees and zerod (a LaunchAgent) may not: read once,
+/// each by its name (a start-up file may print around them), and given up after 5 seconds (one that hangs never holds
+/// a task's start: zerod's own environment is still read).
 fn login_variable(name: &str) -> Option<PathBuf> {
     static SET: std::sync::LazyLock<Vec<(String, String)>> = std::sync::LazyLock::new(|| {
         let names = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
-        let script = names.iter().map(|n| format!("printf '%s\\n' \"${n}\"")).collect::<Vec<_>>().join("; ");
+        let script = names.iter().map(|n| format!("printf 'ZERO_{n}=%s\\n' \"${n}\"")).collect::<Vec<_>>().join("; ");
         let (shell, flags) = crate::adapter::shell();
-        let said = std::process::Command::new(shell).args([flags, &script]).stdin(std::process::Stdio::null()).output();
-        let said = said.map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default();
-        let lines: Vec<&str> = said.lines().collect();
-        // The last four lines: a .zshrc may print before them.
-        let values = &lines[lines.len().saturating_sub(names.len())..];
-        names.iter().zip(values).filter(|(_, v)| !v.is_empty()).map(|(n, v)| (n.to_string(), v.to_string())).collect()
+        let Ok(mut child) = std::process::Command::new(shell)
+            .args([flags, &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        else {
+            return vec![];
+        };
+        let mut stdout = child.stdout.take();
+        // Through a channel: a program the start-up files left running may hold the output open after the shell ends.
+        let (send, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(out) = stdout.as_mut() {
+                let _ = std::io::Read::read_to_string(out, &mut text);
+            }
+            let _ = send.send(text);
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while matches!(child.try_wait(), Ok(None)) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return vec![];
+        }
+        let said = said.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())).unwrap_or_default();
+        said.lines()
+            .filter_map(|line| line.strip_prefix("ZERO_")?.split_once('='))
+            .filter(|(n, v)| names.contains(n) && !v.is_empty())
+            .map(|(n, v)| (n.to_string(), v.to_string()))
+            .collect()
     });
     SET.iter().find(|(n, _)| n == name).map(|(_, v)| PathBuf::from(v))
 }
