@@ -1,6 +1,13 @@
 // A task's folder beside its conversation (over it on a phone), read-only and live: Changes (the changed files, a
 // file's diff) and Files (the folder, a file). Lines selected in either go to the task's composer as a quote.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { usePane } from "../components/pane";
 import { Icon } from "../components/ui/icon";
 import { Diff, type Shown } from "./Diff";
@@ -69,17 +76,20 @@ export default function FilesPanel({
     source: Source;
   } | null>(null);
 
-  const load = () =>
-    taskChanges(session).then(
-      (c) => {
-        setChanges(c);
-        return setProblem(null);
-      },
-      (e: Error) => setProblem(e.message)
-    );
+  const load = useCallback(
+    () =>
+      taskChanges(session).then(
+        (c) => {
+          setChanges(c);
+          return setProblem(null);
+        },
+        (e: Error) => setProblem(e.message)
+      ),
+    [session]
+  );
   useEffect(() => {
     load();
-  }, [session]);
+  }, [load]);
   useFiles(session, (paths) => {
     load();
     setFresh((f) => ({ n: f.n + 1, paths }));
@@ -473,18 +483,20 @@ function FileView({
   const [problem, setProblem] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
   const seen = useRef(-1);
-  // A file comes in parts of about 64 KB; a reload reads again as far as was read.
-  function read(upTo = 0) {
-    return fileUpTo(session, path, upTo);
-  }
+  // As far as was read already: the text shown when the read starts, not a reason to read again. A file comes in
+  // parts of about 64 KB; a reload reads again as far as was read.
+  const reread = useEffectEvent((task: string, file: string) =>
+    fileUpTo(task, file, text ? (text.more ?? text.size) : 0).then(
+      setText,
+      (e: Error) => setProblem(e.message)
+    )
+  );
   useEffect(() => {
     if (seen.current >= 0 && !touches(fresh, path)) {
       return;
     }
     seen.current = fresh.n;
-    read(text ? (text.more ?? text.size) : 0).then(setText, (e: Error) =>
-      setProblem(e.message)
-    );
+    reread(session, path);
   }, [session, path, fresh]);
   if (problem) {
     return <p className="text-muted px-4 py-6 text-sm">{problem}</p>;
@@ -550,31 +562,36 @@ function Tree({
   const [folders, setFolders] = useState<Record<string, Entry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set([""]));
   const [problem, setProblem] = useState<string | null>(null);
-  const read = (path: string) =>
-    readFolder(session, path, ignored).then(
-      (f) => setFolders((all) => ({ ...all, [path]: f.entries })),
+  const read = (task: string, all: boolean, path: string) =>
+    readFolder(task, path, all).then(
+      (f) => setFolders((had) => ({ ...had, [path]: f.entries })),
       (e: Error) => setProblem(e.message)
     );
-  useEffect(() => {
-    for (const path of expanded) {
-      read(path);
+  // The folders open as it reads: opening one reads it itself, so that's no reason to read them all again.
+  const readOpen = useEffectEvent(
+    (task: string, all: boolean, only?: (path: string) => boolean) => {
+      for (const path of expanded) {
+        if (!only || only(path)) {
+          read(task, all, path);
+        }
+      }
     }
-  }, [session, ignored]);
+  );
+  useEffect(() => readOpen(session, ignored), [session, ignored]);
   const seen = useRef(0);
   useEffect(() => {
     if (fresh.n === seen.current) {
       return;
     }
     seen.current = fresh.n;
-    for (const path of expanded) {
-      if (
+    readOpen(
+      session,
+      ignored,
+      (path) =>
         !fresh.paths.length ||
         fresh.paths.some((p) => p.startsWith(path ? `${path}/` : ""))
-      ) {
-        read(path);
-      }
-    }
-  }, [fresh]);
+    );
+  }, [fresh, session, ignored]);
   const toggle = (path: string) => {
     const next = new Set(expanded);
     if (next.has(path)) {
@@ -582,7 +599,7 @@ function Tree({
     } else {
       next.add(path);
       if (!folders[path]) {
-        read(path);
+        read(session, ignored, path);
       }
     }
     setExpanded(next);

@@ -114,12 +114,12 @@ export function useFiles(session: string, changed: (paths: string[]) => void) {
   );
   const busy = turn === "working" || turn === "starting";
   useEffect(() => {
-    if (theirs && status === "ready" && !busy) {
+    if (mirrored(session) && status === "ready" && !busy) {
       latest.current([]);
     }
   }, [session, status, busy]);
   useEffect(() => {
-    if (status !== "ready" || theirs) {
+    if (status !== "ready" || mirrored(session)) {
       return;
     }
     const heard = (e: Event) => {
