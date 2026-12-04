@@ -1,4 +1,4 @@
-import { type ComponentProps, createContext, type ElementType, type HTMLAttributes, useContext, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, createContext, type ElementType, type HTMLAttributes, memo, useContext, useEffect, useMemo, useState } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { loopMentions, type PadSection, padAddresses, padHref } from "../lib/pads";
@@ -159,7 +159,8 @@ const padPlugins = [...plugins, loopMentions];
 const urlTransform = (url: string) => (url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url));
 
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors.
-export function Prose({ text, sections, fold }: { text: string; sections?: PadSection[]; fold?: string }) {
+// Memoized: a conversation draws many, and a reply streaming in parses only its own again.
+export const Prose = memo(function Prose({ text, sections, fold }: { text: string; sections?: PadSection[]; fold?: string }) {
   const anchors = useMemo(() => (sections ? { slugs: new Map(sections.map((s) => [s.line, s.slug])), fold } : null), [sections, fold]);
   return (
     <Anchors.Provider value={anchors}>
@@ -168,4 +169,4 @@ export function Prose({ text, sections, fold }: { text: string; sections?: PadSe
       </Markdown>
     </Anchors.Provider>
   );
-}
+});
