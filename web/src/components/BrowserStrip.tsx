@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { forTask, type Kept } from "../lib/kept";
 import { useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
@@ -13,7 +14,11 @@ const insets = { composer: "inset-x-6 md:inset-x-[52px]", card: "inset-x-9 md:in
 // conversation doesn't move as it comes and goes. Read with zerod's list every 3 s, as Details' Browser line.
 export function BrowserStrip({ session, fail, over }: { session: string; fail: (e: unknown) => void; over: keyof typeof insets }) {
   const status = useZero((s) => s.status);
-  const [rows, setRows] = useState<Row[]>([]);
+  // Kept with the task they were read for: the strip stays as the task changes, and another task's rows (its Stop
+  // too) never show on this one, however late this one's read answers (lib/kept.ts).
+  const [seen, setSeen] = useState<Kept<Row[]>>(null);
+  const rows = forTask(seen, session) ?? [];
+  const setRows = (value: Row[]) => setSeen({ id: session, value });
   // A read sent before the last click answers with the state before it: dropped, so the strip doesn't flip back.
   const clicked = useRef(0);
   useEffect(() => {
