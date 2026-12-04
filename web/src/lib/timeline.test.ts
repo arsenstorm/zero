@@ -186,6 +186,12 @@ test("the room a docked card leaves is held, and taken back first by the next on
   expect(heldHeight(1000, 1060, 160, 260, true)).toBe(0);
   // A run ended, then the next ask answered: held once, not added twice.
   expect(heldHeight(1000, 800, 118, 0, true)).toBe(1000);
+  // Live and at its end, the page only grows: a step's line gone (1190 after 1240) holds 1240; scrolled up or over, as it was.
+  const { liveFloor } = await import("./timeline");
+  expect([1200, 1240, 1190, 1260].reduce((floor, h) => liveFloor(floor, h, true, true), 0)).toBe(1260);
+  expect(liveFloor(1240, 1190, true, true)).toBe(1240);
+  expect(liveFloor(0, 1190, true, false)).toBe(0);
+  expect(liveFloor(1240, 1100, false, true)).toBe(1240);
   // An answer grew under it meanwhile, past what was held: the taller of the two.
   expect(heldHeight(1000, 1010, 118, 0, true)).toBe(1128);
 });

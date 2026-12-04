@@ -581,3 +581,8 @@ export function heldHeight(held: number, natural: number, was: number, now: numb
   const next = now < was && pinned ? before : held;
   return next > natural ? next : 0;
 }
+
+// While a turn is live and the page is at its end, the page never gets shorter: its lines while live (a step's line,
+// "Thinking…") are taller than what they become, and the words above would come back down for a few frames. The
+// height to hold: the tallest it reached. Kept after the turn (room the next rows fill), until it is given back.
+export const liveFloor = (floor: number, height: number, live: boolean, pinned: boolean) => (live && pinned ? Math.max(floor, height) : floor);

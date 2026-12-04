@@ -4,7 +4,7 @@ import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, type ReactNode, type RefObject, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, heldHeight, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, heldHeight, liveFloor, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
 import { StatePill } from "./StateIcon";
 import { delivered, quoted, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
@@ -208,7 +208,9 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
   const told = useRef(onBelow);
   told.current = onBelow;
   const room = useRef(0);
+  const floor = useRef(0);
   const giveBack = () => {
+    floor.current = 0;
     room.current = 0;
     if (page.current) page.current.style.minHeight = "";
   };
@@ -241,6 +243,20 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     return () => keep.disconnect();
   }, []);
   useEffect(giveBack, [conversation.id]);
+  // Live and at its end, the page never gets shorter (lib/timeline `liveFloor`): the words above go up as rows come,
+  // and never come back down for the frames a live line is taller than what it becomes.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const at = page.current;
+    if (!el || !at) return;
+    const next = liveFloor(floor.current, at.offsetHeight, working, pinned.current);
+    if (next === floor.current) return;
+    floor.current = next;
+    at.style.minHeight = `${next}px`;
+    // Given back once scrolled away from the end, as held room is.
+    room.current = Math.max(room.current, 40);
+    el.scrollTop = el.scrollHeight;
+  });
   // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
   // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
   const hadRoom = useRef(endRoom);
