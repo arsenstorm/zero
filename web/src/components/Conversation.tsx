@@ -257,6 +257,34 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     room.current = Math.max(room.current, 40);
     el.scrollTop = el.scrollHeight;
   });
+  // A message just sent goes to the top of the page as it shows, 52 px under it, in one slide (the Mac's placeLift):
+  // the page takes the room for that under it, which the answer then fills; scrolled away, the room is given back.
+  const lifting = useRef(false);
+  const sent = sending.at(-1)?.id;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const message = sent ? [...(el?.querySelectorAll<HTMLElement>("[data-sending]") ?? [])].at(-1) : null;
+    if (!el || !page.current || !message) return;
+    const top = el.scrollTop + message.getBoundingClientRect().top - el.getBoundingClientRect().top - 52;
+    const short = top + el.clientHeight - el.scrollHeight;
+    if (short > 0) {
+      room.current += short;
+      page.current.style.minHeight = `${page.current.offsetHeight + short}px`;
+    }
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Until the slide is over (or 1.5 s, where the browser doesn't say).
+    lifting.current = true;
+    const over = () => {
+      lifting.current = false;
+      clearTimeout(late);
+      el.removeEventListener("scrollend", over);
+    };
+    const late = setTimeout(over, 1500);
+    el.addEventListener("scrollend", over);
+    pinned.current = false;
+    el.scrollTo({ top, behavior: still ? "auto" : "smooth" });
+    return over;
+  }, [sent]);
   // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
   // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
   const hadRoom = useRef(endRoom);
@@ -300,8 +328,10 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         const el = e.currentTarget;
         const below = el.scrollHeight - el.scrollTop - el.clientHeight;
         pinned.current = below < 40;
-        setAway(below > 200);
         onBelow?.(Math.max(0, below));
+        // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
+        if (lifting.current) return;
+        setAway(below > 200);
         if (room.current && below >= room.current) giveBack();
       }}
       // Its top fades under the bar over 28 px: there's more above.
@@ -766,7 +796,7 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
     <MessageRowMenu text={text} link={item && turn ? messageLink(turn.id, item.id) : undefined} rewind={rewind}>
-      <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}>
+      <div data-user data-sending={fresh ? "" : undefined} id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}>
         {pictures?.length ? <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div> : null}
         {text && (
           // As an answer reads: links that open and code as code; each line of the user's own stays a line.
