@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { PhoneBar } from "../components/PhoneBar";
 import { Icon } from "../components/ui/icon";
 import { WorkspaceGlyph, workspaceColors, workspaceIcons } from "../components/WorkspaceMark";
+import { setDraft } from "../lib/draft";
 import { errorText, zero } from "../lib/zero";
 import { primary } from "../components/ui/look";
 
@@ -29,6 +30,8 @@ function NewWorkspace() {
   const [name, setName] = useState(was?.name ?? "");
   const [glyph, setGlyph] = useState<string>(was?.glyph ?? workspaceIcons[0]);
   const [color, setColor] = useState(was?.color ?? "");
+  // The rail shows the mark being made where its + is, while this page is open.
+  useEffect(() => (setDraft({ glyph, color }), () => setDraft(null)), [glyph, color]);
 
   // Shown at once; refused, the workspace shown before comes back and the Rail says why.
   function create(e: FormEvent) {

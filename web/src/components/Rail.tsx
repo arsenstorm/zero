@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDraft } from "../lib/draft";
 import { usePick } from "../lib/places";
 import { mac, workspaceDigit } from "../lib/keys";
 import { byCli, dropAt, limited, level, makesWay, middle, movedTo, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
@@ -99,7 +100,8 @@ export function Rail() {
   const bar = useBar(rail, list, marked);
   // The colour of the place the bar is at, which it takes with its place: changed a render before (with `marked`), it
   // would still fade while the bar jumps.
-  const color = bar?.marked.startsWith("workspace:") ? workspaceColors[workspaces.find((w) => `workspace:${w.id}` === bar.marked)?.color ?? ""] : undefined;
+  const draft = useDraft();
+  const color = bar?.marked.startsWith("workspace:") ? workspaceColors[workspaces.find((w) => `workspace:${w.id}` === bar.marked)?.color ?? ""] : bar?.marked === "new" ? workspaceColors[draft?.color ?? ""] : undefined;
 
   return (
     <Sidebar ref={rail} render={<nav aria-label="Places" />} className="relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden">
@@ -163,7 +165,8 @@ export function Rail() {
         render={<Link to="/workspaces/new" data-mark="new" aria-label="New workspace" />}
         className="text-muted transition-colors duration-150 hover:text-ink data-[status=active]:text-ink"
       >
-        <Icon name="plus" className="size-[15px]" />
+        {/* While New workspace is open: the mark being made, where the workspace will be. */}
+        {marked === "new" && draft ? <WorkspaceMark workspace={draft} selected /> : <Icon name="plus" className="size-[15px]" />}
       </SidebarMenuButton>
       <span className="flex-1" />
       <SidebarFooter className="items-center gap-1.5">
