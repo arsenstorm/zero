@@ -203,7 +203,18 @@ export function WorktreesSettings() {
           )
         }
       </Skeleton>
-      {removing && <Confirm {...removeConfirm(removing)} action="Remove" onClose={() => setRemoving(null)} run={async () => remove(removing)} />}
+      {removing && (
+        <Confirm
+          {...removeConfirm(removing)}
+          action="Remove"
+          onClose={() => setRemoving(null)}
+          run={async () => {
+            remove(removing);
+            // Its row and its button go, and focus with them: on to the next worktree's Remove.
+            requestAnimationFrame(() => document.querySelector<HTMLElement>("button[aria-label^='Remove ']")?.focus());
+          }}
+        />
+      )}
     </Frame>
   );
 }
