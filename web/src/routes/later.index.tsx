@@ -147,7 +147,8 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
             >
               <span className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}>{item.note}</span>
               <span className="truncate text-[13px] leading-4 text-muted tabular-nums md:text-xs">
-                {item.resume && !item.done ? "Task" : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
+                {/* A saved task: Task while it waits, Resumed once it is (its name is the line above: C-3). */}
+                {item.resume ? (item.done ? "Resumed" : "Task") : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
               </span>
             </Link>
           </LaterRowMenu>

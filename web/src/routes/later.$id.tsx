@@ -80,7 +80,8 @@ function Item({ id }: { id: string }) {
                       {item.from && item.task && !waiting && (
                         <>
                           <Link to="/t/$id" params={{ id: item.from }} title="Open the task it came from" className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
-                            {item.task}
+                            {/* A resumed task's name is the title: the link says what became of it (C-3). */}
+                            {item.resume ? "Resumed" : item.task}
                           </Link>
                           <span aria-hidden>·</span>
                         </>
@@ -88,7 +89,7 @@ function Item({ id }: { id: string }) {
                       <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
                         {suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
                       </time>
-                      {done && <span className={pill}>Done</span>}
+                      {done && !item.resume && <span className={pill}>Done</span>}
                       {waiting && <span className={pill}>Task</span>}
                     </p>
                   </div>
