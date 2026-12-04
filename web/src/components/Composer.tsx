@@ -1,10 +1,16 @@
 import {
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent as KeyEvent,
   lazy,
   type ReactNode,
   type Ref,
+  type SyntheticEvent,
   Suspense,
+  type UIEvent,
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -113,31 +119,37 @@ export function Composer({
   const [text, setTextHere] = useState(() =>
     naming(draft?.get() ?? "", (draft?.images?.() ?? []).map(kindOfPath))
   );
-  const setText = (next: string) => {
-    setTextHere(next);
-    draft?.set(next);
-  };
+  const setText = useCallback(
+    (next: string) => {
+      setTextHere(next);
+      draft?.set(next);
+    },
+    [draft]
+  );
   const [error, setError] = useState<string | null>(null);
   // Why the last attach left a file out: too large, or not a kind taken.
   const [refused, setRefused] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [adding, setAdding] = useState(false);
   // Words from the + menu, at the caret; the box focused after them.
-  function insert(words: string) {
-    const el = box.current;
-    const put = insertAt(
-      text,
-      el?.selectionStart ?? text.length,
-      el?.selectionEnd ?? text.length,
-      words
-    );
-    setText(put.text);
-    setAdding(false);
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(put.caret, put.caret);
-    });
-  }
+  const insert = useCallback(
+    (words: string) => {
+      const el = box.current;
+      const put = insertAt(
+        text,
+        el?.selectionStart ?? text.length,
+        el?.selectionEnd ?? text.length,
+        words
+      );
+      setText(put.text);
+      setAdding(false);
+      requestAnimationFrame(() => {
+        box.current?.focus();
+        box.current?.setSelectionRange(put.caret, put.caret);
+      });
+    },
+    [text, setText]
+  );
   const [files, setFiles] = useState<Attached[]>(() =>
     (draft?.images?.() ?? []).map((path) => byPath(path))
   );
@@ -185,39 +197,45 @@ export function Composer({
     look,
   } = useSuggest();
   const fieldId = useId();
-  function pick(i: number) {
-    if (!(word && offered[i])) {
-      return;
-    }
-    const put = take(text, word, offered[i].insert);
-    setText(put.text);
-    setWord(null);
-    requestAnimationFrame(() => {
-      box.current?.focus();
-      box.current?.setSelectionRange(put.caret, put.caret);
-    });
-  }
-  // Whether the key was the list's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
-  function suggestionKey(e: KeyEvent<HTMLTextAreaElement>) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const step = e.key === "ArrowDown" ? 1 : -1;
-      setSelected(Math.max(0, Math.min(offered.length - 1, at + step)));
-      return true;
-    }
-    if (offered.length && takesSuggestion(e)) {
-      e.preventDefault();
-      pick(at);
-      return true;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
+  const pick = useCallback(
+    (i: number) => {
+      if (!(word && offered[i])) {
+        return;
+      }
+      const put = take(text, word, offered[i].insert);
+      setText(put.text);
       setWord(null);
-      return true;
-    }
-    return false;
-  }
+      requestAnimationFrame(() => {
+        box.current?.focus();
+        box.current?.setSelectionRange(put.caret, put.caret);
+      });
+    },
+    [word, offered, text, setText, setWord]
+  );
+  // Whether the key was the list's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
+  const suggestionKey = useCallback(
+    (e: KeyEvent<HTMLTextAreaElement>) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        setSelected(Math.max(0, Math.min(offered.length - 1, at + step)));
+        return true;
+      }
+      if (offered.length && takesSuggestion(e)) {
+        e.preventDefault();
+        pick(at);
+        return true;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setWord(null);
+        return true;
+      }
+      return false;
+    },
+    [offered, at, pick, setSelected, setWord]
+  );
   const picker = useRef<HTMLInputElement>(null);
   const picks = useRef<HTMLDivElement>(null);
   const [cut, setCut] = useState<Cut>("none");
@@ -249,60 +267,67 @@ export function Composer({
   }, []);
 
   // Whether any files were taken; one too large or not a kind taken is left, and said so.
-  function attach(list: Iterable<File>) {
-    const all = [...list];
-    if (!upload) {
-      return false;
-    }
-    const large = all.find((file) => file.size > LARGEST);
-    if (all.length) {
-      const tooBig = large ? tooLarge(large.name) : null;
-      setRefused(all.some((file) => !takes(file.type)) ? ONLY : tooBig);
-    }
-    const taken = all.filter(
-      (file) => file.size <= LARGEST && takes(file.type)
-    );
-    if (!taken.length) {
-      return false;
-    }
-    const added = taken.map((file) => {
-      const id = crypto.randomUUID();
-      const kept = upload(file);
-      const settle = (change: Partial<Attached>) =>
-        setFiles((current) =>
-          current.map((a) => (a.id === id ? { ...a, ...change } : a))
-        );
-      kept.then(
-        (path) => settle({ path }),
-        (e) => settle({ error: e instanceof Error ? e.message : String(e) })
+  const attach = useCallback(
+    (list: Iterable<File>) => {
+      const all = [...list];
+      if (!upload) {
+        return false;
+      }
+      const large = all.find((file) => file.size > LARGEST);
+      if (all.length) {
+        const tooBig = large ? tooLarge(large.name) : null;
+        setRefused(all.some((file) => !takes(file.type)) ? ONLY : tooBig);
+      }
+      const taken = all.filter(
+        (file) => file.size <= LARGEST && takes(file.type)
       );
-      return {
-        id,
-        file,
-        preview: kindOf(file.type) === "File" ? "" : URL.createObjectURL(file),
-        kept,
-      };
-    });
-    setFiles((current) => [...current, ...added]);
-    // Each leaves its token in the words at the caret: the sentence there is about it.
-    insert(
-      added
-        .map((a, i) => tokenOf(files.length + i + 1, kindOf(a.file.type)))
-        .join(" ")
-    );
-    return true;
-  }
-  function remove(id: string) {
-    const gone = files.find((a) => a.id === id);
-    if (gone?.preview) {
-      URL.revokeObjectURL(gone.preview);
-    }
-    setFiles((all) => all.filter((a) => a.id !== id));
-    const index = files.findIndex((a) => a.id === id);
-    if (index >= 0) {
-      setText(removed(text, index + 1));
-    }
-  }
+      if (!taken.length) {
+        return false;
+      }
+      const added = taken.map((file) => {
+        const id = crypto.randomUUID();
+        const kept = upload(file);
+        const settle = (change: Partial<Attached>) =>
+          setFiles((current) =>
+            current.map((a) => (a.id === id ? { ...a, ...change } : a))
+          );
+        kept.then(
+          (path) => settle({ path }),
+          (e) => settle({ error: e instanceof Error ? e.message : String(e) })
+        );
+        return {
+          id,
+          file,
+          preview:
+            kindOf(file.type) === "File" ? "" : URL.createObjectURL(file),
+          kept,
+        };
+      });
+      setFiles((current) => [...current, ...added]);
+      // Each leaves its token in the words at the caret: the sentence there is about it.
+      insert(
+        added
+          .map((a, i) => tokenOf(files.length + i + 1, kindOf(a.file.type)))
+          .join(" ")
+      );
+      return true;
+    },
+    [upload, files, insert]
+  );
+  const remove = useCallback(
+    (id: string) => {
+      const gone = files.find((a) => a.id === id);
+      if (gone?.preview) {
+        URL.revokeObjectURL(gone.preview);
+      }
+      setFiles((all) => all.filter((a) => a.id !== id));
+      const index = files.findIndex((a) => a.id === id);
+      if (index >= 0) {
+        setText(removed(text, index + 1));
+      }
+    },
+    [files, text, setText]
+  );
 
   // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
   const named = namedIn(text);
@@ -457,76 +482,160 @@ export function Composer({
   });
   const tip = disabled ? button.label : sendTipOf(!!onQueue, mac);
 
-  async function submit(event?: FormEvent, now = false) {
-    event?.preventDefault();
-    const go = onQueue && !now ? onQueue : onSend;
-    // As sent: the attachments the words still name, numbered from 1; one whose token was deleted stays behind.
-    const { text: words, kept } = compact(text.trim(), files.length);
-    if (!(words || kept.length) || sending || disabled || offline) {
-      return;
-    }
-    if (confirm && !(await confirm())) {
-      box.current?.focus();
-      return;
-    }
-    setSending(true);
-    setError(null);
-    setRefused(null);
-    const sent = kept.map((i) => files[i]);
-    let emptied = false;
-    try {
-      // The words and images stay in the box until every image is kept on the Mac, so they go together.
-      const keptPaths = await Promise.all(sent.map((a) => a.kept));
-      emptied = true;
-      setText("");
-      setFiles([]);
-      // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
-      await go(
-        words,
-        keptPaths,
-        sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : ""))
-      );
-    } catch (e) {
-      // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
-      // image not kept), the box is as it was.
-      if (emptied) {
-        setText(
-          afterRefusal(
-            words,
-            shifted(box.current?.value ?? "", sent.length),
-            emptied
-          )
-        );
-        setFiles((current) => keptWith(sent, current));
+  const submit = useCallback(
+    async (event?: FormEvent, now = false) => {
+      event?.preventDefault();
+      const go = onQueue && !now ? onQueue : onSend;
+      // As sent: the attachments the words still name, numbered from 1; one whose token was deleted stays behind.
+      const { text: words, kept } = compact(text.trim(), files.length);
+      if (!(words || kept.length) || sending || disabled || offline) {
+        return;
       }
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSending(false);
-      box.current?.focus();
+      if (confirm && !(await confirm())) {
+        box.current?.focus();
+        return;
+      }
+      setSending(true);
+      setError(null);
+      setRefused(null);
+      const sent = kept.map((i) => files[i]);
+      let emptied = false;
+      try {
+        // The words and images stay in the box until every image is kept on the Mac, so they go together.
+        const keptPaths = await Promise.all(sent.map((a) => a.kept));
+        emptied = true;
+        setText("");
+        setFiles([]);
+        // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
+        await go(
+          words,
+          keptPaths,
+          sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : ""))
+        );
+      } catch (e) {
+        // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
+        // image not kept), the box is as it was.
+        if (emptied) {
+          setText(
+            afterRefusal(
+              words,
+              shifted(box.current?.value ?? "", sent.length),
+              emptied
+            )
+          );
+          setFiles((current) => keptWith(sent, current));
+        }
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSending(false);
+        box.current?.focus();
+      }
+    },
+    [onQueue, onSend, text, files, sending, disabled, offline, confirm, setText]
+  );
+
+  // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
+  const dragEnter = useCallback(
+    (e: DragEvent) =>
+      upload &&
+      e.dataTransfer.types.includes("Files") &&
+      setDropping((n) => n + 1),
+    [upload]
+  );
+  const dragLeave = useCallback(
+    () => setDropping((n) => Math.max(0, n - 1)),
+    []
+  );
+  const dragOver = useCallback(
+    (e: DragEvent) =>
+      upload && e.dataTransfer.types.includes("Files") && e.preventDefault(),
+    [upload]
+  );
+  const drop = useCallback(
+    (e: DragEvent) => {
+      setDropping(0);
+      if (!(upload && e.dataTransfer.types.includes("Files"))) {
+        return;
+      }
+      e.preventDefault();
+      attach(e.dataTransfer.files);
+    },
+    [upload, attach]
+  );
+  const blur = useCallback(() => setWord(null), [setWord]);
+  const typed = useCallback(
+    (e: ChangeEvent<HTMLTextAreaElement>) => {
+      setText(e.target.value);
+      look(e.target);
+    },
+    [setText, look]
+  );
+  // The list is read ahead, so it draws whole as "@" is typed.
+  const focus = useCallback(() => {
+    if (!zero.state.loops) {
+      zero.loopsList().catch(() => undefined);
     }
-  }
+  }, []);
+  const keyDown = useCallback(
+    (e: KeyEvent<HTMLTextAreaElement>) => {
+      // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
+      if (suggesting && !e.nativeEvent.isComposing && suggestionKey(e)) {
+        return;
+      }
+      const now = pressed(e, keys.sendNow.chord);
+      if (
+        (now || pressed(e, keys.send.chord)) &&
+        !e.nativeEvent.isComposing &&
+        !touch
+      ) {
+        e.preventDefault();
+        submit(undefined, now);
+      }
+    },
+    [suggesting, suggestionKey, touch, submit]
+  );
+  const paste = useCallback(
+    (e: ClipboardEvent<HTMLTextAreaElement>) => {
+      // As the Mac: files copied are attached (their names come as words too), but an image beside other
+      // words, as a spreadsheet's cells copy, pastes the words.
+      const pasted = [...e.clipboardData.files];
+      const words = e.clipboardData.getData("text/plain");
+      if (words && !pasted.every((file) => words.includes(file.name))) {
+        return;
+      }
+      if (attach(pasted)) {
+        e.preventDefault();
+      }
+    },
+    [attach]
+  );
+  const scrolled = useCallback(
+    (e: UIEvent<HTMLTextAreaElement>) => setEdges(edgesOf(e.currentTarget)),
+    []
+  );
+  const selected = useCallback(
+    (e: SyntheticEvent<HTMLTextAreaElement>) => look(e.currentTarget),
+    [look]
+  );
+  const picksScrolled = useCallback(
+    (e: UIEvent<HTMLDivElement>) => setCut(cutOf(e.currentTarget)),
+    []
+  );
+  const picked = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => {
+      attach(e.target.files ?? []);
+      e.target.value = "";
+    },
+    [attach]
+  );
 
   return (
     <form
       className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
-      // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
-      onDragEnter={(e) =>
-        upload &&
-        e.dataTransfer.types.includes("Files") &&
-        setDropping((n) => n + 1)
-      }
-      onDragLeave={() => setDropping((n) => Math.max(0, n - 1))}
-      onDragOver={(e) =>
-        upload && e.dataTransfer.types.includes("Files") && e.preventDefault()
-      }
-      onDrop={(e) => {
-        setDropping(0);
-        if (!(upload && e.dataTransfer.types.includes("Files"))) {
-          return;
-        }
-        e.preventDefault();
-        attach(e.dataTransfer.files);
-      }}
+      onDragEnter={dragEnter}
+      onDragLeave={dragLeave}
+      onDragOver={dragOver}
+      onDrop={drop}
       onSubmit={submit}
     >
       {/* The card's empty area, under all it holds: a click there focuses the words, as the Mac's. Its buttons, fields and tiles sit above it and keep their own clicks. */}
@@ -549,46 +658,13 @@ export function Composer({
         // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
         className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
         disabled={disabled}
-        onBlur={() => setWord(null)}
-        onChange={(e) => {
-          setText(e.target.value);
-          look(e.target);
-        }}
-        // The list is read ahead, so it draws whole as "@" is typed.
-        onFocus={() => {
-          if (!zero.state.loops) {
-            zero.loopsList().catch(() => undefined);
-          }
-        }}
-        onKeyDown={(e) => {
-          // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
-          if (suggesting && !e.nativeEvent.isComposing && suggestionKey(e)) {
-            return;
-          }
-          const now = pressed(e, keys.sendNow.chord);
-          if (
-            (now || pressed(e, keys.send.chord)) &&
-            !e.nativeEvent.isComposing &&
-            !touch
-          ) {
-            e.preventDefault();
-            submit(undefined, now);
-          }
-        }}
-        onPaste={(e) => {
-          // As the Mac: files copied are attached (their names come as words too), but an image beside other
-          // words, as a spreadsheet's cells copy, pastes the words.
-          const pasted = [...e.clipboardData.files];
-          const words = e.clipboardData.getData("text/plain");
-          if (words && !pasted.every((file) => words.includes(file.name))) {
-            return;
-          }
-          if (attach(pasted)) {
-            e.preventDefault();
-          }
-        }}
-        onScroll={(e) => setEdges(edgesOf(e.currentTarget))}
-        onSelect={(e) => look(e.currentTarget)}
+        onBlur={blur}
+        onChange={typed}
+        onFocus={focus}
+        onKeyDown={keyDown}
+        onPaste={paste}
+        onScroll={scrolled}
+        onSelect={selected}
         placeholder={offline ?? placeholder}
         readOnly={sending && files.length > 0}
         ref={box}
@@ -612,7 +688,7 @@ export function Composer({
           className={`flex min-w-0 flex-1 items-center gap-1.5 max-md:[scrollbar-width:none] max-md:gap-1 max-md:overflow-x-auto max-md:*:shrink-0 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 ${fades[cut]}`}
           data-picks
           data-tight={tight || undefined}
-          onScroll={(e) => setCut(cutOf(e.currentTarget))}
+          onScroll={picksScrolled}
           ref={picks}
         >
           <Popover onOpenChange={setAdding} open={adding}>
@@ -646,10 +722,7 @@ export function Composer({
               accept={FILES ? undefined : "image/*,video/*"}
               hidden
               multiple
-              onChange={(e) => {
-                attach(e.target.files ?? []);
-                e.target.value = "";
-              }}
+              onChange={picked}
               ref={picker}
               type="file"
             />
@@ -696,14 +769,18 @@ function useSuggest() {
   const listId = useId();
   const activeOption =
     suggesting && offered.length ? `${listId}-${at}` : undefined;
-  function look(el: HTMLTextAreaElement) {
-    const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
-    setWord(next);
-    // Another word starts at the first row; the same word keeps its pick.
-    if (next?.start !== word?.start) {
-      setSelected(0);
-    }
-  }
+  const start = word?.start;
+  const look = useCallback(
+    (el: HTMLTextAreaElement) => {
+      const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
+      setWord(next);
+      // Another word starts at the first row; the same word keeps its pick.
+      if (next?.start !== start) {
+        setSelected(0);
+      }
+    },
+    [start]
+  );
   return {
     word,
     setWord,
@@ -732,35 +809,49 @@ function Attachments({
   return (
     <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
       {shown.map((a) => (
-        <li
-          className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
-          key={a.id}
-          title={a.error ?? a.file.name}
-        >
-          <AttachedTile attached={a} />
-          {!(a.path || a.error) && (
-            <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-              <Icon
-                className="size-4 animate-spin text-white"
-                label="Uploading"
-                name="loader"
-              />
-            </span>
-          )}
-          {a.error ? (
-            <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
-          ) : null}
-          <button
-            aria-label={`Remove ${a.file.name}`}
-            className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
-            onClick={() => remove(a.id)}
-            type="button"
-          >
-            <Icon className="size-2.5" name="xmark" />
-          </button>
-        </li>
+        <AttachedItem attached={a} key={a.id} remove={remove} />
       ))}
     </ul>
+  );
+}
+
+function AttachedItem({
+  attached: a,
+  remove,
+}: {
+  attached: Attached;
+  remove: (id: string) => void;
+}) {
+  const { id } = a;
+  const drop = useCallback(() => remove(id), [remove, id]);
+  return (
+    <li
+      className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
+      key={a.id}
+      title={a.error ?? a.file.name}
+    >
+      <AttachedTile attached={a} />
+      {!(a.path || a.error) && (
+        <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
+          <Icon
+            className="size-4 animate-spin text-white"
+            label="Uploading"
+            name="loader"
+          />
+        </span>
+      )}
+      {a.error ? (
+        <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
+      ) : null}
+      <button
+        aria-label={`Remove ${a.file.name}`}
+        className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
+        onClick={drop}
+        type="button"
+      >
+        <Icon className="size-2.5" name="xmark" />
+      </button>
+    </li>
   );
 }
 
@@ -844,15 +935,18 @@ const keepFailure = (files: Attached[]) => {
 // A video's tile, as the Mac's VideoBadge: a play mark over it, and its length once its metadata is read.
 function VideoTile({ src }: { src: string }) {
   const [seconds, setSeconds] = useState<number | null>(null);
+  const loaded = useCallback(
+    (e: SyntheticEvent<HTMLVideoElement>) =>
+      Number.isFinite(e.currentTarget.duration) &&
+      setSeconds(e.currentTarget.duration),
+    []
+  );
   return (
     <>
       <video
         className="border-stroke size-full rounded-[10px] border object-cover"
         muted
-        onLoadedMetadata={(e) =>
-          Number.isFinite(e.currentTarget.duration) &&
-          setSeconds(e.currentTarget.duration)
-        }
+        onLoadedMetadata={loaded}
         playsInline
         preload="metadata"
         src={src}
