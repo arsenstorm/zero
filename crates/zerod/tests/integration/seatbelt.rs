@@ -379,8 +379,9 @@ fn an_agent_builds_a_swift_package() {
 /// An agent's commands know they run inside the profile (ZERO_SANDBOXED): the standalone's `brew` refuses only there.
 #[test]
 fn an_agent_knows_it_runs_inside_the_profile() {
-    let w = world("marked");
-    assert!(runs(&w, "[ \"$ZERO_SANDBOXED\" = 1 ]"), "an agent's command wasn't marked as inside the profile");
+    for w in [world("marked"), world_as("marked-free", Permissions::Unrestricted)] {
+        assert!(runs(&w, "[ \"$ZERO_SANDBOXED\" = 1 ]"), "an agent's command wasn't marked as inside the profile");
+    }
 }
 
 #[test]
