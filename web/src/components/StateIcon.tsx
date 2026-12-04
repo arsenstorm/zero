@@ -2,7 +2,8 @@ import { Icon, type IconName } from "./ui/icon";
 import { type BoardState, stateTitle } from "../lib/zero";
 
 // A task's state as the Mac's sidebar draws it (TaskRow's glyphs): Nucleo's filled icon, a colour each, the words for
-// screen readers and on hover. Working spins, as on the Mac. Paused has the outline, as the Mac's.
+// screen readers and on hover. Working spins, as on the Mac. Paused has the outline, as the Mac's. The states that ask
+// nothing of the user are one grey (Theme.quiet), told apart by their glyphs.
 const icons: Record<BoardState, [IconName, string]> = {
   needsYou: ["hand-3", "text-blue"],
   blocked: ["circle-minus", "text-red"],
@@ -11,23 +12,24 @@ const icons: Record<BoardState, [IconName, string]> = {
   working: ["loader", "text-muted animate-spin [animation-duration:1.2s]"],
   inTerminal: ["terminal", "text-muted"],
   answered: ["message-check", "text-ink"],
-  read: ["message-check", "text-faint"],
-  waiting: ["hourglass", "text-faint"],
-  paused: ["circle-pause", "text-faint"],
-  idle: ["moon", "text-faint"],
+  read: ["message-check", "text-muted"],
+  waiting: ["hourglass", "text-muted"],
+  paused: ["circle-pause", "text-muted"],
+  idle: ["moon", "text-muted"],
   done: ["badge-check", "text-purple"],
-  offline: ["power-off", "text-faint"],
+  offline: ["power-off", "text-muted"],
 };
 
 function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
   const [name, tint] = icons[state] ?? icons.idle;
-  return <Icon name={name} fill={state === "paused" ? "outline" : "glyph"} className={`${size === "row" ? "size-4" : "size-3"} ${tint}`} />;
+  return <Icon name={name} fill={state === "paused" ? "outline" : "glyph"} className={`${size === "pill" ? "size-3" : state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5"} ${tint}`} />;
 }
 
+// With a mouse 14 px, as the Mac's (its spinner 12 in 14); 16 in a 20 px box to a finger.
 // `why`: the tip, when it says more than the state's name (lib/sidebar.ts).
 export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
   return (
-    <span className="flex size-5 shrink-0 items-center justify-center" title={why ?? stateTitle(state)}>
+    <span className="flex size-5 shrink-0 items-center justify-center md:size-3.5" title={why ?? stateTitle(state)}>
       <Glyph state={state} size="row" />
       <span className="sr-only">{stateTitle(state)}</span>
     </span>
