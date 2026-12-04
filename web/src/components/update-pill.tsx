@@ -16,7 +16,7 @@ export function UpdateCard() {
   return (
     <section
       aria-label="Update available"
-      className="border-menu-stroke bg-page shadow-float icons:hidden relative mx-2.5 mt-2 mb-2.5 flex shrink-0 flex-col gap-3 rounded-2xl border p-3 max-md:hidden"
+      className="border-menu-stroke bg-page shadow-float icons:hidden relative mx-2.5 mt-auto mb-2.5 flex shrink-0 flex-col gap-3 rounded-2xl border p-3 max-md:hidden"
     >
       <button
         aria-label="Not now"

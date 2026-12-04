@@ -5,12 +5,12 @@ import { answered } from "../lib/rail";
 import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./on-mac";
+import { SideColumn } from "./side-column";
 import { LinkLine } from "./sidebar";
 import { StateIcon } from "./state-icon";
 import { TaskLinkMenu } from "./task-menu";
 import { Icon } from "./ui/icon";
 import {
-  Sidebar,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -68,11 +68,7 @@ export function InboxSidebar() {
   }
 
   return (
-    <Sidebar
-      className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
-      collapsible="icon"
-      render={<nav aria-label="Inbox" />}
-    >
+    <SideColumn label="Inbox">
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Inbox</h1>
         <LinkLine />
@@ -189,6 +185,6 @@ export function InboxSidebar() {
           )}
         </>
       )}
-    </Sidebar>
+    </SideColumn>
   );
 }

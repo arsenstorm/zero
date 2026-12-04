@@ -56,6 +56,7 @@ import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
 import { GitSection } from "./git-settings";
 import { PhoneBar } from "./phone-bar";
+import { SideColumn } from "./side-column";
 import { LinkLine } from "./sidebar";
 import { Anchor } from "./ui/anchor";
 import { RowMenu } from "./ui/context-menu";
@@ -93,7 +94,6 @@ import {
   SelectValue,
 } from "./ui/select";
 import {
-  Sidebar,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -326,11 +326,7 @@ export function SettingsSidebar() {
     <p className="text-muted px-4 py-2 text-[13px]">Nothing found</p>
   );
   return (
-    <Sidebar
-      className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
-      collapsible="icon"
-      render={<nav aria-label="Settings" />}
-    >
+    <SideColumn label="Settings">
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
         {/* As the tasks' and the Inbox's sidebars: said here while the link to the machine is down. */}
@@ -365,7 +361,7 @@ export function SettingsSidebar() {
           ))}
         </>
       )}
-    </Sidebar>
+    </SideColumn>
   );
 }
 

@@ -54,6 +54,7 @@ import {
 } from "../lib/zero";
 import { fades } from "./fades";
 import type { Seen } from "./peek";
+import { SideColumn } from "./side-column";
 import { StateIcon } from "./state-icon";
 import { TaskRowMenu } from "./task-menu";
 import { TasksMenu } from "./tasks-menu";
@@ -66,7 +67,6 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import {
-  Sidebar as Column,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -77,7 +77,6 @@ import {
   SidebarMenuItem,
 } from "./ui/sidebar";
 import { Skeleton, useRead } from "./ui/skeleton";
-import { UpdateCard } from "./update-pill";
 import { WorkspaceGlyph, WorkspaceMark } from "./workspace-mark";
 
 const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
@@ -315,10 +314,9 @@ export function Sidebar() {
   );
 
   return (
-    <Column
+    <SideColumn
       className="bg-sidebar md:border-stroke w-full shrink-0 overflow-hidden pt-[env(safe-area-inset-top)] max-md:relative max-md:group-not-has-[[data-home]]/app:hidden md:border-r"
-      collapsible="icon"
-      render={<nav aria-label="Tasks" />}
+      label="Tasks"
     >
       <SidebarHeader>
         {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
@@ -590,7 +588,6 @@ export function Sidebar() {
           )}
         </Skeleton>
       </div>
-      <UpdateCard />
       {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
         <Link
@@ -628,7 +625,7 @@ export function Sidebar() {
           />
         </Suspense>
       ) : null}
-    </Column>
+    </SideColumn>
   );
 }
 

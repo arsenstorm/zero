@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+
 import {
   createRootRoute,
   HeadContent,
@@ -21,16 +22,13 @@ import { InboxSidebar } from "../components/inbox-sidebar";
 import { SavedForLater } from "../components/notice";
 import { PhoneBar } from "../components/phone-bar";
 import { Rail } from "../components/rail";
+import { SideColumn } from "../components/side-column";
 import { Sidebar } from "../components/sidebar";
 import { Splash } from "../components/splash";
 import { PageMenu } from "../components/ui/context-menu";
 import { laterIcons } from "../components/ui/icon";
 import { primary } from "../components/ui/look";
-import {
-  Sidebar as Frame,
-  SidebarHeader,
-  SidebarProvider,
-} from "../components/ui/sidebar";
+import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
 import { focusFell } from "../lib/keyboard";
@@ -128,15 +126,11 @@ const SettingsSidebar = lazy(() =>
 );
 function SidebarFrame({ title }: { title: string }) {
   return (
-    <Frame
-      className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
-      collapsible="icon"
-      render={<nav aria-label={title} />}
-    >
+    <SideColumn label={title}>
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">{title}</h1>
       </SidebarHeader>
-    </Frame>
+    </SideColumn>
   );
 }
 
