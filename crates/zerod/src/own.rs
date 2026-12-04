@@ -133,9 +133,11 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     if crate::seatbelt::on() {
         let sealed = folder.join("sealed");
         std::fs::create_dir_all(&sealed)?;
-        std::fs::write(sealed.join("swift"), SWIFT.replace("HERE", &quoted(&sealed)))?;
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(sealed.join("swift"), std::fs::Permissions::from_mode(0o755))?;
+        for (name, script) in [("swift", SWIFT), ("brew", BREW)] {
+            std::fs::write(sealed.join(name), script.replace("HERE", &quoted(&sealed)))?;
+            std::fs::set_permissions(sealed.join(name), std::fs::Permissions::from_mode(0o755))?;
+        }
         path = format!("{path}:{}", quoted(&sealed));
     }
     let file = folder.join("agent-env.sh");
@@ -153,6 +155,19 @@ case "$1" in
   build|test|run|package) sub=$1; shift; exec swift "$sub" --disable-sandbox "$@" ;;
 esac
 exec swift "$@"
+"#;
+
+/// `brew` for agents inside the profile: Homebrew sandboxes every install with `sandbox-exec` too, and refuses to skip it
+/// in its default prefix, so an install fails with a dump that reads as no network. It says what to do instead.
+const BREW: &str = r#"#!/bin/sh
+here=HERE
+PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
+case "$1" in
+  install|reinstall|upgrade)
+    echo "brew $1 can't run inside a Zero task: Homebrew starts a sandbox of its own, and macOS refuses a sandbox inside another. The network isn't the cause. Ask the user to run it on their Mac: zero run 'brew $*'" >&2
+    exit 69 ;;
+esac
+exec brew "$@"
 "#;
 
 /// `path` as one word in sh.

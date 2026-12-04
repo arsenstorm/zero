@@ -542,3 +542,34 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     let (ok, said) = cut(&["--back"]);
     assert!(!ok && said.contains("nothing to put back"), "{said}");
 }
+
+/// Homebrew sandboxes every install with `sandbox-exec`, which can't start inside the task's profile, and it refuses to
+/// skip that in its default prefix: the standalone's `brew`, on agents' PATH, says to ask the user (`zero run`) instead
+/// of failing in a way that reads as no network. Its other commands are Homebrew's own.
+#[cfg(feature = "standalone")]
+#[test]
+fn an_agent_s_brew_install_points_to_the_user() {
+    let home = temp_dir("beta-agent-brew");
+    let real = home.join("homebrew");
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(real.join("brew"), "#!/bin/sh\necho \"real $*\"\n").unwrap();
+    std::fs::set_permissions(real.join("brew"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let file = zerod::own::agent_env(&home.join("zero"), &home.join("bin")).unwrap();
+    let brew = |args: &str| {
+        std::process::Command::new("/bin/zsh")
+            .args(["-f", "-c", &format!(". \"$CLAUDE_ENV_FILE\"; brew {args}")])
+            .env_clear()
+            .env("PATH", format!("{}:/usr/bin:/bin", real.display()))
+            .env("CLAUDE_ENV_FILE", &file)
+            .output()
+            .unwrap()
+    };
+    for install in ["install pari", "reinstall pari", "upgrade"] {
+        let output = brew(install);
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && said.contains("zero run"), "{install}: {said}");
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("real"), "{install} reached Homebrew");
+    }
+    let output = brew("--prefix");
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "real --prefix");
+}
