@@ -335,6 +335,7 @@ interface Zip {
 let zipOnce: Promise<Zip> | null = null;
 
 function ChromeExtension() {
+  const status = useZero((s) => s.status);
   const relayed = useZero((s) => s.relayed);
   const [zip, setZip] = useState<Zip | null>(null);
   const [off, setOff] = useState<string | null>(null);
