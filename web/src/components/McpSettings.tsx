@@ -1,6 +1,6 @@
 import { Anchor } from "./ui/anchor";
 import { type FormEvent, useEffect, useState } from "react";
-import { argsLine, argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
+import { argsLine, argsOf, blankServer, invoked, type McpServer, type McpValue, outcome, toSave } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
@@ -31,7 +31,8 @@ export function McpSettings() {
   const [deleting, setDeleting] = useState<McpServer | null>(null);
   const [signing, setSigning] = useState<{ name: string; page: string } | null>(null);
   useEffect(() => {
-    if (status === "ready") zero.loadMcpServers().catch((e: Error) => setError(`Zero couldn't read its MCP servers: ${e.message}`));
+    // A read that lands clears the line: a refusal before the link was back isn't said for good.
+    if (status === "ready") void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
   }, [status]);
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
