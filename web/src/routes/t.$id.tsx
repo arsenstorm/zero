@@ -409,7 +409,7 @@ function TaskPage() {
         {(
           conversation
             ? !(away && !conversation.items.length)
-            : !away && !missing
+            : !(away || missing)
         ) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Skeleton
@@ -595,7 +595,7 @@ function TaskPage() {
                       next={busy ? (row ?? member)?.next : undefined}
                     />
                   )}
-                  {!conversation && !away && (
+                  {!(conversation || away) && (
                     <ChipsSkeleton
                       label="Loading the task's model"
                       sample={["A model", "Auto"]}

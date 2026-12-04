@@ -54,8 +54,9 @@ async function ask(why: "clock" | "front") {
       cache: "no-store",
     });
     if (
-      !answer.ok ||
-      !(answer.headers.get("content-type") ?? "").includes("json")
+      !(
+        answer.ok && (answer.headers.get("content-type") ?? "").includes("json")
+      )
     ) {
       return;
     }

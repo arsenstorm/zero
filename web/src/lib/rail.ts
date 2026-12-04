@@ -74,13 +74,13 @@ export const windowUsed = (window: UsageWindow, now: number) =>
 export function fullest(usage: Usage, now: number): UsageWindow | undefined {
   let best: UsageWindow | undefined;
   for (const w of usage.windows) {
-    if (!best) {
-      best = w;
-    } else {
+    if (best) {
       const [x, y] = [windowUsed(best, now), windowUsed(w, now)];
       if (y > x || (y === x && best.name !== "7 days" && w.name === "7 days")) {
         best = w;
       }
+    } else {
+      best = w;
     }
   }
   return best;
@@ -180,7 +180,7 @@ export function shown(
       accounts.lastTurn[a.signin.id] ?? Number.NEGATIVE_INFINITY,
       accounts.lastTurn[b.signin.id] ?? Number.NEGATIVE_INFINITY,
     ];
-    return x !== y ? y - x : used(b.usage, now) - used(a.usage, now);
+    return x === y ? used(b.usage, now) - used(a.usage, now) : y - x;
   });
 }
 

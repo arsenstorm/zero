@@ -215,7 +215,7 @@ function AllowLine({ held }: { held: Held }) {
       )}
     </div>
   );
-  if (!("waiting" in held) || !held.refused) {
+  if (!("waiting" in held && held.refused)) {
     return line;
   }
   return (
@@ -1450,7 +1450,7 @@ function SignedIn({
               {listed.machines.map((m) => (
                 <Row
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
-                  detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this machine" : host(m.relay)}`}
+                  detail={`${m.mac.slice(0, 8)} · ${m === thisMac ? (keyless ? "No Secret Key on this machine" : host(m.relay)) : "Not joined from this browser"}`}
                   key={m.signing}
                   title={m === thisMac ? "This machine" : "A machine"}
                 >
@@ -1494,7 +1494,7 @@ function SignedIn({
                   )}
                 </Row>
               )}
-              {!listed.machines.length && !canAttach && (
+              {!(listed.machines.length || canAttach) && (
                 <Row
                   detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then."
                   title="No machine is in your account yet"
@@ -1833,7 +1833,7 @@ function Again({
   const strong = mode === "strong";
   return (
     <Dialog
-      onOpenChange={(open) => !open && !busy && (onClose(), cancelled?.())}
+      onOpenChange={(open) => !(open || busy) && (onClose(), cancelled?.())}
       open
     >
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">

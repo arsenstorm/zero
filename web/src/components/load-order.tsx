@@ -57,7 +57,7 @@ const join = renderToString(
 const settings = renderToString(
   h(Section, { title: "A section", children: h(Row, { title: "A row" }) })
 );
-if (!join.includes("Join a machine") || !settings.includes("A row")) {
+if (!(join.includes("Join a machine") && settings.includes("A row"))) {
   throw new Error("rendered without its text");
 }
 console.log("rendered");

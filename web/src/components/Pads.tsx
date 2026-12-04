@@ -297,7 +297,7 @@ export function PadsPage({
             <p className="text-red text-sm" role="alert">
               Zero couldn't list them: {failed}
             </p>
-          ) : !here && !kept ? null : (
+          ) : here || kept ? (
             <Skeleton
               data={here ?? null}
               label="Loading the scratchpads"
@@ -319,7 +319,7 @@ export function PadsPage({
                   !!folder &&
                   !list.folders.some((f) => within(f, folder)) &&
                   !list.pads.some((p) => within(p.folder, folder));
-                if (!folders.length && !pads.length) {
+                if (!(folders.length || pads.length)) {
                   return (
                     <p className="text-faint pt-6 text-center text-sm">
                       {words
@@ -370,8 +370,8 @@ export function PadsPage({
                 );
               }}
             </Skeleton>
-          )}
-          {!words && !folder && trash.length > 0 && (
+          ) : null}
+          {!(words || folder) && trash.length > 0 && (
             <section aria-label="Trash" className="flex flex-col gap-3">
               <button
                 aria-expanded={trashOpen}

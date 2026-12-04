@@ -400,17 +400,17 @@ function ChangeDiff({
   const patch =
     diff.patch === undefined ? undefined : headed(diff.patch, diff.path);
   const source: Source =
-    patch !== undefined
-      ? { patch }
-      : { old: diff.oldText ?? "", new: diff.newText ?? "" };
+    patch === undefined
+      ? { old: diff.oldText ?? "", new: diff.newText ?? "" }
+      : { patch };
   const shown: Shown =
-    patch !== undefined
-      ? { patch }
-      : {
+    patch === undefined
+      ? {
           old: { name: diff.from ?? diff.path, contents: diff.oldText ?? "" },
           new: { name: diff.path, contents: diff.newText ?? "" },
           snippet: false,
-        };
+        }
+      : { patch };
   return (
     <Diff
       onSelect={(r) => {

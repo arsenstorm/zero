@@ -79,8 +79,7 @@ function shown(doc: DocNode, folded: string) {
       return false;
     }
     if (
-      !node.isText ||
-      !node.text ||
+      !(node.isText && node.text) ||
       node.marks.some((m) => m.type.name === "link" || m.type.name === "code")
     ) {
       return;

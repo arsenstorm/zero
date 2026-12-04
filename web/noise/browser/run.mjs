@@ -78,15 +78,15 @@ async function inPage({ wasm, vectors, keep }) {
     }
     const agreed = ab.every((byte, at) => byte === ba[at]);
     result.x25519 =
-      !a.privateKey.extractable && !exported && agreed
+      !(a.privateKey.extractable || exported) && agreed
         ? "non-extractable"
         : "extractable";
-    if (!keep) {
-      result.x25519 += ", IndexedDB not checked";
-    } else {
+    if (keep) {
       result.x25519 += (await keptAgrees(a.privateKey, b.publicKey, ba))
         ? ", kept in IndexedDB"
         : ", NOT kept in IndexedDB";
+    } else {
+      result.x25519 += ", IndexedDB not checked";
     }
   } catch (error) {
     result.x25519 = `none (${error.name}: ${error.message})`;

@@ -17,7 +17,7 @@ import { chromium } from "playwright";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod)) {
+if (!(zerod && existsSync(zerod))) {
   throw new Error("ZEROD: the zerod built with --features standalone");
 }
 const [relayPort, inspectorPort, vitePort] = [48_711, 48_712, 48_720];
@@ -285,7 +285,7 @@ try {
   });
   check(
     "a link to another relay isn't taken",
-    !foreign.taken && !foreign.kept && foreign.hash === "",
+    !(foreign.taken || foreign.kept) && foreign.hash === "",
     foreign
   );
   await elsewhere.close();

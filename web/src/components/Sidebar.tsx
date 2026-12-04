@@ -686,8 +686,7 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
       width: rows[0]?.offsetWidth ?? 0,
     };
     if (
-      !ul ||
-      !before ||
+      !(ul && before) ||
       before.space !== space ||
       before.order === order ||
       ![...tops.keys()].some((id) => before.tops.has(id))

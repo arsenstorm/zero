@@ -183,7 +183,7 @@ export function Composer({
     }
   }
   function pick(i: number) {
-    if (!word || !offered[i]) {
+    if (!(word && offered[i])) {
       return;
     }
     const put = take(text, word, offered[i].insert);
@@ -433,7 +433,7 @@ export function Composer({
     const go = onQueue && !now ? onQueue : onSend;
     // As sent: the attachments the words still name, numbered from 1; one whose token was deleted stays behind.
     const { text: words, kept } = compact(text.trim(), files.length);
-    if ((!words && !kept.length) || sending || disabled || offline) {
+    if (!(words || kept.length) || sending || disabled || offline) {
       return;
     }
     if (confirm && !(await confirm())) {
@@ -497,7 +497,7 @@ export function Composer({
       }
       onDrop={(e) => {
         setDropping(0);
-        if (!upload || !e.dataTransfer.types.includes("Files")) {
+        if (!(upload && e.dataTransfer.types.includes("Files"))) {
           return;
         }
         e.preventDefault();
@@ -532,7 +532,7 @@ export function Composer({
                   role="img"
                 />
               )}
-              {!a.path && !a.error && (
+              {!(a.path || a.error) && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
                   <Icon
                     className="size-4 animate-spin text-white"

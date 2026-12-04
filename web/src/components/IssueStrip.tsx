@@ -23,10 +23,10 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
   const now = useMinute();
   const strip = useRef<HTMLButtonElement>(null);
   const toggle = () => {
-    if (!opened) {
-      setOrder(sorted(issues).map((i) => i.ticket));
-    } else {
+    if (opened) {
       setExpanded(null);
+    } else {
+      setOrder(sorted(issues).map((i) => i.ticket));
     }
     setOpened(!opened);
   };

@@ -856,7 +856,7 @@ async function answers(
         reply.result && typeof reply.result === "object"
           ? (reply.result as Record<string, unknown>)
           : null;
-      if (!result || !("pads" in result || "sections" in result)) {
+      if (!(result && ("pads" in result || "sections" in result))) {
         return ws.send(message);
       }
       const changed = change(result);

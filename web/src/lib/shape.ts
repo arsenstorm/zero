@@ -27,7 +27,7 @@ export function useCount(name: string, now: number | null | undefined): number {
   const key = `zero.count:${name}`;
   const [was] = useState(() => {
     const kept =
-      typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+      typeof localStorage === "undefined" ? null : localStorage.getItem(key);
     return Number(kept) || 0;
   });
   useEffect(() => {

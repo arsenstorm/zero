@@ -37,7 +37,7 @@ export function AccountCard() {
       );
     }
   }, [served, hidden]);
-  if (!signedOut || !agent || hidden) {
+  if (!(signedOut && agent) || hidden) {
     return null;
   }
   return (

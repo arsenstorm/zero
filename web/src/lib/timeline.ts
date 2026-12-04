@@ -320,18 +320,18 @@ export function askNotice(notice: string): AskNotice | null {
         ? "stopped"
         : timedOut
           ? "timed out"
-          : !ran
-            ? "declined"
-            : failed
+          : ran
+            ? failed
               ? `ran, exited ${failed}`
-              : "ran";
+              : "ran"
+            : "declined";
     // A lost run's line says what to do; a rejection's, the user's reason.
     const said = q.rest.replace(/^[\s:,.]+/, "").trim();
     const output = fence
       ? fence[1]
       : lost
         ? "Check what it did before running it again."
-        : !ran && !stopped && !timedOut && said
+        : !(ran || stopped || timedOut) && said
           ? said
           : null;
     return {
@@ -421,7 +421,7 @@ export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
   if (ask.kind !== "run") {
     return {
       words:
-        (ask.choice != null ? ask.options[ask.choice] : null) ??
+        (ask.choice == null ? null : ask.options[ask.choice]) ??
         ask.answer ??
         "answered",
     };
@@ -862,9 +862,7 @@ export function zeroStep(command: string): ZeroStep | null {
   const positional: string[] = [];
   const flags: Record<string, string> = {};
   for (let i = 0; i < args.length && args[i] !== "--"; i++) {
-    if (!args[i].startsWith("--")) {
-      positional.push(args[i]);
-    } else {
+    if (args[i].startsWith("--")) {
       const next =
         i + 1 < args.length && !args[i + 1].startsWith("--")
           ? args[i + 1]
@@ -873,6 +871,8 @@ export function zeroStep(command: string): ZeroStep | null {
       if (next !== undefined) {
         i++;
       }
+    } else {
+      positional.push(args[i]);
     }
   }
   const first = positional[0] ?? "";
@@ -922,9 +922,9 @@ export function zeroStep(command: string): ZeroStep | null {
           detail: args.slice(dash + 1).join(" "),
         };
       }
-      return flags.file !== undefined
-        ? { did: "watch", words: "Watching", detail: flags.file }
-        : null;
+      return flags.file === undefined
+        ? null
+        : { did: "watch", words: "Watching", detail: flags.file };
     }
     case "done":
       return flags.ask === undefined

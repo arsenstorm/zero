@@ -178,7 +178,7 @@ function DropdownMenuSubTrigger({
 function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
   const sub = useContext(Sub);
   const drill = useContext(Drilling);
-  if (!sub || !drill) {
+  if (!(sub && drill)) {
     return <MenuContent {...props} />;
   }
   if (drill.open !== sub.id || !drill.slot) {

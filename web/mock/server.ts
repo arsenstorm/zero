@@ -1391,7 +1391,7 @@ function task(id: string) {
 }
 const leads = () =>
   [...sessions.values()].filter(
-    (s) => !s.parent && !s.savedForLater && !s.device
+    (s) => !(s.parent || s.savedForLater || s.device)
   );
 // A task as `list` gives it: no items.
 const summary = ({ items, ...s }: Session) => s;
@@ -3531,7 +3531,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       seededDevices.some(
         (d) => d.key === drives.browser && d.state === "online"
       );
-    if (!drives || !online) {
+    if (!(drives && online)) {
       throw new Error(
         "No browser is driving this task now: nothing to stop or take over"
       );
@@ -3856,17 +3856,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("A server needs a name");
     }
     if (
-      !String(server.command ?? "").trim() &&
-      !String(server.url ?? "").trim()
+      !(String(server.command ?? "").trim() || String(server.url ?? "").trim())
     ) {
       throw new Error("A server runs a command or is at a URL");
     }
     const kept = mcpServers.find((s) => s.id === server.id);
     for (const field of ["env", "headers"]) {
       server[field] = (server[field] ?? []).map((v: Json) =>
-        v.from !== "file"
-          ? { ...v, value: null }
-          : v.value
+        v.from === "file"
+          ? v.value
             ? v
             : {
                 ...v,
@@ -3875,6 +3873,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
                     (o: Json) => o.name === v.name && o.from === "file"
                   )?.value ?? null,
               }
+          : { ...v, value: null }
       );
     }
     if (!server.id) {
@@ -4056,14 +4055,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     for (const field of r.fields ?? []) {
       const [name, value] = field.split("=").map((w: string) => w.trim());
       const had = kept.fields.some((f: Json) => f.name === name);
-      if (!value) {
-        kept.fields = kept.fields.filter((f: Json) => f.name !== name);
-      } else {
+      if (value) {
         kept.fields = had
           ? kept.fields.map((f: Json) =>
               f.name === name ? { name, value } : f
             )
           : [...kept.fields, { name, value }];
+      } else {
+        kept.fields = kept.fields.filter((f: Json) => f.name !== name);
       }
     }
     change(s, {
@@ -4350,10 +4349,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
     s.held = false;
     // Paused, it waits for Resume.
-    if (!s.paused && !["working", "waiting", "starting"].includes(s.status)) {
-      post(s, r.text, r.images, queued.id);
-    } else {
+    if (s.paused || ["working", "waiting", "starting"].includes(s.status)) {
       s.queue = [...(s.queue ?? []), queued];
+    } else {
+      post(s, r.text, r.images, queued.id);
     }
     board();
     return queued;
@@ -4361,7 +4360,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   unqueue: (_ws, r) => {
     const s = sessions.get(r.session);
     const gone = s?.queue?.find((q: Json) => q.id === r.item);
-    if (!s || !gone) {
+    if (!(s && gone)) {
       throw new Error("It isn't queued: Zero sent it on already");
     }
     // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
@@ -4390,7 +4389,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   decide: (_ws, r) => {
     const s = sessions.get(r.session);
     const approval = s?.approvals.find((a: Json) => a.id === r.approval);
-    if (!s || !approval) {
+    if (!(s && approval)) {
       throw new Error("That approval isn't waiting");
     }
     settle(s, approval, r.choice);
@@ -4613,9 +4612,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     },
   ],
   agentModels: (_ws, r) =>
-    !setUp(r.provider)
-      ? []
-      : r.provider === "codex"
+    setUp(r.provider)
+      ? r.provider === "codex"
         ? [
             {
               id: "gpt-6.1",
@@ -4647,7 +4645,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
                   })),
                 ]
               : []),
-          ],
+          ]
+      : [],
   // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
   switch: (_ws, r) => {
     const s = sessions.get(r.session);
@@ -4662,10 +4661,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           (next.model = r.model ?? undefined),
           (next.effort = undefined);
       } else if (r.model) {
-        next.model = r.model !== s.model ? r.model : undefined;
+        next.model = r.model === s.model ? undefined : r.model;
       }
       if (r.effort) {
-        next.effort = r.effort !== s.effort ? r.effort : undefined;
+        next.effort = r.effort === s.effort ? undefined : r.effort;
       }
       s.next = next;
       board();
@@ -4805,7 +4804,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       () =>
         endSignIn(
           id,
-          typed !== "good-code" ? undefined : login && a ? loggedIn(a) : {},
+          typed === "good-code" ? (login && a ? loggedIn(a) : {}) : undefined,
           reason
         ),
       400

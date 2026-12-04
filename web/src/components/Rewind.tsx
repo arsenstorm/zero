@@ -74,7 +74,7 @@ export default function RewindBar({
   }, [session, message]);
 
   async function go() {
-    if (!can || !preview) {
+    if (!(can && preview)) {
       return;
     }
     setBusy(true);
@@ -163,9 +163,7 @@ export default function RewindBar({
           <span className="text-red truncate" role="alert" title={problem}>
             {problem}
           </span>
-        ) : !told ? (
-          <span className="text-faint">Looking at what changed</span>
-        ) : (
+        ) : told ? (
           <>
             <span>{told.messages}</span>
             <span className="text-faint">·</span>
@@ -186,6 +184,8 @@ export default function RewindBar({
               <span className="text-muted">{told.files}</span>
             )}
           </>
+        ) : (
+          <span className="text-faint">Looking at what changed</span>
         )}
       </p>
       {listed && (

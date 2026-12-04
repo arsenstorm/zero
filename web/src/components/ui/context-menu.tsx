@@ -386,7 +386,7 @@ export function PageMenu({ children }: { children: ReactNode }) {
               Copy
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={!offer.paste || !opened?.paste}
+              disabled={!(offer.paste && opened?.paste)}
               onClick={() =>
                 navigator.clipboard.readText().then(
                   (text) =>

@@ -361,7 +361,7 @@ function useBar(
       const at = rail.current?.querySelector<HTMLElement>(
         `[data-mark="${CSS.escape(marked)}"]`
       );
-      if (!rail.current || !at) {
+      if (!(rail.current && at)) {
         return setBar(null);
       }
       const box = at.getBoundingClientRect();

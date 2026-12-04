@@ -278,7 +278,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   return (
-    <Dialog onOpenChange={(open) => !open && !locked && onClose()} open>
+    <Dialog onOpenChange={(open) => !(open || locked) && onClose()} open>
       <DialogContent
         className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} bg-raised -translate-x-1/2 translate-y-0 gap-0 p-1.5`}
         finalFocus={finalFocus}
@@ -922,7 +922,7 @@ function FormDialog({
     }
   }
   return (
-    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
+    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
       <DialogContent
         className="w-[min(380px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -1107,7 +1107,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!started || !code.trim()) {
+    if (!(started && code.trim())) {
       return;
     }
     setSending(true);
@@ -1184,12 +1184,12 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         <p className="text-red text-sm" role="alert">
           {failed}
         </p>
-      ) : !started ? (
+      ) : started ? null : (
         <p className="text-muted flex items-center gap-2 text-sm" role="status">
           <Icon className="size-4 animate-spin" name="loader" />
           Starting {claude ? "Claude Code" : "Codex"}…
         </p>
-      ) : null}
+      )}
       {waiting && (
         <ol className="flex flex-col gap-4 text-sm">
           <li className="flex flex-col gap-1.5">

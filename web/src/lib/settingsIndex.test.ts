@@ -61,7 +61,7 @@ test("Shortcuts lists every key in the table", () => {
   const unlisted = ["closePane"];
   expect(
     Object.entries(keys)
-      .filter(([name, s]) => !listed.has(s) && !unlisted.includes(name))
+      .filter(([name, s]) => !(listed.has(s) || unlisted.includes(name)))
       .map(([name]) => name)
   ).toEqual([]);
 });

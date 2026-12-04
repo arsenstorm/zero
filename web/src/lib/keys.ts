@@ -27,7 +27,7 @@ type Pressed = {
 // `code` for a digit with Shift or Option held: its key is then another character ("&", "¡").
 export function pressed(e: Pressed, chord: Chord, isMac = mac) {
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  const plain = !e.metaKey && !e.ctrlKey;
+  const plain = !(e.metaKey || e.ctrlKey);
   const hit = chord.code
     ? e.code === chord.code
     : e.key.toLowerCase() === chord.key?.toLowerCase();

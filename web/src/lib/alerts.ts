@@ -192,7 +192,7 @@ export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
   const task =
     ask.agent.ref ??
     (ask.agent.name.startsWith("zerod-") ? ask.agent.name.slice(6) : null);
-  return !task || !isTask(task);
+  return !(task && isTask(task));
 }
 
 export function askAlert(ask: Ask): Alert {

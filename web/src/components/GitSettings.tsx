@@ -38,7 +38,7 @@ export function GitSection({
     change({ git: { ...git, ...given } });
   useEffect(() => {
     setKeyTitle(undefined);
-    if (!key || !git.enabled || !git.login) {
+    if (!(key && git.enabled && git.login)) {
       return;
     }
     zero.gitCheck(git.login).then(setKeyTitle, () => setKeyTitle(undefined));
@@ -149,7 +149,7 @@ function Account({
     }
   }
   return (
-    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
+    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={submit}>
           <div className="flex flex-col gap-1.5">

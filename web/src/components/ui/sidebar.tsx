@@ -169,13 +169,13 @@ function SidebarRail() {
     if (!(el && drag.current)) {
       return;
     }
-    if (shape.collapsed !== drag.current.shape.collapsed) {
-      set(shape);
-    } else {
+    if (shape.collapsed === drag.current.shape.collapsed) {
       el.style.setProperty(
         "--sidebar-width",
         `${shape.collapsed ? ICONS : shape.width}px`
       );
+    } else {
+      set(shape);
     }
     drag.current.shape = shape;
   };

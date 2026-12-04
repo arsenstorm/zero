@@ -123,7 +123,7 @@ export function NewTask({ home }: { home?: boolean }) {
   const ready = providers.filter((p) => !off(p));
   // The agent kept from last time has none now: the first that has one.
   useEffect(() => {
-    if (!off(provider) || !ready.length) {
+    if (!(off(provider) && ready.length)) {
       return;
     }
     const p = ready[0];
@@ -272,7 +272,7 @@ export function NewTask({ home }: { home?: boolean }) {
                   keep("provider", p);
                   keep(`model.${p}`, m);
                   const level =
-                    e ?? (p !== provider ? kept(`effort.${p}`) : effort);
+                    e ?? (p === provider ? effort : kept(`effort.${p}`));
                   setEffort(level);
                   if (e) {
                     keep(`effort.${p}`, e);

@@ -18,7 +18,7 @@ function AgentsPage() {
   useEffect(() => {
     const target = hash ? document.getElementById(hash) : null;
     const column = target?.closest<HTMLElement>(".overflow-y-auto");
-    if (!target?.parentElement || !column) {
+    if (!(target?.parentElement && column)) {
       return;
     }
     // The column only: scrollIntoView would scroll the window too.

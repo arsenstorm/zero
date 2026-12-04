@@ -32,7 +32,7 @@ const wasm = readFileSync(
   join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")
 ).toString("base64");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod)) {
+if (!(zerod && existsSync(zerod))) {
   throw new Error("ZEROD: the zerod built with --features standalone");
 }
 const [relayPort, inspectorPort] = [48_711, 48_712];
@@ -211,7 +211,7 @@ async function inPage({ wasm, invite, steps }) {
     };
     const frame = async (ms = 8000) => {
       const until = Date.now() + ms;
-      while (!frames.length && !closed && Date.now() < until) {
+      while (!(frames.length || closed) && Date.now() < until) {
         await new Promise((r) => ((wake = r), setTimeout(r, 100)));
       }
       return frames.shift() ?? null;

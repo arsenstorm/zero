@@ -18,18 +18,20 @@ function linkInAddress() {
     fields.get(name)
   );
   // Another page's fragment (the account's confirm and reset links) is that page's to read and take off.
-  if (!relay && !mac && !key && !code) {
+  if (!(relay || mac || key || code)) {
     return null;
   }
   history.replaceState(history.state, "", location.pathname + location.search);
   // zerod's relays only, as zerod's allowed_relay allows them: a link naming another isn't taken.
   if (
-    !relay ||
-    !mac ||
-    !key ||
-    !code ||
-    !/^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/.test(
-      relay
+    !(
+      relay &&
+      mac &&
+      key &&
+      code &&
+      /^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/.test(
+        relay
+      )
     )
   ) {
     return null;

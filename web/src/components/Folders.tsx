@@ -127,7 +127,7 @@ function AddFolder({
   const list = useRef<HTMLUListElement>(null);
   const moved = useRef(false);
   useEffect(() => {
-    if (!moved.current || !at) {
+    if (!(moved.current && at)) {
       return;
     }
     moved.current = false;

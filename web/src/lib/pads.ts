@@ -97,11 +97,11 @@ function linkAddresses(node: MdNode) {
       return [child];
     }
     return parts.flatMap<MdNode>((value, i) =>
-      !value
-        ? []
-        : i % 2
+      value
+        ? i % 2
           ? [{ type: "link", url: value, children: [{ type: "text", value }] }]
           : [{ type: "text", value }]
+        : []
     );
   });
 }
@@ -126,9 +126,8 @@ function markMentions(node: MdNode) {
       return [child];
     }
     return parts.flatMap<Mention>((value, i) =>
-      !value
-        ? []
-        : i % 2
+      value
+        ? i % 2
           ? [
               {
                 type: "text",
@@ -140,6 +139,7 @@ function markMentions(node: MdNode) {
               },
             ]
           : [{ type: "text", value }]
+        : []
     );
   });
 }

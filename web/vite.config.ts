@@ -133,7 +133,7 @@ const lucide: Plugin = {
     ];
     const drawn = new Set(
       rows
-        .filter(([, , outline, glyph]) => !has.get(outline) && !has.get(glyph))
+        .filter(([, , outline, glyph]) => !(has.get(outline) || has.get(glyph)))
         .map(([, name]) => name)
     );
     // A name the table's rows don't account for stays real: an icon missing is worse than 300 bytes.

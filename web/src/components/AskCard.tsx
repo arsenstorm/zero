@@ -57,8 +57,7 @@ export function AskCard({
     const before = was.current;
     was.current = { session, has };
     if (
-      !has ||
-      !before ||
+      !(has && before) ||
       before.session !== session ||
       before.has ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -223,7 +222,7 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const n = pickedDigit(e);
-      if (!n || !pageKey(e.target as HTMLElement, document)) {
+      if (!(n && pageKey(e.target as HTMLElement, document))) {
         return;
       }
       if (n <= count) {
@@ -611,107 +610,110 @@ export function One({
           {ask.output && <Folded text={ask.output} title="Output" />}
         </>
       )}
-      {ask.state !== "waiting" ? null : docked &&
-        (ask.kind === "run" || !here) ? (
-        // One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
-        // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
-        // past the whole of it.
-        <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
-          {ask.kind === "run" && ask.terms && (
-            <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
-              {lock}
-              {ask.terms}
-            </p>
-          )}
-          {!here ? (
-            <p
-              className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
-            >
-              {!(ask.kind === "run" && ask.terms) && lock}
-              {onlyThere}
-            </p>
-          ) : (
-            <>
-              {/* The option that asks for words opens into its box, the others still there to pick. */}
-              {typing !== null && (
-                <div className="basis-full">
-                  <Words
-                    busy={picked === typing}
-                    onSend={(text) =>
-                      act(typing, () => zero.answer(ask.id, typing, text))
-                    }
-                    placeholder={ask.options[typing]}
-                  />
-                </div>
-              )}
-              <Answers
-                open={typing}
-                options={ask.options}
-                pick={pick}
-                picked={picked}
-              />
-            </>
-          )}
-        </div>
-      ) : !here ? (
-        <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
-          <span
-            aria-hidden
-            className="mt-px flex size-5 shrink-0 items-center justify-center"
-          >
-            <Icon className="size-4" name="lock" />
-          </span>
-          {onlyThere}
-        </p>
-      ) : ask.options.length > 0 ? (
-        <ol
-          className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
-        >
-          {ask.options.map((option, index) =>
-            typing === index ? (
-              <li key={option}>
-                <Words
-                  busy={picked === index}
-                  number={keyed ? index + 1 : undefined}
-                  onSend={(text) =>
-                    act(index, () => zero.answer(ask.id, index, text))
-                  }
-                  placeholder={option}
-                />
-              </li>
-            ) : (
-              <li key={option}>
-                <Row
-                  carry={carriesFocus(ask)}
-                  keyed={keyed}
-                  number={index + 1}
-                  off={ended}
-                  onClick={() => pick(index)}
+      {ask.state === "waiting" ? (
+        docked && (ask.kind === "run" || !here) ? (
+          // One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
+          // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
+          // past the whole of it.
+          <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
+            {ask.kind === "run" && ask.terms && (
+              <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
+                {lock}
+                {ask.terms}
+              </p>
+            )}
+            {here ? (
+              <>
+                {/* The option that asks for words opens into its box, the others still there to pick. */}
+                {typing !== null && (
+                  <div className="basis-full">
+                    <Words
+                      busy={picked === typing}
+                      onSend={(text) =>
+                        act(typing, () => zero.answer(ask.id, typing, text))
+                      }
+                      placeholder={ask.options[typing]}
+                    />
+                  </div>
+                )}
+                <Answers
+                  open={typing}
+                  options={ask.options}
+                  pick={pick}
                   picked={picked}
-                  tight={docked}
-                >
-                  <span
-                    className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
-                  >
-                    {option}
-                  </span>
-                  {notes(index).map((note) => (
-                    <span className="text-muted text-[13px]" key={note}>
-                      {note}
-                    </span>
-                  ))}
-                </Row>
-              </li>
-            )
-          )}
-        </ol>
-      ) : (
-        <Words
-          busy={picked !== null}
-          onSend={(text) => act(null, () => zero.reply(ask.id, text))}
-          placeholder="Reply"
-        />
-      )}
+                />
+              </>
+            ) : (
+              <p
+                className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
+              >
+                {!(ask.kind === "run" && ask.terms) && lock}
+                {onlyThere}
+              </p>
+            )}
+          </div>
+        ) : here ? (
+          ask.options.length > 0 ? (
+            <ol
+              className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
+            >
+              {ask.options.map((option, index) =>
+                typing === index ? (
+                  <li key={option}>
+                    <Words
+                      busy={picked === index}
+                      number={keyed ? index + 1 : undefined}
+                      onSend={(text) =>
+                        act(index, () => zero.answer(ask.id, index, text))
+                      }
+                      placeholder={option}
+                    />
+                  </li>
+                ) : (
+                  <li key={option}>
+                    <Row
+                      carry={carriesFocus(ask)}
+                      keyed={keyed}
+                      number={index + 1}
+                      off={ended}
+                      onClick={() => pick(index)}
+                      picked={picked}
+                      tight={docked}
+                    >
+                      <span
+                        className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
+                      >
+                        {option}
+                      </span>
+                      {notes(index).map((note) => (
+                        <span className="text-muted text-[13px]" key={note}>
+                          {note}
+                        </span>
+                      ))}
+                    </Row>
+                  </li>
+                )
+              )}
+            </ol>
+          ) : (
+            <Words
+              busy={picked !== null}
+              onSend={(text) => act(null, () => zero.reply(ask.id, text))}
+              placeholder="Reply"
+            />
+          )
+        ) : (
+          <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
+            <span
+              aria-hidden
+              className="mt-px flex size-5 shrink-0 items-center justify-center"
+            >
+              <Icon className="size-4" name="lock" />
+            </span>
+            {onlyThere}
+          </p>
+        )
+      ) : null}
       {error && (
         <p className="text-red text-sm" role="alert">
           {error}

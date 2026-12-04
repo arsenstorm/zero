@@ -1752,7 +1752,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
     }
   }
   return (
-    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
+    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={connect}>
           <div className="flex flex-col gap-1.5">

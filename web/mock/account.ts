@@ -159,10 +159,12 @@ export const accountOps: Record<
       fields([admit])
     );
     if (
-      !key ||
-      !(await crypto.subtle
-        .verify({ name: "Ed25519" }, key, fromBase64(endorsement), signed)
-        .catch(() => false))
+      !(
+        key &&
+        (await crypto.subtle
+          .verify({ name: "Ed25519" }, key, fromBase64(endorsement), signed)
+          .catch(() => false))
+      )
     ) {
       throw new Error("That Secret Key isn't endorsed for this Mac");
     }

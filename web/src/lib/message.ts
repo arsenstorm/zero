@@ -20,7 +20,7 @@ export function sendButton(o: {
     return { disabled: true, label: o.off };
   }
   return {
-    disabled: (!o.text.trim() && !o.files) || o.sending,
+    disabled: !(o.text.trim() || o.files) || o.sending,
     label: o.queue ? "Queue" : "Send",
   };
 }

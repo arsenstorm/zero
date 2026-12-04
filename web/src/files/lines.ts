@@ -21,7 +21,7 @@ function sides(patch: string) {
     const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (hunk) {
       [a, b] = [Number(hunk[1]), Number(hunk[2])];
-    } else if (!a && !b) {
+    } else if (!(a || b)) {
       continue;
     } else if (line.startsWith("+") && !line.startsWith("+++")) {
       now.set(b++, line.slice(1));
@@ -41,14 +41,14 @@ export function selected(source: Source, range: Range): string {
       : [range.end, range.start];
   const side = range.side ?? "additions";
   let at: (n: number) => string | undefined;
-  if (source.patch !== undefined) {
-    const { old, now } = sides(source.patch);
-    at = (n) => (side === "deletions" ? old : now).get(n);
-  } else {
+  if (source.patch === undefined) {
     const lines = split(
       source.text ?? (side === "deletions" ? source.old : source.new) ?? ""
     );
     at = (n) => lines[n - 1];
+  } else {
+    const { old, now } = sides(source.patch);
+    at = (n) => (side === "deletions" ? old : now).get(n);
   }
   const out: string[] = [];
   for (let n = from; n <= to; n++) {

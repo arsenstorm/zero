@@ -167,7 +167,7 @@ export function DevicesSettings() {
             title="In this network"
           >
             {list.map(line)}
-            {!list.length && !old.length && (
+            {!(list.length || old.length) && (
               <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                 None yet
               </li>
@@ -530,7 +530,7 @@ function Offer({
   // One link as the dialog opens, though React runs an effect twice in development.
   const asked = useRef(false);
   useEffect(() => {
-    if (!asked.current && !why) {
+    if (!(asked.current || why)) {
       (asked.current = true), make();
     }
   });
@@ -609,11 +609,11 @@ function Offer({
                     className="text-muted text-[13px] tabular-nums"
                     role="timer"
                   >
-                    {!pair
-                      ? ""
-                      : ended
+                    {pair
+                      ? ended
                         ? "This link ended."
-                        : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+                        : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+                      : ""}
                   </span>
                   {ended && (
                     <button className={button} onClick={make} type="button">

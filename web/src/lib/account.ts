@@ -399,11 +399,11 @@ export function standing(at: {
     {
       name: "Secret Key",
       ok: some && !(at.mine && at.keeps === false),
-      detail: !some
-        ? "Not made yet. It is made and shown once, when you add your first machine."
-        : at.mine && at.keeps === false
+      detail: some
+        ? at.mine && at.keeps === false
           ? "This machine keeps none yet: set yours on it under Machines, or make a new one."
-          : "Made when your first machine was added, and shown once. Zero keeps no copy.",
+          : "Made when your first machine was added, and shown once. Zero keeps no copy."
+        : "Not made yet. It is made and shown once, when you add your first machine.",
     },
     {
       name: "This browser",

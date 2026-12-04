@@ -37,7 +37,7 @@ export function Confirm({
     }
   }
   return (
-    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
+    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
       <DialogContent
         className="w-[min(360px,calc(100vw-2rem))]"
         initialFocus={cancel}

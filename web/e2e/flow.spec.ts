@@ -368,7 +368,7 @@ test("images sent with a message", async () => {
       const said = [...document.querySelectorAll("[data-user]")].some((el) =>
         el.textContent?.includes("What do you see")
       );
-      if (!said && !box?.value.includes("What do you see")) {
+      if (!(said || box?.value.includes("What do you see"))) {
         w.lost = true;
       }
       if (document.querySelector("[data-user] span[role=img]")) {
@@ -3114,11 +3114,11 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await expect
     .poll(async () => (await tool("read", { pad: made })).content)
     .toBe(
-      !blank
-        ? "First words.\n"
-        : blank.endsWith("\n")
+      blank
+        ? blank.endsWith("\n")
           ? `${blank}First words.\n`
           : `${blank}\n\nFirst words.\n`
+        : "First words.\n"
     );
   await list
     .getByRole("button", { name: `More for ${untitled}`, exact: true })

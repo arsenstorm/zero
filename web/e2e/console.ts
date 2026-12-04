@@ -68,8 +68,7 @@ Bun.serve<Pipe, never>({
     }
     let file = join(dist, decodeURIComponent(url.pathname));
     if (
-      !file.startsWith(dist) ||
-      !existsSync(file) ||
+      !(file.startsWith(dist) && existsSync(file)) ||
       statSync(file).isDirectory()
     ) {
       file = join(dist, "index.html");

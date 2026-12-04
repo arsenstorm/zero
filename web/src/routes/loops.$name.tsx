@@ -72,10 +72,10 @@ function LoopView({ name }: { name: string }) {
         const same =
           got.description === typed.current.description.trim() &&
           got.body === typed.current.text;
-        if (!loaded.current || !(unsaved() || writing.current || same)) {
-          took(got);
-        } else {
+        if (loaded.current && (unsaved() || writing.current || same)) {
           setLoop(got);
+        } else {
+          took(got);
         }
         loaded.current = true;
       },

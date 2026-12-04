@@ -183,7 +183,7 @@ export async function secretOf(key: CryptoKey, peer: string) {
 }
 /** The same secret from the unwrapped key as from the handshake's handle when kept: "" if so, else why not. */
 export async function sameSecret(read: Kept2): Promise<string> {
-  if (!read.peer || !read.secret) {
+  if (!(read.peer && read.secret)) {
     return "kept by an older /diag, without a secret to compare";
   }
   return (await secretOf(await privateKeyOf(read), read.peer)) === read.secret
@@ -453,13 +453,7 @@ export async function inWorkers(): Promise<Line[]> {
     port.start();
     lines.push(...(await heldBy("SharedWorker", (m) => ask(port, m))));
   }
-  if (!("serviceWorker" in navigator)) {
-    lines.push({
-      name: "Service worker",
-      ok: false,
-      said: "this browser has no service worker",
-    });
-  } else {
+  if ("serviceWorker" in navigator) {
     try {
       const registration = await late(
         navigator.serviceWorker.register("/diag-sw.js", { scope: "/diag-sw/" }),
@@ -484,6 +478,12 @@ export async function inWorkers(): Promise<Line[]> {
     } catch (e) {
       lines.push({ name: "Service worker", ok: false, said: said(e) });
     }
+  } else {
+    lines.push({
+      name: "Service worker",
+      ok: false,
+      said: "this browser has no service worker",
+    });
   }
   return lines;
 }
@@ -532,13 +532,7 @@ export async function passkeys(): Promise<Line[]> {
     const all = pkc.getClientCapabilities
       ? await late(pkc.getClientCapabilities())
       : null;
-    if (!all) {
-      lines.push({
-        name: "getClientCapabilities()",
-        ok: false,
-        said: "not in this browser",
-      });
-    } else {
+    if (all) {
       for (const name of [
         "extension:prf",
         "conditionalGet",
@@ -555,6 +549,12 @@ export async function passkeys(): Promise<Line[]> {
         name: "getClientCapabilities(), in full",
         ok: null,
         said: JSON.stringify(all),
+      });
+    } else {
+      lines.push({
+        name: "getClientCapabilities()",
+        ok: false,
+        said: "not in this browser",
       });
     }
   } catch (e) {

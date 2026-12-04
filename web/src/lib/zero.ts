@@ -708,7 +708,7 @@ const guessed: Record<
       t.id === f.session ? { ...t, parent } : t
     );
     // Under a lead: off the board, onto the lead's team. Its own row when detached is zerod's to make.
-    if (!parent || !row) {
+    if (!(parent && row)) {
       return { tasks };
     }
     const member: Member = {
@@ -1403,7 +1403,7 @@ class Zero {
         }
         this.relay = relay;
         this.set({ relayed: relay || checksRelayed() });
-        if (!relay && !key) {
+        if (!(relay || key)) {
           return this.set({ status: "pairing" });
         }
         this.key = key;
@@ -1747,7 +1747,7 @@ class Zero {
   private async prove(challenge: string) {
     const socket = this.socket;
     const key = this.key;
-    if (!socket || !key) {
+    if (!(socket && key)) {
       return socket?.close();
     }
     const signature = await sign(key, String(challenge));
@@ -1907,7 +1907,7 @@ class Zero {
   // zerod's newest page of a conversation. Held as a window (newer > 0), the window stays: only the rest is taken.
   private fresh(conversation: Conversation, earlier: number) {
     const held = this.truth.conversations[conversation.id];
-    if (!held || !this.truth.newer[conversation.id]) {
+    if (!(held && this.truth.newer[conversation.id])) {
       return this.keep(conversation, earlier);
     }
     this.set({
@@ -1934,7 +1934,7 @@ class Zero {
     // Not going on from what was held (a gap while away, a rewind's cut): the kept outline may miss marks, so it's read
     // again. outline.ts extend takes the items held as unbroken since it was read.
     const newest = held?.items.at(-1)?.id;
-    if (!newest || !conversation.items.some((i) => i.id === newest)) {
+    if (!(newest && conversation.items.some((i) => i.id === newest))) {
       this.outlines.delete(conversation.id);
     }
     const sent = new Set(
@@ -2050,7 +2050,7 @@ class Zero {
       later: number;
     };
     const held = this.truth.conversations[session];
-    if (!held || !got?.items.length) {
+    if (!(held && got?.items.length)) {
       return;
     }
     this.set({
@@ -2067,7 +2067,7 @@ class Zero {
   async loadLater(session: string) {
     const last = this.truth.conversations[session]?.items.at(-1);
     const before = this.truth.newer[session];
-    if (!last || !before) {
+    if (!(last && before)) {
       return;
     }
     const got = (await this.call("window", {
@@ -2137,7 +2137,7 @@ class Zero {
   async loadEarlier(session: string, landing?: () => void, from?: string) {
     const held = this.truth.conversations[session];
     const first = held?.items[0];
-    if (!first || !this.truth.earlier[session]) {
+    if (!(first && this.truth.earlier[session])) {
       return;
     }
     const page =
@@ -2353,7 +2353,9 @@ class Zero {
   image(path: string, side: number, device?: string | null) {
     const key = `${side} ${path}`;
     let got = this.pictures.get(key);
-    if (!got) {
+    if (got) {
+      this.see(key, this.seen.get(key));
+    } else {
       got = (
         this.call("image", {
           path,
@@ -2367,8 +2369,6 @@ class Zero {
       });
       got.catch(() => this.pictures.delete(key));
       this.pictures.set(key, got);
-    } else {
-      this.see(key, this.seen.get(key));
     }
     return got;
   }
@@ -3170,7 +3170,7 @@ export function queueOf(
   );
   return {
     queued: [...board, ...echoes].filter(
-      (q) => !state.steering.includes(q.id) && !sent.has(q.id)
+      (q) => !(state.steering.includes(q.id) || sent.has(q.id))
     ),
     held: !!row?.held,
   };

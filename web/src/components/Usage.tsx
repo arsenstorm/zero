@@ -175,8 +175,7 @@ export function AccountUsage({
   now: number;
 }) {
   if (
-    !usage ||
-    !(usage.windows.length || limited(usage, now) || usage.noLimits)
+    !(usage && (usage.windows.length || limited(usage, now) || usage.noLimits))
   ) {
     return <span aria-hidden className="size-8 shrink-0" />;
   }

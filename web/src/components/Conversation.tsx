@@ -342,7 +342,7 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     const mark = foot.current;
-    if (!el || !mark || !later) {
+    if (!(el && mark && later)) {
       return;
     }
     let loading = false;
@@ -369,7 +369,7 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     const mark = top.current;
-    if (!el || !mark || !earlier || earlierError) {
+    if (!(el && mark && earlier) || earlierError) {
       return;
     }
     let loading = false;
@@ -556,7 +556,7 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     const at = page.current;
-    if (!el || !at) {
+    if (!(el && at)) {
       return;
     }
     const watch = new ResizeObserver(() => {
@@ -577,7 +577,7 @@ export function Conversation({
   useLayoutEffect(() => {
     const el = scroller.current;
     const at = page.current;
-    if (!el || !at) {
+    if (!(el && at)) {
       return;
     }
     const next = liveFloor(
@@ -604,7 +604,7 @@ export function Conversation({
     const message = sent
       ? [...(el?.querySelectorAll<HTMLElement>("[data-sending]") ?? [])].at(-1)
       : null;
-    if (!el || !page.current || !message) {
+    if (!(el && page.current && message)) {
       return;
     }
     // Under the pinned issue strip's closed row where the task has one (it lies over the page's top): the message's own row keeps 16 px over its bubble.
@@ -649,7 +649,7 @@ export function Conversation({
     const was = hadRoom.current;
     hadRoom.current = endRoom;
     const el = scroller.current;
-    if (!page.current || !el || was === endRoom) {
+    if (!(page.current && el) || was === endRoom) {
       return;
     }
     const at = page.current;
@@ -677,7 +677,7 @@ export function Conversation({
     requestAnimationFrame(() => {
       const el = scroller.current;
       const message = document.getElementById(id);
-      if (!el || !message) {
+      if (!(el && message)) {
         return;
       }
       const top =
@@ -902,7 +902,7 @@ function ReplyChip({
     text: string;
   } | null>(null);
   useEffect(() => {
-    if (!quote || !matchMedia("(pointer: fine)").matches) {
+    if (!(quote && matchMedia("(pointer: fine)").matches)) {
       return;
     }
     const read = () => {
@@ -919,12 +919,14 @@ function ReplyChip({
           "[data-answer], [data-user]"
         );
       if (
-        !el ||
-        !box ||
-        !range ||
-        !text ||
-        !within(picked!.anchorNode) ||
-        !el.contains(picked!.focusNode)
+        !(
+          el &&
+          box &&
+          range &&
+          text &&
+          within(picked!.anchorNode) &&
+          el.contains(picked!.focusNode)
+        )
       ) {
         return setAt(null);
       }
@@ -955,7 +957,7 @@ function ReplyChip({
       el?.removeEventListener("scroll", gone);
     };
   }, [quote, scroller]);
-  if (!at || !quote) {
+  if (!(at && quote)) {
     return null;
   }
   return (
@@ -1357,9 +1359,9 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const went = zeros ? moved(text) : null;
   // Another task's message, not a worker's report (which says whose it is): the task's name.
   const known =
-    !zeros && !text.startsWith("Worker ")
-      ? taskName(sender, board, tasks, "")
-      : "";
+    zeros || text.startsWith("Worker ")
+      ? ""
+      : taskName(sender, board, tasks, "");
   const named = went
     ? { name: went.name, id: went.id }
     : reported

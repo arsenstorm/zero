@@ -22,7 +22,7 @@ export function usePane(onClose: () => void, shown = true) {
     const phone = matchMedia("(max-width: 767px)");
     const cover = () => {
       const pane = ref.current;
-      if (!pane || !phone.matches || covered.current.length) {
+      if (!(pane && phone.matches) || covered.current.length) {
         return;
       }
       covered.current = [...(pane.parentElement?.children ?? [])].filter(

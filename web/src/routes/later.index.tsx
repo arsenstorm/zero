@@ -96,7 +96,7 @@ function LaterPage() {
             <p className="text-red text-sm" role="alert">
               Zero couldn't list them: {error}
             </p>
-          ) : !items && !kept ? null : (
+          ) : items || kept ? (
             <Skeleton data={items} label="Loading Later" sample={bones}>
               {(list) => (
                 <Listed
@@ -107,7 +107,7 @@ function LaterPage() {
                 />
               )}
             </Skeleton>
-          )}
+          ) : null}
         </div>
       </div>
       <NewNote

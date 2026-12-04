@@ -8,7 +8,7 @@ const FIELDS = "input, textarea, select, [contenteditable]";
 const COVERS = "[role=menu], [role=dialog], [role=alertdialog]";
 
 export const pageKey = (target: Target, page: Page) =>
-  !target.closest(FIELDS) && !page.querySelector(COVERS);
+  !(target.closest(FIELDS) || page.querySelector(COVERS));
 
 // Whether the focus fell off the page: on the body, with nothing open over the page. What held it went (a dialog's
 // button whose page changed, a row deleted): the next Tab would start again from the rail.

@@ -180,7 +180,7 @@ function Files({
         {problem && (
           <li className="text-red px-2 py-2 text-[13px]">{problem}</li>
         )}
-        {!at && !problem && (
+        {!(at || problem) && (
           <li className="text-faint px-2 py-2 text-[13px]">Loading…</li>
         )}
         {at?.entries.length === 0 && (

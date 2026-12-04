@@ -228,7 +228,7 @@ function useLaterMenu(
           Keep
         </DropdownMenuItem>
       )}
-      {!waiting && !item.suggested && (
+      {!(waiting || item.suggested) && (
         <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}>
           <Icon name="circle-check" />
           {item.done ? "Not done" : "Done"}

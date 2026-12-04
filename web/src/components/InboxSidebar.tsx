@@ -34,7 +34,7 @@ export function InboxSidebar() {
   const ran = useZero((s) => s.ran);
   // Nothing read yet: the agents' rows hold their place.
   const read = useRead();
-  const loading = !read && !asks.length;
+  const loading = !(read || asks.length);
   const pending = asks.filter((a) => inInbox(a, ran));
   const agents = new Map<string, number>();
   for (const ask of pending) {

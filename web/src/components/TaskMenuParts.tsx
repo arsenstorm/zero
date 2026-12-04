@@ -111,7 +111,7 @@ export function TaskItems({
       );
   const others = rows.some((r) => r.session !== id);
   // Out of its own ~/Zero folder into a project of zerod's machine (a joined Mac's projects are its own).
-  const movable = !worker && !row?.device && ownFolder(conversation?.cwd);
+  const movable = !(worker || row?.device) && ownFolder(conversation?.cwd);
   const projects = useZero((s) => s.projects);
   useEffect(() => {
     if (movable && !projects) {
@@ -128,7 +128,7 @@ export function TaskItems({
   // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts).
   const relayed = useZero((s) => s.relayed);
   const places = openOrder(
-    use(!relayed && !row?.device ? openTargets(id) : none),
+    use(relayed || row?.device ? none : openTargets(id)),
     lastOpenIn()
   );
   const path = conversation?.cwd ?? own?.cwd;
@@ -188,7 +188,7 @@ export function TaskItems({
         </DropdownMenuContent>
       </DropdownMenuSub>
       {/* Every workspace, the one it is in ticked; another moves it there (a lead's: a worker goes with its lead). */}
-      {!worker && !row?.device && workspaces.length > 1 && (
+      {!(worker || row?.device) && workspaces.length > 1 && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Icon name="layers" />
@@ -567,7 +567,7 @@ export function TaskDialogs({
     }
   }
   const close = (open: boolean) =>
-    !open && !busy && (setAsking(null), setError(null));
+    !(open || busy) && (setAsking(null), setError(null));
   // Gone from the lists at once (zero.guess), so home at once when its page (or a worker's) is the one open: from a
   // row's menu, the page open stays. Refused, it comes back, and the Rail says why, as this menu may have gone with
   // its row.
@@ -776,7 +776,7 @@ function PairDialog({
     }
   }
   return (
-    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
+    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
       <DialogContent
         className="w-[min(440px,calc(100vw-2rem))]"
         finalFocus={finalFocus}

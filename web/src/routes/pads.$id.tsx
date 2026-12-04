@@ -149,7 +149,7 @@ function PadView({ id }: { id: string }) {
     return () => clearInterval(again);
   }, []);
   useEffect(() => {
-    if ((!seen && !polled) || !revision.current || writing.current) {
+    if (!((seen || polled) && revision.current) || writing.current) {
       return;
     }
     read().then(
@@ -272,7 +272,7 @@ function PadView({ id }: { id: string }) {
   // on a write).
   const jumped = useRef("");
   useEffect(() => {
-    if (!hash || !pad || jumped.current === hash) {
+    if (!(hash && pad) || jumped.current === hash) {
       return;
     }
     jumped.current = hash;

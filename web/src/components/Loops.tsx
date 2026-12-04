@@ -125,7 +125,7 @@ export function LoopsPage() {
           <p className="text-red text-sm" role="alert">
             Zero couldn't list them: {failed}
           </p>
-        ) : !here && !kept ? null : (
+        ) : here || kept ? (
           <Skeleton
             data={found ?? null}
             label="Loading the loops"
@@ -150,7 +150,7 @@ export function LoopsPage() {
               )
             }
           </Skeleton>
-        )}
+        ) : null}
       </div>
       {naming && (
         <NewLoop
