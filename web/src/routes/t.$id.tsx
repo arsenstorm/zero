@@ -23,7 +23,7 @@ import { QueueStrip } from "../components/QueueStrip";
 import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
-import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
+import { type Crumb, CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
@@ -392,7 +392,7 @@ function TaskPage() {
   // Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
   const workspaces = useZero((s) => s.workspaces);
   const place = row?.workspace ?? own?.workspace ?? "zero";
-  let crumbs: ReactNode[] = [
+  let crumbs: Crumb[] = [
     <CrumbLink key="space" to="/">
       {workspaces.find((w) => w.id === place)?.name ?? "Zero"}
     </CrumbLink>,

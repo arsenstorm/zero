@@ -15,6 +15,8 @@ import { Icon } from "./ui/icon";
 import { more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
+export type Crumb = ReactElement | string;
+
 // A page's top on a wider screen (a task, a pad, a Later item), Linear's concept: in the page, its fill, no line under
 // it, as tall as the sidebar's header and level with it. Where it sits › its name, its menu right after the name, and
 // at the far end what steps through its list. A phone keeps PhoneBar.
@@ -28,7 +30,7 @@ export function TopBar({
   menu,
   trail,
 }: {
-  crumbs: (ReactElement | string)[];
+  crumbs: Crumb[];
   title: string | null;
   heading?: boolean;
   icon?: ReactNode;
