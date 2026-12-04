@@ -1602,42 +1602,50 @@ test("a task's account, between turns only", async () => {
         });
         const socket = new WebSocket(`ws://${location.host}/ws`);
         const answered: unknown[] = [];
+        // Signed in as this browser: its proof of the challenge.
+        const prove = async (challenge: string) => {
+          const signed = new TextEncoder().encode(
+            `zero web auth v1\n${location.origin}\n${challenge}`
+          );
+          const signature = new Uint8Array(
+            await crypto.subtle.sign(
+              { name: "ECDSA", hash: "SHA-256" },
+              key.privateKey,
+              signed
+            )
+          );
+          socket.send(
+            JSON.stringify({
+              op: "auth",
+              key: key.publicKey,
+              signature: btoa(String.fromCharCode(...signature)),
+            })
+          );
+        };
+        // Then a sign-in saved for each label, its id its place.
+        const saveAll = () => {
+          for (const [id, label] of labels.entries()) {
+            socket.send(
+              JSON.stringify({
+                id,
+                op: "saveSignIn",
+                signin: {
+                  cli: "claude",
+                  kind: "apiKey",
+                  label,
+                  value: `sk-ant-check-${id}`,
+                },
+              })
+            );
+          }
+        };
         return new Promise<unknown[]>((resolve) => {
           socket.onmessage = async (m) => {
             const message = JSON.parse(m.data);
             if (message.event === "challenge") {
-              const signed = new TextEncoder().encode(
-                `zero web auth v1\n${location.origin}\n${message.challenge}`
-              );
-              const signature = new Uint8Array(
-                await crypto.subtle.sign(
-                  { name: "ECDSA", hash: "SHA-256" },
-                  key.privateKey,
-                  signed
-                )
-              );
-              socket.send(
-                JSON.stringify({
-                  op: "auth",
-                  key: key.publicKey,
-                  signature: btoa(String.fromCharCode(...signature)),
-                })
-              );
+              await prove(message.challenge);
             } else if (message.event === "authed") {
-              for (const [id, label] of labels.entries()) {
-                socket.send(
-                  JSON.stringify({
-                    id,
-                    op: "saveSignIn",
-                    signin: {
-                      cli: "claude",
-                      kind: "apiKey",
-                      label,
-                      value: `sk-ant-check-${id}`,
-                    },
-                  })
-                );
-              }
+              saveAll();
             } else if (
               "id" in message &&
               answered.push(message.ok || message.error) === labels.length
