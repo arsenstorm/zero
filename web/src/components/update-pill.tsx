@@ -1,6 +1,5 @@
 import { dismiss, update, useUpdate } from "../lib/version";
 import { Icon } from "./ui/icon";
-import { primary } from "./ui/look";
 
 // "Update": a newer build of the page is live (lib/version.ts). A click loads it; the page never reloads by itself.
 // Never over a page's composer: the way down, "Rewound · Undo" and a docked card are there. A callout at the foot of
@@ -8,7 +7,8 @@ import { primary } from "./ui/look";
 // foot, placed by the caller.
 const title = "A newer version of Zero is ready: load it";
 
-/** At the sidebar's foot, under the task list: the list ends above it, so no row moves when it comes. */
+/** At the sidebar's foot, under the task list: the list ends above it, so no row moves when it comes. Drawn as the
+ * dialogs are (the page's surface, the float shadow, 16 px corners), with Zero's green for the one way on. */
 export function UpdateCard() {
   if (!useUpdate()) {
     return null;
@@ -16,7 +16,7 @@ export function UpdateCard() {
   return (
     <section
       aria-label="Update available"
-      className="border-stroke bg-raised icons:hidden relative mx-2.5 mt-2 mb-2.5 flex shrink-0 flex-col gap-2 rounded-xl border p-3 max-md:hidden"
+      className="border-menu-stroke bg-page shadow-float icons:hidden relative mx-2.5 mt-2 mb-2.5 flex shrink-0 flex-col gap-3 rounded-2xl border p-3 max-md:hidden"
     >
       <button
         aria-label="Not now"
@@ -27,14 +27,21 @@ export function UpdateCard() {
       >
         <Icon className="size-3" name="xmark" />
       </button>
-      <div className="flex flex-col gap-0.5 pr-6">
-        <h2 className="text-[13px] font-medium">Update available</h2>
-        <p className="text-muted text-[12px] leading-4">
-          A newer Zero is ready to load.
-        </p>
+      <div className="flex items-start gap-2.5 pr-6">
+        <span className="bg-green/12 text-green flex size-7 shrink-0 items-center justify-center rounded-full">
+          <Icon className="size-3.5" name="arrow-rotate-clockwise" />
+        </span>
+        <div className="flex min-w-0 flex-col gap-0.5 pt-px">
+          <h2 className="text-[13px] leading-4 font-semibold">
+            Update available
+          </h2>
+          <p className="text-muted text-[12px] leading-4">
+            A newer Zero is ready.
+          </p>
+        </div>
       </div>
       <button
-        className={`${primary} self-start`}
+        className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium transition-[scale,opacity] duration-150 hover:opacity-90 active:scale-[0.96]"
         onClick={update}
         title={title}
         type="button"
