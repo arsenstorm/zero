@@ -687,7 +687,7 @@ test("a queue goes after the turn, held by Stop", async () => {
 });
 
 // A command an agent asked the user to run: once Run is picked, its card is a small terminal with the output as it
-// comes, then how it ended, until Close puts it away.
+// comes; ended, however it ended, the card leaves at once (the conversation's line says how).
 test("a command to run shows its output", async () => {
   await start("Run something for me");
   const id = page.url().split("/t/")[1];
@@ -698,14 +698,7 @@ test("a command to run shows its output", async () => {
   await create(id, { kind: "run", title: "Count to three", command: "printf 'one\\ntwo\\nthree\\n'", cwd: "/tmp", options });
   await expect(card).toContainText("Count to three");
   await card.getByRole("button", { name: "Run", exact: true }).click();
-  const output = card.getByLabel("Output");
-  await expect(output).toContainText("$ printf");
-  await expect(output).toContainText(/one\s+two\s+three/, { timeout: 15_000 });
-  await expect(card.getByText("Ran", { exact: true })).toBeVisible();
-  await expect(card).not.toContainText("Exited");
-  await shot(page, "run-output");
-  await card.getByRole("button", { name: "Close" }).click();
-  await expect(card).toHaveCount(0);
+  await expect(card).toHaveCount(0, { timeout: 15_000 });
 
   // Rejected, it never shows as a run.
   await create(id, { kind: "run", title: "Not this one", command: "printf 'no\\n'", cwd: "/tmp", options });
@@ -713,29 +706,24 @@ test("a command to run shows its output", async () => {
   await expect(card).toHaveCount(0);
   await expect(page.getByLabel("Output")).toHaveCount(0);
 
-  // Stopped mid-way: it ends there, as stopped (not lost, and not a failure).
+  // Stopped mid-way: it ends there, and its card goes.
+  const output = card.getByLabel("Output");
   await create(id, { kind: "run", title: "Wait a while", command: "printf 'started\\n'; sleep 30", cwd: "/tmp", options });
   await card.getByRole("button", { name: "Run", exact: true }).click();
   await expect(output).toContainText("started", { timeout: 15_000 });
+  await shot(page, "run-output");
   await card.getByRole("button", { name: "Stop" }).click();
-  await expect(card.getByText("Stopped", { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(card).not.toContainText("Check what it did before running it again");
-  await expect(card).not.toContainText("Exited");
-  await expect(output).toContainText("started");
-  await card.getByRole("button", { name: "Close" }).click();
-  await expect(card).toHaveCount(0);
+  await expect(card).toHaveCount(0, { timeout: 15_000 });
 
-  // Reloaded while it runs: the card still ends with how it ended.
+  // Reloaded while it runs: the card is there, and goes as the run ends.
   await create(id, { kind: "run", title: "Take a moment", command: "printf 'begun\\n'; sleep 3", cwd: "/tmp", options });
   await card.getByRole("button", { name: "Run", exact: true }).click();
   await expect(output).toContainText("begun", { timeout: 15_000 });
   await page.reload();
   await expect(card.getByText("Running", { exact: true })).toBeVisible();
-  await expect(card.getByText("Ran", { exact: true })).toBeVisible({ timeout: 15_000 });
-  await card.getByRole("button", { name: "Close" }).click();
-  await expect(card).toHaveCount(0);
+  await expect(card).toHaveCount(0, { timeout: 15_000 });
 
-  // From the Inbox, failing: how it ended under its output.
+  // From the Inbox, failing: it leaves Waiting on you as it ends.
   await create(id, { kind: "run", title: "Try the broken one", command: "printf 'oops\\n'; exit 3", cwd: "/tmp", options });
   await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Inbox" }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
@@ -746,11 +734,7 @@ test("a command to run shows its output", async () => {
   if (!(await heading.count())) await row.click();
   const item = inbox.getByRole("listitem").filter({ hasText: "Try the broken one" });
   await item.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(item).toContainText("Exited 3", { timeout: 15_000 });
-  await expect(item.getByLabel("Output")).toContainText("oops");
-  await shot(page, "run-failed");
-  await item.getByRole("button", { name: "Close" }).click();
-  await expect(inbox.getByText(/Try the broken one|printf 'oops/)).toHaveCount(0);
+  await expect(inbox.getByText(/Try the broken one|printf 'oops/)).toHaveCount(0, { timeout: 15_000 });
 });
 
 // What a task runs as: picked in New task (a model, its effort, Unrestricted), kept by zerod, and changed on its page:
