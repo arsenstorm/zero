@@ -2229,10 +2229,18 @@ class Zero {
     return this.summaries === true && !this.opens.has(session);
   }
 
-  // A task opened on the page; what it gives back closes it. The last one closed, zerod leaves it and its
-  // conversation goes from here, its summary all that is left of it.
+  // Tasks left lately, the latest last: their newest page kept, so one opened again draws it at once (zerod's
+  // `recent` then puts what changed meanwhile in its place).
+  private readonly lately: string[] = [];
+
+  // A task opened on the page; what it gives back closes it. The last one closed, zerod leaves it; its newest page
+  // stays for the LATELY tasks left last, the others' conversations go from here, their summaries all that is left.
   openTask(session: string) {
     this.opens.set(session, (this.opens.get(session) ?? 0) + 1);
+    const at = this.lately.indexOf(session);
+    if (at >= 0) {
+      this.lately.splice(at, 1);
+    }
     return () => {
       const n = (this.opens.get(session) ?? 1) - 1;
       if (n > 0) {
@@ -2245,11 +2253,26 @@ class Zero {
       }
       this.leaveTask(session);
       this.outlines.delete(session);
-      const { [session]: _c, ...conversations } = this.truth.conversations;
-      const { [session]: _e, ...earlier } = this.truth.earlier;
-      const { [session]: _n, ...newer } = this.truth.newer;
-      this.set({ conversations, earlier, newer });
+      const items = this.truth.conversations[session]?.items.length ?? 0;
+      // Held as a window far up, it isn't the page a task opens on: it goes.
+      if (items && !this.truth.newer[session]) {
+        this.trim(session, items - RECENT, items);
+        this.lately.push(session);
+      } else {
+        this.forgetConversation(session);
+      }
+      const oldest = this.lately.length > LATELY && this.lately.shift();
+      if (oldest) {
+        this.forgetConversation(oldest);
+      }
     };
+  }
+
+  private forgetConversation(session: string) {
+    const { [session]: _c, ...conversations } = this.truth.conversations;
+    const { [session]: _e, ...earlier } = this.truth.earlier;
+    const { [session]: _n, ...newer } = this.truth.newer;
+    this.set({ conversations, earlier, newer });
   }
 
   // zerod told to leave a task none here holds (one read whole for a moment follows it too: rename, a copy).
@@ -3416,6 +3439,8 @@ export function apply(c: Conversation, change: Change): Conversation {
 export const SUMMARIES = 250;
 // zerod's first page of a conversation (server.rs RECENT), what a task left keeps.
 const RECENT = 40;
+// The tasks left lately whose newest page stays, for a page drawn at once when opened again (40 items each).
+const LATELY = 8;
 // The pictures this page keeps, in characters of their data URLs (a byte each): 50 MB.
 const PICTURES = 50_000_000;
 

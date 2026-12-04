@@ -1251,18 +1251,18 @@ test("the quiet subscriber: summaries for the rest, the open tasks followed, lef
   sent[1].resolve({ conversation: talk(6, ["a"]), earlier: 0 });
   await stale;
   expect(zero.state.conversations.q1.seq).toBe(7);
-  // One closed: still followed. The last: left, its conversation gone, its row kept.
+  // One closed: still followed. The last: left, its newest page kept to draw at once next time, its row kept.
   closePage();
   expect(sent.map((s) => s.op)).toEqual(["recent", "recent"]);
   const late = zero.recent("q1");
   await tick();
   closeAbout();
   expect([sent[3].op, sent[3].fields]).toEqual(["leave", { session: "q1" }]);
-  expect(zero.state.conversations.q1).toBeUndefined();
+  expect(zero.state.conversations.q1.seq).toBe(7);
   // An answer that comes after it closed isn't kept.
   sent[2].resolve({ conversation: talk(8, ["a"]), earlier: 0 });
   await late;
-  expect(zero.state.conversations.q1).toBeUndefined();
+  expect(zero.state.conversations.q1.seq).toBe(7);
   expect(zero.state.tasks.map((t) => t.id)).toEqual(["q1", "q3"]);
   // Read whole for a moment (a rename, a copy): zerod follows it, so it's left again once answered.
   const peek = zero.call("recent", { session: "q3" });
@@ -1280,4 +1280,46 @@ test("the quiet subscriber: summaries for the rest, the open tasks followed, lef
   closeOld();
   expect(sent.length).toBe(7);
   expect(zero.state.conversations.q1.seq).toBe(9);
+});
+
+// A task left keeps its newest page (40 items) to draw at once when opened again: the 8 left last, no more, and none
+// held as a window far up.
+test("the tasks left lately keep their newest page, 8 of them", () => {
+  const z = zero as unknown as { summaries: boolean };
+  const ids = Array.from({ length: 10 }, (_, n) => `k${n}`);
+  const talk = (id: string) => ({
+    id,
+    provider: "claude",
+    cwd: "/",
+    status: "idle",
+    approvals: [],
+    seq: 1,
+    items: Array.from({ length: 50 }, (_, n) => ({
+      id: `${id}-${n}`,
+      kind: { type: "user", text: "x" },
+    })),
+  });
+  truth({
+    conversations: Object.fromEntries(ids.map((id) => [id, talk(id)])),
+    earlier: {},
+    newer: { k9: 3 },
+    rows: [],
+    tasks: [],
+  });
+  z.summaries = true;
+  made();
+  for (const id of ids) {
+    zero.openTask(id)();
+  }
+  expect(Object.keys(zero.state.conversations).sort()).toEqual(ids.slice(1, 9));
+  expect(zero.state.conversations.k8.items.length).toBe(40);
+  expect(zero.state.earlier.k8).toBe(10);
+  // Opened again, it is the latest left once closed: the next one left drops k1, not it.
+  zero.openTask("k1")();
+  truth({
+    conversations: { ...zero.state.conversations, k10: talk("k10") },
+  });
+  zero.openTask("k10")();
+  expect(zero.state.conversations.k2).toBeUndefined();
+  expect(zero.state.conversations.k1.items.length).toBe(40);
 });
