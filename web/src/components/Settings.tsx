@@ -325,7 +325,8 @@ export function Row({ setting: id, title, detail, children, ...rest }: { setting
   return (
     <li {...rest} id={anchor} className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-medium md:text-sm">{name}</span>
+        {/* Whole on a phone, on two lines if it must: cut there, a setting's name is a few letters and "…". */}
+        <span className="text-[15px] font-medium text-pretty max-md:wrap-anywhere md:truncate md:text-sm">{name}</span>
         {line && <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">{line}</span>}
       </div>
       {children}

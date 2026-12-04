@@ -94,12 +94,14 @@ export function McpSettings() {
             );
             return (
               <RowMenu key={s.id} items={items}>
-                <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
+                <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-3 md:h-[52px] md:py-0">
                   <ServerMark server={s} site={!relayed} />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-center gap-2 text-[15px] font-medium md:text-sm">
+                    {/* On a phone its pills go under its name: beside it, both are cut to a few letters. */}
+                    <span className="flex gap-x-2 gap-y-1 text-[15px] font-medium max-md:flex-col md:items-center md:text-sm">
                       {/* Its address or command, on hover: the row is its name. */}
-                      <span title={invoked(s)} className="max-w-[60%] shrink-0 truncate">{s.name}</span>
+                      <span title={invoked(s)} className="truncate md:max-w-[60%] md:shrink-0">{s.name}</span>
+                      <span className="flex min-w-0 items-center gap-2">
                       <span className="min-w-0 truncate rounded-full bg-well px-2 py-px text-xs font-medium text-muted" title={where(s)}>
                         {where(s)}
                       </span>
@@ -108,6 +110,7 @@ export function McpSettings() {
                           Sign-in required
                         </span>
                       )}
+                      </span>
                     </span>
                   </div>
                   {needs && (
