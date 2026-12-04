@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { pageKey } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
@@ -23,10 +23,11 @@ export function TopBar({ crumbs, title, heading, icon, menu, trail }: { crumbs: 
         {(name) => (
           <nav aria-label="Where it is" className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
             {crumbs.map((c, i) => (
-              // Whole up to a cap, so a long name is cut before the places are.
-              <span key={i} className="flex max-w-[min(15rem,40%)] shrink-0 items-center gap-1.5 text-muted">
+              // Quieter than the name, and giving way first when the bar is short of room (the Mac's lead before a
+              // worker): whole up to 240 px while there is room.
+              <span key={i} className="flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal text-muted">
                 <span className="min-w-0 truncate">{c}</span>
-                <Icon name="chevron-right" className="size-3 shrink-0 text-faint" />
+                <Icon name="chevron-right" className="size-2.5 shrink-0 text-faint" />
               </span>
             ))}
             {icon && <span className="flex shrink-0">{icon}</span>}
@@ -43,30 +44,10 @@ export function TopBar({ crumbs, title, heading, icon, menu, trail }: { crumbs: 
 // A crumb that goes somewhere: muted, ink under the pointer.
 export const crumb = "rounded-sm transition-colors duration-150 hover:text-ink";
 
-// The name on one line: a long one fades out at its end (only when it's cut), never wraps, never pushes the menu out.
+// The name on one line: a long one is cut with "…", as the Mac's title, never wraps, never pushes the menu out.
 function Name({ text, heading }: { text: string; heading?: boolean }) {
-  const ref = useRef<HTMLHeadingElement>(null);
-  const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const check = () => setCut(el.scrollWidth > el.clientWidth + 1);
-    check();
-    const watch = new ResizeObserver(check);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [text]);
   const Tag = heading ? "h1" : "span";
-  return (
-    <Tag
-      ref={ref}
-      title={cut ? text : undefined}
-      data-cut={cut || undefined}
-      className="min-w-0 overflow-hidden whitespace-nowrap text-ink data-cut:mask-[linear-gradient(to_right,black_calc(100%-40px),transparent)]"
-    >
-      {text}
-    </Tag>
-  );
+  return <Tag className="min-w-0 truncate text-ink">{text}</Tag>;
 }
 
 // A task's place in the sidebar's list ("3 / 12") and the steps to the one above and below, in the list's own order
@@ -140,9 +121,10 @@ export function BarMenu({ items }: { items: ReactNode }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="More"
-        className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-7 md:before:absolute md:before:-inset-1.5"
+        title="More"
+        className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
       >
-        <Icon name="dots" className="size-[18px] md:size-4" />
+        <Icon name="dots" className="size-[18px] md:size-[15px]" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">{items}</DropdownMenuContent>
     </DropdownMenu>
