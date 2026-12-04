@@ -211,8 +211,10 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     watch.observe(mark);
     return () => watch.disconnect();
   }, [conversation.id, earlier, earlierError]);
+  // A task opens at its end, and stays there as its newest page comes in.
   useEffect(() => {
     const el = scroller.current;
+    pinned.current = true;
     if (el) el.scrollTop = el.scrollHeight;
     setEarlierError(null);
   }, [conversation.id]);
