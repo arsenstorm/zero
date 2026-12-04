@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 
 import { PhoneBar } from "../components/PhoneBar";
@@ -13,24 +13,38 @@ const label = "px-0.5 text-[13px] font-medium text-muted md:text-xs";
 const well = "flex flex-wrap gap-1 rounded-xl bg-well p-1.5";
 const cell = "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
 
+// A workspace zerod refused: its name, icon and colour, for the form the next time it opens.
+let refused: { name: string; glyph: string; color: string } | null = null;
+
 // The Mac's New workspace page: a name, an icon, a colour; made, it's shown, on its tasks.
 function NewWorkspace() {
   const navigate = useNavigate();
-  const [name, setName] = useState("");
-  const [glyph, setGlyph] = useState<string>(workspaceIcons[0]);
-  const [color, setColor] = useState("");
+  const router = useRouter();
+  // What a refused one had: back in the form, once.
+  const [was] = useState(() => {
+    const kept = refused;
+    refused = null;
+    return kept;
+  });
+  const [name, setName] = useState(was?.name ?? "");
+  const [glyph, setGlyph] = useState<string>(was?.glyph ?? workspaceIcons[0]);
+  const [color, setColor] = useState(was?.color ?? "");
 
   // Shown at once; refused, the workspace shown before comes back and the Rail says why.
   function create(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    const was = zero.state.workspace;
+    const shown = zero.state.workspace;
     const { id, made } = zero.makeWorkspace({ name: name.trim(), glyph, color });
     zero.showWorkspace(id);
     navigate({ to: "/", state: { workspace: id } });
+    const picked = { name: name.trim(), glyph, color };
     made.catch((e) => {
-      if (zero.state.workspace === id) zero.showWorkspace(was);
-      zero.fail(`Zero couldn't make ${name.trim()}: ${errorText(e)}`);
+      if (zero.state.workspace === id) zero.showWorkspace(shown);
+      zero.fail(`Zero couldn't make ${picked.name}: ${errorText(e)}`);
+      // Its name and picks back in the form: there at once if the user is still where making it left them.
+      refused = picked;
+      if (router.state.location.pathname === "/") navigate({ to: "/workspaces/new", replace: true });
     });
   }
 
