@@ -189,10 +189,10 @@ async fn a_frame_over_noises_limit_closes_the_link() {
     assert!(paired.call(json!({"op": "list", "pad": " ".repeat(70_000)})).await.is_ok());
 }
 
-/// Over the relay a browser is served as it is on the loopback bridge, less what is typed: a key or a token crosses
-/// only the loopback bridge (devices::TYPED), even sealed in Noise.
+/// Over the relay a browser is served as it is on the loopback bridge, what is typed too (devices::TYPED): a key or
+/// a token is sealed in Noise end to end, and the relay reads none of it.
 #[tokio::test]
-async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typed_value() {
+async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_types_what_it_types() {
     let relay = relay().await;
     let (socket, zerod, mac, theirs) = remote("remote-refused", &relay).await;
     let invite = browser_code(&socket).await;
@@ -221,14 +221,19 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
         let refused = answer.as_ref().is_err_and(|e| e.contains("isn't open to this device"));
         assert_eq!(refused, !own, "{op}: {answer:?}");
     }
-    for op in ["claudeSignIn", "pairCode", "adoptTunnel", "setRelay"] {
+    for op in ["pairCode", "adoptTunnel", "setRelay"] {
         let answer = browser.call(json!({"op": op})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{op}: {answer:?}");
     }
-    // Claude's /login, and the code for one started on the loopback bridge, cross only the loopback bridge: never the
-    // relay (the lead, 2026-12-01). A token's code still does.
-    let answer = browser.call(json!({"op": "claudeSignIn", "signin": {"label": "Over the relay"}})).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{answer:?}");
+    // What is typed in the page (a key, a Slack token, Claude's /login and its code) is a browser's through the relay
+    // too in an isolated build (the user, 2026-12-04); Zero itself gives a browser none. Not made here: a /login
+    // would start the user's own Claude, a Slack token would be tried at Slack.
+    use zerod::devices::{Kind, Level, grants_on};
+    for op in zerod::devices::TYPED {
+        assert_eq!(grants_on(Kind::Browser, Level::Work, op, false), zerod::own::isolated(), "{op}");
+        assert!(!grants_on(Kind::Browser, Level::Watch, op, false), "{op} at Watch");
+        assert!(!grants_on(Kind::Phone, Level::Work, op, false), "{op} for a phone");
+    }
     let login = zerod
         .daemon
         .signins
@@ -243,16 +248,22 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
         })
         .unwrap();
     let code = browser.call(json!({"op": "signInCode", "signin": {"id": login.id, "code": "good-code"}})).await;
-    let refused = if zerod::own::isolated() { "only in Zero's page" } else { "isn't open to this device" };
-    assert!(code.as_ref().is_err_and(|e| e.contains(refused)), "{code:?}");
+    if zerod::own::isolated() {
+        assert!(!code.as_ref().is_err_and(|e| e.contains("only in Zero's page") || e.contains("isn't open")), "{code:?}");
+    } else {
+        assert!(code.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{code:?}");
+    }
+    // A key typed in the remote page: kept, as one typed in the page on the machine is, and never said back.
     let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Typed", "value": "sk-ant-remote-marker"}});
     let answer = browser.call(key).await;
-    let typed = |e: &String| e.contains("isn't open to this device") || e.contains("typed only in Zero's page");
-    assert!(answer.as_ref().is_err_and(typed), "a key typed in a remote page is refused: {answer:?}");
-    let slack = browser.call(json!({"op": "connectSlack", "args": {"token": "xoxp-remote-marker"}})).await;
-    assert!(slack.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{slack:?}");
     let signins = call(&socket, json!({"op": "signIns"})).await.unwrap();
-    assert!(!signins.to_string().contains("Typed"), "nothing saved: {signins}");
+    if zerod::own::isolated() {
+        assert!(answer.as_ref().is_ok_and(|saved| !saved.to_string().contains("sk-ant-remote-marker")), "{answer:?}");
+        assert!(signins.to_string().contains("Typed") && !signins.to_string().contains("sk-ant-remote-marker"), "{signins}");
+    } else {
+        assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{answer:?}");
+        assert!(!signins.to_string().contains("Typed"), "nothing saved: {signins}");
+    }
 }
 
 /// A browser's ops that the bridge answers itself (an image, a file's parts) are answered here too, not sent to an

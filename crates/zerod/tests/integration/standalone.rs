@@ -1166,10 +1166,11 @@ async fn a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge() {
     assert_eq!(std::fs::metadata(&slack).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
-/// Off that bridge a typed value stays refused to a browser: on a bridge listening beyond loopback, and on a
-/// connection bound to the browser some other way (Zero.app's asDevice, as the relay's tunnel binds a phone).
+/// Off that bridge a typed value is taken from a browser at Work all the same (the user, 2026-12-04: the hosted
+/// console is no different): on a connection bound to the browser some other way (Zero.app's asDevice, as the
+/// relay's tunnel binds one). Never from a browser at Watch, nor from another Mac whatever its level.
 #[tokio::test]
-async fn a_typed_value_is_refused_off_the_loopback_bridge() {
+async fn a_typed_value_is_taken_from_a_browser_at_work_wherever_it_connects() {
     for (address, sealed) in [
         ("127.0.0.1:47300", true),
         ("[::1]:47300", true),
@@ -1221,16 +1222,40 @@ async fn a_typed_value_is_refused_off_the_loopback_bridge() {
     };
     assert_eq!(call(json!({"id": 1, "op": "asDevice", "key": key})).await["ok"], true);
     let signin = json!({"cli": "claude", "kind": "apiKey", "label": "K", "value": "sk-ant-api03-OFF"});
+    // At Watch: nothing.
+    let level = |level| {
+        let set = |d: &mut zerod::devices::Device| {
+            d.level = level;
+            Ok(())
+        };
+        zerod.integrations.devices.change(key, set, |_| Ok(())).unwrap()
+    };
+    level(zerod::devices::Level::Watch);
     let refused = call(json!({"id": 2, "op": "saveSignIn", "signin": signin})).await;
-    assert_eq!(refused["ok"], false, "{refused}");
-    let refused = call(json!({"id": 3, "op": "connectSlack", "token": "xoxp-OFF"})).await;
-    assert_eq!(refused["ok"], false, "{refused}");
-    // Nor from another Mac at Owner, through the relay: a typed value goes only the loopback bridge's way.
+    assert_eq!(refused["ok"], false, "at Watch: {refused}");
+    assert!(zerod.daemon.signins.list().is_empty());
+    // At Work, off the loopback bridge: taken, kept, and never said back. (Zero itself, with its app, gives a browser
+    // no typed value on any path.)
+    level(zerod::devices::Level::Work);
+    if !zerod::own::isolated() {
+        let refused = call(json!({"id": 3, "op": "saveSignIn", "signin": signin})).await;
+        assert_eq!(refused["ok"], false, "{refused}");
+        return;
+    }
+    let saved = call(json!({"id": 3, "op": "saveSignIn", "signin": signin})).await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert!(!saved.to_string().contains("sk-ant-api03-OFF"), "the key is not said back: {saved}");
+    let connected = call(json!({"id": 4, "op": "connectSlack", "token": "xoxp-OFF"})).await;
+    assert_eq!(connected["ok"], true, "{connected}");
+    assert_eq!(zerod.daemon.signins.list().len(), 1);
+    assert_ne!(zerod.integrations.slack_state(), json!([]), "Slack connected by a token typed off the bridge");
+    // Never from another Mac, at any level: a typed value is a browser's.
     let owner = |d: &mut zerod::devices::Device| Ok((d.kind, d.level) = (zerod::devices::Kind::Mac, zerod::devices::Level::Owner));
     zerod.integrations.devices.change(key, owner, |_| Ok(())).unwrap();
-    let refused = call(json!({"id": 4, "op": "saveSignIn", "signin": signin})).await;
+    let again = json!({"cli": "claude", "kind": "apiKey", "label": "From a Mac", "value": "sk-ant-api03-MAC"});
+    let refused = call(json!({"id": 5, "op": "saveSignIn", "signin": again})).await;
     assert_eq!(refused["ok"], false, "{refused}");
-    assert!(zerod.daemon.signins.list().is_empty() && zerod.integrations.slack_state() == json!([]));
+    assert_eq!(zerod.daemon.signins.list().len(), 1, "nothing saved for a Mac");
 }
 
 /// And never to what else reaches the standalone: its zerod socket (where its agents' `zero` goes), nor the asks' socket.
@@ -2751,17 +2776,21 @@ pub(crate) mod isolated {
             (json!({"op": "renameDevice", "key": page, "name": "Mine"}), "Rename another device in Zero's page on its own machine"),
             (json!({"op": "saveMcpServer", "server": server}), "Only on the Mac: saveMcpServer"),
             (json!({"op": "deleteMcpServer", "id": "docs"}), "Only on the Mac: deleteMcpServer"),
-            (json!({"op": "claudeSignIn", "signin": {"label": "Work"}}), "claudeSignIn isn't open to this device"),
-            (
-                json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-ant-x"}}),
-                "saveSignIn isn't open to this device",
-            ),
-            (json!({"op": "connectSlack", "token": "xoxp-1"}), "connectSlack isn't open to this device"),
         ] {
             let answer = elsewhere.call(request.clone()).await;
             assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{request}: {answer:?}");
         }
         assert_eq!(zerod.integrations.devices.list().len(), 2, "nothing added or removed");
+        // What is typed in the page is no longer among them (the user, 2026-12-04): a key, a Slack token and Claude's
+        // /login are a browser's at Work through the relay too (not made here: a /login starts the user's own Claude).
+        for op in zerod::devices::TYPED {
+            assert!(zerod::devices::grants_on(zerod::devices::Kind::Browser, zerod::devices::Level::Work, op, false), "{op}");
+            assert!(!zerod::devices::grants_on(zerod::devices::Kind::Browser, zerod::devices::Level::Watch, op, false), "{op} at Watch");
+            assert!(!zerod::devices::grants_on(zerod::devices::Kind::Phone, zerod::devices::Level::Work, op, true), "{op} for a phone");
+        }
+        let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-ant-x"}});
+        let saved = elsewhere.call(key).await.expect("a key typed through the relay is kept");
+        assert!(!saved.to_string().contains("sk-ant-x"), "and never said back: {saved}");
     }
 
     /// A browser that joined through the account (the Secret Key, 3a), linked: one for asking and one more link of the

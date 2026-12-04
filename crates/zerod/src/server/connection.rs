@@ -410,9 +410,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
-            // A value typed in goes only the loopback bridge's way (devices::TYPED), from any device.
-            if request.op == "saveSignIn" && !sealed && request.signin.as_ref().is_some_and(|s| !s["value"].is_null()) {
-                let error = "A key is typed only in Zero's page on this machine";
+            // A value typed in is a browser's alone (devices::TYPED), on the machine or through the relay: never
+            // another Mac's or a phone's, whatever their level.
+            if request.op == "saveSignIn"
+                && kind != crate::devices::Kind::Browser
+                && request.signin.as_ref().is_some_and(|s| !s["value"].is_null())
+            {
+                let error = "A key is typed in Zero's page, never sent by another device";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
@@ -428,21 +432,6 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 && request.signin.as_ref().is_some_and(Value::is_string)
             {
                 let error = "A browser signs a new account in: switch a token to a browser sign-in in Zero.app";
-                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
-                continue;
-            }
-            // The code for Claude's /login goes the loopback bridge's way, as the /login itself (devices::TYPED).
-            if kind == crate::devices::Kind::Browser
-                && request.op == "signInCode"
-                && !sealed
-                && request
-                    .signin
-                    .as_ref()
-                    .and_then(|s| s["id"].as_str())
-                    .and_then(|id| zerod.daemon.signins.get(id))
-                    .is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome)
-            {
-                let error = "A Claude Code sign-in's code is typed only in Zero's page on this machine";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }

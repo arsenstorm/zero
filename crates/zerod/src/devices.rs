@@ -361,6 +361,12 @@ pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
 /// Work in an isolated build when the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of
 /// them at any level.
 pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
+    // A value typed in the page (TYPED) is taken from a browser at Work wherever it connects from (the user,
+    // 2026-12-04: the hosted console is no different from the page on the machine): sealed in Noise end to end, the
+    // relay reads none of it.
+    if kind == Kind::Browser && TYPED.contains(&op) {
+        return level >= Work && level != Never && crate::own::isolated();
+    }
     if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op) || PAGE_CLEARS.contains(&op))
     {
         return sealed && level >= Work && level != Never && crate::own::isolated();
