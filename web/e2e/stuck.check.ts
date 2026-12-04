@@ -3,6 +3,7 @@
 // replaced is refused, not left waiting. Run: bun test ./e2e/stuck.check.ts
 import { afterAll, expect, test } from "bun:test";
 import * as Bun from "bun";
+import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
@@ -28,7 +29,7 @@ async function pairingCode() {
     out += new TextDecoder().decode(value);
   }
   reader.releaseLock();
-  return out.match(PAIRING_CODE)![1];
+  return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
 }
 const op = (body: Record<string, unknown>) =>
   fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
@@ -90,7 +91,10 @@ test("the list never answered after a reconnect: load once more, then lost with 
 
 test("a task open here, archived while the link was down: ready again, its conversation gone", async () => {
   const { zero } = await import("../src/lib/zero");
-  const gone = zero.state.rows.find((r) => !r.team?.length)!.session;
+  const gone = must(
+    zero.state.rows.find((r) => !r.team?.length),
+    "A task with no team"
+  ).session;
   await zero.recent(gone);
   expect(zero.state.conversations[gone]).toBeDefined();
   await op({ op: "mockLink", down: true });

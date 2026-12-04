@@ -10,6 +10,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
+import { must } from "../src/lib/must";
 
 const PHONE = /\/phone\//u;
 const MORE_FOR = /^More for /u;
@@ -25,7 +26,9 @@ test.beforeAll(async ({ browser }) => {
 });
 test.afterAll(() => context?.close());
 
-const link = () => `/#${process.env.ZERO_PAIR_LINK!.split("?")[1]}`;
+// relay.sh's pair link, the one this browser pairs by first.
+const pairLink = () => must(process.env.ZERO_PAIR_LINK, "ZERO_PAIR_LINK");
+const link = () => `/#${pairLink().split("?")[1]}`;
 
 // The relay pairing this browser keeps (remote-link.ts): its public key, and the code while it pairs.
 const kept = (tab: Page) =>
@@ -66,7 +69,7 @@ async function answered(tab: Page) {
 // One request on zerod's own socket, its one-line answer.
 const talk = (request: unknown) =>
   new Promise<string>((resolve, reject) => {
-    const socket = connect(process.env.ZERO_SOCKET!);
+    const socket = connect(must(process.env.ZERO_SOCKET, "ZERO_SOCKET"));
     let got = "";
     socket.on("data", (chunk) => {
       got += chunk;
@@ -85,7 +88,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   await page.goto(link());
   await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible();
   await expect.poll(() => kept(page).then((k) => k?.code)).toBeNull();
-  const key = (await kept(page))!.publicKey;
+  const key = must(await kept(page), "The kept pairing").publicKey;
 
   // The link that paired dropped under the page, before any reload: zerod stops (the relay closes this browser's link: "The Mac went away") and is
   // started again, as its LaunchAgent does.
@@ -126,7 +129,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   expect(await kept(page)).toEqual({ publicKey: key, code: null });
 
   // A link this zerod refuses (another key, a code it never made): the pairing that worked comes back.
-  const other = new URLSearchParams(process.env.ZERO_PAIR_LINK!.split("?")[1]);
+  const other = new URLSearchParams(pairLink().split("?")[1]);
   other.set(
     "key",
     btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, n) => n + 1)))
@@ -141,7 +144,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   expect(fresh).not.toBe(process.env.ZERO_PAIR_LINK);
   await page.goto(`/#${fresh.split("?")[1]}`);
   await expect.poll(() => kept(page).then((k) => k?.code)).toBeNull();
-  expect((await kept(page))!.publicKey).not.toBe(key);
+  expect(must(await kept(page), "The new pairing").publicKey).not.toBe(key);
   await answered(page);
 });
 
@@ -155,8 +158,9 @@ const off = async (control: Locator, why: string) => {
 
 // The pair links zerod printed, one as it started each time.
 const links = () =>
-  readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/gu) ??
-  [];
+  readFileSync(must(process.env.ZERO_LOG, "ZERO_LOG"), "utf8").match(
+    /zero:\/\/pair\?\S+/gu
+  ) ?? [];
 
 // zerod stopped and started again: the link it prints then.
 async function nextLink() {

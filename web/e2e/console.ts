@@ -95,8 +95,8 @@ Bun.serve<Pipe, never>({
       upstream.onclose = () => ws.close();
     },
     message(ws, message) {
-      const upstream = ws.data.upstream!;
-      if (upstream.readyState === WebSocket.OPEN) {
+      const { upstream } = ws.data;
+      if (upstream?.readyState === WebSocket.OPEN) {
         upstream.send(String(message));
       } else {
         ws.data.held.push(String(message));

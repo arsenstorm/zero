@@ -2,6 +2,7 @@
 // to the first screen and to ready, and the outline read once, then extended. Run: bun test ./e2e/round-trips.check.ts
 import { afterAll, expect, test } from "bun:test";
 import * as Bun from "bun";
+import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
@@ -27,7 +28,7 @@ async function pairingCode() {
     out += new TextDecoder().decode(value);
   }
   reader.releaseLock();
-  return out.match(PAIRING_CODE)![1];
+  return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
 }
 const until = async (done: () => boolean, ms: number) => {
   for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) {
@@ -117,13 +118,15 @@ test("outline: read once, then extended from the items held as messages come", a
   ]);
   expect(outlines()).toBe(1);
   expect(again.length).toBe(first.length + 1);
-  expect(again.at(-1)!.text).toBe(typed);
+  expect(again.at(-1)?.text).toBe(typed);
 }, 20_000);
 
 test("outline, on a task its workers drive: read once, though the user's last message is out of the items held", async () => {
   const { zero } = await import("../src/lib/zero");
   const report = (n: number) =>
     zero.send("s-dark", `<!-- from: worker -->\nreport ${n}`);
+  const dark = () =>
+    must(zero.state.conversations["s-dark"], "The conversation of s-dark");
   const mine = (items: any[]) =>
     items.filter(
       (i) => i.kind.type === "user" && !i.kind.text.startsWith("<!-- from: ")
@@ -157,7 +160,7 @@ test("outline, on a task its workers drive: read once, though the user's last me
     }
   }
   await zero.recent("s-dark");
-  expect(mine(zero.state.conversations["s-dark"]!.items)).toEqual([]);
+  expect(mine(dark().items)).toEqual([]);
 
   const outlines = () => sent.filter((s) => s.op === "outline").length;
   const before = outlines();
@@ -165,12 +168,9 @@ test("outline, on a task its workers drive: read once, though the user's last me
   expect(outlines()).toBe(before + 1);
   // More reports: the outline again on each answer, as the rail asks it, and twice at once on the last.
   for (let n = 16; n < 19; n += 1) {
-    const was = finals(zero.state.conversations["s-dark"]!.items);
+    const was = finals(dark().items);
     await report(n);
-    await until(
-      () => finals(zero.state.conversations["s-dark"]!.items) > was,
-      10_000
-    );
+    await until(() => finals(dark().items) > was, 10_000);
     await zero.outline("s-dark");
   }
   const [a, b] = await Promise.all([
@@ -229,5 +229,5 @@ test("outline after a gap: what came while the link was down is read again, once
   const now = await zero.outline("s-readme");
   expect(outlines()).toBe(before + 2);
   expect(now.length).toBe(first.length + 1);
-  expect(now.at(-1)!.text).toBe(phone);
+  expect(now.at(-1)?.text).toBe(phone);
 }, 40_000);

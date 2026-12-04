@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
+import { must } from "../src/lib/must";
 import { marks, streamed } from "./streamed";
 
 const UNRESTRICTED = /^Unrestricted/u;
@@ -84,10 +85,10 @@ test("screens", async ({ page }) => {
     await list.evaluate((el) => el.getAnimations({ subtree: true }).length),
     "no entrance animation"
   ).toBe(0);
-  const [button, popup] = [await agent.boundingBox(), await list.boundingBox()];
+  const button = must(await agent.boundingBox(), "The model button's box");
+  const popup = must(await list.boundingBox(), "The model list's box");
   const clear =
-    popup!.y >= button!.y + button!.height ||
-    popup!.y + popup!.height <= button!.y;
+    popup.y >= button.y + button.height || popup.y + popup.height <= button.y;
   expect(clear, "clear of its button").toBe(true);
   await expect(
     page.getByRole("option", { name: "Opus 5.5", selected: true })
@@ -300,17 +301,18 @@ test("screens", async ({ page }) => {
     expect(hit, "Send's tap area").toBeGreaterThanOrEqual(44);
   }
   // The ask card's foot tucks behind the strip, inside its sides: none of the card shows beside it.
-  const [card, below] = [
+  const card = must(
     await page.getByRole("region", { name: "Ask" }).boundingBox(),
-    await held.boundingBox(),
-  ];
-  expect(card!.x, "the card's left side inside the strip's").toBeGreaterThan(
-    below!.x
+    "The ask card's box"
+  );
+  const below = must(await held.boundingBox(), "The held strip's box");
+  expect(card.x, "the card's left side inside the strip's").toBeGreaterThan(
+    below.x
   );
   expect(
-    card!.x + card!.width,
+    card.x + card.width,
     "the card's right side inside the strip's"
-  ).toBeLessThan(below!.x + below!.width);
+  ).toBeLessThan(below.x + below.width);
   await shot(page, "queue-held");
   // A command it asked the user to run, running: a small terminal of its output so far, with Stop.
   await expect(
@@ -406,15 +408,22 @@ test("screens", async ({ page }) => {
   await page
     .locator("[data-user]")
     .first()
-    .evaluate((el) => el.closest(".overflow-y-auto")!.scrollTo(0, 0));
-  const [strip, first] = [
-    await solo.boundingBox(),
+    .evaluate((el) => {
+      const scroller = el.closest(".overflow-y-auto");
+      if (!scroller) {
+        throw new Error("The first message has no scroller");
+      }
+      scroller.scrollTo(0, 0);
+    });
+  const strip = must(await solo.boundingBox(), "The issue strip's box");
+  const first = must(
     await page.locator("[data-user]").first().boundingBox(),
-  ];
+    "The first message's box"
+  );
   expect(
-    strip!.y + strip!.height,
+    strip.y + strip.height,
     "the first message clear of the strip"
-  ).toBeLessThan(first!.y);
+  ).toBeLessThan(first.y);
   await shot(page, "issue-solo");
   const earlier = await page
     .locator(".prose-zero", { hasText: HERE_IS })
@@ -463,10 +472,10 @@ async function openTask(page: Page, name: RegExp, workspace: string) {
 // Allow, Deny and Deny and stop each whole on screen: inside the viewport, and seen there (their top and bottom
 // edges not clipped by the card's scroll or covered by the composer).
 async function choicesSeen(page: Page) {
-  const viewport = page.viewportSize()!;
+  const viewport = must(page.viewportSize(), "The viewport");
   for (const name of ["Allow", "Deny", "Deny and stop"]) {
     const button = page.getByRole("button", { name, exact: true });
-    const box = (await button.boundingBox())!;
+    const box = must(await button.boundingBox(), `${name}'s box`);
     expect(box.y, `${name} below the top`).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height, `${name} above the bottom`).toBeLessThanOrEqual(
       viewport.height
@@ -486,7 +495,10 @@ test("the console's pairing", async ({ page, baseURL }) => {
   await page.route("http://console.test/**", async (route) =>
     route.fulfill({
       response: await route.fetch({
-        url: route.request().url().replace("http://console.test", baseURL!),
+        url: route
+          .request()
+          .url()
+          .replace("http://console.test", must(baseURL, "The base URL")),
       }),
     })
   );
@@ -1091,8 +1103,8 @@ test("network", async ({ page, isMobile }) => {
     // Done at the dialog's foot, under Add a Mac, always on screen; the body between scrolls to Next.
     const done = dialog.getByRole("button", { name: "Done" });
     await expect(done).toBeInViewport();
-    expect((await done.boundingBox())!.y).toBeGreaterThan(
-      (await mac.boundingBox())!.y
+    expect(must(await done.boundingBox(), "Done's box").y).toBeGreaterThan(
+      must(await mac.boundingBox(), "Add a Mac's box").y
     );
     await dialog
       .getByRole("button", { name: "Done" })
@@ -1226,7 +1238,10 @@ test("join", async ({ browser, baseURL }) => {
       ? route.fallback()
       : route.fulfill({
           response: await route.fetch({
-            url: route.request().url().replace("http://console.test", baseURL!),
+            url: route
+              .request()
+              .url()
+              .replace("http://console.test", must(baseURL, "The base URL")),
           }),
         })
   );

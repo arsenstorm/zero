@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { must } from "../src/lib/must";
 
 const WORK = /Work/u;
 const ZERO_PAIR = /^zero:\/\/pair\?/u;
@@ -16,8 +17,9 @@ const SEND_ISNT_OPEN = /send isn't open to this device: its level is Watch/u;
 
 test.skip(!process.env.MAC_A, "only with two zerods (macs.sh)");
 test.describe.configure({ mode: "serial" });
-const work = process.env.MACS_WORK!;
-const name = process.env.MAC_NAME!;
+// From macs.sh, read once the tests run.
+let work: string;
+let name: string;
 let contexts: BrowserContext[] = [];
 let a: Page;
 let b: Page;
@@ -37,12 +39,16 @@ test.beforeAll(async ({ browser }) => {
   // Each page on its own zerod's one name (zero.localhost:<port>), where 127.0.0.1 sends it.
   const own = (url: string) =>
     browser.newContext({ baseURL: url.replace("127.0.0.1", "zero.localhost") });
-  contexts = [await own(process.env.MAC_A!), await own(process.env.MAC_B!)];
+  work = must(process.env.MACS_WORK, "MACS_WORK");
+  name = must(process.env.MAC_NAME, "MAC_NAME");
+  const macA = must(process.env.MAC_A, "MAC_A");
+  const macB = must(process.env.MAC_B, "MAC_B");
+  contexts = [await own(macA), await own(macB)];
   for (const c of contexts) {
     await c.grantPermissions(["clipboard-read", "clipboard-write"]);
   }
-  a = await paired(contexts[0], process.env.MAC_A!, "a");
-  b = await paired(contexts[1], process.env.MAC_B!, "b");
+  a = await paired(contexts[0], macA, "a");
+  b = await paired(contexts[1], macB, "b");
 });
 test.afterAll(() => Promise.all(contexts.map((c) => c.close())));
 
@@ -74,9 +80,12 @@ async function link(level: "Work" | "Watch") {
   // The same code on both pages before either says Add: A's opens by itself once its pairing waits.
   const code = (page: Page) => page.getByRole("dialog").getByLabel("The code");
   await expect(code(b)).toHaveText(SPLIT_CODE, { timeout: 20_000 });
-  await expect(code(a)).toHaveText((await code(b).textContent())!, {
-    timeout: 10_000,
-  });
+  await expect(code(a)).toHaveText(
+    must(await code(b).textContent(), "B's code"),
+    {
+      timeout: 10_000,
+    }
+  );
   await expect(a.getByRole("dialog")).toContainText(
     `Check that ${name} shows the same code`
   );
@@ -241,7 +250,8 @@ test("through the relay, A's page adds no Mac, and says why", async ({
   const context = await browser.newContext();
   const page = await context.newPage();
   const at = new URL(a.url()).origin;
-  await page.goto(`${at}/#${process.env.MAC_A_PAIR_LINK!.split("?")[1]}`);
+  const pairLink = must(process.env.MAC_A_PAIR_LINK, "MAC_A_PAIR_LINK");
+  await page.goto(`${at}/#${pairLink.split("?")[1]}`);
   await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible({
     timeout: 20_000,
   });

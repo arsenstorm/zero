@@ -3,6 +3,7 @@
 // account and makes the Secret Key; others sign in and join, by the key or by the first one's approval in its inbox.
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { browserName } from "../src/lib/browser-name";
+import { must } from "../src/lib/must";
 
 const HTTPS = /https?:\/\/\S+/u;
 const Z1_ID = /^Z1-/u;
@@ -62,7 +63,8 @@ test("the first browser pairs by the link, signs up, adds the Mac and makes the 
   browser,
 }) => {
   member = await fresh(browser);
-  await member.goto(`/#${process.env.ZERO_PAIR_LINK!.split("?")[1]}`);
+  const pairLink = must(process.env.ZERO_PAIR_LINK, "ZERO_PAIR_LINK");
+  await member.goto(`/#${pairLink.split("?")[1]}`);
   await expect(member.getByRole("navigation", { name: "Tasks" })).toBeVisible({
     timeout: 20_000,
   });
@@ -93,7 +95,7 @@ test("the first browser pairs by the link, signs up, adds the Mac and makes the 
   await account(member).getByRole("button", { name: "Add to account" }).click();
   const shown = account(member).getByLabel("Secret Key");
   await expect(shown).toHaveText(Z1_ID, { timeout: 20_000 });
-  secretKey = (await shown.textContent())!;
+  secretKey = must(await shown.textContent(), "The Secret Key shown");
   await Promise.all([
     member.waitForEvent("download"),
     account(member).getByRole("button", { name: "Save Emergency Kit" }).click(),
@@ -182,7 +184,8 @@ test("by approval: refused, then admitted with the code the page shows", async (
   // Another code is refused there, and the request stays open.
   const typed = ask.getByRole("textbox", { name: "Admit" });
   await typed.fill(
-    (await code.textContent())!.replace(" ", "") === "000000"
+    must(await code.textContent(), "The code shown").replace(" ", "") ===
+      "000000"
       ? "111111"
       : "000000"
   );
@@ -190,7 +193,7 @@ test("by approval: refused, then admitted with the code the page shows", async (
   await expect(member.getByText(TYPE_THE_CODE_THE)).toBeVisible({
     timeout: 10_000,
   });
-  await typed.fill((await code.textContent())!);
+  await typed.fill(must(await code.textContent(), "The code shown"));
   await typed.press("Enter");
   await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible({
     timeout: 20_000,

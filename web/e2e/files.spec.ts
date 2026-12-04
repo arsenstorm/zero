@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { must } from "../src/lib/must";
 
 const STORE_TS = /store\.ts/u;
 const CHANGES = /Changes/u;
@@ -98,13 +99,11 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
 
   // Lines selected by their numbers go to the composer as a quote: the path, the lines, their text.
   const numbers = page.locator("diffs-container [data-column-number]");
-  const [a, b] = [
-    await numbers.nth(1).boundingBox(),
-    await numbers.nth(2).boundingBox(),
-  ];
-  await page.mouse.move(a!.x + 4, a!.y + 4);
+  const a = must(await numbers.nth(1).boundingBox(), "Line 1's number box");
+  const b = must(await numbers.nth(2).boundingBox(), "Line 2's number box");
+  await page.mouse.move(a.x + 4, a.y + 4);
   await page.mouse.down();
-  await page.mouse.move(b!.x + 4, b!.y + 4, { steps: 3 });
+  await page.mouse.move(b.x + 4, b.y + 4, { steps: 3 });
   await page.mouse.up();
   const send = panel.getByRole("button", {
     name: SEND_LINES_TO_THE,

@@ -1,5 +1,7 @@
 // The page's browser for bun checks (no browser): its storage as WebKit has it, and what zero.ts reads of a page.
 
+import { must } from "../src/lib/must";
+
 const isX25519 = (value: unknown): boolean =>
   value instanceof CryptoKey
     ? value.algorithm.name === "X25519"
@@ -40,7 +42,7 @@ export function webkitIndexedDB() {
               objectStore: () => unknown;
             } = {
               objectStore: () => {
-                const store = stores.get(name)!;
+                const store = must(stores.get(name), `The store ${name}`);
                 const act = (run: () => unknown) => {
                   const q = request<null>() as {
                     result?: unknown;

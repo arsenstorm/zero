@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { must } from "../src/lib/must";
 import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
@@ -286,7 +287,8 @@ test("pair, start, list, open, send, answer", async () => {
   const form = page.locator("form", { has: message });
   const send = form.getByRole("button", { name: "Send" });
   const box = async () => {
-    const [f, b] = [(await form.boundingBox())!, (await send.boundingBox())!];
+    const f = must(await form.boundingBox(), "The composer's box");
+    const b = must(await send.boundingBox(), "Send's box");
     return { height: f.height, gap: f.y + f.height - (b.y + b.height) };
   };
   const empty = await box();
@@ -748,11 +750,17 @@ async function give(how: "paste" | "drop", name: string, words = "") {
         width: 320,
         height: 200,
       });
-      const pen = canvas.getContext("2d")!;
+      const pen = canvas.getContext("2d");
+      if (!pen) {
+        throw new Error("The canvas has no 2D context");
+      }
       pen.fillStyle = given === "paste" ? "#7a9" : "#a79";
       pen.fillRect(0, 0, 320, 200);
-      const blob = await new Promise<Blob>((done) =>
-        canvas.toBlob((b) => done(b!), "image/png")
+      const blob = await new Promise<Blob>((done, fail) =>
+        canvas.toBlob(
+          (b) => (b ? done(b) : fail(new Error("The canvas made no PNG"))),
+          "image/png"
+        )
       );
       const data = new DataTransfer();
       data.items.add(new File([blob], fileName, { type: "image/png" }));
@@ -761,7 +769,10 @@ async function give(how: "paste" | "drop", name: string, words = "") {
       }
       const box = document.querySelector<HTMLTextAreaElement>(
         "textarea[aria-label=Message]"
-      )!;
+      );
+      if (!box?.form) {
+        throw new Error("The message box, in its form, is missing");
+      }
       // Firefox's ClipboardEvent takes no clipboardData from a script (it makes an empty one): given on the event.
       const paste = new ClipboardEvent("paste", {
         bubbles: true,
@@ -772,7 +783,7 @@ async function give(how: "paste" | "drop", name: string, words = "") {
         box.dispatchEvent(paste);
       } else {
         for (const type of ["dragover", "drop"]) {
-          box.form!.dispatchEvent(
+          box.form.dispatchEvent(
             new DragEvent(type, {
               dataTransfer: data,
               bubbles: true,
@@ -807,7 +818,7 @@ test("a task's note in its row's card", async () => {
   );
   await expect(row).toContainText("Pick the token's lifetime");
   await expect(row).toContainText("Over to you");
-  await expect(inbox).toHaveText(before!);
+  await expect(inbox).toHaveText(must(before, "The Inbox's text"));
 
   await row.hover();
   const card = page.locator("[data-peek]");
@@ -968,7 +979,7 @@ test("archive a task and bring it back", async () => {
     .getByRole("button", { name: S_WORKERS })
     .first();
   await expect(fold).toBeVisible();
-  const name = (await fold.getAttribute("aria-label"))!
+  const name = must(await fold.getAttribute("aria-label"), "The fold's label")
     .replace(SHOW_HIDE, "")
     .replace(S_WORKERS, "");
   await expect(page.locator("header h1")).toHaveAttribute("title", name);
@@ -1256,7 +1267,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
       .getByRole("group", { name: "Claude Code" })
       .getByRole("option")
       .nth(n);
-    const name = (await row.textContent())!.trim();
+    const name = must(await row.textContent(), "The model's name").trim();
     await row.click();
     await expect(page.getByRole("listbox")).toBeHidden();
     return name;
@@ -1707,12 +1718,15 @@ test("a task started in a project folder", async () => {
     made = mkdtempSync(`${tmpdir()}/zero-web-project-`);
     name = made.slice(made.lastIndexOf("/") + 1);
     // Kept by its real path (/tmp is a link on a Mac): the one zerod lists.
-    ({ path } = (
-      (await op({ op: "addProjectFolder", cwd: made })) as {
-        path: string;
-        name: string;
-      }[]
-    ).find((p) => p.name === name)!);
+    ({ path } = must(
+      (
+        (await op({ op: "addProjectFolder", cwd: made })) as {
+          path: string;
+          name: string;
+        }[]
+      ).find((p) => p.name === name),
+      `The project ${name}`
+    ));
   }
   await page
     .getByRole("navigation", { name: "Tasks" })
@@ -2053,7 +2067,7 @@ test("the rail: workspaces, the bar, the fades, a new one, the inbox", async () 
   const tasks = page.getByRole("navigation", { name: "Tasks" });
   const bar = places.locator("[data-bar]");
   const middle = async (item: Locator, axis: "x" | "y") => {
-    const box = (await item.boundingBox())!;
+    const box = must(await item.boundingBox(), "The place's box");
     return axis === "y" ? box.y + box.height / 2 : box.x + box.width / 2;
   };
   const beside = async (item: Locator) =>
@@ -2124,9 +2138,10 @@ test("the sidebar resizes and snaps to its icons", async () => {
   await page.goto("/");
   const tasks = page.getByRole("navigation", { name: "Tasks" });
   const edge = page.getByRole("separator", { name: "Sidebar width" });
-  const width = async () => (await tasks.boundingBox())!.width;
+  const width = async () =>
+    must(await tasks.boundingBox(), "The sidebar's box").width;
   const drag = async (by: number) => {
-    const box = (await edge.boundingBox())!;
+    const box = must(await edge.boundingBox(), "The sidebar edge's box");
     await page.mouse.move(box.x + box.width / 2, 400);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + by, 400, { steps: 8 });
@@ -3458,7 +3473,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
     .filter({ hasNot: item("Rename task") })
     .getByRole("menuitem")
     .first();
-  const leadName = (await lead.textContent())!.trim();
+  const leadName = must(await lead.textContent(), "The lead's name").trim();
   await lead.click();
   await expect(title).toHaveAttribute(
     "title",
@@ -3691,15 +3706,18 @@ test("the conversation's rail: a tick per message, a card, a jump to one not loa
   const rail = page.locator("[data-rail]");
   await expect(rail.locator("span.bg-ink")).toHaveCount(36);
   // The first tick: round 1's card, its answer without Markdown; a click there loads its page and goes to it.
-  const box = (await rail.boundingBox())!;
-  const first = await rail.locator("span.bg-ink").first().boundingBox();
-  await page.mouse.move(box.x + 20, first!.y + 1);
+  const box = must(await rail.boundingBox(), "The rail's box");
+  const first = must(
+    await rail.locator("span.bg-ink").first().boundingBox(),
+    "The first tick's box"
+  );
+  await page.mouse.move(box.x + 20, first.y + 1);
   await expect(
     page.getByText(
       "Done for round 1: rename the settings keys. Two files changed, and the tests pass."
     )
   ).toBeVisible();
-  await page.mouse.click(box.x + 20, first!.y + 1);
+  await page.mouse.click(box.x + 20, first.y + 1);
   await expect(page.locator("#l0u")).toBeInViewport();
 });
 

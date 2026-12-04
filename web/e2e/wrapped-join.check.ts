@@ -3,6 +3,7 @@
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
 import * as Bun from "bun";
+import { must } from "../src/lib/must";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
 
 const idb = webkitIndexedDB();
@@ -22,7 +23,7 @@ Object.assign(globalThis, {
 
 // --- zerod's own page: this test pairs on it first, as the Mac's page does, to set the Secret Key ---
 
-const page = process.env.ZERO_PAGE!;
+const page = must(process.env.ZERO_PAGE, "ZERO_PAGE");
 // The page's own name: zerod pairs only a page served under it (web.rs NAME).
 const origin = page.replace("127.0.0.1", "zero.localhost");
 const b64 = (bytes: ArrayBuffer) =>
@@ -116,7 +117,10 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   });
   const shown = makeSecretKey();
   await call("accountSecretKey", {
-    ...(await endorsement(symbolsOf(shown)!, machine.signing)),
+    ...(await endorsement(
+      must(symbolsOf(shown), "The Secret Key's symbols"),
+      machine.signing
+    )),
     email: "check@example.com",
   });
 
@@ -130,17 +134,17 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     },
     shown
   );
-  const joined = await pairing.read();
-  expect(joined?.wrap?.aes).toBeInstanceOf(CryptoKey);
-  expect(joined?.wrap?.aes.extractable).toBe(false);
-  expect(joined?.privateKey).toBeUndefined();
-  expect((await privateKeyOf(joined!)).extractable).toBe(false);
+  const joined = must(await pairing.read(), "The joined pairing");
+  expect(joined.wrap?.aes).toBeInstanceOf(CryptoKey);
+  expect(joined.wrap?.aes.extractable).toBe(false);
+  expect(joined.privateKey).toBeUndefined();
+  expect((await privateKeyOf(joined)).extractable).toBe(false);
   const devices = (await call("devices")) as {
     key: string;
     kind: string;
     level: string;
   }[];
-  expect(devices.find((d) => d.key === joined!.publicKey)).toMatchObject({
+  expect(devices.find((d) => d.key === joined.publicKey)).toMatchObject({
     kind: "browser",
     level: "work",
   });
@@ -172,7 +176,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   const answer = JSON.parse(heard.find((m) => m.type === "line").text);
   expect(answer).toMatchObject({ id: "mine", ok: true });
   expect(answer.result.find((d: { you: boolean }) => d.you).key).toBe(
-    joined!.publicKey
+    joined.publicKey
   );
 
   // A second tab on the same link: zerod sends a link's board once, to its first subscriber; the worker gives the
@@ -208,7 +212,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   expect(board(heard2)).toBe(true);
   second.port1.postMessage({ type: "close" });
   port1.postMessage({ type: "close" });
-  joinedKey = joined!.publicKey;
+  joinedKey = joined.publicKey;
 }, 60_000);
 
 // /diag's Link checks, on the joined browser: the link opened as the app opens it (here, this tab's own: bun has no

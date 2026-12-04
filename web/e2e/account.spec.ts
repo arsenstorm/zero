@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { must } from "../src/lib/must";
 
 const HTTPS = /https?:\/\/\S+/u;
 const SETTINGS_ACCOUNT = /\/settings\/account$/u;
@@ -130,7 +131,8 @@ async function mailTo(
       .at(-1);
     expect(found, `a mail "${subject}" to ${to}`).toBeTruthy();
   }).toPass({ timeout: 5000 });
-  return { ...found!, link: found!.text.match(HTTPS)?.[0] ?? "" };
+  const mail = must(found, `A mail "${subject}" to ${to}`);
+  return { ...mail, link: mail.text.match(HTTPS)?.[0] ?? "" };
 }
 
 // Once Skullet has dropped its inert copy of the sample, which carries the same labels.
@@ -223,7 +225,7 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   await add.click();
   const shown = account().getByLabel("Secret Key");
   await expect(shown).toHaveText(SECRET_KEY);
-  const key = (await shown.textContent())!;
+  const key = must(await shown.textContent(), "The Secret Key shown");
   expect(attaches).toHaveLength(1);
   await shots("secret-key");
   await expect(account().getByText(THIS_PAGE_S_CODE)).toContainText(BUILD_HASH);
@@ -258,7 +260,7 @@ test("then a passkey; the first shows the backup code once", async () => {
     .click();
   const shown = account().getByLabel("Backup code");
   await expect(shown).toHaveText(BACKUP_CODE);
-  backupCode = (await shown.textContent())!;
+  backupCode = must(await shown.textContent(), "The backup code shown");
   await shots("backup-code");
   await expect(
     account().getByRole("button", { name: "I kept it" })
@@ -334,7 +336,7 @@ test("a strong change after a password sign-in asks for the passkey, then makes 
   const shown = account().getByLabel("Backup code");
   await expect(shown).toHaveText(ZB_ID);
   expect(await shown.textContent()).not.toBe(backupCode);
-  backupCode = (await shown.textContent())!;
+  backupCode = must(await shown.textContent(), "The backup code shown");
   await account().getByRole("button", { name: "Copy" }).click();
   await account().getByRole("button", { name: "I kept it" }).click();
   await expect(

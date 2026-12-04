@@ -3,6 +3,7 @@
 // drives that state through zero.ts as the page does. Run: bun test ./e2e/link-lost.check.ts
 import { afterAll, expect, test } from "bun:test";
 import * as Bun from "bun";
+import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
@@ -28,7 +29,7 @@ async function pairingCode() {
     out += new TextDecoder().decode(value);
   }
   reader.releaseLock();
-  return out.match(PAIRING_CODE)![1];
+  return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
 }
 const op = (body: Record<string, unknown>) =>
   fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
