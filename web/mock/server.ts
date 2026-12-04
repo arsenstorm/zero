@@ -445,6 +445,7 @@ function change(s: Session, change: Json) {
   else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
   else if (change.type === "permitted") s.permissions = change.permissions;
   else if (change.type === "terminal") s.terminal = change.terminal;
+  else if (change.type === "switched") Object.assign(s, { provider: change.provider, model: change.model, effort: change.effort });
   else if (change.type === "signedIn") s.signin = change.signin;
   else if (change.type === "advised") s.advisor = change.advisor;
   else if (change.type === "placed") s.workspace = change.workspace;
@@ -1807,11 +1808,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (s.status === "working") {
       // Each one given replaces what was kept, and is dropped when it's what the task has already.
       const next = { ...s.next };
-      if (r.model) next.model = r.model !== s.model ? r.model : undefined;
+      if (r.provider && r.provider !== s.provider) (next.provider = r.provider), (next.model = r.model ?? undefined), (next.effort = undefined);
+      else if (r.model) next.model = r.model !== s.model ? r.model : undefined;
       if (r.effort) next.effort = r.effort !== s.effort ? r.effort : undefined;
       s.next = next;
       board();
-    } else change(s, { type: "thread", thread: s.id, model: r.model, effort: r.effort });
+    } else if (r.provider && r.provider !== s.provider) change(s, { type: "switched", provider: r.provider, model: r.model ?? null, effort: r.effort ?? null });
+    else change(s, { type: "thread", thread: s.id, model: r.model, effort: r.effort });
     return null;
   },
   // As send.rs set_advisor: mid-turn kept for the next turn ("" for none, dropped when it's the one it has); between

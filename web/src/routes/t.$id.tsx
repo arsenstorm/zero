@@ -366,6 +366,10 @@ function TaskPage() {
   );
 }
 
+// The agents a task can move to, conversation and all (the Mac's `takeOver`): they read Zero's record natively.
+const agents = ["claude", "codex", "opencode"];
+const takeOver = ["claude", "codex"];
+
 // Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so. Its
 // account: between turns only.
 function RunAs({
@@ -379,9 +383,11 @@ function RunAs({
   next?: BoardRow["next"];
   failed: (problem: string | null) => void;
 }) {
-  const keptModel = next?.model !== undefined || next?.effort !== undefined || next?.advisor !== undefined;
-  const model = next?.model ?? c.model;
-  const effort = next?.effort ?? (next?.model === undefined ? c.effort : undefined);
+  const keptModel = next?.provider !== undefined || next?.model !== undefined || next?.effort !== undefined || next?.advisor !== undefined;
+  // Another agent kept for the next turn: its model, not this one's.
+  const provider = next?.provider ?? c.provider;
+  const model = next?.model ?? (next?.provider === undefined ? c.model : undefined);
+  const effort = next?.effort ?? (next?.provider === undefined && next?.model === undefined ? c.effort : undefined);
   const permissions = next?.permissions ?? c.permissions ?? "auto";
   // Kept for the next turn while one runs ("" kept is none).
   const advisor = next?.advisor ?? c.advisor ?? "";
@@ -394,15 +400,15 @@ function RunAs({
   return (
     <>
       <ModelSelector
-        providers={[c.provider]}
-        provider={c.provider}
+        providers={agents.filter((p) => p === c.provider || takeOver.includes(p))}
+        provider={provider}
         model={model}
         effort={effort}
         pending={keptModel}
         account={{ signin: c.signin, busy, onChange: (id) => pick(zero.switchAccount(c.id, id)) }}
         onModel={(p, m, e) => pick(zero.switchModel(c.id, p, m, e ?? null))}
         // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
-        onEffort={(e) => pick(zero.switchModel(c.id, c.provider, null, e))}
+        onEffort={(e) => pick(zero.switchModel(c.id, provider, null, e))}
         advisor={advisor}
         onAdvisor={(a) => pick(zero.setAdvisor(c.id, a || null))}
       />

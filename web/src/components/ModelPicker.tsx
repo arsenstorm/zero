@@ -166,7 +166,8 @@ function Details({
   // Claude Code names no default level; it runs at high (the Mac's choices say so too).
   const level = isCurrent && levels.some((l) => l.id === effort) ? effort : (row.model?.defaultLevel ?? (row.provider === "claude" ? "high" : undefined));
   const mine = accounts?.signins.filter((a) => a.cli === row.provider && !a.pending) ?? [];
-  const showAccounts = account && mine.length > 1;
+  // Another agent's accounts only where they can be picked for it (New task's `others`): a task changes its own agent's.
+  const showAccounts = account && mine.length > 1 && (row.provider === current.provider || !!account.others);
   const advisors = pickAdvisor ? advisorsOf(row) : [];
   // Its advisor: the current model's; another has none until it's picked.
   const advised = isCurrent ? advisor : "";

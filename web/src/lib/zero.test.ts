@@ -195,6 +195,11 @@ test("an answer, a stop, a pick of model or permissions and a queued message's r
   expect(zero.state.conversations.s1.model).toBe("sonnet");
   expect(zero.state.conversations.s2.model).toBe("opus");
   expect(zero.state.rows[1].next).toMatchObject({ model: "sonnet", permissions: "unrestricted" });
+  // Another agent picked takes the task over: its model, not the old agent's; an effort alone changes neither.
+  void zero.switchModel("s1", "codex", null, "high");
+  expect(zero.state.conversations.s1).toMatchObject({ provider: "codex", model: null, effort: "high" });
+  void zero.switchModel("s1", "codex", null, "low");
+  expect(zero.state.conversations.s1).toMatchObject({ provider: "codex", model: null, effort: "low" });
   void zero.interrupt("s2");
   expect(zero.state.conversations.s2.status).toBe("idle");
   void zero.unqueue("s1", "m1");

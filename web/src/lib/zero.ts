@@ -461,7 +461,7 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   // Stopped: its turn ends (zerod's status follows).
   interrupt: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], status: "idle" } } } : {}),
   // What it runs as: now between turns, kept for the next one (the board's `next`) while one runs.
-  switch: (f) => (state) => runAs(state, f.session, f.model ? { model: f.model, effort: f.effort } : { effort: f.effort }),
+  switch: (f) => (state) => runAs(state, f.session, f.model || f.provider !== state.conversations[f.session]?.provider ? { provider: f.provider, model: f.model, effort: f.effort } : { effort: f.effort }),
   setAdvisor: (f) => (state) => runAs(state, f.session, { advisor: f.advisor }),
   setPermissions: (f) => (state) => runAs(state, f.session, { permissions: f.permissions }),
   switchAccount: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], signin: f.signin } } } : {}),
