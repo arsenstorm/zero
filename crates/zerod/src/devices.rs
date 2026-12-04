@@ -339,9 +339,9 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
 
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),
 /// and Claude's /login (`claudeSignIn`, whose code is typed in too; Claude Code keeps the login on this machine).
-/// "Sealed to the machine" is the path a value travels (the direction task, 2026-12-01): a browser makes them only
-/// over the standalone's web bridge on loopback (web.rs), where the value never leaves this machine; never through the
-/// relay, nor from a phone.
+/// A browser at Work makes them, on the standalone's own page or through the relay (the user, 2026-12-04: the
+/// hosted console is no different): the value is sealed in Noise end to end, and the relay reads none of it. Never
+/// from a phone or another Mac (`grants_on`, connection.rs).
 pub const TYPED: [&str; 3] = ["saveSignIn", "connectSlack", "claudeSignIn"];
 
 /// Linking another Mac from a browser, in an isolated build (tunnel::macs_pairing): a Mac's pair code, entering
