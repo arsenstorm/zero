@@ -80,13 +80,22 @@ function PadView({ id }: { id: string }) {
     readAhead.set(id, got);
   };
   const read = () => zero.pad("read", { pad: id }) as Promise<Pad>;
+  // Moved to the Trash while open (from another device, or by an agent): said on the page with Put back, its text
+  // read only. zerod reads no pad in the trash, so nothing typed there could be saved.
+  const inTrash = useZero((s) => !!s.padTrash?.some((p) => p.id === id));
+  const putBack = () =>
+    (zero.pad("restore", { pad: id }) as Promise<unknown>).then(read).then(
+      (got) => (took(got), setMissing(null), setProblem(null)),
+      (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`),
+    );
 
   useEffect(() => {
     if (status !== "ready") return;
     read().then(
       // Not over a write since, nor over what's typed on the hover's copy.
       (got) => (revision.current && (revision.current !== ahead.current || typed.current !== saved.current) ? undefined : took(got)),
-      (e: Error) => setMissing(e.message),
+      // Not there: the trash is read, in case that is where it is (said below, with Put back).
+      (e: Error) => (setMissing(e.message), void zero.padsList().catch(() => {})),
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
     if (revision.current && typed.current !== saved.current) write();
@@ -107,7 +116,8 @@ function PadView({ id }: { id: string }) {
         if (typed.current !== saved.current) return setTheirs(got);
         took(got);
       },
-      (e: Error) => setMissing(e.message),
+      // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
+      (e: Error) => (setMissing(e.message), void zero.padsList().catch(() => {})),
     );
   }, [seen, polled]);
 
@@ -203,7 +213,17 @@ function PadView({ id }: { id: string }) {
       <div className="flex h-full flex-col">
         <PhoneBar title="Scratchpad" back={{ to: "/pads", label: "Scratchpads" }} />
         <TopBar crumbs={padCrumbs} title="Scratchpad" />
-        <p role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted">Zero can't open this scratchpad: {missing}</p>
+        {inTrash ? (
+          <p role="status" className="flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px] text-muted">
+            This scratchpad is in the Trash.
+            <button type="button" onClick={putBack} className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
+              Put back
+            </button>
+          </p>
+        ) : (
+          <p role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted">Zero can't open this scratchpad: {missing}</p>
+        )}
+        {problem && <p role="alert" className="px-6 pb-6 text-center text-sm text-red">{problem}</p>}
       </div>
     );
   const page = (p: Pad) => (
@@ -221,18 +241,26 @@ function PadView({ id }: { id: string }) {
                 </p>
               )}
               {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
-              {pad ? <Toolbar editor={editor} shown={focused || linking} linking={linking} setLinking={setLinking} /> : <div className="-my-2 h-11 md:h-9" />}
+              {pad && inTrash && (
+                <p role="status" className="flex items-center gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-muted">
+                  <span className="min-w-0 flex-1">This scratchpad is in the Trash.</span>
+                  <button type="button" onClick={putBack} className="shrink-0 font-medium text-ink hover:underline">
+                    Put back
+                  </button>
+                </p>
+              )}
+              {pad ? <Toolbar editor={editor} shown={!inTrash && (focused || linking)} linking={linking} setLinking={setLinking} /> : <div className="-my-2 h-11 md:h-9" />}
               {/* The text: read until the editor is there, then written in, in the same place. */}
               <TextMenu pad={p}>
-                {!editor && <div className="prose-zero pad-text text-[15px] pointer-coarse:text-base">{read0 ?? <Prose text={p.content} sections={p.sections} fold={p.title} />}</div>}
-                {pad && (
+                {(!editor || inTrash) && <div className="prose-zero pad-text text-[15px] pointer-coarse:text-base">{read0 ?? <Prose text={p.content} sections={p.sections} fold={p.title} />}</div>}
+                {pad && !inTrash && (
                   <Suspense>
                     <PadEditor text={text.slice(head.length)} folded={head && pad.title} fresh={fresh.current} change={typedIn} fail={setProblem} ready={setEditor} focused={setFocused} link={() => setLinking(true)} />
                   </Suspense>
                 )}
               </TextMenu>
               {/* Under the text: a click writes at its end. */}
-              {pad && <button type="button" aria-label="Write at the end" onClick={writeAtEnd} className="min-h-24 flex-1 cursor-text" />}
+              {pad && !inTrash && <button type="button" aria-label="Write at the end" onClick={writeAtEnd} className="min-h-24 flex-1 cursor-text" />}
             </article>
   );
   return (
