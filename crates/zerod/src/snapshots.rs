@@ -45,16 +45,23 @@ impl Drop for Held {
 /// The folder kept as a commit under `refs/zero/<name>`; None outside git, or if git fails.
 pub fn take(cwd: &Path, name: &str) -> Option<String> {
     drop(HELD.1.wait_while(HELD.0.lock().unwrap(), |held| held.iter().any(|h| h == cwd)).unwrap());
-    let top = top(cwd)?;
-    let tree = tree(cwd, &top)?;
-    let head = git(&top, &["rev-parse", "--verify", "-q", "HEAD"]);
-    let mut args = vec!["commit-tree", tree.as_str(), "-m", "Zero: the folder before a message"];
-    if let Some(head) = &head {
-        args.extend(["-p", head.as_str()])
+    let kept = (|| {
+        let top = top(cwd)?;
+        let tree = tree(cwd, &top)?;
+        let head = git(&top, &["rev-parse", "--verify", "-q", "HEAD"]);
+        let mut args = vec!["commit-tree", tree.as_str(), "-m", "Zero: the folder before a message"];
+        if let Some(head) = &head {
+            args.extend(["-p", head.as_str()])
+        }
+        let commit = git_as_zero(&top, &args)?;
+        git(&top, &["update-ref", &format!("refs/zero/{name}"), &commit])?;
+        Some(commit)
+    })();
+    // Never quietly: a repository whose snapshot wasn't made has no Rewind point for this message, and the log says so.
+    if kept.is_none() && cwd.ancestors().any(|folder| folder.join(".git").exists()) {
+        eprintln!("zerod: no snapshot of {} was made ({name}): git failed there, so Rewind has no files for this message", cwd.display());
     }
-    let commit = git_as_zero(&top, &args)?;
-    git(&top, &["update-ref", &format!("refs/zero/{name}"), &commit])?;
-    Some(commit)
+    kept
 }
 
 /// What changed in the folder since the snapshot.

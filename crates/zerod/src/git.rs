@@ -179,12 +179,20 @@ pub fn on_task_tree(dir: &Path, args: &[&str]) -> std::process::Command {
 /// git's own programs on this machine: the real `git` and the folder of its helpers (`git --exec-path`), as real
 /// paths. Asked once. None: git isn't here, or didn't say.
 pub fn programs() -> Option<(PathBuf, PathBuf)> {
-    static FOUND: std::sync::LazyLock<Option<(PathBuf, PathBuf)>> = std::sync::LazyLock::new(|| {
-        let said = std::process::Command::new("git").arg("--exec-path").stdin(std::process::Stdio::null()).output().ok()?;
-        let helpers = PathBuf::from(String::from_utf8_lossy(&said.stdout).trim()).canonicalize().ok()?;
-        Some((helpers.join("git").canonicalize().ok()?, helpers))
-    });
-    FOUND.clone()
+    static FOUND: Mutex<Option<(PathBuf, PathBuf)>> = Mutex::new(None);
+    let mut found = FOUND.lock().unwrap();
+    // Asked again when the kept one is gone (git upgraded under a running zerod), rather than failing every call.
+    if !found.as_ref().is_some_and(|(program, helpers)| program.is_file() && helpers.is_dir()) {
+        *found = (|| {
+            let said = std::process::Command::new("git").arg("--exec-path").stdin(std::process::Stdio::null()).output().ok()?;
+            let helpers = PathBuf::from(String::from_utf8_lossy(&said.stdout).trim()).canonicalize().ok()?;
+            Some((helpers.join("git").canonicalize().ok()?, helpers))
+        })();
+        if found.is_none() {
+            eprintln!("zerod: git's own programs weren't found (git --exec-path): zerod runs no git until they are");
+        }
+    }
+    found.clone()
 }
 
 /// git under a profile that lets it start only its own programs (PROGRAMS). Whatever a repository names to be run
