@@ -189,6 +189,8 @@ function WithCode() {
       await zero.pair(code);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      // The wrong code selected: the next one typed takes its place.
+      field.current?.select();
     } finally {
       setPairing(false);
     }
