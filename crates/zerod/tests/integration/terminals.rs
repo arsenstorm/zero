@@ -69,7 +69,7 @@ fn each_provider_opens_its_own_terminal_on_the_tasks_thread() {
     );
     let mut opencode = Conversation::new("s", Provider::Opencode, "/w");
     opencode.thread = Some("ses_9".into());
-    assert_eq!(Provider::Opencode.terminal(&opencode).unwrap()[4..], ["opencode", "--session", "ses_9"]);
+    assert_eq!(Provider::Opencode.terminal(&opencode).unwrap()[4..], ["opencode", "--standalone", "--session", "ses_9"]);
     assert_eq!(
         Provider::Codex.terminal(&Conversation::new("s", Provider::Codex, "/w")).unwrap_err(),
         "Codex hasn't started this task's thread yet"

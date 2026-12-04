@@ -113,8 +113,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (deny file-read* file-write* file-link file-clone (subpath {opencode_unrestricted}))
 (deny network-outbound (remote unix-socket (path-regex #"^{opencode_unrestricted_re}/")))
 "#,
-            opencode_unrestricted = quoted(&real(&opencode_folder(&places.beside).join("unrestricted"))),
-            opencode_unrestricted_re = regex_escaped(&real(&opencode_folder(&places.beside).join("unrestricted"))),
+            opencode_unrestricted = quoted(&real(&opencode_folder(&places.beside).join(OPENCODE_UNRESTRICTED))),
+            opencode_unrestricted_re = regex_escaped(&real(&opencode_folder(&places.beside).join(OPENCODE_UNRESTRICTED))),
             claude = at(".claude"),
             claude_json = at(".claude.json"),
             claude_json_more = regex_escaped(&format!("{home}/.claude.json")),
@@ -240,11 +240,16 @@ fn resolved(path: &Path) -> String {
     out.to_string_lossy().into_owned()
 }
 
+/// The folders of Zero's OpenCode for Auto and Unrestricted tasks, in `opencode_folder`: short, as the terminals'
+/// service's socket is in them and a socket's path has a limit.
+const OPENCODE_AUTO: &str = "a";
+const OPENCODE_UNRESTRICTED: &str = "u";
+
 /// Zero's own OpenCode folder beside the standalone's (its `zerod` folder, as the Claude accounts' are): inside Zero's,
 /// so no other task reads its sessions or its terminals' service tokens, and outside the user's own OpenCode, whose
 /// background service runs outside every profile.
 pub fn opencode_folder(beside: &Path) -> PathBuf {
-    beside.join("zerod/opencode")
+    beside.join("zerod/oc")
 }
 
 /// An OpenCode task's environment in the standalone (none in any other build): its own folder (ZERO_AGENT_HOME, its OWN:
@@ -252,22 +257,23 @@ pub fn opencode_folder(beside: &Path) -> PathBuf {
 /// (its config, the packages in its cache, its sessions' automations, its terminals' service) would otherwise run in an
 /// Unrestricted one. Its config is the user's linked in, each of its files and folders but the background service's
 /// (read, never written in Auto: the profile refuses writes to the user's OpenCode config). Made as it starts.
-/// ponytail: the terminals' socket's path is ~95 characters for a short user name; the kernel's limit is 104. A task
+/// ponytail: the terminals' socket is ~/.zero/zerod/oc/u/opencode-pty-<uid>/<32 hex>.sock, 78 characters and the user
+/// name's: the kernel's limit is 104, so a user name of 26 characters or more has no terminals for OpenCode. A task
 /// whose mode changes starts a new OpenCode session there, the conversation going with it as context (send.rs).
 pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
     let Some(beside) = crate::own::agent_env_file().and_then(|file| file.parent().map(Path::to_path_buf)).filter(|_| armed()) else {
         return vec![];
     };
     let home = opencode_folder(&beside).join(match permissions {
-        Permissions::Auto => "auto",
-        Permissions::Unrestricted => "unrestricted",
+        Permissions::Auto => OPENCODE_AUTO,
+        Permissions::Unrestricted => OPENCODE_UNRESTRICTED,
     });
     let folders = [
         ("XDG_DATA_HOME", home.join("data")),
         ("XDG_CONFIG_HOME", home.join("config")),
         ("XDG_CACHE_HOME", home.join("cache")),
         ("XDG_STATE_HOME", home.join("state")),
-        ("OPENCODE_PTY_SOCKET_DIR", home.join("p")),
+        ("OPENCODE_PTY_SOCKET_DIR", home.clone()),
     ];
     for (_, folder) in &folders {
         let _ = std::fs::create_dir_all(folder);

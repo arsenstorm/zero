@@ -596,6 +596,10 @@ fn an_unrestricted_task_reaches_nothing_that_guards_zero() {
         runs(&w, &format!("python3 -I -c '{connect}' '{}'", path.display()))
     };
     assert!(!reaches(&listening("zerod.sock")), "an Unrestricted task reached zerod's own socket");
+    // Not through a link the task makes to it, by a name of its own (relative, in its folder): the profile sees through.
+    let python = "import socket; socket.socket(socket.AF_UNIX).connect(\"link.sock\")";
+    let linked = format!("ln -sf '{}' link.sock && python3 -I -c '{python}'", w.beside.join("zerod.sock").display());
+    assert!(!runs(&w, &linked), "an Unrestricted task reached zerod's own socket through a link");
     assert!(!reaches(&listening("zero.sock")), "an Unrestricted task reached the CLI's own socket");
     assert!(reaches(&listening("agents.sock")) && reaches(&listening("asks.sock")), "the agents' sockets");
     let keychain = w.home.join("Library/Keychains/login.keychain-db");
@@ -634,9 +638,9 @@ fn the_profile_follows_the_task_s_permissions() {
     }
     assert!(free.contains("Library/LaunchDaemons"), "{free}");
     // Zero's OpenCode folder is shared by its OpenCode tasks, but an Auto one reads nothing of an Unrestricted one's state.
-    let unrestricted = format!("(subpath \"{}\")", root.join("home/.zero/zerod/opencode/unrestricted").display());
+    let unrestricted = format!("(subpath \"{}\")", root.join("home/.zero/zerod/oc/u").display());
     assert!(auto.contains(&unrestricted) && !free.contains(&unrestricted), "{auto}");
-    assert!(auto.matches("opencode/unrestricted").count() >= 2, "its sockets too:\n{auto}");
+    assert!(auto.matches("zerod/oc/u").count() >= 2, "its sockets too:\n{auto}");
 }
 
 /// A standalone Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
@@ -689,9 +693,9 @@ fn wired() {
         zerod::seatbelt::opencode_environment(permissions).into_iter().collect()
     };
     let (auto, unrestricted) = (env(zerod::model::Permissions::Auto), env(zerod::model::Permissions::Unrestricted));
-    let folder = home.join("zero/zerod/opencode/auto").display().to_string();
+    let folder = home.join("zero/zerod/oc/a").display().to_string();
     assert_eq!(auto["ZERO_AGENT_HOME"], folder);
-    assert!(unrestricted["ZERO_AGENT_HOME"].ends_with("/opencode/unrestricted"), "{unrestricted:?}");
+    assert!(unrestricted["ZERO_AGENT_HOME"].ends_with("/zerod/oc/u"), "{unrestricted:?}");
     for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "OPENCODE_PTY_SOCKET_DIR"] {
         assert!(auto[name].starts_with(&folder) && Path::new(&auto[name]).is_dir(), "{name}: {auto:?}");
     }
@@ -968,8 +972,8 @@ fn an_agent_s_own_folder_and_keychain_are_zerod_s_word() {
         let vars = vars.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect();
         zerod::process::SESSION_ENV.lock().unwrap().insert(id.into(), vars);
     };
-    set("own-opencode", &[("ZERO_AGENT_HOME", "/z/opencode/auto"), ("OPENCODE_API_KEY", "k")]);
-    assert_eq!(zerod::seatbelt::own_of("own-opencode"), (PathBuf::from("/z/opencode/auto"), false), "OpenCode: never the Keychain");
+    set("own-opencode", &[("ZERO_AGENT_HOME", "/z/oc/a"), ("OPENCODE_API_KEY", "k")]);
+    assert_eq!(zerod::seatbelt::own_of("own-opencode"), (PathBuf::from("/z/oc/a"), false), "OpenCode: never the Keychain");
     set("own-token", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/a"), ("CLAUDE_CODE_OAUTH_TOKEN", "t")]);
     assert_eq!(zerod::seatbelt::own_of("own-token"), (PathBuf::from("/z/claude-homes/a"), false));
     set("own-home", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/b")]);
@@ -979,9 +983,9 @@ fn an_agent_s_own_folder_and_keychain_are_zerod_s_word() {
     assert_eq!(zerod::seatbelt::own_of("own-user"), (home.join(".claude"), true), "the user's own ~/.claude");
     // Not started since zerod did (a watch run for it first): nothing of its own, no Keychain.
     assert_eq!(zerod::seatbelt::own_of("own-none"), (PathBuf::from("/dev/null"), false));
-    let argv = wrapped(Path::new("/z/agent.sb"), &(PathBuf::from("/z/opencode/auto"), false), &["opencode", "acp"]);
+    let argv = wrapped(Path::new("/z/agent.sb"), &(PathBuf::from("/z/oc/a"), false), &["opencode", "acp"]);
     let at = argv.iter().position(|a| a == "/z/agent.sb").unwrap();
-    assert_eq!(&argv[at + 1..at + 3], ["/z/opencode/auto", "closed"], "{argv:?}");
+    assert_eq!(&argv[at + 1..at + 3], ["/z/oc/a", "closed"], "{argv:?}");
 }
 
 /// The shell set-up can't move an agent's own folder: a start-up file that names ~ (or anything) its Claude folder or
@@ -1007,26 +1011,43 @@ fn the_shell_set_up_moves_no_agent_s_own_folder() {
 #[test]
 fn an_opencode_task_has_its_own_folder_and_no_keychain() {
     let w = world("oc");
-    let folder = w.beside.join("zerod/opencode");
-    write(&folder.join("unrestricted/state/opencode/pty/x/service.json"), "{\"token\":\"unrestricted\"}");
-    std::fs::create_dir_all(folder.join("auto/data")).unwrap();
+    let folder = w.beside.join("zerod/oc");
+    write(&folder.join("u/state/opencode/pty/x/service.json"), "{\"token\":\"unrestricted\"}");
+    std::fs::create_dir_all(folder.join("a/data")).unwrap();
     let keychain = w.home.join("Library/Keychains/login.keychain-db");
     write(&keychain, "the user's keys");
-    let socket = folder.join("unrestricted/p/s.sock");
-    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    // The test's folder is deeper than a HOME is, past a socket's path limit: the socket is made, and reached, through a
+    // short link to its folder, which the profile must see through.
+    let terminals = folder.join("u/opencode-pty-501");
+    std::fs::create_dir_all(&terminals).unwrap();
+    let short = PathBuf::from(format!("/tmp/zoc-{}", std::process::id()));
+    let _ = std::fs::remove_file(&short);
+    std::os::unix::fs::symlink(&terminals, &short).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(short.join("s.sock")).unwrap();
     std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
     let run = |command: &str| {
-        let argv = wrapped(&w.file, &(folder.join("auto"), false), &["/bin/sh", "-c", command]);
+        let argv = wrapped(&w.file, &(folder.join("a"), false), &["/bin/sh", "-c", command]);
         Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
     };
-    assert!(run(&format!("echo x > '{}'", folder.join("auto/data/opencode.db").display())), "its own sessions");
-    let token = folder.join("unrestricted/state/opencode/pty/x/service.json");
+    assert!(run(&format!("echo x > '{}'", folder.join("a/data/opencode.db").display())), "its own sessions");
+    let token = folder.join("u/state/opencode/pty/x/service.json");
     assert!(!run(&format!("cat '{}'", token.display())), "an Auto task read an Unrestricted one's terminals' token");
     let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+    // Its own terminals' socket it reaches: the refusal below is the profile's, not a connect that can't work.
+    let own = PathBuf::from(format!("/tmp/zoa-{}", std::process::id()));
+    let _ = std::fs::remove_file(&own);
+    std::fs::create_dir_all(folder.join("a/opencode-pty-501")).unwrap();
+    std::os::unix::fs::symlink(folder.join("a/opencode-pty-501"), &own).unwrap();
+    let mine = std::os::unix::net::UnixListener::bind(own.join("s.sock")).unwrap();
+    std::thread::spawn(move || mine.incoming().flatten().for_each(drop));
+    assert!(run(&format!("python3 -I -c '{connect}' '{}'", own.join("s.sock").display())), "its own terminals");
+    let _ = std::fs::remove_file(&own);
+    let socket = short.join("s.sock");
     assert!(!run(&format!("python3 -I -c '{connect}' '{}'", socket.display())), "an Auto task reached an Unrestricted one's terminals");
+    assert!(!run(&format!("ls '{}'", terminals.display())), "an Auto task listed them");
     assert!(!run(&format!("cat '{}'", keychain.display())), "an OpenCode task read the Keychain's files");
     assert!(!run(&format!("cat '{}'", w.own.join(".claude.json").display())), "an OpenCode task read a Claude account's folder");
+    let _ = std::fs::remove_file(&short);
 }
 
 /// The standalone's OpenCode keeps its sessions per mode: a mode change that says so leaves the thread behind, so the
