@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
-import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, from, givenRows, lasted, moved, notices, quietWords, type Row, rows, spoken, stamp, took, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, from, givenRows, health, labelled, lasted, moved, notices, quietWords, type Row, rows, spoken, stamp, took, unanswered, worker } from "../lib/timeline";
 import { delivered, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
 import { providerName } from "../lib/models";
@@ -288,6 +288,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
         ))}
+        <Health conversation={conversation} />
       </div>
     </div>
     {away && (
@@ -348,6 +349,69 @@ function Quiet({ row, target }: { row: Extract<Row, { type: "quiet" }>; target: 
         </div>
       )}
     </div>
+  );
+}
+
+// Something that went wrong, as the Mac's CautionCallout: a shell with the warning mark and a label in its strip, the
+// words on a rounded panel inside, bled out so they line up with the page's. Rose for a failure, amber for trouble
+// that may pass (stuck, out of usage). A notice that names itself ("Blocked: …") gives the label.
+const tones = {
+  rose: ["bg-[#ffe4e6] text-[#4d051a] dark:bg-[#3d081a] dark:text-[#ffe4e6]", "bg-[#fff1f2] dark:bg-[#660f2e]"],
+  amber: ["bg-[#ffecd5] text-[#5c2e00] dark:bg-[#422405] dark:text-[#ffecd5]", "bg-[#fff4e6] dark:bg-[#66380a]"],
+};
+function Callout({ text, tone = "rose", children }: { text: string; tone?: keyof typeof tones; children?: ReactNode }) {
+  const [label, words] = labelled(text);
+  const [shell, panel] = tones[tone];
+  return (
+    <div role={tone === "rose" ? "alert" : "status"} className={`-mx-4 rounded-xl p-0.5 ${shell}`}>
+      <p className="flex items-center gap-1.5 px-3.5 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]">
+        <Icon name="triangle-warning" fill="glyph" className="size-[13px]" />
+        {label}
+      </p>
+      <div className={`flex flex-col items-start gap-3 rounded-[10px] p-3.5 text-[13px] leading-[1.45] wrap-anywhere whitespace-pre-wrap ${panel}`}>
+        <p><Linked text={words} /></p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// Stuck or out of usage: a callout where the trouble is, at the end of the work. Out of usage, the task carries on
+// with another provider, the whole conversation with it; a command that looks stuck is ended, so its agent carries on.
+const takeOver = ["claude", "codex"];
+const act = "relative h-7 rounded-md bg-black/[0.07] px-2.5 text-[12px] font-medium transition-colors duration-150 before:absolute before:-inset-y-2 before:inset-x-0 hover:bg-black/[0.12] dark:bg-white/10 dark:hover:bg-white/[0.16]";
+function Health({ conversation: c }: { conversation: Held }) {
+  const [error, setError] = useState<string | null>(null);
+  const said = health(c);
+  if (!said) return null;
+  const failed = (what: string) => (e: unknown) => setError(`Zero couldn't ${what}: ${errorText(e)}`);
+  const carryOn = (other: string) => {
+    setError(null);
+    zero
+      .switchModel(c.id, other, null, null)
+      .then(() => zero.send(c.id, `You've taken this task over from ${providerName[c.provider] ?? c.provider}, which ran out of usage. Carry on from where it stopped.`))
+      .catch(failed("hand it over"));
+  };
+  const stuck = said.label === "Stuck" ? c.stuck : null;
+  const others = said.label === "Usage limit" ? takeOver.filter((p) => p !== c.provider) : [];
+  return (
+    <Callout text={`${said.label}: ${said.text}`} tone="amber">
+      {(others.length > 0 || stuck) && (
+        <div className="flex flex-wrap gap-2">
+          {others.map((other) => (
+            <button key={other} type="button" onClick={() => carryOn(other)} className={act}>
+              Continue with {providerName[other] ?? other}
+            </button>
+          ))}
+          {stuck && (
+            <button type="button" onClick={() => (setError(null), zero.call("stopCommand", { session: c.id, item: stuck }).catch(failed("stop it")))} className={act}>
+              Stop it
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </Callout>
   );
 }
 
@@ -492,6 +556,10 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   const rewinding = useContext(Rewinding);
   const waiting = item && turn ? held(item, turn.items) : null;
   const said = useContext(Deliveries)[item?.id ?? ""];
+  // Its turn failed: said where the user sent it, with what Zero does next, unless the model never had it (said on
+  // its row instead): one or the other, never both.
+  const failed = item && turn && !item.kind.type.startsWith("agent") ? unanswered(turn) : null;
+  const notAnswered = failed && failed.id === item?.id && !said?.some((p) => p.text.startsWith("The model never")) ? failed : null;
   const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
@@ -503,6 +571,15 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
           <div className="-mt-1 flex h-7 max-w-full items-center justify-end gap-1.5 md:h-5">
             {waiting && turn ? <Queued waiting={waiting} session={turn.id} provider={turn.provider} /> : said ? <Delivered said={said} /> : null}
             <MessageActions text={text} rewind={rewind} />
+          </div>
+        )}
+        {notAnswered && (
+          <div role="alert" className="mt-2 flex max-w-full flex-col items-end gap-0.5 text-right text-[12px] leading-4">
+            <p className="flex items-start gap-[5px]">
+              <Icon name="circle-xmark" className="mt-0.5 size-3 text-red" />
+              <span className="line-clamp-2 wrap-anywhere">Not answered: {notAnswered.what}</span>
+            </p>
+            {notAnswered.again && <p className="text-muted">{notAnswered.again}</p>}
           </div>
         )}
       </div>
@@ -714,7 +791,7 @@ function StepLine({ item }: { item: Item }) {
     case "fileChange":
       return <ChangeStep changes={kind.changes} running={running} />;
     case "notice":
-      return <p className={`text-sm wrap-anywhere ${kind.error ? "text-red" : "text-muted"}`}><Linked text={kind.text} /></p>;
+      return kind.error ? <Callout text={kind.text} /> : <p className="text-sm wrap-anywhere text-muted"><Linked text={kind.text} /></p>;
     default:
       return null;
   }
