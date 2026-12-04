@@ -136,9 +136,11 @@ const relative = (path: string, cwd?: string | null) =>
     ? path.slice(cwd.replace(TRAILING_SLASH, "").length + 1)
     : path;
 
+// At its top or end, the wheel goes on to the page (or the approval's list) around it; sideways it stays in the box,
+// so a swipe at its edge never goes back a page.
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {
   return (
-    <div className="border-stroke max-h-[420px] shrink-0 overflow-auto overscroll-contain rounded-xl border">
+    <div className="border-stroke max-h-[420px] shrink-0 overflow-auto overscroll-x-contain rounded-xl border">
       <Guarded className="p-3" path={change.path}>
         <Diff
           compact
