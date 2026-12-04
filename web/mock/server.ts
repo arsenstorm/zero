@@ -170,6 +170,23 @@ Object.assign(session("s-stuck", "Stuck: run the system specs", "working", [
   user("v1", "Run the system specs.", minutes(40)),
   cmd("v2", "bin/rspec spec/system", minutes(39), { output: "Capybara starting Puma...\n" }, "running"),
 ]), { stalled: "A command has run for 30 minutes without printing anything.", stuck: "v2" });
+// Its agent still starting; one only thinking so far; an answer that runs right to left; a held event and words
+// before an ask.
+session("s-starting", "Starting: read the logs", "starting", [user("st1", "Read last night's logs.", minutes(1))]);
+session("s-thinking", "Thinking: plan the split", "working", [
+  user("th1", "Plan how to split the billing service.", minutes(1)),
+  { id: "th2", kind: { type: "reasoning", text: "Two seams: invoices and payouts." }, status: "running", at: minutes(1) },
+]);
+session("s-rtl", "Right to left, held, before an ask", "idle", [
+  user("rl1", "اكتب ملخصا قصيرا", minutes(30)),
+  agent("rl2", "هذا ملخص قصير للتغييرات في هذا الإصدار.", minutes(29)),
+  user("rl3", "Ask me before you ship.", minutes(20)),
+  cmd("rl4", "git log --oneline -5", minutes(19), { output: "a1 one\n" }),
+  agent("rl5", "Two ways to ship it: **now**, behind the flag, or after the freeze.", minutes(18), false),
+  agent("rl6", "[zero: asked ab12cd]", minutes(18)),
+  { id: "held-1", kind: { type: "notice", text: "<!-- from: s-w-ui -->\nWorker Web UI finished: the rail is in", error: false }, status: "done", at: minutes(10) },
+  { id: "held-2", kind: { type: "notice", text: "<!-- from: s-w-beta -->\nWorker Beta daemon finished: the ops are in", error: false }, status: "done", at: minutes(9) },
+]);
 session("s-readme", "Tidy the README", "idle", [
   withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one:", minutes(90)), "/Users/you/Zero/screenshot.png"),
   command("r2", "wc -l README.md", minutes(89)),
