@@ -106,8 +106,8 @@ pub async fn op(zerod: &Zerod, op: &str, asked: Asked<'_>) -> Result<Value, Stri
         "taskChanges" => Ok(changes(&folder, &home, snapshot)),
         "fileDiff" => file_diff(&folder, &home, &path, base.as_deref(), snapshot),
         "folder" => list(&folder, &home, &path, ignored, at),
-        "commands" => Ok(json!(commands(&home.join(".claude"), &folder))),
-        "files" => Ok(json!(file_list(&folder, FILES_MOST))),
+        "commands" => Ok(json!(commands(&home.join(".claude"), &folder, &home))),
+        "files" => Ok(json!(file_list(&folder, &home, FILES_MOST))),
         _ => file(&folder, &home, &path, at),
     })
     .await
@@ -145,30 +145,62 @@ const BUILT_IN: [(&str, &str); 24] = [
     ("status", "Show status"),
 ];
 
+/// The longest name "/" offers.
+const NAME: usize = 64;
+
 /// What "/" offers for a task in `folder`: Claude Code's own commands, then the skills and custom commands of the
 /// user's Claude folder (`claude`), of the folder's own `.claude`, and of installed plugins as `plugin:name`. Each
-/// `{name, description?, source}`, a name once (the first wins). Files are read, never run.
-pub fn commands(claude: &Path, folder: &Path) -> Vec<Value> {
+/// `{name, description?, source}`, a name once (the first wins). Files are read, never run; and only where a device
+/// may read: the folder's own through `resolve` (a link out of the folder, or into its .git or credentials, is no
+/// skill), the user's and a plugin's wherever they link but never in a Zero folder or a folder of credentials.
+pub fn commands(claude: &Path, folder: &Path, home: &Path) -> Vec<Value> {
     let mut all: Vec<Value> =
         BUILT_IN.iter().map(|(name, description)| json!({"name": name, "description": description, "source": "builtin"})).collect();
-    for (root, source) in [(claude.to_path_buf(), "user"), (folder.join(".claude"), "project")] {
-        all.extend(skills(&root.join("skills"), "", source));
-        all.extend(custom(&root.join("commands"), "", source));
-    }
-    let installed: Option<Value> =
-        std::fs::read(claude.join("plugins/installed_plugins.json")).ok().and_then(|data| serde_json::from_slice(&data).ok());
+    let users = |path: &Path| path.canonicalize().ok().filter(|real| !sensitive(real));
+    let in_folder = |path: &Path| resolve(folder, home, &path.to_string_lossy());
+    all.extend(offered(&claude.join("skills"), &claude.join("commands"), "", "user", &users));
+    all.extend(offered(Path::new(".claude/skills"), Path::new(".claude/commands"), "", "project", &in_folder));
+    let installed: Option<Value> = users(&claude.join("plugins/installed_plugins.json"))
+        .and_then(|file| top_of(&file))
+        .and_then(|text| serde_json::from_str(&text).ok());
     let plugins = installed.as_ref().and_then(|i| i["plugins"].as_object());
     let mut keys: Vec<&String> = plugins.into_iter().flat_map(|plugins| plugins.keys()).collect();
     keys.sort();
     for key in keys {
         let Some(path) = plugins.and_then(|p| p[key][0]["installPath"].as_str()) else { continue };
         let prefix = format!("{}:", key.split('@').next().unwrap_or(key));
-        all.extend(skills(&Path::new(path).join("skills"), &prefix, "plugin"));
-        all.extend(custom(&Path::new(path).join("commands"), &prefix, "plugin"));
+        all.extend(offered(&Path::new(path).join("skills"), &Path::new(path).join("commands"), &prefix, "plugin", &users));
     }
     let mut seen = std::collections::HashSet::new();
-    all.retain(|command| seen.insert(command["name"].as_str().unwrap_or_default().to_string()));
+    all.retain(|command| {
+        let name = command["name"].as_str().unwrap_or_default();
+        !name.is_empty() && name.chars().count() <= NAME && !name.chars().any(char::is_control) && seen.insert(name.to_string())
+    });
     all
+}
+
+/// Whether a path names a Zero folder or a folder of credentials anywhere in it.
+fn sensitive(path: &Path) -> bool {
+    crate::own::in_a_zero_folder(path)
+        || path.components().any(|c| c.as_os_str().to_str().is_none_or(|name| CREDENTIALS.iter().any(|n| name.eq_ignore_ascii_case(n))))
+}
+
+/// The skills in `skills` and the custom commands in `commands`, each path read only as `real` gives it (the file
+/// on disk a device may read, or none).
+fn offered(skills: &Path, commands: &Path, prefix: &str, source: &str, real: &dyn Fn(&Path) -> Option<PathBuf>) -> Vec<Value> {
+    let entry = |name: String, described: HashMap<String, String>| json!({"name": format!("{prefix}{name}"), "description": described.get("description").map(|d| first_sentence(d)), "source": source});
+    let mut found = vec![];
+    for name in real(skills).map(|dir| names(&dir)).unwrap_or_default() {
+        let Some(text) = real(&skills.join(&name).join("SKILL.md")).and_then(|file| top_of(&file)) else { continue };
+        let meta = frontmatter(&text);
+        found.push(entry(meta.get("name").cloned().unwrap_or(name), meta))
+    }
+    for file in real(commands).map(|dir| names(&dir)).unwrap_or_default() {
+        let Some(name) = file.strip_suffix(".md") else { continue };
+        let text = real(&commands.join(&file)).and_then(|file| top_of(&file)).unwrap_or_default();
+        found.push(entry(name.to_string(), frontmatter(&text)))
+    }
+    found
 }
 
 /// The names in `dir`, in order; none if it can't be read.
@@ -183,28 +215,6 @@ fn names(dir: &Path) -> Vec<String> {
 fn top_of(file: &Path) -> Option<String> {
     let size = std::fs::metadata(file).ok().filter(|m| m.is_file())?.len();
     (size <= 1 << 20).then(|| std::fs::read_to_string(file).ok()).flatten()
-}
-
-fn skills(dir: &Path, prefix: &str, source: &str) -> Vec<Value> {
-    let skill = |name: String| {
-        let meta = frontmatter(&top_of(&dir.join(&name).join("SKILL.md"))?);
-        let named = meta.get("name").cloned().unwrap_or(name);
-        Some(
-            json!({"name": format!("{prefix}{named}"), "description": meta.get("description").map(|d| first_sentence(d)), "source": source}),
-        )
-    };
-    names(dir).into_iter().filter_map(skill).collect()
-}
-
-fn custom(dir: &Path, prefix: &str, source: &str) -> Vec<Value> {
-    let command = |file: String| {
-        let name = file.strip_suffix(".md")?;
-        let meta = frontmatter(&top_of(&dir.join(&file)).unwrap_or_default());
-        Some(
-            json!({"name": format!("{prefix}{name}"), "description": meta.get("description").map(|d| first_sentence(d)), "source": source}),
-        )
-    };
-    names(dir).into_iter().filter_map(command).collect()
 }
 
 /// A Markdown file's frontmatter as keys and values: quotes taken off, a folded or literal block (`>-`, `|`) joined
@@ -249,30 +259,38 @@ fn first_sentence(text: &str) -> String {
     if cut.chars().count() > 90 { cut.chars().take(89).collect::<String>() + "…" } else { cut.to_string() }
 }
 
-/// What "@" offers for a task in `folder`: its files by their paths in it, `most` at most. git's view in a
-/// repository (tracked and new, none ignored), else a walk that leaves hidden and build folders out and follows no link.
-pub fn file_list(folder: &Path, most: usize) -> Vec<String> {
+/// What "@" offers for a task in `folder`: its files by their paths in it, `most` at most, and only those a device
+/// may read there (`allowed`: none in .git, a Zero folder or a folder of credentials, nor, for a task in the home, its
+/// hidden folders and Library). git's view in a repository (tracked and new, none ignored), else a walk that leaves
+/// hidden and build folders out, follows no link, and stops at `most`.
+pub fn file_list(folder: &Path, home: &Path, most: usize) -> Vec<String> {
+    let may = |path: &str| allowed(folder, home, Path::new(path));
     if let Some(listed) = git(folder, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) {
-        return listed.split('\0').filter(|path| !path.is_empty()).take(most).map(String::from).collect();
+        return listed.split('\0').filter(|path| !path.is_empty() && may(path)).take(most).map(String::from).collect();
     }
+    let mut files = vec![];
+    walk(folder, Path::new(""), most, &may, &mut files);
+    files
+}
+
+/// The files under `inside`, in order, until there are `most`.
+fn walk(folder: &Path, inside: &Path, most: usize, may: &dyn Fn(&str) -> bool, files: &mut Vec<String>) {
     const SKIPPED: [&str; 7] = ["node_modules", ".build", "build", "dist", "DerivedData", "Pods", "vendor"];
-    let (mut files, mut folders) = (vec![], vec![PathBuf::new()]);
-    while let Some(inside) = folders.pop() {
-        for name in names(&folder.join(&inside)).into_iter().rev() {
-            if name.starts_with('.') || SKIPPED.contains(&name.as_str()) {
-                continue;
-            }
-            let path = inside.join(&name);
-            match std::fs::symlink_metadata(folder.join(&path)) {
-                Ok(entry) if entry.is_dir() => folders.push(path),
-                Ok(entry) if entry.is_file() => files.push(path.to_string_lossy().into_owned()),
-                _ => {}
-            }
+    for name in names(&folder.join(inside)) {
+        if files.len() >= most {
+            return;
+        }
+        let path = inside.join(&name);
+        let shown = path.to_string_lossy().into_owned();
+        if name.starts_with('.') || SKIPPED.contains(&name.as_str()) || !may(&shown) {
+            continue;
+        }
+        match std::fs::symlink_metadata(folder.join(&path)) {
+            Ok(entry) if entry.is_dir() => walk(folder, &path, most, may, files),
+            Ok(entry) if entry.is_file() => files.push(shown),
+            _ => {}
         }
     }
-    files.sort();
-    files.truncate(most);
-    files
 }
 
 /// git in `dir`, taking no lock the agent's git could meet, reading pathspecs as they are and no filters of the

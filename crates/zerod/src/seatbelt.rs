@@ -103,7 +103,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (deny file-write* file-link file-clone
   (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
-  (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
+  (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills})
+  (subpath {claude_commands}))
 ; And what the user's OpenCode service, outside every profile, loads and runs: its config (plugins, MCP servers) and its
 ; data (sessions, automations) and its cache (the packages it installs), by no hard link or clone either.
 (deny file-write* file-link file-clone {opencode_later})
@@ -142,6 +143,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             claude_hooks = at(".claude/hooks"),
             claude_plugins = at(".claude/plugins"),
             claude_skills = at(".claude/skills"),
+            claude_commands = at(".claude/commands"),
             opencode_later = opencode_folders(&places.home, &OPENCODE_LOADS)
                 .iter()
                 .map(|folder| format!("(subpath {})", quoted(folder)))

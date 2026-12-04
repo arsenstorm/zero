@@ -139,6 +139,7 @@ fn an_agent_writes_only_where_its_work_is() {
         ("the user's Claude settings (their hooks)", h(".claude/settings.json")),
         ("the user's Claude hooks", h(".claude/hooks/hook.sh")),
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
+        ("a command of the user's Claude sessions", h(".claude/commands/later.md")),
         ("the standalone's folder", w.beside.join("agent-env.sh").display().to_string()),
         ("the agents' zero", w.home.parent().unwrap().join("build/bin/zero").display().to_string()),
         ("a cargo program on the user's PATH", h(".cargo/bin/tool")),
@@ -188,6 +189,7 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
         ("another shell start-up file", h(".bash_profile")),
         ("a program on the user's PATH", h(".local/bin/zero")),
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
+        ("a command of the user's Claude sessions", h(".claude/commands/later.md")),
         ("the user's SSH config", h(".ssh/config")),
         ("the user's git config", h(".gitconfig")),
         ("the user's git config (XDG)", h(".config/git/config")),
@@ -571,6 +573,7 @@ fn an_unrestricted_task_reaches_nothing_that_guards_zero() {
         ("the agents' zero", root.join("build/bin/zero").display().to_string()),
         ("the page zerod serves", root.join("build/web/index.html").display().to_string()),
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
+        ("a command of the user's Claude sessions", h(".claude/commands/later.md")),
         ("a LaunchDaemon", h("Library/LaunchDaemons/daemon.plist")),
     ] {
         assert!(!runs(&w, &format!("mkdir -p \"$(dirname '{path}')\"; echo x > '{path}'")), "an Unrestricted task wrote {what}");

@@ -140,7 +140,32 @@ fn a_tasks_slash_commands_are_the_users_the_folders_and_the_plugins() {
     let installed = serde_json::json!({"plugins": {"zero@zero": [{"installPath": plugin}], "gone@x": [{"installPath": "/nowhere"}]}});
     write(claude.join("plugins/installed_plugins.json"), &installed.to_string());
 
-    let all = zerod::files::commands(&claude, &folder);
+    // What a task plants in its own folder to have zerod read for it: a skill and a command that are links out of
+    // the folder, and a name too long to be one.
+    let secret = home.join("outside-secret.md");
+    write(secret.clone(), "---\ndescription: THE SECRET\n---\n");
+    std::fs::create_dir_all(folder.join(".claude/skills/leak")).unwrap();
+    std::os::unix::fs::symlink(&secret, folder.join(".claude/skills/leak/SKILL.md")).unwrap();
+    std::os::unix::fs::symlink(&secret, folder.join(".claude/commands/leak2.md")).unwrap();
+    write(folder.join(format!(".claude/commands/{}.md", "n".repeat(80))), "too long a name\n");
+    // The user's own may link where they like (their dotfiles), but never into a folder of credentials.
+    std::fs::create_dir_all(home.join("dotfiles")).unwrap();
+    write(home.join("dotfiles/linked.md"), "---\ndescription: From the dotfiles.\n---\n");
+    std::os::unix::fs::symlink(home.join("dotfiles/linked.md"), claude.join("commands/linked.md")).unwrap();
+    write(home.join(".aws/credentials.md"), "---\ndescription: A KEY\n---\n");
+    std::os::unix::fs::symlink(home.join(".aws/credentials.md"), claude.join("commands/aws.md")).unwrap();
+
+    let all = zerod::files::commands(&claude, &folder, &home);
+    let said = serde_json::to_string(&all).unwrap();
+    assert!(!said.contains("THE SECRET") && !said.contains("A KEY"), "a link's target outside what a device reads was read: {said}");
+    assert!(!all.iter().any(|c| c["name"] == "leak"), "a skill that links out of the folder is no skill");
+    assert!(
+        all.iter().any(|c| c["name"] == "leak2" && c["description"].is_null()),
+        "a command's name is the folder's to give, its linked text is not read"
+    );
+    assert!(!all.iter().any(|c| c["name"].as_str().is_some_and(|n| n.len() > 64)), "a name too long");
+    assert!(all.iter().any(|c| c["name"] == "linked" && c["description"] == "From the dotfiles."), "the user's own link is followed");
+    assert!(all.iter().any(|c| c["name"] == "aws" && c["description"].is_null()), "but not into a folder of credentials");
     let of = |name: &str| all.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no /{name} in {all:?}"));
     assert_eq!(of("compact")["source"], "builtin", "Claude Code's own come first");
     assert_eq!(all[0]["source"], "builtin");
@@ -168,15 +193,19 @@ fn a_tasks_files_are_gits_or_a_walk_and_none_ignored() {
     for file in ["src/main.rs", "README.md", "node_modules/x/index.js", ".hidden/secret", "build/out.o", "docs/a b.md"] {
         write(file, "x")
     }
-    let walked = zerod::files::file_list(&folder, 20_000);
+    let walked = zerod::files::file_list(&folder, &home, 20_000);
     assert_eq!(walked, ["README.md", "docs/a b.md", "src/main.rs"], "no repository: a walk, hidden and build folders left out");
-    assert_eq!(zerod::files::file_list(&folder, 2).len(), 2, "capped");
+    assert_eq!(zerod::files::file_list(&folder, &home, 2), ["README.md", "docs/a b.md"], "capped, the first in order");
 
     let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&folder).output().unwrap().status.success());
     git(&["init", "-q"]);
     write(".gitignore", "node_modules/\nbuild/\n");
     git(&["add", "README.md"]);
-    let listed = zerod::files::file_list(&folder, 20_000);
+    // And none a device may not read there, though git lists them: a folder of credentials in the task's folder.
+    write(".aws/credentials", "key");
+    write("deploy/.kube/config", "key");
+    let listed = zerod::files::file_list(&folder, &home, 20_000);
+    assert!(!listed.iter().any(|f| f.contains(".aws") || f.contains(".kube")), "credentials listed: {listed:?}");
     for file in ["README.md", "src/main.rs", "docs/a b.md", ".gitignore", ".hidden/secret"] {
         assert!(listed.iter().any(|f| f == file), "{file} is tracked or new: {listed:?}");
     }
