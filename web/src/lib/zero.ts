@@ -2068,7 +2068,13 @@ class Zero {
     if (!(await this.ready(session))) {
       return;
     }
-    const result = (await this.call("recent", { session })) as {
+    // Refused (no such task, the link down): told, so a page waiting on it (the splash) stops waiting.
+    const result = (await this.call("recent", { session }).catch((e) => {
+      this.events.dispatchEvent(
+        new CustomEvent("refused", { detail: session })
+      );
+      throw e;
+    })) as {
       conversation: Conversation;
       earlier?: number;
     };

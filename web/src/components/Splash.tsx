@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useZero } from "../lib/zero";
+import { useEffect, useRef, useState } from "react";
+import { useZero, zero } from "../lib/zero";
 import { markParts } from "./Logo";
 
 // Zero's mark traced while the first data comes (dqnamo's logo trace loader, drawn here): its outline faint, a dash
@@ -12,9 +12,28 @@ const shapes = shape.match(/M[^M]*/gu) ?? [];
 // Past this, the page shows as it is, its placeholders holding the places still to come.
 const longest = 3000;
 
+// The task a /t/ page opens: the splash stays until its conversation is here, so the page goes from the splash to
+// its words, with no skeleton between.
+const opened = () =>
+  typeof location === "undefined"
+    ? undefined
+    : location.pathname.match(TASK_PAGE)?.[1];
+const TASK_PAGE = /^\/t\/([^/]+)/u;
+
 export function Splash() {
   const status = useZero((s) => s.status);
   const [phase, setPhase] = useState<"on" | "leaving" | "gone">("on");
+  const held = useZero((s) => {
+    const id = opened();
+    return !id || id in s.conversations;
+  });
+  const [refused, setRefused] = useState(false);
+  const since = useRef(Date.now());
+  useEffect(() => {
+    const no = () => setRefused(true);
+    zero.events.addEventListener("refused", no);
+    return () => zero.events.removeEventListener("refused", no);
+  }, []);
   useEffect(() => {
     if (phase === "leaving") {
       // Its fade's end, should no transitionend come (a hidden tab).
@@ -26,15 +45,18 @@ export function Splash() {
     }
     // The account's page needs no zerod; pairing and offline have pages of their own.
     if (
-      status !== "connecting" ||
+      (status !== "connecting" && (status !== "ready" || held || refused)) ||
       location.pathname === "/account" ||
       location.pathname === "/diag"
     ) {
       return setPhase("leaving");
     }
-    const late = setTimeout(() => setPhase("leaving"), longest);
+    const late = setTimeout(
+      () => setPhase("leaving"),
+      longest - (Date.now() - since.current)
+    );
     return () => clearTimeout(late);
-  }, [status, phase]);
+  }, [status, phase, held, refused]);
   if (phase === "gone") {
     return null;
   }
