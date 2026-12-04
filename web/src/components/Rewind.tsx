@@ -151,16 +151,16 @@ export default function RewindBar({
   const listed = open && !!told?.list;
   return (
     <div
+      aria-label="Rewind"
+      className="my-2 rounded-2xl border border-line bg-composer shadow-card"
+      data-rewind={goesBack.conversation(choice) ? "conversation" : "files"}
       ref={bar}
       role="group"
-      aria-label="Rewind"
-      data-rewind={goesBack.conversation(choice) ? "conversation" : "files"}
-      className="my-2 rounded-2xl border border-line bg-composer shadow-card"
     >
       <p className="flex h-12 items-center gap-1 truncate px-3.5 text-[13px]">
         {/* A failure in the first line, which keeps its height: the buttons below never move under the pointer. */}
         {problem ? (
-          <span role="alert" title={problem} className="truncate text-red">
+          <span className="truncate text-red" role="alert" title={problem}>
             {problem}
           </span>
         ) : !told ? (
@@ -171,15 +171,15 @@ export default function RewindBar({
             <span className="text-faint">·</span>
             {told.list ? (
               <button
-                type="button"
                 aria-expanded={open}
-                onClick={() => setOpen(!open)}
                 className="-mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover"
+                onClick={() => setOpen(!open)}
+                type="button"
               >
                 {told.files}
                 <Icon
-                  name="chevron-down"
                   className={`size-2.5 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+                  name="chevron-down"
                 />
               </button>
             ) : (
@@ -195,8 +195,8 @@ export default function RewindBar({
         >
           {preview?.changes?.map((c) => (
             <li
-              key={c.path}
               className="flex h-[26px] items-center gap-1.5 px-3.5 text-[12px] tabular-nums"
+              key={c.path}
             >
               <span className="min-w-0 flex-1 truncate font-mono">
                 {c.path}
@@ -215,10 +215,10 @@ export default function RewindBar({
         className={`flex flex-wrap items-center gap-2 px-2 pb-2 ${listed ? "pt-2" : ""}`}
       >
         <Select
-          items={Object.fromEntries(choices.map((c) => [c.id, c.name]))}
-          value={choice}
-          onValueChange={picked((c) => setChoice(c as Choice))}
           disabled={busy || choices.length < 2}
+          items={Object.fromEntries(choices.map((c) => [c.id, c.name]))}
+          onValueChange={picked((c) => setChoice(c as Choice))}
+          value={choice}
         >
           <SelectTrigger aria-label="How far back">
             <SelectValue />
@@ -233,24 +233,24 @@ export default function RewindBar({
         </Select>
         <span className="flex-1" />
         <button
-          type="button"
-          onClick={branch}
-          disabled={busy}
-          title="A new task from before this message; this one stays"
           className={ghost}
+          disabled={busy}
+          onClick={branch}
+          title="A new task from before this message; this one stays"
+          type="button"
         >
-          <Icon name="code-branch" className="size-4" />
+          <Icon className="size-4" name="code-branch" />
           Branch from here
         </button>
-        <button type="button" onClick={cancel} className={button}>
+        <button className={button} onClick={cancel} type="button">
           Cancel
         </button>
         <button
-          type="button"
-          onClick={go}
-          disabled={!can}
-          title={working ? "Stop its turn first" : "Rewind (Return)"}
           className={primary}
+          disabled={!can}
+          onClick={go}
+          title={working ? "Stop its turn first" : "Rewind (Return)"}
+          type="button"
         >
           Rewind
         </button>

@@ -79,9 +79,9 @@ export function WorkspaceGlyph({
   }
   return (
     <Icon
-      name={isIcon(glyph) ? glyph : workspaceIcons[0]}
-      fill={fill}
       className={className}
+      fill={fill}
+      name={isIcon(glyph) ? glyph : workspaceIcons[0]}
     />
   );
 }
@@ -99,14 +99,14 @@ export function WorkspaceMark({
   const tint = workspaceColors[workspace.color ?? ""];
   return (
     <span
-      // Loading, the tile is one bone like the others: no colour, no glyph's box in it (styles.css).
-      skullet-block=""
-      data-tile=""
       className={`relative flex size-[30px] items-center justify-center rounded-lg transition-colors duration-150 ${
         tint
           ? "text-white"
           : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
       }`}
+      data-tile=""
+      // Loading, the tile is one bone like the others: no colour, no glyph's box in it (styles.css).
+      skullet-block=""
       style={tint ? { backgroundColor: tint } : undefined}
     >
       {tint && (
@@ -116,9 +116,9 @@ export function WorkspaceMark({
         />
       )}
       <WorkspaceGlyph
-        glyph={workspace.glyph}
-        fill={selected ? "glyph" : "outline"}
         className="relative size-[17px]"
+        fill={selected ? "glyph" : "outline"}
+        glyph={workspace.glyph}
       />
     </span>
   );

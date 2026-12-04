@@ -42,21 +42,21 @@ export default function Peek({
   useEffect(() => glide(title.current), [seen.title]);
   return (
     <div
-      data-peek
       aria-hidden
+      className="fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border border-menu-stroke bg-menu px-3.5 py-3 text-menu-text shadow-float max-md:hidden"
+      data-peek
+      onClick={onOpen}
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
-      onClick={onOpen}
       style={
         below
           ? { bottom: Math.max(8, innerHeight - top - 30) }
           : { top: Math.max(8, top - 4) }
       }
-      className="fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border border-menu-stroke bg-menu px-3.5 py-3 text-menu-text shadow-float max-md:hidden"
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span ref={title} className="truncate text-[13px] font-semibold">
+          <span className="truncate text-[13px] font-semibold" ref={title}>
             {plain(seen.title)}
           </span>
           {seen.calling && (
@@ -77,7 +77,7 @@ export default function Peek({
             </p>
           )}
           {seen.needs && (
-            <Line icon="hand-holding-box" glyph>
+            <Line glyph icon="hand-holding-box">
               For you: {plain(seen.needs)}
             </Line>
           )}
@@ -85,8 +85,8 @@ export default function Peek({
       )}
       {seen.asks.slice(0, 3).map((ask) => (
         <Line
-          key={ask.id}
           icon={ask.kind === "run" ? "terminal" : "circle-question"}
+          key={ask.id}
           mono={ask.kind === "run" && !!ask.command}
         >
           {ask.kind === "run" && ask.command ? ask.command : plain(ask.title)}
@@ -122,9 +122,9 @@ function Line({
   return (
     <span className="flex items-start gap-1.5 text-[13px] text-muted">
       <Icon
-        name={icon}
-        fill={glyph ? "glyph" : undefined}
         className="mt-[3.5px] size-3"
+        fill={glyph ? "glyph" : undefined}
+        name={icon}
       />
       <span
         className={`line-clamp-2 min-w-0 wrap-anywhere ${mono ? "font-mono text-[12px]" : ""}`}

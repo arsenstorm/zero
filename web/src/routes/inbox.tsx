@@ -86,9 +86,9 @@ function InboxPage() {
   // The Agent column: the task's name, its Mac's after it, quieter.
   const agent = (ask: Ask) => (
     <OnMac
-      name={name(askTask(ask), ask)}
-      mac={ask.device ? machineName(ask.device, devices) : null}
       className="text-sm text-muted"
+      mac={ask.device ? machineName(ask.device, devices) : null}
+      name={name(askTask(ask), ask)}
       quiet="text-faint"
     />
   );
@@ -96,7 +96,7 @@ function InboxPage() {
   if (search.show === "answered") {
     const done = answered(all);
     return (
-      <Page title="Answered" sub="Answered">
+      <Page sub="Answered" title="Answered">
         {done.length > 0 ? (
           <Table label="Answered">
             {done.map((ask) => (
@@ -104,8 +104,8 @@ function InboxPage() {
                 <AskRow ask={ask} remove>
                   {/* An ask of no task (Zero's own): its row, with nowhere to go. */}
                   <Row
-                    task={askTask(ask)}
                     className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 ${columns}`}
+                    task={askTask(ask)}
                   >
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
                       {what(ask)}
@@ -125,8 +125,8 @@ function InboxPage() {
         ) : read ? (
           <EmptyState
             className="mt-6 md:-mx-4"
-            title="Nothing answered yet"
             detail="What you answer or approve shows here."
+            title="Nothing answered yet"
           />
         ) : (
           <Loading />
@@ -141,13 +141,13 @@ function InboxPage() {
   const open = asks.find((a) => a.id === picked) ?? asks[0];
   return (
     <Page
+      sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}
       title={
         search.agent ? plain(name(search.agent)) || "A task" : "Waiting on you"
       }
-      sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}
     >
       {asks.length ? (
-        <Table label="Waiting on you" header={asks.length > 1}>
+        <Table header={asks.length > 1} label="Waiting on you">
           {asks.map((ask) =>
             ask === open ? (
               <li key={ask.id}>
@@ -157,9 +157,9 @@ function InboxPage() {
               <li key={ask.id}>
                 <AskRow ask={ask}>
                   <button
-                    type="button"
-                    onClick={() => setPicked(ask.id)}
                     className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
+                    onClick={() => setPicked(ask.id)}
+                    type="button"
                   >
                     {what(ask)}
                     {agent(ask)}
@@ -173,8 +173,8 @@ function InboxPage() {
       ) : read ? (
         <EmptyState
           className="mt-6 md:-mx-4"
-          title="You're all caught up"
           detail="Agents' questions and approvals land here."
+          title="You're all caught up"
         />
       ) : (
         <Loading />
@@ -194,7 +194,7 @@ function Row({
   children: React.ReactNode;
 }) {
   return task ? (
-    <Link to="/t/$id" params={{ id: task }} className={className}>
+    <Link className={className} params={{ id: task }} to="/t/$id">
       {children}
     </Link>
   ) : (
@@ -253,9 +253,9 @@ function Page({
     <div className="flex h-full flex-col">
       {sub ? (
         <PhoneBar
+          back={{ to: "/inbox", label: "Inbox" }}
           lead="Inbox"
           title={sub}
-          back={{ to: "/inbox", label: "Inbox" }}
         />
       ) : (
         <PhoneBar title="Inbox" />
@@ -306,19 +306,19 @@ function Loading() {
   return (
     <Skeleton
       data={null}
+      label="Loading the asks"
       sample={[
         "An agent's question",
         "A command to approve",
         "Another question",
       ]}
-      label="Loading the asks"
     >
       {(lines) => (
         <Table label="Waiting on you">
           {lines.map((line) => (
             <li
-              key={line}
               className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 text-[15px] md:h-[41px] md:py-0 md:text-sm ${columns}`}
+              key={line}
             >
               <span>{line}</span>
               <span className="text-sm text-muted">A task's name</span>

@@ -65,17 +65,16 @@ export function InTerminal({
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <div className="flex min-h-14 items-center gap-2.5 rounded-[26px] bg-composer py-2 pr-2.5 pl-4 shadow-card">
-      <Icon name="terminal" className="size-4 shrink-0 text-muted" />
+      <Icon className="size-4 shrink-0 text-muted" name="terminal" />
       <p
-        role={failed ? "alert" : "status"}
         className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}
+        role={failed ? "alert" : "status"}
       >
         {failed ??
           `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : relayed ? " on Zero's machine" : ""}. Exit it there to carry on here.`}
       </p>
       {here(conversation, relayed) && (
         <button
-          type="button"
           className={ghost}
           onClick={() =>
             zero.call("closeTerminal", { session: conversation.id }).then(
@@ -83,8 +82,9 @@ export function InTerminal({
               (e) => setFailed(`Zero couldn't bring it back: ${errorText(e)}`)
             )
           }
+          type="button"
         >
-          <Icon name="arrow-left" className="size-4" />
+          <Icon className="size-4" name="arrow-left" />
           Back to Zero
         </button>
       )}

@@ -17,10 +17,10 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
-        side={side}
         align={align}
-        sideOffset={sideOffset}
         className="z-50"
+        side={side}
+        sideOffset={sideOffset}
       >
         <PopoverPrimitive.Popup
           className={cn(card, "p-3 text-sm", className)}

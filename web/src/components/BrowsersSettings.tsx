@@ -96,9 +96,10 @@ export function BrowsersSettings() {
   const bones = Number(useShape("browsers", extensions?.length, "1"));
   const blockedBones = Number(useShape("blocked", kept?.blocked.length, "1"));
   return (
-    <Frame title="Browsers" error={error}>
+    <Frame error={error} title="Browsers">
       <Skeleton
         data={loaded}
+        label="Loading the browsers"
         sample={{
           kept: {
             blocked: Array.from(
@@ -112,19 +113,18 @@ export function BrowsersSettings() {
             key: `x${n}`,
           })),
         }}
-        label="Loading the browsers"
       >
         {({ kept: k, extensions: list }) => (
           // Frame's gap between sections, as Skullet wraps them in its own box.
           <div className="flex flex-col gap-8">
             <Section
-              title="Agents' browsers"
               accessory={
-                <Link to="/settings/devices" className={ghost}>
-                  <Icon name="plus" className="size-4" />
+                <Link className={ghost} to="/settings/devices">
+                  <Icon className="size-4" name="plus" />
                   Add in Devices
                 </Link>
               }
+              title="Agents' browsers"
             >
               {list.length ? (
                 inOrder(list, k.order).map((d, at, ordered) => {
@@ -141,8 +141,8 @@ export function BrowsersSettings() {
                       {!isDefault && (
                         <DropdownMenuItem
                           disabled={relayed}
-                          title={relayed ? readOnly : undefined}
                           onClick={() => order(firstOf(ordered, d.key))}
+                          title={relayed ? readOnly : undefined}
                         >
                           <Icon name="circle-check" />
                           Make default
@@ -150,44 +150,44 @@ export function BrowsersSettings() {
                       )}
                       <DropdownMenuItem
                         disabled={relayed || at === 0}
-                        title={relayed ? readOnly : undefined}
                         onClick={() => order(moved(ordered, d.key, -1))}
+                        title={relayed ? readOnly : undefined}
                       >
                         <Icon name="arrow-up" />
                         Move up
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={relayed || at === ordered.length - 1}
-                        title={relayed ? readOnly : undefined}
                         onClick={() => order(moved(ordered, d.key, 1))}
+                        title={relayed ? readOnly : undefined}
                       >
-                        <Icon name="arrow-up" className="rotate-180" />
+                        <Icon className="rotate-180" name="arrow-up" />
                         Move down
                       </DropdownMenuItem>
                     </>
                   );
                   const row = (
                     <Row
-                      key={d.key}
-                      title={d.name}
                       detail={
                         on
                           ? `Connected${on.version ? ` · Zero ${on.version}` : ""}`
                           : "Not connected"
                       }
+                      key={d.key}
+                      title={d.name}
                     >
                       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
                       {ordered.length > 1 && isDefault && (
                         <span
-                          title="New tasks use it unless you pick another"
                           className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted"
+                          title="New tasks use it unless you pick another"
                         >
                           Default
                         </span>
                       )}
                       <span
-                        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`}
                         aria-hidden
+                        className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`}
                       />
                       {ordered.length > 1 && (
                         <DropdownMenu>
@@ -195,7 +195,7 @@ export function BrowsersSettings() {
                             aria-label={`More for ${d.name}`}
                             className={more}
                           >
-                            <Icon name="dots" className="size-4" />
+                            <Icon className="size-4" name="dots" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             {items}
@@ -206,7 +206,7 @@ export function BrowsersSettings() {
                   );
                   // With one browser, nothing to order: no menu.
                   return ordered.length > 1 ? (
-                    <RowMenu key={d.key} items={items}>
+                    <RowMenu items={items} key={d.key}>
                       {row}
                     </RowMenu>
                   ) : (
@@ -222,25 +222,25 @@ export function BrowsersSettings() {
             <ChromeExtension />
             <Section title="Dialogs">
               <Row
-                title="Replace pages' dialogs in agents' tabs"
                 detail="Alerts and prompts answer at once; the agent is told."
+                title="Replace pages' dialogs in agents' tabs"
               >
                 <span className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
                   Experimental
                 </span>
                 <Switch
-                  on={k.dialogs}
-                  label="Replace pages' dialogs in agents' tabs"
                   disabled={relayed}
-                  title={relayed ? readOnly : undefined}
+                  label="Replace pages' dialogs in agents' tabs"
+                  on={k.dialogs}
                   onChange={(dialogs) => save({ ...k, dialogs })}
+                  title={relayed ? readOnly : undefined}
                 />
               </Row>
             </Section>
             <BlockedSites
-              sites={k.blocked}
               relayed={!!relayed}
               save={(blocked) => save({ ...k, blocked })}
+              sites={k.blocked}
             />
           </div>
         )}
@@ -279,24 +279,29 @@ function BlockedSites({
       {sites.map((site) => (
         <Row key={site} title={site}>
           <button
-            type="button"
             aria-label={`Unblock ${site}`}
-            title={relayed ? readOnly : "Unblock it"}
+            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 md:size-8"
             disabled={relayed}
             onClick={() => save(sites.filter((s) => s !== site))}
-            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 md:size-8"
+            title={relayed ? readOnly : "Unblock it"}
+            type="button"
           >
-            <Icon name="xmark" className="size-4" />
+            <Icon className="size-4" name="xmark" />
           </button>
         </Row>
       ))}
       <li className="flex min-h-[60px] items-center px-2 md:min-h-[52px]">
-        <form onSubmit={add} className="flex-1">
+        <form className="flex-1" onSubmit={add}>
           <input
+            aria-invalid={wrong}
             aria-label="Add a site"
-            placeholder="Add a site, such as bank.com"
-            value={adding}
+            autoComplete="off"
+            className={`${field} w-full aria-[invalid=true]:border-red`}
+            data-1p-ignore
             disabled={relayed}
+            onChange={(e) => (setAdding(e.target.value), setWrong(false))}
+            placeholder="Add a site, such as bank.com"
+            spellCheck={false}
             title={
               relayed
                 ? readOnly
@@ -304,12 +309,7 @@ function BlockedSites({
                   ? "A site's name, such as bank.com"
                   : undefined
             }
-            aria-invalid={wrong}
-            onChange={(e) => (setAdding(e.target.value), setWrong(false))}
-            autoComplete="off"
-            spellCheck={false}
-            data-1p-ignore
-            className={`${field} w-full aria-[invalid=true]:border-red`}
+            value={adding}
           />
         </form>
       </li>
@@ -355,16 +355,16 @@ function ChromeExtension() {
   return (
     <Section title="Zero for Chrome">
       <Row
+        detail={off ?? (zip ? zip.name : "\u00a0")}
         title={
           zip ? `Version ${zip.version}` : off ? "Not in this Zero" : "\u00a0"
         }
-        detail={off ?? (zip ? zip.name : "\u00a0")}
       >
         <button
-          type="button"
+          className={`${ghost} mr-1`}
           disabled={!zip}
           onClick={download}
-          className={`${ghost} mr-1`}
+          type="button"
         >
           Download
         </button>
@@ -401,8 +401,8 @@ function ChromeExtension() {
               <>
                 open{" "}
                 <Link
-                  to="/settings/devices"
                   className="font-medium text-ink underline decoration-dashed underline-offset-4"
+                  to="/settings/devices"
                 >
                   Settings › Devices
                 </Link>

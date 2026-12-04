@@ -66,13 +66,13 @@ export function TaskMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          ref={more}
           aria-label="More"
+          ref={more}
           title="More"
           {...reads}
           className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
         >
-          <Icon name="dots" className="size-[18px] md:size-[15px]" />
+          <Icon className="size-[18px] md:size-[15px]" name="dots" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">{dialogs.items}</DropdownMenuContent>
       </DropdownMenu>
@@ -151,7 +151,7 @@ function useTaskDialogs(
   const [failed, setFailed] = useState<string | null>(null);
   const items = (
     <Suspense fallback={null}>
-      <TaskItems id={id} ask={setAsking} fail={setFailed} />
+      <TaskItems ask={setAsking} fail={setFailed} id={id} />
     </Suspense>
   );
   const shown = (
@@ -159,17 +159,17 @@ function useTaskDialogs(
       {asking && (
         <Suspense fallback={null}>
           <TaskDialogs
+            asking={asking}
+            back={back}
+            fail={setFailed}
             id={id}
             name={name}
-            workers={workers}
-            back={back}
-            asking={asking}
             setAsking={setAsking}
-            fail={setFailed}
+            workers={workers}
           />
         </Suspense>
       )}
-      <Failed said={failed} back={back} onClose={() => setFailed(null)} />
+      <Failed back={back} onClose={() => setFailed(null)} said={failed} />
     </>
   );
   return { items, shown };
@@ -186,13 +186,13 @@ export function Failed({
   onClose: () => void;
 }) {
   return (
-    <Dialog open={!!said} onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open={!!said}>
       <DialogContent
-        finalFocus={back}
         className="w-[min(340px,calc(100vw-2rem))]"
+        finalFocus={back}
       >
         <DialogTitle>Something went wrong</DialogTitle>
-        <p role="alert" className="text-sm text-muted [overflow-wrap:anywhere]">
+        <p className="text-sm text-muted [overflow-wrap:anywhere]" role="alert">
           {said}
         </p>
         <div className="flex justify-end">

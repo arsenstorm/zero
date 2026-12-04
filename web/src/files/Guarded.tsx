@@ -25,9 +25,9 @@ export function Guarded({
         you ask.
       </p>
       <button
-        type="button"
-        onClick={() => setShown(true)}
         className="font-medium text-ink underline decoration-dashed underline-offset-4"
+        onClick={() => setShown(true)}
+        type="button"
       >
         Show
       </button>

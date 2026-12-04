@@ -38,10 +38,10 @@ export function TopBar({
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 px-5 max-md:hidden">
       <Skeleton
-        data={title}
-        sample="A task's name, about this long"
-        label="Loading the name"
         className="min-w-0"
+        data={title}
+        label="Loading the name"
+        sample="A task's name, about this long"
       >
         {(name) => (
           <nav
@@ -52,18 +52,18 @@ export function TopBar({
               // Quieter than the name, and giving way first when the bar is short of room (the Mac's lead before a
               // worker): whole up to 240 px while there is room.
               <span
-                key={i}
                 className="flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal text-muted"
+                key={i}
               >
                 <span className="min-w-0 truncate">{c}</span>
                 <Icon
-                  name="chevron-right"
                   className="size-2.5 shrink-0 text-faint"
+                  name="chevron-right"
                 />
               </span>
             ))}
             {icon && <span className="flex shrink-0">{icon}</span>}
-            <Name text={plain(name)} heading={heading} />
+            <Name heading={heading} text={plain(name)} />
             {menu && <span className="-ml-0.5 flex shrink-0">{menu}</span>}
           </nav>
         )}
@@ -154,24 +154,24 @@ export function TaskSteps({ id }: { id: string }) {
         {at + 1} / {order.length}
       </span>
       <button
-        type="button"
         aria-label="Previous task"
-        title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`}
+        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
         disabled={at === 0}
         onClick={() => go(at - 1)}
-        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
+        title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`}
+        type="button"
       >
-        <Icon name="chevron-down" className="size-4 rotate-180" />
+        <Icon className="size-4 rotate-180" name="chevron-down" />
       </button>
       <button
-        type="button"
         aria-label="Next task"
-        title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`}
+        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
         disabled={at === order.length - 1}
         onClick={() => go(at + 1)}
-        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
+        title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`}
+        type="button"
       >
-        <Icon name="chevron-down" className="size-4" />
+        <Icon className="size-4" name="chevron-down" />
       </button>
     </>
   );
@@ -188,7 +188,7 @@ export function CrumbLink({
   children: ReactNode;
 }) {
   return (
-    <Link to={to} params={params} className={crumb}>
+    <Link className={crumb} params={params} to={to}>
       {children}
     </Link>
   );
@@ -201,10 +201,10 @@ export function BarMenu({ items }: { items: ReactNode }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="More"
-        title="More"
         className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
+        title="More"
       >
-        <Icon name="dots" className="size-[18px] md:size-[15px]" />
+        <Icon className="size-[18px] md:size-[15px]" name="dots" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">{items}</DropdownMenuContent>
     </DropdownMenu>

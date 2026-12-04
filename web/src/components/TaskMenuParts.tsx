@@ -164,24 +164,24 @@ export function TaskItems({
           <Icon name="circle-check" />
           Status
         </DropdownMenuSubTrigger>
-        <DropdownMenuContent side="right" align="start" sideOffset={4}>
+        <DropdownMenuContent align="start" side="right" sideOffset={4}>
           {settable.map((s) => {
             // One that wouldn't show now says why on hover: never picked to show nothing.
             const waits = state === s ? null : markWaits(rows, id, s);
             return (
               <DropdownMenuItem
-                key={s}
-                disabled={!!waits}
-                title={waits ?? undefined}
-                data-current={state === s || undefined}
                 className="[&_svg]:text-current!"
+                data-current={state === s || undefined}
+                disabled={!!waits}
+                key={s}
                 onClick={act("set its status", "setStatus", { state: s })}
+                title={waits ?? undefined}
               >
                 <span aria-hidden className="contents">
                   <StateIcon state={s} />
                 </span>
                 {capital(s)}
-                {state === s && <Icon name="check" className="ml-auto" />}
+                {state === s && <Icon className="ml-auto" name="check" />}
               </DropdownMenuItem>
             );
           })}
@@ -195,18 +195,18 @@ export function TaskItems({
             Workspace
           </DropdownMenuSubTrigger>
           <DropdownMenuContent
-            side="right"
             align="start"
-            sideOffset={4}
             className="max-h-80 max-w-72 overflow-y-auto"
+            side="right"
+            sideOffset={4}
           >
             {workspaces.map((w) => {
               const here =
                 w.id === (row?.workspace ?? own?.workspace ?? "zero");
               return (
                 <DropdownMenuItem
-                  key={w.id}
                   data-current={here || undefined}
+                  key={w.id}
                   onClick={
                     here
                       ? undefined
@@ -219,12 +219,12 @@ export function TaskItems({
                   }
                 >
                   <WorkspaceGlyph
-                    glyph={w.glyph}
-                    fill="glyph"
                     className="size-4 shrink-0 text-menu-icon"
+                    fill="glyph"
+                    glyph={w.glyph}
                   />
                   <span className="truncate">{w.name}</span>
-                  {here && <Icon name="check" className="ml-auto" />}
+                  {here && <Icon className="ml-auto" name="check" />}
                 </DropdownMenuItem>
               );
             })}
@@ -246,10 +246,10 @@ export function TaskItems({
               Move under
             </DropdownMenuSubTrigger>
             <DropdownMenuContent
-              side="right"
               align="start"
-              sideOffset={4}
               className="max-h-80 max-w-72 overflow-y-auto"
+              side="right"
+              sideOffset={4}
             >
               {leads.map((r) => (
                 <DropdownMenuItem
@@ -272,10 +272,10 @@ export function TaskItems({
             Move to project
           </DropdownMenuSubTrigger>
           <DropdownMenuContent
-            side="right"
             align="start"
-            sideOffset={4}
             className="max-h-80 max-w-72 overflow-y-auto"
+            side="right"
+            sideOffset={4}
           >
             {(projects ?? []).map((p) => (
               <DropdownMenuItem
@@ -350,7 +350,7 @@ export function TaskItems({
           Copy
         </DropdownMenuSubTrigger>
         {/* As the Mac's (TaskCopyMenu), in its order. */}
-        <DropdownMenuContent side="right" align="start" sideOffset={4}>
+        <DropdownMenuContent align="start" side="right" sideOffset={4}>
           <DropdownMenuItem onClick={() => copy(id)}>
             <Icon name="hashtag" />
             Copy ID
@@ -431,7 +431,7 @@ export function TaskItems({
             <Icon name="folder" />
             Open in
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+          <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {places.map((t) => (
               <DropdownMenuItem
                 key={t.id}
@@ -454,7 +454,7 @@ export function TaskItems({
           </DropdownMenuContent>
         </DropdownMenuSub>
       )}
-      <ContinueRow id={id} act={act} />
+      <ContinueRow act={act} id={id} />
       <DropdownMenuSeparator />
       {!worker && (
         <DropdownMenuItem
@@ -592,28 +592,28 @@ export function TaskDialogs({
     <>
       {kind === "rename" && (
         <NameDialog
-          title="Rename"
-          label="Rename"
-          value={name}
           finalFocus={back}
+          label="Rename"
           onClose={() => setAsking(null)}
           save={async (label) =>
             void zero
               .rename(id, label)
               .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`))
           }
+          title="Rename"
+          value={name}
         />
       )}
 
       <Dialog
-        open={kind === "archive" || kind === "restart" || kind === "move"}
         onOpenChange={close}
+        open={kind === "archive" || kind === "restart" || kind === "move"}
       >
         {/* Closed, the focus goes back to `back`: the menu item that opened it is gone. */}
         <DialogContent
-          initialFocus={cancel}
-          finalFocus={back}
           className="w-[min(340px,calc(100vw-2rem))]"
+          finalFocus={back}
+          initialFocus={cancel}
         >
           <div className="flex flex-col gap-1.5">
             {kind === "move" && moving ? (
@@ -655,10 +655,10 @@ export function TaskDialogs({
             <div className="flex flex-col gap-1.5 text-[13px]">
               <label className="flex min-h-6 items-center gap-2">
                 <input
-                  type="checkbox"
                   checked={stopLeft}
-                  onChange={(e) => setStopLeft(e.target.checked)}
                   className="size-4 shrink-0 accent-knob"
+                  onChange={(e) => setStopLeft(e.target.checked)}
+                  type="checkbox"
                 />
                 Stop what {left.length > 1 ? "they" : "it"} left running too
               </label>
@@ -666,8 +666,9 @@ export function TaskDialogs({
                 {left
                   .flatMap(([, l]) => l.things)
                   .map((t) => (
-                    <li key={t.id} className="flex items-center gap-1.5">
+                    <li className="flex items-center gap-1.5" key={t.id}>
                       <Icon
+                        className="size-3.5 shrink-0"
                         name={
                           t.kind === "process"
                             ? "terminal"
@@ -675,7 +676,6 @@ export function TaskDialogs({
                               ? "mobile"
                               : "layers"
                         }
-                        className="size-3.5 shrink-0"
                       />
                       <span className="min-w-0 flex-1 truncate" title={t.name}>
                         {t.name || "A process"}
@@ -691,7 +691,7 @@ export function TaskDialogs({
             </div>
           )}
           {error && (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               Zero couldn't{" "}
               {kind === "move"
                 ? "move it"
@@ -702,11 +702,11 @@ export function TaskDialogs({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <DialogClose ref={cancel} disabled={busy} className={button}>
+            <DialogClose className={button} disabled={busy} ref={cancel}>
               Cancel
             </DialogClose>
             <button
-              type="button"
+              className={primary}
               disabled={busy}
               onClick={() =>
                 kind === "move" && moving
@@ -717,7 +717,7 @@ export function TaskDialogs({
                     ? confirm(() => zero.call("restartAgent", { session: id }))
                     : archive()
               }
-              className={primary}
+              type="button"
             >
               {kind === "move"
                 ? "Move"
@@ -731,9 +731,9 @@ export function TaskDialogs({
 
       {kind === "pair" && (
         <PairDialog
+          finalFocus={back}
           id={id}
           name={name}
-          finalFocus={back}
           onClose={() => setAsking(null)}
           pick={(other) =>
             zero.call("introduce", { session: id, args: { other } })
@@ -776,10 +776,10 @@ function PairDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent
-        finalFocus={finalFocus}
         className="w-[min(440px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
       >
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Work with another task</DialogTitle>
@@ -789,40 +789,40 @@ function PairDialog({
           </DialogDescription>
         </div>
         <div
-          role="listbox"
           aria-label="Tasks"
           className="-mx-1 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-1"
+          role="listbox"
         >
           {others.map((r) => (
             <button
-              key={r.session}
-              type="button"
-              role="option"
               aria-selected={chosen === r.session}
-              onClick={() => setChosen(r.session)}
               className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm hover:bg-hover aria-selected:bg-selected md:h-[30px]"
+              key={r.session}
+              onClick={() => setChosen(r.session)}
+              role="option"
+              type="button"
             >
               <span className="min-w-0 flex-1 truncate">{r.task}</span>
               {chosen === r.session && (
-                <Icon name="check" className="size-3.5" />
+                <Icon className="size-3.5" name="check" />
               )}
             </button>
           ))}
         </div>
         {error && (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             Zero couldn't introduce them: {error}
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <DialogClose disabled={busy} className={button}>
+          <DialogClose className={button} disabled={busy}>
             Cancel
           </DialogClose>
           <button
-            type="button"
+            className={primary}
             disabled={!chosen || busy}
             onClick={go}
-            className={primary}
+            type="button"
           >
             Work together
           </button>

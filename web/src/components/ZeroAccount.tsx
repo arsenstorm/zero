@@ -89,7 +89,7 @@ function Statement() {
 
 function Alert({ said }: { said: string | null }) {
   return said ? (
-    <p role="alert" className="text-sm text-red">
+    <p className="text-sm text-red" role="alert">
       {said}
     </p>
   ) : null;
@@ -172,8 +172,8 @@ function useAllow() {
 function AllowLine({ held }: { held: Held }) {
   const line = (
     <div
-      role="status"
       className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8"
+      role="status"
     >
       {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
       <span className="min-w-0 truncate">
@@ -187,12 +187,12 @@ function AllowLine({ held }: { held: Held }) {
         (held.allow || held.cancel) && (
           <span className="flex shrink-0">
             {held.allow && (
-              <button type="button" onClick={held.allow} className={ghost}>
+              <button className={ghost} onClick={held.allow} type="button">
                 Allow
               </button>
             )}
             {held.cancel && (
-              <button type="button" onClick={held.cancel} className={ghost}>
+              <button className={ghost} onClick={held.cancel} type="button">
                 Cancel
               </button>
             )}
@@ -200,16 +200,16 @@ function AllowLine({ held }: { held: Held }) {
         )
       ) : (
         <span className="flex shrink-0">
-          <button type="button" onClick={held.again} className={ghost}>
+          <button className={ghost} onClick={held.again} type="button">
             Try again
           </button>
           <button
-            type="button"
-            onClick={held.dismiss}
             aria-label="Dismiss"
             className={ghost}
+            onClick={held.dismiss}
+            type="button"
           >
-            <Icon name="xmark" className="size-4" />
+            <Icon className="size-4" name="xmark" />
           </button>
         </span>
       )}
@@ -221,7 +221,7 @@ function AllowLine({ held }: { held: Held }) {
   return (
     <div className="flex min-w-0 flex-col max-md:w-full">
       {line}
-      <p role="alert" className="text-sm text-pretty text-red">
+      <p className="text-sm text-pretty text-red" role="alert">
         {held.refused}
       </p>
     </div>
@@ -272,10 +272,10 @@ function Alone({
           {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
           {back && (
             <Link
-              to={back.to}
               className="flex h-11 items-center gap-1 self-start text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-7"
+              to={back.to}
             >
-              <Icon name="chevron-right" className="size-3.5 rotate-180" />
+              <Icon className="size-3.5 rotate-180" name="chevron-right" />
               {back.label}
             </Link>
           )}
@@ -285,7 +285,7 @@ function Alone({
           </h1>
         </div>
         {error && (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             {error}
           </p>
         )}
@@ -346,17 +346,17 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   }, [served]);
   if (served === false) {
     return (
-      <Shell title={accountPage.title} back={back}>
+      <Shell back={back} title={accountPage.title}>
         {unreached ? (
           <div className="flex flex-col items-start gap-3">
-            <p role="alert" className="text-sm text-pretty text-red">
+            <p className="text-sm text-pretty text-red" role="alert">
               Zero couldn't reach the account server. Check this device's
               connection, then try again.
             </p>
             <button
-              type="button"
-              onClick={() => location.reload()}
               className={button}
+              onClick={() => location.reload()}
+              type="button"
             >
               Try again
             </button>
@@ -385,38 +385,37 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       );
     });
   return (
-    <Shell title={accountPage.title} error={error} back={back}>
+    <Shell back={back} error={error} title={accountPage.title}>
       {/* Until the session is known, Skullet draws the sign-up form's shape, so the page doesn't jump when it lands. */}
       <Skeleton
         data={step ?? (error ? out : null)}
-        sample={out}
         label="Loading your account"
+        sample={out}
       >
         {(step) => (
           <div className="flex flex-col gap-8">
             {step.kind === "out" && (
               <SignedOut
-                key={`${step.mode}-${step.note}`}
-                first={step.mode}
-                note={step.note}
-                signedIn={signedIn}
                 check={(email, why) => setStep({ kind: "check", email, why })}
                 code={(code, email) => setStep({ kind: "code", code, email })}
+                first={step.mode}
+                key={`${step.mode}-${step.note}`}
+                note={step.note}
+                signedIn={signedIn}
               />
             )}
             {step.kind === "check" && (
               <CheckMail
+                back={() => setStep({ kind: "out", mode: "in" })}
                 email={step.email}
                 why={step.why}
-                back={() => setStep({ kind: "out", mode: "in" })}
               />
             )}
             {step.kind === "verify" && (
-              <Verify token={step.token} done={(note) => refresh(note)} />
+              <Verify done={(note) => refresh(note)} token={step.token} />
             )}
             {step.kind === "reset" && (
               <Reset
-                token={step.token}
                 done={() =>
                   setStep({
                     kind: "out",
@@ -424,49 +423,42 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                     note: "Your password is set, and every session is signed out. Sign in with it.",
                   })
                 }
+                token={step.token}
               />
             )}
             {step.kind === "code" && (
               <ShowCode
                 code={step.code}
+                done={signedIn}
                 email={step.email}
                 noKey={step.noKey}
-                done={signedIn}
               />
             )}
             {step.kind === "key" && (
               <ShowKey
-                secretKey={step.key}
-                email={step.email}
                 done={() =>
                   step.after === "in"
                     ? refresh()
                     : setStep({ kind: "passkey", email: step.email })
                 }
+                email={step.email}
+                secretKey={step.key}
               />
             )}
             {step.kind === "passkey" && (
               <OfferPasskey
-                email={step.email}
                 done={(code) =>
                   code
                     ? setStep({ kind: "code", code, email: step.email })
                     : refresh()
                 }
+                email={step.email}
               />
             )}
             {step.kind === "in" && (
               <SignedIn
-                who={step.who}
-                note={step.note}
-                out={() => setStep({ kind: "out", mode: "in" })}
-                newKey={(key, after) =>
-                  setStep({
-                    kind: "key",
-                    key,
-                    email: step.who.user.email,
-                    after,
-                  })
+                join={(machine) =>
+                  setStep({ kind: "join", who: step.who, machine })
                 }
                 newCode={(code, noKey) =>
                   setStep({
@@ -476,16 +468,24 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                     noKey,
                   })
                 }
-                join={(machine) =>
-                  setStep({ kind: "join", who: step.who, machine })
+                newKey={(key, after) =>
+                  setStep({
+                    kind: "key",
+                    key,
+                    email: step.who.user.email,
+                    after,
+                  })
                 }
+                note={step.note}
+                out={() => setStep({ kind: "out", mode: "in" })}
+                who={step.who}
               />
             )}
             {step.kind === "join" && (
               <Join
+                back={() => setStep({ kind: "in", who: step.who })}
                 machine={step.machine}
                 statement={<Statement />}
-                back={() => setStep({ kind: "in", who: step.who })}
               />
             )}
           </div>
@@ -552,63 +552,63 @@ function SignedOut({
     run(async () => code((await backupSignIn(email, typed)).code, email));
   }
   return (
-    <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
+    <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
       {note && <p className="text-sm text-pretty">{note}</p>}
       <p className="text-sm text-pretty text-muted">{intro[mode]}</p>
       <input
-        name="email"
-        type="email"
-        required
-        autoComplete="username"
-        placeholder="E-mail"
         aria-label="E-mail"
+        autoComplete="username"
         className={field}
+        name="email"
+        placeholder="E-mail"
+        required
+        type="email"
       />
       {(mode === "up" || mode === "in") && (
         <input
-          key={mode}
-          name="password"
-          type="password"
-          required
-          minLength={mode === "up" ? 12 : undefined}
+          aria-label="Password"
           autoComplete={mode === "up" ? "new-password" : "current-password"}
+          className={field}
+          key={mode}
+          minLength={mode === "up" ? 12 : undefined}
+          name="password"
           placeholder={
             mode === "up" ? "Password, 12 characters or more" : "Password"
           }
-          aria-label="Password"
-          className={field}
+          required
+          type="password"
         />
       )}
       {mode === "backup" && (
         <input
-          name="code"
-          required
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="ZB-…"
           aria-label="Backup code"
+          autoComplete="off"
           className={`${field} font-mono`}
+          name="code"
+          placeholder="ZB-…"
+          required
+          spellCheck={false}
         />
       )}
       <Alert said={error} />
       <div className="flex flex-wrap items-center gap-2">
         {mode === "in" && (
           <button
-            type="button"
+            className={`${primary} flex items-center gap-1.5`}
             disabled={busy}
             onClick={() =>
               run(async () => (await signInWithPasskey(), await signedIn()))
             }
-            className={`${primary} flex items-center gap-1.5`}
+            type="button"
           >
-            <Icon name="key" className="size-4" />
+            <Icon className="size-4" name="key" />
             Use a passkey
           </button>
         )}
         <button
-          type="submit"
-          disabled={busy}
           className={mode === "in" ? button : primary}
+          disabled={busy}
+          type="submit"
         >
           {busy
             ? {
@@ -629,39 +629,39 @@ function SignedOut({
       <div className="flex flex-wrap gap-x-4 pt-1">
         {mode !== "in" && mode !== "up" && (
           <button
-            type="button"
+            className={quiet}
             disabled={busy}
             onClick={() => to("in")}
-            className={quiet}
+            type="button"
           >
             Sign in
           </button>
         )}
         {mode !== "up" && mode !== "forgot" && (
           <button
-            type="button"
+            className={quiet}
             disabled={busy}
             onClick={() => to("forgot")}
-            className={quiet}
+            type="button"
           >
             Forgot password
           </button>
         )}
         {mode !== "up" && mode !== "backup" && (
           <button
-            type="button"
+            className={quiet}
             disabled={busy}
             onClick={() => to("backup")}
-            className={quiet}
+            type="button"
           >
             Use a backup code
           </button>
         )}
         <button
-          type="button"
+          className={quiet}
           disabled={busy}
           onClick={() => to(mode === "up" ? "in" : "up")}
-          className={quiet}
+          type="button"
         >
           {mode === "up" ? "I have an account" : "Make an account"}
         </button>
@@ -696,7 +696,7 @@ function CheckMail({
       <div className="flex gap-2">
         {why === "up" && (
           <button
-            type="button"
+            className={button}
             disabled={sent}
             onClick={() =>
               sendAgain(email).then(
@@ -704,12 +704,12 @@ function CheckMail({
                 (e: Error) => setError(e.message)
               )
             }
-            className={button}
+            type="button"
           >
             {sent ? "Sent again" : "Send it again"}
           </button>
         )}
-        <button type="button" onClick={back} className={ghost}>
+        <button className={ghost} onClick={back} type="button">
           Sign in
         </button>
       </div>
@@ -747,13 +747,14 @@ function Verify({
     return error ? (
       <Alert said={error} />
     ) : (
-      <p role="status" className="text-sm text-muted">
+      <p className="text-sm text-muted" role="status">
         Confirming your e-mail…
       </p>
     );
   }
   return (
     <form
+      className="flex max-w-sm flex-col gap-3"
       onSubmit={(e) => (
         e.preventDefault(),
         setBusy(true),
@@ -765,7 +766,6 @@ function Verify({
           )
         )
       )}
-      className="flex max-w-sm flex-col gap-3"
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Confirm your e-mail</h2>
@@ -775,18 +775,18 @@ function Verify({
         </p>
       </div>
       <input
-        name="password"
-        type="password"
-        required
-        autoFocus
-        autoComplete="current-password"
-        placeholder="Password"
         aria-label="Password"
+        autoComplete="current-password"
+        autoFocus
         className={field}
+        name="password"
+        placeholder="Password"
+        required
+        type="password"
       />
       <Alert said={error} />
       <div>
-        <button type="submit" disabled={busy} className={primary}>
+        <button className={primary} disabled={busy} type="submit">
           Confirm
         </button>
       </div>
@@ -799,6 +799,7 @@ function Reset({ token, done }: { token: string; done: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <form
+      className="flex max-w-sm flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -808,7 +809,6 @@ function Reset({ token, done }: { token: string; done: () => void }) {
           String(new FormData(e.currentTarget).get("password"))
         ).then(done, (e: Error) => (setError(e.message), setBusy(false)));
       }}
-      className="flex max-w-sm flex-col gap-3"
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Set a new password</h2>
@@ -817,19 +817,19 @@ function Reset({ token, done }: { token: string; done: () => void }) {
         </p>
       </div>
       <input
-        name="password"
-        type="password"
-        required
-        minLength={12}
-        autoFocus
-        autoComplete="new-password"
-        placeholder="New password, 12 characters or more"
         aria-label="New password"
+        autoComplete="new-password"
+        autoFocus
         className={field}
+        minLength={12}
+        name="password"
+        placeholder="New password, 12 characters or more"
+        required
+        type="password"
       />
       <Alert said={error} />
       <div>
-        <button type="submit" disabled={busy} className={primary}>
+        <button className={primary} disabled={busy} type="submit">
           Set password
         </button>
       </div>
@@ -860,14 +860,14 @@ function useKept(kit: string, file: string) {
       () => setRefused(true)
     );
   const said = refused ? (
-    <p role="alert" className="text-sm text-pretty text-red">
+    <p className="text-sm text-pretty text-red" role="alert">
       This browser didn't copy it. Select it above and copy it yourself.
     </p>
   ) : null;
   const print = () => (window.print(), setKept(true));
   // What Print prints (emergency-kit.css): the kit alone.
   const page = createPortal(
-    <pre id="emergency-kit" className="hidden">
+    <pre className="hidden" id="emergency-kit">
       {kit}
     </pre>,
     document.body
@@ -912,40 +912,40 @@ function ShowKey({
       </div>
       <output
         aria-label="Secret Key"
-        onCopy={() => k.setKept(true)}
         className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all"
+        onCopy={() => k.setKept(true)}
       >
         {secretKey}
       </output>
       <div className="flex flex-wrap items-center gap-2">
         {/* The icon turns to a check, so the row doesn't shift. */}
         <button
-          type="button"
-          onClick={() => k.copy(secretKey)}
           className={`${primary} flex items-center gap-1.5`}
+          onClick={() => k.copy(secretKey)}
+          type="button"
         >
-          <Icon name={k.copied ? "check" : "copy"} className="size-4" />
+          <Icon className="size-4" name={k.copied ? "check" : "copy"} />
           Copy Secret Key
         </button>
         <button
-          type="button"
+          className={ghost}
           onClick={k.save}
           title="A text file with this key, your e-mail and this page's address"
-          className={ghost}
+          type="button"
         >
           Save Emergency Kit
         </button>
-        <button type="button" onClick={k.print} className={ghost}>
+        <button className={ghost} onClick={k.print} type="button">
           Print
         </button>
       </div>
       <div>
         <button
-          type="button"
-          disabled={!k.kept}
-          title={k.kept ? undefined : "Copy, save or print it first"}
-          onClick={done}
           className={button}
+          disabled={!k.kept}
+          onClick={done}
+          title={k.kept ? undefined : "Copy, save or print it first"}
+          type="button"
         >
           I kept it
         </button>
@@ -1004,35 +1004,35 @@ function ShowCode({
       <div className="flex items-center gap-1 self-start rounded-lg bg-well py-1 pr-1 pl-3">
         <output
           aria-label="Backup code"
-          onCopy={() => k.setKept(true)}
           className="min-w-0 py-1 font-mono text-[13px] break-all select-all"
+          onCopy={() => k.setKept(true)}
         >
           {code}
         </output>
         <button
-          type="button"
           aria-label="Copy backup code"
-          title={k.copied ? "Copied" : "Copy backup code"}
-          onClick={() => k.copy(code)}
           className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+          onClick={() => k.copy(code)}
+          title={k.copied ? "Copied" : "Copy backup code"}
+          type="button"
         >
-          <Icon name={k.copied ? "check" : "copy"} className="size-4" />
+          <Icon className="size-4" name={k.copied ? "check" : "copy"} />
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
-          type="button"
-          disabled={!k.kept}
-          title={k.kept ? undefined : "Copy, save or print it first"}
-          onClick={done}
           className={primary}
+          disabled={!k.kept}
+          onClick={done}
+          title={k.kept ? undefined : "Copy, save or print it first"}
+          type="button"
         >
           I kept it
         </button>
-        <button type="button" onClick={k.save} className={ghost}>
+        <button className={ghost} onClick={k.save} type="button">
           Save as file
         </button>
-        <button type="button" onClick={k.print} className={ghost}>
+        <button className={ghost} onClick={k.print} type="button">
           Print
         </button>
       </div>
@@ -1119,18 +1119,18 @@ function OfferPasskey({
       <Alert said={error} />
       <div className="flex gap-2">
         <button
-          type="button"
+          className={primary}
           disabled={!!adding}
           onClick={add}
-          className={primary}
+          type="button"
         >
           Add passkey or security key
         </button>
         <button
-          type="button"
+          className={button}
           disabled={!!adding}
           onClick={() => done()}
-          className={button}
+          type="button"
         >
           Not now
         </button>
@@ -1139,8 +1139,8 @@ function OfferPasskey({
         <Again
           email={email}
           {...sensitive.asking}
-          passkey={false}
           onClose={() => (sensitive.setAsking(null), setAdding(null))}
+          passkey={false}
         />
       )}
     </div>
@@ -1339,7 +1339,7 @@ function SignedIn({
   return (
     <>
       {said && (
-        <p role="status" className="text-sm text-pretty">
+        <p className="text-sm text-pretty" role="status">
           {said}
         </p>
       )}
@@ -1354,7 +1354,7 @@ function SignedIn({
             mine: !!thisMac,
             keeps: here ? here.secretKey : null,
           }).map((r) => (
-            <Row key={r.name} title={r.name} detail={r.detail}>
+            <Row detail={r.detail} key={r.name} title={r.name}>
               <span
                 className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}
               >
@@ -1365,73 +1365,73 @@ function SignedIn({
         </Section>
       )}
       <Section title="Account">
-        <Row title={email} detail="Signed in">
+        <Row detail="Signed in" title={email}>
           {/* Under the e-mail on a phone: beside it, the e-mail is cut to a few letters. */}
           <span className="flex shrink-0 gap-2 max-md:basis-full max-md:pt-1.5">
             <button
-              type="button"
-              onClick={() => setAsk("email")}
               className={control}
+              onClick={() => setAsk("email")}
+              type="button"
             >
               Change e-mail
             </button>
             <button
-              type="button"
+              className={control}
               onClick={() =>
                 signOut().then(out, (e: Error) => setError(e.message))
               }
-              className={control}
+              type="button"
             >
               Sign out
             </button>
           </span>
         </Row>
         <Row
-          title="Password"
           detail={
             strongIn
               ? "Set a new one: you signed in with a passkey or backup code."
               : "Change it with your current one."
           }
+          title="Password"
         >
           <button
-            type="button"
-            onClick={() => setAsk("password")}
             className={control}
+            onClick={() => setAsk("password")}
+            type="button"
           >
             Change password
           </button>
         </Row>
         {keysCount > 0 && (
           <Row
-            title="Backup code"
             detail="Signs you in once if you lose your passkeys."
+            title="Backup code"
           >
             <button
-              type="button"
-              onClick={() => setAsk("code")}
               className={control}
+              onClick={() => setAsk("code")}
+              type="button"
             >
               New backup code
             </button>
           </Row>
         )}
         <Row
-          title="Secret Key"
           detail="A new machine joins your machines with it."
+          title="Secret Key"
         >
           {held("key") ?? (
             <button
-              type="button"
+              className={control}
               // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
               disabled={!network || allow.pending}
+              onClick={() => setAsk("key")}
               title={
                 network
                   ? undefined
                   : "Open this page in a browser that is in a machine of this account"
               }
-              onClick={() => setAsk("key")}
-              className={control}
+              type="button"
             >
               New Secret Key
             </button>
@@ -1441,36 +1441,36 @@ function SignedIn({
       {/* Until both lists land, Skullet draws one row of each. */}
       <Skeleton
         data={listed ?? (error ? { machines: [], keys: [] } : null)}
-        sample={sampleLists}
         label="Loading machines and passkeys"
+        sample={sampleLists}
       >
         {(listed) => (
           <div className="flex flex-col gap-8">
             <Section title="Machines">
               {listed.machines.map((m) => (
                 <Row
-                  key={m.signing}
-                  title={m === thisMac ? "This machine" : "A machine"}
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
                   detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this machine" : host(m.relay)}`}
+                  key={m.signing}
+                  title={m === thisMac ? "This machine" : "A machine"}
                 >
                   {m === thisMac &&
                     keyless &&
                     (held("set") ?? (
                       <button
-                        type="button"
+                        className={control}
                         disabled={allow.pending}
                         onClick={() => setAsk("set")}
-                        className={control}
+                        type="button"
                       >
                         Set Secret Key
                       </button>
                     ))}
                   {joinable && (
                     <button
-                      type="button"
-                      onClick={() => join(m)}
                       className={primary}
+                      onClick={() => join(m)}
+                      type="button"
                     >
                       Join
                     </button>
@@ -1479,15 +1479,15 @@ function SignedIn({
               ))}
               {canAttach && (
                 <Row
-                  title="This machine"
                   detail={`Paired with this browser, not in your account yet.${listed.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
+                  title="This machine"
                 >
                   {held("attach") ?? (
                     <button
-                      type="button"
+                      className={primary}
                       disabled={allow.pending}
                       onClick={attach}
-                      className={primary}
+                      type="button"
                     >
                       Add to account
                     </button>
@@ -1496,13 +1496,13 @@ function SignedIn({
               )}
               {!listed.machines.length && !canAttach && (
                 <Row
-                  title="No machine is in your account yet"
                   detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then."
+                  title="No machine is in your account yet"
                 >
                   {paired === false && (
                     <Link
-                      to="/"
                       className={`${primary} flex shrink-0 items-center`}
+                      to="/"
                     >
                       Pair this browser
                     </Link>
@@ -1511,53 +1511,53 @@ function SignedIn({
               )}
             </Section>
             <Section
-              title="Passkeys and security keys"
               accessory={
                 <button
-                  type="button"
+                  className={ghost}
                   disabled={!!adding}
                   onClick={add}
-                  className={ghost}
+                  type="button"
                 >
-                  <Icon name="plus" className="size-4" />
+                  <Icon className="size-4" name="plus" />
                   Add
                 </button>
               }
+              title="Passkeys and security keys"
             >
               {listed.keys.map((k) => (
                 <Row
+                  detail={`Added ${stamp(Date.parse(k.createdAt))}`}
                   key={k.id}
                   title={
                     k.deviceType === "multiDevice" ? "Passkey" : "Security key"
                   }
-                  detail={`Added ${stamp(Date.parse(k.createdAt))}`}
                 >
                   <button
-                    type="button"
-                    onClick={() => setAsk({ remove: k })}
                     aria-label="Remove"
                     className={ghost}
+                    onClick={() => setAsk({ remove: k })}
+                    type="button"
                   >
-                    <Icon name="trash" className="size-4" />
+                    <Icon className="size-4" name="trash" />
                   </button>
                 </Row>
               ))}
               {!listed.keys.length && (
                 <Row
-                  title="None yet"
                   detail="Your password is the only way in."
+                  title="None yet"
                 />
               )}
             </Section>
             <Section title="Delete account">
               <Row
-                title="Delete your Zero account"
                 detail="Your machines keep their data and their Secret Key."
+                title="Delete your Zero account"
               >
                 <button
-                  type="button"
-                  onClick={() => setAsk("delete")}
                   className={dangerSoft}
+                  onClick={() => setAsk("delete")}
+                  type="button"
                 >
                   Delete
                 </button>
@@ -1574,16 +1574,15 @@ function SignedIn({
         <Again
           email={email}
           {...sensitive.asking}
-          passkey={keysCount > 0}
-          onClose={() => (sensitive.setAsking(null), setAdding(null))}
           cancelled={load}
+          onClose={() => (sensitive.setAsking(null), setAdding(null))}
+          passkey={keysCount > 0}
         />
       )}
       {ask === "password" && (
         <FormDialog
-          title={strongIn ? "Set a new password" : "Change password"}
-          detail="Every other session is signed out then."
           action="Change password"
+          detail="Every other session is signed out then."
           fields={
             strongIn
               ? [
@@ -1613,13 +1612,13 @@ function SignedIn({
               () => setSaid("Your password is changed.")
             )
           }
+          title={strongIn ? "Set a new password" : "Change password"}
         />
       )}
       {ask === "email" && (
         <FormDialog
-          title="Change e-mail"
-          detail="We send a link to your current e-mail first, then one to the new address."
           action="Send link"
+          detail="We send a link to your current e-mail first, then one to the new address."
           fields={[["newEmail", "New e-mail", "email"]]}
           onClose={() => setAsk(null)}
           run={(f) =>
@@ -1631,58 +1630,58 @@ function SignedIn({
                 )
             )
           }
+          title="Change e-mail"
         />
       )}
       {ask === "code" && (
         <Confirm
-          title="Make a new backup code?"
-          detail="The one you kept stops working."
           action="Make new code"
+          detail="The one you kept stops working."
           onClose={() => setAsk(null)}
           run={async () =>
             sensitive.run(newBackupCode, (r) =>
               newCode(r.code, listed?.machines.length === 0)
             )
           }
+          title="Make a new backup code?"
         />
       )}
       {ask === "delete" && (
         <Confirm
-          title="Delete your Zero account?"
-          detail="Your passkeys and the list of your machines go. Your machines keep their data and their Secret Key."
           action="Delete"
+          detail="Your passkeys and the list of your machines go. Your machines keep their data and their Secret Key."
           onClose={() => setAsk(null)}
           run={async () => sensitive.run(deleteAccount, out)}
+          title="Delete your Zero account?"
         />
       )}
       {ask === "set" && (
         <FormDialog
-          title="Set your Secret Key on this machine"
-          detail="Type the Secret Key you kept when your first machine was added (Z1-). Browsers then join this machine with it. Lost it? Cancel, then choose New Secret Key."
           action="Set"
+          detail="Type the Secret Key you kept when your first machine was added (Z1-). Browsers then join this machine with it. Lost it? Cancel, then choose New Secret Key."
           fields={[["secretKey", "Secret Key", "off"]]}
           onClose={() => setAsk(null)}
           run={(f) => set(f.secretKey)}
+          title="Set your Secret Key on this machine"
         />
       )}
       {ask === "key" && (
         <Confirm
-          title="Make a new Secret Key for this machine?"
+          action="Make new key"
           detail={
             keyless
               ? "For when the Secret Key you kept is lost. Browsers join this machine with the new key. Your other machines keep the old one."
               : "Browsers join this machine with the new key only. Your other machines keep the old one, and those already in stay in."
           }
-          action="Make new key"
           onClose={() => setAsk(null)}
           run={async () => renew()}
+          title="Make a new Secret Key for this machine?"
         />
       )}
       {ask && typeof ask === "object" && (
         <Confirm
-          title="Remove this key?"
-          detail="It can't sign in to your Zero account any more."
           action="Remove"
+          detail="It can't sign in to your Zero account any more."
           onClose={() => setAsk(null)}
           // Gone from the list at once; refused (or the sign-in again given up), the list is read again and says why.
           run={async () => {
@@ -1696,6 +1695,7 @@ function SignedIn({
               (e) => (setError(e.message), load())
             );
           }}
+          title="Remove this key?"
         />
       )}
     </>
@@ -1726,12 +1726,13 @@ function FormDialog({
       : (document.activeElement as HTMLElement | null)
   );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent
-        finalFocus={opener}
         className="w-[min(400px,calc(100vw-2rem))]"
+        finalFocus={opener}
       >
         <form
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
@@ -1742,7 +1743,6 @@ function FormDialog({
             );
             onClose();
           }}
-          className="flex flex-col gap-4"
         >
           <div className="flex flex-col gap-1.5">
             <DialogTitle>{title}</DialogTitle>
@@ -1750,23 +1750,23 @@ function FormDialog({
           </div>
           {fields.map(([name, label, complete], i) => (
             <input
-              key={name}
-              name={name}
-              type={complete === "email" ? "email" : "password"}
-              required
-              minLength={complete === "new-password" ? 12 : undefined}
-              autoFocus={i === 0}
-              autoComplete={complete}
-              placeholder={label}
               aria-label={label}
+              autoComplete={complete}
+              autoFocus={i === 0}
               className={field}
+              key={name}
+              minLength={complete === "new-password" ? 12 : undefined}
+              name={name}
+              placeholder={label}
+              required
+              type={complete === "email" ? "email" : "password"}
             />
           ))}
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
+            <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
-            <button type="submit" className={primary}>
+            <button className={primary} type="submit">
               {action}
             </button>
           </div>
@@ -1780,13 +1780,13 @@ function FormDialog({
 // in. This says what goes on under it, and Cancel stops the browser's ask.
 function Adding({ cancel }: { cancel: () => void }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && cancel()}>
+    <Dialog onOpenChange={(open) => !open && cancel()} open>
       <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="flex items-center gap-2">
             <Icon
-              name="loader"
               className="size-4 shrink-0 animate-spin text-muted"
+              name="loader"
             />
             Adding a passkey
           </DialogTitle>
@@ -1833,11 +1833,12 @@ function Again({
   const strong = mode === "strong";
   return (
     <Dialog
-      open
       onOpenChange={(open) => !open && !busy && (onClose(), cancelled?.())}
+      open
     >
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form
+          className="flex flex-col gap-4"
           onSubmit={(e) => (
             e.preventDefault(),
             run(
@@ -1847,7 +1848,6 @@ function Again({
               )
             )
           )}
-          className="flex flex-col gap-4"
         >
           <div className="flex flex-col gap-1.5">
             <DialogTitle>Confirm it's you</DialogTitle>
@@ -1860,42 +1860,42 @@ function Again({
           {!strong && (
             <>
               <input
-                type="email"
-                name="email"
-                value={email}
-                readOnly
-                hidden
                 autoComplete="username"
+                hidden
+                name="email"
+                readOnly
+                type="email"
+                value={email}
               />
               <input
-                name="password"
-                type="password"
-                required
-                autoFocus
-                autoComplete="current-password"
-                placeholder="Password"
                 aria-label="Password"
+                autoComplete="current-password"
+                autoFocus
                 className={field}
+                name="password"
+                placeholder="Password"
+                required
+                type="password"
               />
             </>
           )}
           <Alert said={error} />
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" disabled={busy} className={button}>
+            <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
             {(strong || passkey) && (
               <button
-                type="button"
+                className={strong ? primary : button}
                 disabled={busy}
                 onClick={() => run(signInWithPasskey())}
-                className={strong ? primary : button}
+                type="button"
               >
                 Use a passkey
               </button>
             )}
             {!strong && (
-              <button type="submit" disabled={busy} className={primary}>
+              <button className={primary} disabled={busy} type="submit">
                 Continue
               </button>
             )}

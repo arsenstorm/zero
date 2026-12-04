@@ -30,20 +30,20 @@ export function PhoneBar({
     <header className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden">
       {back ? (
         <Link
-          to={back.to}
           aria-label={back.label}
           className="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover"
+          to={back.to}
         >
-          <Icon name="chevron-right" className="rotate-180 size-5" />
+          <Icon className="rotate-180 size-5" name="chevron-right" />
         </Link>
       ) : (
         // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
         <Link
-          to="/"
           aria-label="Tasks"
           className="relative mr-[3px] ml-[7px] flex size-10 shrink-0 after:absolute after:-inset-0.5 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]"
+          to="/"
         >
-          <Icon name="menu-2" className="size-5" />
+          <Icon className="size-5" name="menu-2" />
         </Link>
       )}
       <h1
@@ -57,18 +57,18 @@ export function PhoneBar({
           </span>
         )}
         <Skeleton
-          data={title}
-          sample="A task's name"
-          label="Loading the name"
           className="min-w-0"
+          data={title}
+          label="Loading the name"
+          sample="A task's name"
         >
           {(name) => <span className="block truncate">{plain(name)}</span>}
         </Skeleton>
       </h1>
       {lost && (
         <span
-          title={limited ?? "Can't reach your machine"}
           className={`flex h-11 items-center px-2 text-[13px] whitespace-nowrap text-muted ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
+          title={limited ?? "Can't reach your machine"}
         >
           {limited ? (
             <span className="min-w-0 truncate">{limited}</span>
@@ -77,9 +77,9 @@ export function PhoneBar({
           )}
           &nbsp;·&nbsp;
           <button
-            type="button"
-            onClick={() => zero.retryNow()}
             className="h-11 font-medium text-ink"
+            onClick={() => zero.retryNow()}
+            type="button"
           >
             Retry
           </button>
@@ -87,8 +87,8 @@ export function PhoneBar({
             <>
               &nbsp;·&nbsp;
               <Link
-                to="/account"
                 className="flex h-11 items-center font-medium text-ink"
+                to="/account"
               >
                 Join again
               </Link>

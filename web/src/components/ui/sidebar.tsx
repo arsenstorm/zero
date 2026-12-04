@@ -111,16 +111,16 @@ function SidebarProvider({
   return (
     <SidebarContext.Provider value={value}>
       <div
-        ref={wrapper}
-        data-slot="sidebar-wrapper"
+        className={cn("group/sidebar-wrapper", className)}
         data-sidebar={shape.collapsed ? "icons" : "expanded"}
+        data-slot="sidebar-wrapper"
+        ref={wrapper}
         style={
           {
             "--sidebar-width": `${shape.collapsed ? ICONS : shape.width}px`,
             ...style,
           } as React.CSSProperties
         }
-        className={cn("group/sidebar-wrapper", className)}
         {...props}
       />
     </SidebarContext.Provider>
@@ -149,8 +149,8 @@ function Sidebar({
   }
   return (
     <div
-      data-slot="sidebar-gap"
       className="relative flex shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] max-md:contents motion-reduce:transition-none md:w-(--sidebar-width) group-data-resizing/sidebar-wrapper:transition-none"
+      data-slot="sidebar-gap"
     >
       {sidebar}
       <SidebarRail />
@@ -198,14 +198,28 @@ function SidebarRail() {
   };
   return (
     <div
-      role="separator"
-      aria-orientation="vertical"
       aria-label="Sidebar width"
-      aria-valuemin={ICONS}
+      aria-orientation="vertical"
       aria-valuemax={MAX}
+      aria-valuemin={ICONS}
       aria-valuenow={collapsed ? ICONS : width}
-      tabIndex={0}
+      className="absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 hover:after:bg-stroke focus-visible:after:bg-muted max-md:hidden group-data-resizing/sidebar-wrapper:after:bg-muted"
       data-slot="sidebar-rail"
+      onDoubleClick={() => set({ width: WIDTH, collapsed: false })}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          step(e.key === "ArrowLeft" ? -20 : 20);
+        } else if (e.key === "Enter") {
+          toggleSidebar();
+        }
+      }}
+      onLostPointerCapture={() => {
+        if (drag.current) {
+          set(drag.current.shape);
+        }
+        end();
+      }}
       onPointerDown={(e) => {
         if (e.button !== 0) {
           return;
@@ -227,22 +241,8 @@ function SidebarRail() {
           )
         )
       }
-      onLostPointerCapture={() => {
-        if (drag.current) {
-          set(drag.current.shape);
-        }
-        end();
-      }}
-      onDoubleClick={() => set({ width: WIDTH, collapsed: false })}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-          e.preventDefault();
-          step(e.key === "ArrowLeft" ? -20 : 20);
-        } else if (e.key === "Enter") {
-          toggleSidebar();
-        }
-      }}
-      className="absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 hover:after:bg-stroke focus-visible:after:bg-muted max-md:hidden group-data-resizing/sidebar-wrapper:after:bg-muted"
+      role="separator"
+      tabIndex={0}
     />
   );
 }
@@ -251,11 +251,11 @@ function SidebarRail() {
 function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      data-slot="sidebar-header"
       className={cn(
         "flex h-14 shrink-0 items-center gap-2 px-5 icons:invisible",
         className
       )}
+      data-slot="sidebar-header"
       {...props}
     />
   );
@@ -264,8 +264,8 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      data-slot="sidebar-content"
       className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", className)}
+      data-slot="sidebar-content"
       {...props}
     />
   );
@@ -274,8 +274,8 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      data-slot="sidebar-footer"
       className={cn("flex shrink-0 flex-col", className)}
+      data-slot="sidebar-footer"
       {...props}
     />
   );
@@ -288,8 +288,8 @@ function SidebarSeparator({
   return (
     <span
       aria-hidden
-      data-slot="sidebar-separator"
       className={cn("h-px shrink-0 bg-stroke", className)}
+      data-slot="sidebar-separator"
       {...props}
     />
   );
@@ -298,8 +298,8 @@ function SidebarSeparator({
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      data-slot="sidebar-group"
       className={cn("relative flex w-full min-w-0 flex-col px-2.5", className)}
+      data-slot="sidebar-group"
       {...props}
     />
   );
@@ -345,8 +345,8 @@ function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
   // A pixel between its rows, as the Mac's, so two filled ones (hovered beside the current) read as two.
   return (
     <ul
-      data-slot="sidebar-menu"
       className={cn("flex w-full min-w-0 flex-col gap-px", className)}
+      data-slot="sidebar-menu"
       {...props}
     />
   );
@@ -355,8 +355,8 @@ function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
 function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
   return (
     <li
-      data-slot="sidebar-menu-item"
       className={cn("group/menu-item relative", className)}
+      data-slot="sidebar-menu-item"
       {...props}
     />
   );
@@ -443,11 +443,11 @@ function SidebarMenuBadge({
 }: React.ComponentProps<"span">) {
   return (
     <span
-      data-slot="sidebar-menu-badge"
       className={cn(
         "pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] text-muted tabular-nums icons:hidden",
         className
       )}
+      data-slot="sidebar-menu-badge"
       {...props}
     />
   );

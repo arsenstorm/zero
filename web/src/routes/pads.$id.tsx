@@ -53,7 +53,7 @@ export const Route = createFileRoute("/pads/$id")({ component: PadPage });
 // A page of its own per pad: nothing of the last one's (its text, a write late for it) carries over.
 function PadPage() {
   const { id } = Route.useParams();
-  return <PadView key={id} id={id} />;
+  return <PadView id={id} key={id} />;
 }
 
 const sampleText =
@@ -316,12 +316,12 @@ function PadView({ id }: { id: string }) {
       .focus("end")
       .run();
   const read0 = pad && (
-    <Prose text={text} sections={pad.sections} fold={pad.title} />
+    <Prose fold={pad.title} sections={pad.sections} text={text} />
   );
 
   // Its links, Rename…, the moves and Move to Trash: its row's items, as the list has them.
   const menu = pad && (
-    <PadMenu pad={pad} fail={setProblem} sections={pad.sections} />
+    <PadMenu fail={setProblem} pad={pad} sections={pad.sections} />
   );
   const padCrumbs = [
     <CrumbLink key="pads" to="/pads">
@@ -332,34 +332,34 @@ function PadView({ id }: { id: string }) {
     return (
       <div className="flex h-full flex-col">
         <PhoneBar
-          title="Scratchpad"
           back={{ to: "/pads", label: "Scratchpads" }}
+          title="Scratchpad"
         />
         <TopBar crumbs={padCrumbs} title="Scratchpad" />
         {inTrash ? (
           <p
-            role="status"
             className="flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px] text-muted"
+            role="status"
           >
             This scratchpad is in the Trash.
             <button
-              type="button"
-              onClick={putBack}
               className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
+              onClick={putBack}
+              type="button"
             >
               Put back
             </button>
           </p>
         ) : (
           <p
-            role="alert"
             className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted"
+            role="alert"
           >
             Zero can't open this scratchpad: {missing}
           </p>
         )}
         {problem && (
-          <p role="alert" className="px-6 pb-6 text-center text-sm text-red">
+          <p className="px-6 pb-6 text-center text-sm text-red" role="alert">
             {problem}
           </p>
         )}
@@ -370,7 +370,7 @@ function PadView({ id }: { id: string }) {
     <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
       <header className="flex flex-col gap-1.5">
         <div className="flex items-start gap-3">
-          <Title pad={p} renamed={setPad} fail={setProblem} />
+          <Title fail={setProblem} pad={p} renamed={setPad} />
         </div>
         {/* Its folder is in the top bar's trail. */}
         <p className="h-[22px] text-[13px] text-muted">
@@ -378,23 +378,23 @@ function PadView({ id }: { id: string }) {
         </p>
       </header>
       {problem && (
-        <p role="alert" className="text-sm text-red">
+        <p className="text-sm text-red" role="alert">
           {problem}
         </p>
       )}
       {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
       {pad && inTrash && (
         <p
-          role="status"
           className="flex items-center gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-muted"
+          role="status"
         >
           <span className="min-w-0 flex-1">
             This scratchpad is in the Trash.
           </span>
           <button
-            type="button"
-            onClick={putBack}
             className="shrink-0 font-medium text-ink hover:underline"
+            onClick={putBack}
+            type="button"
           >
             Put back
           </button>
@@ -403,9 +403,9 @@ function PadView({ id }: { id: string }) {
       {pad ? (
         <Toolbar
           editor={editor}
-          shown={!inTrash && (focused || linking)}
           linking={linking}
           setLinking={setLinking}
+          shown={!inTrash && (focused || linking)}
         />
       ) : (
         <div className="-my-2 h-11 md:h-9" />
@@ -415,21 +415,21 @@ function PadView({ id }: { id: string }) {
         {(!editor || inTrash) && (
           <div className="prose-zero pad-text text-[15px] pointer-coarse:text-base">
             {read0 ?? (
-              <Prose text={p.content} sections={p.sections} fold={p.title} />
+              <Prose fold={p.title} sections={p.sections} text={p.content} />
             )}
           </div>
         )}
         {pad && !inTrash && (
           <Suspense>
             <PadEditor
-              text={text.slice(head.length)}
-              folded={head && pad.title}
-              fresh={fresh.current}
               change={typedIn}
               fail={setProblem}
-              ready={setEditor}
               focused={setFocused}
+              folded={head && pad.title}
+              fresh={fresh.current}
               link={() => setLinking(true)}
+              ready={setEditor}
+              text={text.slice(head.length)}
             />
           </Suspense>
         )}
@@ -437,10 +437,10 @@ function PadView({ id }: { id: string }) {
       {/* Under the text: a click writes at its end. */}
       {pad && !inTrash && (
         <button
-          type="button"
           aria-label="Write at the end"
-          onClick={writeAtEnd}
           className="min-h-24 flex-1 cursor-text"
+          onClick={writeAtEnd}
+          type="button"
         />
       )}
     </article>
@@ -448,41 +448,41 @@ function PadView({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar
-        title={pad ? pad.title || "Untitled" : "Scratchpad"}
-        back={{ to: "/pads", label: "Scratchpads" }}
         actions={menu}
+        back={{ to: "/pads", label: "Scratchpads" }}
+        title={pad ? pad.title || "Untitled" : "Scratchpad"}
       />
       <TopBar
         crumbs={pad?.folder ? [...padCrumbs, pad.folder] : padCrumbs}
-        title={pad ? pad.title || "Untitled" : null}
         menu={menu}
+        title={pad ? pad.title || "Untitled" : null}
       />
       {/* The text fades out under the top bar and at the foot while more is beyond, never cut at a line. */}
       <div
-        ref={fades}
         className="fades pad-wait relative min-h-0 flex-1 overflow-y-auto"
+        ref={fades}
       >
         {/* Read before (the pointer was over its row, or an earlier visit): drawn at once, with no skeleton to fade from. */}
         {direct.current && pad ? (
           page(pad)
         ) : (
-          <Skeleton data={pad} sample={sample} label="Loading the scratchpad">
+          <Skeleton data={pad} label="Loading the scratchpad" sample={sample}>
             {page}
           </Skeleton>
         )}
         {theirs && (
           <div
+            className="sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border border-stroke bg-raised px-4 py-3 shadow-float"
             role="alert"
             title={problem ?? undefined}
-            className="sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border border-stroke bg-raised px-4 py-3 shadow-float"
           >
             <span className="min-w-0 flex-1 text-sm">
               Changed elsewhere while you were typing.
             </span>
-            <button type="button" onClick={keepMine} className={button}>
+            <button className={button} onClick={keepMine} type="button">
               Keep mine
             </button>
-            <button type="button" onClick={takeTheirs} className={primary}>
+            <button className={primary} onClick={takeTheirs} type="button">
               Take theirs
             </button>
           </div>
@@ -646,9 +646,9 @@ function Toolbar({
       {linking ? (
         <input
           aria-label="Link address"
-          placeholder="Paste a link, then Return"
-          defaultValue={editor?.getAttributes("link").href ?? ""}
           autoFocus
+          className="block h-11 w-full bg-transparent text-[15px] outline-none pointer-coarse:text-base placeholder:text-faint md:h-9"
+          defaultValue={editor?.getAttributes("link").href ?? ""}
           onBlur={() => setLinking(false)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -658,13 +658,13 @@ function Toolbar({
               setLinking(false), editor?.commands.focus();
             }
           }}
-          className="block h-11 w-full bg-transparent text-[15px] outline-none pointer-coarse:text-base placeholder:text-faint md:h-9"
+          placeholder="Paste a link, then Return"
         />
       ) : (
         <div
-          role="toolbar"
           aria-label="Formatting"
           className="-ml-[9px] flex items-center gap-0.5 overflow-x-auto py-1"
+          role="toolbar"
         >
           {tools.map((tool, i) =>
             tool ? (
@@ -672,18 +672,18 @@ function Toolbar({
                 <TooltipTrigger
                   render={
                     <button
-                      type="button"
                       aria-label={tool.name}
-                      onMouseDown={(e) => e.preventDefault()}
+                      className="relative flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
                       onClick={() =>
                         editor &&
                         (tool.run ? tool.run(editor) : setLinking(true))
                       }
-                      className="relative flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
+                      onMouseDown={(e) => e.preventDefault()}
+                      type="button"
                     />
                   }
                 >
-                  <Icon name={tool.icon} className="size-[15px]" />
+                  <Icon className="size-[15px]" name={tool.icon} />
                 </TooltipTrigger>
                 <TooltipContent>
                   {tool.name}
@@ -697,9 +697,9 @@ function Toolbar({
             ) : (
               // biome-ignore lint/suspicious/noArrayIndexKey: the dividers never move
               <span
-                key={i}
                 aria-hidden
                 className="mx-[5px] h-4 w-px shrink-0 bg-stroke"
+                key={i}
               />
             )
           )}
@@ -745,16 +745,16 @@ function Title({
     return (
       // As tall as the title it stands in for (up to two lines), so a click doesn't move the page; a newline is a space.
       <textarea
-        data-1p-ignore
         aria-label="Title"
-        value={draft}
-        placeholder="Untitled"
-        rows={1}
-        onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
-        onBlur={done}
-        onKeyDown={key}
         autoFocus
         className="field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none placeholder:text-faint"
+        data-1p-ignore
+        onBlur={done}
+        onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={key}
+        placeholder="Untitled"
+        rows={1}
+        value={draft}
       />
     );
   }
@@ -792,7 +792,6 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   return (
     <RowMenu
       items={items}
-      text
       onOpen={(target, box) => {
         const heads = [
           ...box.querySelectorAll(
@@ -809,6 +808,7 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
           .at(-1);
         setSection(pad.sections.find((s) => s.slug === above?.id));
       }}
+      text
     >
       <div>{children}</div>
     </RowMenu>

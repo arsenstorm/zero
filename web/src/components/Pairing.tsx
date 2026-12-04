@@ -57,14 +57,14 @@ function WithLink() {
   const cant = useKeeps() === false;
   const first = cant && (
     <p
-      role="alert"
       className="text-[15px] leading-relaxed text-pretty text-red"
+      role="alert"
     >
       {CANT_KEEP}
     </p>
   );
   const alert = refused && (
-    <p role="alert" className="text-sm text-pretty text-red">
+    <p className="text-sm text-pretty text-red" role="alert">
       {refused.replace(/\.?$/, ".")}
     </p>
   );
@@ -76,8 +76,8 @@ function WithLink() {
         On the machine where Zero runs, start it on the relay:
       </p>
       <Command
-        text="zerod serve --relay wss://relay.withzero.dev"
         label="Copy the command"
+        text="zerod serve --relay wss://relay.withzero.dev"
       />
       <p className="text-[15px] leading-relaxed text-muted text-pretty">
         {hosted
@@ -145,17 +145,17 @@ function WithLink() {
         </p>
         {alert}
         {account.none ? null : cant ? (
-          <span aria-disabled="true" title={CANT_KEEP} className={disabled}>
+          <span aria-disabled="true" className={disabled} title={CANT_KEEP}>
             {account.email ? "Join a machine" : "Sign in"}
           </span>
         ) : (
           <Link
-            to="/account"
-            hash={account.email ? undefined : "in"}
             className={cn(
               primary,
               "mt-1 flex h-11 items-center justify-center md:h-9"
             )}
+            hash={account.email ? undefined : "in"}
+            to="/account"
           >
             {account.email ? "Join a machine" : "Sign in"}
           </Link>
@@ -190,33 +190,33 @@ function PasteLink({ cant }: { cant: boolean }) {
     location.reload();
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2">
+    <form className="flex flex-col gap-2" onSubmit={submit}>
       <div className="flex gap-2">
         <input
-          name="link"
-          required
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          placeholder="zero://pair?relay=…"
-          aria-label="Pair link"
           aria-invalid={wrong}
-          disabled={cant}
-          title={cant ? CANT_KEEP : undefined}
-          onChange={() => setWrong(false)}
+          aria-label="Pair link"
+          autoCapitalize="none"
+          autoComplete="off"
           className={`${field} min-w-0 flex-1 font-mono`}
+          disabled={cant}
+          name="link"
+          onChange={() => setWrong(false)}
+          placeholder="zero://pair?relay=…"
+          required
+          spellCheck={false}
+          title={cant ? CANT_KEEP : undefined}
         />
         <button
-          type="submit"
+          className={cn(primary, "h-11 md:h-9")}
           disabled={cant}
           title={cant ? CANT_KEEP : undefined}
-          className={cn(primary, "h-11 md:h-9")}
+          type="submit"
         >
           Pair
         </button>
       </div>
       {wrong && (
-        <p role="alert" className="text-sm text-red">
+        <p className="text-sm text-red" role="alert">
           That isn't a pair link: it starts with zero://pair?
         </p>
       )}
@@ -265,7 +265,7 @@ function WithCode() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
-      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-6">
+      <form className="flex w-full max-w-sm flex-col gap-6" onSubmit={submit}>
         <div className="flex flex-col gap-3">
           <Logo className="size-9" />
           <h1 className="text-[28px] leading-tight font-semibold text-balance">
@@ -278,33 +278,33 @@ function WithCode() {
           </p>
         </div>
         <div className="flex flex-col gap-2">
-          <label htmlFor="code" className="text-sm font-medium">
+          <label className="text-sm font-medium" htmlFor="code">
             Pairing code
           </label>
           <input
-            ref={field}
-            id="code"
-            name="code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            placeholder="000 000"
-            spellCheck={false}
-            data-1p-ignore
-            aria-invalid={!!error}
             aria-describedby={error ? "code-error" : undefined}
+            aria-invalid={!!error}
+            autoComplete="one-time-code"
             className="h-12 rounded-xl bg-raised px-4 font-mono text-lg tabular-nums tracking-[0.12em] outline-none ring-1 ring-line transition-shadow duration-150 placeholder:text-faint focus-visible:ring-2 focus-visible:ring-[var(--focus)] aria-[invalid=true]:ring-red"
+            data-1p-ignore
+            id="code"
+            inputMode="numeric"
+            name="code"
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="000 000"
+            ref={field}
+            spellCheck={false}
+            value={code}
           />
           {/* Its line kept: the button below doesn't move when an error shows. */}
-          <p id="code-error" role="alert" className="min-h-5 text-sm text-red">
+          <p className="min-h-5 text-sm text-red" id="code-error" role="alert">
             {error}
           </p>
         </div>
         <button
-          type="submit"
-          disabled={!code.trim() || pairing}
           className="h-11 rounded-xl bg-knob text-[15px] font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-40"
+          disabled={!code.trim() || pairing}
+          type="submit"
         >
           {pairing ? "Pairing…" : "Pair"}
         </button>
@@ -316,13 +316,13 @@ function WithCode() {
               <p className="text-pretty">
                 No code, or it expired? Restart Zero:
               </p>
-              <Command text={again.restart} label="Copy the restart command" />
+              <Command label="Copy the restart command" text={again.restart} />
               {again.code ? (
                 <>
                   <p>Then read the new code:</p>
                   <Command
-                    text={again.code}
                     label="Copy the command for the code"
+                    text={again.code}
                   />
                 </>
               ) : (
@@ -345,9 +345,8 @@ function Command({ text, label }: { text: string; label: string }) {
         {text}
       </code>
       <button
-        type="button"
         aria-label={label}
-        title={copied ? "Copied" : "Copy"}
+        className="relative flex size-8 shrink-0 after:absolute after:-inset-1.5 md:after:hidden items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
         onClick={() =>
           navigator.clipboard
             ?.writeText(text)
@@ -356,9 +355,10 @@ function Command({ text, label }: { text: string; label: string }) {
             )
             .catch(() => {})
         }
-        className="relative flex size-8 shrink-0 after:absolute after:-inset-1.5 md:after:hidden items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
+        title={copied ? "Copied" : "Copy"}
+        type="button"
       >
-        <Icon name={copied ? "check" : "copy"} className="size-4" />
+        <Icon className="size-4" name={copied ? "check" : "copy"} />
       </button>
     </div>
   );

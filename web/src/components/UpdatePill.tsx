@@ -14,12 +14,12 @@ export function RailUpdate() {
   }
   return (
     <SidebarMenuButton
-      size="rail"
-      tooltip="Update Zero"
       aria-label="Update Zero"
       onClick={update}
+      size="rail"
+      tooltip="Update Zero"
     >
-      <Icon name="arrow-up" className="size-[15px] rotate-180 text-green" />
+      <Icon className="size-[15px] rotate-180 text-green" name="arrow-up" />
     </SidebarMenuButton>
   );
 }
@@ -30,12 +30,12 @@ export function UpdatePill({ className = "" }: { className?: string }) {
   }
   return (
     <button
-      type="button"
-      title={title}
-      onClick={update}
       className={`z-30 flex h-7 items-center gap-1 rounded-full border border-line bg-composer pr-3 pl-2 text-[13px] font-medium text-green shadow-card transition-colors duration-150 after:absolute after:-inset-x-3 after:-inset-y-2 ${className}`}
+      onClick={update}
+      title={title}
+      type="button"
     >
-      <Icon name="arrow-up" className="size-3.5 rotate-180" />
+      <Icon className="size-3.5 rotate-180" name="arrow-up" />
       Update
     </button>
   );

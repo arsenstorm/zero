@@ -28,28 +28,28 @@ export function GeneralSettings() {
   const [refused, setRefused] = useState<string | null>(null);
   return (
     <Frame
-      title="General"
       error={error ?? refused}
       retry={error ? retry : undefined}
+      title="General"
     >
       <Section title="Appearance">
         <Row setting="theme">
           <Choice
-            label={setting("theme").title}
-            value={appearance}
             choices={appearances}
+            label={setting("theme").title}
             onChange={(a) => (setAppearance(a), setChosen(a))}
+            value={appearance}
           />
         </Row>
       </Section>
       {!retry && (
-        <Skeleton data={settings} sample={{}} label="Loading the settings">
+        <Skeleton data={settings} label="Loading the settings" sample={{}}>
           {(settings) => (
             <Section title="Tasks">
               <Row setting="terminalApp">
                 <TextSetting
-                  label={setting("terminalApp").title}
                   kept={settings.terminal ?? ""}
+                  label={setting("terminalApp").title}
                   placeholder={settings.terminalApp}
                   save={(terminal) => change({ terminal })}
                 />
@@ -62,7 +62,7 @@ export function GeneralSettings() {
       <Section title="Health">
         <Row setting="restart">
           <button
-            type="button"
+            className={control}
             disabled={restarting}
             onClick={() => (
               setRestarting(true),
@@ -72,7 +72,7 @@ export function GeneralSettings() {
                 .catch((e) => setRefused(restartRefused(e)))
                 .finally(() => setRestarting(false))
             )}
-            className={control}
+            type="button"
           >
             Restart
           </button>
@@ -91,13 +91,13 @@ export function ShortcutsSettings() {
           {list.map((s) => (
             <Row key={s.does} title={s.does}>
               <span
-                className="flex shrink-0 gap-1"
                 aria-label={shortcutKeys(s).join(mac ? " " : "+")}
+                className="flex shrink-0 gap-1"
               >
                 {shortcutKeys(s).map((k, i) => (
                   <kbd
-                    key={i}
                     className="min-w-6 rounded-md bg-well px-1.5 py-0.5 text-center font-sans text-xs font-medium text-ink"
+                    key={i}
                   >
                     {k}
                   </kbd>

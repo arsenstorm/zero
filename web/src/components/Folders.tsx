@@ -63,23 +63,23 @@ export function ProjectPick({
     <>
       <Select
         items={items}
-        value={chosen?.path ?? NEW}
         onValueChange={picked((v) =>
           v === ADD ? setAdding(true) : onChange(v === NEW ? null : v)
         )}
+        value={chosen?.path ?? NEW}
       >
         <SelectTrigger
-          ref={trigger}
           aria-label="Project"
-          title={chosen?.path}
           className={className}
+          ref={trigger}
+          title={chosen?.path}
         >
-          <Icon name="folder" className="size-3.5 shrink-0" />
+          <Icon className="size-3.5 shrink-0" name="folder" />
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {projects.map((p) => (
-            <SelectItem key={p.path} value={p.path} title={p.path}>
+            <SelectItem key={p.path} title={p.path} value={p.path}>
               {p.name}
             </SelectItem>
           ))}
@@ -87,17 +87,17 @@ export function ProjectPick({
           <SelectSeparator />
           <SelectItem value={ADD}>
             <span className="flex items-center gap-2">
-              <Icon name="plus" className="size-4" />
+              <Icon className="size-4" name="plus" />
               Add folder
             </span>
           </SelectItem>
         </SelectContent>
       </Select>
       <AddFolder
-        open={adding}
-        onOpenChange={setAdding}
         finalFocus={trigger}
         onAdded={onChange}
+        onOpenChange={setAdding}
+        open={adding}
       />
     </>
   );
@@ -181,10 +181,10 @@ function AddFolder({
     }
   }
   return (
-    <Dialog open={open} onOpenChange={(open) => !busy && onOpenChange(open)}>
+    <Dialog onOpenChange={(open) => !busy && onOpenChange(open)} open={open}>
       <DialogContent
-        finalFocus={finalFocus}
         className="w-[min(400px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
       >
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Add a folder</DialogTitle>
@@ -197,12 +197,12 @@ function AddFolder({
             {/* Up a level by the path itself, never "..": hidden at home, where browsing stops. */}
             {at && home && at.path !== home && (
               <button
-                type="button"
                 aria-label="Enclosing folder"
-                onClick={() => go(at.path.slice(0, at.path.lastIndexOf("/")))}
                 className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+                onClick={() => go(at.path.slice(0, at.path.lastIndexOf("/")))}
+                type="button"
               >
-                <Icon name="chevron-right" className="rotate-180 size-4" />
+                <Icon className="rotate-180 size-4" name="chevron-right" />
               </button>
             )}
             <span
@@ -213,23 +213,23 @@ function AddFolder({
             </span>
           </div>
           <ul
-            ref={list}
-            tabIndex={-1}
             aria-label="Folders"
             className="h-64 overflow-y-auto overscroll-contain rounded-xl border border-menu-stroke p-1"
+            ref={list}
+            tabIndex={-1}
           >
             {at?.folders.map((folder) => (
               <li key={folder}>
                 <button
-                  type="button"
-                  onClick={() => go(`${at.path}/${folder}`)}
                   className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                  onClick={() => go(`${at.path}/${folder}`)}
+                  type="button"
                 >
-                  <Icon name="folder" className="size-4 shrink-0 text-muted" />
+                  <Icon className="size-4 shrink-0 text-muted" name="folder" />
                   <span className="flex-1 truncate">{folder}</span>
                   <Icon
-                    name="chevron-right"
                     className="size-3.5 shrink-0 text-muted"
+                    name="chevron-right"
                   />
                 </button>
               </li>
@@ -242,22 +242,22 @@ function AddFolder({
           </ul>
         </div>
         {error && (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             {error}
           </p>
         )}
         <div className="flex justify-end gap-2">
           <DialogClose
-            disabled={busy}
             className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8"
+            disabled={busy}
           >
             Cancel
           </DialogClose>
           <button
-            type="button"
+            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 max-w-[60%] rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8"
             disabled={busy || !at}
             onClick={add}
-            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 max-w-[60%] rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8"
+            type="button"
           >
             {/* The words clipped in a span: clipped on the button, its 44 px to hit on a phone went with them. */}
             <span className="block truncate">

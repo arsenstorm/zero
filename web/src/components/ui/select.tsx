@@ -17,8 +17,8 @@ function SelectTrigger({
       {children}
       {/* None in the composer's row on a phone, as the iPhone's chips: the row fits. */}
       <Icon
-        name="chevron-down"
         className="size-3.5 max-md:in-data-picks:hidden"
+        name="chevron-down"
       />
     </SelectPrimitive.Trigger>
   );
@@ -39,11 +39,11 @@ function SelectContent({
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
-        side="bottom"
         align="start"
-        sideOffset={6}
         alignItemWithTrigger={false}
         className="z-50"
+        side="bottom"
+        sideOffset={6}
       >
         <SelectPrimitive.Popup className={cn(card, className)} {...props}>
           <SelectPrimitive.List>{children}</SelectPrimitive.List>
@@ -64,7 +64,7 @@ function SelectItem({
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="ml-6">
-        <Icon name="check" className="size-4 text-menu-icon" />
+        <Icon className="size-4 text-menu-icon" name="check" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );

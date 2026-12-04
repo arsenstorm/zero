@@ -198,23 +198,23 @@ export function Sidebar() {
   // on hover). With the sidebar's icons, the short line alone.
   const machineLabel = (key: string, name: string, state?: string | null) => (
     <SidebarGroupLabel
+      className="mt-3 h-11 w-full gap-1.5 rounded-md font-medium text-ink md:h-8 transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
       render={
         <button
-          type="button"
           aria-expanded={!folded.has(key)}
           onClick={() => toggleFolded(key)}
+          type="button"
         />
       }
       title={state ? `${name} · ${state}` : undefined}
-      className="mt-3 h-11 w-full gap-1.5 rounded-md font-medium text-ink md:h-8 transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
     >
       <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{name}</span>
       {state && (
         <span className="min-w-0 truncate font-normal text-muted">{state}</span>
       )}
       <Icon
-        name="chevron-down"
         className={`ml-auto size-3 shrink-0 text-muted transition-transform duration-150 icons:hidden ${folded.has(key) ? "-rotate-90" : ""}`}
+        name="chevron-down"
       />
     </SidebarGroupLabel>
   );
@@ -293,34 +293,34 @@ export function Sidebar() {
     away = false
   ) => (
     <Lead
-      key={row.session}
+      away={away}
       elsewhere={elsewhere}
       hide={hide}
-      away={away}
-      lead={row}
-      workers={workersOf(tasks, row.session)}
-      shown={opened.has(row.session) || at?.lead === row.session}
       holder={at?.lead === row.session && at.holder !== open ? at.holder : null}
       holding={at?.lead === row.session && open !== row.session}
-      toggle={() => toggle(row.session)}
       hover={hover}
+      key={row.session}
+      lead={row}
       seen={seen}
+      shown={opened.has(row.session) || at?.lead === row.session}
+      toggle={() => toggle(row.session)}
+      workers={workersOf(tasks, row.session)}
     />
   );
 
   return (
     <Column
+      className="w-full shrink-0 overflow-hidden bg-sidebar max-md:relative pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
       collapsible="icon"
       render={<nav aria-label="Tasks" />}
-      className="w-full shrink-0 overflow-hidden bg-sidebar max-md:relative pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >
       <SidebarHeader>
         {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
         <Skeleton
-          data={read || workspaces.length ? name : null}
-          sample={nameBone}
-          label="Loading the workspace"
           className="min-w-0 max-md:hidden"
+          data={read || workspaces.length ? name : null}
+          label="Loading the workspace"
+          sample={nameBone}
         >
           {(shown) => (
             <h1 className="truncate text-[15px] font-semibold">{shown}</h1>
@@ -328,10 +328,10 @@ export function Sidebar() {
         </Skeleton>
         {/* A phone has no rail: the workspace shown is picked here, the list's head. */}
         <Skeleton
-          data={read || workspaces.length ? name : null}
-          sample={nameBone}
-          label="Loading the workspace"
           className="min-w-0 md:hidden"
+          data={read || workspaces.length ? name : null}
+          label="Loading the workspace"
+          sample={nameBone}
         >
           {(shown) => (
             <DropdownMenu>
@@ -341,7 +341,7 @@ export function Sidebar() {
               >
                 {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
                 <span className="relative shrink-0">
-                  <WorkspaceMark workspace={shownSpace ?? {}} selected />
+                  <WorkspaceMark selected workspace={shownSpace ?? {}} />
                   {workspaces.some(
                     (w) => w.id !== current && needsYouIn(rows, w.id)
                   ) && (
@@ -353,8 +353,8 @@ export function Sidebar() {
                 </span>
                 <span className="truncate">{shown}</span>
                 <Icon
-                  name="chevron-expand-y"
                   className="size-3.5 shrink-0 text-muted"
+                  name="chevron-expand-y"
                 />
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -364,9 +364,9 @@ export function Sidebar() {
                 {workspaces.map((w) => (
                   <DropdownMenuItem key={w.id} onClick={() => pick(w.id)}>
                     <WorkspaceGlyph
-                      glyph={w.glyph}
-                      fill="glyph"
                       className="size-4 shrink-0 text-menu-icon"
+                      fill="glyph"
+                      glyph={w.glyph}
                     />
                     <span className="truncate">{w.name}</span>
                     {needsYouIn(rows, w.id) && (
@@ -376,7 +376,7 @@ export function Sidebar() {
                       />
                     )}
                     {w.id === current && (
-                      <Icon name="check" className="ml-auto" />
+                      <Icon className="ml-auto" name="check" />
                     )}
                   </DropdownMenuItem>
                 ))}
@@ -396,26 +396,26 @@ export function Sidebar() {
           {/* On a phone New task is the pill at the list's foot. */}
           <SidebarMenuItem className="max-md:hidden">
             <SidebarMenuButton
-              tooltip="New task"
-              render={<Link to="/new" />}
               className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
+              render={<Link to="/new" />}
+              tooltip="New task"
             >
               <Icon
-                name="compose"
                 className="size-[17px] md:mx-[1.5px] md:size-[15px]"
+                name="compose"
               />
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="All tasks"
-              render={<Link to="/board" />}
               className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              render={<Link to="/board" />}
+              tooltip="All tasks"
             >
               <Icon
-                name="list-checkbox"
                 className="size-[15px] max-md:size-6 md:mx-[1.5px]"
+                name="list-checkbox"
               />
               All tasks
             </SidebarMenuButton>
@@ -423,12 +423,12 @@ export function Sidebar() {
           {/* On a phone, which has no rail: the Inbox among the places. */}
           <SidebarMenuItem className="max-md:order-first md:hidden">
             <SidebarMenuButton
-              render={<Link to="/inbox" />}
               className="max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              render={<Link to="/inbox" />}
             >
               <Icon
-                name="inbox"
                 className="size-[15px] max-md:size-6 md:mx-[1.5px]"
+                name="inbox"
               />
               Inbox
             </SidebarMenuButton>
@@ -436,39 +436,39 @@ export function Sidebar() {
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Later"
-              render={<Link to="/later" />}
               className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              render={<Link to="/later" />}
+              tooltip="Later"
             >
               <Icon
-                name="bookmark"
                 className="size-[15px] max-md:size-6 md:mx-[1.5px]"
+                name="bookmark"
               />
               Later
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Scratchpads"
-              render={<Link to="/pads" />}
               className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              render={<Link to="/pads" />}
+              tooltip="Scratchpads"
             >
               <Icon
-                name="note-3"
                 className="size-[15px] max-md:size-6 md:mx-[1.5px]"
+                name="note-3"
               />
               Scratchpads
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Loops"
-              render={<Link to="/loops" />}
               className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              render={<Link to="/loops" />}
+              tooltip="Loops"
             >
               <Icon
-                name="repeat"
                 className="size-[15px] max-md:size-6 md:mx-[1.5px]"
+                name="repeat"
               />
               Loops
             </SidebarMenuButton>
@@ -478,32 +478,32 @@ export function Sidebar() {
       <MemoryNotice />
       {/* The heading scrolls away with its rows, as the Mac's; the list is soft at both ends (styles.css). */}
       <div
-        ref={fades}
         className="fades fades-always flex min-h-0 flex-1 flex-col overflow-y-auto"
+        ref={fades}
       >
         <SidebarGroup className="mt-3.5 mb-0.5 shrink-0">
           <SidebarGroupLabel>Tasks</SidebarGroupLabel>
           {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
           <TasksMenu
-            rows={sorted.filter((row) => !elsewhere(row))}
-            sort={sort}
-            setSort={setSort}
             className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
+            rows={sorted.filter((row) => !elsewhere(row))}
+            setSort={setSort}
+            sort={sort}
           />
         </SidebarGroup>
         <Skeleton
-          data={read || rows.length ? sorted : null}
-          sample={sampleIn(current, bones)}
-          label="Loading the tasks"
           className="shrink-0"
+          data={read || rows.length ? sorted : null}
+          label="Loading the tasks"
+          sample={sampleIn(current, bones)}
         >
           {(list) => (
             <Gliding space={current}>
               {(glided) => (
                 <SidebarMenu
-                  ref={glided}
                   aria-label="Tasks"
                   className="relative px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]"
+                  ref={glided}
                 >
                   {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
                   {others.length > 0 && (
@@ -545,14 +545,14 @@ export function Sidebar() {
                           place.name ? (
                             <li key={place.workspace}>
                               <SidebarGroupLabel
-                                render={<h3 />}
                                 className="h-7 gap-1.5 pl-5 text-xs icons:hidden"
+                                render={<h3 />}
                               >
                                 {place.space?.glyph && (
                                   <WorkspaceGlyph
-                                    glyph={place.space.glyph}
-                                    fill="outline"
                                     className="size-3.5"
+                                    fill="outline"
+                                    glyph={place.space.glyph}
                                   />
                                 )}
                                 {place.name}
@@ -587,40 +587,40 @@ export function Sidebar() {
       {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
         <Link
-          to="/new"
           className={`${afloat} gap-2 bg-knob px-5 text-[15px] font-semibold text-on-knob`}
+          to="/new"
         >
-          <Icon name="compose" className="size-[18px]" />
+          <Icon className="size-[18px]" name="compose" />
           New task
         </Link>
         <div className={`${afloat} bg-raised px-1 ring-1 ring-stroke`}>
           <Link
-            to="/agents"
             aria-label="Agents"
             className="flex size-11 items-center justify-center rounded-full"
+            to="/agents"
           >
-            <Icon name="robot" className="size-5" />
+            <Icon className="size-5" name="robot" />
           </Link>
           <Link
-            to="/settings"
             aria-label="Settings"
             className="flex size-11 items-center justify-center rounded-full"
+            to="/settings"
           >
-            <Icon name="gear" className="size-5" />
+            <Icon className="size-5" name="gear" />
           </Link>
         </div>
       </div>
       {peek && peeked && (
         <Suspense fallback={null}>
           <Peek
-            seen={peeked}
-            top={peek.top}
             onEnter={() => clearTimeout(timer.current)}
             onLeave={hover.press}
             onOpen={() => {
               hover.press();
               navigate({ to: "/t/$id", params: { id: peek.id } });
             }}
+            seen={peeked}
+            top={peek.top}
           />
         </Suspense>
       )}
@@ -759,9 +759,9 @@ export function LinkLine() {
   }
   return (
     <span
+      className={`ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap text-muted icons:hidden ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
       role="status"
       title={limited ?? "Can't reach your machine"}
-      className={`ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap text-muted icons:hidden ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
     >
       {limited ? (
         <span className="min-w-0 truncate">{limited}</span>
@@ -770,16 +770,16 @@ export function LinkLine() {
       )}{" "}
       ·
       <button
-        type="button"
-        onClick={() => zero.retryNow()}
         className="font-medium text-ink"
+        onClick={() => zero.retryNow()}
+        type="button"
       >
         Retry
       </button>
       {join && (
         <>
           ·
-          <Link to="/account" className="font-medium text-ink">
+          <Link className="font-medium text-ink" to="/account">
             Join again
           </Link>
         </>
@@ -852,7 +852,6 @@ function Lead({
   });
   return (
     <SidebarMenuItem
-      data-lead={lead.session}
       className={
         hide
           ? elsewhere
@@ -862,14 +861,15 @@ function Lead({
             ? "hidden"
             : undefined
       }
+      data-lead={lead.session}
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
         {/* Its menu open: the row stays lit, as under the pointer. */}
         <div className="group/row relative" {...on(lead.session)}>
           <SidebarMenuButton
-            size="task"
-            render={<Link to="/t/$id" params={{ id: lead.session }} />}
             className={`scroll-mt-5 scroll-mb-7 group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
+            render={<Link params={{ id: lead.session }} to="/t/$id" />}
+            size="task"
           >
             <Name
               name={lead.task}
@@ -895,13 +895,13 @@ function Lead({
                   ? `Hide ${lead.task}'s workers`
                   : `Show ${lead.task}'s workers`
               }
-              title={shown ? "Hide its workers" : "Show its workers"}
-              onClick={toggle}
               className="right-[42px] md:right-[29px]"
+              onClick={toggle}
+              title={shown ? "Hide its workers" : "Show its workers"}
             >
               <Icon
-                name="chevron-down"
                 className={`size-3 transition-transform duration-150 md:size-2.5 ${shown ? "" : "-rotate-90"}`}
+                name="chevron-down"
               />
             </SidebarMenuAction>
           )}
@@ -919,10 +919,10 @@ function Lead({
               <SidebarMenuItem key={worker.id}>
                 <TaskRowMenu id={worker.id} name={nameOf(worker)}>
                   <SidebarMenuButton
-                    size="task"
-                    render={<Link to="/t/$id" params={{ id: worker.id }} />}
                     aria-current={holder === worker.id ? "true" : undefined}
                     className="scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
+                    render={<Link params={{ id: worker.id }} to="/t/$id" />}
+                    size="task"
                     {...on(worker.id)}
                   >
                     <Branch last={n === workers.length - 1} />
@@ -946,7 +946,7 @@ function Lead({
 function Name({ name, said }: { name: string; said: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col icons:sr-only">
-      <span data-name className="truncate">
+      <span className="truncate" data-name>
         {plain(name)}
       </span>
       <span className="truncate text-[13px] text-muted md:sr-only">
@@ -1000,21 +1000,21 @@ function MemoryNotice() {
   return (
     <section
       aria-label="Memory is short"
-      title={memoryTip(short)}
       className="mx-2.5 mt-3 flex flex-col rounded-lg bg-well px-2.5 py-1.5 text-[12px] icons:hidden"
+      title={memoryTip(short)}
     >
       <h2 className="flex h-[18px] items-center gap-1.5 font-medium">
         <Icon
-          name="triangle-warning"
           className={`size-3 ${short.critical ? "text-red" : "text-orange"}`}
+          name="triangle-warning"
         />
         Memory is short
       </h2>
       {memoryLines(short).map((g) => (
         <p
+          className="flex h-[18px] items-center gap-1.5 pl-[18px] text-[11px] text-muted"
           key={g.name}
           title={g.processes === 1 ? "1 process" : `${g.processes} processes`}
-          className="flex h-[18px] items-center gap-1.5 pl-[18px] text-[11px] text-muted"
         >
           <span className="min-w-0 flex-1 truncate">{g.name}</span>
           <span className="shrink-0 tabular-nums">{bytes(g.memory)}</span>

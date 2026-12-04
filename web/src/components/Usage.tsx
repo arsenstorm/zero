@@ -54,8 +54,8 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
   return (
     <section
       aria-label="Turns by day"
-      ref={box}
       className={`flex h-[180px] flex-col gap-2 px-4 py-[18px] ${surface}`}
+      ref={box}
     >
       <Graph answer={answer} weeks={weeks} />
       {/* The legend is there from the start, as it is: it waits on nothing. */}
@@ -63,7 +63,7 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
         <span className="flex-1" />
         <span>Less</span>
         {swatches.map((s) => (
-          <span key={s} className={`size-2.5 rounded-[2px] ${s}`} />
+          <span className={`size-2.5 rounded-[2px] ${s}`} key={s} />
         ))}
         <span>More</span>
       </div>
@@ -100,16 +100,16 @@ function Graph({
   };
   return (
     <div
-      role="img"
       aria-label="Turns by day"
       className="flex h-[122px] shrink-0 gap-[3px] text-muted"
+      role="img"
     >
       <div
         aria-hidden
         className="flex w-[23px] shrink-0 flex-col gap-[3px] pt-[17px] text-[9.5px] leading-3"
       >
         {cols[0].map((day, d) => (
-          <span key={d} className="h-3">
+          <span className="h-3" key={d}>
             {d % 2 === 1 &&
               day.toLocaleDateString(undefined, { weekday: "short" })}
           </span>
@@ -118,7 +118,7 @@ function Graph({
       <div className="flex flex-col gap-[3px]">
         <div aria-hidden className="flex gap-[3px] text-[10px] leading-[14px]">
           {cols.map((col, w) => (
-            <span key={w} className="h-[14px] w-3 shrink-0 whitespace-nowrap">
+            <span className="h-[14px] w-3 shrink-0 whitespace-nowrap" key={w}>
               {month(w) &&
                 col[0].toLocaleDateString(undefined, { month: "short" })}
             </span>
@@ -128,8 +128,8 @@ function Graph({
         <SkulletProvider reveal={shown}>
           <Skeleton
             data={held ? null : answer}
-            sample={empty}
             label="Loading activity"
+            sample={empty}
           >
             {(a) => {
               const activity = activityOf(a);
@@ -138,16 +138,16 @@ function Graph({
                 <div className="flex gap-[3px]">
                   {cols.map((col, w) => (
                     <div
-                      key={w}
                       className="flex w-3 shrink-0 flex-col gap-[3px]"
+                      key={w}
                     >
                       {col.map((day, d) =>
                         day > today ? null : (
                           <span
+                            className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-1 ring-ink/35 ring-inset" : ""}`}
                             key={d}
                             skullet-block=""
                             title={tip(activity, day)}
-                            className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-1 ring-ink/35 ring-inset" : ""}`}
                           />
                         )
                       )}
@@ -182,8 +182,8 @@ export function AccountUsage({
   }
   const details = usageDetails(usage, now);
   return (
-    <span title={details} className="flex shrink-0">
-      <UsageRing cli={cli} usage={usage} now={now} />
+    <span className="flex shrink-0" title={details}>
+      <UsageRing cli={cli} now={now} usage={usage} />
       <span className="sr-only">{details}</span>
     </span>
   );
@@ -222,9 +222,9 @@ export function UsageTiles({
         const share = windowUsed(w, now);
         return (
           <div
+            className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-well p-3"
             key={w.name}
             title={old}
-            className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-well p-3"
           >
             <span className="text-xs text-muted">
               {w.name === "7 days" ? "This week" : "Last 5 hours"}

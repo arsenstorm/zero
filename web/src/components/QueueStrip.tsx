@@ -51,16 +51,16 @@ export function QueueStrip({
         className={`flex ${action ? "h-11" : "h-7"} items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted md:h-7 ${queued.length ? "" : "box-content pb-3"}`}
       >
         <Icon
-          name={paused ? "circle-pause" : held ? "media-stop" : "clock"}
           className="size-[13px]"
+          name={paused ? "circle-pause" : held ? "media-stop" : "clock"}
         />
         <h2>{title}</h2>
         {action && (
           <button
-            type="button"
+            className="relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
             onClick={action.run}
             title={action.title}
-            className="relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
+            type="button"
           >
             {action.name}
           </button>
@@ -70,45 +70,45 @@ export function QueueStrip({
         <ul className="overflow-hidden rounded-t-2xl bg-raised pb-3">
           {queued.map((item) => (
             <li
-              key={item.id}
               className="group/row flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 hover:bg-well has-[[data-control]:hover]:bg-transparent md:h-8"
+              key={item.id}
             >
               <button
-                type="button"
+                className="min-w-0 flex-1 self-stretch truncate text-left text-[15px] md:text-[13px]"
                 onClick={() => edit(item)}
                 title="Back into the composer"
-                className="min-w-0 flex-1 self-stretch truncate text-left text-[15px] md:text-[13px]"
+                type="button"
               >
                 {gist(item)}
               </button>
               <span
-                data-control
                 className="flex items-center gap-0.5 self-stretch"
+                data-control
               >
                 <RowButton
                   label={`Edit “${gist(item)}”`}
-                  title="Edit in the composer"
                   onClick={() => edit(item)}
+                  title="Edit in the composer"
                 >
-                  <Icon name="pen" className="size-3.5" />
+                  <Icon className="size-3.5" name="pen" />
                 </RowButton>
                 <RowButton
                   label={`Delete “${gist(item)}”`}
-                  title="Delete"
                   onClick={() => remove(item)}
+                  title="Delete"
                 >
-                  <Icon name="trash" className="size-3.5" />
+                  <Icon className="size-3.5" name="trash" />
                 </RowButton>
                 {!paused && (
                   <button
-                    type="button"
-                    onClick={() => steer(item)}
                     aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
-                    title={working ? "Send it now, mid-turn" : "Send it now"}
                     className="relative ml-1 flex h-8 items-center gap-1 rounded-full border border-stroke bg-chip pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent hover:bg-knob hover:text-on-knob active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
+                    onClick={() => steer(item)}
+                    title={working ? "Send it now, mid-turn" : "Send it now"}
+                    type="button"
                   >
                     {working ? "Steer" : "Send"}
-                    <Icon name="arrow-turn-up-2" className="size-3" />
+                    <Icon className="size-3" name="arrow-turn-up-2" />
                   </button>
                 )}
               </span>
@@ -133,11 +133,11 @@ function RowButton({
 }) {
   return (
     <button
-      type="button"
       aria-label={label}
-      title={title}
-      onClick={onClick}
       className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-well hover:text-ink md:size-6 md:rounded-md md:before:absolute md:before:-inset-1"
+      onClick={onClick}
+      title={title}
+      type="button"
     >
       {children}
     </button>

@@ -79,7 +79,7 @@ export function Join({
   const outlined = `${button} border border-stroke disabled:opacity-40`;
   const said = (way: "key" | "ask") =>
     error?.way === way && (
-      <p role="alert" className="text-sm text-pretty text-red">
+      <p className="text-sm text-pretty text-red" role="alert">
         {error.said}
       </p>
     );
@@ -87,12 +87,12 @@ export function Join({
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-1.5">
         <button
-          type="button"
+          className={`${quietLink} mb-1 flex self-start`}
           disabled={busy === "key"}
           onClick={back}
-          className={`${quietLink} mb-1 flex self-start`}
+          type="button"
         >
-          <Icon name="chevron-right" className="size-3.5 rotate-180" />
+          <Icon className="size-3.5 rotate-180" name="chevron-right" />
           Zero account
         </button>
         <h2 className="text-[17px] font-semibold">Join a machine</h2>
@@ -103,14 +103,14 @@ export function Join({
         <p className="font-mono text-[13px] text-muted">{`${machine.mac.slice(0, 8)} · ${host(machine.relay)}`}</p>
       </div>
       {cant && (
-        <p role="alert" className="-mt-4 text-sm text-pretty text-red">
+        <p className="-mt-4 text-sm text-pretty text-red" role="alert">
           {CANT_KEEP}
         </p>
       )}
       <form
-        onSubmit={key}
         aria-label="With your Secret Key"
         className="flex max-w-sm flex-col gap-3"
+        onSubmit={key}
       >
         <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
         <p className="text-sm text-pretty text-muted">
@@ -118,26 +118,26 @@ export function Join({
           added to your account. It is not your backup code (ZB-).
         </p>
         <input
-          ref={keyField}
-          name="key"
-          required
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="characters"
-          placeholder="Z1-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
           aria-label="Secret Key"
-          disabled={!!busy || cant}
-          title={why}
-          onChange={() => error?.way === "key" && setError(null)}
+          autoCapitalize="characters"
+          autoComplete="off"
           className={`${field} font-mono`}
+          disabled={!!busy || cant}
+          name="key"
+          onChange={() => error?.way === "key" && setError(null)}
+          placeholder="Z1-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
+          ref={keyField}
+          required
+          spellCheck={false}
+          title={why}
         />
         {said("key")}
         <div>
           <button
-            type="submit"
+            className={primary}
             disabled={!!busy || cant}
             title={why}
-            className={primary}
+            type="submit"
           >
             {busy === "key" ? "Joining…" : "Join"}
           </button>
@@ -161,14 +161,14 @@ export function Join({
             >
               {`${code.slice(0, 3)} ${code.slice(3)}`}
             </p>
-            <p role="status" className="text-sm text-muted">
+            <p className="text-sm text-muted" role="status">
               Waiting for an answer…
             </p>
             <div>
               <button
-                type="button"
-                onClick={() => asking.current?.abort()}
                 className={outlined}
+                onClick={() => asking.current?.abort()}
+                type="button"
               >
                 Cancel
               </button>
@@ -183,11 +183,11 @@ export function Join({
             {said("ask")}
             <div>
               <button
-                type="button"
-                disabled={!!busy || cant}
-                title={why}
-                onClick={ask}
                 className={outlined}
+                disabled={!!busy || cant}
+                onClick={ask}
+                title={why}
+                type="button"
               >
                 {busy === "ask" ? "Asking…" : "Ask"}
               </button>
@@ -206,7 +206,7 @@ export function Join({
         </p>
         <div>
           {/* A plain link, as `into` leaves by the address too: this screen is drawn outside the router as well. */}
-          <a href="/" className={`${outlined} flex w-fit items-center`}>
+          <a className={`${outlined} flex w-fit items-center`} href="/">
             Pair by a link
           </a>
         </div>

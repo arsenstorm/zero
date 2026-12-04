@@ -40,38 +40,38 @@ export function Splash() {
   }
   return (
     <div
-      role="status"
       aria-label="Loading Zero"
+      className="group fixed inset-0 z-50 flex items-center justify-center bg-sidebar transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0 md:bg-shell"
       data-leaving={phase === "leaving" || undefined}
       onTransitionEnd={(e) => e.target === e.currentTarget && setPhase("gone")}
-      className="group fixed inset-0 z-50 flex items-center justify-center bg-sidebar transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0 md:bg-shell"
+      role="status"
     >
       <svg
-        viewBox={viewBox}
         aria-hidden="true"
         className="size-12 text-ink"
         fill="none"
         stroke="currentColor"
         strokeLinejoin="round"
+        viewBox={viewBox}
       >
-        <path d={shape} strokeWidth={20} className="opacity-[0.18]" />
+        <path className="opacity-[0.18]" d={shape} strokeWidth={20} />
         {shapes.map((d, i) => (
           // Still for reduced motion: the mark alone, filled.
           <path
-            key={i}
-            d={d}
-            pathLength={1}
-            strokeWidth={30}
-            strokeLinecap="round"
             className="splash-trace motion-reduce:hidden"
+            d={d}
+            key={i}
+            pathLength={1}
+            strokeLinecap="round"
+            strokeWidth={30}
           />
         ))}
         <path
-          d={shape}
-          fillRule="evenodd"
-          fill="currentColor"
-          stroke="none"
           className="opacity-0 transition-opacity duration-150 group-data-leaving:opacity-100 motion-reduce:opacity-100"
+          d={shape}
+          fill="currentColor"
+          fillRule="evenodd"
+          stroke="none"
         />
       </svg>
     </div>

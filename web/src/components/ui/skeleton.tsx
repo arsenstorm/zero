@@ -31,14 +31,14 @@ export function PageSkeleton({
 }) {
   return (
     <Skeleton
+      className={className}
       data={null}
+      label={label}
       sample={[
         "A line of text, about as long as one is.",
         "A longer line of text, which runs on for a while before it ends.",
         "A shorter line.",
       ]}
-      label={label}
-      className={className}
     >
       {(lines) => (
         <article className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 pt-5 md:px-6 md:pt-9">
@@ -51,7 +51,7 @@ export function PageSkeleton({
             </p>
           </header>
           {lines.map((line) => (
-            <p key={line} className="text-[15px]">
+            <p className="text-[15px]" key={line}>
               {line}
             </p>
           ))}
@@ -70,11 +70,11 @@ export function ChipsSkeleton({
   label: string;
 }) {
   return (
-    <Skeleton data={null} sample={sample} label={label} className="min-w-0">
+    <Skeleton className="min-w-0" data={null} label={label} sample={sample}>
       {(chips) => (
         <div className="flex items-center gap-1">
           {chips.map((chip) => (
-            <span key={chip} className={pill}>
+            <span className={pill} key={chip}>
               {chip}
             </span>
           ))}

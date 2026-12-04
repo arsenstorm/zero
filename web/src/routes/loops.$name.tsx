@@ -150,7 +150,7 @@ function LoopView({ name }: { name: string }) {
   if (missing && !loop) {
     return (
       <div className="flex h-full flex-col">
-        <PhoneBar title="Loop" back={{ to: "/loops", label: "Loops" }} />
+        <PhoneBar back={{ to: "/loops", label: "Loops" }} title="Loop" />
         <TopBar
           crumbs={[
             <CrumbLink key="loops" to="/loops">
@@ -160,8 +160,8 @@ function LoopView({ name }: { name: string }) {
           title={`@${name}`}
         />
         <p
-          role="alert"
           className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted"
+          role="alert"
         >
           Zero can't open this loop: {missing}
         </p>
@@ -170,7 +170,7 @@ function LoopView({ name }: { name: string }) {
   }
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={`@${name}`} back={{ to: "/loops", label: "Loops" }} />
+      <PhoneBar back={{ to: "/loops", label: "Loops" }} title={`@${name}`} />
       <TopBar
         crumbs={[
           <CrumbLink key="loops" to="/loops">
@@ -180,7 +180,7 @@ function LoopView({ name }: { name: string }) {
         title={`@${name}`}
       />
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <Skeleton data={loop} sample={sample} label="Loading the loop">
+        <Skeleton data={loop} label="Loading the loop" sample={sample}>
           {(l) => (
             <article className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
               <header className="flex flex-col gap-1.5">
@@ -189,42 +189,42 @@ function LoopView({ name }: { name: string }) {
                     @{l.name}
                   </h1>
                   <button
-                    type="button"
+                    className={`${ghost} mt-0.5 max-md:hidden`}
                     onClick={() => copyName(l.name)}
                     title={`Copy @${l.name} to name it in a message`}
-                    className={`${ghost} mt-0.5 max-md:hidden`}
+                    type="button"
                   >
-                    <Icon name="copy" className="size-4" />
+                    <Icon className="size-4" name="copy" />
                     Copy name
                   </button>
                 </div>
                 <input
-                  data-1p-ignore
                   aria-label="Description"
-                  placeholder="What this loop is for, in a line"
-                  value={loop ? description : l.description}
+                  className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                  data-1p-ignore
+                  onBlur={write}
                   onChange={(e) => change("description", e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                  onBlur={write}
-                  className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                  placeholder="What this loop is for, in a line"
+                  value={loop ? description : l.description}
                 />
                 {/* Its room kept: a failed save never pushes the text down while the user types. */}
                 <p
+                  className="h-5 truncate text-sm text-red"
                   role="alert"
                   title={problem ?? undefined}
-                  className="h-5 truncate text-sm text-red"
                 >
                   {problem}
                 </p>
               </header>
               <textarea
                 aria-label="Markdown"
-                value={loop ? text : l.body}
-                onChange={(e) => change("text", e.target.value)}
+                className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
                 onBlur={write}
+                onChange={(e) => change("text", e.target.value)}
                 placeholder="Write in Markdown…"
                 spellCheck
-                className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                value={loop ? text : l.body}
               />
               {(l.children.length > 0 || l.uses.length > 0) && (
                 <Footer loop={l} />
@@ -247,11 +247,11 @@ function Footer({ loop }: { loop: Loop }) {
           <h2 className="text-[12px] font-medium text-muted">Names</h2>
           <ul className="flex flex-wrap gap-1.5">
             {loop.children.map((child) => (
-              <li key={child} className="min-w-0">
+              <li className="min-w-0" key={child}>
                 <Link
-                  to="/loops/$name"
-                  params={{ name: child }}
                   className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10"
+                  params={{ name: child }}
+                  to="/loops/$name"
                 >
                   @{child}
                 </Link>
@@ -300,10 +300,10 @@ function Use({ use }: { use: LoopUse }) {
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {known ? (
           <Link
-            to="/t/$id"
+            className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted"
             params={{ id: use.session }}
             title={title}
-            className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted"
+            to="/t/$id"
           >
             {firstLine(title)}
           </Link>

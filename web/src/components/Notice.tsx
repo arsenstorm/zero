@@ -25,17 +25,17 @@ export function Notice({
 }) {
   return (
     <p
-      role="status"
       className={`flex h-7 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card ${className}`}
+      role="status"
     >
       <span className="text-muted">{text}</span>
       <span className="text-faint">·</span>
       {/* A finger's 44 px: the pill's 28 and 8 above and below. */}
       <button
-        type="button"
+        className="relative font-medium hover:underline disabled:text-faint disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2"
         disabled={waiting}
         onClick={onAction}
-        className="relative font-medium hover:underline disabled:text-faint disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2"
+        type="button"
       >
         {action}
       </button>
@@ -65,11 +65,11 @@ export function SavedForLater({ className }: { className: string }) {
   }
   return (
     <Notice
-      text="Saved to Later"
       action="Open"
-      onAction={() => navigate({ to: "/later/$id", params: { id: saved.id } })}
-      waiting={!saved.id}
       className={className}
+      onAction={() => navigate({ to: "/later/$id", params: { id: saved.id } })}
+      text="Saved to Later"
+      waiting={!saved.id}
     />
   );
 }

@@ -43,15 +43,15 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
   return (
     <>
       <input
-        data-1p-ignore
-        type="search"
         aria-label="Search archived tasks"
-        placeholder="Search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        spellCheck={false}
         autoComplete="off"
         className="h-11 rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:h-9 md:text-sm pointer-coarse:text-base"
+        data-1p-ignore
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search"
+        spellCheck={false}
+        type="search"
+        value={search}
       />
       <div
         className={
@@ -59,17 +59,17 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
         }
       >
         {error ? (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             Zero couldn't list them: {error}
           </p>
         ) : (
           <Skeleton
             data={archived}
-            sample={sample}
             label="Loading archived tasks"
+            sample={sample}
           >
             {(list) => (
-              <List archived={list} search={search.trim()} ops={ops} />
+              <List archived={list} ops={ops} search={search.trim()} />
             )}
           </Skeleton>
         )}
@@ -87,10 +87,10 @@ export default function ArchivedDialog({
   onClose: () => void;
 }) {
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog onOpenChange={(o) => !o && onClose()} open>
       <DialogContent
-        finalFocus={finalFocus}
         className="h-[min(460px,calc(100dvh-2rem))] w-[min(520px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
       >
         <DialogTitle>Archived tasks</DialogTitle>
         <ArchivedTasks fills />
@@ -142,20 +142,20 @@ function List({
       className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke"
     >
       {search
-        ? shown.map((a) => <Row key={a.id} task={a} ops={ops} />)
+        ? shown.map((a) => <Row key={a.id} ops={ops} task={a} />)
         : shown
             .filter((a) => !a.parent)
             .map((a) => {
               const under = shown.filter((w) => w.parent === a.id);
               return (
                 <li key={a.id}>
-                  <Row task={a} ops={ops} bare />
+                  <Row bare ops={ops} task={a} />
                   {under.length > 0 && (
                     <div className="border-t border-stroke">
                       <Folded
+                        ops={ops}
                         title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`}
                         workers={under}
-                        ops={ops}
                       />
                     </div>
                   )}
@@ -165,13 +165,13 @@ function List({
       {!search && orphans.length > 0 && (
         <li>
           <Folded
+            ops={ops}
             title={
               orphans.length === 1
                 ? "1 worker of an open task"
                 : `${orphans.length} workers of open tasks`
             }
             workers={orphans}
-            ops={ops}
           />
         </li>
       )}
@@ -192,21 +192,21 @@ function Folded({
   return (
     <div>
       <button
-        type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
         className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover active:bg-hover md:h-8"
+        onClick={() => setOpen(!open)}
+        type="button"
       >
         <Icon
-          name="chevron-right"
           className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+          name="chevron-right"
         />
         {title}
       </button>
       {open && (
         <ul className="divide-y divide-stroke border-t border-stroke pl-5">
           {workers.map((w) => (
-            <Row key={w.id} task={w} ops={ops} />
+            <Row key={w.id} ops={ops} task={w} />
           ))}
         </ul>
       )}
@@ -241,7 +241,7 @@ function Row({
           {task.task}
         </span>
         {error ? (
-          <span role="alert" className="text-[13px] text-red">
+          <span className="text-[13px] text-red" role="alert">
             {error}
           </span>
         ) : (
@@ -256,10 +256,10 @@ function Row({
         )}
       </div>
       <button
-        type="button"
-        onClick={() => ops.unarchive(task.id)}
         aria-label={`Unarchive ${task.task}`}
         className="relative flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover md:h-7 md:before:-inset-2"
+        onClick={() => ops.unarchive(task.id)}
+        type="button"
       >
         Unarchive
       </button>

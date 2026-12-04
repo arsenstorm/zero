@@ -40,16 +40,16 @@ export default function Pierre({
   if ("patch" in shown) {
     return (
       <PatchDiff
-        patch={shown.patch}
         options={options}
+        patch={shown.patch}
         selectedLines={selected}
       />
     );
   }
   return (
     <MultiFileDiff
-      oldFile={shown.old}
       newFile={shown.new}
+      oldFile={shown.old}
       options={options}
       selectedLines={selected}
     />

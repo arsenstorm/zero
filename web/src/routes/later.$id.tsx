@@ -36,7 +36,7 @@ const pill =
 function LaterItemPage() {
   const { id } = Route.useParams();
   // A page of its own per item: nothing of the last one's (its item, an answer late for it) carries over.
-  return <Item key={id} id={id} />;
+  return <Item id={id} key={id} />;
 }
 
 function Item({ id }: { id: string }) {
@@ -78,9 +78,9 @@ function Item({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar
-        title="Later"
-        back={{ to: "/later", label: "Later" }}
         actions={menu}
+        back={{ to: "/later", label: "Later" }}
+        title="Later"
       />
       <TopBar
         crumbs={[
@@ -88,21 +88,21 @@ function Item({ id }: { id: string }) {
             Later
           </CrumbLink>,
         ]}
-        title={missing ? "Note" : (item?.note ?? null)}
         menu={menu}
+        title={missing ? "Note" : (item?.note ?? null)}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
           {missing ? (
             <p
-              role="alert"
               className="pt-10 text-center text-[15px] text-muted"
+              role="alert"
             >
               Zero can't open this note: {missing}
             </p>
           ) : (
             // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
-            <Skeleton data={item} sample={sample} label="Loading the note">
+            <Skeleton data={item} label="Loading the note" sample={sample}>
               {(item) => (
                 <article aria-label={item.note} className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
@@ -115,10 +115,10 @@ function Item({ id }: { id: string }) {
                       {item.from && item.task && !waiting && (
                         <>
                           <Link
-                            to="/t/$id"
+                            className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
                             params={{ id: item.from }}
                             title="Open the task it came from"
-                            className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
+                            to="/t/$id"
                           >
                             {/* A resumed task's name is the title: the link says what became of it (C-3). */}
                             {item.resume ? "Resumed" : item.task}
@@ -127,8 +127,8 @@ function Item({ id }: { id: string }) {
                         </>
                       )}
                       <time
-                        dateTime={new Date(item.created * 1000).toISOString()}
                         className="tabular-nums"
+                        dateTime={new Date(item.created * 1000).toISOString()}
                       >
                         {suggested && !done ? "Suggested" : "Saved"}{" "}
                         {stamp(item.created * 1000)}
@@ -142,20 +142,20 @@ function Item({ id }: { id: string }) {
                   <div className="flex flex-wrap items-center gap-2">
                     {waiting ? (
                       <button
-                        type="button"
-                        onClick={() => resume(item, navigate)}
                         className={primary}
+                        onClick={() => resume(item, navigate)}
+                        type="button"
                       >
                         Resume task
                       </button>
                     ) : (
                       <button
-                        type="button"
+                        className={primary}
                         onClick={() => {
                           startFrom(pickUp(item));
                           navigate({ to: "/new" });
                         }}
-                        className={primary}
+                        type="button"
                       >
                         Start a task from this
                       </button>
@@ -168,11 +168,11 @@ function Item({ id }: { id: string }) {
                     >
                       {item.links.map((link) => (
                         // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
-                        <li key={link} className="truncate pb-1">
+                        <li className="truncate pb-1" key={link}>
                           {/^https?:\/\//.test(link) ? (
                             <Anchor
-                              href={link}
                               className="font-medium underline decoration-dashed decoration-faint underline-offset-4"
+                              href={link}
                             >
                               {link}
                             </Anchor>
@@ -189,7 +189,7 @@ function Item({ id }: { id: string }) {
                       className="flex flex-col gap-1 text-sm text-muted"
                     >
                       {item.files.map((file) => (
-                        <li key={file} className="truncate">
+                        <li className="truncate" key={file}>
                           {file.slice(file.lastIndexOf("/") + 1)}
                         </li>
                       ))}

@@ -29,10 +29,10 @@ function MenuContent({
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
-        side={side}
         align={align}
-        sideOffset={sideOffset}
         className="z-50"
+        side={side}
+        sideOffset={sideOffset}
       >
         <MenuPrimitive.Popup className={cn(card, className)} {...props}>
           <IconFill.Provider value="glyph">
@@ -112,10 +112,10 @@ function Drill({ children }: { children: ReactNode }) {
   }, [width]);
   return (
     <Drilling.Provider value={{ open, into, slot }}>
-      <div ref={here} className={open ? "hidden" : "contents"}>
+      <div className={open ? "hidden" : "contents"} ref={here}>
         {children}
       </div>
-      <div ref={setSlot} className="contents" />
+      <div className="contents" ref={setSlot} />
     </Drilling.Provider>
   );
 }
@@ -150,13 +150,13 @@ function DropdownMenuSubTrigger({
     .join("")
     .trim();
   useEffect(() => sub?.setLabel(words), [sub, words]);
-  const chevron = <Icon name="chevron-right" className="ml-auto size-3.5!" />;
+  const chevron = <Icon className="ml-auto size-3.5!" name="chevron-right" />;
   if (sub && drill) {
     return (
       <MenuPrimitive.Item
+        className={cn(row, className)}
         closeOnClick={false}
         onClick={() => drill.into(sub.id)}
-        className={cn(row, className)}
       >
         {children as ReactNode}
         {chevron}
@@ -187,11 +187,11 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
   return createPortal(
     <>
       <MenuPrimitive.Item
+        className={cn(row, "text-menu-icon")}
         closeOnClick={false}
         onClick={() => drill.into(null)}
-        className={cn(row, "text-menu-icon")}
       >
-        <Icon name="chevron-right" className="size-3.5! rotate-180" />
+        <Icon className="size-3.5! rotate-180" name="chevron-right" />
         {sub.label.replace(/…$/, "")}
       </MenuPrimitive.Item>
       {props.children as ReactNode}

@@ -154,19 +154,19 @@ export function NewTask({ home }: { home?: boolean }) {
 
   return (
     <div
-      data-home={home || undefined}
       className="relative flex h-full flex-col"
+      data-home={home || undefined}
     >
       {/* On a phone the folder is in the bar, as the iPhone's folder pill: the composer's row keeps the rest. */}
       <PhoneBar
-        title="New task"
         actions={
           <ProjectPick
-            value={project}
-            onChange={pickProject}
             className="max-w-1/2"
+            onChange={pickProject}
+            value={project}
           />
         }
+        title="New task"
       />
       <div className="flex flex-1 flex-col justify-end px-4 md:justify-center pb-[max(16px,env(safe-area-inset-bottom))] md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
@@ -181,11 +181,9 @@ export function NewTask({ home }: { home?: boolean }) {
               <AccountCard />
             </div>
             <Composer
-              label="First message"
-              placeholder="Do anything"
               autoFocus
               draft={draft}
-              upload={(file) => zero.upload(file)}
+              label="First message"
               onSend={async (text, images, previews) => {
                 // A folder no longer listed is none: the task gets a new one in ~/Zero.
                 const cwd = startFolder(project, projects);
@@ -238,19 +236,16 @@ export function NewTask({ home }: { home?: boolean }) {
                   }
                 );
               }}
+              placeholder="Do anything"
+              upload={(file) => zero.upload(file)}
             >
               <ProjectPick
-                value={project}
-                onChange={pickProject}
                 className="max-md:hidden"
+                onChange={pickProject}
+                value={project}
               />
               {workspaces.length > 0 && <Pick {...workspacePick} />}
               <ModelSelector
-                providers={providers}
-                off={off}
-                provider={provider}
-                model={model}
-                effort={effort}
                 account={{
                   signin,
                   others: (p) => signins[p] ?? null,
@@ -258,6 +253,18 @@ export function NewTask({ home }: { home?: boolean }) {
                     setSignins((all) => ({ ...all, [p]: id }));
                     keep(`signin.${p}`, id);
                   },
+                }}
+                advisor={advisor}
+                effort={effort}
+                model={model}
+                off={off}
+                onAdvisor={(a) => {
+                  setAdvisor(a);
+                  keep("advisor", a);
+                }}
+                onEffort={(e) => {
+                  setEffort(e);
+                  keep(`effort.${provider}`, e);
                 }}
                 onModel={(p, m, e) => {
                   setProvider(p);
@@ -271,23 +278,16 @@ export function NewTask({ home }: { home?: boolean }) {
                     keep(`effort.${p}`, e);
                   }
                 }}
-                onEffort={(e) => {
-                  setEffort(e);
-                  keep(`effort.${provider}`, e);
-                }}
-                advisor={advisor}
-                onAdvisor={(a) => {
-                  setAdvisor(a);
-                  keep("advisor", a);
-                }}
+                provider={provider}
+                providers={providers}
               />
               <PermissionsPick
-                provider={provider}
-                value={permissions}
                 onChange={(p) => {
                   setPermissions(p);
                   keep("permissions", p);
                 }}
+                provider={provider}
+                value={permissions}
               />
               {/* Last: it comes once zerod's list is read, and moves nothing then. */}
               {offered && <Pick {...browserPick} />}
@@ -321,8 +321,8 @@ function Pick({ label, value, options, onChange }: Choice) {
   return (
     <Select
       items={Object.fromEntries(options)}
-      value={value}
       onValueChange={picked(onChange)}
+      value={value}
     >
       <SelectTrigger aria-label={label} className="max-md:hidden">
         <SelectValue />
@@ -347,7 +347,7 @@ function Folded({ picks }: { picks: Choice[] }) {
     p.options.map(([v, name]) => (
       <DropdownMenuItem key={v} onClick={() => p.onChange(v)}>
         <span className="min-w-0 truncate">{name}</span>
-        {v === p.value && <Icon name="check" className="ml-auto shrink-0" />}
+        {v === p.value && <Icon className="ml-auto shrink-0" name="check" />}
       </DropdownMenuItem>
     ));
   return (
@@ -357,15 +357,15 @@ function Folded({ picks }: { picks: Choice[] }) {
         className={`${pill} min-w-11 justify-center md:hidden`}
       >
         <Icon
-          name={picks.length === 1 ? picks[0].icon : "dots"}
           className="size-4"
+          name={picks.length === 1 ? picks[0].icon : "dots"}
         />
       </DropdownMenuTrigger>
       {/* A narrow window leaves it only so much room: a long name is cut. */}
       <DropdownMenuContent
-        side="top"
         align="start"
         className="max-w-(--available-width)"
+        side="top"
       >
         {picks.length === 1 ? (
           // One alone opens on its options, under its name: no row to tap through.
@@ -384,10 +384,10 @@ function Folded({ picks }: { picks: Choice[] }) {
                 </span>
               </DropdownMenuSubTrigger>
               <DropdownMenuContent
-                side="right"
                 align="start"
-                sideOffset={4}
                 className="max-w-(--available-width)"
+                side="right"
+                sideOffset={4}
               >
                 {options(p)}
               </DropdownMenuContent>

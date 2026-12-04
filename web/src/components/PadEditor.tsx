@@ -32,9 +32,9 @@ function TaskView({ node, updateAttributes }: NodeViewProps) {
       {/* The space after the box is the one the read text has there ("[ ] words"), kept as wide (in the style: the
           editor's own sheet folds the spaces of what isn't written in). */}
       <span
+        className="shrink-0 text-ink select-none"
         contentEditable={false}
         style={{ whiteSpace: "pre" }}
-        className="shrink-0 text-ink select-none"
       >
         <TickBox
           checked={checked}
@@ -48,7 +48,7 @@ function TaskView({ node, updateAttributes }: NodeViewProps) {
 function PictureView({ node }: NodeViewProps) {
   return (
     <NodeViewWrapper as="span">
-      <Picture key={node.attrs.src} src={node.attrs.src} alt={node.attrs.alt} />
+      <Picture alt={node.attrs.alt} key={node.attrs.src} src={node.attrs.src} />
     </NodeViewWrapper>
   );
 }
@@ -309,12 +309,6 @@ export default function PadEditor(props: PadEditorProps) {
   return (
     // biome-ignore lint/a11y: a link's click; the keys' way to it is the caret and ⌘K.
     <div
-      // Not the sidebar's ⌘B.
-      onKeyDown={(e) =>
-        (e.metaKey || e.ctrlKey) &&
-        e.key.toLowerCase() === "b" &&
-        e.stopPropagation()
-      }
       // A link opens: a pad's here in the page, an address in a tab of its own.
       onClick={(e) => {
         const href = (e.target as Element).closest("a")?.getAttribute("href");
@@ -329,6 +323,12 @@ export default function PadEditor(props: PadEditorProps) {
           openTab(link.href);
         }
       }}
+      // Not the sidebar's ⌘B.
+      onKeyDown={(e) =>
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "b" &&
+        e.stopPropagation()
+      }
     >
       <EditorContent editor={editor} />
     </div>

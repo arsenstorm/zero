@@ -39,6 +39,7 @@ function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
   return (
     <span className="inline-flex items-center gap-1 rounded-md bg-ink/10 px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
       <Icon
+        className="size-[1em]"
         name={
           rest.href.endsWith("v")
             ? "media-play"
@@ -46,7 +47,6 @@ function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
               ? "file-content"
               : "image"
         }
-        className="size-[1em]"
       />
       {rest.children}
     </span>
@@ -73,8 +73,8 @@ const heading = (Tag: ElementType) =>
     }
     return (
       <Tag
-        id={line ? anchors?.slugs.get(line) : undefined}
         dir="auto"
+        id={line ? anchors?.slugs.get(line) : undefined}
         {...rest}
       />
     );
@@ -89,10 +89,10 @@ function Item({ node, className, ...rest }: ComponentProps<"li"> & Node) {
   const pad = useContext(Anchors);
   return (
     <li
-      dir="auto"
       className={
         pad && ticked(node) ? `${className ?? ""} text-faint` : className
       }
+      dir="auto"
       {...rest}
     />
   );
@@ -106,7 +106,7 @@ function TaskBox({
   ...rest
 }: ComponentProps<"input"> & Node) {
   if (type !== "checkbox") {
-    return <input type={type} checked={checked} {...rest} />;
+    return <input checked={checked} type={type} {...rest} />;
   }
   return <TickBox checked={!!checked} />;
 }
@@ -122,15 +122,15 @@ export function TickBox({
 }) {
   const look = `task-box relative mr-2 inline-block rounded-[5px] inset-ring ${checked ? "bg-ink text-on-knob inset-ring-ink" : "inset-ring-stroke"}`;
   const mark = checked && (
-    <Icon name="check" className="absolute inset-0 m-auto size-3" />
+    <Icon className="absolute inset-0 m-auto size-3" name="check" />
   );
   if (!tick) {
     return (
       <span
-        role="checkbox"
         aria-checked={checked}
         aria-readonly
         className={look}
+        role="checkbox"
       >
         {mark}
       </span>
@@ -138,11 +138,11 @@ export function TickBox({
   }
   return (
     <button
-      type="button"
-      role="checkbox"
       aria-checked={checked}
-      onClick={tick}
       className={`${look} cursor-pointer`}
+      onClick={tick}
+      role="checkbox"
+      type="button"
     >
       {mark}
     </button>
@@ -159,9 +159,9 @@ export function Linked({ text }: { text: string }) {
     return href ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
       <Anchor
-        key={i}
-        href={href}
         className="font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
+        href={href}
+        key={i}
       >
         {words}
       </Anchor>
@@ -193,9 +193,9 @@ export function Picture({
   if (shown) {
     return (
       <img
+        alt={alt ?? ""}
         data-picture
         src={shown}
-        alt={alt ?? ""}
         {...rest}
         className={`${place} block h-auto max-w-full rounded-lg border border-stroke`}
       />
@@ -203,14 +203,14 @@ export function Picture({
   }
   return (
     <span
-      data-picture
-      role="img"
       aria-label={failed ? "Zero can't show this image" : alt || "Image"}
       className={`${place} flex aspect-video w-full max-w-[480px] flex-col items-center justify-center gap-2 rounded-lg border border-stroke bg-selected text-[13px] text-muted`}
+      data-picture
+      role="img"
     >
       {failed && (
         <>
-          <Icon name="image" className="size-[18px]" />
+          <Icon className="size-[18px]" name="image" />
           Zero can't show this image
         </>
       )}
@@ -310,9 +310,9 @@ export const Prose = memo(function Prose({
   return (
     <Anchors.Provider value={anchors}>
       <Markdown
+        components={components}
         remarkPlugins={sections ? padPlugins : plugins}
         urlTransform={urlTransform}
-        components={components}
       >
         {text}
       </Markdown>

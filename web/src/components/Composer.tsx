@@ -477,15 +477,12 @@ export function Composer({
 
   return (
     <form
-      onSubmit={submit}
+      className="relative flex flex-col gap-3 rounded-[26px] bg-composer p-3.5 shadow-card"
       // The whole card focuses the words, as the Mac's: its buttons, fields and tiles keep their own clicks.
       onClick={(e) =>
         !(e.target as HTMLElement).closest(
           "button, a, input, textarea, li, [role=combobox]"
         ) && box.current?.focus()
-      }
-      onDragOver={(e) =>
-        upload && e.dataTransfer.types.includes("Files") && e.preventDefault()
       }
       // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
       onDragEnter={(e) =>
@@ -494,6 +491,9 @@ export function Composer({
         setDropping((n) => n + 1)
       }
       onDragLeave={() => setDropping((n) => Math.max(0, n - 1))}
+      onDragOver={(e) =>
+        upload && e.dataTransfer.types.includes("Files") && e.preventDefault()
+      }
       onDrop={(e) => {
         setDropping(0);
         if (!upload || !e.dataTransfer.types.includes("Files")) {
@@ -502,14 +502,14 @@ export function Composer({
         e.preventDefault();
         attach(e.dataTransfer.files);
       }}
-      className="relative flex flex-col gap-3 rounded-[26px] bg-composer p-3.5 shadow-card"
+      onSubmit={submit}
     >
       {shown.length > 0 && (
         <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
           {shown.map((a) => (
             <li
-              key={a.id}
               className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
+              key={a.id}
               title={a.error ?? a.file.name}
             >
               {kindOf(a.file.type) === "File" ? (
@@ -520,23 +520,23 @@ export function Composer({
               ) : // Not come yet (a draft's, by its path): its place kept, no broken image.
               a.preview ? (
                 <img
-                  src={a.preview}
                   alt={a.file.name}
                   className="size-full rounded-[10px] border border-stroke object-cover"
+                  src={a.preview}
                 />
               ) : (
                 <span
-                  role="img"
                   aria-label={a.file.name}
                   className="block size-full rounded-[10px] border border-stroke bg-selected"
+                  role="img"
                 />
               )}
               {!a.path && !a.error && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
                   <Icon
-                    name="loader"
-                    label="Uploading"
                     className="size-4 animate-spin text-white"
+                    label="Uploading"
+                    name="loader"
                   />
                 </span>
               )}
@@ -544,47 +544,35 @@ export function Composer({
                 <span className="absolute inset-0 rounded-[10px] ring-2 ring-red ring-inset" />
               )}
               <button
-                type="button"
                 aria-label={`Remove ${a.file.name}`}
-                onClick={() => remove(a.id)}
                 className="absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full bg-knob text-on-knob opacity-0 transition-opacity duration-150 before:absolute before:-inset-[13px] group-hover/tile:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                onClick={() => remove(a.id)}
+                type="button"
               >
-                <Icon name="xmark" className="size-2.5" />
+                <Icon className="size-2.5" name="xmark" />
               </button>
             </li>
           ))}
         </ul>
       )}
       <textarea
-        ref={box}
+        aria-activedescendant={
+          suggesting && offered.length ? `${listId}-${at}` : undefined
+        }
+        aria-autocomplete="list"
+        aria-controls={suggesting ? listId : undefined}
+        aria-expanded={suggesting}
         aria-label={label}
-        value={text}
+        autoFocus={autoFocus && !touch}
+        // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
+        className={`max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint disabled:text-faint md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
+        disabled={disabled}
+        onBlur={() => setWord(null)}
         onChange={(e) => (setText(e.target.value), look(e.target))}
-        onSelect={(e) => look(e.currentTarget)}
         // The list is read ahead, so it draws whole as "@" is typed.
         onFocus={() =>
           void (!zero.state.loops && zero.loopsList().catch(() => {}))
         }
-        onBlur={() => setWord(null)}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={suggesting}
-        aria-controls={suggesting ? listId : undefined}
-        aria-activedescendant={
-          suggesting && offered.length ? `${listId}-${at}` : undefined
-        }
-        onPaste={(e) => {
-          // As the Mac: files copied are attached (their names come as words too), but an image beside other
-          // words, as a spreadsheet's cells copy, pastes the words.
-          const pasted = [...e.clipboardData.files];
-          const words = e.clipboardData.getData("text/plain");
-          if (words && !pasted.every((file) => words.includes(file.name))) {
-            return;
-          }
-          if (attach(pasted)) {
-            e.preventDefault();
-          }
-        }}
         onKeyDown={(e) => {
           // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
           if (suggesting && !e.nativeEvent.isComposing) {
@@ -624,68 +612,80 @@ export function Composer({
             submit(undefined, now);
           }
         }}
-        placeholder={offline ?? placeholder}
-        disabled={disabled}
-        autoFocus={autoFocus && !touch}
-        rows={1}
-        readOnly={sending && files.length > 0}
+        onPaste={(e) => {
+          // As the Mac: files copied are attached (their names come as words too), but an image beside other
+          // words, as a spreadsheet's cells copy, pastes the words.
+          const pasted = [...e.clipboardData.files];
+          const words = e.clipboardData.getData("text/plain");
+          if (words && !pasted.every((file) => words.includes(file.name))) {
+            return;
+          }
+          if (attach(pasted)) {
+            e.preventDefault();
+          }
+        }}
         onScroll={(e) => setEdges(edgesOf(e.currentTarget))}
-        // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
-        className={`max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint disabled:text-faint md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
+        onSelect={(e) => look(e.currentTarget)}
+        placeholder={offline ?? placeholder}
+        readOnly={sending && files.length > 0}
+        ref={box}
+        role="combobox"
+        rows={1}
+        value={text}
       />
       {problem && (
-        <p role="alert" className="-mt-2 text-sm text-red">
+        <p className="-mt-2 text-sm text-red" role="alert">
           {problem}
         </p>
       )}
       {offline && text && (
-        <p role="status" className="-mt-2 text-sm text-faint">
+        <p className="-mt-2 text-sm text-faint" role="status">
           {offline}
         </p>
       )}
       <div className="flex items-center gap-1.5">
         {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
         <div
-          ref={picks}
-          data-picks
-          onScroll={(e) => setCut(cutOf(e.currentTarget))}
-          data-tight={tight || undefined}
           className={`flex min-w-0 flex-1 items-center gap-1.5 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 max-md:gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
+          data-picks
+          data-tight={tight || undefined}
+          onScroll={(e) => setCut(cutOf(e.currentTarget))}
+          ref={picks}
         >
-          <Popover open={adding} onOpenChange={setAdding}>
+          <Popover onOpenChange={setAdding} open={adding}>
             <PopoverTrigger
               aria-label="Add"
-              title="Add files, folders or a scratchpad"
-              disabled={disabled}
               className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover data-popup-open:bg-hover md:size-7 md:before:-inset-2"
+              disabled={disabled}
+              title="Add files, folders or a scratchpad"
             >
-              <Icon name="plus" className="size-[18px] md:size-[15px]" />
+              <Icon className="size-[18px] md:size-[15px]" name="plus" />
             </PopoverTrigger>
-            <PopoverContent side="top" sideOffset={8} className="p-1.5">
+            <PopoverContent className="p-1.5" side="top" sideOffset={8}>
               <Suspense>
                 <AddMenu
-                  session={session}
                   images={
                     upload
                       ? () => (setAdding(false), picker.current?.click())
                       : undefined
                   }
                   insert={insert}
+                  session={session}
                 />
               </Suspense>
             </PopoverContent>
           </Popover>
           {upload && (
             <input
-              ref={picker}
-              type="file"
               accept={FILES ? undefined : "image/*,video/*"}
-              multiple
               hidden
+              multiple
               onChange={(e) => {
                 attach(e.target.files ?? []);
                 e.target.value = "";
               }}
+              ref={picker}
+              type="file"
             />
           )}
           {children}
@@ -693,34 +693,34 @@ export function Composer({
         {onStop && !text.trim() && !shown.length ? (
           <Tooltip>
             <TooltipTrigger
-              type="button"
               aria-label="Stop"
-              onClick={stop}
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
+              onClick={stop}
+              type="button"
             >
-              <Icon name="media-stop" fill="glyph" className="size-3" />
+              <Icon className="size-3" fill="glyph" name="media-stop" />
             </TooltipTrigger>
             <TooltipContent>{`${stopTip ?? "Stop"} ${mac ? "⌘." : "Ctrl+."}`}</TooltipContent>
           </Tooltip>
         ) : (
           <Tooltip>
             <TooltipTrigger
+              aria-label={button.label}
+              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
               // The button's own disabled: the trigger's prop would only keep the tip shut.
               render={
                 <button
-                  type="submit"
                   disabled={button.disabled}
                   title={disabled ? button.label : undefined}
+                  type="submit"
                 />
               }
-              aria-label={button.label}
-              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
             >
               {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
               <Icon
-                name="paper-plane"
-                fill="glyph"
                 className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]"
+                fill="glyph"
+                name="paper-plane"
               />
             </TooltipTrigger>
             <TooltipContent>
@@ -735,12 +735,12 @@ export function Composer({
       </div>
       {suggesting && (
         <Suggestions
+          hover={setSelected}
           id={listId}
           items={offered}
-          selected={at}
           loading={loadingLoops}
           pick={pick}
-          hover={setSelected}
+          selected={at}
         />
       )}
       {dropping > 0 && (
@@ -758,18 +758,18 @@ function VideoTile({ src }: { src: string }) {
   return (
     <>
       <video
-        src={src}
+        className="size-full rounded-[10px] border border-stroke object-cover"
         muted
-        playsInline
-        preload="metadata"
         onLoadedMetadata={(e) =>
           Number.isFinite(e.currentTarget.duration) &&
           setSeconds(e.currentTarget.duration)
         }
-        className="size-full rounded-[10px] border border-stroke object-cover"
+        playsInline
+        preload="metadata"
+        src={src}
       />
       <span className="pointer-events-none absolute inset-0 m-auto flex size-[30px] items-center justify-center rounded-full bg-black/55 text-white">
-        <Icon name="media-play" fill="glyph" className="size-[13px]" />
+        <Icon className="size-[13px]" fill="glyph" name="media-play" />
       </span>
       {seconds !== null && (
         <span className="pointer-events-none absolute right-[5px] bottom-[5px] rounded-full bg-black/55 px-[5px] py-px text-[10px] font-semibold text-white tabular-nums">

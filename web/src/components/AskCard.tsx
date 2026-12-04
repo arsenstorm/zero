@@ -93,23 +93,23 @@ export function AskCard({
   const pager = cards.length > 1 && (
     <span className="flex shrink-0 items-center gap-0.5 text-[13px] text-muted tabular-nums">
       <button
-        type="button"
         aria-label="Previous ask"
+        className={turn}
         disabled={at === 0}
         onClick={() => setIndex(at - 1)}
-        className={turn}
+        type="button"
       >
-        <Icon name="chevron-right" className="rotate-180 size-4" />
+        <Icon className="rotate-180 size-4" name="chevron-right" />
       </button>
       {at + 1} of {cards.length}
       <button
-        type="button"
         aria-label="Next ask"
+        className={turn}
         disabled={at === cards.length - 1}
         onClick={() => setIndex(at + 1)}
-        className={turn}
+        type="button"
       >
-        <Icon name="chevron-right" className="size-4" />
+        <Icon className="size-4" name="chevron-right" />
       </button>
     </span>
   );
@@ -123,21 +123,21 @@ export function AskCard({
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
     // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
     <div
-      ref={dock}
       className={`${strip ? "px-9 md:px-16" : "px-6 md:px-12"} pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip`}
+      ref={dock}
     >
       <section
         aria-label="Ask"
         className="pointer-events-auto flex translate-y-[min(var(--below,0px),calc(100%-66px))] hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9"
       >
         {"ask" in card ? (
-          <One key={card.id} ask={card.ask} said={said} docked pager={pager} />
+          <One ask={card.ask} docked key={card.id} pager={pager} said={said} />
         ) : (
           <Allow
-            key={card.id}
             approval={card.approval}
-            session={session}
+            key={card.id}
             pager={pager}
+            session={session}
           />
         )}
       </section>
@@ -272,10 +272,10 @@ function Allow({
   // Its question and choices always in view: only the lines of what it would run give way, folded, and scroll in their
   // box.
   return (
-    <div data-ask className={`flex min-h-0 flex-col ${tight}`}>
+    <div className={`flex min-h-0 flex-col ${tight}`} data-ask>
       <div className="flex shrink-0 flex-col gap-0.5">
         <div className="flex items-start justify-between gap-2">
-          <h2 ref={title} tabIndex={-1} className={heading}>
+          <h2 className={heading} ref={title} tabIndex={-1}>
             {question}
           </h2>
           {pager}
@@ -290,11 +290,11 @@ function Allow({
         {approval.choices.map((choice, index) => (
           <li key={choice.id}>
             <Row
-              tight
               carry={carriesFocus(approval)}
               number={index + 1}
-              picked={picked}
               onClick={() => pick(index)}
+              picked={picked}
+              tight
             >
               <span className="text-[15px]">{choice.label}</span>
             </Row>
@@ -302,7 +302,7 @@ function Allow({
         ))}
       </ol>
       {error && (
-        <p role="alert" className="shrink-0 text-sm text-red">
+        <p className="shrink-0 text-sm text-red" role="alert">
           {error}
         </p>
       )}
@@ -322,9 +322,9 @@ function Whole({ text, docked }: { text: string; docked?: boolean }) {
       {text.split("\n").map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lines of a text that never changes
         <span
-          key={index}
-          dir="ltr"
           className="block border-l-2 border-transparent pl-4 -indent-4 whitespace-break-spaces break-all [unicode-bidi:bidi-override]"
+          dir="ltr"
+          key={index}
         >
           {line || " "}
         </span>
@@ -360,20 +360,20 @@ function Folded({ title, text }: { title?: string; text: string }) {
         </p>
       )}
       <pre
+        className="min-h-0 overflow-auto overscroll-contain px-3 font-mono text-[13px] leading-relaxed whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
+        data-more={more || undefined}
+        onScroll={measure}
         ref={code}
         // Focusable, so a keyboard scrolls it too (Safari doesn't make scrolling boxes focusable on its own).
         tabIndex={0}
-        onScroll={measure}
-        data-more={more || undefined}
-        className="min-h-0 overflow-auto overscroll-contain px-3 font-mono text-[13px] leading-relaxed whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
       >
         {all || lines.length <= fold ? text : lines.slice(0, fold).join("\n")}
       </pre>
       {lines.length > fold && (
         <button
-          type="button"
-          onClick={() => setAll(!all)}
           className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5 hover:text-ink"
+          onClick={() => setAll(!all)}
+          type="button"
         >
           {all ? "Show less" : `Show all ${lines.length} lines`}
         </button>
@@ -406,14 +406,14 @@ function Row({
   const ref = useCarried<HTMLButtonElement>(carry);
   return (
     <button
+      className={`flex w-full items-start gap-3 rounded-xl bg-selected px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
+      disabled={picked !== null || off}
+      onClick={onClick}
       ref={number === 1 ? ref : undefined}
       type="button"
-      onClick={onClick}
-      disabled={picked !== null || off}
-      className={`flex w-full items-start gap-3 rounded-xl bg-selected px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
     >
       {keyed && number <= 9 && (
-        <Key number={number} chosen={picked === number - 1} />
+        <Key chosen={picked === number - 1} number={number} />
       )}
       <span
         className={`flex min-w-0 flex-1 ${tight ? "flex-wrap items-baseline gap-x-2" : "flex-col gap-0.5"}`}
@@ -422,9 +422,9 @@ function Row({
       </span>
       {picked === number - 1 && (
         <Icon
-          name="loader"
-          label="Sending"
           className="mt-0.5 size-4 shrink-0 animate-spin text-muted"
+          label="Sending"
+          name="loader"
         />
       )}
     </button>
@@ -502,8 +502,8 @@ export function One({
       {live && <RunPill ask={ask} />}
       {left !== null && (
         <span
-          role="timer"
           className="w-[86px] shrink-0 pt-0.5 text-right text-[13px] text-muted tabular-nums"
+          role="timer"
         >
           {ended
             ? "Ended"
@@ -519,12 +519,12 @@ export function One({
     >
       About
       <Link
-        to="/t/$id"
-        params={{ id: askTask(ask) }}
+        className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
         hash={ask.about.item}
+        params={{ id: askTask(ask) }}
         // The ask it came from, for the conversation's way back to it ("Back to the ask").
         state={{ ask: ask.id } as never}
-        className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
+        to="/t/$id"
       >
         {ask.about.title}
       </Link>
@@ -533,12 +533,12 @@ export function One({
   const onlyThere = ask.mcp
     ? "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked: an MCP server is added only there."
     : "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked.";
-  const lock = <Icon name="lock" className="mt-px size-3.5 shrink-0" />;
+  const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
 
   return (
     <div
-      data-ask
       className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
+      data-ask
     >
       {docked && live ? (
         // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
@@ -559,7 +559,7 @@ export function One({
         <div className="flex flex-col gap-0.5">
           {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 ref={title} tabIndex={-1} className={heading}>
+            <h2 className={heading} ref={title} tabIndex={-1}>
               {ask.title}
             </h2>
             {about}
@@ -573,7 +573,7 @@ export function One({
       ) : (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
-            <h2 ref={title} tabIndex={-1} className={heading}>
+            <h2 className={heading} ref={title} tabIndex={-1}>
               {ask.title}
             </h2>
             {state}
@@ -593,7 +593,7 @@ export function One({
         <>
           {ask.command &&
             (ask.kind === "run" ? (
-              <Whole text={ask.command} docked={docked} />
+              <Whole docked={docked} text={ask.command} />
             ) : (
               <Folded text={ask.command} />
             ))}
@@ -603,12 +603,12 @@ export function One({
                 aria-hidden
                 className="mt-px flex size-5 shrink-0 items-center justify-center"
               >
-                <Icon name="lock" className="size-4" />
+                <Icon className="size-4" name="lock" />
               </span>
               {ask.terms}
             </p>
           )}
-          {ask.output && <Folded title="Output" text={ask.output} />}
+          {ask.output && <Folded text={ask.output} title="Output" />}
         </>
       )}
       {ask.state !== "waiting" ? null : docked &&
@@ -636,19 +636,19 @@ export function One({
               {typing !== null && (
                 <div className="basis-full">
                   <Words
-                    placeholder={ask.options[typing]}
                     busy={picked === typing}
                     onSend={(text) =>
                       act(typing, () => zero.answer(ask.id, typing, text))
                     }
+                    placeholder={ask.options[typing]}
                   />
                 </div>
               )}
               <Answers
-                options={ask.options}
                 open={typing}
-                picked={picked}
+                options={ask.options}
                 pick={pick}
+                picked={picked}
               />
             </>
           )}
@@ -659,7 +659,7 @@ export function One({
             aria-hidden
             className="mt-px flex size-5 shrink-0 items-center justify-center"
           >
-            <Icon name="lock" className="size-4" />
+            <Icon className="size-4" name="lock" />
           </span>
           {onlyThere}
         </p>
@@ -671,24 +671,24 @@ export function One({
             typing === index ? (
               <li key={option}>
                 <Words
-                  number={keyed ? index + 1 : undefined}
-                  placeholder={option}
                   busy={picked === index}
+                  number={keyed ? index + 1 : undefined}
                   onSend={(text) =>
                     act(index, () => zero.answer(ask.id, index, text))
                   }
+                  placeholder={option}
                 />
               </li>
             ) : (
               <li key={option}>
                 <Row
-                  tight={docked}
                   carry={carriesFocus(ask)}
-                  number={index + 1}
                   keyed={keyed}
-                  picked={picked}
+                  number={index + 1}
                   off={ended}
                   onClick={() => pick(index)}
+                  picked={picked}
+                  tight={docked}
                 >
                   <span
                     className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
@@ -696,7 +696,7 @@ export function One({
                     {option}
                   </span>
                   {notes(index).map((note) => (
-                    <span key={note} className="text-[13px] text-muted">
+                    <span className="text-[13px] text-muted" key={note}>
                       {note}
                     </span>
                   ))}
@@ -707,13 +707,13 @@ export function One({
         </ol>
       ) : (
         <Words
-          placeholder="Reply"
           busy={picked !== null}
           onSend={(text) => act(null, () => zero.reply(ask.id, text))}
+          placeholder="Reply"
         />
       )}
       {error && (
-        <p role="alert" className="text-sm text-red">
+        <p className="text-sm text-red" role="alert">
           {error}
         </p>
       )}
@@ -741,17 +741,17 @@ function Why({ text }: { text: string }) {
   return (
     <div className="flex items-baseline gap-2">
       <p
-        ref={words}
         className={`min-w-0 flex-1 text-sm text-muted wrap-anywhere ${all ? "text-pretty whitespace-pre-wrap" : "line-clamp-1"}`}
+        ref={words}
       >
         <Linked text={text} />
       </p>
       {(cut || all) && (
         <button
-          type="button"
           aria-expanded={all}
-          onClick={() => setAll(!all)}
           className="relative shrink-0 text-[13px] font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2 hover:text-ink"
+          onClick={() => setAll(!all)}
+          type="button"
         >
           {all ? "Less" : "More"}
         </button>
@@ -776,13 +776,13 @@ function Answers({
 }) {
   const button = (index: number) => (
     <button
-      key={options[index]}
-      type="button"
-      disabled={picked !== null}
-      onClick={() => pick(index)}
       className={`relative h-8 rounded-lg px-3 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out active:scale-[0.96] disabled:cursor-default pointer-coarse:h-11 pointer-coarse:px-4 ${
         index === 0 ? "bg-knob text-on-knob" : "hover:bg-hover"
       } ${picked !== null && picked !== index ? "opacity-40" : ""}`}
+      disabled={picked !== null}
+      key={options[index]}
+      onClick={() => pick(index)}
+      type="button"
     >
       {options[index].replace(/(…|\.\.\.)$/, "")}
     </button>
@@ -831,12 +831,12 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
   return (
     <>
       <pre
-        ref={box}
         aria-label="Output"
-        // Focusable, so a keyboard scrolls it too.
-        tabIndex={0}
         // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
         className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px]`}
+        ref={box}
+        // Focusable, so a keyboard scrolls it too.
+        tabIndex={0}
       >
         {docked ? (
           output || <span className="text-faint">No output yet</span>
@@ -864,17 +864,20 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
     <>
       {error && (
         <p
-          role="alert"
           className={`text-[13px] text-red ${quiet ? "shrink-0" : "-mt-2"}`}
+          role="alert"
         >
           Zero couldn't stop it: {error}
         </p>
       )}
       <button
-        ref={carry}
-        type="button"
         // aria-disabled, not disabled: a disabled button drops the focus.
         aria-disabled={stopping || undefined}
+        className={
+          quiet
+            ? "relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium text-red transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50"
+            : "h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
+        }
         onClick={() => {
           if (stopping) {
             return;
@@ -886,11 +889,8 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
             setError(e instanceof Error ? e.message : String(e));
           });
         }}
-        className={
-          quiet
-            ? "relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium text-red transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50"
-            : "h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
-        }
+        ref={carry}
+        type="button"
       >
         Stop
       </button>
@@ -902,7 +902,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
 function RunPill({ ask }: { ask: Ask }) {
   return (
     <span className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-selected px-2 text-[12px] font-medium text-muted">
-      <Icon name="loader" className="size-3 animate-spin" />
+      <Icon className="size-3 animate-spin" name="loader" />
       {ask.state === "running" ? "Running" : "Starting"}
     </span>
   );
@@ -916,7 +916,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
         chosen ? "bg-knob text-on-knob" : "bg-key text-ink"
       }`}
     >
-      {chosen ? <Icon name="check" className="size-3" /> : number}
+      {chosen ? <Icon className="size-3" name="check" /> : number}
     </span>
   );
 }
@@ -941,27 +941,27 @@ function Words({
   };
   return (
     <form
-      onSubmit={submit}
       className="flex items-center gap-3 rounded-xl bg-selected py-1.5 pr-1.5 pl-3"
+      onSubmit={submit}
     >
-      {number && <Key number={number} chosen={false} />}
+      {number && <Key chosen={false} number={number} />}
       <input
-        data-1p-ignore
         aria-label={placeholder.replace(/…|\.\.\.$/, "")}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={placeholder}
         // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
         // the keyboard would rise over the card.
         autoFocus={
           number !== undefined || !matchMedia("(pointer: coarse)").matches
         }
         className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px] pointer-coarse:text-base"
+        data-1p-ignore
+        onChange={(e) => setText(e.target.value)}
+        placeholder={placeholder}
+        value={text}
       />
       <button
-        type="submit"
-        disabled={!text.trim() || busy}
         className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-4 text-sm font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-30"
+        disabled={!text.trim() || busy}
+        type="submit"
       >
         {busy ? "Sending…" : "Send"}
       </button>

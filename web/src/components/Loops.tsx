@@ -90,47 +90,47 @@ export function LoopsPage() {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
           <h1 className={`${crumbs} max-md:hidden`}>Loops</h1>
           <label className={searchField}>
-            <Icon name="magnifier" className="size-3.5 shrink-0" />
+            <Icon className="size-3.5 shrink-0" name="magnifier" />
             <input
-              data-1p-ignore
-              type="search"
               aria-label="Search loops"
-              placeholder="Search loops"
-              value={search}
+              autoComplete="off"
+              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+              data-1p-ignore
               disabled={!here?.length}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+              placeholder="Search loops"
               spellCheck={false}
-              autoComplete="off"
-              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+              type="search"
+              value={search}
             />
           </label>
-          <ViewToggle view={view} set={setView} />
+          <ViewToggle set={setView} view={view} />
           <button
-            type="button"
             aria-label="New loop"
-            title="New loop"
-            onClick={() => setNaming(true)}
             className={`${iconButton} md:-mr-2`}
+            onClick={() => setNaming(true)}
+            title="New loop"
+            type="button"
           >
-            <Icon name="compose" className="size-4" />
+            <Icon className="size-4" name="compose" />
           </button>
         </div>
         {here && !here.length ? (
           <EmptyState
+            detail="A loop is an instruction an agent follows when a message names it as @name."
             fill
             title="No loops yet"
-            detail="A loop is an instruction an agent follows when a message names it as @name."
           />
         ) : failed ? (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             Zero couldn't list them: {failed}
           </p>
         ) : !here && !kept ? null : (
           <Skeleton
             data={found ?? null}
-            sample={bones}
             label="Loading the loops"
+            sample={bones}
           >
             {(list) =>
               list.length ? (
@@ -138,8 +138,8 @@ export function LoopsPage() {
                   {list.map((l) => (
                     <LoopCard
                       key={l.name}
-                      loop={l}
                       look={views[view]}
+                      loop={l}
                       remove={() => setDeleting(l.name)}
                     />
                   ))}
@@ -156,15 +156,15 @@ export function LoopsPage() {
       {naming && (
         <NewLoop
           loops={all ?? []}
-          onClose={() => setNaming(false)}
           made={(name) => navigate({ to: "/loops/$name", params: { name } })}
+          onClose={() => setNaming(false)}
         />
       )}
       {deleting && (
         <DeleteLoop
+          gone={() => {}}
           name={deleting}
           onClose={() => setDeleting(null)}
-          gone={() => {}}
         />
       )}
     </div>
@@ -199,14 +199,14 @@ function LoopCard({
   const sampled = sample.includes(loop);
   const row = (
     <li className={look.item}>
-      <Icon name="repeat" className={look.icon} />
+      <Icon className={look.icon} name="repeat" />
       <span className={`${look.title} shrink-0`}>@{loop.name}</span>
       <span className={`${look.detail} pr-9`}>{loop.description}</span>
       <Link
-        to="/loops/$name"
-        params={{ name: loop.name }}
         aria-label={`@${loop.name}`}
         className={look.cover}
+        params={{ name: loop.name }}
+        to="/loops/$name"
       />
       {!sampled && (
         <DropdownMenu>
@@ -214,7 +214,7 @@ function LoopCard({
             aria-label={`More for @${loop.name}`}
             className={look.dots}
           >
-            <Icon name="dots" className="size-4" />
+            <Icon className="size-4" name="dots" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
@@ -236,9 +236,8 @@ function DeleteLoop({
 }) {
   return (
     <Confirm
-      title={`Delete @${name}?`}
-      detail="It goes at once: a loop has no trash."
       action="Delete"
+      detail="It goes at once: a loop has no trash."
       onClose={onClose}
       // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
       run={async () => {
@@ -247,6 +246,7 @@ function DeleteLoop({
           .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
         gone();
       }}
+      title={`Delete @${name}?`}
     />
   );
 }
@@ -281,35 +281,35 @@ export function NewLoop({
   }
   const said = refused;
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={submit}>
           <DialogTitle>New loop</DialogTitle>
           <input
-            data-1p-ignore
             aria-label="Name"
+            autoComplete="off"
+            autoFocus
+            className={field}
+            data-1p-ignore
+            onChange={(e) => setTyped(e.target.value)}
             placeholder="Name"
             value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            autoFocus
-            autoComplete="off"
-            className={field}
           />
           {/* The name it will have, or why it can't, beside the buttons: it never moves the field. */}
           <div className="flex items-center gap-2">
             <p
-              role={said ? "alert" : undefined}
               className={`min-w-0 flex-1 truncate text-[12px] ${said ? "text-red" : "text-muted"}`}
+              role={said ? "alert" : undefined}
             >
               {said ?? (name ? `@${name}` : " ")}
             </p>
-            <DialogClose type="button" className={button}>
+            <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
             <button
-              type="submit"
-              disabled={!name || !!refused}
               className={primary}
+              disabled={!name || !!refused}
+              type="submit"
             >
               Create
             </button>

@@ -24,9 +24,9 @@ function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
   const [name, tint] = icons[state] ?? icons.idle;
   return (
     <Icon
-      name={name}
-      fill={state === "paused" ? "outline" : "glyph"}
       className={`${size === "pill" ? "size-3" : state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5"} ${tint}`}
+      fill={state === "paused" ? "outline" : "glyph"}
+      name={name}
     />
   );
 }
@@ -39,7 +39,7 @@ export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
       className="flex size-5 shrink-0 items-center justify-center md:size-3.5"
       title={why ?? stateTitle(state)}
     >
-      <Glyph state={state} size="row" />
+      <Glyph size="row" state={state} />
       <span className="sr-only">{stateTitle(state)}</span>
     </span>
   );
@@ -59,7 +59,7 @@ export function StatePill({ state }: { state: BoardState }) {
     <span
       className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${tint.split(" ")[0]} bg-current/12`}
     >
-      <Glyph state={state} size="pill" />
+      <Glyph size="pill" state={state} />
       <span>{terminal ? `In ${terminal}` : stateTitle(state)}</span>
     </span>
   );

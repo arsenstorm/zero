@@ -53,10 +53,10 @@ export function GitSection({
     });
   }
   return (
-    <Section title="Git" hides={git.enabled ? undefined : ["Signing key"]}>
+    <Section hides={git.enabled ? undefined : ["Signing key"]} title="Git">
       <Row
-        title="Agents commit as their own account"
         detail="Agents sign commits with their own key, not yours."
+        title="Agents commit as their own account"
       >
         <Switch
           label="Agents commit as their own account"
@@ -66,17 +66,17 @@ export function GitSection({
       </Row>
       {git.enabled && (
         <Row
-          title={git.login || "Account"}
           detail={
             git.email
               ? `${git.name} · ${git.email}`
               : "The GitHub account that commits and signs."
           }
+          title={git.login || "Account"}
         >
           <button
-            type="button"
-            onClick={() => setChoosing(true)}
             className={control}
+            onClick={() => setChoosing(true)}
+            type="button"
           >
             {git.login ? "Change" : "Choose"}
           </button>
@@ -84,21 +84,21 @@ export function GitSection({
       )}
       {git.enabled && (
         <Row
-          title="Signing key"
           detail={
             key
               ? (keyTitle ?? short(key))
               : "None yet: until Zero has one, agents commit as you."
           }
+          title="Signing key"
         >
           {key && git.login && keyTitle !== undefined && (
             <span
+              className={`shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}
               title={
                 keyTitle
                   ? "One of the account's signing keys: its commits show as Verified"
                   : "Add it to the account as a signing key, or its commits show as Unverified"
               }
-              className={`shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}
             >
               {keyTitle ? `On ${git.login}` : `Not on ${git.login}`}
             </span>
@@ -108,8 +108,8 @@ export function GitSection({
       {choosing && (
         <Account
           kept={git.login}
-          use={use}
           onClose={() => setChoosing(false)}
+          use={use}
         />
       )}
     </Section>
@@ -149,9 +149,9 @@ function Account({
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={submit}>
           <div className="flex flex-col gap-1.5">
             <DialogTitle>GitHub account</DialogTitle>
             <DialogDescription>
@@ -160,30 +160,30 @@ function Account({
             </DialogDescription>
           </div>
           <input
-            data-1p-ignore
             aria-label="GitHub account"
-            value={login}
+            autoComplete="off"
+            className={field}
+            data-1p-ignore
             onChange={(e) => setLogin(e.target.value)}
             placeholder="login"
-            autoComplete="off"
             spellCheck={false}
-            className={field}
+            value={login}
           />
           {/* Its line kept: the buttons don't move when it shows. */}
           <p
-            role="alert"
             className="-my-2 min-h-5 text-sm text-pretty text-red"
+            role="alert"
           >
             {error}
           </p>
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" disabled={busy} className={button}>
+            <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
             <button
-              type="submit"
-              disabled={busy || !login.trim()}
               className={primary}
+              disabled={busy || !login.trim()}
+              type="submit"
             >
               {busy ? "Looking it up…" : "Use"}
             </button>

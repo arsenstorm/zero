@@ -37,10 +37,10 @@ export function Confirm({
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent
-        initialFocus={cancel}
         className="w-[min(360px,calc(100vw-2rem))]"
+        initialFocus={cancel}
       >
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2 wrap-anywhere">
@@ -49,15 +49,15 @@ export function Confirm({
           <DialogDescription>{detail}</DialogDescription>
         </div>
         {error && (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             {error}
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <DialogClose ref={cancel} disabled={busy} className={button}>
+          <DialogClose className={button} disabled={busy} ref={cancel}>
             Cancel
           </DialogClose>
-          <button type="button" disabled={busy} onClick={go} className={danger}>
+          <button className={danger} disabled={busy} onClick={go} type="button">
             {action}
           </button>
         </div>

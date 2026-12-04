@@ -93,21 +93,21 @@ export default function FilesPanel({
 
   return (
     <aside
-      ref={pane.ref}
-      onKeyDown={pane.onKeyDown}
-      hidden={hidden}
       aria-label="The task's files"
       className="fixed inset-0 z-30 flex flex-col bg-page pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[min(50%,760px)] md:shrink-0 md:border-l md:border-line md:pt-0"
+      hidden={hidden}
+      onKeyDown={pane.onKeyDown}
+      ref={pane.ref}
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 md:h-[38px]">
-        <div role="tablist" className="flex gap-0.5">
+        <div className="flex gap-0.5" role="tablist">
           {(["changes", "files"] as const).map((t) => (
             <button
-              key={t}
-              role="tab"
               aria-selected={tab === t}
-              onClick={() => setTab(t)}
               className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-hover aria-selected:bg-selected aria-selected:text-ink md:h-7"
+              key={t}
+              onClick={() => setTab(t)}
+              role="tab"
             >
               {t === "changes" ? "Changes" : "Files"}
               {t === "changes" && changes?.repo && (
@@ -121,42 +121,42 @@ export default function FilesPanel({
         <div className="flex-1" />
         {tab === "changes" && changes?.repo && (
           <button
-            onClick={() => setBase(base === "head" ? "turn" : "head")}
+            className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover disabled:opacity-50 md:h-7"
             disabled={!changes.turn}
+            onClick={() => setBase(base === "head" ? "turn" : "head")}
             title={
               changes.turn
                 ? "Changes since the last commit, or since the latest message"
                 : "Zero kept no snapshot of the latest message"
             }
-            className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover disabled:opacity-50 md:h-7"
           >
             {base === "head" ? "Since commit" : "This turn"}
           </button>
         )}
         {tab === "changes" && showing && (
           <button
-            onClick={() => setSplit(!split)}
             aria-pressed={split}
             className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover aria-pressed:text-ink md:h-7"
+            onClick={() => setSplit(!split)}
           >
             {split ? "Split" : "Unified"}
           </button>
         )}
         <button
-          onClick={pane.close}
           aria-label="Close the files"
           className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7"
+          onClick={pane.close}
         >
-          <Icon name="xmark" className="size-4" />
+          <Icon className="size-4" name="xmark" />
         </button>
       </div>
 
       {showing && (
         <button
-          onClick={() => (setOpen(null), setSelection(null))}
           className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 pointer-coarse:h-11 text-left text-[13px] text-muted hover:text-ink"
+          onClick={() => (setOpen(null), setSelection(null))}
         >
-          <Icon name="chevron-right" className="size-3.5 rotate-180" />
+          <Icon className="size-3.5 rotate-180" name="chevron-right" />
           <span className="truncate">
             {tab === "changes" ? "All changes" : "All files"}
           </span>
@@ -165,32 +165,32 @@ export default function FilesPanel({
 
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
         {problem ? (
-          <p role="alert" className="px-4 py-6 text-sm text-muted">
+          <p className="px-4 py-6 text-sm text-muted" role="alert">
             Zero can't read this task's folder: {problem}
           </p>
         ) : tab === "changes" ? (
           showing ? (
             <Guarded key={`${base} ${showing}`} path={showing}>
               <ChangeDiff
-                session={session}
-                path={showing}
                 base={base}
-                split={split}
                 fresh={fresh}
-                select={(range, source) =>
-                  setSelection(range ? { path: showing, range, source } : null)
-                }
                 openFile={() => (
                   setTab("files"), setOpen({ tab: "files", path: showing })
                 )}
+                path={showing}
+                select={(range, source) =>
+                  setSelection(range ? { path: showing, range, source } : null)
+                }
+                session={session}
+                split={split}
               />
             </Guarded>
           ) : (
             <ChangeList
-              changes={changes}
-              rows={rows}
               base={base}
+              changes={changes}
               open={(path) => setOpen({ tab: "changes", path })}
+              rows={rows}
             />
           )
         ) : (
@@ -198,23 +198,23 @@ export default function FilesPanel({
             {showing && (
               <Guarded key={showing} path={showing}>
                 <FileView
-                  session={session}
-                  path={showing}
                   fresh={fresh}
+                  path={showing}
                   select={(range, source) =>
                     setSelection(
                       range ? { path: showing, range, source } : null
                     )
                   }
+                  session={session}
                 />
               </Guarded>
             )}
             {/* Kept while a file is open, so going back finds the folders as they were left. */}
             <div hidden={!!showing}>
               <Tree
-                session={session}
                 fresh={fresh}
                 open={(path) => setOpen({ tab: "files", path })}
+                session={session}
               />
             </div>
           </>
@@ -224,8 +224,8 @@ export default function FilesPanel({
       {selection && (
         <div className="flex shrink-0 justify-end border-t border-line p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
           <button
-            onClick={send}
             className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-full bg-knob px-4 text-[13px] font-medium text-on-knob"
+            onClick={send}
           >
             Send{" "}
             {selection.range.start === selection.range.end
@@ -252,8 +252,8 @@ function Mark({ status }: { status: Status }) {
   const [letter, color] = marks[status] ?? ["?", "text-muted"];
   return (
     <span
-      title={status}
       className={`w-3 shrink-0 text-center font-mono text-[12px] font-semibold ${color}`}
+      title={status}
     >
       {letter}
     </span>
@@ -297,8 +297,8 @@ function ChangeList({
         return (
           <li key={row.path}>
             <button
-              onClick={() => open(row.path)}
               className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11"
+              onClick={() => open(row.path)}
             >
               <Mark status={row.status} />
               <span
@@ -388,8 +388,8 @@ function ChangeDiff({
         <p>This diff is too large to show here.</p>
         {diff.status !== "deleted" && (
           <button
-            onClick={openFile}
             className="font-medium text-ink underline decoration-dashed underline-offset-4"
+            onClick={openFile}
           >
             Read the file
           </button>
@@ -413,13 +413,13 @@ function ChangeDiff({
         };
   return (
     <Diff
-      shown={shown}
-      split={split}
-      selected={range}
       onSelect={(r) => {
         setRange(r);
         select(r, source);
       }}
+      selected={range}
+      shown={shown}
+      split={split}
     />
   );
 }
@@ -474,21 +474,21 @@ function FileView({
   return (
     <>
       <Diff
-        shown={{ file: { name: path, contents } }}
-        selected={range}
         onSelect={(r) => {
           setRange(r);
           select(r, { text: contents });
         }}
+        selected={range}
+        shown={{ file: { name: path, contents } }}
       />
       {text.more !== undefined && (
         <button
+          className="m-3 text-[13px] font-medium text-muted hover:text-ink"
           onClick={() =>
             readFile(session, path, text.more).then((next) =>
               setText({ ...next, at: 0, text: contents + (next.text ?? "") })
             )
           }
-          className="m-3 text-[13px] font-medium text-muted hover:text-ink"
         >
           Read more ({size(text.size - text.more)} left)
         </button>
@@ -559,14 +559,14 @@ function Tree({
       return (
         <li key={full}>
           <button
-            onClick={() => (dir ? toggle(full) : open(full))}
             aria-expanded={dir ? expanded.has(full) : undefined}
             className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
+            onClick={() => (dir ? toggle(full) : open(full))}
             style={{ paddingLeft: 12 + depth * 14 }}
           >
             <Icon
-              name={dir ? "chevron-right" : "code"}
               className={`size-3.5 shrink-0 text-faint ${dir && expanded.has(full) ? "rotate-90" : ""}`}
+              name={dir ? "chevron-right" : "code"}
             />
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
             {entry.status && <Mark status={entry.status} />}
@@ -586,9 +586,9 @@ function Tree({
       <ul className="py-1">{rows("", 0)}</ul>
       <label className="flex items-center gap-2 px-3 py-3 text-[13px] text-muted">
         <input
-          type="checkbox"
           checked={ignored}
           onChange={(e) => setIgnored(e.target.checked)}
+          type="checkbox"
         />
         Show ignored files
       </label>

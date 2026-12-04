@@ -68,9 +68,9 @@ export function InboxSidebar() {
 
   return (
     <Sidebar
+      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
       collapsible="icon"
       render={<nav aria-label="Inbox" />}
-      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
     >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Inbox</h1>
@@ -80,17 +80,17 @@ export function InboxSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Waiting on you"
               isActive={place === "waiting"}
               render={
                 <Link
-                  to="/inbox"
-                  search={{}}
                   aria-current={place === "waiting" ? "page" : undefined}
+                  search={{}}
+                  to="/inbox"
                 />
               }
+              tooltip="Waiting on you"
             >
-              <Icon name="hand-3" className="size-[17px]" />
+              <Icon className="size-[17px]" name="hand-3" />
               Waiting on you
             </SidebarMenuButton>
             {pending.length > 0 && (
@@ -101,17 +101,17 @@ export function InboxSidebar() {
           {(!read || answered(asks).length > 0) && (
             <SidebarMenuItem>
               <SidebarMenuButton
-                tooltip="Answered"
                 isActive={place === "answered"}
                 render={
                   <Link
-                    to="/inbox"
-                    search={{ show: "answered" }}
                     aria-current={place === "answered" ? "page" : undefined}
+                    search={{ show: "answered" }}
+                    to="/inbox"
                   />
                 }
+                tooltip="Answered"
               >
-                <Icon name="circle-check" className="size-[17px]" />
+                <Icon className="size-[17px]" name="circle-check" />
                 Answered
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -125,14 +125,14 @@ export function InboxSidebar() {
           </SidebarGroup>
           {loading ? (
             <Skeleton
+              className="px-2.5"
               data={null}
+              label="Loading the agents"
               sample={[
                 "A task's name",
                 "A longer task's name",
                 "A task's name too",
               ]}
-              label="Loading the agents"
-              className="px-2.5"
             >
               {(names) => (
                 <SidebarMenu>
@@ -148,14 +148,23 @@ export function InboxSidebar() {
             </Skeleton>
           ) : (
             <SidebarMenu
-              ref={fades}
               aria-label="Agents"
               className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3"
+              ref={fades}
             >
               {[...agents].map(([id, count]) => (
                 <SidebarMenuItem key={id}>
                   <TaskLinkMenu id={id}>
                     <SidebarMenuButton
+                      className="pr-[42px] pl-[39px]"
+                      isActive={open.agent === id}
+                      render={
+                        <Link
+                          aria-current={open.agent === id ? "page" : undefined}
+                          search={{ agent: id }}
+                          to="/inbox"
+                        />
+                      }
                       tooltip={plain(
                         onMac(
                           name(id),
@@ -163,20 +172,11 @@ export function InboxSidebar() {
                           devices
                         )
                       )}
-                      isActive={open.agent === id}
-                      render={
-                        <Link
-                          to="/inbox"
-                          search={{ agent: id }}
-                          aria-current={open.agent === id ? "page" : undefined}
-                        />
-                      }
-                      className="pr-[42px] pl-[39px]"
                     >
                       <OnMac
-                        name={name(id)}
-                        mac={mac(id)}
                         className="flex-1 icons:sr-only"
+                        mac={mac(id)}
+                        name={name(id)}
                       />
                       <StateIcon state={state(id)} />
                     </SidebarMenuButton>

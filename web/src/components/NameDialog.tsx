@@ -35,39 +35,39 @@ export function NameDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent
-        finalFocus={finalFocus}
         className="w-[min(440px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
       >
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={submit}>
           <DialogTitle className="line-clamp-2 wrap-anywhere">
             {title}
           </DialogTitle>
           <input
-            data-1p-ignore
             aria-label="Name"
-            placeholder={placeholder}
-            value={name}
+            autoComplete="off"
+            autoFocus
+            className={field}
+            data-1p-ignore
             onChange={(e) => setName(e.target.value)}
             onFocus={(e) => e.target.select()}
-            autoFocus
-            autoComplete="off"
-            className={field}
+            placeholder={placeholder}
+            value={name}
           />
           {error && (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
+            <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
             <button
-              type="submit"
-              disabled={busy || !name.trim() || name.trim() === value}
               className={primary}
+              disabled={busy || !name.trim() || name.trim() === value}
+              type="submit"
             >
               {label}
             </button>

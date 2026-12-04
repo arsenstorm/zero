@@ -10,7 +10,7 @@ const rows = (
     className="mb-5 flex flex-col divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke [mask-image:linear-gradient(to_bottom,black,transparent)]"
   >
     {[44, 62, 38].map((width) => (
-      <div key={width} className="flex h-[41px] items-center gap-4 px-4">
+      <div className="flex h-[41px] items-center gap-4 px-4" key={width}>
         <span className={`h-2 ${bar}`} style={{ width: `${width}%` }} />
         <span className="flex-1" />
         <span className={`h-2 w-12 ${bar}`} />
@@ -31,14 +31,14 @@ const pages = (
       "left-1/2 top-0 -translate-x-1/2 bg-raised",
     ].map((place) => (
       <span
-        key={place}
         className={`absolute flex h-[150px] w-[112px] origin-bottom flex-col gap-2 rounded-xl border border-stroke p-3.5 ${place}`}
+        key={place}
       >
         <span className={`mb-0.5 h-2 w-1/2 ${bar}`} />
         {[92, 100, 84, 96, 58].map((width) => (
           <span
-            key={width}
             className={`h-2 ${bar}`}
+            key={width}
             style={{ width: `${width}%` }}
           />
         ))}

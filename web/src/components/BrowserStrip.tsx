@@ -73,8 +73,8 @@ export function BrowserStrip({
     >
       <div className="box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium text-muted md:h-7">
         <Icon
-          name={driving.stopped ? "media-stop" : "globe"}
           className="size-3 shrink-0"
+          name={driving.stopped ? "media-stop" : "globe"}
         />
         <h2
           className={`min-w-0 truncate ${driving.stopped || driving.held ? "" : "text-ink"}`}
@@ -85,15 +85,15 @@ export function BrowserStrip({
         <span className="-mr-1.5 ml-auto flex shrink-0">
           {driving.stopped || driving.held ? (
             <Action
-              title="Let the agent use the browser again"
               onClick={handBack}
+              title="Let the agent use the browser again"
             >
               Hand back
             </Action>
           ) : (
             <Action
-              title="Use the tab yourself: the agent can't act in it until you hand it back"
               onClick={() => control("hold", { held: { tab: 0, title: "" } })}
+              title="Use the tab yourself: the agent can't act in it until you hand it back"
             >
               Take over
             </Action>
@@ -101,8 +101,8 @@ export function BrowserStrip({
           {/* The lead's rule: Stop stays while the user holds the tab too, as the user's brake. */}
           {!driving.stopped && (
             <Action
-              title="Stop the agent and its browser"
               onClick={() => control("stop", { stopped: true })}
+              title="Stop the agent and its browser"
             >
               Stop
             </Action>
@@ -124,10 +124,10 @@ function Action({
 }) {
   return (
     <button
-      type="button"
-      title={title}
-      onClick={onClick}
       className="relative h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
+      onClick={onClick}
+      title={title}
+      type="button"
     >
       {children}
     </button>

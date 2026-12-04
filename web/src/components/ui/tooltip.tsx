@@ -22,9 +22,9 @@ function TooltipContent({
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Positioner
+        className="z-50"
         side={side}
         sideOffset={sideOffset}
-        className="z-50"
       >
         <TooltipPrimitive.Popup
           className={cn(

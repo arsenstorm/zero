@@ -47,7 +47,7 @@ function AgentsPage() {
     };
   }, [hash]);
   return (
-    <Frame title="Agents" back={{ to: "/", label: "Tasks" }}>
+    <Frame back={{ to: "/", label: "Tasks" }} title="Agents">
       <Part id="activity" label="Activity">
         <Activity />
       </Part>
@@ -78,13 +78,13 @@ function Part({
 }) {
   return (
     <section
-      id={id}
       aria-label={label}
       aria-labelledby={title && `${id}-title`}
       className="flex scroll-mt-6 flex-col gap-4"
+      id={id}
     >
       {title && (
-        <h2 id={`${id}-title`} className={partTitle}>
+        <h2 className={partTitle} id={`${id}-title`}>
           {title}
         </h2>
       )}

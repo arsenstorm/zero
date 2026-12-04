@@ -188,19 +188,19 @@ export function Rail() {
 
   return (
     <Sidebar
+      className="relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden"
       ref={rail}
       render={<nav aria-label="Places" />}
-      className="relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden"
     >
       <SidebarMenuButton
+        render={<Link aria-label="Inbox" data-mark="inbox" to="/inbox" />}
         size="rail"
         tooltip="Inbox"
-        render={<Link to="/inbox" data-mark="inbox" aria-label="Inbox" />}
       >
         <Icon
-          name="inbox"
-          fill={marked === "inbox" ? "glyph" : "outline"}
           className={`size-[17px] ${marked === "inbox" ? "text-ink" : "text-muted"}`}
+          fill={marked === "inbox" ? "glyph" : "outline"}
+          name="inbox"
         />
         {asks && <Dot />}
       </SidebarMenuButton>
@@ -208,26 +208,26 @@ export function Rail() {
       {/* In the rail's own column, scrolling when there are more than fit; the + always under the last. Three tiles hold
           their place until zerod has listed them. */}
       <Skeleton
-        data={status === "ready" || workspaces.length ? workspaces : null}
-        sample={railSample.slice(0, bones)}
-        label="Loading the workspaces"
         className="flex min-h-0 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-col"
+        data={status === "ready" || workspaces.length ? workspaces : null}
+        label="Loading the workspaces"
+        sample={railSample.slice(0, bones)}
       >
         {(listed) => (
           <SidebarMenu
+            aria-label="Workspaces"
+            className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none] [@media(min-resolution:2dppx)]:gap-1.5"
             ref={(el) => {
               list.current = el;
               return fades(el);
             }}
-            aria-label="Workspaces"
-            className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none] [@media(min-resolution:2dppx)]:gap-1.5"
           >
             {listed.map((w, n) => {
               const shown = marked === `workspace:${w.id}`;
               return (
                 <SidebarMenuItem
-                  key={w.id}
                   className={`shrink-0 ${drag?.id === w.id ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
+                  key={w.id}
                   style={
                     drag
                       ? {
@@ -251,17 +251,17 @@ export function Rail() {
                     }
                   >
                     <SidebarMenuButton
+                      aria-current={shown ? "page" : undefined}
+                      aria-label={w.name}
+                      data-mark={`workspace:${w.id}`}
+                      onClick={() => !dragged.current && show(w.id)}
                       size="rail"
                       tooltip={mac && n < 9 ? `${w.name}  ⌥${n + 1}` : w.name}
-                      data-mark={`workspace:${w.id}`}
-                      aria-label={w.name}
-                      aria-current={shown ? "page" : undefined}
-                      onClick={() => !dragged.current && show(w.id)}
                       {...dragOn(w.id, n)}
                       // Every tile its own fill: the pointer's would sit behind it.
                       className="scroll-my-4 hover:bg-transparent"
                     >
-                      <WorkspaceMark workspace={w} selected={shown} />
+                      <WorkspaceMark selected={shown} workspace={w} />
                       {needsYouIn(rows, w.id) && <Dot />}
                     </SidebarMenuButton>
                   </RowMenu>
@@ -272,22 +272,22 @@ export function Rail() {
         )}
       </Skeleton>
       <SidebarMenuButton
-        size="rail"
-        tooltip="New workspace"
+        className="text-muted transition-colors duration-150 hover:text-ink data-[status=active]:text-ink"
         render={
           <Link
-            to="/workspaces/new"
-            data-mark="new"
             aria-label="New workspace"
+            data-mark="new"
+            to="/workspaces/new"
           />
         }
-        className="text-muted transition-colors duration-150 hover:text-ink data-[status=active]:text-ink"
+        size="rail"
+        tooltip="New workspace"
       >
         {/* While New workspace is open: the mark being made, where the workspace will be. */}
         {marked === "new" && draft ? (
-          <WorkspaceMark workspace={draft} selected />
+          <WorkspaceMark selected workspace={draft} />
         ) : (
-          <Icon name="plus" className="size-[15px]" />
+          <Icon className="size-[15px]" name="plus" />
         )}
       </SidebarMenuButton>
       <span className="flex-1" />
@@ -295,24 +295,24 @@ export function Rail() {
         <RailUpdate />
         <RailUsage />
         <SidebarMenuButton
+          render={
+            <Link aria-label="Settings" data-mark="settings" to="/settings" />
+          }
           size="rail"
           tooltip="Settings"
-          render={
-            <Link to="/settings" data-mark="settings" aria-label="Settings" />
-          }
         >
           <Icon
-            name="gear"
-            fill={marked === "settings" ? "glyph" : "outline"}
             className={`size-[17px] ${marked === "settings" ? "text-ink" : "text-muted"}`}
+            fill={marked === "settings" ? "glyph" : "outline"}
+            name="gear"
           />
         </SidebarMenuButton>
       </SidebarFooter>
       {bar && (
         <span
           aria-hidden
-          data-bar
           className={`pointer-events-none absolute top-0 left-0 h-5 w-[3px] rounded-full bg-ink ${bar.animate ? "transition-[translate,background-color] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none" : ""}`}
+          data-bar
           style={{
             translate: `0 ${bar.y - 10}px`,
             ...(color && { backgroundColor: color }),
@@ -321,8 +321,8 @@ export function Rail() {
       )}
       {menu.dialogs}
       <Failed
-        said={failed ?? failure ?? null}
         onClose={() => (setFailed(null), zero.fail(null))}
+        said={failed ?? failure ?? null}
       />
     </Sidebar>
   );
@@ -432,27 +432,27 @@ function RailUsage() {
     }
   };
   if (!rows.length) {
-    return <span aria-hidden data-mark="agents" className="size-8 shrink-0" />;
+    return <span aria-hidden className="size-8 shrink-0" data-mark="agents" />;
   }
   const first = rows[0];
   return (
     <div
-      data-mark="agents"
       className="relative size-8 shrink-0"
+      data-mark="agents"
       onPointerEnter={() => hover(true)}
       onPointerLeave={() => hover(false)}
     >
       <Link
-        to="/agents"
         aria-label="Agents"
+        className={`flex size-8 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
+        onBlur={() => setOpen(false)}
         onClick={() => setOpen(false)}
         onFocus={(e) =>
           e.currentTarget.matches(":focus-visible") && setOpen(true)
         }
-        onBlur={() => setOpen(false)}
-        className={`flex size-8 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
+        to="/agents"
       >
-        <UsageRing cli={first.signin.cli} usage={first.usage} now={now} />
+        <UsageRing cli={first.signin.cli} now={now} usage={first.usage} />
       </Link>
       {open && (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
@@ -460,9 +460,9 @@ function RailUsage() {
           <div className="flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 rounded-xl border border-menu-stroke bg-menu p-3 text-menu-text shadow-float">
             {byCli(rows).map((group) => (
               <section
-                key={group[0].signin.cli}
                 aria-label={cliName(group[0].signin.cli)}
                 className="flex flex-col gap-1"
+                key={group[0].signin.cli}
               >
                 <h3 className="text-[11px] font-medium text-muted">
                   {cliName(group[0].signin.cli)}
@@ -470,9 +470,9 @@ function RailUsage() {
                 {group.map(({ signin, usage }) => (
                   <UsageAccount
                     key={signin.id}
+                    now={now}
                     signin={signin}
                     usage={usage}
-                    now={now}
                   />
                 ))}
               </section>
@@ -499,8 +499,8 @@ function UsageAccount({
 }) {
   const details = usageDetails(usage, now);
   return (
-    <div title={details} className="flex h-8 items-center gap-2">
-      <UsageRing cli={signin.cli} usage={usage} now={now} />
+    <div className="flex h-8 items-center gap-2" title={details}>
+      <UsageRing cli={signin.cli} now={now} usage={usage} />
       <span className="truncate text-[12px] font-medium" title={signin.label}>
         {middle(signin.label)}
       </span>
@@ -532,14 +532,14 @@ export function UsageRing({
       aria-hidden
       className="relative flex size-8 shrink-0 items-center justify-center"
     >
-      <svg viewBox="0 0 32 32" className="absolute inset-0 size-8 -rotate-90">
-        {five !== null && <Ring used={five} r={14} />}
-        <Ring used={stopped ? 1 : (window("7 days") ?? 0)} r={10} />
+      <svg className="absolute inset-0 size-8 -rotate-90" viewBox="0 0 32 32">
+        {five !== null && <Ring r={14} used={five} />}
+        <Ring r={10} used={stopped ? 1 : (window("7 days") ?? 0)} />
       </svg>
       {marks.has(cli) ? (
-        <Mark provider={cli} className="size-3 text-ink" />
+        <Mark className="size-3 text-ink" provider={cli} />
       ) : (
-        <Icon name="terminal" className="size-[11px] text-ink" />
+        <Icon className="size-[11px] text-ink" name="terminal" />
       )}
     </span>
   );
@@ -561,13 +561,13 @@ function Ring({ used, r }: { used: number; r: number }) {
       stroke="currentColor"
       strokeWidth={2.25}
     >
-      <circle cx={16} cy={16} r={r} className="opacity-40 dark:opacity-25" />
+      <circle className="opacity-40 dark:opacity-25" cx={16} cy={16} r={r} />
       {used > 0 && (
         <circle
           cx={16}
           cy={16}
-          r={r}
           pathLength={1}
+          r={r}
           strokeDasharray={`${used} 1`}
           strokeLinecap="round"
         />

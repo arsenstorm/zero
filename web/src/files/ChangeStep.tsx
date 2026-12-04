@@ -25,7 +25,7 @@ export function ChangeStep({
   return (
     <div className="flex flex-col gap-2">
       {changes.map((c) => (
-        <FileRow key={c.path} change={c} status={status} cwd={cwd} />
+        <FileRow change={c} cwd={cwd} key={c.path} status={status} />
       ))}
     </div>
   );
@@ -55,33 +55,33 @@ function FileRow({
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
       <button
-        type="button"
-        disabled={!opens}
-        onClick={() => setOpen(!open)}
         aria-expanded={opens ? open : undefined}
         className="group/step relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 enabled:hover:text-ink"
+        disabled={!opens}
+        onClick={() => setOpen(!open)}
+        type="button"
       >
         <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
           {status === "running" ? (
             <Icon
-              name="loader"
-              label="Running"
               className="size-3 animate-spin"
+              label="Running"
+              name="loader"
             />
           ) : status === "failed" ? (
             <Icon
-              name="circle-xmark"
-              label="Failed"
               className="size-3.5 text-red"
+              label="Failed"
+              name="circle-xmark"
             />
           ) : status === "declined" ? (
             <Icon
-              name="ban"
-              label="Declined"
               className="size-3.5 text-orange"
+              label="Declined"
+              name="ban"
             />
           ) : (
-            <Icon name="check" className="size-[13px] text-faint" />
+            <Icon className="size-[13px] text-faint" name="check" />
           )}
         </span>
         <span className="shrink-0 font-medium">{verb}</span>
@@ -97,8 +97,8 @@ function FileRow({
         )}
         {opens && (
           <Icon
-            name="chevron-down"
             className={`size-2.5 shrink-0 ${open ? "" : "-rotate-90"}`}
+            name="chevron-down"
           />
         )}
       </button>
@@ -122,7 +122,7 @@ export function ApprovalChanges({
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-auto overscroll-contain">
       {changes.map((c) => (
-        <Box key={c.path} change={c} cwd={cwd} />
+        <Box change={c} cwd={cwd} key={c.path} />
       ))}
     </div>
   );
@@ -137,10 +137,10 @@ const relative = (path: string, cwd?: string | null) =>
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {
   return (
     <div className="max-h-[420px] shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke">
-      <Guarded path={change.path} className="p-3">
+      <Guarded className="p-3" path={change.path}>
         <Diff
-          shown={diffInput({ ...change, path: relative(change.path, cwd) })}
           compact
+          shown={diffInput({ ...change, path: relative(change.path, cwd) })}
         />
       </Guarded>
     </div>

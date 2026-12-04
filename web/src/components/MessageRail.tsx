@@ -133,9 +133,14 @@ export function MessageRail({
   return (
     // A pointer's shortcut to messages that scrolling also reaches: hidden from screen readers, no stop for the keys.
     <div
-      ref={setBox}
       aria-hidden
+      className="absolute top-10 bottom-10 left-0 z-10 max-md:hidden"
       data-rail
+      onClick={() => mark && go(mark.id)}
+      // A moment to cross to the card; it stays while the pointer's on it.
+      onPointerLeave={() =>
+        setTimeout(() => !onCard.current && setAt(null), 200)
+      }
       onPointerMove={(e) =>
         !onCard.current &&
         setAt(
@@ -145,12 +150,7 @@ export function MessageRail({
           )
         )
       }
-      // A moment to cross to the card; it stays while the pointer's on it.
-      onPointerLeave={() =>
-        setTimeout(() => !onCard.current && setAt(null), 200)
-      }
-      onClick={() => mark && go(mark.id)}
-      className="absolute top-10 bottom-10 left-0 z-10 max-md:hidden"
+      ref={setBox}
       style={{ width: reach }}
     >
       {placed.groups.map(([start, end], tick) => {
@@ -160,8 +160,8 @@ export function MessageRail({
           : marks.slice(start, end).some((m) => visible.has(m.id));
         return (
           <span
-            key={marks[start].id}
             className="absolute h-[1.5px] rounded-full bg-ink transition-[width,opacity] duration-[120ms] ease-out"
+            key={marks[start].id}
             style={{
               left: inset,
               top: placed.top + placed.pitch * (tick + 0.5) - 0.75,
@@ -174,9 +174,9 @@ export function MessageRail({
       {/* Not while a menu is open: back as it closes, the pointer still on it. */}
       {mark && at && !document.querySelector("[data-popup-open]") && (
         <div
+          className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
           onPointerEnter={() => (onCard.current = true)}
           onPointerLeave={() => (onCard.current = false)}
-          className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
           style={{
             left: wide,
             top: Math.min(

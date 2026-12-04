@@ -160,9 +160,9 @@ function LinearMark() {
 function PageIcon({ icon }: { icon: IconName | null }) {
   return icon ? (
     <Icon
-      name={icon}
-      fill={icon === "github" || icon === "slack" ? "glyph" : "outline"}
       className="size-4 shrink-0"
+      fill={icon === "github" || icon === "slack" ? "glyph" : "outline"}
+      name={icon}
     />
   ) : (
     <LinearMark />
@@ -197,28 +197,28 @@ function SearchField({
 }) {
   return (
     <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted md:h-[30px]">
-      <Icon name="magnifier" className="size-[13px] shrink-0" />
+      <Icon className="size-[13px] shrink-0" name="magnifier" />
       <input
-        data-1p-ignore
-        type="search"
         aria-label="Search settings"
-        placeholder="Search"
-        value={query}
+        autoComplete="off"
+        className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        data-1p-ignore
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => (e.key === "Escape" ? setQuery("") : onKeyDown(e))}
-        autoComplete="off"
+        placeholder="Search"
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        type="search"
+        value={query}
       />
       {query && (
         <button
-          type="button"
           aria-label="Clear"
-          title="Clear"
-          onClick={() => setQuery("")}
           className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink"
+          onClick={() => setQuery("")}
+          title="Clear"
+          type="button"
         >
-          <Icon name="xmark" className="size-3" />
+          <Icon className="size-3" name="xmark" />
         </button>
       )}
     </label>
@@ -276,9 +276,9 @@ export function SettingsSidebar() {
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton
-        tooltip={title}
         isActive={path === to}
         render={<Link to={to} />}
+        tooltip={title}
       >
         <PageIcon icon={icon} />
         {title}
@@ -287,9 +287,9 @@ export function SettingsSidebar() {
   );
   return (
     <Sidebar
+      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
       collapsible="icon"
       render={<nav aria-label="Settings" />}
-      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
     >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
@@ -297,22 +297,22 @@ export function SettingsSidebar() {
         <LinkLine />
       </SidebarHeader>
       <div className="flex px-3 pb-2 icons:hidden">
-        <SearchField query={query} setQuery={setQuery} onKeyDown={onKeyDown} />
+        <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
       </div>
       {query.trim() ? (
         found.length ? (
           found.map(({ page, entries }, i) => (
-            <SidebarGroup key={page} className={i ? "mt-3" : undefined}>
+            <SidebarGroup className={i ? "mt-3" : undefined} key={page}>
               <SidebarGroupLabel>{pageTitles[page]}</SidebarGroupLabel>
               <SidebarMenu>
                 {entries.map((e) => (
                   <SidebarMenuItem
-                    key={e.id}
                     data-picked={e === picked || undefined}
+                    key={e.id}
                   >
                     <SidebarMenuButton
                       isActive={e === picked}
-                      render={<Link to={e.page} hash={slug(e.title)} />}
+                      render={<Link hash={slug(e.title)} to={e.page} />}
                     >
                       <span className="truncate">{e.title}</span>
                     </SidebarMenuButton>
@@ -337,8 +337,8 @@ export function SettingsSidebar() {
               group being no first child. */}
           {groups.map((g, i) => (
             <SidebarGroup
-              key={g.title}
               className={i || account !== null ? "mt-3" : undefined}
+              key={g.title}
             >
               <SidebarGroupLabel>{g.title}</SidebarGroupLabel>
               <SidebarMenu>
@@ -365,22 +365,22 @@ export function SettingsList() {
     hash?: string,
     on = false
   ) => (
-    <li key={key} data-picked={on || undefined}>
+    <li data-picked={on || undefined} key={key}>
       <Link
-        to={to}
-        hash={hash}
         className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "-mx-3 rounded-lg bg-selected px-3" : ""}`}
+        hash={hash}
+        to={to}
       >
         {icon !== undefined && <PageIcon icon={icon} />}
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        <Icon name="chevron-right" className="size-4 text-muted" />
+        <Icon className="size-4 text-muted" name="chevron-right" />
       </Link>
     </li>
   );
   return (
-    <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
+    <Frame back={{ to: "/", label: "Tasks" }} title="Settings">
       <div className="flex">
-        <SearchField query={query} setQuery={setQuery} onKeyDown={onKeyDown} />
+        <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
       </div>
       {query.trim() ? (
         found.length ? (
@@ -433,20 +433,20 @@ export function Said({
   }
   if (!retry) {
     return (
-      <p role="alert" className="text-sm text-red">
+      <p className="text-sm text-red" role="alert">
         {error}
       </p>
     );
   }
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-red">
-      <span role="alert" className="min-w-0 text-pretty">
+      <span className="min-w-0 text-pretty" role="alert">
         {error}
       </span>
       <button
-        type="button"
-        onClick={retry}
         className={`${control} shrink-0 text-ink`}
+        onClick={retry}
+        type="button"
       >
         Try again
       </button>
@@ -471,8 +471,8 @@ export function Frame({
   return (
     <div className="flex h-full flex-col">
       <PhoneBar
-        title={title}
         back={back ?? { to: "/settings", label: "Settings" }}
+        title={title}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
@@ -529,9 +529,9 @@ export function Section({
   const lit = useLit(anchor, hides?.map(slug));
   return (
     <section
-      id={anchor}
       aria-label={title}
       className="flex scroll-mt-6 flex-col gap-2"
+      id={anchor}
     >
       <div className={`${heading} ${lit ? "lit" : ""}`}>
         <h2 className={headingText}>{title}</h2>
@@ -566,8 +566,8 @@ export function Row({
   return (
     <li
       {...rest}
-      id={anchor}
       className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}
+      id={anchor}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* Whole on a phone, on two lines if it must: cut there, a setting's name is a few letters and "…". */}
@@ -601,12 +601,12 @@ export function DangerRow({
 }) {
   return (
     <ul className={rows}>
-      <Row title={title} detail={detail}>
+      <Row detail={detail} title={title}>
         <button
-          type="button"
+          className={dangerSoft}
           disabled={disabled}
           onClick={onClick}
-          className={dangerSoft}
+          type="button"
         >
           {action}
         </button>
@@ -650,12 +650,13 @@ export function InlineName({
   };
   return (
     <input
-      data-1p-ignore
       aria-label={label}
-      value={name}
+      autoComplete="off"
+      className={`${field} h-8! min-w-0 px-2! md:h-7!`}
+      data-1p-ignore
       maxLength={max}
-      onChange={(e) => setName(e.target.value)}
       onBlur={() => finish(true)}
+      onChange={(e) => setName(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           finish(true);
@@ -664,8 +665,7 @@ export function InlineName({
         }
       }}
       ref={input}
-      autoComplete="off"
-      className={`${field} h-8! min-w-0 px-2! md:h-7!`}
+      value={name}
     />
   );
 }
@@ -686,15 +686,15 @@ export function Switch({
 }) {
   return (
     <button
-      type="button"
-      role="switch"
       aria-checked={on}
       aria-label={label}
-      title={title}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
       // A finger's 44 px around its 34 by 20, on touch.
       className="relative h-5 w-[34px] shrink-0 rounded-full bg-stroke transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 aria-checked:bg-knob md:after:hidden"
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      role="switch"
+      title={title}
+      type="button"
     >
       <span
         className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-page transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`}
@@ -721,10 +721,10 @@ export function Choice<T extends string | number>({
   return (
     <Select
       items={items}
-      value={String(value)}
       onValueChange={picked((v) =>
         onChange(choices.find(([, c]) => String(c) === v)![1])
       )}
+      value={String(value)}
     >
       <SelectTrigger
         aria-label={label}
@@ -766,16 +766,16 @@ export function TextSetting({
   };
   return (
     <input
-      data-1p-ignore
       aria-label={label}
-      value={text}
-      placeholder={placeholder}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={done}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       autoComplete="off"
-      spellCheck={false}
       className={`${field} h-11! w-36! shrink-0 rounded-lg! font-mono md:h-8! md:w-64!`}
+      data-1p-ignore
+      onBlur={done}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      placeholder={placeholder}
+      spellCheck={false}
+      value={text}
     />
   );
 }
@@ -817,32 +817,32 @@ const connectionsSample: Integrations = {
 export function InboxSettings() {
   const { settings, error, change, retry } = useSettings();
   return (
-    <Frame title="Inbox" error={error} retry={retry}>
+    <Frame error={error} retry={retry} title="Inbox">
       <NotificationsSection />
       {!retry && (
-        <Skeleton data={settings} sample={{}} label="Loading the settings">
+        <Skeleton data={settings} label="Loading the settings" sample={{}}>
           {(settings) => (
             <Section title="Answers">
               <Row setting="undoAnswer">
                 <Choice
-                  label="Undo an answer"
-                  value={takeBackOf(settings)}
                   choices={takeBackChoices(takeBackOf(settings)).map((s) => [
                     takeBackTitle(s),
                     s,
                   ])}
+                  label="Undo an answer"
                   onChange={(takeBack) => change({ takeBack })}
+                  value={takeBackOf(settings)}
                 />
               </Row>
               <Row setting="askExpiry">
                 <Choice
-                  label="Unanswered asks expire after"
-                  value={ttlOf(settings)}
                   choices={ttlChoices(ttlOf(settings)).map((m) => [
                     duration(m),
                     m,
                   ])}
+                  label="Unanswered asks expire after"
                   onChange={(minutes) => change({ ttl: minutes * 60 })}
+                  value={ttlOf(settings)}
                 />
               </Row>
             </Section>
@@ -876,14 +876,14 @@ function NotificationsSection() {
   };
   return (
     <Section title="Notifications">
-      <Row setting="notifications" detail={detail[permission]}>
+      <Row detail={detail[permission]} setting="notifications">
         <Switch
-          label="Show notifications"
-          on={permission === "on"}
-          onChange={change}
           disabled={
             asking || permission === "blocked" || permission === "unsupported"
           }
+          label="Show notifications"
+          on={permission === "on"}
+          onChange={change}
         />
       </Row>
     </Section>
@@ -898,8 +898,8 @@ export function AgentDefaults() {
     <>
       <Said error={error} retry={retry} />
       {!retry && (
-        <Skeleton data={settings} sample={{}} label="Loading the settings">
-          {(settings) => <Agents settings={settings} change={change} />}
+        <Skeleton data={settings} label="Loading the settings" sample={{}}>
+          {(settings) => <Agents change={change} settings={settings} />}
         </Skeleton>
       )}
     </>
@@ -931,19 +931,19 @@ function Agents({
   return (
     <div className="flex flex-col gap-8">
       <Section
-        title="Tasks"
         hides={
           stuck.when === "never"
             ? [setting("stuckThresholds").title]
             : undefined
         }
+        title="Tasks"
       >
         <Row setting="archiveDone">
           <Choice
-            label="Archive done tasks"
-            value={archiveOf(settings)}
             choices={archiveChoices}
+            label="Archive done tasks"
             onChange={(archiveCompleted) => change({ archiveCompleted })}
+            value={archiveOf(settings)}
           />
         </Row>
         <Row setting="plainAnswers">
@@ -955,35 +955,35 @@ function Agents({
         </Row>
         <Row setting="stuckCommands">
           <Choice
-            label="When a command looks stuck"
-            value={stuck.when}
             choices={stuckWhen}
+            label="When a command looks stuck"
             onChange={(when) => change({ stuck: { ...stuck, when } })}
+            value={stuck.when}
           />
         </Row>
         {stuck.when !== "never" && (
-          <Row setting="stuckThresholds" detail={thresholdsLine(stuck)}>
+          <Row detail={thresholdsLine(stuck)} setting="stuckThresholds">
             <button
-              type="button"
-              onClick={() => setThresholds(true)}
               className={control}
+              onClick={() => setThresholds(true)}
+              type="button"
             >
               Change
             </button>
           </Row>
         )}
       </Section>
-      <GitSection settings={settings} change={change} />
+      <GitSection change={change} settings={settings} />
       {/* Last, folded: what few change. Its row says what's behind it, so it needs no heading of its own. */}
       <section aria-label="Advanced" className="flex flex-col">
         <ul aria-label="Advanced" className={rows}>
           <li className="px-0!">
             <button
-              type="button"
               aria-expanded={advanced}
-              onClick={() => setAdvanced(!advanced)}
               // Its focus ring inside it, with the card's corners where the row has them: the card clips one around it.
               className={`flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-hover md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
+              onClick={() => setAdvanced(!advanced)}
+              type="button"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-[15px] font-medium md:text-sm">
@@ -994,8 +994,8 @@ function Agents({
                 </span>
               </span>
               <Icon
-                name="chevron-right"
                 className={`size-4 shrink-0 text-muted transition-transform duration-150 ${advanced ? "rotate-90" : ""}`}
+                name="chevron-right"
               />
             </button>
           </li>
@@ -1017,9 +1017,9 @@ function Agents({
               <Row setting="buildCache">
                 {missing.map((t) => (
                   <span
+                    className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange"
                     key={t.tool}
                     title={`${t.for} needs it: brew install ${t.tool}`}
-                    className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange"
                   >
                     Needs {t.tool}
                   </span>
@@ -1032,8 +1032,8 @@ function Agents({
               </Row>
               <Row setting="placesCommand">
                 <TextSetting
-                  label="Task places command"
                   kept={settings.places ?? ""}
+                  label="Task places command"
                   placeholder="Command"
                   save={(places) => change({ places })}
                 />
@@ -1088,37 +1088,37 @@ function CompactWindow({
     >
       {typed && (
         <input
-          data-1p-ignore
-          aria-label="Context size"
           aria-invalid={wrong}
+          aria-label="Context size"
+          autoFocus={other}
+          className={`${field} h-11! w-24! rounded-lg! aria-[invalid=true]:border-red md:h-8!`}
+          data-1p-ignore
+          onBlur={done}
+          onChange={(e) => (setText(e.target.value), setWrong(false))}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          placeholder="350k"
           title={
             wrong
               ? "A whole number of tokens, such as 350k or 350000"
               : undefined
           }
           value={text}
-          placeholder="350k"
-          onChange={(e) => (setText(e.target.value), setWrong(false))}
-          onBlur={done}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          autoFocus={other}
-          className={`${field} h-11! w-24! rounded-lg! aria-[invalid=true]:border-red md:h-8!`}
         />
       )}
       <Choice
-        label="Summarise conversations at"
-        value={typed ? -1 : kept}
         choices={[
           ["CLI's default", 0],
           ...compactSizes.map((s): [string, number] => [`${s / 1000}k`, s]),
           ["Other", -1],
         ]}
+        label="Summarise conversations at"
         onChange={(chosen) => {
           setOther(chosen === -1);
           if (chosen !== -1) {
             save(chosen);
           }
         }}
+        value={typed ? -1 : kept}
       />
     </div>
   );
@@ -1159,18 +1159,18 @@ function Thresholds({
     </div>
   );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={submit}>
           <DialogTitle>Stuck commands</DialogTitle>
           {line(
             "Hung after",
             "No output and no CPU for this long.",
             <Choice
-              label="Hung after"
-              value={stuck.hungMinutes}
               choices={minutes([1, 3, 5, 10, 15])}
+              label="Hung after"
               onChange={(hungMinutes) => setStuck({ ...stuck, hungMinutes })}
+              value={stuck.hungMinutes}
             />
           )}
           {line(
@@ -1178,39 +1178,39 @@ function Thresholds({
             "How many times its usual time, and never sooner than the least.",
             <div className="flex gap-1">
               <Choice
-                label="Times its usual time"
-                value={stuck.times}
                 choices={[2, 3, 5, 10].map((t): [string, number] => [
                   `${t}×`,
                   t,
                 ])}
+                label="Times its usual time"
                 onChange={(times) => setStuck({ ...stuck, times })}
+                value={stuck.times}
               />
               <Choice
-                label="At least"
-                value={stuck.floorMinutes}
                 choices={minutes([1, 3, 5, 10, 30], "at least ")}
+                label="At least"
                 onChange={(floorMinutes) =>
                   setStuck({ ...stuck, floorMinutes })
                 }
+                value={stuck.floorMinutes}
               />
             </div>
           )}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Never stop commands containing
             <input
+              className={field}
               data-1p-ignore
-              value={never}
               onChange={(e) => setNever(e.target.value)}
               placeholder="migrate, deploy"
-              className={field}
+              value={never}
             />
           </label>
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
+            <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
-            <button type="submit" className={primary}>
+            <button className={primary} type="submit">
               Save
             </button>
           </div>
@@ -1274,28 +1274,28 @@ export function WorkspacesSettings() {
       )?.focus()
     );
   return (
-    <Frame title="Workspaces" error={error}>
+    <Frame error={error} title="Workspaces">
       <Skeleton
         data={status === "ready" || workspaces.length ? workspaces : null}
-        sample={sampleWorkspaces(railBones)}
         label="Loading the workspaces"
+        sample={sampleWorkspaces(railBones)}
       >
         {(workspaces) => (
           <Section
-            title="In the rail"
             accessory={
-              <Link to="/workspaces/new" className={ghost}>
-                <Icon name="plus" className="size-4" />
+              <Link className={ghost} to="/workspaces/new">
+                <Icon className="size-4" name="plus" />
                 Add workspace
               </Link>
             }
+            title="In the rail"
           >
             {workspaces.map((w) => {
               const items = menu.items(w);
               return (
-                <RowMenu key={w.id} items={items}>
+                <RowMenu items={items} key={w.id}>
                   <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
-                    <WorkspaceMark workspace={w} selected={false} />
+                    <WorkspaceMark selected={false} workspace={w} />
                     <span
                       className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm"
                       title={w.name}
@@ -1307,7 +1307,7 @@ export function WorkspacesSettings() {
                         aria-label={`More for ${w.name}`}
                         className={more}
                       >
-                        <Icon name="dots" className="size-4" />
+                        <Icon className="size-4" name="dots" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         {items}
@@ -1323,27 +1323,27 @@ export function WorkspacesSettings() {
       {!(noProjects && !projects) && (
         <Skeleton
           data={projects}
-          sample={sampleProjects(projectBones)}
           label="Loading the projects"
+          sample={sampleProjects(projectBones)}
         >
           {(projects) => (
             <Section title="Projects">
               {projects.map((p) => {
                 const items = (
                   <DropdownMenuItem
-                    title="The folder itself stays"
                     onClick={() =>
                       run("remove it", zero.removeProjectFolder(p.path)).then(
                         nextProject
                       )
                     }
+                    title="The folder itself stays"
                   >
                     <Icon name="trash" />
                     Remove from Zero
                   </DropdownMenuItem>
                 );
                 return (
-                  <RowMenu key={p.path} items={items}>
+                  <RowMenu items={items} key={p.path}>
                     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate text-[15px] font-medium md:text-sm">
@@ -1361,7 +1361,7 @@ export function WorkspacesSettings() {
                           aria-label={`More for ${p.name}`}
                           className={more}
                         >
-                          <Icon name="dots" className="size-4" />
+                          <Icon className="size-4" name="dots" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           {items}
@@ -1462,11 +1462,11 @@ function AgentWrites({
   }
   return (
     <Section title="Agents">
-      <Row title={title} detail="Each needs your approval.">
+      <Row detail="Each needs your approval." title={title}>
         <Switch
+          disabled={!settings}
           label={title}
           on={settings?.[setting] ?? false}
-          disabled={!settings}
           onChange={(on) =>
             change({ [setting]: on }).then(
               (saved) => saved && connected && setTold(true)
@@ -1475,7 +1475,7 @@ function AgentWrites({
         />
       </Row>
       {told && (
-        <Dialog open onOpenChange={(open) => !open && setTold(false)}>
+        <Dialog onOpenChange={(open) => !open && setTold(false)} open>
           <DialogContent className="w-[min(380px,calc(100vw-2rem))]">
             <div className="flex flex-col gap-1.5">
               <DialogTitle>Connect {service} again</DialogTitle>
@@ -1495,25 +1495,25 @@ export function GitHubSettings() {
   const { integrations, error, run, retry } = useConnections();
   const [checking, setChecking] = useState(false);
   return (
-    <Frame title="GitHub" error={error} retry={retry}>
+    <Frame error={error} retry={retry} title="GitHub">
       {!retry && (
         <Skeleton
           data={integrations}
-          sample={connectionsSample}
           label="Loading the connection"
+          sample={connectionsSample}
         >
           {(integrations) =>
             integrations.github ? (
               <Section title="Connection">
                 <Row
-                  title={`Connected as ${integrations.github}`}
                   detail="Through the GitHub CLI on Zero's machine, signed in as it already is."
+                  title={`Connected as ${integrations.github}`}
                 />
               </Section>
             ) : (
               <ConnectCard
-                title="GitHub"
                 pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns."
+                title="GitHub"
               >
                 <p className="text-sm">
                   Run{" "}
@@ -1523,7 +1523,7 @@ export function GitHubSettings() {
                   in a terminal on Zero's machine.
                 </p>
                 <button
-                  type="button"
+                  className={primary}
                   disabled={checking}
                   onClick={() => {
                     setChecking(true);
@@ -1531,7 +1531,7 @@ export function GitHubSettings() {
                       setChecking(false)
                     );
                   }}
-                  className={primary}
+                  type="button"
                 >
                   {checking ? "Checking…" : "Check again"}
                 </button>
@@ -1574,33 +1574,33 @@ export function LinearSettings() {
     setWaiting(url);
   }
   return (
-    <Frame title="Linear" error={error} retry={retry}>
+    <Frame error={error} retry={retry} title="Linear">
       {!retry && (
         <Skeleton
           data={integrations}
-          sample={connectionsSample}
           label="Loading the connection"
+          sample={connectionsSample}
         >
           {(integrations) =>
             integrations.linear ? (
               <Section title="Connection">
                 <Row
-                  title={`Connected to ${integrations.linear}`}
                   detail="Kept on Zero's machine."
+                  title={`Connected to ${integrations.linear}`}
                 />
               </Section>
             ) : (
               <ConnectCard
-                title="Linear"
                 pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes."
+                title="Linear"
               >
-                <button type="button" onClick={connect} className={primary}>
+                <button className={primary} onClick={connect} type="button">
                   {waiting ? "Open Linear again" : "Connect"}
                 </button>
                 {/* Its line kept, so the card is as high before and while it waits. */}
                 <p
-                  role="status"
                   className="min-h-[18px] text-[13px] leading-[18px] text-muted"
+                  role="status"
                 >
                   {waiting ? "Waiting for you to finish in Linear…" : ""}
                 </p>
@@ -1610,27 +1610,27 @@ export function LinearSettings() {
         </Skeleton>
       )}
       <AgentWrites
+        after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
+        connected={!!integrations?.linear}
+        service="Linear"
         setting="linearChanges"
         title="Let agents make changes"
-        service="Linear"
-        connected={!!integrations?.linear}
-        after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
       />
       {integrations?.linear && (
         <DangerRow
-          title="Disconnect Linear"
-          detail="Issue ids stop opening in Linear, and agents stop hearing its changes."
           action="Disconnect"
+          detail="Issue ids stop opening in Linear, and agents stop hearing its changes."
           onClick={() => setDisconnecting(true)}
+          title="Disconnect Linear"
         />
       )}
       {disconnecting && (
         <Confirm
-          title="Disconnect Linear?"
-          detail="Issue ids stop opening in Linear, and agents stop hearing its changes. To come back, connect it again."
           action="Disconnect"
+          detail="Issue ids stop opening in Linear, and agents stop hearing its changes. To come back, connect it again."
           onClose={() => setDisconnecting(false)}
           run={() => zero.disconnectLinear()}
+          title="Disconnect Linear?"
         />
       )}
     </Frame>
@@ -1650,51 +1650,51 @@ export function SlackSettings() {
   );
   const connect = (
     <button
-      type="button"
-      disabled={relayed}
-      title={relayed ? relayedToken : undefined}
-      onClick={() => setConnecting(true)}
       className={primary}
+      disabled={relayed}
+      onClick={() => setConnecting(true)}
+      title={relayed ? relayedToken : undefined}
+      type="button"
     >
       Connect
     </button>
   );
   return (
-    <Frame title="Slack" error={error} retry={retry}>
+    <Frame error={error} retry={retry} title="Slack">
       {!retry && (
         <Skeleton
           data={integrations}
-          sample={connectionsSample}
           label="Loading the connection"
+          sample={connectionsSample}
         >
           {(integrations) =>
             integrations.slack.length ? (
               <Section
-                title="Workspaces"
                 accessory={
                   <button
-                    type="button"
-                    disabled={relayed}
-                    title={relayed ? relayedToken : undefined}
-                    onClick={() => setConnecting(true)}
                     className={ghost}
+                    disabled={relayed}
+                    onClick={() => setConnecting(true)}
+                    title={relayed ? relayedToken : undefined}
+                    type="button"
                   >
-                    <Icon name="plus" className="size-4" />
+                    <Icon className="size-4" name="plus" />
                     Connect Slack
                   </button>
                 }
+                title="Workspaces"
               >
                 {integrations.slack.map(({ team }) => (
                   <Row
+                    detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}
                     key={team.id}
                     title={team.name}
-                    detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}
                   >
                     <button
-                      type="button"
                       aria-label={`Disconnect ${team.name}`}
-                      onClick={() => setDisconnecting(team)}
                       className={control}
+                      onClick={() => setDisconnecting(team)}
+                      type="button"
                     >
                       Disconnect
                     </button>
@@ -1703,8 +1703,8 @@ export function SlackSettings() {
               </Section>
             ) : (
               <ConnectCard
-                title="Slack"
                 pitch="Channels and threads in messages open in Slack, and agents can follow them to hear replies."
+                title="Slack"
               >
                 {connect}
               </ConnectCard>
@@ -1713,20 +1713,20 @@ export function SlackSettings() {
         </Skeleton>
       )}
       <AgentWrites
+        after="Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
+        connected={!!integrations?.slack.length}
+        service="Slack"
         setting="slackPosts"
         title="Let agents post"
-        service="Slack"
-        connected={!!integrations?.slack.length}
-        after="Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
       />
       {connecting && <SlackConnect onClose={() => setConnecting(false)} />}
       {disconnecting && (
         <Confirm
-          title={`Disconnect ${disconnecting.name}?`}
-          detail="Its #channels and message links stop opening in Slack, and agents stop hearing its replies. To come back, connect it again with its token."
           action="Disconnect"
+          detail="Its #channels and message links stop opening in Slack, and agents stop hearing its replies. To come back, connect it again with its token."
           onClose={() => setDisconnecting(null)}
           run={() => zero.disconnectSlack(disconnecting.id)}
+          title={`Disconnect ${disconnecting.name}?`}
         />
       )}
     </Frame>
@@ -1753,9 +1753,9 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent>
-        <form onSubmit={connect} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={connect}>
           <div className="flex flex-col gap-1.5">
             <DialogTitle>Connect Slack</DialogTitle>
             <DialogDescription>
@@ -1769,42 +1769,42 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
               Workspace.
             </span>
             <Anchor
-              href={slackAppUrl(posts)}
               className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted"
+              href={slackAppUrl(posts)}
             >
               Open Slack
               <Icon
-                name="arrow-up-right"
                 className="ml-0.5 inline size-3.5 align-[-2px]"
+                name="arrow-up-right"
               />
             </Anchor>
           </div>
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">2. Paste its User OAuth Token.</span>
             <input
-              type="password"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="xoxp-…"
               autoComplete="off"
-              spellCheck={false}
               autoFocus
               className={`${field} font-mono`}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="xoxp-…"
+              spellCheck={false}
+              type="password"
+              value={token}
             />
           </label>
           {error && (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" disabled={busy} className={button}>
+            <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
             <button
-              type="submit"
-              disabled={busy || !token.trim()}
               className={primary}
+              disabled={busy || !token.trim()}
+              type="submit"
             >
               Connect
             </button>

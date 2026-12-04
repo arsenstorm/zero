@@ -169,10 +169,10 @@ export function ModelSelector({
       <Mark provider={current.provider} />
       {loading ? (
         <Skeleton
-          data={null}
-          sample="Opus 5.5"
-          label="Loading the models"
           className="min-w-0"
+          data={null}
+          label="Loading the models"
+          sample="Opus 5.5"
         >
           {(name) => <span className="truncate">{name}</span>}
         </Skeleton>
@@ -188,10 +188,10 @@ export function ModelSelector({
         </span>
       )}
       {/* Kept for the next turn: the Mac's clock after the words. */}
-      {pending && <Icon name="clock" className="size-[11px]! text-muted" />}
+      {pending && <Icon className="size-[11px]! text-muted" name="clock" />}
       <Icon
-        name="chevron-down"
         className="size-3.5 max-md:in-data-picks:hidden"
+        name="chevron-down"
       />
     </>
   );
@@ -211,17 +211,17 @@ export function ModelSelector({
   }
   return (
     <Picker
-      groups={groups}
+      account={account}
+      advising={advising}
       current={current}
       currentKey={currentKey}
-      open={open}
-      setOpen={setOpen}
-      off={off}
       effort={effort}
-      advising={advising}
-      account={account}
-      pickRow={pickRow}
+      groups={groups}
+      off={off}
+      open={open}
       pickAdvisor={pickAdvisor}
+      pickRow={pickRow}
+      setOpen={setOpen}
       trigger={trigger}
     >
       {face}

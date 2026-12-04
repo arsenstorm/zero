@@ -78,7 +78,7 @@ function NewWorkspace() {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="New workspace" />
-      <form onSubmit={create} className="min-h-0 flex-1 overflow-y-auto">
+      <form className="min-h-0 flex-1 overflow-y-auto" onSubmit={create}>
         <div className="mx-auto flex max-w-[460px] flex-col gap-6 px-4 pt-6 pb-10 md:pt-16">
           <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
             New workspace
@@ -86,12 +86,12 @@ function NewWorkspace() {
           <label className="flex flex-col gap-2">
             <span className={label}>Name</span>
             <input
-              data-1p-ignore
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Personal, a client, a side project"
               autoFocus
               className="h-11 w-full rounded-lg bg-well px-3 text-base ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-[30px] md:text-sm pointer-coarse:text-base"
+              data-1p-ignore
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Personal, a client, a side project"
+              value={name}
             />
           </label>
           <fieldset className="flex flex-col gap-2">
@@ -99,17 +99,17 @@ function NewWorkspace() {
             <div className={well}>
               {workspaceIcons.map((icon) => (
                 <button
-                  key={icon}
-                  type="button"
                   aria-label={icon.replace(/-\d$/, "").replaceAll("-", " ")}
                   aria-pressed={glyph === icon}
-                  onClick={() => setGlyph(icon)}
                   className={cell}
+                  key={icon}
+                  onClick={() => setGlyph(icon)}
+                  type="button"
                 >
                   <WorkspaceGlyph
-                    glyph={icon}
-                    fill={glyph === icon ? "glyph" : "outline"}
                     className={`size-[17px] ${glyph === icon ? "text-ink" : "text-muted"}`}
+                    fill={glyph === icon ? "glyph" : "outline"}
+                    glyph={icon}
                   />
                 </button>
               ))}
@@ -119,22 +119,22 @@ function NewWorkspace() {
             <legend className={`${label} mb-2`}>Colour</legend>
             <div className={well}>
               <button
-                type="button"
                 aria-label="No colour"
                 aria-pressed={!color}
-                onClick={() => setColor("")}
                 className={cell}
+                onClick={() => setColor("")}
+                type="button"
               >
                 <span className="relative size-[18px] rounded-full border border-faint after:absolute after:top-1/2 after:left-1/2 after:h-px after:w-[18px] after:-translate-1/2 after:-rotate-45 after:bg-faint" />
               </button>
               {Object.entries(workspaceColors).map(([name, value]) => (
                 <button
-                  key={name}
-                  type="button"
                   aria-label={name}
                   aria-pressed={color === name}
-                  onClick={() => setColor(name)}
                   className={cell}
+                  key={name}
+                  onClick={() => setColor(name)}
+                  type="button"
                 >
                   <span
                     className="size-[18px] rounded-full"
@@ -146,13 +146,13 @@ function NewWorkspace() {
           </fieldset>
           <div className="flex justify-end gap-2">
             <button
-              type="button"
-              onClick={() => navigate({ to: "/" })}
               className="relative h-9 rounded-lg bg-well px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-selected md:h-8 md:after:hidden"
+              onClick={() => navigate({ to: "/" })}
+              type="button"
             >
               Cancel
             </button>
-            <button type="submit" disabled={!name.trim()} className={primary}>
+            <button className={primary} disabled={!name.trim()} type="submit">
               Create workspace
             </button>
           </div>

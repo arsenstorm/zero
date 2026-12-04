@@ -53,16 +53,15 @@ export function Picker({
 
   return (
     <Combobox.Root
-      items={groups}
-      value={current}
-      isItemEqualToValue={(a: Row, b: Row) => a.key === b.key}
-      itemToStringLabel={(row: Row) => row.name}
       filter={(row: Row, q: string) =>
         `${row.name} ${providerName[row.provider] ?? row.provider}`
           .toLowerCase()
           .includes(q.trim().toLowerCase())
       }
       inputValue={query}
+      isItemEqualToValue={(a: Row, b: Row) => a.key === b.key}
+      items={groups}
+      itemToStringLabel={(row: Row) => row.name}
       onInputValueChange={(value, details) => {
         if (
           details.reason === "input-change" ||
@@ -70,18 +69,6 @@ export function Picker({
         ) {
           setQuery(value);
         }
-      }}
-      open={open}
-      onOpenChange={(next, details) => {
-        // On a phone a model tapped stays open, its effort and account under the list: a second tap away closes it.
-        if (!next && coarse && details.reason === "item-press") {
-          return;
-        }
-        if (next) {
-          setQuery("");
-          setShownKey(current.key);
-        }
-        setOpen(next);
       }}
       onItemHighlighted={(row: Row | undefined, details) => {
         if (!row) {
@@ -93,6 +80,17 @@ export function Picker({
           setShownKey(row.key);
         }
       }}
+      onOpenChange={(next, details) => {
+        // On a phone a model tapped stays open, its effort and account under the list: a second tap away closes it.
+        if (!next && coarse && details.reason === "item-press") {
+          return;
+        }
+        if (next) {
+          setQuery("");
+          setShownKey(current.key);
+        }
+        setOpen(next);
+      }}
       onValueChange={(row: Row | null, details) => {
         if (!row || details.reason === "none") {
           return;
@@ -101,56 +99,58 @@ export function Picker({
         setShownKey(row.key);
         pickRow(row);
       }}
+      open={open}
+      value={current}
     >
       <Combobox.Trigger {...trigger}>{children}</Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner
-          side="bottom"
           align="start"
-          sideOffset={6}
-          collisionPadding={8}
           className="z-50"
+          collisionPadding={8}
+          side="bottom"
+          sideOffset={6}
         >
           <Combobox.Popup
-            initialFocus={!coarse}
             className={`${card} flex max-h-none w-[560px] beside:max-h-(--available-height) max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 stacked:w-[calc(100vw-16px)] stacked:flex-col`}
+            initialFocus={!coarse}
           >
             <div className="flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none stacked:w-auto stacked:flex-1">
               <label className="flex h-10 shrink-0 items-center gap-2 border-b border-menu-line px-3 text-menu-icon pointer-coarse:h-12">
-                <Icon name="magnifier" className="size-3.5" />
+                <Icon className="size-3.5" name="magnifier" />
                 <Combobox.Input
                   aria-label="Search models"
-                  placeholder="Search models"
                   className="min-w-0 flex-1 bg-transparent text-base text-menu-text outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                  placeholder="Search models"
                 />
               </label>
               <Combobox.Empty className="flex h-[264px] items-center justify-center px-4 text-center text-[13px] text-muted empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px]">
                 No model matches
               </Combobox.Empty>
               <Combobox.List
-                onPointerMove={aim.move}
-                onPointerLeave={aim.leave}
                 className="h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px]"
+                onPointerLeave={aim.leave}
+                onPointerMove={aim.move}
               >
                 {(group: Group) => (
                   <Combobox.Group
-                    key={group.value}
-                    items={group.items}
                     className="[&+&]:mt-1.5"
+                    items={group.items}
+                    key={group.value}
                   >
                     <Combobox.GroupLabel className="flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium text-muted select-none">
-                      <Mark provider={group.provider} className="size-3" />
+                      <Mark className="size-3" provider={group.provider} />
                       {group.value}
                     </Combobox.GroupLabel>
                     <Combobox.Collection>
                       {(row: Row) => (
                         <Combobox.Item
-                          key={row.key}
-                          value={row}
-                          disabled={!!off?.(row.provider)}
-                          title={off?.(row.provider) ?? row.name}
-                          data-shown={row.key === shown.key || undefined}
                           className="relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-shown:bg-menu-hover data-shown:text-menu-hot data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                          data-shown={row.key === shown.key || undefined}
+                          disabled={!!off?.(row.provider)}
+                          key={row.key}
+                          title={off?.(row.provider) ?? row.name}
+                          value={row}
                         >
                           <span className="min-w-0 flex-1 truncate">
                             {row.name}
@@ -161,7 +161,7 @@ export function Picker({
                             </span>
                           )}
                           <Combobox.ItemIndicator className="ml-2 shrink-0 text-menu-icon">
-                            <Icon name="check" className="size-4" />
+                            <Icon className="size-4" name="check" />
                           </Combobox.ItemIndicator>
                         </Combobox.Item>
                       )}
@@ -171,14 +171,14 @@ export function Picker({
               </Combobox.List>
             </div>
             <Details
-              row={shown}
+              account={account}
+              advisor={advising}
               current={current}
               effort={effort}
-              advisor={advising}
-              account={account}
               pick={pickRow}
               pickAdvisor={pickAdvisor}
               ref={aim.pane}
+              row={shown}
             />
           </Combobox.Popup>
         </Combobox.Positioner>
@@ -239,9 +239,9 @@ function Details({
     null;
   return (
     <div
-      ref={ref}
       aria-label={`${row.name} details`}
       className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto beside:h-[368px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0"
+      ref={ref}
     >
       <p
         className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]"
@@ -250,7 +250,7 @@ function Details({
         {row.name}
       </p>
       <p className="flex items-center gap-1.5 text-[12px] text-muted">
-        <Mark provider={row.provider} className="size-3" />
+        <Mark className="size-3" provider={row.provider} />
         {providerName[row.provider] ?? row.provider}
         {row.model?.provider && (
           <>
@@ -278,20 +278,20 @@ function Details({
             Effort
           </span>
           <div
-            role="radiogroup"
             aria-label="Effort"
             className="flex rounded-lg bg-menu-hover p-0.5"
+            role="radiogroup"
           >
             {levels.map((l) => (
               <button
-                key={l.id}
-                type="button"
-                role="radio"
                 aria-checked={l.id === level}
                 aria-label={effortName(l.id, l.name)}
-                title={l.detail}
-                onClick={() => pick(row, l.id)}
                 className="h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                key={l.id}
+                onClick={() => pick(row, l.id)}
+                role="radio"
+                title={l.detail}
+                type="button"
               >
                 {l.id === "xhigh" ? "XHigh" : l.name}
               </button>
@@ -305,19 +305,19 @@ function Details({
             Advisor
           </span>
           <div
-            role="radiogroup"
             aria-label="Advisor"
-            title="A stronger model it consults mid-turn"
             className="flex rounded-lg bg-menu-hover p-0.5"
+            role="radiogroup"
+            title="A stronger model it consults mid-turn"
           >
             {[{ id: "", name: "None" }, ...advisors].map((a) => (
               <button
-                key={a.id}
-                type="button"
-                role="radio"
                 aria-checked={a.id === advised}
-                onClick={() => a.id !== advised && pickAdvisor!(row, a.id)}
                 className="h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                key={a.id}
+                onClick={() => a.id !== advised && pickAdvisor!(row, a.id)}
+                role="radio"
+                type="button"
               >
                 {a.name}
               </button>
@@ -331,27 +331,27 @@ function Details({
             Account
           </span>
           <div
-            role="radiogroup"
+            aria-disabled={account.busy || undefined}
             aria-label={
               account.busy ? "Account, off until its turn ends" : "Account"
             }
-            aria-disabled={account.busy || undefined}
+            className="flex flex-col"
+            role="radiogroup"
             title={
               account.busy ? "Stop its turn to change the account" : undefined
             }
-            className="flex flex-col"
           >
             {mine.map((a) => (
               <button
-                key={a.id}
-                type="button"
-                role="radio"
                 aria-checked={a.id === signin}
+                className="-mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-menu-text transition-colors duration-150 not-disabled:hover:bg-menu-hover disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
                 disabled={account.busy}
+                key={a.id}
                 onClick={() =>
                   a.id !== signin && account.onChange(a.id, row.provider)
                 }
-                className="-mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-menu-text transition-colors duration-150 not-disabled:hover:bg-menu-hover disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                role="radio"
+                type="button"
               >
                 <span className="min-w-0 flex-1 truncate">
                   {a.label}
@@ -360,7 +360,7 @@ function Details({
                   )}
                 </span>
                 {a.id === signin && (
-                  <Icon name="check" className="size-3.5 text-menu-icon" />
+                  <Icon className="size-3.5 text-menu-icon" name="check" />
                 )}
               </button>
             ))}

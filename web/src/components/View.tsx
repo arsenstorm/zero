@@ -58,23 +58,23 @@ export function ViewToggle({
 }) {
   return (
     <div
-      role="group"
       aria-label="View"
       className="flex shrink-0 gap-0.5 rounded-lg bg-well p-0.5"
+      role="group"
     >
       {(["grid", "list"] as const).map((v) => (
         <button
-          key={v}
-          type="button"
           aria-label={v === "grid" ? "Grid" : "List"}
-          title={v === "grid" ? "Grid" : "List"}
           aria-pressed={view === v}
-          onClick={() => set(v)}
           className="relative flex size-10 items-center justify-center rounded-md text-muted max-md:after:absolute max-md:after:-inset-0.5 transition-colors duration-150 hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink md:size-7"
+          key={v}
+          onClick={() => set(v)}
+          title={v === "grid" ? "Grid" : "List"}
+          type="button"
         >
           <Icon
-            name={v === "grid" ? "grid" : "unordered-list"}
             className="size-4"
+            name={v === "grid" ? "grid" : "unordered-list"}
           />
         </button>
       ))}

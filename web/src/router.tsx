@@ -9,8 +9,8 @@ function Broken({ error }: ErrorComponentProps) {
     <div className="flex h-full flex-col">
       <PhoneBar title="Something went wrong" />
       <div
-        role="alert"
         className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-16 text-center"
+        role="alert"
       >
         <div className="flex flex-col items-center gap-0.5">
           <h2 className="text-[15px] font-medium md:text-sm">
@@ -22,7 +22,7 @@ function Broken({ error }: ErrorComponentProps) {
         </div>
         {/* A file gone: the reload that reads past the cache (a cached copy of a missing file would come back). */}
         <button
-          type="button"
+          className={primary}
           onClick={() =>
             window.zeroGuard?.missing(
               error instanceof Error ? error.message : String(error)
@@ -30,7 +30,7 @@ function Broken({ error }: ErrorComponentProps) {
               ? window.zeroGuard.reload()
               : location.reload()
           }
-          className={primary}
+          type="button"
         >
           Reload
         </button>

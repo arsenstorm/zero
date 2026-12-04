@@ -59,25 +59,25 @@ export function TasksMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          ref={trigger}
           aria-label="Sort, pause or unarchive tasks"
-          title="Sort, pause or unarchive tasks"
           className={className}
+          ref={trigger}
+          title="Sort, pause or unarchive tasks"
         >
-          <Icon name="sliders" className="size-[13px]" />
+          <Icon className="size-[13px]" name="sliders" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {(["state", "name"] as const).map((s) => (
             <DropdownMenuItem
+              data-current={sort === s || undefined}
               key={s}
               onClick={pick(s)}
-              data-current={sort === s || undefined}
             >
               <Icon
                 name={s === "state" ? "circle-check" : "sort-alpha-ascending"}
               />
               {s === "state" ? "State" : "Name"}
-              {sort === s && <Icon name="check" className="ml-auto" />}
+              {sort === s && <Icon className="ml-auto" name="check" />}
             </DropdownMenuItem>
           ))}
           {(running.length > 0 || paused.length > 0) && (
@@ -118,13 +118,13 @@ export function TasksMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={!!failed} onOpenChange={(o) => !o && setFailed(null)}>
+      <Dialog onOpenChange={(o) => !o && setFailed(null)} open={!!failed}>
         <DialogContent
-          finalFocus={trigger}
           className="w-[min(340px,calc(100vw-2rem))]"
+          finalFocus={trigger}
         >
           <DialogTitle>Something went wrong</DialogTitle>
-          <DialogDescription role="alert" className="[overflow-wrap:anywhere]">
+          <DialogDescription className="[overflow-wrap:anywhere]" role="alert">
             Zero couldn't do that: {failed}
           </DialogDescription>
           <div className="flex justify-end">

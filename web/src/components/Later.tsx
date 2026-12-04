@@ -50,24 +50,24 @@ export function NewNote({
     onSaved(id);
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent>
-        <form onSubmit={create} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={create}>
           <DialogTitle>New note</DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Note
             <input
+              className={field}
               data-1p-ignore
-              value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Rework the invoices export"
-              className={field}
+              value={note}
             />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Details
             <textarea
-              value={artifact}
+              className={`${area} resize-none font-normal`}
               onChange={(e) => setArtifact(e.target.value)}
               onKeyDown={(e) =>
                 pressed(e, keys.saveLater.chord) &&
@@ -76,14 +76,14 @@ export function NewNote({
               }
               placeholder="In Markdown (optional)"
               rows={6}
-              className={`${area} resize-none font-normal`}
+              value={artifact}
             />
           </label>
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
+            <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
-            <button type="submit" disabled={!note.trim()} className={primary}>
+            <button className={primary} disabled={!note.trim()} type="submit">
               Create
             </button>
           </div>
@@ -114,7 +114,7 @@ export function DeleteNote({
     onDeleted();
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2 wrap-anywhere">
@@ -126,7 +126,7 @@ export function DeleteNote({
         </div>
         <div className="flex justify-end gap-2">
           <DialogClose className={button}>Cancel</DialogClose>
-          <button type="button" onClick={remove} className={danger}>
+          <button className={danger} onClick={remove} type="button">
             Delete
           </button>
         </div>
@@ -263,11 +263,11 @@ function useLaterMenu(
     <>
       <DeleteNote
         item={item}
-        open={deleting}
-        onOpenChange={setDeleting}
         onDeleted={() => gone?.()}
+        onOpenChange={setDeleting}
+        open={deleting}
       />
-      <Failed said={failed} onClose={() => setFailed(null)} />
+      <Failed onClose={() => setFailed(null)} said={failed} />
     </>
   );
   return { items, dialogs };

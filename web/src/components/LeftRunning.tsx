@@ -34,11 +34,11 @@ export default function LeftRunning({
       .call("stopLeft", { session, ...(things && { args: { things } }) })
       .catch((e) => setFailed(errorText(e)));
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog onOpenChange={(o) => !o && onClose()} open>
       <DialogContent
-        initialFocus={done}
-        finalFocus={finalFocus}
         className="w-[min(440px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
+        initialFocus={done}
       >
         <div className="flex flex-col gap-1.5">
           <DialogTitle>
@@ -54,17 +54,17 @@ export default function LeftRunning({
         <div className="-mx-1 flex max-h-[360px] flex-col gap-4 overflow-y-auto px-1 text-[13px]">
           {sorted.map(([session, l]) => (
             <section
-              key={session}
               aria-label={l.task}
               className="flex flex-col gap-1.5"
+              key={session}
             >
               <div className="flex items-center gap-2">
                 <h3 className="truncate font-medium">{l.task}</h3>
                 {l.archived && <span className="text-muted">Archived</span>}
                 <button
-                  type="button"
-                  onClick={() => stop(session)}
                   className={`${textAction} ml-auto shrink-0`}
+                  onClick={() => stop(session)}
+                  type="button"
                 >
                   Stop all
                 </button>
@@ -73,9 +73,9 @@ export default function LeftRunning({
                 {l.things.map((t) => (
                   <LeftRow
                     key={t.id}
-                    thing={t}
                     now={now}
                     stop={() => stop(session, [t.id])}
+                    thing={t}
                   />
                 ))}
               </ul>
@@ -83,12 +83,12 @@ export default function LeftRunning({
           ))}
         </div>
         {failed && (
-          <p role="alert" className="text-sm text-red">
+          <p className="text-sm text-red" role="alert">
             Zero couldn't stop it: {failed}
           </p>
         )}
         <div className="flex justify-end">
-          <DialogClose ref={done} className={primary}>
+          <DialogClose className={primary} ref={done}>
             Done
           </DialogClose>
         </div>
@@ -110,6 +110,7 @@ export function LeftRow({
   return (
     <li className="flex items-start gap-2">
       <Icon
+        className="mt-0.5 size-3.5 shrink-0 text-muted"
         name={
           t.kind === "process"
             ? "terminal"
@@ -117,7 +118,6 @@ export function LeftRow({
               ? "mobile"
               : "layers"
         }
-        className="mt-0.5 size-3.5 shrink-0 text-muted"
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate" title={t.name}>
@@ -128,7 +128,7 @@ export function LeftRow({
         </span>
       </span>
       <button
-        type="button"
+        className={`${textAction} shrink-0`}
         onClick={stop}
         title={
           t.kind === "process"
@@ -137,7 +137,7 @@ export function LeftRow({
               ? "Shut the simulator down"
               : "Stop it (nothing is removed)"
         }
-        className={`${textAction} shrink-0`}
+        type="button"
       >
         Stop
       </button>

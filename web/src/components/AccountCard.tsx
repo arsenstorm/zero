@@ -51,15 +51,15 @@ export function AccountCard() {
         </span>
       </div>
       <button
-        type="button"
-        onClick={() => (localStorage.setItem(later, "hidden"), setHidden(true))}
         className={`${ghost} shrink-0`}
+        onClick={() => (localStorage.setItem(later, "hidden"), setHidden(true))}
+        type="button"
       >
         Not now
       </button>
       <Link
-        to={accountPage.to}
         className={`${primary} flex shrink-0 items-center`}
+        to={accountPage.to}
       >
         Sign up
       </Link>

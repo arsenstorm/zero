@@ -28,43 +28,43 @@ export default function AddMenu({
   }, [page]);
   const back = () => ((returned.current = true), setPage("add"));
   if (page === "files" && session) {
-    return <Files session={session} back={back} insert={insert} />;
+    return <Files back={back} insert={insert} session={session} />;
   }
   if (page === "pads") {
     return <Pads back={back} insert={insert} />;
   }
   return (
-    <div ref={rows} className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col" ref={rows}>
       <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
       {images &&
         (FILES ? (
           <Row
-            icon="arrow-up"
-            title="Upload files"
             detail="Any file from this device"
+            icon="arrow-up"
             onClick={images}
+            title="Upload files"
           />
         ) : (
           <Row
-            icon="image"
-            title="Images and videos"
             detail="From this device"
+            icon="image"
             onClick={images}
+            title="Images and videos"
           />
         ))}
       {session && (
         <Row
-          icon="file-content"
-          title="Files and folders"
           detail="From the task's folder, as its path"
+          icon="file-content"
           onClick={() => setPage("files")}
+          title="Files and folders"
         />
       )}
       <Row
-        icon="note-3"
-        title="Scratchpad"
         detail="Point the agent at one of your pads"
+        icon="note-3"
         onClick={() => setPage("pads")}
+        title="Scratchpad"
       />
     </div>
   );
@@ -86,7 +86,7 @@ function Row({
   onClick: () => void;
 }) {
   return (
-    <button type="button" onClick={onClick} className={`${row} ${keyed}`}>
+    <button className={`${row} ${keyed}`} onClick={onClick} type="button">
       <Icon name={icon} />
       <span className="truncate">{title}</span>
       {detail && (
@@ -109,14 +109,14 @@ function Header({
     <div className="flex h-9 items-center gap-1 pb-1">
       {/* The page before it went with the focus: Back takes it (a field after it takes it instead, where it has one). */}
       <button
-        type="button"
         aria-label="Back"
-        title="Back"
-        onClick={back}
         autoFocus
         className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot"
+        onClick={back}
+        title="Back"
+        type="button"
       >
-        <Icon name="chevron-right" className="size-3.5 rotate-180" />
+        <Icon className="size-3.5 rotate-180" name="chevron-right" />
       </button>
       {children}
     </div>
@@ -150,12 +150,12 @@ function Files({
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <Header
-        key={path}
         back={
           path
             ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/"))))
             : back
         }
+        key={path}
       >
         <span
           className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium"
@@ -165,9 +165,9 @@ function Files({
         </span>
         {path && (
           <button
-            type="button"
-            onClick={() => insert(mentionOf(path))}
             className="h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium hover:bg-menu-hover"
+            onClick={() => insert(mentionOf(path))}
+            type="button"
           >
             Add this folder
           </button>
@@ -189,20 +189,20 @@ function Files({
         {at?.entries.map((e) => (
           <li key={e.name}>
             <button
-              type="button"
+              className={`${row} ${keyed} ${e.ignored ? "opacity-60" : ""}`}
               onClick={() =>
                 e.kind === "dir"
                   ? setPath(join(e.name))
                   : insert(mentionOf(join(e.name)))
               }
-              className={`${row} ${keyed} ${e.ignored ? "opacity-60" : ""}`}
+              type="button"
             >
               <Icon name={e.kind === "dir" ? "folder" : "file-content"} />
               <span className="min-w-0 flex-1 truncate text-left">
                 {e.name}
               </span>
               {e.kind === "dir" && (
-                <Icon name="chevron-right" className="size-3.5" />
+                <Icon className="size-3.5" name="chevron-right" />
               )}
             </button>
           </li>
@@ -235,12 +235,11 @@ function Pads({
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <Header back={back}>
         <input
-          data-1p-ignore
+          aria-label="Find a scratchpad"
           // Not on touch: a phone's keyboard would rise over the list.
           autoFocus={!matchMedia("(pointer: coarse)").matches}
-          aria-label="Find a scratchpad"
-          placeholder="Find a scratchpad"
-          value={query}
+          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+          data-1p-ignore
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && found[0]) {
@@ -248,7 +247,8 @@ function Pads({
               insert(padLink(found[0]));
             }
           }}
-          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+          placeholder="Find a scratchpad"
+          value={query}
         />
       </Header>
       <ul
@@ -257,8 +257,8 @@ function Pads({
       >
         {!found.length && (
           <li
-            role={!list && problem ? "alert" : undefined}
             className={`px-2 py-2 text-[13px] ${!list && problem ? "text-red" : "text-faint"}`}
+            role={!list && problem ? "alert" : undefined}
           >
             {list ? "No scratchpad matches" : (problem ?? "Loading…")}
           </li>
@@ -266,9 +266,9 @@ function Pads({
         {found.map((p) => (
           <li key={p.id}>
             <button
-              type="button"
-              onClick={() => insert(padLink(p))}
               className={`${row} ${keyed}`}
+              onClick={() => insert(padLink(p))}
+              type="button"
             >
               <Icon name="note-3" />
               <span className="truncate">{p.title}</span>

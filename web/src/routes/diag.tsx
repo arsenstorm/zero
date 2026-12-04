@@ -98,10 +98,10 @@ function Diag() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
-            type="button"
+            className={cn(primary, "h-11 md:h-9")}
             disabled={running}
             onClick={() => location.reload()}
-            className={cn(primary, "h-11 md:h-9")}
+            type="button"
           >
             {running ? "Checking…" : "Reload and check again"}
           </button>
@@ -124,13 +124,13 @@ function Diag() {
           </p>
           <div>
             <button
-              type="button"
+              className={cn(primary, "h-11 md:h-9")}
               disabled={prf === "asking"}
               onClick={() => {
                 setPrf("asking");
                 prfRoundTrip().then(setPrf);
               }}
-              className={cn(primary, "h-11 md:h-9")}
+              type="button"
             >
               {prf === "asking" ? "Testing…" : "Test PRF"}
             </button>
@@ -157,7 +157,7 @@ function Lines({ lines }: { lines: Line[] }) {
   return (
     <ul className="flex flex-col divide-y divide-line rounded-lg ring-1 ring-line">
       {lines.map((line, i) => (
-        <li key={i} className="flex gap-3 px-3 py-1.5 text-[13px]">
+        <li className="flex gap-3 px-3 py-1.5 text-[13px]" key={i}>
           <span
             className={cn(
               "w-9 shrink-0 font-medium",

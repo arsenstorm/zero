@@ -45,31 +45,31 @@ function Board() {
           {!empty && (
             <Skeleton
               data={ready ? running : null}
-              sample={sample}
               label="Loading the tasks"
+              sample={sample}
             >
               {(shown) => (
-                <Table title="Running" rows={shown} places={places} head />
+                <Table head places={places} rows={shown} title="Running" />
               )}
             </Skeleton>
           )}
           {/* No tasks at all: the table's shape, empty, where it would be. */}
           {empty && (
             <EmptyState
-              title="No tasks yet"
               detail="Each task is an agent at work on one thing you asked."
+              title="No tasks yet"
             >
-              <Link to="/new" className={`${primary} flex items-center`}>
+              <Link className={`${primary} flex items-center`} to="/new">
                 New task
               </Link>
             </EmptyState>
           )}
           {offline.length > 0 && (
             <Table
-              title="Not running"
-              rows={offline}
-              places={places}
               head={!running.length}
+              places={places}
+              rows={offline}
+              title="Not running"
             />
           )}
         </div>
@@ -110,7 +110,7 @@ function Table({
         {rows.length ? (
           <ul aria-label={title} className="divide-y divide-stroke">
             {rows.map((row) => (
-              <Row key={row.session} row={row} places={places} />
+              <Row key={row.session} places={places} row={row} />
             ))}
           </ul>
         ) : (
@@ -132,9 +132,9 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
     <TaskRowMenu id={row.session} name={row.task} workers={row.workers ?? 0}>
       <li className="group/row relative">
         <Link
-          to="/t/$id"
-          params={{ id: row.session }}
           className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover active:bg-hover md:min-h-10`}
+          params={{ id: row.session }}
+          to="/t/$id"
         >
           <span className="flex min-w-0 flex-col gap-px">
             <span className="flex min-w-0 items-baseline gap-1.5">
@@ -156,7 +156,7 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
               </span>
             )}
           </span>
-          <span title={needs ?? undefined} className="flex">
+          <span className="flex" title={needs ?? undefined}>
             <StatePill state={state} />
           </span>
           <span className="truncate text-muted max-md:hidden">

@@ -46,64 +46,64 @@ function LaterPage() {
           <div className="flex items-center justify-between max-md:hidden">
             <h1 className="text-[28px] leading-tight font-semibold">Later</h1>
             <button
-              type="button"
-              onClick={() => setWriting(true)}
               className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
+              onClick={() => setWriting(true)}
+              type="button"
             >
-              <Icon name="compose" className="size-4" />
+              <Icon className="size-4" name="compose" />
               New note
             </button>
           </div>
           {/* A phone's: the field and New note on one line, as Scratchpads' and Loops'. */}
           <div className="flex items-center gap-2 md:hidden">
             <label className={searchField}>
-              <Icon name="magnifier" className="size-3.5 shrink-0" />
+              <Icon className="size-3.5 shrink-0" name="magnifier" />
               <input
-                data-1p-ignore
-                type="search"
                 aria-label="Search Later"
-                placeholder="Search Later"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setSearch("")}
-                spellCheck={false}
                 autoComplete="off"
                 className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+                data-1p-ignore
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                placeholder="Search Later"
+                spellCheck={false}
+                type="search"
+                value={search}
               />
             </label>
             <button
-              type="button"
               aria-label="New note"
-              title="New note"
-              onClick={() => setWriting(true)}
               className={iconButton}
+              onClick={() => setWriting(true)}
+              title="New note"
+              type="button"
             >
-              <Icon name="compose" className="size-4" />
+              <Icon className="size-4" name="compose" />
             </button>
           </div>
           <input
-            data-1p-ignore
-            type="search"
             aria-label="Search Later"
-            placeholder="Search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            spellCheck={false}
             autoComplete="off"
             className="h-9 rounded-xl border border-stroke bg-composer px-3.5 text-sm outline-none placeholder:text-faint focus-visible:border-muted max-md:hidden pointer-coarse:text-base"
+            data-1p-ignore
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search"
+            spellCheck={false}
+            type="search"
+            value={search}
           />
           {error ? (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               Zero couldn't list them: {error}
             </p>
           ) : !items && !kept ? null : (
-            <Skeleton data={items} sample={bones} label="Loading Later">
+            <Skeleton data={items} label="Loading Later" sample={bones}>
               {(list) => (
                 <Listed
                   items={list}
-                  words={words}
-                  unfolded={unfolded}
                   onUnfold={() => setUnfolded(!unfolded)}
+                  unfolded={unfolded}
+                  words={words}
                 />
               )}
             </Skeleton>
@@ -111,9 +111,9 @@ function LaterPage() {
         </div>
       </div>
       <NewNote
-        open={writing}
         onOpenChange={setWriting}
         onSaved={(id) => navigate({ to: "/later/$id", params: { id } })}
+        open={writing}
       />
     </div>
   );
@@ -151,8 +151,8 @@ function Listed({
   if (!items.length) {
     return (
       <EmptyState
-        title="No notes yet"
         detail="Tasks you save for later wait here, paused, with the notes agents save for you."
+        title="No notes yet"
       />
     );
   }
@@ -166,27 +166,27 @@ function Listed({
   // Its own gap: inside Skullet's wrapper the page's doesn't reach these.
   return (
     <div className="flex flex-col gap-4">
-      {kept.length > 0 && <Items label="Later" items={kept} />}
+      {kept.length > 0 && <Items items={kept} label="Later" />}
       {suggested.length > 0 && (
         <section
           aria-label="Suggested by agents"
           className="flex flex-col gap-2"
         >
           <button
-            type="button"
             aria-expanded={unfolded}
+            className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
             onClick={onUnfold}
             title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
-            className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
+            type="button"
           >
             <Icon
-              name="chevron-down"
               className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`}
+              name="chevron-down"
             />
             <span className="flex-1 text-left">Suggested by agents</span>
             <span className="tabular-nums">{suggested.length}</span>
           </button>
-          {unfolded && <Items label="Suggested by agents" items={suggested} />}
+          {unfolded && <Items items={suggested} label="Suggested by agents" />}
         </section>
       )}
     </div>
@@ -205,9 +205,9 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
         <li key={item.id}>
           <LaterRowMenu item={item}>
             <Link
-              to="/later/$id"
-              params={{ id: item.id }}
               className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
+              params={{ id: item.id }}
+              to="/later/$id"
             >
               <span
                 className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}

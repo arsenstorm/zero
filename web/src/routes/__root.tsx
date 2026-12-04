@@ -66,12 +66,12 @@ function NoPage() {
     <div className="flex h-full flex-col">
       <PhoneBar title="No such page" />
       <EmptyState
+        detail="Nothing in Zero is at this address."
         fill
         ghost={false}
         title="No such page"
-        detail="Nothing in Zero is at this address."
       >
-        <Link to="/" className={`${primary} flex items-center`}>
+        <Link className={`${primary} flex items-center`} to="/">
           Go to the tasks
         </Link>
       </EmptyState>
@@ -121,9 +121,9 @@ const SettingsSidebar = lazy(() =>
 function SidebarFrame({ title }: { title: string }) {
   return (
     <Frame
+      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
       collapsible="icon"
       render={<nav aria-label={title} />}
-      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
     >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">{title}</h1>
@@ -220,9 +220,9 @@ function App() {
       <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
         {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
         <button
-          type="button"
-          onClick={toPage}
           className="sr-only rounded-lg bg-knob text-sm font-medium text-on-knob shadow-float focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
+          onClick={toPage}
+          type="button"
         >
           Skip to the page
         </button>
@@ -239,9 +239,9 @@ function App() {
             <Sidebar />
           )}
           <main
+            className="relative min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden"
             id="page"
             tabIndex={-1}
-            className="relative min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden"
           >
             <Outlet />
           </main>

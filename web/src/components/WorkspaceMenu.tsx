@@ -44,7 +44,7 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
           disabled={at < 0 || at === workspaces.length - 1}
           onClick={() => move(at, 1)}
         >
-          <Icon name="arrow-up" className="rotate-180" />
+          <Icon className="rotate-180" name="arrow-up" />
           Move down
         </DropdownMenuItem>
         {w.id !== "zero" && (
@@ -63,21 +63,21 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
     <>
       {editing && (
         <EditWorkspace
-          workspace={editing}
           onClose={() => setEditing(null)}
           save={(w) => run("save it", zero.saveWorkspace(w))}
+          workspace={editing}
         />
       )}
       {deleting && (
         <Confirm
-          title={`Delete ${deleting.name}?`}
-          detail="Its tasks are Zero's again."
           action="Delete"
+          detail="Its tasks are Zero's again."
           onClose={() => setDeleting(null)}
           // Closes at once: the workspace goes from the lists (zero.guess); refused, it comes back and `fail` says why.
           run={async () =>
             void run("delete it", zero.deleteWorkspace(deleting.id))
           }
+          title={`Delete ${deleting.name}?`}
         />
       )}
     </>
@@ -106,60 +106,60 @@ function EditWorkspace({
     onClose();
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent>
-        <form onSubmit={save} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={save}>
           <DialogTitle className="line-clamp-2 wrap-anywhere">
             Edit {workspace.name}
           </DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Name
             <input
-              data-1p-ignore
-              value={name}
-              onChange={(e) => setName(e.target.value)}
               autoFocus
-              disabled={workspace.id === "zero"}
               className={field}
+              data-1p-ignore
+              disabled={workspace.id === "zero"}
+              onChange={(e) => setName(e.target.value)}
+              value={name}
             />
           </label>
           {workspace.id !== "zero" && (
             <>
               <div
-                role="group"
                 aria-label="Icon"
                 className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5"
+                role="group"
               >
                 {workspaceIcons.map((icon) => (
                   <button
-                    key={icon}
-                    type="button"
                     aria-label={icon}
                     aria-pressed={glyph === icon}
-                    onClick={() => setGlyph(icon)}
                     className={cell}
+                    key={icon}
+                    onClick={() => setGlyph(icon)}
+                    type="button"
                   >
                     <WorkspaceGlyph
-                      glyph={icon}
-                      fill="outline"
                       className="size-4"
+                      fill="outline"
+                      glyph={icon}
                     />
                   </button>
                 ))}
               </div>
               <div
-                role="group"
                 aria-label="Colour"
                 className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5"
+                role="group"
               >
                 {["", ...Object.keys(workspaceColors)].map((c) => (
                   <button
-                    key={c || "none"}
-                    type="button"
                     aria-label={c || "No colour"}
                     aria-pressed={color === c}
-                    onClick={() => setColor(c)}
                     className={cell}
+                    key={c || "none"}
+                    onClick={() => setColor(c)}
+                    type="button"
                   >
                     <span
                       className="size-4 rounded-full border border-stroke"
@@ -172,10 +172,10 @@ function EditWorkspace({
           )}
 
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
+            <DialogClose className={button} type="button">
               Cancel
             </DialogClose>
-            <button type="submit" disabled={!name.trim()} className={primary}>
+            <button className={primary} disabled={!name.trim()} type="submit">
               Save
             </button>
           </div>

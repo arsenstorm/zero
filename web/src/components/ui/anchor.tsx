@@ -22,9 +22,9 @@ export function Anchor({
       <a
         {...rest}
         href={link.href}
-        target="_blank"
-        rel="noopener noreferrer"
         onClick={onClick}
+        rel="noopener noreferrer"
+        target="_blank"
       />
     );
   }

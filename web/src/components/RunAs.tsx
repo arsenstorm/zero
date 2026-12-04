@@ -29,28 +29,28 @@ export function PermissionsPick({
   return (
     <Select
       items={{ auto: "Auto", unrestricted: "Unrestricted" }}
-      value={value}
       onValueChange={picked((v) => onChange(v as Permissions))}
+      value={value}
     >
       <SelectTrigger
         aria-label={named("Permissions", pending)}
+        // First after Attach on a phone, where the rest scroll: most tasks start with it changed.
+        className={`max-md:order-first max-md:min-w-11 max-md:justify-center ${value === "unrestricted" ? "text-orange hover:text-orange data-popup-open:text-orange" : ""}`}
         title={
           pending
             ? "From the next turn"
             : "What the agent may do without asking"
         }
-        // First after Attach on a phone, where the rest scroll: most tasks start with it changed.
-        className={`max-md:order-first max-md:min-w-11 max-md:justify-center ${value === "unrestricted" ? "text-orange hover:text-orange data-popup-open:text-orange" : ""}`}
       >
         {pending && <Next />}
         <Icon
-          name={value === "auto" ? "wand-sparkle" : "bolt-lightning"}
           className="size-3.5"
+          name={value === "auto" ? "wand-sparkle" : "bolt-lightning"}
         />
         <SelectValue className="max-md:sr-only" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="auto" className={described}>
+        <SelectItem className={described} value="auto">
           <span className="flex flex-col">
             Auto
             <span className="text-[12px] text-muted">
@@ -59,7 +59,7 @@ export function PermissionsPick({
             </span>
           </span>
         </SelectItem>
-        <SelectItem value="unrestricted" className={described}>
+        <SelectItem className={described} value="unrestricted">
           <span className="flex flex-col">
             Unrestricted
             <span className="text-[12px] text-muted">
@@ -80,4 +80,4 @@ const named = (name: string, pending?: boolean) =>
   pending ? `${name}, from the next turn` : name;
 
 // Kept for the next turn: the Mac's clock beside the pick.
-const Next = () => <Icon name="clock" className="size-3" />;
+const Next = () => <Icon className="size-3" name="clock" />;

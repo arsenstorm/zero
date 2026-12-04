@@ -156,37 +156,37 @@ export function StorageSettings() {
     );
   };
   return (
-    <Frame title="Storage" error={error}>
+    <Frame error={error} title="Storage">
       {relayed && (
         <OnlyThere what="Clear these in Zero on the machine itself: they aren't cleared through the relay." />
       )}
       <Skeleton
         data={data?.kinds.length ? data : undefined}
-        sample={sampleStorage}
         label="Counting what Zero keeps"
+        sample={sampleStorage}
       >
         {(s) => (
           <Section
+            accessory={<Walking partial={s.partial} walking={s.walking} />}
             title="What Zero keeps"
-            accessory={<Walking walking={s.walking} partial={s.partial} />}
           >
             {s.kinds.map((row) => (
               <Row
+                detail={row.keeps.why}
                 key={row.kind}
                 title={kindNames[row.kind]?.[0] ?? row.kind}
-                detail={row.keeps.why}
               >
                 <span className="shrink-0 text-sm text-muted tabular-nums">
                   {amount(row, row.kind)}
                 </span>
                 {row.clear && !relayed && (
                   <button
-                    type="button"
-                    disabled={!row.clear.count}
-                    title={row.clear.count ? undefined : "Nothing to clear now"}
                     aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`}
-                    onClick={() => setClearing(row)}
                     className={control}
+                    disabled={!row.clear.count}
+                    onClick={() => setClearing(row)}
+                    title={row.clear.count ? undefined : "Nothing to clear now"}
+                    type="button"
                   >
                     Clear
                   </button>
@@ -286,27 +286,27 @@ export function WorktreesSettings() {
     firstShape
   );
   return (
-    <Frame title="Worktrees" error={error}>
+    <Frame error={error} title="Worktrees">
       {relayed && (
         <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />
       )}
       <Skeleton
         data={shown}
-        sample={sampleWorktrees(shape)}
         label="Finding the worktrees"
+        sample={sampleWorktrees(shape)}
       >
         {(d) =>
           d.worktrees.length ? (
             <div className="flex flex-col gap-8">
               {byProject(d.worktrees).map(([project, list], i) => (
                 <Section
-                  key={project}
-                  title={project.split("/").pop() || project}
                   accessory={
                     i === 0 && (
-                      <Walking walking={d.walking} partial={d.partial} />
+                      <Walking partial={d.partial} walking={d.walking} />
                     )
                   }
+                  key={project}
+                  title={project.split("/").pop() || project}
                 >
                   {list.map((w) => {
                     const folder = w.path.startsWith(`${project}/`)
@@ -314,9 +314,9 @@ export function WorktreesSettings() {
                       : w.path;
                     return (
                       <Row
+                        detail={w.why ? `${folder} · ${w.why}` : folder}
                         key={w.path}
                         title={w.branch ?? "Detached HEAD"}
-                        detail={w.why ? `${folder} · ${w.why}` : folder}
                       >
                         {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
                         <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
@@ -333,10 +333,10 @@ export function WorktreesSettings() {
                           )}
                           {w.removable && !relayed && (
                             <button
-                              type="button"
                               aria-label={`Remove ${w.branch ?? folder}`}
-                              onClick={() => setRemoving(w)}
                               className={control}
+                              onClick={() => setRemoving(w)}
+                              type="button"
                             >
                               Remove
                             </button>

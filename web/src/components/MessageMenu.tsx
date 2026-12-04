@@ -59,31 +59,31 @@ export function MessageActions({
       <span className="flex items-center opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
         {rewind && (
           <button
-            type="button"
             aria-label="Rewind to here"
-            title="Rewind to here (Esc twice)"
-            onClick={rewind}
             className={tile}
+            onClick={rewind}
+            title="Rewind to here (Esc twice)"
+            type="button"
           >
-            <Icon name="undo" className="size-[13px]" />
+            <Icon className="size-[13px]" name="undo" />
           </button>
         )}
         <button
-          type="button"
           aria-label={copied ? "Copied" : "Copy message"}
-          title="Copy"
-          onClick={copy}
           className={tile}
+          onClick={copy}
+          title="Copy"
+          type="button"
         >
-          <Icon name={copied ? "check" : "copy"} className="size-[13px]" />
+          <Icon className="size-[13px]" name={copied ? "check" : "copy"} />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label="Message actions"
-            title="More"
             className={tile}
+            title="More"
           >
-            <Icon name="dots" className="size-[13px]" />
+            <Icon className="size-[13px]" name="dots" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onClick={copy}>
@@ -104,7 +104,7 @@ export function MessageActions({
         </DropdownMenu>
       </span>
       {said && (
-        <span role="status" className="truncate text-[13px] text-muted">
+        <span className="truncate text-[13px] text-muted" role="status">
           {said}
         </span>
       )}

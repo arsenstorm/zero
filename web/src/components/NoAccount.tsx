@@ -27,9 +27,9 @@ export function NoAccount() {
         </span>
       </div>
       <Link
-        to="/agents"
-        hash="accounts"
         className={`${primary} flex shrink-0 items-center`}
+        hash="accounts"
+        to="/agents"
       >
         Add account
       </Link>

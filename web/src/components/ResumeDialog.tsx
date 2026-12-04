@@ -19,7 +19,7 @@ export function ResumeDialog({
   focus: () => void;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && choose(null)}>
+    <Dialog onOpenChange={(open) => !open && choose(null)} open>
       <DialogContent finalFocus={() => (focus(), false)}>
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Resume this task?</DialogTitle>
@@ -31,17 +31,17 @@ export function ResumeDialog({
         <div className="flex flex-wrap justify-end gap-2">
           <DialogClose className={`${button} mr-auto`}>Cancel</DialogClose>
           <button
-            type="button"
-            onClick={() => choose("queue")}
             className={button}
+            onClick={() => choose("queue")}
+            type="button"
           >
             Queue message
           </button>
           <button
-            type="button"
             autoFocus
-            onClick={() => choose("resume")}
             className={primary}
+            onClick={() => choose("resume")}
+            type="button"
           >
             Resume and send
           </button>

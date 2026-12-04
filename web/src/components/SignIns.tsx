@@ -152,12 +152,12 @@ export function Accounts() {
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Accounts</h2>
         <button
+          className={ghost}
+          onClick={(e) => (from(e.currentTarget), setAdding(true))}
           ref={add}
           type="button"
-          onClick={(e) => (from(e.currentTarget), setAdding(true))}
-          className={ghost}
         >
-          <Icon name="plus" className="size-4" />
+          <Icon className="size-4" name="plus" />
           Add account
         </button>
       </div>
@@ -165,15 +165,15 @@ export function Accounts() {
         <AddCard finalFocus={opener} onClose={() => setAdding(false)} />
       )}
       {error && (
-        <p role="alert" className="text-sm text-red">
+        <p className="text-sm text-red" role="alert">
           {error}
         </p>
       )}
       {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
       <Skeleton
         data={accounts ?? (error ? accountsOf(null) : null)}
-        sample={sample}
         label="Loading accounts"
+        sample={sample}
       >
         {(listed) => (
           <div className="flex flex-col gap-8">
@@ -185,27 +185,27 @@ export function Accounts() {
               }
               return (
                 <section
-                  key={cli}
                   aria-label={title}
                   className="flex flex-col gap-1"
+                  key={cli}
                 >
                   <div className={heading}>
                     <h2 className={`${headingText} flex items-center gap-2`}>
-                      <Mark provider={cli} className="size-4" />
+                      <Mark className="size-4" provider={cli} />
                       {title}
                     </h2>
                   </div>
                   <ul aria-label={`${title} accounts`} className={rows}>
                     {mine.map((signin) => (
                       <Row
-                        key={signin.id}
-                        signin={signin}
                         isDefault={listed.defaults[cli] === signin.id}
-                        usage={listed.usage[signin.id]}
-                        now={now}
+                        key={signin.id}
                         makeDefault={() => makeDefault(signin)}
-                        rename={(el) => (from(el), setRenaming(signin))}
+                        now={now}
                         remove={(el) => (from(el), setRemoving(signin))}
+                        rename={(el) => (from(el), setRenaming(signin))}
+                        signin={signin}
+                        usage={listed.usage[signin.id]}
                       />
                     ))}
                   </ul>
@@ -215,8 +215,8 @@ export function Accounts() {
             {!listed.signins.length && (
               <EmptyState
                 card
-                title="No accounts yet"
                 detail="Add one to sign an agent in, or to give it an API key."
+                title="No accounts yet"
               />
             )}
           </div>
@@ -225,20 +225,20 @@ export function Accounts() {
 
       {removing && (
         <RemoveAccount
-          signin={removing}
           finalFocus={opener}
           onClose={() => setRemoving(null)}
           run={(work) => (
             (opener.current = add.current), said("remove it")(work)
           )}
+          signin={removing}
         />
       )}
       {renaming && (
         <RenameAccount
-          signin={renaming}
           finalFocus={opener}
           onClose={() => setRenaming(null)}
           run={said("rename it")}
+          signin={renaming}
         />
       )}
     </>
@@ -279,24 +279,24 @@ export function Sheet({
   children: ReactNode;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => !open && !locked && onClose()}>
+    <Dialog onOpenChange={(open) => !open && !locked && onClose()} open>
       <DialogContent
-        finalFocus={finalFocus}
         className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}
+        finalFocus={finalFocus}
       >
         <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
-          {mark && <Mark provider={mark} className="size-4" />}
+          {mark && <Mark className="size-4" provider={mark} />}
           <DialogTitle className="min-w-0 flex-1 truncate text-sm">
             {title}
           </DialogTitle>
           {!locked && (
             <button
-              type="button"
               aria-label="Close"
-              onClick={onClose}
               className="flex size-11 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] md:size-7"
+              onClick={onClose}
+              type="button"
             >
-              <Icon name="xmark" className="size-4" />
+              <Icon className="size-4" name="xmark" />
             </button>
           )}
         </div>
@@ -329,39 +329,39 @@ function AddCard({
   return (
     // A way's own form has its Cancel, which also ends a sign-in under way.
     <Sheet
-      title={picked ? titles[picked.cli] : "Add account"}
-      mark={picked?.cli}
-      locked={!!picked}
-      width="w-[min(660px,calc(100vw-2rem))]"
       finalFocus={finalFocus}
+      locked={!!picked}
+      mark={picked?.cli}
       onClose={onClose}
+      title={picked ? titles[picked.cli] : "Add account"}
+      width="w-[min(660px,calc(100vw-2rem))]"
     >
       {picked ? (
         <div
           className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}
         >
-          <AddAccount way={picked.way} onClose={onClose} />
+          <AddAccount onClose={onClose} way={picked.way} />
         </div>
       ) : (
         <>
           {/* The agent picked first (Claude Code at the start), as one of three; then its one or two ways under them,
                 in a row that is always there, so nothing moves. */}
           <div
-            role="radiogroup"
             aria-label="Agent"
             className="grid gap-1.5 md:grid-cols-3"
+            role="radiogroup"
           >
             {agents.map(({ cli, title }) => (
               <button
-                key={cli}
-                type="button"
-                role="radio"
                 aria-checked={cli === agent}
-                onClick={() => setAgent(cli)}
                 className={`${panel} flex items-center gap-3 p-3.5 text-left ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.98] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:flex-col md:items-start`}
+                key={cli}
+                onClick={() => setAgent(cli)}
+                role="radio"
+                type="button"
               >
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-well">
-                  <Mark provider={cli} className="size-5" />
+                  <Mark className="size-5" provider={cli} />
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-sm font-medium">{title}</span>
@@ -376,20 +376,20 @@ function AddCard({
           <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
             {keyed[agent] && (
               <button
-                type="button"
-                disabled={relayed}
-                title={relayed ? relayedKey : undefined}
-                onClick={() => setPicked({ cli: agent, way: keyed[agent]! })}
                 className={signIn[agent] ? button : primary}
+                disabled={relayed}
+                onClick={() => setPicked({ cli: agent, way: keyed[agent]! })}
+                title={relayed ? relayedKey : undefined}
+                type="button"
               >
                 Use an API key
               </button>
             )}
             {signIn[agent] && (
               <button
-                type="button"
-                onClick={() => setPicked({ cli: agent, way: signIn[agent]! })}
                 className={primary}
+                onClick={() => setPicked({ cli: agent, way: signIn[agent]! })}
+                type="button"
               >
                 Sign in
               </button>
@@ -451,12 +451,12 @@ function Row({
       <RowMenu items={items}>
         <div className="flex h-[60px] items-center gap-3 md:h-[52px]">
           <button
-            type="button"
-            disabled={signin.pending}
-            data-account
             aria-expanded={signin.pending ? undefined : open}
-            onClick={() => setOpen(!open)}
             className="flex h-full min-w-0 flex-1 items-center gap-3 text-left outline-none"
+            data-account
+            disabled={signin.pending}
+            onClick={() => setOpen(!open)}
+            type="button"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span
@@ -469,8 +469,8 @@ function Row({
                 {signin.pending ? (
                   <>
                     <Icon
-                      name="loader"
                       className="size-3 shrink-0 animate-spin"
+                      name="loader"
                     />
                     Signing in…
                   </>
@@ -486,29 +486,29 @@ function Row({
             )}
             {isDefault && !signin.pending && (
               <span
-                title="New tasks run as it unless you pick another"
                 className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted"
+                title="New tasks run as it unless you pick another"
               >
                 Default
               </span>
             )}
             {!signin.pending && (
               <Icon
-                name="chevron-right"
                 className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+                name="chevron-right"
               />
             )}
           </button>
           {!signin.pending && (
-            <AccountUsage cli={signin.cli} usage={usage} now={now} />
+            <AccountUsage cli={signin.cli} now={now} usage={usage} />
           )}
           <DropdownMenu>
             <DropdownMenuTrigger
-              ref={more}
               aria-label={`More for ${signin.label}`}
               className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+              ref={more}
             >
-              <Icon name="dots" className="size-4" />
+              <Icon className="size-4" name="dots" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">{items}</DropdownMenuContent>
           </DropdownMenu>
@@ -516,7 +516,7 @@ function Row({
       </RowMenu>
       {open && !signin.pending && (
         <div className="flex flex-col gap-3 pt-0.5 pb-4">
-          <UsageTiles usage={usage} now={now} />
+          <UsageTiles now={now} usage={usage} />
         </div>
       )}
     </li>
@@ -550,12 +550,12 @@ export function Models() {
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Models</h2>
         <button
+          className={ghost}
+          onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))}
           ref={add}
           type="button"
-          onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))}
-          className={ghost}
         >
-          <Icon name="plus" className="size-4" />
+          <Icon className="size-4" name="plus" />
           Add model
         </button>
       </div>
@@ -564,6 +564,7 @@ export function Models() {
       {!retry && (
         <Skeleton
           data={settings}
+          label="Loading models"
           sample={{
             models: [
               {
@@ -573,7 +574,6 @@ export function Models() {
               },
             ],
           }}
-          label="Loading models"
         >
           {(loaded) => {
             const models = loaded.models ?? [];
@@ -596,8 +596,8 @@ export function Models() {
             ) : (
               <EmptyState
                 card
-                title="No models added"
                 detail="Add one that an agent does not list yet."
+                title="No models added"
               />
             );
           }}
@@ -612,10 +612,10 @@ export function Models() {
       )}
       {removing && (
         <RemoveModel
-          model={removing}
           added={added ?? []}
           finalFocus={opener}
           gone={() => (opener.current = add.current)}
+          model={removing}
           onClose={() => setRemoving(null)}
         />
       )}
@@ -656,7 +656,7 @@ function ModelRow({
   return (
     <RowMenu items={items}>
       <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">
-        <Mark provider={model.cli} className="size-4" />
+        <Mark className="size-4" provider={model.cli} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
             className="truncate text-[15px] font-medium md:text-sm"
@@ -678,11 +678,11 @@ function ModelRow({
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger
-            ref={more}
             aria-label={`More for ${model.name}`}
             className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+            ref={more}
           >
-            <Icon name="dots" className="size-4" />
+            <Icon className="size-4" name="dots" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
@@ -743,28 +743,28 @@ function AddModel({
     "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm pointer-coarse:text-base";
   return (
     <Sheet
-      title="Add model"
-      width="w-[min(440px,calc(100vw-2rem))]"
       finalFocus={finalFocus}
       onClose={onClose}
+      title="Add model"
+      width="w-[min(440px,calc(100vw-2rem))]"
     >
-      <form onSubmit={save} className="flex flex-col">
+      <form className="flex flex-col" onSubmit={save}>
         <div className={`${panel} flex flex-col gap-4 p-4`}>
           <div
-            role="radiogroup"
             aria-label="Agent"
             className="grid grid-cols-3 gap-1.5"
+            role="radiogroup"
           >
             {agents.map((a) => (
               <button
-                key={a.cli}
-                type="button"
-                role="radio"
                 aria-checked={a.cli === cli}
-                onClick={() => setCli(a.cli)}
                 className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg bg-well px-2 text-[13px] font-medium ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.97] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:h-9"
+                key={a.cli}
+                onClick={() => setCli(a.cli)}
+                role="radio"
+                type="button"
               >
-                <Mark provider={a.cli} className="size-4" />
+                <Mark className="size-4" provider={a.cli} />
                 <span className="truncate">{a.title}</span>
               </button>
             ))}
@@ -772,46 +772,46 @@ function AddModel({
           <label className={label}>
             Model ID
             <input
-              value={id}
+              autoComplete="off"
+              autoFocus
+              className={`${input} font-mono`}
+              data-1p-ignore
               onChange={(e) => setId(e.target.value)}
               placeholder={examples[cli][0]}
-              autoFocus
-              autoComplete="off"
-              data-1p-ignore
               spellCheck={false}
-              className={`${input} font-mono`}
+              value={id}
             />
           </label>
           <label className={label}>
             Model name
             <input
-              value={name}
+              autoComplete="off"
+              className={input}
+              data-1p-ignore
               onChange={(e) => setName(e.target.value)}
               placeholder={examples[cli][1]}
-              autoComplete="off"
-              data-1p-ignore
-              className={input}
+              value={name}
             />
           </label>
           {error && (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               {error}
             </p>
           )}
         </div>
         <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
           <button
-            type="button"
+            className={button}
             disabled={busy}
             onClick={onClose}
-            className={button}
+            type="button"
           >
             Cancel
           </button>
           <button
-            type="submit"
-            disabled={busy || !id.trim()}
             className={primary}
+            disabled={busy || !id.trim()}
+            type="submit"
           >
             Add
           </button>
@@ -839,15 +839,15 @@ function RenameAccount({
   return (
     <NameDialog
       finalFocus={finalFocus}
-      title={unnamed ? "Whose account is this?" : "Rename"}
       label={unnamed ? "Save" : "Rename"}
-      value={unnamed ? "" : signin.label}
+      onClose={onClose}
       // As the Mac asks it: whose, so its e-mail is the likely answer.
       placeholder="Its e-mail, or a name"
-      onClose={onClose}
       save={async (label) =>
         run(zero.call("renameSignIn", { signin: { id: signin.id, label } }))
       }
+      title={unnamed ? "Whose account is this?" : "Rename"}
+      value={unnamed ? "" : signin.label}
     />
   );
 }
@@ -868,11 +868,11 @@ function RemoveModel({
 }) {
   return (
     <FormDialog
-      finalFocus={finalFocus}
-      title={`Remove ${model.name}?`}
-      description="Tasks can't start on it until it's added again."
       action="Remove"
       danger
+      description="Tasks can't start on it until it's added again."
+      finalFocus={finalFocus}
+      onClose={onClose}
       ready
       submit={(e) => (
         e.preventDefault(),
@@ -882,7 +882,7 @@ function RemoveModel({
           )
           .then(gone)
       )}
-      onClose={onClose}
+      title={`Remove ${model.name}?`}
     />
   );
 }
@@ -923,12 +923,12 @@ function FormDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog onOpenChange={(open) => !open && !busy && onClose()} open>
       <DialogContent
-        finalFocus={finalFocus}
         className="w-[min(380px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
       >
-        <form onSubmit={run} className="flex flex-col gap-4">
+        <form className="flex flex-col gap-4" onSubmit={run}>
           <div className="flex flex-col gap-1.5">
             <DialogTitle className="line-clamp-2 wrap-anywhere">
               {title}
@@ -939,18 +939,18 @@ function FormDialog({
           </div>
           {children}
           {error && (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" disabled={busy} className={button}>
+            <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
             <button
-              type="submit"
-              disabled={busy || !ready}
               className={red ? danger : primary}
+              disabled={busy || !ready}
+              type="submit"
             >
               {action}
             </button>
@@ -979,10 +979,10 @@ function RemoveAccount({
     onClose();
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog onOpenChange={(open) => !open && onClose()} open>
       <DialogContent
-        finalFocus={finalFocus}
         className="w-[min(360px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
       >
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2 wrap-anywhere">
@@ -998,7 +998,7 @@ function RemoveAccount({
         </div>
         <div className="flex justify-end gap-2">
           <DialogClose className={button}>Cancel</DialogClose>
-          <button type="button" onClick={remove} className={danger}>
+          <button className={danger} onClick={remove} type="button">
             {signin.pending ? "Stop" : "Remove"}
           </button>
         </div>
@@ -1012,7 +1012,7 @@ type Started = { id: string; page: string | null; code?: string | null };
 
 function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   if (way.flow === "key") {
-    return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
+    return <KeyForm cli={way.cli} onClose={onClose} provider={way.provider} />;
   }
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
@@ -1167,27 +1167,27 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Name
             <input
-              data-1p-ignore
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder={claude ? "Claude" : "Codex"}
               autoFocus
               className={field}
+              data-1p-ignore
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={claude ? "Claude" : "Codex"}
+              value={label}
             />
           </label>
         </form>
       ) : done ? (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <Icon name="check" className="size-4 text-green" />
+        <p className="flex items-center gap-2 text-sm" role="status">
+          <Icon className="size-4 text-green" name="check" />
           Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
         </p>
       ) : failed ? (
-        <p role="alert" className="text-sm text-red">
+        <p className="text-sm text-red" role="alert">
           {failed}
         </p>
       ) : !started ? (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted">
-          <Icon name="loader" className="size-4 animate-spin" />
+        <p className="flex items-center gap-2 text-sm text-muted" role="status">
+          <Icon className="size-4 animate-spin" name="loader" />
           Starting {claude ? "Claude Code" : "Codex"}…
         </p>
       ) : null}
@@ -1199,7 +1199,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                 ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
                 : `1. Sign in on ${name}'s page, in a new tab.`}
             </span>
-            <Anchor href={started.page!} className={`self-start ${link}`}>
+            <Anchor className={`self-start ${link}`} href={started.page!}>
               Open {name}'s sign-in page
             </Anchor>
           </li>
@@ -1214,65 +1214,65 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                   {started.code}
                 </code>
                 <button
-                  type="button"
-                  onClick={copy}
                   aria-label={copied ? "Copied" : "Copy the code"}
-                  title="Copy the code"
                   className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+                  onClick={copy}
+                  title="Copy the code"
+                  type="button"
                 >
                   {copied ? (
-                    <Icon name="check" className="size-4" />
+                    <Icon className="size-4" name="check" />
                   ) : (
-                    <Icon name="copy" className="size-4" />
+                    <Icon className="size-4" name="copy" />
                   )}
                 </button>
               </div>
               <span
-                role="status"
                 className="flex items-center gap-2 text-muted"
+                role="status"
               >
-                <Icon name="loader" className="size-3.5 animate-spin" />
+                <Icon className="size-3.5 animate-spin" name="loader" />
                 Waiting for you to sign in…
               </span>
             </li>
           ) : (
             <li>
-              <form onSubmit={send} className="flex flex-col gap-1.5">
-                <label htmlFor="sign-in-code" className="text-muted">
+              <form className="flex flex-col gap-1.5" onSubmit={send}>
+                <label className="text-muted" htmlFor="sign-in-code">
                   {flow === "login"
                     ? "2. If Claude's page shows a code, paste it here."
                     : "2. Paste the code Claude shows."}
                 </label>
                 <div className="flex gap-2">
                   <input
-                    id="sign-in-code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    disabled={sent}
                     autoComplete="off"
-                    spellCheck={false}
                     autoFocus
                     className={`${field} min-w-0 flex-1 font-mono`}
+                    disabled={sent}
+                    id="sign-in-code"
+                    onChange={(e) => setCode(e.target.value)}
+                    spellCheck={false}
+                    value={code}
                   />
                   <button
-                    type="submit"
-                    disabled={sent || sending || !code.trim()}
                     className={primary}
+                    disabled={sent || sending || !code.trim()}
+                    type="submit"
                   >
                     Send
                   </button>
                 </div>
                 {refused && (
-                  <span role="alert" className="text-red">
+                  <span className="text-red" role="alert">
                     {refused}
                   </span>
                 )}
                 {(sent || flow === "login") && (
                   <span
-                    role="status"
                     className="flex items-center gap-2 text-muted"
+                    role="status"
                   >
-                    <Icon name="loader" className="size-3.5 animate-spin" />
+                    <Icon className="size-3.5 animate-spin" name="loader" />
                     {sent
                       ? "Checking the code…"
                       : "Waiting for you to sign in…"}
@@ -1285,27 +1285,27 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       )}
       <div className="flex justify-end gap-2">
         {done ? (
-          <button type="button" onClick={onClose} autoFocus className={primary}>
+          <button autoFocus className={primary} onClick={onClose} type="button">
             Done
           </button>
         ) : (
           <>
-            <button type="button" onClick={close} className={button}>
+            <button className={button} onClick={close} type="button">
               Cancel
             </button>
             {naming && (
-              <button type="submit" form="sign-in-name" className={primary}>
+              <button className={primary} form="sign-in-name" type="submit">
                 Continue
               </button>
             )}
             {failed && (
               <button
-                type="button"
+                className={primary}
                 onClick={() => {
                   drop();
                   setAttempt(attempt + 1);
                 }}
-                className={primary}
+                type="button"
               >
                 Try again
               </button>
@@ -1353,7 +1353,7 @@ function KeyForm({
     }
   }
   return (
-    <form onSubmit={save} className="flex flex-col gap-4">
+    <form className="flex flex-col gap-4" onSubmit={save}>
       <div className="flex flex-col gap-1.5">
         <h4 className={sheetTitle}>{title}</h4>
         <p className={sheetSays}>
@@ -1365,17 +1365,17 @@ function KeyForm({
       </div>
       {provider && (
         <div
-          role="group"
           aria-label="Provider"
           className="flex flex-wrap gap-1.5"
+          role="group"
         >
           {openCode.map((p) => (
             <button
-              key={p.name}
-              type="button"
               aria-pressed={p === provider}
-              onClick={() => setProvider(p)}
               className={`${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`}
+              key={p.name}
+              onClick={() => setProvider(p)}
+              type="button"
             >
               {p.name}
             </button>
@@ -1385,43 +1385,43 @@ function KeyForm({
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Name
         <input
-          data-1p-ignore
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder={provider?.name ?? title}
           autoFocus
           className={field}
+          data-1p-ignore
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder={provider?.name ?? title}
+          value={label}
         />
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Key
         <input
+          autoComplete="off"
+          className={`${field} font-mono`}
+          onChange={(e) => setKey(e.target.value)}
+          spellCheck={false}
           type="password"
           value={key}
-          onChange={(e) => setKey(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          className={`${field} font-mono`}
         />
       </label>
       {error && (
-        <p role="alert" className="text-sm text-red">
+        <p className="text-sm text-red" role="alert">
           {error}
         </p>
       )}
       <div className="flex justify-end gap-2">
         <button
-          type="button"
+          className={button}
           disabled={busy}
           onClick={onClose}
-          className={button}
+          type="button"
         >
           Cancel
         </button>
         <button
-          type="submit"
-          disabled={busy || !key.trim()}
           className={primary}
+          disabled={busy || !key.trim()}
+          type="submit"
         >
           Save
         </button>

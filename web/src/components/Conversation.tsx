@@ -698,7 +698,8 @@ export function Conversation({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        ref={scroller}
+        // Its top fades under the bar over 28 px: there's more above.
+        className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
         onScroll={(e) => {
           const el = e.currentTarget;
           const below = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -714,28 +715,27 @@ export function Conversation({
             giveBack();
           }
         }}
-        // Its top fades under the bar over 28 px: there's more above.
-        className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
+        ref={scroller}
       >
         {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
         <div
+          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-work]+[data-answer]]:-mt-3.5 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30`}
           ref={page}
           style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
-          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-work]+[data-answer]]:-mt-3.5 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30`}
         >
           {earlier > 0 && earlierError ? (
             // One height with the spinner: nothing under it moves.
             <p
-              role="alert"
               className="flex h-6 items-center justify-center gap-2 text-sm text-muted"
+              role="alert"
             >
               <span className="truncate">
                 Zero couldn't load earlier messages: {earlierError}
               </span>
               <button
-                type="button"
-                onClick={() => setEarlierError(null)}
                 className="relative shrink-0 font-medium text-ink before:absolute before:-inset-2"
+                onClick={() => setEarlierError(null)}
+                type="button"
               >
                 Try again
               </button>
@@ -743,12 +743,12 @@ export function Conversation({
           ) : earlier > 0 ? (
             // Nothing while idle, said only while a page comes in: one height either way.
             <div
-              ref={top}
               className="flex h-6 items-center justify-center gap-2 text-[12px] text-muted"
+              ref={top}
             >
               {loadingEarlier && (
                 <>
-                  <Icon name="loader" className="size-3 animate-spin" />
+                  <Icon className="size-3 animate-spin" name="loader" />
                   Loading earlier…
                 </>
               )}
@@ -776,27 +776,27 @@ export function Conversation({
                               }
                             >
                               <Row
-                                block={block}
-                                target={target}
                                 answered={
                                   next?.type === "block" &&
                                   next.block.type === "answer"
                                 }
+                                block={block}
                                 followed={at < lastUser}
+                                target={target}
                               />
                               {rewinds &&
                                 block.type === "user" &&
                                 rewinding === block.item.id && (
                                   <Suspense fallback={null}>
                                     <RewindBar
-                                      session={conversation.id}
-                                      message={rewinding}
-                                      working={
-                                        working ||
-                                        conversation.status === "waiting"
-                                      }
+                                      branched={(back) => (
+                                        setPicked(null), rewinds.branched(back)
+                                      )}
+                                      cancel={() => (
+                                        setPicked(null), rewinds.cancelled()
+                                      )}
                                       choice={choice}
-                                      setChoice={setChoice}
+                                      message={rewinding}
                                       move={(step) => {
                                         const at =
                                           mine.indexOf(rewinding) + step;
@@ -804,16 +804,16 @@ export function Conversation({
                                           setPicked(mine[at]);
                                         }
                                       }}
-                                      cancel={() => (
-                                        setPicked(null), rewinds.cancelled()
-                                      )}
                                       rewound={(back, how) => (
                                         setPicked(null),
                                         rewinds.rewound(back, how)
                                       )}
-                                      branched={(back) => (
-                                        setPicked(null), rewinds.branched(back)
-                                      )}
+                                      session={conversation.id}
+                                      setChoice={setChoice}
+                                      working={
+                                        working ||
+                                        conversation.status === "waiting"
+                                      }
                                     />
                                   </Suspense>
                                 )}
@@ -827,9 +827,9 @@ export function Conversation({
               </Waits.Provider>
             </Turn.Provider>
           </Machine.Provider>
-          {later > 0 && <div ref={foot} className="h-6" />}
+          {later > 0 && <div className="h-6" ref={foot} />}
           {sending.map((s) => (
-            <Bubble key={s.id} text={s.text} images={s.images} fresh />
+            <Bubble fresh images={s.images} key={s.id} text={s.text} />
           ))}
           {starting && (
             <Thinking
@@ -843,10 +843,8 @@ export function Conversation({
         // 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
         // above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
         <button
-          type="button"
           aria-label={back ? undefined : "Go to the latest"}
-          title={back ? undefined : "Go to the latest"}
-          style={{ bottom: endRoom ? 58 : 12 }}
+          className={`arrive absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-stroke bg-card text-[12px] font-medium whitespace-nowrap text-ink transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover ${back ? "pr-3 pl-2.5" : "w-8"}`}
           onClick={async () => {
             const el = scroller.current;
             if (!el) {
@@ -866,22 +864,24 @@ export function Conversation({
                   : "smooth",
             });
           }}
-          className={`arrive absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-stroke bg-card text-[12px] font-medium whitespace-nowrap text-ink transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover ${back ? "pr-3 pl-2.5" : "w-8"}`}
+          style={{ bottom: endRoom ? 58 : 12 }}
+          title={back ? undefined : "Go to the latest"}
+          type="button"
         >
           <Icon
-            name="arrow-up"
             className={`rotate-180 ${back ? "size-3" : "size-3.5"}`}
+            name="arrow-up"
           />
           {back && "Back to the ask"}
         </button>
       )}
       <ReplyChip scroller={scroller} />
       <MessageRail
+        go={go}
         key={conversation.id}
+        scroller={scroller}
         session={conversation.id}
         version={`${latest}:${answer}`}
-        scroller={scroller}
-        go={go}
       />
     </div>
   );
@@ -960,19 +960,19 @@ function ReplyChip({
   }
   return (
     <button
-      type="button"
-      title="Reply to what's selected"
-      // The selection stays as the pointer comes down on it.
-      onPointerDown={(e) => e.preventDefault()}
+      className="absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border border-stroke bg-card px-2.5 text-[12px] font-medium text-ink shadow-float transition-colors duration-150 hover:bg-hover"
       onClick={() => {
         quote(quoted(at.text));
         getSelection()?.removeAllRanges();
         setAt(null);
       }}
+      // The selection stays as the pointer comes down on it.
+      onPointerDown={(e) => e.preventDefault()}
       style={{ left: Math.max(76, at.left), top: Math.max(30, at.top) }}
-      className="absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border border-stroke bg-card px-2.5 text-[12px] font-medium text-ink shadow-float transition-colors duration-150 hover:bg-hover"
+      title="Reply to what's selected"
+      type="button"
     >
-      <Icon name="arrow-turn-up-2" className="size-3 -scale-x-100" />
+      <Icon className="size-3 -scale-x-100" name="arrow-turn-up-2" />
       Reply
     </button>
   );
@@ -1014,16 +1014,16 @@ function Quiet({
     senders.every((id) => id === "zero")
   );
   return (
-    <div data-given className="flex flex-col">
+    <div className="flex flex-col" data-given>
       <button
-        type="button"
-        onClick={() => setOpen(!open)}
         aria-expanded={open}
-        title={open ? "Hide them" : "Show what they said"}
         className="relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm text-muted transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 hover:text-ink"
+        onClick={() => setOpen(!open)}
+        title={open ? "Hide them" : "Show what they said"}
+        type="button"
       >
         {senders.some((id) => id !== "zero") && (
-          <Icon name="robot" className="mr-0.5 size-3.5 shrink-0" />
+          <Icon className="mr-0.5 size-3.5 shrink-0" name="robot" />
         )}
         <span className="min-w-0 truncate">{words}</span>
         <span className="shrink-0"> · nothing needed</span>
@@ -1033,10 +1033,10 @@ function Quiet({
         <div className="mt-3.5 flex flex-col gap-3">
           {row.blocks.map((block) => (
             <BlockView
-              key={block.type === "work" ? block.id : block.item.id}
-              block={block}
-              target={target}
               answered
+              block={block}
+              key={block.type === "work" ? block.id : block.item.id}
+              target={target}
             />
           ))}
         </div>
@@ -1071,11 +1071,11 @@ function Callout({
   const [shell, panel] = tones[tone];
   return (
     <div
-      role={tone === "rose" ? "alert" : "status"}
       className={`-mx-4 rounded-xl p-0.5 ${shell}`}
+      role={tone === "rose" ? "alert" : "status"}
     >
       <p className="flex items-center gap-1.5 px-3.5 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]">
-        <Icon name="triangle-warning" fill="glyph" className="size-[13px]" />
+        <Icon className="size-[13px]" fill="glyph" name="triangle-warning" />
         {label}
       </p>
       <div
@@ -1125,24 +1125,24 @@ function Health({ conversation: c }: { conversation: Held }) {
         <div className="flex flex-wrap gap-2">
           {others.map((other) => (
             <button
-              key={other}
-              type="button"
-              onClick={() => carryOn(other)}
               className={act}
+              key={other}
+              onClick={() => carryOn(other)}
+              type="button"
             >
               Continue with {providerName[other] ?? other}
             </button>
           ))}
           {stuck && (
             <button
-              type="button"
+              className={act}
               onClick={() => (
                 setError(null),
                 zero
                   .call("stopCommand", { session: c.id, item: stuck })
                   .catch(failed("stop it"))
               )}
-              className={act}
+              type="button"
             >
               Stop it
             </button>
@@ -1164,8 +1164,8 @@ function Chevron({
 }) {
   return (
     <Icon
-      name="chevron-down"
       className={`size-2.5 shrink-0 ${open ? "" : "-rotate-90"} ${className}`}
+      name="chevron-down"
     />
   );
 }
@@ -1198,19 +1198,19 @@ function Mark({
   return (
     <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
       {status === "running" ? (
-        <Icon name="loader" label="Running" className="size-3 animate-spin" />
+        <Icon className="size-3 animate-spin" label="Running" name="loader" />
       ) : status === "failed" ? (
         <Icon
-          name="circle-xmark"
-          label="Failed"
           className="size-3.5 text-red"
+          label="Failed"
+          name="circle-xmark"
         />
       ) : status === "declined" ? (
-        <Icon name="ban" label="Declined" className="size-3.5 text-orange" />
+        <Icon className="size-3.5 text-orange" label="Declined" name="ban" />
       ) : (
         <Icon
-          name={icon ?? "check"}
           className={icon ? "size-3.5" : "size-[13px] text-faint"}
+          name={icon ?? "check"}
         />
       )}
     </span>
@@ -1278,10 +1278,10 @@ function BlockView({
       return block.item.kind.type === "agent" &&
         spoken(block.item.kind.text) ? (
         <Answer
-          id={block.item.id}
-          text={spoken(block.item.kind.text)}
-          running={block.item.status === "running"}
           at={block.item.at}
+          id={block.item.id}
+          running={block.item.status === "running"}
+          text={spoken(block.item.kind.text)}
         />
       ) : null;
     case "step":
@@ -1289,10 +1289,10 @@ function BlockView({
     case "work":
       return (
         <Work
-          block={block}
-          target={target}
           answered={!!answered}
+          block={block}
           followed={!!followed}
+          target={target}
         />
       );
   }
@@ -1312,13 +1312,13 @@ function Given({ item }: { item: Item }) {
         : [];
     if (about.some((a) => a.notice)) {
       return (
-        <div id={item.id} className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1" id={item.id}>
           {about.map((a, n) =>
             // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a message that never changes
             a.notice ? (
-              <AskLine key={n} notice={a.notice} at={item.at} />
+              <AskLine at={item.at} key={n} notice={a.notice} />
             ) : (
-              <p key={n} className="line-clamp-2 text-sm text-muted">
+              <p className="line-clamp-2 text-sm text-muted" key={n}>
                 {a.text}
               </p>
             )
@@ -1329,15 +1329,15 @@ function Given({ item }: { item: Item }) {
     // What zerod joined into one message, a row each, each with its own sender.
     const each = givenRows(given.from, given.text);
     return (
-      <div id={item.id} data-given className="flex scroll-my-24 flex-col gap-3">
+      <div className="flex scroll-my-24 flex-col gap-3" data-given id={item.id}>
         {each.map((part, n) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a message that never changes
-          <GivenRow key={n} from={part.from} text={part.text} />
+          <GivenRow from={part.from} key={n} text={part.text} />
         ))}
       </div>
     );
   }
-  return <Bubble text={item.kind.text} images={item.kind.images} item={item} />;
+  return <Bubble images={item.kind.images} item={item} text={item.kind.text} />;
 }
 
 // What opens, as properties have it: medium weight on a dashed underline.
@@ -1384,24 +1384,24 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
       <div className="flex min-w-0 items-start gap-2">
-        <Icon name={icon} className="size-3.5 shrink-0 translate-y-px" />
+        <Icon className="size-3.5 shrink-0 translate-y-px" name={icon} />
         {went && <span className="shrink-0">{went.says}</span>}
         {named && (
           <Anchor
+            className={`${hit} max-w-[360px] shrink-0 truncate font-medium text-ink max-md:max-w-[45%]`}
             href={`/t/${named.id}`}
             title={`Open ${named.name}`}
-            className={`${hit} max-w-[360px] shrink-0 truncate font-medium text-ink max-md:max-w-[45%]`}
           >
             {named.name}
           </Anchor>
         )}
         {!went && (
           <button
-            type="button"
-            disabled={!opens}
             aria-expanded={opens ? open : undefined}
-            onClick={() => setOpen(!open)}
             className="relative flex min-w-0 flex-1 items-start gap-1.5 text-left transition-colors duration-150 before:absolute before:-inset-y-2 before:inset-x-0 enabled:hover:text-ink"
+            disabled={!opens}
+            onClick={() => setOpen(!open)}
+            type="button"
           >
             {!(open && known) && (
               <span
@@ -1410,7 +1410,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                 {line}
               </span>
             )}
-            {opens && <Chevron open={open} className="mt-[3px]" />}
+            {opens && <Chevron className="mt-[3px]" open={open} />}
           </button>
         )}
       </div>
@@ -1420,17 +1420,17 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
         <div className="flex flex-col gap-2 pl-[22px]">
           {events.map((group) => (
             <div
-              key={group.topic}
               className="flex flex-col gap-2.5 rounded-[10px] bg-selected p-3"
+              key={group.topic}
             >
               <p className="flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0">{group.name}</span>
                 {group.title &&
                   (group.url ? (
                     <Anchor
+                      className={`${dashed} min-w-0 truncate`}
                       href={group.url}
                       title={`Open ${group.url}`}
-                      className={`${dashed} min-w-0 truncate`}
                     >
                       {group.title}
                     </Anchor>
@@ -1442,7 +1442,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
               </p>
               {group.events.map((event, n) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: events as zerod listed them.
-                <div key={n} className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1" key={n}>
                   <p className="flex min-w-0 items-baseline gap-2 text-ink">
                     <span className="size-[5px] shrink-0 -translate-y-0.5 rounded-full bg-muted" />
                     <span className="line-clamp-2 min-w-0 wrap-anywhere">
@@ -1456,9 +1456,9 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                     <span className="flex-1" />
                     {event.url && (
                       <Anchor
+                        className={`${dashed} ${hit} shrink-0`}
                         href={event.url}
                         title={`Open ${event.url}`}
-                        className={`${dashed} ${hit} shrink-0`}
                       >
                         View
                       </Anchor>
@@ -1496,15 +1496,15 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   return (
     <div className="flex flex-col gap-1.5 text-sm text-muted">
       <button
-        type="button"
-        disabled={!output}
         aria-expanded={output ? open : undefined}
-        onClick={() => setOpen(!open)}
         className="relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1 enabled:hover:text-ink"
+        disabled={!output}
+        onClick={() => setOpen(!open)}
+        type="button"
       >
         <Icon
-          name={notice.command ? "terminal" : "circle-question"}
           className="size-3.5 shrink-0"
+          name={notice.command ? "terminal" : "circle-question"}
         />
         <span
           className={`min-w-0 truncate ${notice.command ? "font-mono text-[13px]" : ""}`}
@@ -1519,16 +1519,16 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         </span>
         {at ? (
           <time
-            dateTime={new Date(at).toISOString()}
             className="shrink-0 text-faint tabular-nums max-md:hidden"
+            dateTime={new Date(at).toISOString()}
           >
             {stamp(at)}
           </time>
         ) : null}
         {output && (
           <Icon
-            name="chevron-right"
             className={`size-4 shrink-0 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
+            name="chevron-right"
           />
         )}
       </button>
@@ -1536,8 +1536,8 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         // Focusable, so a keyboard scrolls it too.
         <pre
           aria-label={notice.command ? "Output" : undefined}
-          tabIndex={0}
           className={`max-h-64 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 py-2 text-[13px] leading-normal text-ink ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
+          tabIndex={0}
         >
           {output}
         </pre>
@@ -1578,7 +1578,7 @@ function Bubble({
   // A file that isn't an image or a video: its name, no picture (no size: zerod gives none).
   const pictures = images?.map((path) =>
     kindOf(typeOf(nameOf(path))) === "File" ? (
-      <span key={path} className="h-[72px] w-[184px]">
+      <span className="h-[72px] w-[184px]" key={path}>
         <FileTile name={nameOf(path)} />
       </span>
     ) : (
@@ -1588,15 +1588,15 @@ function Bubble({
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
     <MessageRowMenu
-      text={text}
       link={item && turn ? messageLink(turn.id, item.id) : undefined}
       rewind={rewind}
+      text={text}
     >
       <div
-        data-user
-        data-sending={fresh ? "" : undefined}
-        id={item?.id}
         className={`${fresh ? "arrive " : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}
+        data-sending={fresh ? "" : undefined}
+        data-user
+        id={item?.id}
       >
         {pictures?.length ? (
           <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div>
@@ -1611,20 +1611,20 @@ function Bubble({
           // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent; a fault only when one
           // happens (never got, or held a while behind a step). On a phone the fault takes a line of its own.
           <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
-            <MessageActions text={text} rewind={rewind} />
+            <MessageActions rewind={rewind} text={text} />
             {item?.at != null && (
               <Sent
                 at={item.at}
-                last={last === item.id}
                 className="pl-1"
                 dot={!!said}
+                last={last === item.id}
               />
             )}
             {waiting && turn ? (
               <Queued
-                waiting={waiting}
-                session={turn.id}
                 provider={turn.provider}
+                session={turn.id}
+                waiting={waiting}
               />
             ) : said ? (
               <Delivered said={said} />
@@ -1633,11 +1633,11 @@ function Bubble({
         )}
         {notAnswered && (
           <div
-            role="alert"
             className="mt-2 flex max-w-full flex-col items-end gap-0.5 text-right text-[12px] leading-4"
+            role="alert"
           >
             <p className="flex items-start gap-[5px]">
-              <Icon name="circle-xmark" className="mt-0.5 size-3 text-red" />
+              <Icon className="mt-0.5 size-3 text-red" name="circle-xmark" />
               <span className="line-clamp-2 wrap-anywhere">
                 Not answered: {notAnswered.what}
               </span>
@@ -1670,8 +1670,8 @@ function Sent({
     : "opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
   return (
     <time
-      dateTime={new Date(at).toISOString()}
       className={`shrink-0 text-[11.5px] text-muted tabular-nums ${shown} ${className}`}
+      dateTime={new Date(at).toISOString()}
     >
       {stamp(at)}
       {dot && <span className="whitespace-pre max-md:hidden"> · </span>}
@@ -1711,14 +1711,14 @@ function Queued({
       </span>
       {waiting.command && (
         <button
-          type="button"
-          title="Stop this command so the model reads your message. The turn goes on."
+          className={`${hit} shrink-0 font-medium transition-colors duration-150 hover:text-ink`}
           onClick={() =>
             zero
               .call("stopCommand", { session, item: waiting.command })
               .catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`))
           }
-          className={`${hit} shrink-0 font-medium transition-colors duration-150 hover:text-ink`}
+          title="Stop this command so the model reads your message. The turn goes on."
+          type="button"
         >
           Stop it
         </button>
@@ -1747,9 +1747,9 @@ function Delivered({ said }: { said: Said[] }) {
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
           <Anchor
-            key={n}
-            href={href}
             className="font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:text-ink"
+            href={href}
+            key={n}
           >
             {part.text}
           </Anchor>
@@ -1778,20 +1778,20 @@ function Picture({ path }: { path: string }) {
   const name = nameOf(path);
   return shown ? (
     <img
-      src={shown}
       alt={name}
       className="h-[200px] w-auto max-w-[320px] rounded-[10px] border border-stroke object-cover"
+      src={shown}
     />
   ) : (
     // Said in its box when it can't be read, as a pad's image is.
     <span
-      role="img"
       aria-label={failed ? `${name} can't be shown` : name}
       className="flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border border-stroke bg-selected px-3 text-center text-[13px] text-muted"
+      role="img"
     >
       {failed && (
         <>
-          <Icon name="image" className="size-[18px]" />
+          <Icon className="size-[18px]" name="image" />
           Zero can't show this image
         </>
       )}
@@ -1825,13 +1825,13 @@ function Answer({
   const atEnd = rightToLeft(text);
   return (
     <MessageRowMenu
-      text={text}
       link={id && turn ? messageLink(turn.id, id) : undefined}
+      text={text}
     >
       <div
-        id={id}
-        data-answer
         className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2"
+        data-answer
+        id={id}
       >
         <div className="prose-zero text-[14.5px] [&_a]:![text-decoration-style:solid]">
           <Prose text={running ? streaming(text) : text} />
@@ -1844,8 +1844,8 @@ function Answer({
             {!running && (
               <Sent
                 at={at}
-                last={last === id}
                 className={atEnd ? "pl-1" : "pr-1"}
+                last={last === id}
               />
             )}
             {!running && <MessageActions text={text} />}
@@ -1879,8 +1879,8 @@ function Table({
       <div className="-mx-4 overflow-x-auto rounded-xl bg-raised p-0.5">
         <div className="min-w-fit">
           <div
-            style={grid}
             className="grid gap-4 px-4 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]"
+            style={grid}
           >
             {columns.map((c, n) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: columns in their order, two may share a name.
@@ -1896,19 +1896,19 @@ function Table({
             {rows.map((row, r) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: rows as given, never reordered.
               <div
+                className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-t border-stroke" : ""}`}
                 key={r}
                 style={grid}
-                className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-t border-stroke" : ""}`}
               >
                 {row.map((text, c) => {
                   const cell = tableCell(text, columns[c] ?? "");
                   return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: cells in their columns' order.
-                    <div key={c} className="min-w-0">
+                    <div className="min-w-0" key={c}>
                       {cell.type === "risk" ? (
                         <span
-                          title={cell.gaps || undefined}
                           className={`inline-flex h-[22px] items-center gap-1.5 rounded-full bg-current/12 pr-2 pl-2 text-[12px] font-medium ${risks[cell.level]}`}
+                          title={cell.gaps || undefined}
                         >
                           <span className="size-[7px] rounded-full bg-current" />
                           <span className="text-ink">
@@ -1940,12 +1940,12 @@ function Table({
 function Notice({ text, running }: { text: string; running?: boolean }) {
   return (
     <p
-      data-given
       className="flex items-start gap-1.5 text-[12px] leading-4 wrap-anywhere text-muted"
+      data-given
     >
       <Icon
-        name={running ? "loader" : "circle-info"}
         className={`mt-px size-3.5 shrink-0 ${running ? "animate-spin" : ""}`}
+        name={running ? "loader" : "circle-info"}
       />
       <span className="min-w-0">
         <Linked text={text} />
@@ -1957,10 +1957,10 @@ function Notice({ text, running }: { text: string; running?: boolean }) {
 function Step({ item }: { item: Item }) {
   const kind = item.kind;
   if (kind.type === "table") {
-    return <Table title={kind.title} columns={kind.columns} rows={kind.rows} />;
+    return <Table columns={kind.columns} rows={kind.rows} title={kind.title} />;
   }
   return kind.type === "notice" ? (
-    <Notice text={kind.text} running={item.status === "running"} />
+    <Notice running={item.status === "running"} text={kind.text} />
   ) : null;
 }
 
@@ -2040,12 +2040,12 @@ function Work({
       : null;
 
   return (
-    <div data-work className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5" data-work>
       <button
-        type="button"
-        onClick={() => setOpen(!open)}
         aria-expanded={open}
+        className="relative flex h-5 items-center gap-1.5 self-start rounded-md before:absolute before:-inset-x-2 before:-inset-y-2 text-sm text-muted tabular-nums transition-colors duration-150 enabled:hover:text-ink"
         disabled={!steps.length}
+        onClick={() => setOpen(!open)}
         title={
           steps.length
             ? open
@@ -2053,13 +2053,13 @@ function Work({
               : "Show every step"
             : undefined
         }
-        className="relative flex h-5 items-center gap-1.5 self-start rounded-md before:absolute before:-inset-x-2 before:-inset-y-2 text-sm text-muted tabular-nums transition-colors duration-150 enabled:hover:text-ink"
+        type="button"
       >
         {label ?? <Thinking />}
         {/* Its advisor asked: said on the line itself, folded or not. Its pill reaches past the line, not taller. */}
         {consulted > 0 && (
           <span className="-my-[3px] flex items-center gap-1 rounded-full bg-selected px-[7px] py-[3px] text-[12px] leading-4 text-ink/75">
-            <Icon name="graduation-cap" className="size-3" />
+            <Icon className="size-3" name="graduation-cap" />
             Asked {advisor}
             {consulted > 1 && ` ${consulted}×`}
           </span>
@@ -2069,7 +2069,7 @@ function Work({
       {open && steps.length > 0 && (
         <ol className="flex flex-col gap-3 pt-1">
           {steps.map((item, n) => (
-            <li key={item.id} id={item.id} className="-mx-2 rounded-lg px-2">
+            <li className="-mx-2 rounded-lg px-2" id={item.id} key={item.id}>
               <StepLine
                 item={item}
                 until={steps[n + 1]?.at ?? (block.live ? undefined : block.end)}
@@ -2079,7 +2079,7 @@ function Work({
         </ol>
       )}
       {notes.map((item, n) => (
-        <div key={item.id} className={n ? "" : "pt-1"}>
+        <div className={n ? "" : "pt-1"} key={item.id}>
           <StepLine item={item} />
         </div>
       ))}
@@ -2119,19 +2119,19 @@ function StepRow({
       {children}
       {opens && (
         <button
-          type="button"
           aria-expanded={open}
           aria-label={open ? "Hide it" : "Show all of it"}
-          onClick={() => setOpen(!open)}
           className="flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:text-ink"
+          onClick={() => setOpen(!open)}
+          type="button"
         >
           <Chevron
-            open={open}
             className={
               open
                 ? ""
                 : "opacity-0 group-hover/step:opacity-100 group-focus-within/step:opacity-100 pointer-coarse:opacity-100"
             }
+            open={open}
           />
         </button>
       )}
@@ -2153,15 +2153,15 @@ function ToolStep({ item }: { item: Item }) {
   );
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
-      <StepRow open={open} setOpen={setOpen} opens={!!detail}>
+      <StepRow open={open} opens={!!detail} setOpen={setOpen}>
         <Mark status={item.status} />
         <span className="shrink-0 font-medium">{toolName(name)}</span>
         {link ? (
           // Above the row's own click: it's there to be opened.
           <Anchor
+            className="relative z-10 min-w-0 truncate text-faint hover:underline"
             href={link}
             title={link}
-            className="relative z-10 min-w-0 truncate text-faint hover:underline"
           >
             {toolDetail(detail)}
           </Anchor>
@@ -2172,7 +2172,7 @@ function ToolStep({ item }: { item: Item }) {
       {open && detail && (
         <dl className="flex flex-col gap-2.5 rounded-lg border border-stroke bg-sunk px-3 py-2.5">
           {toolArgs(detail).map((arg) => (
-            <div key={arg.key} className="flex flex-col gap-[3px]">
+            <div className="flex flex-col gap-[3px]" key={arg.key}>
               {arg.key && (
                 <dt className="text-xs font-medium text-faint">{arg.key}</dt>
               )}
@@ -2200,10 +2200,10 @@ function AdvisorStep({ item }: { item: Item }) {
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
       <StepRow
         open={open}
-        setOpen={setOpen}
         opens={!!detail && item.status !== "failed"}
+        setOpen={setOpen}
       >
-        <Mark status={item.status} icon="graduation-cap" />
+        <Mark icon="graduation-cap" status={item.status} />
         <span className="shrink-0 font-medium">Asked {advisor}</span>
         <span className="min-w-0 truncate text-faint">{detail}</span>
       </StepRow>
@@ -2231,7 +2231,6 @@ function OneLine({ item }: { item: Item }) {
   return (
     <p className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted">
       <Mark
-        status={item.status}
         icon={
           item.kind.type === "reasoning"
             ? "brain"
@@ -2239,6 +2238,7 @@ function OneLine({ item }: { item: Item }) {
               ? "graduation-cap"
               : undefined
         }
+        status={item.status}
       />
       <span className={`min-w-0 truncate ${words.mono ? "font-mono" : ""}`}>
         {words.strong && (
@@ -2274,12 +2274,12 @@ function Thought({
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
       <button
-        type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
         className="group/step relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:text-ink"
+        onClick={() => setOpen(!open)}
+        type="button"
       >
-        <Mark status="done" icon="brain" />
+        <Mark icon="brain" status="done" />
         <span className="shrink-0 font-medium tabular-nums">{label}</span>
         {!open && (
           <span className="min-w-0 truncate text-faint">
@@ -2287,8 +2287,8 @@ function Thought({
           </span>
         )}
         <Chevron
-          open={open}
           className={`mt-[3px] ${open ? "" : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"}`}
+          open={open}
         />
       </button>
       {open && (
@@ -2321,9 +2321,9 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
   const running = item.status === "running";
   switch (kind.type) {
     case "agent":
-      return <Answer text={spoken(kind.text)} running={running} />;
+      return <Answer running={running} text={spoken(kind.text)} />;
     case "reasoning":
-      return <Thought text={kind.text} at={item.at} until={until} />;
+      return <Thought at={item.at} text={kind.text} until={until} />;
     case "plan":
       return (
         <pre className="rounded-xl border border-stroke bg-card p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap text-ink">
@@ -2339,8 +2339,8 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
         return (
           <p className="flex items-center gap-2 text-[12px] leading-4 text-muted">
             <Icon
-              name={asked.kind === "run" ? "terminal" : "circle-question"}
               className="size-3.5 shrink-0"
+              name={asked.kind === "run" ? "terminal" : "circle-question"}
             />
             <span className="shrink-0 font-medium">
               {asked.kind === "run" ? "Asked to run" : "Asked"}
@@ -2372,7 +2372,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
       return kind.error ? (
         <Callout text={kind.text} />
       ) : (
-        <Notice text={kind.text} running={running} />
+        <Notice running={running} text={kind.text} />
       );
     default:
       return null;
@@ -2425,17 +2425,17 @@ function CommandStep({ item }: { item: Item }) {
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
       <button
-        type="button"
-        disabled={!opens}
         aria-expanded={opens ? open : undefined}
-        onClick={() => setOpen(!open)}
         className="group/step relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 enabled:hover:text-ink"
+        disabled={!opens}
+        onClick={() => setOpen(!open)}
+        type="button"
       >
         {named ? (
           // An agent's own `zero` step, once it went through: named for what it did.
           <>
             <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-              <Icon name={did[named.did]} className="size-3.5" />
+              <Icon className="size-3.5" name={did[named.did]} />
             </span>
             <span className="shrink-0">{named.words}</span>
             {named.detail && (
@@ -2469,12 +2469,12 @@ function CommandStep({ item }: { item: Item }) {
         )}
         {opens && (
           <Chevron
-            open={open}
             className={
               open
                 ? ""
                 : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"
             }
+            open={open}
           />
         )}
         <span className="flex-1" />
@@ -2502,7 +2502,6 @@ function CommandStep({ item }: { item: Item }) {
               </span>
             )}
             <button
-              type="button"
               aria-label={
                 copied
                   ? "Copied"
@@ -2510,19 +2509,20 @@ function CommandStep({ item }: { item: Item }) {
                     ? "Copy the output"
                     : "Copy the command"
               }
-              title={output ? "Copy the output" : "Copy the command"}
-              onClick={copy}
               className={`${hit} flex size-[22px] shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`}
+              onClick={copy}
+              title={output ? "Copy the output" : "Copy the command"}
+              type="button"
             >
-              <Icon name={copied ? "check" : "copy"} className="size-[13px]" />
+              <Icon className="size-[13px]" name={copied ? "check" : "copy"} />
             </button>
           </div>
           {output && (
             // Focusable, so a keyboard scrolls it too.
             <pre
               aria-label="Output"
-              tabIndex={0}
               className="max-h-[300px] overflow-auto overscroll-contain border-t border-stroke px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre text-muted"
+              tabIndex={0}
             >
               {output.replace(/\n$/, "")}
             </pre>

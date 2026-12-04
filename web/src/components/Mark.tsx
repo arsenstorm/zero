@@ -13,10 +13,10 @@ export function Mark({
   if (provider === "claude") {
     return (
       <img
-        src={claudeMark}
         alt=""
         aria-hidden
         className={`${className} shrink-0`}
+        src={claudeMark}
       />
     );
   }
@@ -33,11 +33,11 @@ export function Mark({
     return (
       <svg
         aria-hidden
-        viewBox="0 0 64 80"
         className={`${className} shrink-0`}
         fill="currentColor"
+        viewBox="0 0 64 80"
       >
-        <path fillRule="evenodd" d="M0 0h64v80H0zM16 16v48h32V16z" />
+        <path d="M0 0h64v80H0zM16 16v48h32V16z" fillRule="evenodd" />
         <path d="M16 32h32v32H16z" opacity={0.4} />
       </svg>
     );

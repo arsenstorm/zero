@@ -41,6 +41,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:px-[22px]">
       <section
         aria-label="Issues"
+        className={`pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border border-stroke bg-composer ${opened || expanded ? "shadow-card" : ""}`}
         onKeyDown={(e) => {
           // Closed from the keyboard, the focus goes back to the strip: the row it was on goes with the board.
           if (e.key !== "Escape" || !opened) {
@@ -49,30 +50,29 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
           toggle();
           strip.current?.focus();
         }}
-        className={`pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border border-stroke bg-composer ${opened || expanded ? "shadow-card" : ""}`}
       >
         {solo ? (
           <Row
+            expand={() => expand(solo.ticket)}
             issue={solo}
             now={now}
             open={expanded === solo.ticket}
-            expand={() => expand(solo.ticket)}
             solo
           />
         ) : (
           <>
             <Strip
+              button={strip}
               issues={issues}
               opened={opened}
               toggle={toggle}
-              button={strip}
             />
             {opened && (
               <div className="max-h-[calc(60vh-36px)] overflow-y-auto border-t border-stroke">
                 <div
                   aria-hidden
-                  style={columns(names)}
                   className="hidden bg-hover px-4 py-[7px] text-xs font-medium md:grid"
+                  style={columns(names)}
                 >
                   <span>State</span>
                   <span>Issue</span>
@@ -80,7 +80,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
                   <span>Where it stands</span>
                   <span>Needs you</span>
                   {names.map((name) => (
-                    <span key={name} className="truncate">
+                    <span className="truncate" key={name}>
                       {name}
                     </span>
                   ))}
@@ -88,12 +88,12 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
                 </div>
                 {kept(issues, order).map((issue) => (
                   <Row
-                    key={issue.ticket}
-                    issue={issue}
-                    now={now}
-                    names={names}
-                    open={expanded === issue.ticket}
                     expand={() => expand(issue.ticket)}
+                    issue={issue}
+                    key={issue.ticket}
+                    names={names}
+                    now={now}
+                    open={expanded === issue.ticket}
                   />
                 ))}
               </div>
@@ -130,27 +130,27 @@ function Strip({
   const done = all.find((c) => c.state === "done")?.count ?? 0;
   return (
     <button
+      aria-expanded={opened}
+      className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[13px] transition-colors duration-150 hover:bg-hover active:bg-hover"
+      onClick={toggle}
       ref={button}
       type="button"
-      aria-expanded={opened}
-      onClick={toggle}
-      className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[13px] transition-colors duration-150 hover:bg-hover active:bg-hover"
     >
       {/* How far they've come: a segment per state, done first, each as wide as its share. */}
       <span
         aria-hidden
+        className="flex h-[5px] w-[120px] shrink-0 gap-[1.5px] overflow-hidden rounded-full max-md:hidden"
         title={all
           .map(
             (c) => `${c.count} ${stateTitle(boardState(c.state)).toLowerCase()}`
           )
           .join(" · ")}
-        className="flex h-[5px] w-[120px] shrink-0 gap-[1.5px] overflow-hidden rounded-full max-md:hidden"
       >
         {[...all].reverse().map((c) => (
           <span
+            className={`min-w-[3px] ${segment(c.state)}`}
             key={c.state}
             style={{ flexGrow: c.count }}
-            className={`min-w-[3px] ${segment(c.state)}`}
           />
         ))}
       </span>
@@ -162,8 +162,8 @@ function Strip({
           <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-stroke" />
           {first.state === "you" && (
             <Icon
-              name="circle-question"
               className="size-3.5 shrink-0 text-blue"
+              name="circle-question"
             />
           )}
           <span className="shrink-0 text-muted">{first.ticket}</span>
@@ -173,8 +173,8 @@ function Strip({
         </>
       )}
       <Icon
-        name="chevron-down"
         className={`ml-auto size-3.5 shrink-0 text-muted transition-transform duration-150 ${opened ? "rotate-180" : ""}`}
+        name="chevron-down"
       />
       <span className="sr-only">
         {opened ? "Hide the issues" : "Show the issues"}
@@ -216,23 +216,23 @@ function Row({
   return (
     <div className={solo ? "" : "border-t border-stroke first:border-t-0"}>
       <div
-        onClick={expand}
-        style={solo ? undefined : columns(names)}
         className={`flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] transition-colors duration-150 hover:bg-hover ${quiet ? "opacity-60" : ""} ${
           solo
             ? "h-11 flex-nowrap items-center pr-4 pl-2 md:h-9"
             : "px-4 py-[11px] md:grid"
         }`}
+        onClick={expand}
+        style={solo ? undefined : columns(names)}
       >
         {/* Its own width in the grid's cell, not the cell's. */}
         <span className="justify-self-start">
           <StatePill state={boardState(issue.state)} />
         </span>
         <button
-          type="button"
           aria-expanded={open}
-          onClick={(e) => (e.stopPropagation(), expand())}
           className="shrink-0 truncate text-left font-medium"
+          onClick={(e) => (e.stopPropagation(), expand())}
+          type="button"
         >
           {issue.ticket}
         </button>
@@ -240,9 +240,9 @@ function Row({
           <>
             {/* One line on a phone too: what it needs there, else where it stands. */}
             <Words
-              text={issue.text}
-              lines={1}
               className={`min-w-0 flex-1 ${issue.needs ? "max-md:hidden" : ""}`}
+              lines={1}
+              text={issue.text}
             />
             {issue.needs && (
               <span className="min-w-0 flex-1 truncate font-medium md:hidden">
@@ -262,9 +262,9 @@ function Row({
             )}
             {fields.map((f) => (
               <span
+                className="shrink-0 max-md:hidden"
                 key={f.name}
                 title={f.name}
-                className="shrink-0 max-md:hidden"
               >
                 <Field value={f.value} />
               </span>
@@ -276,9 +276,9 @@ function Row({
               {issue.pr ? <Pr url={issue.pr} /> : <None />}
             </span>
             <Words
-              text={issue.text}
-              lines={3}
               className="max-md:order-last max-md:basis-full"
+              lines={3}
+              text={issue.text}
             >
               {issue.needs && (
                 <span className="block font-medium md:hidden">
@@ -290,7 +290,7 @@ function Row({
               {issue.needs || <None />}
             </span>
             {fields.map((f) => (
-              <span key={f.name} className="max-md:hidden">
+              <span className="max-md:hidden" key={f.name}>
                 <Field value={f.value} />
               </span>
             ))}
@@ -315,10 +315,10 @@ function Steps({ issue, solo }: { issue: Issue; solo?: boolean }) {
       className={`flex flex-col gap-[7px] pt-1 pr-4 pb-3.5 pl-4 text-[13px] ${solo ? "md:pl-[116px]" : "md:pl-[262px]"}`}
     >
       {steps.map((step, n) => (
-        <li key={n} className="flex items-center gap-2">
+        <li className="flex items-center gap-2" key={n}>
           <time
-            dateTime={new Date(step.at).toISOString()}
             className="w-[52px] shrink-0 text-faint tabular-nums"
+            dateTime={new Date(step.at).toISOString()}
           >
             {when(step.at)}
           </time>
@@ -365,10 +365,10 @@ function Pr({ url }: { url: string }) {
   const [, repo, number] = url.match(/\/([^/]+)\/pull\/(\d+)/) ?? [];
   return (
     <Anchor
-      href={url}
-      title={url}
-      onClick={(e) => e.stopPropagation()}
       className="shrink-0 truncate font-medium underline decoration-muted decoration-dashed underline-offset-[3px]"
+      href={url}
+      onClick={(e) => e.stopPropagation()}
+      title={url}
     >
       {repo ? `${repo}#${number}` : url}
     </Anchor>

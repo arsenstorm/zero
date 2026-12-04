@@ -181,9 +181,9 @@ export function PadsPage({
             >
               {folder ? (
                 <button
-                  type="button"
-                  onClick={() => open("")}
                   className={`${crumb} shrink-0`}
+                  onClick={() => open("")}
+                  type="button"
                 >
                   Scratchpads
                 </button>
@@ -193,15 +193,15 @@ export function PadsPage({
               {trail.length > 2 && (
                 <>
                   <Icon
-                    name="chevron-right"
                     className="size-3 shrink-0 text-faint"
+                    name="chevron-right"
                   />
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-label="Folders between"
                       className="relative after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover"
                     >
-                      <Icon name="dots" className="size-4" />
+                      <Icon className="size-4" name="dots" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       {trail.slice(0, -2).map((f) => (
@@ -215,16 +215,16 @@ export function PadsPage({
                 </>
               )}
               {trail.slice(trail.length > 2 ? -2 : 0).map((f, i, shown) => (
-                <span key={f} className="flex min-w-0 items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-1.5" key={f}>
                   <Icon
-                    name="chevron-right"
                     className="size-3 shrink-0 text-faint"
+                    name="chevron-right"
                   />
                   {i < shown.length - 1 ? (
                     <button
-                      type="button"
-                      onClick={() => open(f)}
                       className={crumb}
+                      onClick={() => open(f)}
+                      type="button"
                     >
                       {nameOf(f)}
                     </button>
@@ -235,74 +235,74 @@ export function PadsPage({
               ))}
             </nav>
             <label className={searchField}>
-              <Icon name="magnifier" className="size-3.5 shrink-0" />
+              <Icon className="size-3.5 shrink-0" name="magnifier" />
               <input
-                data-1p-ignore
-                type="search"
                 aria-label="Search scratchpads"
-                placeholder="Search scratchpads"
-                value={search}
+                autoComplete="off"
+                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+                data-1p-ignore
                 disabled={!here?.pads.length}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                placeholder="Search scratchpads"
                 spellCheck={false}
-                autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+                type="search"
+                value={search}
               />
             </label>
-            <ViewToggle view={view} set={setView} />
+            <ViewToggle set={setView} view={view} />
             <div className="flex">
               <button
-                type="button"
                 aria-label="New folder"
-                title="New folder"
-                onClick={() => setNaming(true)}
                 className={iconButton}
+                onClick={() => setNaming(true)}
+                title="New folder"
+                type="button"
               >
-                <Icon name="folder-plus" className="size-4" />
+                <Icon className="size-4" name="folder-plus" />
               </button>
               <button
-                type="button"
                 aria-label="New scratchpad"
-                title="New scratchpad"
-                onClick={create}
                 className={`${iconButton} md:-mr-2`}
+                onClick={create}
+                title="New scratchpad"
+                type="button"
               >
-                <Icon name="compose" className="size-4" />
+                <Icon className="size-4" name="compose" />
               </button>
             </div>
           </div>
           {problem && (
             <p
-              role="alert"
               className="flex items-start gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-red"
+              role="alert"
             >
               <span className="min-w-0 flex-1">{problem}</span>
               <button
-                type="button"
                 aria-label="Dismiss"
-                onClick={() => setProblem(null)}
                 className="text-muted transition-colors duration-150 hover:text-ink"
+                onClick={() => setProblem(null)}
+                type="button"
               >
-                <Icon name="xmark" className="size-3" />
+                <Icon className="size-3" name="xmark" />
               </button>
             </p>
           )}
           {bare ? (
             <EmptyState
+              detail="Notes you and your agents share: copy a pad's link to hand it to one."
               fill
               title="No scratchpads yet"
-              detail="Notes you and your agents share: copy a pad's link to hand it to one."
             />
           ) : failed ? (
-            <p role="alert" className="text-sm text-red">
+            <p className="text-sm text-red" role="alert">
               Zero couldn't list them: {failed}
             </p>
           ) : !here && !kept ? null : (
             <Skeleton
               data={here ?? null}
-              sample={sampleList}
               label="Loading the scratchpads"
+              sample={sampleList}
             >
               {(list) => {
                 const folders = words
@@ -340,8 +340,8 @@ export function PadsPage({
                         within(p.folder, f)
                       ).length;
                       return (
-                        <li key={f} className={look.item}>
-                          <Icon name="folder" className={look.icon} />
+                        <li className={look.item} key={f}>
+                          <Icon className={look.icon} name="folder" />
                           <span className={look.title}>{nameOf(f)}</span>
                           <span className={look.foot}>
                             {count === 1
@@ -349,22 +349,22 @@ export function PadsPage({
                               : `${count} scratchpads`}
                           </span>
                           <button
-                            type="button"
-                            data-cover
                             aria-label={`Open ${nameOf(f)}`}
-                            onClick={() => open(f)}
                             className={look.cover}
+                            data-cover
+                            onClick={() => open(f)}
+                            type="button"
                           />
                         </li>
                       );
                     })}
                     {pads.map((p) => (
                       <PadCard
-                        key={p.id}
-                        pad={p}
                         folders={list.folders}
-                        withFolder={!!words}
+                        key={p.id}
                         look={look}
+                        pad={p}
+                        withFolder={!!words}
                       />
                     ))}
                   </ul>
@@ -375,14 +375,14 @@ export function PadsPage({
           {!words && !folder && trash.length > 0 && (
             <section aria-label="Trash" className="flex flex-col gap-3">
               <button
-                type="button"
                 aria-expanded={trashOpen}
-                onClick={() => setTrashOpen(!trashOpen)}
                 className="flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
+                onClick={() => setTrashOpen(!trashOpen)}
+                type="button"
               >
                 <Icon
-                  name="chevron-down"
                   className={`size-3.5 transition-transform duration-150 ${trashOpen ? "" : "-rotate-90"}`}
+                  name="chevron-down"
                 />
                 Trash
                 <span className="tabular-nums">{trash.length}</span>
@@ -390,7 +390,7 @@ export function PadsPage({
               {trashOpen && (
                 <ul aria-label="Trash" className={look.list}>
                   {trash.map((p) => (
-                    <Trashed key={p.id} pad={p} look={look} />
+                    <Trashed key={p.id} look={look} pad={p} />
                   ))}
                 </ul>
               )}
@@ -400,9 +400,9 @@ export function PadsPage({
       </div>
       {naming && (
         <NewFolder
-          parent={folder}
-          onClose={() => setNaming(false)}
           made={open}
+          onClose={() => setNaming(false)}
+          parent={folder}
         />
       )}
     </Problem.Provider>
@@ -425,7 +425,7 @@ function Dots({
         aria-label={`More for ${label}`}
         className={className}
       >
-        <Icon name="dots" className="size-4" />
+        <Icon className="size-4" name="dots" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">{items}</DropdownMenuContent>
     </DropdownMenu>
@@ -460,16 +460,21 @@ function PadCard({
   return (
     <RowMenu items={menu.items}>
       <li className={look.item}>
-        <Icon name="file-content" className={look.icon} />
+        <Icon className={look.icon} name="file-content" />
         <span className={look.title}>{name}</span>
         <span className={look.foot}>
           {withFolder && pad.folder ? `${pad.folder} · ` : ""}
           {pad.updated ? `Edited ${stamp(pad.updated * 1000)}` : " "}
         </span>
         <Link
-          to="/pads/$id"
-          params={{ id: pad.id }}
           aria-label={name}
+          className={look.cover}
+          // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
+          onDragStart={(e) => {
+            e.dataTransfer.clearData();
+            e.dataTransfer.setData("text/uri-list", link(pad));
+            e.dataTransfer.setData("text/plain", link(pad));
+          }}
           // Only while the pointer's on it: the page shows it in its first frame.
           // Once a card: its page reads it again as it opens, so a pass of the pointer over the grid is a read each, not one a pass.
           onMouseEnter={() =>
@@ -479,15 +484,10 @@ function PadCard({
               () => {}
             )
           }
-          // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
-          onDragStart={(e) => {
-            e.dataTransfer.clearData();
-            e.dataTransfer.setData("text/uri-list", link(pad));
-            e.dataTransfer.setData("text/plain", link(pad));
-          }}
-          className={look.cover}
+          params={{ id: pad.id }}
+          to="/pads/$id"
         />
-        <Dots label={name} items={menu.items} className={look.dots} />
+        <Dots className={look.dots} items={menu.items} label={name} />
         {menu.dialogs}
       </li>
     </RowMenu>
@@ -564,7 +564,7 @@ function usePadMenu(
             <Icon name="link" />
             Copy link to section
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+          <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {sections.map((s) => (
               <DropdownMenuItem
                 key={s.slug}
@@ -593,7 +593,7 @@ function usePadMenu(
             <Icon name="folder-download" />
             Move to folder
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+          <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {elsewhere.map((f) => (
               <DropdownMenuItem
                 key={f || "/"}
@@ -612,7 +612,7 @@ function usePadMenu(
             <Icon name="layers" />
             Move to workspace
           </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+          <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {workspaces
               .filter((w) => w.id !== pad.workspace)
               .map((w) => (
@@ -636,7 +636,7 @@ function usePadMenu(
   return {
     items,
     dialogs: renaming && (
-      <Rename pad={pad} fail={fail} onClose={() => setRenaming(false)} />
+      <Rename fail={fail} onClose={() => setRenaming(false)} pad={pad} />
     ),
   };
 }
@@ -671,18 +671,17 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
   return (
     <RowMenu items={items}>
       <li className={`${look.item} hover:bg-transparent`}>
-        <Icon name="file-content" className={`${look.icon} opacity-60`} />
+        <Icon className={`${look.icon} opacity-60`} name="file-content" />
         <span className={`${look.title} text-muted`}>{name}</span>
         <Dots
-          label={name}
-          items={items}
           className={`${look.dots} opacity-100`}
+          items={items}
+          label={name}
         />
         {purging && (
           <Confirm
-            title={`Delete “${name}” forever?`}
-            detail="It can't be put back."
             action="Delete"
+            detail="It can't be put back."
             onClose={() => setPurging(false)}
             // Closes at once: it goes from the trash (zero.guess); refused, it comes back and the Rail says why.
             run={async () =>
@@ -692,6 +691,7 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
                   zero.fail(`Zero couldn't delete it: ${errorText(e)}`)
                 )
             }
+            title={`Delete “${name}” forever?`}
           />
         )}
       </li>
@@ -711,13 +711,13 @@ function Rename({
 }) {
   return (
     <NameDialog
-      title="Rename"
       label="Rename"
-      value={pad.title}
       onClose={onClose}
       save={async (title) =>
         void tried(fail, zero.pad("rename", { pad: pad.id, title }))
       }
+      title="Rename"
+      value={pad.title}
     />
   );
 }
@@ -738,11 +738,11 @@ function NewFolder({
   };
   return (
     <NameDialog
-      title={parent ? `New folder in ${nameOf(parent)}` : "New folder"}
       label="Create"
-      value=""
       onClose={onClose}
       save={save}
+      title={parent ? `New folder in ${nameOf(parent)}` : "New folder"}
+      value=""
     />
   );
 }

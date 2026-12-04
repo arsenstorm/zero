@@ -92,13 +92,7 @@ export function RowMenu({
   return (
     <Primitive.Root>
       <Primitive.Trigger
-        // A Skeleton's walk (Skullet) hands the row on as an array of one: Base UI takes an element only.
-        render={Children.toArray(children)[0] as ReactElement}
         data-row-menu={text ? undefined : ""}
-        // Base UI turns the callout off on its triggers, inherited: text a long press selects keeps the phone's.
-        style={text ? { WebkitTouchCallout: "inherit" } : undefined}
-        onKeyDown={keyboard}
-        onTouchStart={(e) => text && e.preventBaseUIHandler()}
         onContextMenu={(e) => {
           const target = e.target as Element;
           // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's. A field's
@@ -118,6 +112,12 @@ export function RowMenu({
           setContent(under);
           onOpen?.(target, e.currentTarget);
         }}
+        onKeyDown={keyboard}
+        onTouchStart={(e) => text && e.preventBaseUIHandler()}
+        // A Skeleton's walk (Skullet) hands the row on as an array of one: Base UI takes an element only.
+        render={Children.toArray(children)[0] as ReactElement}
+        // Base UI turns the callout off on its triggers, inherited: text a long press selects keeps the phone's.
+        style={text ? { WebkitTouchCallout: "inherit" } : undefined}
       />
       <Content>
         {content && (
@@ -345,10 +345,6 @@ export function PageMenu({ children }: { children: ReactNode }) {
   return (
     <Primitive.Root>
       <Primitive.Trigger
-        render={<div className="contents" />}
-        // Not for the whole page: links keep their preview, words their Copy, on a phone.
-        style={{ WebkitTouchCallout: "inherit" }}
-        onTouchStart={(e) => e.preventBaseUIHandler()}
         onContextMenu={(e) => {
           // A row that passed a field's click on (preventBaseUIHandler) marked this same event: cleared, so this menu
           // still opens for it.
@@ -365,6 +361,10 @@ export function PageMenu({ children }: { children: ReactNode }) {
             );
           }
         }}
+        onTouchStart={(e) => e.preventBaseUIHandler()}
+        render={<div className="contents" />}
+        // Not for the whole page: links keep their preview, words their Copy, on a phone.
+        style={{ WebkitTouchCallout: "inherit" }}
       >
         {children}
       </Primitive.Trigger>
