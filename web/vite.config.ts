@@ -76,8 +76,9 @@ export default defineConfig(({ command }) => ({
     strictPort: true,
     // This machine only: under web-live the port is a door to zerod.
     host: "127.0.0.1",
-    // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build.
-    proxy: { "/ws": { target, ws: true, ...asDaemon }, "/pair": { target, ...asDaemon }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },
+    // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build. /api/auth: the
+    // mock's account server (its `mockAccount` op turns it on), never zerod's.
+    proxy: { "/ws": { target, ws: true, ...asDaemon }, "/pair": { target, ...asDaemon }, ...(process.env.ZERO_CHECKS && { "/op": { target } }), ...(!daemon && { "/api/auth": { target } }) },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),

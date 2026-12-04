@@ -344,6 +344,39 @@ const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedFo
 // A task as `list` gives it: no items.
 const summary = ({ items, ...s }: Session) => s;
 
+// The account server's state (mockAccount): one user, signed in while `email` is set.
+const THIS_MACHINE = { signing: "c2lnbi10aGlzLW1hY2hpbmU=", noise: "", mac: "a1b2c3d4e5f60718", relay: "wss://relay.withzero.dev" };
+let account = { on: false, email: null as string | null, pending: null as string | null, passkeys: [] as Json[], machines: [] as Json[], keptEmail: null as string | null, secretKey: false };
+const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
+// /api/auth as apps/account answers the page (lib/account.ts): what the first run needs, nothing more.
+async function accountServer(req: Request, path: string): Promise<Response> {
+  const no = (status: number, message: string, code?: string) => Response.json({ message, code }, { status });
+  if (!account.on) return new Response("Not found", { status: 404 });
+  const body: Json = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+  const who = () => (account.email ? { user: { id: "u1", email: account.email }, session: { expiresAt: new Date(now() + 7 * 86_400_000).toISOString(), method: "password" } } : null);
+  if (path === "/ok") return Response.json({ ok: true });
+  if (path === "/get-session") return Response.json(who());
+  if (path === "/sign-up/email") return (account.pending = String(body.email)), Response.json({});
+  if (path === "/send-verification-email") return Response.json({});
+  if (path === "/verify-email") return (account.email = account.pending ?? "you@example.com"), (account.pending = null), Response.json({});
+  if (path === "/sign-in/email") return (account.email = String(body.email)), Response.json({});
+  if (path === "/sign-out") return (account.email = null), Response.json({});
+  if (path === "/zero/reset/request") return Response.json({});
+  if (path === "/zero/backup/sign-in")
+    return String(body.code).toUpperCase().replace(/[\s-]/g, "") === BACKUP.replace(/-/g, "") ? ((account.email = String(body.email)), Response.json({ code: BACKUP })) : no(401, "That backup code isn't right");
+  if (!account.email) return no(401, "Sign in first");
+  if (path === "/zero/devices") return Response.json(account.machines);
+  if (path === "/passkey/list-user-passkeys") return Response.json(account.passkeys);
+  if (path === "/zero/backup/new") return Response.json({ code: BACKUP });
+  if (path === "/zero/challenge") return Response.json({ challenge: "0".repeat(64) });
+  if (path === "/zero/devices/attach") {
+    const first = account.machines.length === 0;
+    if (!account.machines.some((m) => m.mac === THIS_MACHINE.mac)) account.machines.push({ ...THIS_MACHINE });
+    return Response.json({ first });
+  }
+  return no(501, "The mock's account server doesn't do that");
+}
+
 const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
 const everyone = (message: Json) => sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
 // To each subscriber: with `macs`, the other Macs' rows too (federation.rs's board: an away Mac has none).
@@ -1054,6 +1087,31 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return joinAsk?.state === "admitted" ? { state: "admitted", code: CODE } : { state: joinAsk?.state ?? "refused" };
   },
   mockJoinAnswer: (_ws, r) => (joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused"), null),
+  // The account server beside the page (apps/account), off until asked for, so `make web` can show sign-up to first
+  // task: curl -d '{"op":"mockAccount","step":"new"}' 127.0.0.1:5198/op, then reload the page. Steps: "off"; "out"
+  // (signed out); "new" (signed up and confirmed: no machine, no passkey); "passkey" (a passkey, no machine: New
+  // backup code shows the code's screen); "machine" (this machine in the account, its Secret Key kept); "second" (as
+  // "machine", and this machine keeps no Secret Key yet). The forms work too: any password signs in, and
+  // /account#verify=mock confirms a sign-up. No passkey is made here (WebAuthn needs the real server).
+  mockAccount: (_ws, r) => {
+    const step = String(r.step ?? "new");
+    const on = step !== "off";
+    const mine = step === "machine" || step === "second";
+    account = {
+      on,
+      email: on && step !== "out" ? "you@example.com" : null,
+      pending: null,
+      passkeys: step === "passkey" || mine ? [{ id: "pk-1", createdAt: new Date(now() - 86_400_000).toISOString(), deviceType: "multiDevice", backedUp: true }] : [],
+      machines: mine ? [{ ...THIS_MACHINE }, ...(step === "second" ? [{ signing: "c2lnbi1vdGhlcg==", noise: "", mac: "9f8e7d6c5b4a3210", relay: "wss://relay.withzero.dev" }] : [])] : [],
+      keptEmail: mine ? "you@example.com" : null,
+      secretKey: step === "machine",
+    };
+    return { step };
+  },
+  // zerod's side of the account (account.rs), for the machine the page talks to.
+  accountKept: () => ({ mac: THIS_MACHINE.mac, email: account.keptEmail, secretKey: account.secretKey }),
+  accountStatement: (_ws, r) => ((account.keptEmail = String(r.email)), { ...THIS_MACHINE, signature: "bW9jaw==" }),
+  accountSecretKey: () => ((account.secretKey = true), null),
   pairCode: (_ws, r) => {
     if (r.args?.kind !== "mac") throw new Error("Zero's page makes a code for a Mac only: add a browser with Add device");
     lastLevel = levelOf(r);
@@ -1983,6 +2041,7 @@ if (import.meta.main) Bun.serve<Socket>({
       told("added", names.get(key) ?? "Browser");
       return Response.json({ paired: true });
     }
+    if (path.startsWith("/api/auth/")) return accountServer(req, path.slice("/api/auth".length));
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
     // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
     // its own socket. Answered as that socket answers.
