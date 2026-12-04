@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Composer } from "../components/Composer";
@@ -18,6 +18,7 @@ import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
 import { EmptyState } from "../components/EmptyState";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
+import { taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
@@ -38,6 +39,9 @@ import {
 } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
+
+// A link in a line of words: medium, on a dashed underline (as Later's).
+const goneLink = "font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4";
 
 // Until a task's items come, Skullet draws two turns in its shape: a message of the user's, an answer's lines.
 const said = (id: string, text: string): TaskConversation["items"][number] => ({ id, kind: { type: "user", text }, status: "done" });
@@ -242,7 +246,14 @@ function TaskPage() {
           <EmptyState fill ghost={false} title={`${macName} is offline`} detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`} />
         ) : missing ? (
           <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
-            Zero can't open this task: {missing}
+            {taskGone(missing) ? (
+              <>
+                This task isn't here any more. It may be in <Link to="/archived" className={goneLink}>Archived tasks</Link> or in{" "}
+                <Link to="/later" className={goneLink}>Later</Link>.
+              </>
+            ) : (
+              <>Zero can't open this task: {missing}</>
+            )}
           </p>
         ) : null}
         {(!missing || away) && (

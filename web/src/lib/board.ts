@@ -44,3 +44,7 @@ export function foundIn<T extends { task: string }>(archived: T[], search: strin
   const words = search.trim().toLowerCase();
   return archived.filter((a) => !words || a.task.toLowerCase().includes(words));
 }
+
+// Why a task's page can't open it: whether zerod has no such task (archived or saved for later from elsewhere while
+// this tab was away), as against a read that failed. zerod says "No session <id>"; the page itself, "it was archived."
+export const taskGone = (why: string) => /^No (session|such task)\b|\barchived\b/i.test(why);

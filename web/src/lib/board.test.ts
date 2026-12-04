@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { foundIn, goesWith, needsOf, placeLine, sections, shownState } from "./board";
+import { foundIn, goesWith, taskGone, needsOf, placeLine, sections, shownState } from "./board";
 import { firstLine } from "./plain";
 import type { BoardRow } from "./zero";
 
@@ -49,4 +49,12 @@ test("archived tasks are found by the words typed, the spaces around them left o
   expect(foundIn(all, "deploy")).toEqual([all[0]]);
   expect(foundIn(all, "deploy ")).toEqual([all[0]]);
   expect(foundIn(all, "  ")).toEqual(all);
+});
+
+test("a task zerod no longer has is told from a read that failed", () => {
+  expect(taskGone("No session 01a2405efcce0013")).toBe(true);
+  expect(taskGone("No such task")).toBe(true);
+  expect(taskGone("it was archived.")).toBe(true);
+  expect(taskGone("Zero closed the connection")).toBe(false);
+  expect(taskGone("Not connected to Zero")).toBe(false);
 });
