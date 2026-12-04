@@ -309,7 +309,7 @@ async fn the_ui_is_served_to_its_own_host_only() {
     assert_eq!(http(port, "GET", "/", &[], "").await.0, 403, "no Host, nothing");
     // A hashed file never changes under its name: kept a year, so a page switch never waits for one. The page itself,
     // and a client route, never kept: the next load names the newest build's files.
-    assert!(head_of(port, "/assets/app.js").await.contains("cache-control: public, max-age=31536000, immutable"));
+    assert!(head_of(port, "/assets/app.js").await.contains("cache-control: private, max-age=31536000, immutable"));
     assert!(head_of(port, "/").await.contains("cache-control: no-store"));
     assert!(head_of(port, "/tasks/abc").await.contains("cache-control: no-store"));
 }

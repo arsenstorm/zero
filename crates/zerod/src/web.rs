@@ -331,7 +331,7 @@ async fn file(web: &Web, stream: &mut TcpStream, path: &str) {
         None => return refuse(stream, "404 Not Found", "No such file").await,
     };
     // A build's hashed file is never asked for again: a page switch waits for no round trip.
-    let cache = if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-store" };
+    let cache = if path.starts_with("assets/") { "private, max-age=31536000, immutable" } else { "no-store" };
     respond_kept(stream, "200 OK", content_type(path), "", cache, &data).await
 }
 
