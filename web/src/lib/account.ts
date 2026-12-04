@@ -197,6 +197,46 @@ export const keptHere = () => zero.call("accountKept", {}).then((k) => k as Kept
 export const thisMachine = (listed: Machine[] | undefined, id: string | null | undefined) =>
   id ? listed?.find((m) => m.mac === id) : listed?.length === 1 ? listed[0] : undefined;
 
+/** What this browser has and lacks on the way from sign-up to a first task, a line each in words: signed in, a machine
+ *  in the account, the Secret Key, this browser joined. `paired`: with a machine at all (null: not known yet);
+ *  `mine`: that machine is in the account; `keeps`: whether it keeps a Secret Key (null: it doesn't say). */
+export type Standing = { name: string; ok: boolean; detail: string };
+export function standing(at: { email: string; machines: number; paired: boolean | null; mine: boolean; keeps: boolean | null }): Standing[] {
+  const some = at.machines > 0;
+  return [
+    { name: "Signed in", ok: true, detail: at.email },
+    {
+      name: "A machine in your account",
+      ok: some,
+      detail: some
+        ? at.machines === 1 ? "1 machine" : `${at.machines} machines`
+        : at.paired
+          ? "None yet. This browser is paired with a machine: add it under Machines."
+          : "None yet. Pair this browser with your machine first, then add the machine here.",
+    },
+    {
+      name: "Secret Key",
+      ok: some && !(at.mine && at.keeps === false),
+      detail: !some
+        ? "Not made yet. It is made and shown once, when you add your first machine."
+        : at.mine && at.keeps === false
+          ? "This machine keeps none yet: set yours on it under Machines."
+          : "Made when your first machine was added, and shown once. Zero keeps no copy.",
+    },
+    {
+      name: "This browser",
+      ok: at.mine,
+      detail: at.mine
+        ? "Joined to a machine of your account: it opens that machine's tasks."
+        : at.paired
+          ? "Paired with a machine that is not in your account yet."
+          : some
+            ? "Not joined to a machine yet: choose Join on a machine, with your Secret Key or by asking on a machine."
+            : "Paired with no machine yet.",
+    },
+  ];
+}
+
 // The browser's own WebAuthn JSON (Chrome 129, Firefox 119, Safari 18.4 and later): no library to keep up.
 type JsonCredential = PublicKeyCredential & { toJSON(): { id: string; response: Record<string, unknown> } };
 // Read when called: the prerender has no PublicKeyCredential.

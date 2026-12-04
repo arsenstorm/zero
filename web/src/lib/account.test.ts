@@ -24,3 +24,23 @@ test("on a console the Pair screen is never zerod's code: signed in it is Join, 
   expect(pairScreen("zero.localhost", { served: false })).toBe("code");
   expect(pairScreen("zero.example.com", { served: false })).toBe("link");
 });
+
+test("the account page says what this browser has and lacks, from sign-up to joined", async () => {
+  const { standing } = await import("./account");
+  const at = { email: "a@b.c", machines: 0, paired: false as boolean | null, mine: false, keeps: null as boolean | null };
+  const oks = (x: typeof at) => standing(x).map((r) => r.ok);
+  // Just signed up, in a browser paired with nothing: only signed in; no Secret Key exists, and it says when one is made.
+  expect(oks(at)).toEqual([true, false, false, false]);
+  expect(standing(at)[2].detail).toStartWith("Not made yet");
+  expect(standing(at)[1].detail).toContain("Pair this browser");
+  // Paired with a machine not added yet: the next step is to add it.
+  expect(standing({ ...at, paired: true })[1].detail).toContain("add it under Machines");
+  expect(oks({ ...at, paired: true })).toEqual([true, false, false, false]);
+  // The first machine added: everything.
+  expect(oks({ ...at, machines: 1, paired: true, mine: true, keeps: true })).toEqual([true, true, true, true]);
+  // A second machine added, keeping no Secret Key yet.
+  expect(oks({ ...at, machines: 2, paired: true, mine: true, keeps: false })).toEqual([true, true, false, true]);
+  // Signed in elsewhere, in a browser not joined: Join is the step.
+  expect(oks({ ...at, machines: 1 })).toEqual([true, true, true, false]);
+  expect(standing({ ...at, machines: 1 })[3].detail).toContain("Join");
+});

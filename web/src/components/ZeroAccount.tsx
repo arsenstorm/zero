@@ -29,6 +29,7 @@ import {
   sendAgain,
   type Session,
   session,
+  standing,
   signIn,
   signInWithPasskey,
   signOut,
@@ -793,6 +794,16 @@ function SignedIn({
         </p>
       )}
       <Alert said={error} />
+      {/* What this browser has and lacks, in words (lib/account standing): nobody has to guess the next step. */}
+      {listed && paired !== null && (
+        <Section title="Where you are">
+          {standing({ email, machines: listed.machines.length, paired, mine: !!thisMac, keeps: here ? here.secretKey : null }).map((r) => (
+            <Row key={r.name} title={r.name} detail={r.detail}>
+              <span className={`mr-2 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${r.ok ? "bg-well text-muted" : "bg-hover text-ink"}`}>{r.ok ? "Done" : "Not yet"}</span>
+            </Row>
+          ))}
+        </Section>
+      )}
       <Section title="Account">
         <Row title={email} detail="Signed in">
           <span className="flex shrink-0 gap-2">
@@ -859,7 +870,7 @@ function SignedIn({
                 </Row>
               ))}
               {canAttach && (
-                <Row title="This machine" detail="Paired with this browser, not in your account yet.">
+                <Row title="This machine" detail={`Paired with this browser, not in your account yet.${listed.machines.length ? "" : " Adding it makes your Secret Key, shown once then."}`}>
                   {held("attach") ?? (
                     <button type="button" disabled={allow.pending} onClick={attach} className={primary}>
                       Add to account
@@ -868,7 +879,13 @@ function SignedIn({
                 </Row>
               )}
               {!listed.machines.length && !canAttach && (
-                <Row title="None yet" detail="Open this page from a machine's pair link to add that machine." />
+                <Row title="No machine is in your account yet" detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then.">
+                  {paired === false && (
+                    <Link to="/" className={`${primary} flex shrink-0 items-center`}>
+                      Pair this browser
+                    </Link>
+                  )}
+                </Row>
               )}
             </Section>
             <Section

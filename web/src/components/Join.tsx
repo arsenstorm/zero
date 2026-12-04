@@ -72,6 +72,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
       )}
       <form onSubmit={key} aria-label="With your Secret Key" className="flex max-w-sm flex-col gap-3">
         <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
+        <p className="text-sm text-pretty text-muted">It starts with Z1- and was shown once, when your first machine was added to your account. It is not your backup code (ZB-).</p>
         <input
           name="key"
           required
@@ -121,6 +122,19 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
             </div>
           </>
         )}
+      </section>
+      {/* No key and no machine at hand: the way on, named. */}
+      <section aria-label="Neither" className="flex max-w-sm flex-col gap-3">
+        <h3 className="text-[15px] font-semibold">No Secret Key, and no machine to ask on?</h3>
+        <p className="text-sm text-pretty text-muted">
+          Pair this browser by a link from the machine itself. Once in, your account page there makes a new Secret Key for that machine.
+        </p>
+        <div>
+          {/* A plain link, as `into` leaves by the address too: this screen is drawn outside the router as well. */}
+          <a href="/" className={`${outlined} flex w-fit items-center`}>
+            Pair by a link
+          </a>
+        </div>
       </section>
     </div>
   );

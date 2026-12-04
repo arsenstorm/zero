@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { accountServed, pairScreen, session } from "../lib/account";
+import { accountServed, machines, pairScreen, session } from "../lib/account";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
 import { useKeeps } from "./Join";
@@ -22,9 +22,14 @@ type Again = { restart: string; code: string | null };
 function WithLink() {
   const refused = useZero((s) => s.refused);
   // With an account server beside the page (the console): who is signed in, whose machines this browser can join.
-  const [account, setAccount] = useState<{ served: boolean; email?: string } | null>(null);
+  // `none`: signed in, and the account lists no machine: no Secret Key was made yet, so Join has nothing to ask for.
+  const [account, setAccount] = useState<{ served: boolean; email?: string; none?: boolean } | null>(null);
   useEffect(() => {
-    accountServed().then(async (served) => setAccount({ served, email: served ? (await session().catch(() => null))?.user.email : undefined }));
+    accountServed().then(async (served) => {
+      const email = served ? (await session().catch(() => null))?.user.email : undefined;
+      const none = email ? await machines().then((m) => m.length === 0, () => false) : false;
+      setAccount({ served, email, none });
+    });
   }, []);
   // A browser that can't keep the key pairs and joins in vain: said first, the ways in disabled in place.
   const cant = useKeeps() === false;
@@ -75,10 +80,15 @@ function WithLink() {
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
-        <h1 className="text-[28px] leading-tight font-semibold text-balance">Join your machines</h1>
+        <h1 className="text-[28px] leading-tight font-semibold text-balance">{account.none ? "Pair your first machine" : "Join your machines"}</h1>
         {first}
         <p className="text-[15px] leading-relaxed text-muted text-pretty">
-          {account.email ? (
+          {account.email && account.none ? (
+            <>
+              You're signed in as <span className="font-medium text-ink">{account.email}</span>. No machine is in your account yet, so there is no Secret Key
+              yet. Pair this browser with your machine by a link. Then add the machine on your account page: your Secret Key is made and shown then.
+            </>
+          ) : account.email ? (
             <>
               You're signed in as <span className="font-medium text-ink">{account.email}</span>. Join one of your account's machines with your
               Secret Key, or ask on a machine already in.
@@ -88,7 +98,7 @@ function WithLink() {
           )}
         </p>
         {alert}
-        {cant ? (
+        {account.none ? null : cant ? (
           <span aria-disabled="true" title={CANT_KEEP} className={disabled}>
             {account.email ? "Join a machine" : "Sign in"}
           </span>
@@ -98,7 +108,7 @@ function WithLink() {
           </Link>
         )}
         <section aria-label="Pair by a link" className="mt-3 flex flex-col gap-3 border-t border-line pt-5">
-          <h2 className="text-[15px] font-semibold">Or pair by a link</h2>
+          <h2 className="text-[15px] font-semibold">{account.none ? "Pair by a link" : "Or pair by a link"}</h2>
           {pair}
         </section>
       </div>
