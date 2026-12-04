@@ -13,6 +13,10 @@ dev = []
 # into build-beta/ (make standalone). Never in one of the Mac app's releases.
 standalone = []
 
+# A feature that isn't one (`beta`, renamed `standalone`) fails the build: a `cfg` on it would compile to nothing.
+[lints.rust]
+unexpected_cfgs = "deny"
+
 [dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
