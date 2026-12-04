@@ -32,6 +32,10 @@ pub use signins::{clis_found, follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;
 
+/// The events this zerod sends that an earlier one didn't, as `hello` says them: a page that finds one named here
+/// reads on it and drops its timer for that. A new event's name goes here when it is first sent.
+pub const EVENTS: &[&str] = &["browsers"];
+
 #[derive(Deserialize)]
 struct Request {
     id: Option<Value>,

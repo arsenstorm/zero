@@ -264,7 +264,7 @@ pub(super) async fn properties(zerod: &Zerod, request: Request) -> Result<Value,
 pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     match request.op.as_str() {
-        "hello" => Ok(json!({"version": VERSION, "pid": std::process::id()})),
+        "hello" => Ok(json!({"version": VERSION, "pid": std::process::id(), "events": super::EVENTS})),
         "selfCheck" => Ok(crate::self_check::report(daemon.home())),
         "list" => {
             let mut list: Vec<Value> = daemon.sessions().iter().map(|s| summary(&s.summary())).collect();

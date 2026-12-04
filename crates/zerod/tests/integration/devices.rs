@@ -172,7 +172,11 @@ async fn only_zero_app_manages_devices_or_says_which_one_a_connection_is() {
         assert!(refused.contains("only Zero.app"), "{request}: {refused}");
     }
     // Agents' own commands carry on as ever.
-    assert_eq!(agent.call(json!({"op": "hello"})).await.unwrap()["version"], 1);
+    let hello = agent.call(json!({"op": "hello"})).await.unwrap();
+    assert_eq!(hello["version"], 1);
+    // And the events it sends that an older zerod didn't, by name: a page reads on those and polls only for the rest.
+    assert_eq!(hello["events"], json!(zerod::server::EVENTS));
+    assert!(zerod::server::EVENTS.contains(&"browsers"));
 }
 
 #[tokio::test]

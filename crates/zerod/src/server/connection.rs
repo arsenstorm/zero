@@ -370,8 +370,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 // And when this browser was paired by a code made here (none: it joined through the account): with it
                 // the page knows which Allows are its own to answer (Devices::paired_before).
                 let paired = zerod.integrations.devices.list().into_iter().find(|d| d.key == *key && !d.joined).map(|d| d.added_at);
-                let said =
-                    json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "pairedAt": paired});
+                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "pairedAt": paired, "events": super::EVENTS});
                 let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
                 continue;
             }
