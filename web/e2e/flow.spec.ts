@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { must } from "../src/lib/must";
 import { png } from "../mock/png";
+import { must } from "../src/lib/must";
 import { marks, streamed } from "./streamed";
 
 const NEW_PAGE_CHUNK =

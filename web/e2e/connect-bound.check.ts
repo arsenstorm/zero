@@ -4,14 +4,9 @@
 import { expect, test } from "bun:test";
 import * as Bun from "bun";
 import { installPage } from "./fake-browser";
+import { pollUntil } from "./wait";
 
-const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) {
-    if (Date.now() > end) {
-      throw new Error("Not in time");
-    }
-  }
-};
+const until = (done: () => boolean, ms: number) => pollUntil(done, ms);
 
 test("IndexedDB silent: offline, then lost; answering again: the next try goes on", async () => {
   installPage("http://127.0.0.1:48865");

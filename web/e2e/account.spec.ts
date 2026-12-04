@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { must } from "../src/lib/must";
+import { inTurn } from "./wait";
 
 const HTTPS = /https?:\/\/\S+/u;
 const SETTINGS_ACCOUNT = /\/settings\/account$/u;
@@ -142,18 +143,22 @@ const account = () =>
 // Each state in light, dark and phone, for Web UI design's review (the dev mock has no account server to reach them).
 const dir = process.env.SHOTS ?? "../build-dev/web/shots-account";
 async function shots(name: string) {
-  for (const [look, scheme, size] of [
-    ["light", "light", [1280, 800]],
-    ["dark", "dark", [1280, 800]],
-    ["phone", "light", [393, 852]],
-  ] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.setViewportSize({ width: size[0], height: size[1] });
-    await page.screenshot({
-      animations: "disabled",
-      path: `${dir}/account-${name}-${look}.png`,
-    });
-  }
+  // One page: each look set, then taken, before the next.
+  await inTurn(
+    [
+      ["light", "light", [1280, 800]],
+      ["dark", "dark", [1280, 800]],
+      ["phone", "light", [393, 852]],
+    ] as const,
+    async ([look, scheme, size]) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: size[0], height: size[1] });
+      await page.screenshot({
+        animations: "disabled",
+        path: `${dir}/account-${name}-${look}.png`,
+      });
+    }
+  );
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1280, height: 800 });
 }

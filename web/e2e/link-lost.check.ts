@@ -5,6 +5,7 @@ import { afterAll, expect, test } from "bun:test";
 import * as Bun from "bun";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
+import { pollUntil, readUntil } from "./wait";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 
@@ -20,14 +21,7 @@ afterAll(() => mock.kill());
 
 async function pairingCode() {
   const reader = mock.stdout.getReader();
-  let out = "";
-  while (!PAIRING_CODE.test(out)) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error(`The mock ended: ${out}`);
-    }
-    out += new TextDecoder().decode(value);
-  }
+  const out = await readUntil(reader, (text) => PAIRING_CODE.test(text));
   reader.releaseLock();
   return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
 }
@@ -35,13 +29,8 @@ const op = (body: Record<string, unknown>) =>
   fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
     (r) => r.json()
   );
-const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(50)) {
-    if (Date.now() > end) {
-      throw new Error("Not in time");
-    }
-  }
-};
+const until = (done: () => boolean, ms: number) =>
+  pollUntil(done, ms, { every: 50 });
 
 test("lost: said past a blip's tries, the message held; back by Retry, the message sends", async () => {
   const code = await pairingCode();

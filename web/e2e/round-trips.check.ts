@@ -4,6 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import * as Bun from "bun";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
+import { inTurn, pollUntil, readUntil, upTo } from "./wait";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 
@@ -19,24 +20,11 @@ afterAll(() => mock.kill());
 
 async function pairingCode() {
   const reader = mock.stdout.getReader();
-  let out = "";
-  while (!PAIRING_CODE.test(out)) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error(`The mock ended: ${out}`);
-    }
-    out += new TextDecoder().decode(value);
-  }
+  const out = await readUntil(reader, (text) => PAIRING_CODE.test(text));
   reader.releaseLock();
   return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
 }
-const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) {
-    if (Date.now() > end) {
-      throw new Error("Not in time");
-    }
-  }
-};
+const until = (done: () => boolean, ms: number) => pollUntil(done, ms);
 
 // Each op sent, with how many lines had come in by then: ops sent on the same count went out together, so the distinct
 // counts are the round trips the page waited for.
@@ -139,26 +127,25 @@ test("outline, on a task its workers drive: read once, though the user's last me
   // Sixteen reports, each a turn with its final answer, before the page opens the task: its 40 latest items, as a page
   // coming back holds them, hold none of the user's messages.
   // Apart by a few ms: the mock names items by the time.
-  for (let n = 0; n < 16; n += 1) {
+  await inTurn(upTo(16), async (n) => {
     await report(n);
     await Bun.sleep(15);
-  }
+  });
   const latest = async () =>
     ((await zero.call("recent", { session: "s-dark" })) as any).conversation
       .items as any[];
-  for (let end = Date.now() + 15_000; ; await Bun.sleep(100)) {
-    const items = await latest();
-    if (
-      !mine(items).length &&
-      items.at(-1).kind.type === "agent" &&
-      items.at(-1).status === "done"
-    ) {
-      break;
-    }
-    if (Date.now() > end) {
-      throw new Error("The reports didn't end");
-    }
-  }
+  await pollUntil(
+    async () => {
+      const items = await latest();
+      return (
+        !mine(items).length &&
+        items.at(-1).kind.type === "agent" &&
+        items.at(-1).status === "done"
+      );
+    },
+    15_000,
+    { every: 100, late: "The reports didn't end" }
+  );
   await zero.recent("s-dark");
   expect(mine(dark().items)).toEqual([]);
 
@@ -167,12 +154,12 @@ test("outline, on a task its workers drive: read once, though the user's last me
   const first = await zero.outline("s-dark");
   expect(outlines()).toBe(before + 1);
   // More reports: the outline again on each answer, as the rail asks it, and twice at once on the last.
-  for (let n = 16; n < 19; n += 1) {
+  await inTurn(upTo(19, 16), async (n) => {
     const was = finals(dark().items);
     await report(n);
     await until(() => finals(dark().items) > was, 10_000);
     await zero.outline("s-dark");
-  }
+  });
   const [a, b] = await Promise.all([
     zero.outline("s-dark"),
     zero.outline("s-dark"),
@@ -200,28 +187,27 @@ test("outline after a gap: what came while the link was down is read again, once
   const phone = `From the phone ${Date.now()}`;
   await op({ op: "send", session: "s-readme", text: phone });
   await Bun.sleep(15);
-  for (let n = 0; n < 16; n += 1) {
+  await inTurn(upTo(16), async (n) => {
     await op({
       op: "send",
       session: "s-readme",
       text: `<!-- from: worker -->\naway ${n}`,
     });
     await Bun.sleep(15);
-  }
-  for (let end = Date.now() + 15_000; ; await Bun.sleep(100)) {
-    const items = (await op({ op: "recent", session: "s-readme" })).result
-      .conversation.items as any[];
-    if (
-      !items.some((i) => i.kind.text === phone) &&
-      items.at(-1).kind.type === "agent" &&
-      items.at(-1).status === "done"
-    ) {
-      break;
-    }
-    if (Date.now() > end) {
-      throw new Error("The reports didn't end");
-    }
-  }
+  });
+  await pollUntil(
+    async () => {
+      const items = (await op({ op: "recent", session: "s-readme" })).result
+        .conversation.items as any[];
+      return (
+        !items.some((i) => i.kind.text === phone) &&
+        items.at(-1).kind.type === "agent" &&
+        items.at(-1).status === "done"
+      );
+    },
+    15_000,
+    { every: 100, late: "The reports didn't end" }
+  );
 
   await op({ op: "mockLink", down: false });
   zero.retryNow();

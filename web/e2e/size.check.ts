@@ -28,12 +28,14 @@ test.skipIf(!existsSync(icons))(
         ].map((m) => m[1])
       ),
     ];
-    let bytes = 0;
-    for (const file of files) {
-      bytes += gzipSync(await Bun.file(`${web}/dist${file}`).bytes(), {
-        level: 9,
-      }).length;
-    }
+    const sizes = await Promise.all(
+      files.map(
+        async (file) =>
+          gzipSync(await Bun.file(`${web}/dist${file}`).bytes(), { level: 9 })
+            .length
+      )
+    );
+    const bytes = sizes.reduce((sum, n) => sum + n, 0);
     const kib = bytes / 1024;
     console.log(
       `first load: ${kib.toFixed(1)} KiB gzip, ${files.length} files`
