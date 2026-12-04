@@ -8,7 +8,7 @@ import { Icon } from "./ui/icon";
 const title = "A newer version of Zero is ready: load it";
 
 /** At the sidebar's foot, under the task list: the list ends above it, so no row moves when it comes. Drawn as the
- * dialogs are (the page's surface, the float shadow, 16 px corners), with Zero's green for the one way on. */
+ * dialogs are (the page's surface, the float shadow, 16 px corners), with Zero's green for the one way on; no icon, as a dialog has none. */
 export function UpdateCard() {
   if (!useUpdate()) {
     return null;
@@ -27,18 +27,13 @@ export function UpdateCard() {
       >
         <Icon className="size-3" name="xmark" />
       </button>
-      <div className="flex items-start gap-2.5 pr-6">
-        <span className="bg-green/12 text-green flex size-7 shrink-0 items-center justify-center rounded-full">
-          <Icon className="size-3.5" name="arrow-rotate-clockwise" />
-        </span>
-        <div className="flex min-w-0 flex-col gap-0.5 pt-px">
-          <h2 className="text-[13px] leading-4 font-semibold">
-            Update available
-          </h2>
-          <p className="text-muted text-[12px] leading-4">
-            A newer Zero is ready.
-          </p>
-        </div>
+      <div className="flex flex-col gap-0.5 pr-6">
+        <h2 className="text-[13px] leading-4 font-semibold">
+          Update available
+        </h2>
+        <p className="text-muted text-[12px] leading-4">
+          A newer Zero is ready.
+        </p>
       </div>
       <button
         className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium transition-[scale,opacity] duration-150 hover:opacity-90 active:scale-[0.96]"
