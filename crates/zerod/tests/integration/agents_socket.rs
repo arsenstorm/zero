@@ -78,6 +78,17 @@ async fn an_agent_acts_on_its_own_tree_and_messages_any_task() {
         assert!(detached.is_err(), "it detached a task outside its tree: {detached:?}");
     }
     assert!(zerod.daemon.get(&other).is_some(), "another task was archived");
+    // Its own worker by the name it gave it, as a lead calls it (`zero close "Reviewer"`); and once more after it was
+    // put away (Zero does that itself an hour after the report): done already, not another task's.
+    zerod.daemon.label(&worker, Some("Reviewer"), None).unwrap();
+    zerod.daemon.label(&theirs, Some("Theirs"), None).unwrap();
+    call(&socket, json!({"op": "result", "session": "reviewer"})).await.expect("its own worker, by name");
+    call(&socket, json!({"op": "archive", "session": "Reviewer"})).await.expect("closed by name");
+    assert!(zerod.daemon.get(&worker).is_none(), "put away");
+    call(&socket, json!({"op": "archive", "session": "Reviewer"})).await.expect("closed again: put away already");
+    call(&socket, json!({"op": "archive", "session": worker})).await.expect("and by its id");
+    let named = call(&socket, json!({"op": "archive", "session": "Theirs"})).await;
+    assert!(named.is_err() && zerod.daemon.get(&theirs).is_some(), "another task's worker, by name: {named:?}");
 }
 
 /// A task open in the user's terminal (daemon/terminals.rs): its CLI runs there, under the terminal's shell rather

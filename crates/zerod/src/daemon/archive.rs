@@ -162,6 +162,16 @@ impl Daemon {
         })
     }
 
+    /// Whether `id` is put away, and no longer a task on the board.
+    pub fn is_archived(&self, id: &str) -> bool {
+        self.session(id).is_err() && self.archive_index(|index| index.iter().any(|a| a.id == id))
+    }
+
+    /// Every archived task as (id, name, the lead it had): for whose a task named by an agent is (Daemon::own).
+    pub(crate) fn archived_leads(&self) -> Vec<(String, String, Option<String>)> {
+        self.archive_index(|index| index.iter().map(|a| (a.id.clone(), a.task.clone(), a.parent.clone().or(a.with.clone()))).collect())
+    }
+
     /// Every archived task, workers put away with their lead too: its id and name.
     pub(crate) fn archived_tasks(&self) -> Vec<(String, String)> {
         self.archive_index(|index| index.iter().map(|a| (a.id.clone(), a.task.clone())).collect())

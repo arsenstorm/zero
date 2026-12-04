@@ -408,6 +408,39 @@ impl Daemon {
         false
     }
 
+    /// The task `reference` names, by its id or its name, that is `lead` or a task under it: on the board or put away
+    /// (a finished worker is archived an hour after its report, and its lead still calls it by name). None: no such
+    /// task of `lead`'s. It changes nothing, where `resolve` brings an archived task back.
+    pub fn own(&self, lead: &str, reference: &str) -> Option<String> {
+        let reference = reference.trim();
+        let live = self.list();
+        let archived = self.archived_leads();
+        let parents: HashMap<&str, Option<&str>> = live
+            .iter()
+            .map(|c| (c.id.as_str(), c.parent.as_deref()))
+            .chain(archived.iter().map(|(id, _, parent)| (id.as_str(), parent.as_deref())))
+            .collect();
+        let under = |id: &str| {
+            let mut at = Some(id);
+            for _ in 0..=parents.len() {
+                match at {
+                    Some(now) if now == lead => return true,
+                    Some(now) => at = parents.get(now).copied().flatten(),
+                    None => return false,
+                }
+            }
+            false
+        };
+        let named = live
+            .iter()
+            .filter(|c| c.id == reference || crate::bridge::label(c).eq_ignore_ascii_case(reference))
+            .map(|c| c.id.as_str())
+            .chain(
+                archived.iter().filter(|(id, name, _)| id == reference || name.eq_ignore_ascii_case(reference)).map(|(id, ..)| id.as_str()),
+            );
+        named.into_iter().find(|id| under(id)).map(String::from)
+    }
+
     pub fn open(home: &Path, runtime: Runtime) -> io::Result<Arc<Daemon>> {
         let root = home.join("sessions");
         std::fs::create_dir_all(&root)?;
@@ -875,6 +908,13 @@ impl Daemon {
     /// A task there, live or archived: done and put away, it still follows things, and hears of them (`notify`).
     pub fn exists(&self, id: &str) -> bool {
         self.session(id).is_ok() || self.home.join("archive").join(id).join("meta.json").exists()
+    }
+}
+
+impl Daemon {
+    /// The branch a task's folder is on now; none outside a repository or on a detached HEAD.
+    pub fn branch_now(&self, id: &str) -> Result<Option<String>, String> {
+        Ok(branch(Path::new(&self.get(id).ok_or("No such task")?.cwd)))
     }
 }
 

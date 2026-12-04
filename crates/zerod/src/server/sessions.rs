@@ -63,6 +63,8 @@ pub(super) async fn lifecycle(zerod: &Zerod, request: Request) -> Result<Value, 
             };
             daemon.migrate(request.thread.as_deref().ok_or("Which session? Its id")?, options).map(|id| json!({"session": id}))
         }
+        // Put away already (a finished worker is, an hour after its report): closing it again is done, not an error.
+        "archive" if daemon.is_archived(&request.session()?) => Ok(Value::Null),
         "archive" => daemon.archive(&request.session()?).await.map(|_| Value::Null),
         "unarchive" => daemon.unarchive(&request.session()?).map(|back| json!(back)),
         "saveForLater" => save_for_later(zerod, &request.session()?),

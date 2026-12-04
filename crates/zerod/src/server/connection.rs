@@ -125,9 +125,11 @@ fn as_agent(daemon: &Daemon, task: &str, request: &mut super::Request) -> Result
             request.from = Some(task.into());
             return Ok(());
         }
+        // By its id or the name its lead gave it (`zero close "Reviewer"`), on the board or put away since.
         "result" | "archive" | "openTerminal" => {
-            let target = request.session.get_or_insert_with(|| task.into());
-            return if daemon.under(task, target) { Ok(()) } else { Err(outside()) };
+            let named = request.session.clone().unwrap_or_else(|| task.into());
+            request.session = Some(daemon.own(task, &named).ok_or_else(outside)?);
+            return Ok(());
         }
         "pause" | "unpause" | "wait" if !request.sessions.iter().flatten().all(|id| daemon.under(task, id)) => return Err(outside()),
         "adopt" | "detach"
