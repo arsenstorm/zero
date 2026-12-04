@@ -4,6 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { sleep, spawn } from "bun";
 import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
+import type { Conversation, Item } from "../src/lib/zero";
 import { installPage } from "./fake-browser";
 import { pollUntil, readUntil, upTo } from "./wait";
 
@@ -114,11 +115,11 @@ test("outline, on a task its workers drive: read once, though the user's last me
     zero.send("s-dark", `<!-- from: worker -->\nreport ${n}`);
   const dark = () =>
     must(zero.state.conversations["s-dark"], "The conversation of s-dark");
-  const mine = (items: any[]) =>
+  const mine = (items: Item[]) =>
     items.filter(
       (i) => i.kind.type === "user" && !i.kind.text.startsWith("<!-- from: ")
     );
-  const finals = (items: any[]) =>
+  const finals = (items: Item[]) =>
     items.filter(
       (i) =>
         i.kind.type === "agent" && i.kind.finalAnswer && i.status === "done"
@@ -131,15 +132,18 @@ test("outline, on a task its workers drive: read once, though the user's last me
     await sleep(15);
   });
   const latest = async () =>
-    ((await zero.call("recent", { session: "s-dark" })) as any).conversation
-      .items as any[];
+    (
+      (await zero.call("recent", { session: "s-dark" })) as {
+        conversation: Conversation;
+      }
+    ).conversation.items;
   await pollUntil(
     async () => {
       const items = await latest();
       return (
         !mine(items).length &&
-        items.at(-1).kind.type === "agent" &&
-        items.at(-1).status === "done"
+        items.at(-1)?.kind.type === "agent" &&
+        items.at(-1)?.status === "done"
       );
     },
     15_000,
@@ -197,11 +201,11 @@ test("outline after a gap: what came while the link was down is read again, once
   await pollUntil(
     async () => {
       const items = (await op({ op: "recent", session: "s-readme" })).result
-        .conversation.items as any[];
+        .conversation.items as Item[];
       return (
-        !items.some((i) => i.kind.text === phone) &&
-        items.at(-1).kind.type === "agent" &&
-        items.at(-1).status === "done"
+        !items.some((i) => "text" in i.kind && i.kind.text === phone) &&
+        items.at(-1)?.kind.type === "agent" &&
+        items.at(-1)?.status === "done"
       );
     },
     15_000,

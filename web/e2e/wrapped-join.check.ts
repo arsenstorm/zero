@@ -4,7 +4,9 @@
 import { expect, test } from "bun:test";
 import { sleep } from "bun";
 import { inTurn } from "../src/lib/in-turn";
+import type { Machine } from "../src/lib/account";
 import { must } from "../src/lib/must";
+import type { FromLink } from "../src/lib/remote-link";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
 import { lookFor } from "./wait";
 
@@ -32,7 +34,7 @@ const b64 = (bytes: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)));
 
 async function onPage(): Promise<
-  (op: string, fields?: Record<string, unknown>) => Promise<any>
+  (op: string, fields?: Record<string, unknown>) => Promise<unknown>
 > {
   const pair = (await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
@@ -53,7 +55,10 @@ async function onPage(): Promise<
   const socket = new WebSocket(`${page.replace("http", "ws")}/ws`, {
     headers: { origin },
   } as never);
-  const waiting = new Map<number, (m: any) => void>();
+  const waiting = new Map<
+    number,
+    (m: { ok: boolean; result?: unknown; error?: string }) => void
+  >();
   let next = 0;
   await new Promise<void>((authed, failed) => {
     socket.onmessage = async (event) => {
@@ -112,11 +117,11 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     .padEnd(64, "0")
     .slice(0, 64)
     .toLowerCase();
-  const machine = await call("accountStatement", {
+  const machine = (await call("accountStatement", {
     origin: page,
     email: "check@example.com",
     challenge,
-  });
+  })) as Machine;
   const shown = makeSecretKey();
   await call("accountSecretKey", {
     ...(await endorsement(
@@ -154,7 +159,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   // After the navigation: the page's link, from what was kept (the key unwrapped), up and answering.
   const { port1, port2 } = new MessageChannel();
   serve(port2);
-  const heard: any[] = [];
+  const heard: FromLink[] = [];
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
@@ -171,7 +176,12 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     text: JSON.stringify({ op: "devices", id: "mine" }),
   });
   await lookFor(() => heard.some((m) => m.type === "line"), 50, 100);
-  const answer = JSON.parse(heard.find((m) => m.type === "line").text);
+  const answer = JSON.parse(
+    must(
+      heard.find((m) => m.type === "line"),
+      "The answer's line"
+    ).text
+  );
   expect(answer).toMatchObject({ id: "mine", ok: true });
   expect(answer.result.find((d: { you: boolean }) => d.you).key).toBe(
     joined.publicKey
@@ -179,7 +189,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
 
   // A second tab on the same link: zerod sends a link's board once, to its first subscriber; the worker gives the
   // second one the last board as it subscribes (load() waits for it).
-  const board = (lines: any[]) =>
+  const board = (lines: FromLink[]) =>
     lines.some(
       (m) => m.type === "line" && JSON.parse(m.text).event === "board"
     );
@@ -191,7 +201,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   expect(board(heard)).toBe(true);
   const second = new MessageChannel();
   serve(second.port2);
-  const heard2: any[] = [];
+  const heard2: FromLink[] = [];
   second.port1.onmessage = (event) => heard2.push(event.data);
   second.port1.start();
   second.port1.postMessage({ type: "open" });
@@ -335,7 +345,7 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   const { serve } = await import("../src/lib/remote-link");
   const { port1, port2 } = new MessageChannel();
   serve(port2);
-  const heard: any[] = [];
+  const heard: FromLink[] = [];
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
@@ -369,7 +379,7 @@ test("a joined browser the Mac removes: its pairing goes only on zerod's word", 
   await sleep(1000);
   const { port1, port2 } = new MessageChannel();
   serve(port2);
-  const heard: any[] = [];
+  const heard: FromLink[] = [];
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
