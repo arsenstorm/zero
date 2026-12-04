@@ -19,7 +19,8 @@ import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
 import { EmptyState } from "../components/EmptyState";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
-import { taskGone } from "../lib/board";
+import { shownState, taskGone } from "../lib/board";
+import { workerState } from "../lib/sidebar";
 import { forTask, type Kept } from "../lib/kept";
 import { taskDraft } from "../lib/message";
 import { branched } from "../lib/rewind";
@@ -205,7 +206,7 @@ function TaskPage() {
   const title = name || (missing ? "No such task" : null);
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
-  const state = row ? (row.own ?? row.state) : member?.state;
+  const state = row ? shownState(row) : lead && member ? workerState(lead, member) : undefined;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
   // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.

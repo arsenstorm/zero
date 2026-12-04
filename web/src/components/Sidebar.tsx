@@ -11,6 +11,8 @@ import { needsYouIn } from "../lib/rail";
 import { usePick } from "../lib/places";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
+import { shownState } from "../lib/board";
+import { why, workerState } from "../lib/sidebar";
 import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
 import { TasksMenu } from "./TasksMenu";
@@ -47,11 +49,11 @@ function calling(lead: BoardRow) {
 function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
   for (const lead of rows) {
     if (lead.session === id)
-      return { title: lead.task, state: lead.own ?? lead.state, calling: calling(lead), now: lead.trouble ?? lead.now, needs: lead.needs, asks: lead.asks };
+      return { title: lead.task, state: shownState(lead), calling: calling(lead), now: lead.now, needs: lead.needs, asks: lead.asks };
     const member = lead.team?.find((m) => m.session === id);
     if (member) {
       const task = tasks.find((t) => t.id === id);
-      return { title: task ? nameOf(task) : "A worker", state: member.state, now: member.now, needs: member.needs, asks: member.asks ?? [] };
+      return { title: task ? nameOf(task) : "A worker", state: workerState(lead, member), now: member.now, needs: member.needs, asks: member.asks ?? [] };
     }
   }
   return null;
@@ -374,7 +376,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
           >
             <Name name={lead.task} said={said(seen(lead.session))} />
             {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 icons:hidden" />}
-            <StateIcon state={lead.own ?? lead.state} />
+            <StateIcon state={shownState(lead)} why={plain(why(lead))} />
           </SidebarMenuButton>
           {workers.length > 0 && (
             // In its room before the state, outside the row's link so its click is its own.
@@ -393,7 +395,9 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
       {shown && workers.length > 0 && (
         <SidebarMenu aria-label={`${lead.task}'s workers`} className="icons:hidden">
-          {workers.map((worker, n) => (
+          {workers.map((worker, n) => {
+            const member = lead.team?.find((m) => m.session === worker.id);
+            return (
             <SidebarMenuItem key={worker.id}>
               <TaskRowMenu id={worker.id} name={nameOf(worker)}>
                 <SidebarMenuButton
@@ -405,11 +409,12 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
                 >
                   <Branch last={n === workers.length - 1} />
                   <Name name={nameOf(worker)} said={said(seen(worker.id))} />
-                  <StateIcon state={lead.team?.find((m) => m.session === worker.id)?.state ?? "idle"} />
+                  <StateIcon state={workerState(lead, member, worker)} why={member && plain(why(lead, member))} />
                 </SidebarMenuButton>
               </TaskRowMenu>
             </SidebarMenuItem>
-          ))}
+            );
+          })}
         </SidebarMenu>
       )}
     </SidebarMenuItem>

@@ -287,6 +287,9 @@ function row(s: Session) {
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
   return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: s.status !== "offline", state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
 }
+// Not running, last known Waiting: its row says Offline (Bar.swift `shown`).
+Object.assign(session("s-off", "Draft the changelog", "offline", [user("of1", "Draft the changelog.", minutes(400)), agent("of2", "Waiting on the release date.", minutes(399))]), { mark: "waiting" });
+
 // The workspaces, in the user's order (workspaces.rs): Zero always first and always there, one with a very long name,
 // one with an emoji, a couple with none of their tasks.
 const workspaces: Json[] = [
@@ -300,7 +303,7 @@ const workspaces: Json[] = [
   { id: "writing", name: "Writing", glyph: "pen", color: "" },
 ];
 // The seeds' tasks spread over them, a lead's workers with it; New task's go where they're started (Zero, said none).
-for (const [id, workspace] of Object.entries({ "s-dark": "acme", "s-spec": "acme", "s-migrate": "billing", "s-held": "billing", "s-index": "infra", "s-readme": "home", "s-notes": "writing" }))
+for (const [id, workspace] of Object.entries({ "s-dark": "acme", "s-spec": "acme", "s-migrate": "billing", "s-held": "billing", "s-index": "infra", "s-readme": "home", "s-notes": "writing", "s-off": "writing" }))
   if (sessions.has(id)) sessions.get(id)!.workspace = workspace;
 const workspacesChanged = () => everyone({ event: "workspaces" });
 

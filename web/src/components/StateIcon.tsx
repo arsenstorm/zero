@@ -24,9 +24,10 @@ function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
   return <Icon name={name} fill={state === "paused" ? "outline" : "glyph"} className={`${size === "row" ? "size-4" : "size-3"} ${tint}`} />;
 }
 
-export function StateIcon({ state }: { state: BoardState }) {
+// `why`: the tip, when it says more than the state's name (lib/sidebar.ts).
+export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
   return (
-    <span className="flex size-5 shrink-0 items-center justify-center" title={stateTitle(state)}>
+    <span className="flex size-5 shrink-0 items-center justify-center" title={why ?? stateTitle(state)}>
       <Glyph state={state} size="row" />
       <span className="sr-only">{stateTitle(state)}</span>
     </span>
