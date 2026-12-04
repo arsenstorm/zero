@@ -7,7 +7,8 @@ import {
 } from "react";
 import { layout, type Mark, pointAt } from "../lib/outline";
 import { firstLine, plain } from "../lib/plain";
-import { zero } from "../lib/zero";
+import { yours } from "../lib/rewind";
+import { type Item, zero } from "../lib/zero";
 import { card } from "./ui/look";
 
 // How long a tick is, by how far it is from the one under the pointer; the others rest at 10.
@@ -15,6 +16,10 @@ const lengths = [24, 17, 13];
 // From the page's edge to the ticks; where the card begins.
 const inset = 18;
 const wide = inset + 40;
+
+// The user's newest message and the newest answer: the outline changes as either does.
+const newest = (items: Item[]) =>
+  `${yours(items).at(-1)?.id}:${items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id}`;
 
 const md =
   typeof window === "undefined"
@@ -27,16 +32,14 @@ const onWidth = (change: () => void) => {
 
 // Every message of the user's, loaded or not (zerod's `outline`), down the conversation's left edge, as the Mac's
 // MessageRail: a tick each (one for a run when there are many), bright for the turns on screen; under the pointer a
-// card with the message and the answer it got; a click goes to it. Read again when `version` changes (a message sent,
-// an answer in).
+// card with the message and the answer it got; a click goes to it. Read again as a message is sent or an answer comes
+// in (`newest` changes in the store).
 export function MessageRail({
   session,
-  version,
   scroller,
   go,
 }: {
   session: string;
-  version: string;
   scroller: RefObject<HTMLDivElement | null>;
   go: (id: string) => void;
 }) {
@@ -60,14 +63,25 @@ export function MessageRail({
       return;
     }
     let live = true;
-    zero.outline(session).then(
-      (got) => live && setMarks(got),
-      () => undefined
-    );
+    let asked: string | null = null;
+    const read = () => {
+      const now = newest(zero.state.conversations[session]?.items ?? []);
+      if (now === asked) {
+        return;
+      }
+      asked = now;
+      zero.outline(session).then(
+        (got) => live && asked === now && setMarks(got),
+        () => undefined
+      );
+    };
+    read();
+    const stop = zero.subscribe(read);
     return () => {
       live = false;
+      stop();
     };
-  }, [session, version, shown]);
+  }, [session, shown]);
 
   useEffect(() => {
     if (!box) {

@@ -8,6 +8,7 @@ import {
   type Ref,
   type RefObject,
   Suspense,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -278,7 +279,6 @@ export function Conversation({
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
   }, []);
-  useEffect(() => setPicked(null), [conversation.id]);
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
   // Held as a window that doesn't reach the end: newer pages read as the page nears its foot.
   const later = useZero((s) => s.newer[conversation.id] ?? 0);
@@ -292,7 +292,8 @@ export function Conversation({
   // As rows go in or out above (an older page, turns far above let go): a row in view and where it was, put back
   // there until the frame is drawn.
   const kept = useRef<{ row: Element; top: number } | null>(null);
-  const hold = () => {
+  // Reads only refs: one function for the page's life.
+  const hold = useCallback(() => {
     const el = scroller.current;
     // Not the line at the top that pages come in under: it stays first.
     const view = el?.getBoundingClientRect().top ?? 0;
@@ -306,7 +307,7 @@ export function Conversation({
     requestAnimationFrame(() => {
       kept.current = null;
     });
-  };
+  }, []);
 
   // An older page put in above what's read leaves it where it was; otherwise the end is kept in view while the
   // reply streams, unless the user scrolled up to read.
@@ -342,7 +343,7 @@ export function Conversation({
       hold();
     }
     zero.trim(conversation.id, ...keep);
-  }, [items, later, conversation.id]);
+  }, [items, later, conversation.id, hold]);
   // Its edits' code view read once the page is idle, so the first group opened draws its diffs at once.
   const edits = items.some((i) => i.kind.type === "fileChange");
   useEffect(() => {
@@ -355,10 +356,7 @@ export function Conversation({
     idle(readAhead);
   }, [edits]);
   // A task's page left: it keeps only its newest page.
-  useEffect(() => {
-    const { id } = conversation;
-    return () => zero.leave(id);
-  }, [conversation.id]);
+  useEffect(() => () => zero.leave(conversation.id), [conversation.id]);
 
   // Near the foot of a window, the page after: one at a time, again while the foot stays in reach.
   useEffect(() => {
@@ -425,16 +423,14 @@ export function Conversation({
     );
     watch.observe(mark);
     return () => watch.disconnect();
-  }, [conversation.id, earlier, earlierError]);
-  // A task opens at its end, and stays there as its newest page comes in.
+  }, [conversation.id, earlier, earlierError, hold]);
+  // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in.
   useEffect(() => {
     const el = scroller.current;
-    pinned.current = true;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-    setEarlierError(null);
-  }, [conversation.id]);
+  }, []);
   // Gone to from an ask's About (#its item): those words in the middle of the view, lit a moment, once they're here.
   const target = useRouterState({ select: (s) => s.location.hash });
   const reached = useRef<string | null>(null);
@@ -480,17 +476,22 @@ export function Conversation({
   const answer = conversation.items.findLast(
     (i) => i.kind.type === "agent" && i.kind.finalAnswer
   )?.id;
+  // A new answer shown while the page is at its end, in front.
   useEffect(() => {
-    const { id } = conversation;
-    const atEnd = () => pinned.current && looking() && zero.markSeen(id);
-    atEnd();
+    if (answer && pinned.current && looking()) {
+      zero.markSeen(conversation.id);
+    }
+  }, [conversation.id, answer]);
+  useEffect(() => {
+    const atEnd = () =>
+      pinned.current && looking() && zero.markSeen(conversation.id);
     let at = 0;
     const touched = () => {
       if (Date.now() - at < 1000) {
         return;
       }
       at = Date.now();
-      zero.markSeen(id);
+      zero.markSeen(conversation.id);
     };
     const events = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
     for (const e of events) {
@@ -505,7 +506,7 @@ export function Conversation({
       window.removeEventListener("focus", atEnd);
       document.removeEventListener("visibilitychange", atEnd);
     };
-  }, [conversation.id, answer]);
+  }, [conversation.id]);
   // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it. Growing as
   // what's docked under it leaves (an ask answered, a run ended), the words keep their place, as on the Mac (its
   // `room`): the page keeps the height it had, what comes next fills that room, and it's given back once scrolled
@@ -562,12 +563,11 @@ export function Conversation({
     keep.observe(el);
     return () => keep.disconnect();
   }, []);
-  useEffect(giveBack, [conversation.id]);
   // Read up the page, what's read stays put as the page changes size above it (a picture coming in, its placeholder
   // shorter than it): the first row in view put back where it was, before the frame is drawn. zerod's image op gives
   // no size to hold its room with.
   const reading = useRef<{ row: Element; top: number } | null>(null);
-  const mark = () => {
+  const mark = useCallback(() => {
     const el = scroller.current;
     const view = el?.getBoundingClientRect().top ?? 0;
     // The first row starting in view: one cut by the view's top may be what grows (a picture above what's read).
@@ -580,7 +580,7 @@ export function Conversation({
     reading.current = row
       ? { row, top: row.getBoundingClientRect().top }
       : null;
-  };
+  }, []);
   useEffect(() => {
     const el = scroller.current;
     const at = page.current;
@@ -606,7 +606,7 @@ export function Conversation({
     });
     watch.observe(at);
     return () => watch.disconnect();
-  }, []);
+  }, [mark]);
   // Live and at its end, the page never gets shorter (lib/timeline `liveFloor`): the words above go up as rows come,
   // and never come back down for the frames a live line is taller than what it becomes.
   useLayoutEffect(() => {
@@ -896,7 +896,6 @@ export function Conversation({
         key={conversation.id}
         scroller={scroller}
         session={conversation.id}
-        version={`${latest}:${answer}`}
       />
     </div>
   );
@@ -1850,12 +1849,12 @@ function Picture({ path }: { path: string }) {
   const [failed, setFailed] = useState(false);
   // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
   useEffect(() => {
-    if (!shown?.startsWith("data:")) {
+    if (!zero.seen.get(`${MESSAGE_SIDE} ${path}`)?.startsWith("data:")) {
       zero
         .image(path, MESSAGE_SIDE, device)
         .then(setShown, () => setFailed(true));
     }
-  }, [path]);
+  }, [path, device]);
   const name = nameOf(path);
   const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
   return shown ? (

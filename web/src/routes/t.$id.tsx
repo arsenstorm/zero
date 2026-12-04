@@ -5,6 +5,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -185,6 +186,7 @@ function TaskPage() {
   // out of the box if it's still as it came back.
   const navigate = useNavigate();
   const [undoable, setUndoable] = useState<{
+    task: string;
     undo?: string | null;
     conversation: boolean;
     text: string;
@@ -198,7 +200,10 @@ function TaskPage() {
     const gone = setTimeout(() => setUndoable(null), 6000);
     return () => clearTimeout(gone);
   }, [undoable, holding]);
-  useEffect(() => setUndoable(null), [id]);
+  // Another task opened: the undo was the last one's (dropped before this render shows).
+  if (undoable && undoable.task !== id) {
+    setUndoable(null);
+  }
   const rewinds: Rewinds = {
     rewound(text, choice) {
       const toConversation = choice !== "files";
@@ -208,6 +213,7 @@ function TaskPage() {
         composer.current?.focus();
       }
       setUndoable({
+        task: id,
         undo: text.undo,
         conversation: toConversation,
         text: text.text,
@@ -237,14 +243,15 @@ function TaskPage() {
       );
   }
   // A branch's message, waiting for its page: in the box to send there.
-  useEffect(() => {
-    const kept = branched.get(id);
+  const takeBranched = useEffectEvent((task: string) => {
+    const kept = branched.get(task);
     if (!kept) {
       return;
     }
-    branched.delete(id);
+    branched.delete(task);
     withImages(kept);
-  }, [id]);
+  });
+  useEffect(() => takeBranched(id), [id]);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
     if (await unqueue(item, "take it back")) {
@@ -304,13 +311,14 @@ function TaskPage() {
   }, [id, status]);
   // Archived while open (from the Mac, or another tab): its conversation leaves the store, and so does the page.
   const loaded = useRef<string | null>(null);
+  const present = !!conversation;
   useEffect(() => {
-    if (conversation) {
+    if (present) {
       loaded.current = id;
     } else if (loaded.current === id && status === "ready") {
       setGone({ id, value: "it was archived." });
     }
-  }, [id, status, !conversation]);
+  }, [id, status, present]);
 
   const own = tasks.find((t) => t.id === id);
   // Another Mac's task: that Mac's name before its own; away, nothing goes to it (zerod's words, federation.rs).
@@ -412,6 +420,7 @@ function TaskPage() {
                   <Conversation
                     conversation={shown}
                     endRoom={dockRoom}
+                    key={shown.id}
                     onBelow={(px) =>
                       foot.current?.style.setProperty("--below", `${px}px`)
                     }
