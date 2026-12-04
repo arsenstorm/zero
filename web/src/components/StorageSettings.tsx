@@ -181,7 +181,9 @@ export function WorktreesSettings() {
                   const folder = w.path.startsWith(`${project}/`) ? w.path.slice(project.length + 1) : w.path;
                   return (
                     <Row key={w.path} title={w.branch ?? "Detached HEAD"} detail={w.why ? `${folder} · ${w.why}` : folder}>
-                      {w.dirty && <span className={state}>Uncommitted</span>}
+                      {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
+                      <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
+                        {w.dirty && <span className={state}>Uncommitted</span>}
                       {!!w.unpushed && <span className={state}>{w.unpushed} unpushed</span>}
                       {w.size !== null && <span className="shrink-0 text-sm text-muted tabular-nums">{bytes(w.size)}</span>}
                       {w.removable && !relayed && (
@@ -189,6 +191,7 @@ export function WorktreesSettings() {
                           Remove
                         </button>
                       )}
+                      </span>
                     </Row>
                   );
                 })}
