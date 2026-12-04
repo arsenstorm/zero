@@ -763,6 +763,14 @@ function padTool(tool: string, args: Json) {
       if (p.folder) padFolders.add(p.folder);
       return changedPad(p);
     }
+    // As zerod's pads.rs `place`: the pad in another workspace, by its id; one zerod doesn't have is refused.
+    case "place": {
+      const p = findPad(args.pad);
+      const to = workspaces.find((w) => w.id === args.workspace);
+      if (!to) throw new Error(`No workspace ${args.workspace}`);
+      p.workspace = String(to.id);
+      return changedPad(p);
+    }
     case "delete": {
       const p = findPad(args.pad);
       pads.splice(pads.indexOf(p), 1);
