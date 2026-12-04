@@ -712,7 +712,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
 
   async function copy() {
     if (!started?.code) return;
-    await navigator.clipboard.writeText(started.code).catch(() => {});
+    // The check only for a copy that was made: refused (or no clipboard here), the code is still there to select.
+    const made = await (navigator.clipboard?.writeText(started.code).then(() => true, () => false) ?? false);
+    if (!made) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
