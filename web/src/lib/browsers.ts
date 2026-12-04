@@ -53,10 +53,10 @@ export function siteOf(typed: string): string | null {
   const site = typed
     .trim()
     .toLowerCase()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
-    .replace(/^\*\./, "")
-    .split(/[/?#]/)[0];
-  return /^[^\s:@]+(:\d+)?$/.test(site) ? site : null;
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//u, "")
+    .replace(/^\*\./u, "")
+    .split(/[/?#]/u)[0];
+  return /^[^\s:@]+(:\d+)?$/u.test(site) ? site : null;
 }
 
 // How often a list of browsers is read by the clock. zerod says when they change (the `browsers` event, c2a09bef): once

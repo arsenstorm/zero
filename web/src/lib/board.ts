@@ -44,7 +44,7 @@ export function sections(rows: BoardRow[], workspace: string) {
 
 // Whether the page open goes with a task put away (archived): its own page, or one of its workers'.
 export function goesWith(path: string, id: string, tasks: Summary[]) {
-  const open = path.match(/^\/t\/([^/]+)/)?.[1];
+  const open = path.match(/^\/t\/([^/]+)/u)?.[1];
   return (
     !!open && (open === id || teamOf(tasks, id).some((t) => t.id === open))
   );
@@ -62,4 +62,4 @@ export function foundIn<T extends { task: string }>(
 // Why a task's page can't open it: whether zerod has no such task (archived or saved for later from elsewhere while
 // this tab was away), as against a read that failed. zerod says "No session <id>"; the page itself, "it was archived."
 export const taskGone = (why: string) =>
-  /^No (session|such task)\b|\barchived\b/i.test(why);
+  /^No (session|such task)\b|\barchived\b/iu.test(why);

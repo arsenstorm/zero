@@ -192,7 +192,7 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
         onClick={() => drill.into(null)}
       >
         <Icon className="size-3.5! rotate-180" name="chevron-right" />
-        {sub.label.replace(/…$/, "")}
+        {sub.label.replace(/…$/u, "")}
       </MenuPrimitive.Item>
       {props.children as ReactNode}
     </>,

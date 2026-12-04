@@ -53,19 +53,19 @@ async function link(level: "Work" | "Watch") {
   }
   const mac = (page: Page) =>
     page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
-  await expect(mac(a).getByRole("radio", { name: /Work/ })).toBeChecked();
+  await expect(mac(a).getByRole("radio", { name: /Work/u })).toBeChecked();
   await mac(a).getByRole("button", { name: "Copy link" }).click();
   await expect(mac(a).getByRole("button", { name: "Copied" })).toBeVisible();
   const copied = await a.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toMatch(/^zero:\/\/pair\?/);
+  expect(copied).toMatch(/^zero:\/\/pair\?/u);
   await mac(b)
-    .getByRole("radio", { name: new RegExp(level) })
+    .getByRole("radio", { name: new RegExp(level, "u") })
     .check();
   await mac(b).getByLabel("Another machine's link").fill(copied);
   await mac(b).getByRole("button", { name: "Next" }).click();
   // The same code on both pages before either says Add: A's opens by itself once its pairing waits.
   const code = (page: Page) => page.getByRole("dialog").getByLabel("The code");
-  await expect(code(b)).toHaveText(/^\d{3} \d{3}$/, { timeout: 20_000 });
+  await expect(code(b)).toHaveText(/^\d{3} \d{3}$/u, { timeout: 20_000 });
   await expect(code(a)).toHaveText((await code(b).textContent())!, {
     timeout: 10_000,
   });
@@ -123,13 +123,13 @@ test("A links B: the same code on both pages, then each lists the other by its n
   await link("Work");
   await a.goto("/");
   await expect(
-    theirs().getByRole("link", { name: /Hello from B/ })
+    theirs().getByRole("link", { name: /Hello from B/u })
   ).toBeVisible({ timeout: 20_000 });
 });
 
 test("A opens B's task: a message answered", async () => {
   await theirs()
-    .getByRole("link", { name: /Hello from B/ })
+    .getByRole("link", { name: /Hello from B/u })
     .click();
   const main = a.getByRole("main");
   await expect(main.getByText("Fake reply to: Hello from B")).toBeVisible();
@@ -145,7 +145,7 @@ test("B stopped: A shows its tasks away; B back: open again", async () => {
   writeFileSync(`${work}/b/hold`, "");
   process.kill(Number(readFileSync(`${work}/b/pid`, "utf8")));
   const tasks = a.getByRole("navigation", { name: "Tasks" });
-  await expect(tasks.getByText(/^Offline since/)).toBeVisible({
+  await expect(tasks.getByText(/^Offline since/u)).toBeVisible({
     timeout: 30_000,
   });
   // Its conversation stays to read, the composer off in place with zerod's words; opened anew, an empty state.
@@ -153,7 +153,8 @@ test("B stopped: A shows its tasks away; B back: open again", async () => {
   await expect(a.getByLabel("Message")).toHaveAttribute(
     "placeholder",
     new RegExp(
-      `^${name.replace(/[()]/g, "\\$&")} is offline since \\d\\d:\\d\\d$`
+      `^${name.replace(/[()]/gu, "\\$&")} is offline since \\d\\d:\\d\\d$`,
+      "u"
     )
   );
   await a.reload();
@@ -161,7 +162,7 @@ test("B stopped: A shows its tasks away; B back: open again", async () => {
     a.getByRole("main").getByRole("heading", { name: `${name} is offline` })
   ).toBeVisible({ timeout: 20_000 });
   rmSync(`${work}/b/hold`);
-  await expect(tasks.getByText(/^Offline since/)).toHaveCount(0, {
+  await expect(tasks.getByText(/^Offline since/u)).toHaveCount(0, {
     timeout: 40_000,
   });
   await a.goto(url);
@@ -198,7 +199,7 @@ test("a link copied, then another level picked: the first is withdrawn, and B is
     page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await mac(a).getByRole("button", { name: "Copy link" }).click();
   const first = await a.evaluate(() => navigator.clipboard.readText());
-  await mac(a).getByRole("radio", { name: /Watch/ }).check();
+  await mac(a).getByRole("radio", { name: /Watch/u }).check();
   await expect(mac(a).getByRole("button", { name: "Copy link" })).toBeVisible();
   await a.waitForTimeout(1000);
   await mac(b).getByLabel("Another machine's link").fill(first);
@@ -216,7 +217,7 @@ test("B links A at Watch: A reads B's task; its message is refused with zerod's 
   await link("Watch");
   await a.goto("/");
   await theirs()
-    .getByRole("link", { name: /Hello from B/ })
+    .getByRole("link", { name: /Hello from B/u })
     .click({ timeout: 20_000 });
   await expect(
     a.getByRole("main").getByText("Fake reply to: Hello from A")
@@ -224,7 +225,7 @@ test("B links A at Watch: A reads B's task; its message is refused with zerod's 
   await a.getByLabel("Message").fill("Not at Watch");
   await a.getByLabel("Message").press("Enter");
   await expect(
-    a.getByText(/send isn't open to this device: its level is Watch/)
+    a.getByText(/send isn't open to this device: its level is Watch/u)
   ).toBeVisible({ timeout: 20_000 });
 });
 

@@ -465,7 +465,7 @@ export function One({
   // zerod's body ends with the sentence the card says in its place (below).
   const body = ask.onThisMachine
     ? ask.body.replace(
-        /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/,
+        /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/u,
         ""
       )
     : ask.body;
@@ -786,7 +786,7 @@ function Answers({
       onClick={() => pick(index)}
       type="button"
     >
-      {options[index].replace(/(…|\.\.\.)$/, "")}
+      {options[index].replace(/(…|\.\.\.)$/u, "")}
     </button>
   );
   return (
@@ -829,7 +829,7 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
       el.scrollTop = el.scrollHeight;
     }
   }, [ask.output]);
-  const output = ask.output?.replace(/\n$/, "") ?? "";
+  const output = ask.output?.replace(/\n$/u, "") ?? "";
   return (
     <>
       <pre
@@ -948,7 +948,7 @@ function Words({
     >
       {number && <Key chosen={false} number={number} />}
       <input
-        aria-label={placeholder.replace(/…|\.\.\.$/, "")}
+        aria-label={placeholder.replace(/…|\.\.\.$/u, "")}
         // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
         // the keyboard would rise over the card.
         autoFocus={

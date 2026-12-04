@@ -29,7 +29,7 @@ function linkInAddress() {
       mac &&
       key &&
       code &&
-      /^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/.test(
+      /^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/u.test(
         relay
       )
     )

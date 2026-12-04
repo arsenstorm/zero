@@ -147,7 +147,7 @@ function RowButton({
 // The message as one line, all of it (cut at the row's end), its images counted after it (the Mac's `gist`).
 export function gist(item: Queued) {
   const line = item.text
-    .replace(/\s*\[Image #\d+\]/g, "")
+    .replace(/\s*\[Image #\d+\]/gu, "")
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean)

@@ -51,7 +51,7 @@ async function openFiles(page: Page, task = "s-readme") {
   await page.goto(`/t/${task}`);
   await filesButton(page);
   const panel = page.getByRole("complementary", { name: "The task's files" });
-  await expect(panel.getByRole("button", { name: /store\.ts/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /store\.ts/u })).toBeVisible();
   return panel;
 }
 
@@ -61,15 +61,15 @@ const codeLines = (page: Page) => page.locator("diffs-container [data-line]");
 test("changes, a diff, lines to the composer, live", async ({ page }) => {
   const panel = await openFiles(page);
   // Every kind: modified, added, deleted, renamed (with where from), binary, and the counts.
-  await expect(panel.getByRole("tab", { name: /Changes/ })).toContainText("7");
+  await expect(panel.getByRole("tab", { name: /Changes/u })).toContainText("7");
   await expect(panel.getByTitle("src/util.ts → src/lib/util.ts")).toBeVisible();
-  await expect(panel.getByRole("button", { name: /logo\.png/ })).toContainText(
+  await expect(panel.getByRole("button", { name: /logo\.png/u })).toContainText(
     "binary"
   );
   await shot(page, "changes");
 
   // A long file's diff (a patch, as it's over 48 KB): highlighted, its unchanged lines folded.
-  await panel.getByRole("button", { name: /store\.ts/ }).click();
+  await panel.getByRole("button", { name: /store\.ts/u }).click();
   await expect(codeLines(page).first()).toBeVisible();
   await expect(
     page.locator("diffs-container [data-line] span[data-ps]").first()
@@ -93,7 +93,7 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
   await page.mouse.move(b!.x + 4, b!.y + 4, { steps: 3 });
   await page.mouse.up();
   const send = panel.getByRole("button", {
-    name: /Send lines? .* to the task/,
+    name: /Send lines? .* to the task/u,
   });
   await expect(send).toBeVisible();
   await shot(page, "selected");
@@ -103,7 +103,7 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
   await expect(panel).toBeVisible({ visible: !phone });
   const box = page.getByRole("textbox", { name: "Message" });
   await expect(box).toHaveValue(
-    /^`src\/lib\/store\.ts` lines? \d+(–\d+)?( \(removed\))?:\n```\n.*state = reduce/s
+    /^`src\/lib\/store\.ts` lines? \d+(–\d+)?( \(removed\))?:\n```\n.*state = reduce/su
   );
 
   // Live: the agent edits store.ts mid-turn; the open diff reads it again in place, its scroll where the user left it.
@@ -117,7 +117,7 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
     await filesButton(page);
   }
   await expect(
-    page.locator("diffs-container").getByText(/\(edit \d+\)/)
+    page.locator("diffs-container").getByText(/\(edit \d+\)/u)
   ).toBeVisible({ timeout: 10_000 });
   if (!phone) {
     expect(await scroller.evaluate((el) => el.scrollTop)).toBe(600);
@@ -125,13 +125,13 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
 
   // A binary file and one too large to diff say so; the large one opens as a file.
   await panel.getByRole("button", { name: "All changes" }).click();
-  await panel.getByRole("button", { name: /logo\.png/ }).click();
+  await panel.getByRole("button", { name: /logo\.png/u }).click();
   await expect(panel).toContainText("A binary file");
   await panel.getByRole("button", { name: "All changes" }).click();
-  await panel.getByRole("button", { name: /fixtures\.json/ }).click();
+  await panel.getByRole("button", { name: /fixtures\.json/u }).click();
   await expect(panel).toContainText("too large to show");
   await panel.getByRole("button", { name: "Read the file" }).click();
-  await expect(panel.getByRole("button", { name: /Read more/ })).toBeVisible();
+  await expect(panel.getByRole("button", { name: /Read more/u })).toBeVisible();
 });
 
 test("a secret-looking file shows its name, and its contents only on Show", async ({
@@ -213,7 +213,7 @@ test("the conversation's changes, drawn by the same diff view", async ({
   await page.getByRole("button", { name: "Close the files" }).click();
   // A step's three changes as the CLIs say them (Claude's edit, Codex's hunks, a new file), folded until opened.
   await page
-    .getByRole("button", { name: /^Worked for/ })
+    .getByRole("button", { name: /^Worked for/u })
     .first()
     .click();
   await page
@@ -244,12 +244,12 @@ test("the conversation's changes, drawn by the same diff view", async ({
     .scrollIntoViewIfNeeded();
   await shot(page, "step");
   // An approval's changes: each file's diff in the card, its question and choices still in view.
-  const box = page.getByRole("textbox", { name: /Message|Reply/ });
+  const box = page.getByRole("textbox", { name: /Message|Reply/u });
   await box.fill("approve my edit");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Allow these changes?")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /Allow/ }).first()
+    page.getByRole("button", { name: /Allow/u }).first()
   ).toBeInViewport();
   // Named from the task's folder, as the Changes view names them.
   await expect(
@@ -259,5 +259,5 @@ test("the conversation's changes, drawn by the same diff view", async ({
       .first()
   ).toBeVisible();
   await shot(page, "approval");
-  await page.getByRole("button", { name: /Deny/ }).first().click();
+  await page.getByRole("button", { name: /Deny/u }).first().click();
 });

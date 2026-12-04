@@ -1,13 +1,13 @@
 // "[Image #n]" in a message (the Mac's ImageToken): what attaching an image leaves in the words at the caret, so a
 // sentence can name its image. zerod puts image n (counting from 1) right after its token (images.rs). A video's
 // reads "[Video #n]", any other file's "[File #n]": zerod gives the agent those as a path it can read.
-const token = /\[(Image|Video|File) #(\d+)\]/g;
+const token = /\[(Image|Video|File) #(\d+)\]/gu;
 
 export type Kind = "Image" | "Video" | "File";
 // An image only of the types zerod inlines, by its file's extension (a HEIC, HEIF or TIFF made a JPEG first); an SVG
 // goes as a file.
 export const kindOf = (type: string): Kind =>
-  /^image\/(png|jpeg|gif|webp|heic|heif|tiff)$/.test(type)
+  /^image\/(png|jpeg|gif|webp|heic|heif|tiff)$/u.test(type)
     ? "Image"
     : type.startsWith("video/")
       ? "Video"
@@ -16,7 +16,7 @@ export const kindOf = (type: string): Kind =>
 // A file kept on the Mac, known by its path alone (a draft's, one given back): its name without the characters zerod
 // puts before it (device_ops.rs kept_upload), and a type its extension gives.
 export const nameOf = (path: string) =>
-  (path.split("/").pop() ?? "").replace(/^[0-9a-f]{8}-/, "") || "file";
+  (path.split("/").pop() ?? "").replace(/^[0-9a-f]{8}-/u, "") || "file";
 export function typeOf(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (["png", "jpeg", "gif", "webp", "heic", "heif", "tiff"].includes(ext)) {
@@ -76,7 +76,7 @@ export function naming(text: string, kinds: Kind[]) {
 // Attachment `n` taken out: its tokens gone (each with the space after it), the later ones a number down.
 export const removed = (text: string, n: number) =>
   renumbered(
-    text.replace(new RegExp(`\\[(Image|Video|File) #${n}\\] ?`, "g"), ""),
+    text.replace(new RegExp(`\\[(Image|Video|File) #${n}\\] ?`, "gu"), ""),
     (m) => (m > n ? m - 1 : undefined)
   );
 

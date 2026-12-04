@@ -647,7 +647,7 @@ export const joinAgain = (
   linkLost(s) &&
   !s.limited &&
   (!!s.relayed || !!s.refused) &&
-  /^console\.withzero\.dev$/.test(location.hostname);
+  /^console\.withzero\.dev$/u.test(location.hostname);
 // Reads the page's parts ask for as they mount, one in flight each (C-1: `signIns` three times on one load).
 const shared = new Set(["signIns", "settings", "projectFolders"]);
 // Ops that change nothing: sent, they leave the shared reads in flight to join. Any other forgets them.
@@ -1018,8 +1018,8 @@ export function workspaceId(name: string, taken: string[]) {
     name
       .normalize("NFKD")
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
+      .replace(/[^a-z0-9]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
       .slice(0, 56) || shortId();
   let id = base;
   for (let n = 2; taken.includes(id); n++) {
@@ -3093,7 +3093,7 @@ export const MESSAGE_SIDE = 640;
 // session: that one is the asker's own word, and a card is drawn under the task this names.
 // Another Mac's ask: the same, with the ask's "@<that Mac>".
 export const askTask = (ask: Ask) => {
-  const id = ask.agent.ref || ask.agent.name.replace(/^zerod-/, "");
+  const id = ask.agent.ref || ask.agent.name.replace(/^zerod-/u, "");
   const mac =
     ask.device && ask.id.includes("@")
       ? ask.id.slice(ask.id.lastIndexOf("@"))

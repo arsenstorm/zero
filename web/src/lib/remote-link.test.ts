@@ -55,7 +55,7 @@ test("a pairing the browser's storage gives back empty, with no error, isn't kep
       await made(),
       store(() => undefined)
     )
-  ).toMatch(/couldn't keep the key it joined with/);
+  ).toMatch(/couldn't keep the key it joined with/u);
 });
 
 test("a pairing read back as another, or with a key that no longer works, isn't kept", async () => {
@@ -65,13 +65,13 @@ test("a pairing read back as another, or with a key that no longer works, isn't 
       await made(),
       store(() => other)
     )
-  ).toMatch(/couldn't keep/);
+  ).toMatch(/couldn't keep/u);
   expect(
     await keep(
       await made(),
       store((kept) => ({ ...kept, privateKey: {} as CryptoKey }))
     )
-  ).toMatch(/couldn't keep/);
+  ).toMatch(/couldn't keep/u);
 });
 
 test("a read that fails says why", async () => {
@@ -82,7 +82,7 @@ test("a read that fails says why", async () => {
         Promise.reject(new Error("DataCloneError: the key can't be read"))
       )
     )
-  ).toMatch(/DataCloneError: the key can't be read/);
+  ).toMatch(/DataCloneError: the key can't be read/u);
 });
 
 test("a write is done only once its transaction is: its request's success alone isn't enough", async () => {
@@ -246,7 +246,7 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
         wrap: { ...kept.wrap!, wrapped: bent.buffer },
       }))
     )
-  ).toMatch(/couldn't keep/);
+  ).toMatch(/couldn't keep/u);
 });
 
 test("a pairing kept the old way still reads, its key as it was", async () => {
@@ -263,8 +263,8 @@ test("a pairing kept the old way still reads, its key as it was", async () => {
 test("the relay key's private half is never exported: only public halves, as raw bytes", () => {
   for (const file of ["remote-link.ts", "remote.ts", "join.ts"]) {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-    for (const call of source.match(/exportKey\([^)]*\)/g) ?? []) {
-      expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/);
+    for (const call of source.match(/exportKey\([^)]*\)/gu) ?? []) {
+      expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/u);
     }
   }
 });

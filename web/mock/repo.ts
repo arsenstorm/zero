@@ -78,7 +78,7 @@ work.set(
     )
     .replace('  state = reduce(state, "1390", input); // 1390\n', "")
     // A hunk every hundred lines: the diff is longer than the panel, so its scroll can be checked as the agent edits.
-    .replace(/input\); \/\/ ([1-9]|1[0-3])00\n/g, (line) =>
+    .replace(/input\); \/\/ ([1-9]|1[0-3])00\n/gu, (line) =>
       line.replace("input)", 'input ?? "")')
     )
 );
@@ -195,7 +195,7 @@ function inside(path: unknown): string {
   ) {
     throw new Error(REFUSED);
   }
-  return p.replace(/\/$/, "");
+  return p.replace(/\/$/u, "");
 }
 
 const watchers = new Map<any, Set<string>>();
@@ -333,7 +333,7 @@ export function edit(session: string, send: (ws: any, message: Json) => void) {
   work.set(
     "src/lib/store.ts",
     store.replace(
-      /input\); \/\/ 1( \(edit \d+\))?\n/,
+      /input\); \/\/ 1( \(edit \d+\))?\n/u,
       `input); // 1 (edit ${edits})\n`
     )
   );

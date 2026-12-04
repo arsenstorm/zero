@@ -31,7 +31,7 @@ let ahead = 0;
 const now = () => epoch + (Date.now() - booted) + ahead;
 const minutes = (n: number) => now() - n * 60_000;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
-const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/u, "Z");
 
 type Session = Json & {
   id: string;
@@ -1455,8 +1455,8 @@ async function accountServer(req: Request, path: string): Promise<Response> {
     return Response.json({});
   }
   if (path === "/zero/backup/sign-in") {
-    return String(body.code).toUpperCase().replace(/[\s-]/g, "") ===
-      BACKUP.replace(/-/g, "")
+    return String(body.code).toUpperCase().replace(/[\s-]/gu, "") ===
+      BACKUP.replace(/-/gu, "")
       ? ((account.email = String(body.email)), Response.json({ code: BACKUP }))
       : no(401, "That backup code isn't right");
   }
@@ -1670,7 +1670,7 @@ async function turn(s: Session, reply: string, pace = 40) {
     type: "item",
     item: { ...agent(id, "", now()), status: "running" },
   });
-  for (const word of reply.split(/(?<= )/)) {
+  for (const word of reply.split(/(?<= )/u)) {
     await sleep(pace);
     if (stopped.has(s.id)) {
       change(s, {
@@ -1718,7 +1718,7 @@ async function turn(s: Session, reply: string, pace = 40) {
 // streams a reply with bold, code, a link and an image in it.
 function respond(s: Session, text: string) {
   // The mock's own: "approve my edit" asks to change three files.
-  if (/approve my edit/i.test(text)) {
+  if (/approve my edit/iu.test(text)) {
     const approval = {
       id: `ap-${now()}`,
       item: null,
@@ -1738,7 +1738,7 @@ function respond(s: Session, text: string) {
     everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
-  if (/approve me/i.test(text)) {
+  if (/approve me/iu.test(text)) {
     const approval = {
       id: `ap-${now()}`,
       item: null,
@@ -1759,7 +1759,7 @@ function respond(s: Session, text: string) {
     everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
-  if (/markdown/i.test(text)) {
+  if (/markdown/iu.test(text)) {
     return void turn(
       s,
       "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.",
@@ -1767,7 +1767,7 @@ function respond(s: Session, text: string) {
     );
   }
   // A step that runs until stopped (stopCommand): a message sent meanwhile waits behind it.
-  if (/long command/i.test(text)) {
+  if (/long command/iu.test(text)) {
     s.turns = (s.turns ?? 0) + 1;
     change(s, { type: "status", status: "working" });
     const step = command(`c-${now()}`, "bun test --watch", now(), "running");
@@ -1775,14 +1775,14 @@ function respond(s: Session, text: string) {
     change(s, { type: "item", item: step });
     return void board();
   }
-  if (/slow/i.test(text)) {
+  if (/slow/iu.test(text)) {
     return void turn(
       s,
       `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`,
       250
     );
   }
-  if (!/ask me/i.test(text)) {
+  if (!/ask me/iu.test(text)) {
     return void turn(s, `Fake reply to: ${text}`);
   }
   const ask = {
@@ -1820,7 +1820,7 @@ const keep = (name: string, data: string) => {
 let started = 0;
 // An id the page gave for what it makes (zerod's "the caller names what it makes"): refused when malformed or taken,
 // and nothing is made. None given: the mock makes one.
-const SHORT_ID = /^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/;
+const SHORT_ID = /^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/u;
 function callerId(id: unknown, valid: boolean, taken: boolean) {
   if (id === undefined || id === null) {
     return;
@@ -1838,7 +1838,7 @@ function callerId(id: unknown, valid: boolean, taken: boolean) {
 const sessionIdOk = (id: unknown) => {
   const off = Number.parseInt(String(id).slice(0, 12), 16) - Date.now();
   return (
-    /^[0-9a-f]{16}$/.test(String(id)) && off >= -86_400_000 && off <= 300_000
+    /^[0-9a-f]{16}$/u.test(String(id)) && off >= -86_400_000 && off <= 300_000
   );
 };
 
@@ -2032,7 +2032,7 @@ const findLoop = (name: unknown) => {
 const loopOf = (l: MockLoop) => ({
   ...l,
   children: [
-    ...new Set([...l.body.matchAll(/@([a-z0-9-]+)/g)].map((m) => m[1])),
+    ...new Set([...l.body.matchAll(/@([a-z0-9-]+)/gu)].map((m) => m[1])),
   ].filter((c) => c !== l.name && mockLoops.some((x) => x.name === c)),
 });
 const summaryOf = ({ content, ...p }: MockPad) => ({
@@ -2047,7 +2047,7 @@ const padOf = (p: MockPad) => ({
 });
 const findPad = (id: unknown) => {
   const bare = String(id ?? "")
-    .replace(/^zero:\/\/pad\//, "")
+    .replace(/^zero:\/\/pad\//u, "")
     .split("#")[0];
   const found = pads.find((p) => p.id === bare);
   if (!found) {
@@ -2072,7 +2072,7 @@ function padTool(tool: string, args: Json) {
     case "read":
       return padOf(findPad(args.pad));
     case "create": {
-      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
+      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
       const base = String(args.title ?? "").trim() || "Untitled";
       let title = base;
       for (
@@ -2123,7 +2123,7 @@ function padTool(tool: string, args: Json) {
     case "rename": {
       const p = findPad(args.pad);
       const title = String(args.title ?? "").trim();
-      if (!title || /[/\\]/.test(title)) {
+      if (!title || /[/\\]/u.test(title)) {
         throw new Error("A title can't be empty or have a slash");
       }
       p.title = title;
@@ -2131,7 +2131,7 @@ function padTool(tool: string, args: Json) {
     }
     case "move": {
       const p = findPad(args.pad);
-      p.folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
+      p.folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
       if (p.folder) {
         padFolders.add(p.folder);
       }
@@ -2178,7 +2178,7 @@ function padTool(tool: string, args: Json) {
       );
     }
     case "folder": {
-      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
+      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
       if (!folder) {
         throw new Error("folder needs folder");
       }
@@ -3397,7 +3397,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const key = String(r.key ?? "");
     const name = String(r.name ?? "")
       .replace(/[\p{Cc}\p{Cf}]/gu, "")
-      .split(/\s+/)
+      .split(/\s+/u)
       .filter(Boolean)
       .join(" ");
     if (!name || name.length > 64) {
@@ -3816,7 +3816,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   gitAccount: (_ws, r) => {
     const login = String(r.args?.login ?? "")
       .trim()
-      .replace(/^@/, "");
+      .replace(/^@/u, "");
     if (!login || login === "nobody") {
       throw new Error(`GitHub has no account ${login}`);
     }
@@ -3880,8 +3880,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       const base =
         server.name
           .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "") || "server";
+          .replace(/[^a-z0-9]+/gu, "-")
+          .replace(/^-|-$/gu, "") || "server";
       let [id, n] = [base, 2];
       while (mcpServers.some((s) => s.id === id)) {
         id = `${base}-${n++}`;
@@ -3980,7 +3980,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   create: (_ws, r) => {
     // An ask is about the agent's words just before it in this turn (about.rs `automatic`).
     const items: Json[] =
-      sessions.get(r.ask.agent.name.replace(/^zerod-/, ""))?.items ?? [];
+      sessions.get(r.ask.agent.name.replace(/^zerod-/u, ""))?.items ?? [];
     const turn = items.slice(
       items.findLastIndex((i) => i.kind.type === "user") + 1
     );
@@ -4096,7 +4096,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (r.new) {
       callerId(
         w.id,
-        /^[a-z0-9-]{1,64}$/.test(String(w.id)),
+        /^[a-z0-9-]{1,64}$/u.test(String(w.id)),
         workspaces.some((x) => x.id === w.id)
       );
     }
@@ -4105,7 +4105,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         w.name
           .toLowerCase()
           .replace(/[^\p{L}\p{N}]/gu, "-")
-          .replace(/^-+|-+$/g, "") || "workspace";
+          .replace(/^-+|-+$/gu, "") || "workspace";
       let [id, n] = [base, 2];
       while (workspaces.some((x) => x.id === id)) {
         id = `${base}-${n++}`;
@@ -4268,7 +4268,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("No such task");
     }
     return s.items.flatMap((i, n) => {
-      if (i.kind.type !== "user" || /^<!-- from: /.test(i.kind.text)) {
+      if (i.kind.type !== "user" || /^<!-- from: /u.test(i.kind.text)) {
         return [];
       }
       const turn = s.items.slice(n + 1);
@@ -4292,7 +4292,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!s) {
       throw new Error("No such task");
     }
-    if (!/^\/Users\/you\/Zero\/[^/]+$/.test(s.cwd)) {
+    if (!/^\/Users\/you\/Zero\/[^/]+$/u.test(s.cwd)) {
       throw new Error(
         "Only a task in a folder of its own in ~/Zero moves to a project"
       );
@@ -4364,7 +4364,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("It isn't queued: Zero sent it on already");
     }
     // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
-    if (/can't unqueue/i.test(gone.text)) {
+    if (/can't unqueue/iu.test(gone.text)) {
       throw new Error("its agent isn't answering");
     }
     s.queue = s.queue.filter((q: Json) => q !== gone);
@@ -4424,7 +4424,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   loop: (_ws, r) => loopOf(findLoop(r.name)),
   saveLoop: (_ws, r) => {
     const name = String(r.name ?? "");
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60) {
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name) || name.length > 60) {
       throw new Error(`${name} isn't a loop's name`);
     }
     let l = mockLoops.find((x) => x.name === name);
@@ -4535,7 +4535,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // New task's project folders, over a canned home: no disk read, zerod's refusals (projects.rs).
   projectFolders: () => projects,
   addProjectFolder: (_ws, r) => {
-    const path = String(r.cwd ?? "").replace(/(.)\/+$/, "$1");
+    const path = String(r.cwd ?? "").replace(/(.)\/+$/u, "$1");
     if (!path.startsWith("/")) {
       throw new Error("A project is a folder by its full path");
     }
@@ -4559,7 +4559,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   browseFolders: (_ws, r) => {
     const path =
-      r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/, "$1");
+      r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/u, "$1");
     if (!path.startsWith("/")) {
       throw new Error("A folder by its full path");
     }
@@ -4787,7 +4787,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
-    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed)) {
+    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/u.test(typed)) {
       throw new Error(
         "That isn't a sign-in code: paste the one line the page shows"
       );
@@ -5103,15 +5103,15 @@ async function run(ask: Json) {
   ask.output ??= "";
   everyone({ event: "ask", ask });
   const said =
-    /printf '([^']*)'/.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ??
+    /printf '([^']*)'/u.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ??
     "";
-  for (const line of said.split(/(?<=\n)/).filter(Boolean)) {
+  for (const line of said.split(/(?<=\n)/u).filter(Boolean)) {
     await sleep(300);
     ask.output += line;
     everyone({ event: "output", ask: ask.id, chunk: line });
   }
   const until =
-    now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
+    now() + 1000 * Number(/sleep (\d+)/u.exec(ask.command ?? "")?.[1] ?? 0.3);
   while (now() < until && !ask.stopped) {
     await sleep(100);
   }
@@ -5128,7 +5128,7 @@ async function run(ask: Json) {
       state: "answered",
       answer: "Run",
       answeredAt: iso(now()),
-      exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0),
+      exitCode: Number(/exit (\d+)/u.exec(ask.command ?? "")?.[1] ?? 0),
     });
   }
   everyone({ event: "ask", ask });
@@ -5238,7 +5238,7 @@ if (import.meta.main) {
             { status: 410 }
           );
         }
-        if (String(code).replace(/[\s-]/g, "") !== CODE) {
+        if (String(code).replace(/[\s-]/gu, "") !== CODE) {
           tries++;
           return Response.json(
             { error: "That code isn't right." },

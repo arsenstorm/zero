@@ -28,4 +28,6 @@ export function streamed(page: Page, start: string, end: string, skip = 0) {
 
 // Frames that show Markdown's own marks (**, `, [, ](, ![) as text.
 export const marks = (frames: string[]) =>
-  frames.filter((frame) => /\*|`|\[|\]\(|!\[/.test(frame.replace(/ <.*/, "")));
+  frames.filter((frame) =>
+    /\*|`|\[|\]\(|!\[/u.test(frame.replace(/ <.*/u, ""))
+  );

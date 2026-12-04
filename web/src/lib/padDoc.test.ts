@@ -96,7 +96,7 @@ test("what's written: no marks it doesn't need, empty paragraphs left out", () =
       ...table,
       { type: "codeBlock", content: [{ type: "text", text: "x\n\n\n\ny_z" }] },
     ])
-  ).toMatch(/^a\n\nb\n\n\| A.*\n\n```\nx\n\n\n\ny_z\n```\n$/s);
+  ).toMatch(/^a\n\nb\n\n\| A.*\n\n```\nx\n\n\n\ny_z\n```\n$/su);
 });
 
 test("HTML is kept to the letter, in a block that is written again too", () => {

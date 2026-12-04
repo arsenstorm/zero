@@ -116,7 +116,7 @@ async function mailTo(
       .at(-1);
     expect(found, `a mail "${subject}" to ${to}`).toBeTruthy();
   }).toPass({ timeout: 5000 });
-  return { ...found!, link: found!.text.match(/https?:\/\/\S+/)?.[0] ?? "" };
+  return { ...found!, link: found!.text.match(/https?:\/\/\S+/u)?.[0] ?? "" };
 }
 
 // Once Skullet has dropped its inert copy of the sample, which carries the same labels.
@@ -147,7 +147,7 @@ test("New task points to sign-up; Settings lists the page", async () => {
   await expect(page.getByRole("link", { name: "Sign up" })).toBeVisible();
   await shots("new-task-card");
   await page.getByRole("link", { name: "Sign up" }).click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page).toHaveURL(/\/settings\/account$/u);
   await expect(
     page
       .getByRole("navigation", { name: "Settings" })
@@ -169,7 +169,7 @@ test("sign up with an e-mail: check your mail, then confirm with the password", 
   const mail = await mailTo(email, "Confirm your e-mail");
   expect(mail.text).toContain("If you didn't sign up, ignore this e-mail");
   // The link opens the page on its own (any browser, paired or not); the token stays in the fragment.
-  expect(mail.link).toMatch(/\/account#verify=/);
+  expect(mail.link).toMatch(/\/account#verify=/u);
   await page.goto(mail.link);
   await expect(
     page.getByRole("heading", { name: "Confirm your e-mail" })
@@ -209,14 +209,14 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   await add.click();
   const shown = account().getByLabel("Secret Key");
   await expect(shown).toHaveText(
-    /^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/
+    /^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u
   );
   const key = (await shown.textContent())!;
   expect(attaches).toHaveLength(1);
   await shots("secret-key");
   await expect(
-    account().getByText(/This page's code can read your Secret Key/)
-  ).toContainText(/build [0-9a-f]{7,}/);
+    account().getByText(/This page's code can read your Secret Key/u)
+  ).toContainText(/build [0-9a-f]{7,}/u);
   // Nothing to type back: "I kept it" waits until the kit is saved (or printed, or the key copied).
   await expect(
     account().getByRole("button", { name: "I kept it" })
@@ -248,7 +248,7 @@ test("then a passkey; the first shows the backup code once", async () => {
     .click();
   const shown = account().getByLabel("Backup code");
   await expect(shown).toHaveText(
-    /^ZB-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/
+    /^ZB-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u
   );
   backupCode = (await shown.textContent())!;
   await shots("backup-code");
@@ -324,7 +324,7 @@ test("a strong change after a password sign-in asks for the passkey, then makes 
   await shots("confirm-strong");
   await again.getByRole("button", { name: "Use a passkey" }).click();
   const shown = account().getByLabel("Backup code");
-  await expect(shown).toHaveText(/^ZB-/);
+  await expect(shown).toHaveText(/^ZB-/u);
   expect(await shown.textContent()).not.toBe(backupCode);
   backupCode = (await shown.textContent())!;
   await account().getByRole("button", { name: "Copy" }).click();
@@ -341,17 +341,17 @@ test("a new Secret Key: the Mac must allow it, and it can't be dropped", async (
     .getByRole("button", { name: "Make new key" })
     .click();
   const line = account().getByRole("status");
-  await expect(line).toHaveText(/Allow this in Zero on the machine itself\./);
+  await expect(line).toHaveText(/Allow this in Zero on the machine itself\./u);
   // The Mac may still keep it after the page lets go, so the page doesn't.
   await expect(line.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   await shots("new-key-waiting");
   await onMac("refuse");
-  await expect(line).toHaveText(/It wasn't allowed on the machine\./);
+  await expect(line).toHaveText(/It wasn't allowed on the machine\./u);
   await shots("allow-refused");
   await line.getByRole("button", { name: "Try again" }).click();
   await onMac("allow");
   const shown = account().getByLabel("Secret Key");
-  await expect(shown).toHaveText(/^Z1-/);
+  await expect(shown).toHaveText(/^Z1-/u);
   await account().getByRole("button", { name: "Copy" }).click();
   await account().getByRole("button", { name: "I kept it" }).click();
   await expect(
@@ -452,7 +452,7 @@ test("the backup code signs in once and shows the next", async () => {
   await account().getByLabel("Backup code").fill(backupCode);
   await account().getByRole("button", { name: "Sign in with code" }).click();
   const shown = account().getByLabel("Backup code");
-  await expect(shown).toHaveText(/^ZB-/);
+  await expect(shown).toHaveText(/^ZB-/u);
   expect(await shown.textContent()).not.toBe(backupCode);
   await account().getByRole("button", { name: "Copy" }).click();
   await account().getByRole("button", { name: "I kept it" }).click();
@@ -521,7 +521,7 @@ test("attaching a Mac in another account says so, refused on the Mac or by the s
   ).toContainText(other);
   await account().getByRole("button", { name: "Add to account" }).click();
   await expect(account().getByRole("status")).toHaveText(
-    /Allow this in Zero on the machine itself\./
+    /Allow this in Zero on the machine itself\./u
   );
   await onMac("refuse");
   await expect(account().getByRole("alert")).toHaveText(
@@ -564,7 +564,7 @@ test("a page without an account server shows none of it", async ({
       .getByRole("link", { name: "General" })
   ).toBeVisible();
   await expect(
-    other.getByRole("link", { name: /Zero account|Not signed in/ })
+    other.getByRole("link", { name: /Zero account|Not signed in/u })
   ).toHaveCount(0);
   await other.goto("/new");
   await expect(other.getByRole("link", { name: "Sign up" })).toHaveCount(0);

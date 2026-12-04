@@ -12,8 +12,8 @@ const NAMES = new Set([
   "credentials.json",
 ]);
 const EXTENSIONS =
-  /\.(pem|key|p12|pfx|jks|keystore|kdbx|tfvars|secret|secrets)$/i;
-const SAMPLE = /\.(example|sample|template|dist|defaults?)$/i;
+  /\.(pem|key|p12|pfx|jks|keystore|kdbx|tfvars|secret|secrets)$/iu;
+const SAMPLE = /\.(example|sample|template|dist|defaults?)$/iu;
 
 export function secretLooking(path: string): boolean {
   const name = (path.split("/").pop() ?? "").toLowerCase();
@@ -26,7 +26,7 @@ export function secretLooking(path: string): boolean {
     name.endsWith(".env") ||
     NAMES.has(name) ||
     EXTENSIONS.test(name) ||
-    /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/.test(name) ||
-    /^secrets?\.(json|ya?ml|toml)$/.test(name)
+    /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/u.test(name) ||
+    /^secrets?\.(json|ya?ml|toml)$/u.test(name)
   );
 }

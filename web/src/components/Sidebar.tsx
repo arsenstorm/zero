@@ -168,7 +168,7 @@ export function Sidebar() {
   const byUrgency = byOrder(sort);
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({
-    select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1],
+    select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/u)?.[1],
   });
   const at = open ? placeOf(tasks, open) : null;
   // This Mac's tasks: the workspace shown first, the open task's row held where it was when it opened (lib/order.ts);

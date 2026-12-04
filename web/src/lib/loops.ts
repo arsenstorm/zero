@@ -18,8 +18,8 @@ const MOST = 60;
 export function slug(typed: string) {
   return typed
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "");
 }
 
 // Why a typed name won't do, or null.
@@ -37,7 +37,7 @@ export function refusal(typed: string, loops: Loop[]) {
 // By name, numbers read as numbers (loop-2 before loop-10); a search finds by name or description. A name is found as
 // its card shows it ("@ship-it") and as its words ("ship it") too.
 export function findLoops(loops: Loop[], query: string) {
-  const q = query.trim().toLowerCase().replace(/^@/, "");
+  const q = query.trim().toLowerCase().replace(/^@/u, "");
   const name = slug(q);
   return loops
     .filter(

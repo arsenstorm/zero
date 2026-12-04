@@ -7,7 +7,7 @@ import { markParts } from "./Logo";
 // the first paint, before any script; its first render reads nothing of the browser's, to hydrate as it was drawn.
 const { viewBox, shape } = markParts;
 // The rim and the three faces, each closed: a dash for each, all at one pace.
-const shapes = shape.match(/M[^M]*/g) ?? [];
+const shapes = shape.match(/M[^M]*/gu) ?? [];
 
 // Past this, the page shows as it is, its placeholders holding the places still to come.
 const longest = 3000;

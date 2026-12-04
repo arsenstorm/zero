@@ -27,7 +27,7 @@ const routes = new Set([
   "account",
   "diag",
 ]);
-const pad = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/;
+const pad = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/u;
 
 export function linkOf(href: string | null | undefined, origin: string): Link {
   if (!href) {
@@ -43,10 +43,10 @@ export function linkOf(href: string | null | undefined, origin: string): Link {
       to: `/pads/${own[1]}${own[2] ? `#${own[2]}` : ""}`,
     };
   }
-  if (/^mailto:/i.test(href)) {
+  if (/^mailto:/iu.test(href)) {
     return { place: "tab", href };
   }
-  if (!/^(https?:|\/)/i.test(href)) {
+  if (!/^(https?:|\/)/iu.test(href)) {
     return null;
   }
   let url: URL;
@@ -55,7 +55,7 @@ export function linkOf(href: string | null | undefined, origin: string): Link {
   } catch {
     return null;
   }
-  if (!/^https?:$/.test(url.protocol)) {
+  if (!/^https?:$/u.test(url.protocol)) {
     return null;
   }
   if (url.origin !== origin) {

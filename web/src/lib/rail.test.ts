@@ -189,7 +189,7 @@ test("when a window resets: minutes, then hours and minutes, then its day", () =
   expect(resets(1000 + 20, 1000)).toBe("Resets in 1m");
   expect(resets(1000 + 44 * 60, 1000)).toBe("Resets in 44m");
   expect(resets(1000 + (4 * 60 + 44) * 60, 1000)).toBe("Resets in 4h 44m");
-  expect(resets(1000 + 3 * 86_400, 1000)).toMatch(/^Resets \S+/);
+  expect(resets(1000 + 3 * 86_400, 1000)).toMatch(/^Resets \S+/u);
 });
 
 test("a long name is cut in its middle, its start and end kept", () => {

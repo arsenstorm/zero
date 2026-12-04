@@ -164,7 +164,7 @@ function copyImage(src: string) {
 // it; one that site won't hand over opens in a new tab.
 async function saveImage({ src, name }: { src: string; name: string }) {
   const own =
-    /^(data|blob):/.test(src) ||
+    /^(data|blob):/u.test(src) ||
     new URL(src, location.href).origin === location.origin;
   const href = own
     ? src
@@ -234,7 +234,7 @@ type Opened = {
   paste: boolean;
 };
 
-const TEXT = /^(text|search|email|url|tel|password|number)$/;
+const TEXT = /^(text|search|email|url|tel|password|number)$/u;
 
 function read(target: Element): { offer: Offer; field: Field | null } {
   const element = target.closest<HTMLElement>(

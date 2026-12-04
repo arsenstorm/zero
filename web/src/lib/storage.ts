@@ -69,7 +69,7 @@ export function clearConfirm(row: StorageKind) {
         ? `Clear ${name}?`
         : `Clear ${name}, ${bytes(clear.size)}?`,
     detail: [
-      clear.loses?.replace(/\.?$/, "."),
+      clear.loses?.replace(/\.?$/u, "."),
       row.keeps.count
         ? `${counted(row.keeps.count, row.kind)} ${row.keeps.count === 1 ? "stays" : "stay"}: ${row.keeps.why.charAt(0).toLowerCase()}${row.keeps.why.slice(1)}.`
         : null,

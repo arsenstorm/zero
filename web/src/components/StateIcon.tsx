@@ -53,7 +53,7 @@ export function StatePill({ state }: { state: BoardState }) {
     state === "inTerminal" ? s.settings?.terminalApp : undefined
   );
   const terminal = app
-    ? (app.split("/").pop() ?? app).replace(/\.app$/, "")
+    ? (app.split("/").pop() ?? app).replace(/\.app$/u, "")
     : null;
   return (
     <span

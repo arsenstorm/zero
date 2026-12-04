@@ -193,19 +193,19 @@ export const invoked = (server: McpServer) =>
 // Arguments typed as one line, split on spaces as a shell does: "…" (with \" and \\ in it) and '…' keep their spaces,
 // and join what they touch (--header="X: a b").
 // Last, a quote that is never closed: itself.
-const piece = /"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s"']+|["'])/g;
+const piece = /"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s"']+|["'])/gu;
 export const argsOf = (line: string) =>
-  [...line.matchAll(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+|["'])+/g)].map(
+  [...line.matchAll(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+|["'])+/gu)].map(
     ([token]) =>
       [...token.matchAll(piece)]
-        .map((m) => m[1]?.replace(/\\(.)/g, "$1") ?? m[2] ?? m[3])
+        .map((m) => m[1]?.replace(/\\(.)/gu, "$1") ?? m[2] ?? m[3])
         .join("")
   );
 // The line for arguments as kept: argsOf gives them back as they were.
 export const argsLine = (args: string[]) =>
   args
     .map((a) =>
-      a && !/[\s"']/.test(a) ? a : `"${a.replace(/[\\"]/g, "\\$&")}"`
+      a && !/[\s"']/u.test(a) ? a : `"${a.replace(/[\\"]/gu, "\\$&")}"`
     )
     .join(" ");
 // What a save sends: a URL's or a command's fields only, and no value kept in the Keychain unless it was there already

@@ -192,7 +192,7 @@ export function MessageRail({
           </p>
           {mark.answer && (
             <p className="text-muted line-clamp-3 text-[13px]">
-              {plain(mark.answer.replace(/\n/g, " "))}
+              {plain(mark.answer.replace(/\n/gu, " "))}
             </p>
           )}
         </div>

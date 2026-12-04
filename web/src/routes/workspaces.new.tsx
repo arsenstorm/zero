@@ -98,7 +98,7 @@ function NewWorkspace() {
             <div className={well}>
               {workspaceIcons.map((icon) => (
                 <button
-                  aria-label={icon.replace(/-\d$/, "").replaceAll("-", " ")}
+                  aria-label={icon.replace(/-\d$/u, "").replaceAll("-", " ")}
                   aria-pressed={glyph === icon}
                   className={cell}
                   key={icon}

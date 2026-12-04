@@ -288,7 +288,7 @@ export function Composer({
     typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
   const mac =
     typeof navigator !== "undefined" &&
-    /Mac|iPhone|iPad/.test(navigator.userAgent);
+    /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
   useLayoutEffect(() => {
     const el = box.current;

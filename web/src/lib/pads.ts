@@ -46,17 +46,17 @@ export function sectionsOf(text: string): PadSection[] {
     if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
       return void (fenced = !fenced);
     }
-    const level = /^#{1,6} /.exec(line)?.[0].length;
+    const level = /^#{1,6} /u.exec(line)?.[0].length;
     if (fenced || !level) {
       return;
     }
-    const title = line.slice(level).trim().replace(/#+$/, "").trim();
+    const title = line.slice(level).trim().replace(/#+$/u, "").trim();
     const base = slugOf(title);
     const repeats = found.filter(
       (s) =>
         s.slug === base ||
         (s.slug.startsWith(`${base}-`) &&
-          /^\d+$/.test(s.slug.slice(base.length + 1)))
+          /^\d+$/u.test(s.slug.slice(base.length + 1)))
     ).length;
     found.push({
       slug: repeats ? `${base}-${repeats}` : base,
@@ -70,7 +70,7 @@ export function sectionsOf(text: string): PadSection[] {
 
 // zero://pad/<id>#<section> as the page's own address; anything else as it was.
 export function padHref(href: string) {
-  const m = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/.exec(href);
+  const m = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/u.exec(href);
   return m ? `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}` : href;
 }
 
@@ -82,7 +82,7 @@ type MdNode = {
   url?: string;
   children?: MdNode[];
 };
-export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/;
+export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {
   if (!node.children || node.type === "link" || node.type === "linkReference") {
@@ -108,7 +108,7 @@ function linkAddresses(node: MdNode) {
 
 // An @name in a pad's text (not one in an address or a word: the Mac's pattern) marked for Prose, which draws it as a
 // token when a loop has that name. A remark plugin, beside padAddresses.
-export const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/;
+export const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/u;
 type Mention = MdNode & {
   data?: { hName: string; hProperties: Record<string, string> };
 };

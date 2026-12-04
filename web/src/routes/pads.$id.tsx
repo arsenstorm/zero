@@ -63,7 +63,7 @@ const sample: Pad = {
 // The first line "# <title>" (and the blank line after it): folded away when read, so left out of the text being
 // edited too (the header edits the title), and put back on each write.
 const headOf = (text: string, title: string) => {
-  const line = text.match(/^# (.*)(\n\n?|$)/);
+  const line = text.match(/^# (.*)(\n\n?|$)/u);
   return line && line[1].trim() === title.trim() ? line[0] : "";
 };
 
@@ -485,7 +485,7 @@ function PadView({ id }: { id: string }) {
 
 const mac =
   typeof navigator !== "undefined" &&
-  /Mac|iPhone|iPad/.test(navigator.userAgent);
+  /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
 // The formatting bar (the Mac's PadToolbar): each button does what its shortcut does. Laid out in both views, shown
 // while writing, so the text doesn't move as it comes and goes; a button keeps the field's focus and selection.
@@ -712,7 +712,7 @@ function Title({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const done = () => {
-    const title = draft?.replace(/\s+/g, " ").trim();
+    const title = draft?.replace(/\s+/gu, " ").trim();
     setDraft(null);
     if (!title || title === pad.title) {
       return;
@@ -741,7 +741,7 @@ function Title({
         className="placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none"
         data-1p-ignore
         onBlur={done}
-        onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
+        onChange={(e) => setDraft(e.target.value.replace(/\n/gu, " "))}
         onKeyDown={key}
         placeholder="Untitled"
         rows={1}

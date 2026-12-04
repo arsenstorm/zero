@@ -37,7 +37,7 @@ test.beforeAll(async ({ browser }) => {
     });
   }
   await page.route(
-    /\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/,
+    /\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u,
     async (route) => {
       await held;
       await route.continue();
@@ -60,10 +60,10 @@ async function start(first: string) {
   release();
   await expect(page.locator("[data-home]")).toHaveCount(0);
   await box.pressSequentially(first.slice(half), { delay: 30 });
-  await expect(page).toHaveURL(/\/new$/);
+  await expect(page).toHaveURL(/\/new$/u);
   await expect(box).toHaveValue(first);
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await expect(page).toHaveURL(/\/t\//u);
 }
 
 // Pair: a wrong code is refused in place, the right one opens the app; its proof is a key the page can't give away.
@@ -96,7 +96,7 @@ async function pairWithCode(tasks: Locator) {
   }
   await field.fill("000000");
   await page.getByRole("button", { name: "Pair" }).click();
-  await expect(page.getByRole("alert")).toContainText(/isn't right/);
+  await expect(page.getByRole("alert")).toContainText(/isn't right/u);
   await field.fill(code);
   await page.getByRole("button", { name: "Pair" }).click();
   await expect(tasks).toBeVisible();
@@ -129,7 +129,7 @@ async function pairWithCode(tasks: Locator) {
   });
   expect(kept.extractable).toBe(false);
   expect(kept.exports).toEqual(["InvalidAccessError", "InvalidAccessError"]);
-  expect(kept.stored.filter((name) => /secret|key/i.test(name))).toEqual([]);
+  expect(kept.stored.filter((name) => /secret|key/iu.test(name))).toEqual([]);
 }
 
 test("pair, start, list, open, send, answer", async () => {
@@ -227,7 +227,7 @@ test("pair, start, list, open, send, answer", async () => {
   await expect(ask).toBeVisible();
   await expect(row).toContainText("Needs you");
   await shot(page, "ask");
-  await ask.getByRole("button", { name: /Yes/ }).click();
+  await ask.getByRole("button", { name: /Yes/u }).click();
   await expect(ask).toBeHidden();
   await expect(
     page.getByRole("main").getByText("You chose Yes.")
@@ -249,7 +249,7 @@ test("an approval answered in the conversation", async () => {
     card.getByRole("heading", { name: "Allow this command?" })
   ).toBeVisible();
   await expect(card).toContainText("rm -rf build");
-  await expect(card).not.toContainText(/ of /);
+  await expect(card).not.toContainText(/ of /u);
   const row = page
     .getByRole("navigation", { name: "Tasks" })
     .locator(`a[href="/t/${page.url().split("/t/")[1]}"]`);
@@ -304,7 +304,7 @@ test("the Inbox answers any task's asks in place", async () => {
   await shot(page, "inbox");
   await inbox.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(inbox.getByText("rm -rf build")).toHaveCount(0);
-  await openAsk(inbox, /Shall I go on\?|Which one\?/);
+  await openAsk(inbox, /Shall I go on\?|Which one\?/u);
   await inbox.getByRole("button", { name: "Yes", exact: true }).click();
 
   await page.goto(allowed);
@@ -416,7 +416,7 @@ test("images sent with a message", async () => {
   const kept = page.locator("[data-user] img");
   await expect(kept).toHaveCount(4);
   for (const img of await kept.all()) {
-    await expect(img).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+    await expect(img).toHaveAttribute("src", /^data:image\/jpeg;base64,/u);
     expect(
       await img.evaluate(
         (el: HTMLImageElement) => el.complete && el.naturalWidth > 0
@@ -442,7 +442,7 @@ test("a task started with an image", async () => {
   ).toHaveCount(0);
   await page.getByLabel("First message").fill("Start from this picture");
   await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await expect(page).toHaveURL(/\/t\//u);
   const first = page.locator("[data-user]", {
     hasText: "Start from this picture",
   });
@@ -450,7 +450,7 @@ test("a task started with an image", async () => {
   await page.reload();
   await expect(first.locator("img")).toHaveAttribute(
     "src",
-    /^data:image\/jpeg;base64,/
+    /^data:image\/jpeg;base64,/u
   );
 });
 
@@ -467,25 +467,25 @@ test("workers under their lead", async () => {
     .locator("li")
     .filter({ has: page.locator(`a[href="/t/${lead}"]`) })
     .first();
-  const fold = group.getByRole("button", { name: /workers$/ });
+  const fold = group.getByRole("button", { name: /workers$/u });
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveCount(0);
 
   await fold.click();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
   const workers = group
-    .getByRole("list", { name: /workers$/ })
+    .getByRole("list", { name: /workers$/u })
     .getByRole("link");
-  await expect(workers).toHaveText([/Part one/, /Part two/]);
+  await expect(workers).toHaveText([/Part one/u, /Part two/u]);
   await expect(workers.nth(1)).toContainText("Needs you");
   await shot(page, "workers");
 
   await expect(workers.first()).toContainText("Replied");
 
   await workers.first().click();
-  await expect(page).toHaveURL(new RegExp(`/t/${one}$`));
+  await expect(page).toHaveURL(new RegExp(`/t/${one}$`, "u"));
   // The lead is in the bar before the name: a crumb on a wider screen, in the heading on a phone.
-  await expect(page.getByRole("heading", { name: /Part one$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Part one$/u })).toBeVisible();
   await expect(
     page.getByRole("main").getByText("Fake reply to: Do part one")
   ).toBeVisible();
@@ -512,9 +512,9 @@ test("workers under their lead", async () => {
   // away, it leaves.
   await page.goto(`/t/${lead}`);
   await fold.click();
-  await expect(workers).toHaveText([/Part one/, /Part two/]);
+  await expect(workers).toHaveText([/Part one/u, /Part two/u]);
   await op({ op: "detach", session: lead, thread: two });
-  await expect(workers).toHaveText([/Part one/]);
+  await expect(workers).toHaveText([/Part one/u]);
   const own = tasks
     .locator("li")
     .filter({ has: page.locator(`a[href="/t/${two}"]`) })
@@ -531,10 +531,10 @@ test("workers under their lead", async () => {
     .locator("li")
     .filter({ has: page.locator(`a[href="/t/${other.session}"]`) })
     .first();
-  await otherGroup.getByRole("button", { name: /workers$/ }).click();
+  await otherGroup.getByRole("button", { name: /workers$/u }).click();
   await expect(
-    otherGroup.getByRole("list", { name: /workers$/ }).getByRole("link")
-  ).toHaveText([/Part two/]);
+    otherGroup.getByRole("list", { name: /workers$/u }).getByRole("link")
+  ).toHaveText([/Part two/u]);
   await expect(tasks.locator(`a[href="/t/${two}"]`)).toHaveCount(1);
   await op({ op: "archive", session: deep });
   await op({ op: "archive", session: one });
@@ -546,7 +546,7 @@ test("workers under their lead", async () => {
     .getByRole("link", { name: "Inbox" })
     .click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
-  await openAsk(inbox, /Shall I go on\?|Which one\?/);
+  await openAsk(inbox, /Shall I go on\?|Which one\?/u);
   await expect(
     inbox.getByRole("listitem").filter({ has: page.getByRole("heading") })
   ).toContainText("Part two");
@@ -594,7 +594,7 @@ const note = (session: string, body: string, needs?: string) =>
 async function create(session: string, fields: Record<string, unknown>) {
   const at = Date.now();
   const iso = (ms: number) =>
-    new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+    new Date(ms).toISOString().replace(/\.\d+Z$/u, "Z");
   const ask = {
     id: crypto.randomUUID(),
     body: "",
@@ -698,7 +698,7 @@ test("a task's note in its row's card", async () => {
     .getByRole("navigation", { name: "Tasks" })
     .locator(`a[href="/t/${id}"]`);
   // A note asks nothing: the Inbox's count stays as it was.
-  const inbox = page.getByRole("link", { name: /^Inbox/ });
+  const inbox = page.getByRole("link", { name: /^Inbox/u });
   const before = await inbox.textContent();
   await note(
     id,
@@ -765,8 +765,8 @@ test("a lead's issues board", async () => {
   await page.reload();
   await expect(issues).toContainText("0 of 2 done");
 
-  await issues.getByRole("button", { name: /Show the issues/ }).click();
-  await expect(issues.getByRole("button", { name: /^WEB-/ })).toHaveText([
+  await issues.getByRole("button", { name: /Show the issues/u }).click();
+  await expect(issues.getByRole("button", { name: /^WEB-/u })).toHaveText([
     "WEB-2",
     "WEB-1",
   ]);
@@ -781,19 +781,19 @@ test("a lead's issues board", async () => {
     text: "Merged",
   });
   await expect(issues).toContainText("1 of 2 done");
-  await expect(issues.getByRole("button", { name: /^WEB-/ })).toHaveText([
+  await expect(issues.getByRole("button", { name: /^WEB-/u })).toHaveText([
     "WEB-2",
     "WEB-1",
   ]);
   await issues.getByRole("button", { name: "WEB-1", exact: true }).click();
   await expect(issues.getByRole("listitem")).toHaveText([
-    /Writing the strip/,
-    /Merged/,
+    /Writing the strip/u,
+    /Merged/u,
   ]);
   await page.keyboard.press("Escape");
   await expect(issues.getByRole("listitem")).toHaveCount(0);
   await expect(
-    issues.getByRole("button", { name: /Show the issues/ })
+    issues.getByRole("button", { name: /Show the issues/u })
   ).toBeFocused();
 });
 
@@ -817,20 +817,20 @@ test("an ask's About goes to its words", async () => {
     "About"
   );
 
-  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("link", { name: /^Inbox/u }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await openAsk(inbox, "Ship it now?");
   const about = inbox.getByRole("link", {
     name: "Fake reply to: Say something, then ask",
   });
   await about.click();
-  await expect(page).toHaveURL(new RegExp(`/t/${id}#`));
+  await expect(page).toHaveURL(new RegExp(`/t/${id}#`, "u"));
   await expect(
     page.getByRole("main").getByText("Fake reply to: Say something, then ask")
   ).toBeInViewport();
   await page
     .getByRole("region", { name: "Ask" })
-    .getByRole("button", { name: /Wait/ })
+    .getByRole("button", { name: /Wait/u })
     .click();
 });
 
@@ -865,12 +865,12 @@ test("archive a task and bring it back", async () => {
   const fold = page
     .getByRole("navigation", { name: "Tasks" })
     .locator("li", { has: page.locator(`a[href="/t/${id}"]`) })
-    .getByRole("button", { name: /'s workers$/ })
+    .getByRole("button", { name: /'s workers$/u })
     .first();
   await expect(fold).toBeVisible();
   const name = (await fold.getAttribute("aria-label"))!
-    .replace(/^(Show|Hide) /, "")
-    .replace(/'s workers$/, "");
+    .replace(/^(Show|Hide) /u, "")
+    .replace(/'s workers$/u, "");
   await expect(page.locator("header h1")).toHaveAttribute("title", name);
 
   // Cancelled, the focus is back on More.
@@ -887,7 +887,7 @@ test("archive a task and bring it back", async () => {
   await more.click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await dialog.getByRole("button", { name: "Archive" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/u);
   await expect(row).toHaveCount(0);
   // Back to it: it's gone, not a page still to write in.
   await page.goBack();
@@ -902,7 +902,7 @@ test("archive a task and bring it back", async () => {
   const list = page.getByRole("list", { name: "Archived tasks" });
   const archived = list.getByRole("listitem").filter({ hasText: name }).first();
   // When it went, today's time (zerod's milliseconds read as such), and the worker that went with it.
-  await expect(archived).toContainText(/\d{1,2}:\d{2}( [AP]M)? · 1 worker/);
+  await expect(archived).toContainText(/\d{1,2}:\d{2}( [AP]M)? · 1 worker/u);
   await archived.getByRole("button", { name: `Unarchive ${name}` }).click();
   await expect(row).toBeVisible();
   await expect(fold).toBeVisible();
@@ -914,7 +914,7 @@ test("archive a task and bring it back", async () => {
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");
   const stop = page.getByRole("button", { name: "Stop" });
-  const reply = page.getByRole("main").getByText(/A slow reply: word1/);
+  const reply = page.getByRole("main").getByText(/A slow reply: word1/u);
   await expect(reply).toBeVisible();
   await expect(stop).toBeVisible();
   // Inside the message's form, so it must never submit it.
@@ -935,7 +935,7 @@ test("Stop ends the turn mid-reply", async () => {
 test("queue while it works: delete, edit, steer", async () => {
   await start("Answer this slow please");
   await expect(
-    page.getByRole("main").getByText(/A slow reply: word1/)
+    page.getByRole("main").getByText(/A slow reply: word1/u)
   ).toBeVisible();
   const box = page.getByLabel("Message");
   const strip = page.getByRole("region", { name: "Queued" });
@@ -986,7 +986,7 @@ test("queue while it works: delete, edit, steer", async () => {
 test("a queue goes after the turn, held by Stop", async () => {
   await start("Answer this slow please");
   await expect(
-    page.getByRole("main").getByText(/A slow reply: word1/)
+    page.getByRole("main").getByText(/A slow reply: word1/u)
   ).toBeVisible();
   const box = page.getByLabel("Message");
   const strip = page.getByRole("region", { name: "Queued" });
@@ -1009,7 +1009,7 @@ test("a queue goes after the turn, held by Stop", async () => {
   await expect(
     page
       .getByRole("main")
-      .getByText(/A slow reply: word1/)
+      .getByText(/A slow reply: word1/u)
       .nth(1)
   ).toBeVisible({ timeout: 15_000 });
   await box.fill("Held back");
@@ -1103,7 +1103,7 @@ test("a command to run shows its output", async () => {
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   // A run's row there is its command.
   const heading = inbox.getByRole("heading", { name: "Try the broken one" });
-  const row = inbox.getByRole("button", { name: /printf 'oops/ });
+  const row = inbox.getByRole("button", { name: /printf 'oops/u });
   await expect(heading.or(row).first()).toBeVisible();
   if (!(await heading.count())) {
     await row.click();
@@ -1112,7 +1112,7 @@ test("a command to run shows its output", async () => {
     .getByRole("listitem")
     .filter({ hasText: "Try the broken one" });
   await item.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(inbox.getByText(/Try the broken one|printf 'oops/)).toHaveCount(
+  await expect(inbox.getByText(/Try the broken one|printf 'oops/u)).toHaveCount(
     0,
     { timeout: 15_000 }
   );
@@ -1131,7 +1131,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
     group: string,
     act: (radios: ReturnType<typeof page.getByRole>) => Promise<void>
   ) => {
-    await page.getByRole("combobox", { name: /^Model/ }).click();
+    await page.getByRole("combobox", { name: /^Model/u }).click();
     await act(page.getByRole("radiogroup", { name: group }));
     await page.keyboard.press("Escape");
     await expect(page.getByRole("listbox")).toBeHidden();
@@ -1155,7 +1155,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
     .click();
   // The Claude Code list's models by place, whatever their names (the real list is Claude Code's own).
   const nth = async (n: number) => {
-    await page.getByRole("combobox", { name: /^Model/ }).click();
+    await page.getByRole("combobox", { name: /^Model/u }).click();
     const row = page
       .getByRole("group", { name: "Claude Code" })
       .getByRole("option")
@@ -1167,20 +1167,20 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   };
   const model = await nth(1);
   await effort("High");
-  await choose("Permissions", /^Unrestricted/);
+  await choose("Permissions", /^Unrestricted/u);
   await expect(page.getByRole("combobox", { name: "Permissions" })).toHaveText(
     "Unrestricted"
   );
   await page.getByLabel("First message").fill("Start me unrestricted");
   await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await expect(page).toHaveURL(/\/t\//u);
   await expect(
     page.getByRole("main").getByText("Fake reply to: Start me unrestricted")
   ).toBeVisible();
   // zerod's, not this page's: after a reload too.
   await page.reload();
   const permissions = page.getByRole("combobox", { name: "Permissions" });
-  const modelPick = page.getByRole("combobox", { name: /^Model/ });
+  const modelPick = page.getByRole("combobox", { name: /^Model/u });
   await expect(permissions).toHaveText("Unrestricted");
   await effortIs("High");
   // zerod's fake agent reports a model of its own ("fake") as it starts: the one picked shows on the mock only.
@@ -1203,7 +1203,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await box.fill("A slow one please");
   await box.press("Enter");
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await choose("Permissions", /^Auto/);
+  await choose("Permissions", /^Auto/u);
   await expect(permissions).toHaveAttribute("title", "From the next turn");
   await expect(permissions).toHaveText("Auto");
   await nth(1);
@@ -1216,7 +1216,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await effortIs("Medium");
   await shot(page, "run-as-next");
   await expect(
-    page.getByRole("main").getByText(/A slow reply: .* the end\./)
+    page.getByRole("main").getByText(/A slow reply: .* the end\./u)
   ).toBeVisible({ timeout: 20_000 });
   for (const [pick, value] of [
     [permissions, "Auto"],
@@ -1256,19 +1256,19 @@ test("Add: a file or folder of the task's by its path, a scratchpad by its link"
   const box = page.getByLabel("Message");
   await box.fill("Look at");
   await page.getByRole("button", { name: "Add" }).click();
-  await page.getByRole("button", { name: /Files and folders/ }).click();
+  await page.getByRole("button", { name: /Files and folders/u }).click();
   const files = page.getByRole("list", { name: "Files" });
   await files.getByRole("button", { name: "src" }).click();
   await files.getByRole("button", { name: "lib" }).click();
   await files.getByRole("button", { name: "util.ts" }).click();
   await expect(box).toHaveValue("Look at @src/lib/util.ts");
   await page.getByRole("button", { name: "Add" }).click();
-  await page.getByRole("button", { name: /Files and folders/ }).click();
+  await page.getByRole("button", { name: /Files and folders/u }).click();
   await files.getByRole("button", { name: "docs" }).click();
   await page.getByRole("button", { name: "Add this folder" }).click();
   await expect(box).toHaveValue("Look at @src/lib/util.ts @docs");
   await page.getByRole("button", { name: "Add" }).click();
-  await page.getByRole("button", { name: /Scratchpad/ }).click();
+  await page.getByRole("button", { name: /Scratchpad/u }).click();
   await page.getByLabel("Find a scratchpad").fill("launch");
   await page.getByLabel("Find a scratchpad").press("Enter");
   await expect(box).toHaveValue(
@@ -1287,7 +1287,7 @@ test("Loops: the workspace's list, a new one, its words saved, its names and run
   const list = page
     .getByRole("navigation", { name: "Loops" })
     .getByRole("list", { name: "Loops" });
-  await expect(list.getByRole("link")).toHaveText([/@review/, /@ship-check/]);
+  await expect(list.getByRole("link")).toHaveText([/@review/u, /@ship-check/u]);
   await expect(page.getByRole("heading", { name: "@review" })).toBeVisible();
   await expect(
     page.getByRole("link", { name: "@ship-check" }).last()
@@ -1319,14 +1319,14 @@ test("Loops: the workspace's list, a new one, its words saved, its names and run
   await expect(
     page.getByRole("link", { name: "@review" }).last()
   ).toBeVisible();
-  await list.getByRole("link", { name: /@nightly-sweep/ }).hover();
+  await list.getByRole("link", { name: /@nightly-sweep/u }).hover();
   await page.getByRole("button", { name: "More for @nightly-sweep" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(
     page.getByText("It goes at once: a loop has no trash.")
   ).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click();
-  await expect(list.getByRole("link", { name: /@nightly-sweep/ })).toHaveCount(
+  await expect(list.getByRole("link", { name: /@nightly-sweep/u })).toHaveCount(
     0
   );
 });
@@ -1345,7 +1345,7 @@ test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
     .click();
   await page.getByLabel("First message").fill("Rewind me first");
   await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await expect(page).toHaveURL(/\/t\//u);
   const id = page.url().split("/t/")[1];
   const main = page.getByRole("main");
   await expect(main.getByText("Fake reply to: Rewind me first")).toBeVisible();
@@ -1393,7 +1393,7 @@ test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
   await second.hover();
   await second.getByRole("button", { name: "Rewind to here" }).click();
   await bar.getByRole("button", { name: "Branch from here" }).click();
-  await expect(page).not.toHaveURL(new RegExp(id));
+  await expect(page).not.toHaveURL(new RegExp(id, "u"));
   await expect(page.getByLabel("Message")).toHaveValue("Rewind me second");
   await expect(main.getByText("Fake reply to: Rewind me first")).toBeVisible();
   await expect(main.getByText("Fake reply to: Rewind me second")).toBeHidden();
@@ -1410,7 +1410,7 @@ test("the advisor: at start, between turns and for the next turn", async () => {
       }
     ).conversation.advisor ?? null;
   const advise = async (name: string) => {
-    await page.getByRole("combobox", { name: /^Model/ }).click();
+    await page.getByRole("combobox", { name: /^Model/u }).click();
     await page
       .getByRole("radiogroup", { name: "Advisor" })
       .getByRole("radio", { name, exact: true })
@@ -1429,7 +1429,7 @@ test("the advisor: at start, between turns and for the next turn", async () => {
   );
   await page.getByLabel("First message").fill("Start me with an advisor");
   await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await expect(page).toHaveURL(/\/t\//u);
   const id = page.url().split("/t/")[1];
   await expect(
     page.getByRole("main").getByText("Fake reply to: Start me with an advisor")
@@ -1445,14 +1445,14 @@ test("the advisor: at start, between turns and for the next turn", async () => {
   await message.fill("Answer this slow please");
   await message.press("Enter");
   await expect(
-    page.getByRole("main").getByText(/A slow reply: word1/)
+    page.getByRole("main").getByText(/A slow reply: word1/u)
   ).toBeVisible();
   await advise("Opus");
   await expect(
     page.getByRole("combobox", { name: "Model, from the next turn" })
   ).toBeVisible();
   expect(await advisorOf(id)).toBe(null);
-  await expect(page.getByRole("main").getByText(/the end\./)).toBeVisible({
+  await expect(page.getByRole("main").getByText(/the end\./u)).toBeVisible({
     timeout: 20_000,
   });
   await expect.poll(() => advisorOf(id)).toBe("opus");
@@ -1538,11 +1538,11 @@ test("a task's account, between turns only", async () => {
     page.getByRole("main").getByText("Fake reply to: Which account am I on")
   ).toBeVisible();
   // In the model's selector, under its effort: a radio each.
-  const selector = page.getByRole("combobox", { name: /^Model/ });
+  const selector = page.getByRole("combobox", { name: /^Model/u });
   const account = (name: string) =>
-    page
-      .getByRole("radiogroup", { name: /^Account/ })
-      .getByRole("radio", { name: new RegExp(`^${name.replace(".", "\\.")}`) });
+    page.getByRole("radiogroup", { name: /^Account/u }).getByRole("radio", {
+      name: new RegExp(`^${name.replace(".", "\\.")}`, "u"),
+    });
   const close = async () => {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("listbox")).toBeHidden();
@@ -1675,7 +1675,7 @@ test("a task started in a project folder", async () => {
   const box = page.getByLabel("First message");
   await box.fill("Start in the project");
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await expect(page).toHaveURL(/\/t\//u);
   const session = page.url().split("/t/")[1];
   await expect
     .poll(
@@ -1727,7 +1727,7 @@ test("a long conversation's earlier messages load above, without a jump", async 
     page.getByRole("main").getByText("Fake reply to: m26 of a long one")
   ).toBeVisible();
   const first = page.locator("main .bg-bubble", {
-    hasText: /^m1 of a long one$/,
+    hasText: /^m1 of a long one$/u,
   });
   await expect(first).toHaveCount(0);
 
@@ -1822,16 +1822,16 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   await tasks.getByRole("link", { name: "Later" }).click();
   const list = page.getByRole("list", { name: "Later" });
   await expect(
-    list.getByRole("link", { name: /Read the relay's logs/ })
+    list.getByRole("link", { name: /Read the relay's logs/u })
   ).toBeVisible();
   // Saved while the list is open: there with no reload.
   await save({ note: "Answer the relay question", asked: true });
   await expect(
-    list.getByRole("link", { name: /Answer the relay question/ })
+    list.getByRole("link", { name: /Answer the relay question/u })
   ).toBeVisible();
   await shot(page, "later");
 
-  await list.getByRole("link", { name: /Read the relay's logs/ }).click();
+  await list.getByRole("link", { name: /Read the relay's logs/u }).click();
   const item = page.getByRole("article", { name: "Read the relay's logs" });
   await expect(
     item.getByRole("heading", { name: "Read the relay's logs" })
@@ -1867,16 +1867,16 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
     asking.getByRole("button", { name: "Delete", exact: true })
   ).toHaveCSS("background-color", await fill("bg-red"));
   await asking.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page).toHaveURL(/\/later$/);
+  await expect(page).toHaveURL(/\/later$/u);
   await expect(
-    list.getByRole("link", { name: /Read the relay's logs/ })
+    list.getByRole("link", { name: /Read the relay's logs/u })
   ).toHaveCount(0);
   // One deleted elsewhere while it's open: said gone, not shown as it was.
   const elsewhere = await save({
     note: "Gone from another window",
     asked: true,
   });
-  await list.getByRole("link", { name: /Gone from another window/ }).click();
+  await list.getByRole("link", { name: /Gone from another window/u }).click();
   await expect(
     page.getByRole("heading", { name: "Gone from another window" })
   ).toBeVisible();
@@ -1900,10 +1900,10 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
     page.getByRole("heading", { name: "Write the relay's runbook" })
   ).toBeVisible();
   await page.getByRole("button", { name: "Start a task from this" }).click();
-  await expect(page).toHaveURL(/\/new$/);
+  await expect(page).toHaveURL(/\/new$/u);
   const box = page.getByLabel("First message");
   await expect(box).toHaveValue(
-    /^Pick up zero:\/\/later\/\w+: Write the relay's runbook/
+    /^Pick up zero:\/\/later\/\w+: Write the relay's runbook/u
   );
   await box.fill("");
 
@@ -1916,15 +1916,15 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   await tasks.getByRole("link", { name: "Later" }).click();
   const suggestions = page.getByRole("region", { name: "Suggested by agents" });
   await suggestions
-    .getByRole("button", { name: /Suggested by agents/ })
+    .getByRole("button", { name: /Suggested by agents/u })
     .click();
   await suggestions
-    .getByRole("link", { name: /Look at the relay's reconnects/ })
+    .getByRole("link", { name: /Look at the relay's reconnects/u })
     .click();
-  await expect(page.getByText(/^Suggested /)).toBeVisible();
+  await expect(page.getByText(/^Suggested /u)).toBeVisible();
   await page.getByRole("main").getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Keep" }).click();
-  await expect(page.getByText(/^Saved /)).toBeVisible();
+  await expect(page.getByText(/^Saved /u)).toBeVisible();
 
   // A task saved whole: out of the tasks, in Later as a Task, and back where it was once resumed.
   const made = mkdtempSync(`${tmpdir()}/zero-web-later-`);
@@ -1939,20 +1939,20 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
       })) as { session: string }
     ).session;
     await expect(
-      tasks.getByRole("link", { name: /Wait here for later/ })
+      tasks.getByRole("link", { name: /Wait here for later/u })
     ).toBeVisible();
     await op({ op: "saveForLater", session });
     await expect(
-      tasks.getByRole("link", { name: /Wait here for later/ })
+      tasks.getByRole("link", { name: /Wait here for later/u })
     ).toHaveCount(0);
     await tasks.getByRole("link", { name: "Later" }).click();
-    const saved = list.getByRole("link", { name: /Wait here for later/ });
+    const saved = list.getByRole("link", { name: /Wait here for later/u });
     await expect(saved).toContainText("Task");
     await saved.click();
     await page.getByRole("button", { name: "Resume task" }).click();
-    await expect(page).toHaveURL(new RegExp(`/t/${session}$`));
+    await expect(page).toHaveURL(new RegExp(`/t/${session}$`, "u"));
     await expect(
-      tasks.getByRole("link", { name: /Wait here for later/ })
+      tasks.getByRole("link", { name: /Wait here for later/u })
     ).toBeVisible();
   } finally {
     rmSync(made, { recursive: true, force: true });
@@ -1978,10 +1978,10 @@ test("the rail: workspaces, the bar, the fades, a new one, the inbox", async () 
   await expect(acme).toHaveAttribute("aria-current", "page");
   await expect(tasks.getByRole("heading", { name: "Acme Web" })).toBeVisible();
   await expect(
-    tasks.getByRole("link", { name: /Add dark mode/ })
+    tasks.getByRole("link", { name: /Add dark mode/u })
   ).toBeVisible();
   await expect(
-    tasks.getByRole("link", { name: /Tidy the README/ })
+    tasks.getByRole("link", { name: /Tidy the README/u })
   ).toHaveCount(0);
   await expect(
     tasks.getByRole("link", { name: "Settings", exact: true })
@@ -2121,7 +2121,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
       .getByRole("link", { name: "Settings" })
       .click();
   }
-  await expect(page).toHaveURL(/\/settings\/accounts$/);
+  await expect(page).toHaveURL(/\/settings\/accounts$/u);
 
   const dialog = page.getByRole("dialog");
   // A token asks its name first (none: Claude), then starts; Claude's /login and Codex's sign-in start at once.
@@ -2190,7 +2190,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   // Why, in zerod's words.
   await expect(dialog.getByRole("alert")).toHaveText(
     process.env.ZERO_URL
-      ? /\. Try again for a new page and code\.$/
+      ? /\. Try again for a new page and code\.$/u
       : "Claude Code's sign-in ended without a token. Try again for a new page and code."
   );
   await expect(claude.getByText("Signing in…")).toHaveCount(0);
@@ -2211,7 +2211,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await expect(accountsIn(claude)).toHaveCount(claudeRows + 1);
   const token = claude
     .locator("li")
-    .filter({ hasText: /^Claude/ })
+    .filter({ hasText: /^Claude/u })
     .last();
   await expect(token).toContainText("Subscription");
 
@@ -2272,7 +2272,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
     [codex, login, null],
   ] as const) {
     const before = await accountsIn(list).count();
-    await row.getByRole("button", { name: /^More for / }).click();
+    await row.getByRole("button", { name: /^More for /u }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
     if (name) {
       await expect(dialog.getByRole("heading")).toHaveText(`Remove ${name}?`);
@@ -2305,8 +2305,8 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
     'ul[aria-label="Claude Code accounts"]:not([inert] *)'
   );
   // Its own row, not the added model's note that names it.
-  const home = claude.locator("li").filter({ hasText: /^you@home\.example/ });
-  const opener = home.getByRole("button", { name: /^you@home\.example/ });
+  const home = claude.locator("li").filter({ hasText: /^you@home\.example/u });
+  const opener = home.getByRole("button", { name: /^you@home\.example/u });
   await expect(home.getByText("At its limit", { exact: true })).toBeVisible();
   // Opened: a tile a window, what's used and when it resets.
   await opener.click();
@@ -2314,7 +2314,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   await expect(home.getByText("Last 5 hours")).toBeVisible();
   await expect(home.getByText("This week")).toBeVisible();
   await expect(home.getByText("100%", { exact: true })).toBeVisible();
-  await expect(home.getByText(/^Resets in 4\dm$/)).toBeVisible();
+  await expect(home.getByText(/^Resets in 4\dm$/u)).toBeVisible();
   await opener.click();
   await expect(home.getByText("Last 5 hours")).toHaveCount(0);
 
@@ -2326,7 +2326,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   await dialog.getByLabel("Name").fill("Home");
   await dialog.getByRole("button", { name: "Rename" }).click();
   await expect(dialog).toHaveCount(0);
-  const renamed = claude.locator("li").filter({ hasText: /^Home/ });
+  const renamed = claude.locator("li").filter({ hasText: /^Home/u });
   await expect(renamed).toHaveCount(1);
   // And back, so the other tests find it by its email.
   await renamed.getByRole("button", { name: "More for Home" }).click();
@@ -2357,7 +2357,9 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   await expect(mythos).toContainText("claude-mythos-5-2");
   await page.goto("/new");
   await page.getByRole("combobox", { name: "Model", exact: true }).click();
-  await expect(page.getByRole("option", { name: /Mythos 5\.2/ })).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: /Mythos 5\.2/u })
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Removed, asked first.
@@ -2388,7 +2390,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await page.goto("/settings");
   }
   // Wide, Settings opens on its first page, Agents (the Mac's order).
-  await expect(page).toHaveURL(/\/settings\/agents$/);
+  await expect(page).toHaveURL(/\/settings\/agents$/u);
   await page
     .getByRole("navigation", { name: "Settings" })
     .getByRole("link", { name: "Inbox" })
@@ -2430,7 +2432,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     .fill("migrate, deploy");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Never stopped: migrate, deploy.")).toBeVisible();
-  await page.getByRole("button", { name: /^Advanced/ }).click();
+  await page.getByRole("button", { name: /^Advanced/u }).click();
   await pick("Summarise conversations at", "Other");
   await page.getByLabel("Context size").fill("350k");
   await page.getByLabel("Context size").press("Enter");
@@ -2442,7 +2444,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
       "3 min with no output, or 3× its usual time. Never stopped: migrate, deploy."
     )
   ).toBeVisible();
-  await page.getByRole("button", { name: /^Advanced/ }).click();
+  await page.getByRole("button", { name: /^Advanced/u }).click();
   await expect(page.getByLabel("Context size")).toHaveValue("350k");
   await shot(page, "settings-agents");
   await plain.click();
@@ -2584,7 +2586,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await page.getByRole("link", { name: "Add workspace" }).click();
   await page.getByLabel("Name").fill(space);
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page).not.toHaveURL(/\/workspaces\/new$/);
+  await expect(page).not.toHaveURL(/\/workspaces\/new$/u);
   await page.goto("/settings/workspaces");
   const rail = page.locator('ul[aria-label="In the rail"]');
   await rail
@@ -2613,7 +2615,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   const project = page
     .locator('ul[aria-label="Projects"] li')
     .filter({ hasText: folder });
-  await project.getByRole("button", { name: /^More for / }).click();
+  await project.getByRole("button", { name: /^More for /u }).click();
   await page.getByRole("menuitem", { name: "Remove from Zero" }).click();
   await expect(project).toHaveCount(0);
   if (process.env.ZERO_URL) {
@@ -2630,7 +2632,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   // Linear: its page in a new tab; once the user allows Zero there, connected.
   await page
     .context()
-    .route(/linear\.example/, (route) => route.fulfill({ body: "Linear" }));
+    .route(/linear\.example/u, (route) => route.fulfill({ body: "Linear" }));
   await nav.getByRole("link", { name: "Linear" }).click();
   const tab = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Connect" }).click();
@@ -2657,7 +2659,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await page.getByRole("button", { name: "Connect Slack" }).click();
   await expect(
     dialog.getByRole("link", { name: "Open Slack" })
-  ).toHaveAttribute("href", /manifest_json=/);
+  ).toHaveAttribute("href", /manifest_json=/u);
   await dialog.getByPlaceholder("xoxp-…").fill("xoxp-bad");
   await dialog.getByRole("button", { name: "Connect" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(
@@ -2696,12 +2698,12 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   if (process.env.ZERO_URL) {
     // Started without --relay: hello says so, and Add is off from the start with zerod's words.
     await expect(add).toBeDisabled();
-    await expect(add).toHaveAttribute("title", /isn't on a relay/);
+    await expect(add).toHaveAttribute("title", /isn't on a relay/u);
     // Paired with its browser's name; renamed here, zerod keeps the new one and its devices event shows it.
-    await expect(rows.first()).toContainText(/\S+ on \S+/);
+    await expect(rows.first()).toContainText(/\S+ on \S+/u);
     await rows
       .first()
-      .getByRole("button", { name: /^More for / })
+      .getByRole("button", { name: /^More for /u })
       .click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     await dialog.getByLabel("Name").fill("Work  laptop");
@@ -2713,7 +2715,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
     if (before > 1) {
       await rows
         .nth(1)
-        .getByRole("button", { name: /^More for / })
+        .getByRole("button", { name: /^More for /u })
         .click();
       await page.getByRole("menuitem", { name: "Remove" }).click();
       await dialog.getByRole("button", { name: "Remove" }).click();
@@ -2780,7 +2782,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   // Removing this browser would sign this page out: asked, and said so; kept here.
   await rows
     .first()
-    .getByRole("button", { name: /^More for / })
+    .getByRole("button", { name: /^More for /u })
     .click();
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(dialog).toContainText("This page signs out of Zero");
@@ -2801,7 +2803,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await add.click();
   await expect(page.getByRole("alert")).toContainText("isn't on a relay");
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAttribute("title", /isn't on a relay/);
+  await expect(add).toHaveAttribute("title", /isn't on a relay/u);
   // Known from hello at once: Add is off from the start, before any link is asked for.
   await page.reload();
   await expect(rows.first()).toContainText("This browser");
@@ -2846,19 +2848,19 @@ test("Settings › Agents: Restart zerod", async () => {
 // its figures in words on hover. zerod's fake agents have no usage: its turns only.
 test("Settings › Accounts: activity and usage", async () => {
   await page.goto("/settings/accounts");
-  const graph = page.getByRole("img", { name: /^Turns by day: / });
+  const graph = page.getByRole("img", { name: /^Turns by day: /u });
   await expect(graph).toBeVisible();
   if (process.env.ZERO_URL) {
     await expect(graph).toHaveAttribute(
       "aria-label",
-      /turns? since|Counted from today/
+      /turns? since|Counted from today/u
     );
     await shot(page, "settings-accounts-activity");
     return;
   }
   await expect(graph).toHaveAttribute(
     "aria-label",
-    /^Turns by day: \d+ turns since /
+    /^Turns by day: \d+ turns since /u
   );
   // A day's turns, then each account's by name.
   const day = graph
@@ -2866,14 +2868,14 @@ test("Settings › Accounts: activity and usage", async () => {
     .filter({ has: page.locator("title", { hasText: "you@work.example: " }) })
     .first();
   await expect(day.locator("title")).toHaveText(
-    /^\d+ turns? · .+\n(.+\n)?you@work\.example: \d+/
+    /^\d+ turns? · .+\n(.+\n)?you@work\.example: \d+/u
   );
   const work = page
     .locator('ul[aria-label="Claude Code accounts"] li')
     .filter({ hasText: "you@work.example" });
   await expect(work.locator('span[title^="5 h"]')).toHaveAttribute(
     "title",
-    /^5 h · 31% used · resets .+\nWeek · 86% used · resets .+$/
+    /^5 h · 31% used · resets .+\nWeek · 86% used · resets .+$/u
   );
   const home = page
     .locator('ul[aria-label="Claude Code accounts"] li')
@@ -2899,7 +2901,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   const card = inbox
     .locator("li")
     .filter({ has: page.getByRole("heading", { name: title }) });
-  await expect(card.getByRole("timer")).toHaveText(/^Ends in [45]:\d\d$/);
+  await expect(card.getByRole("timer")).toHaveText(/^Ends in [45]:\d\d$/u);
   await expect(card).toContainText("Allow it only if you did this yourself.");
   await expect(card).not.toContainText("Answer it in");
   await expect(card.getByRole("button", { name: "Don't allow" })).toBeVisible();
@@ -2929,11 +2931,11 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await page.goto("/settings/devices");
   const add = page.getByRole("button", { name: "Add device" });
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAttribute("title", /on the machine itself/);
+  await expect(add).toHaveAttribute("title", /on the machine itself/u);
   const rows = page.locator('ul[aria-label="In this network"] li');
   await rows
     .nth(1)
-    .getByRole("button", { name: /^More for / })
+    .getByRole("button", { name: /^More for /u })
     .click();
   await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveAttribute(
     "aria-disabled",
@@ -3001,7 +3003,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
     .getByRole("button", { name: "Zero", exact: true })
     .click();
   await page.getByRole("link", { name: "Scratchpads" }).click();
-  await expect(page).toHaveURL(/\/pads/);
+  await expect(page).toHaveURL(/\/pads/u);
   const list = page.getByRole("list", { name: "Scratchpads" });
   if (!process.env.ZERO_URL) {
     await expect(list).not.toContainText("Billing ideas");
@@ -3028,18 +3030,18 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
 
   // A pad link opens the pad, at its section.
   await main.getByRole("link", { name: "the findings" }).click();
-  await expect(page).toHaveURL(new RegExp(`/pads/${notes.id}#findings$`));
+  await expect(page).toHaveURL(new RegExp(`/pads/${notes.id}#findings$`, "u"));
   await expect(page.locator("#findings")).toBeInViewport();
 
   // Written as Markdown, with the revision read.
   await main.getByRole("button", { name: "Edit" }).click();
   // Its "# <title>" line left out (the header has the title) and put back on each write.
   const area = main.getByLabel("Markdown");
-  await expect(area).toHaveValue(/^Intro\./);
+  await expect(area).toHaveValue(/^Intro\./u);
   await area.fill(`${await area.inputValue()}\nMore.\n`);
   await expect
     .poll(async () => (await tool("read", { pad: notes.id })).content)
-    .toMatch(/^# Check notes\n\nIntro\.[\s\S]*More\.\n$/);
+    .toMatch(/^# Check notes\n\nIntro\.[\s\S]*More\.\n$/u);
 
   // Changed by an agent while unsaved text waits: said, never written over; the user picks.
   await area.fill(`${await area.inputValue()}Mine.\n`);
@@ -3086,7 +3088,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await search.fill("renamed");
   await expect(
     list
-      .getByRole("link", { name: /Check notes renamed/ })
+      .getByRole("link", { name: /Check notes renamed/u })
       .filter({ hasText: checks })
   ).toBeVisible();
   await search.fill("zzzz");
@@ -3105,7 +3107,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await expect(main.getByLabel("Markdown")).toBeFocused();
   // "Untitled", or "Untitled 2" where an earlier run left one (zerod numbers a taken name).
   const heading = main.locator("header").getByRole("heading", { level: 1 });
-  await expect(heading).toHaveText(/^Untitled( \d+)?$/);
+  await expect(heading).toHaveText(/^Untitled( \d+)?$/u);
   const untitled = await heading.innerText();
   const made = page.url().split("/pads/")[1];
   // Typed into: what was typed, after its title line if it has one, never blank lines before it.
@@ -3140,7 +3142,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
     .getByRole("button", { name: "More for Check plan", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Put back" }).click();
-  await expect(page).toHaveURL(new RegExp(`/pads/${plan.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/pads/${plan.id}$`, "u"));
   await list
     .getByRole("button", { name: "More for Check plan", exact: true })
     .click();
@@ -3205,7 +3207,7 @@ test("notifications: told while away, a click opens the task, read settles Repli
   const icon = tasks.locator(
     `a[href="/t/${id}"] [title="Replied"] > :first-child`
   );
-  await expect(icon).toHaveClass(/text-faint/);
+  await expect(icon).toHaveClass(/text-faint/u);
   expect(await page.evaluate(() => (window as any).notes.length)).toBe(0);
 
   // Away: the next reply is told, with the task's name and its words.
@@ -3227,19 +3229,19 @@ test("notifications: told while away, a click opens the task, read settles Repli
       [id, "Tell me when you're done", "Replied: Fake reply to: And once more"],
     ]);
   // Unread while away. The tab's title counts the tasks that need the user (the mock's own among them): a reply isn't one.
-  await expect(icon).toHaveClass(/text-ink/);
+  await expect(icon).toHaveClass(/text-ink/u);
   const needing = Number(
-    (await page.title()).match(/^\((\d+)\) Zero$/)?.[1] ?? 0
+    (await page.title()).match(/^\((\d+)\) Zero$/u)?.[1] ?? 0
   );
 
   // A click opens the task from elsewhere, and back at it, its reply is read.
   await tasks.getByRole("link", { name: "New task" }).click();
   await page.evaluate(() => ((window as any).away = false));
   await page.evaluate(() => (window as any).notes[0].onclick());
-  await expect(page).toHaveURL(new RegExp(`/t/${id}$`));
+  await expect(page).toHaveURL(new RegExp(`/t/${id}$`, "u"));
   expect(await page.evaluate(() => (window as any).notes[0].closed)).toBe(true);
   await page.mouse.move(400, 300);
-  await expect(icon).toHaveClass(/text-faint/);
+  await expect(icon).toHaveClass(/text-faint/u);
 
   const tags = () =>
     page.evaluate(() => (window as any).notes.map((n: any) => n.options.tag));
@@ -3256,12 +3258,12 @@ test("notifications: told while away, a click opens the task, read settles Repli
   await expect.poll(tags).toEqual([id, id]);
   expect(
     await page.evaluate(() => (window as any).notes[1].options.body)
-  ).not.toMatch(/^Replied/);
+  ).not.toMatch(/^Replied/u);
   await expect(page).toHaveTitle(`(${needing + 1}) Zero`);
   await page.evaluate(() => ((window as any).away = false));
   await page
     .getByRole("region", { name: "Ask" })
-    .getByRole("button", { name: /Yes/ })
+    .getByRole("button", { name: /Yes/u })
     .click();
   await expect(page).toHaveTitle(needing ? `(${needing}) Zero` : "Zero");
   await expect
@@ -3282,7 +3284,7 @@ test("notifications: told while away, a click opens the task, read settles Repli
     options: ["Deploy", "Not yet"],
     agent: terminal,
   });
-  await expect.poll(async () => (await tags()).at(-1)).toMatch(/^ask-/);
+  await expect.poll(async () => (await tags()).at(-1)).toMatch(/^ask-/u);
   expect(
     await page.evaluate(() => [
       (window as any).notes.at(-1).title,
@@ -3291,7 +3293,7 @@ test("notifications: told while away, a click opens the task, read settles Repli
   ).toEqual(["terminal-notify", "Deploy the docs now?"]);
   await page.evaluate(() => ((window as any).away = false));
   await page.evaluate(() => (window as any).notes.at(-1).onclick());
-  await expect(page).toHaveURL(/\/inbox/);
+  await expect(page).toHaveURL(/\/inbox/u);
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await openAsk(inbox, "Deploy the docs now?");
   await inbox.getByRole("button", { name: "Not yet", exact: true }).click();
@@ -3395,7 +3397,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   await more.click();
   await item("Ask for a status update").click();
   await expect(
-    main.getByText(/^Zero: The user asked for a status update/)
+    main.getByText(/^Zero: The user asked for a status update/u)
   ).toBeVisible();
 
   // Work with another: picked from the other tasks, both told.
@@ -3428,7 +3430,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   // Saved for later: out of the list, home, and in Later.
   await more.click();
   await item("Save for later").click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/u);
   await expect(
     page
       .getByRole("navigation", { name: "Tasks" })
@@ -3499,7 +3501,7 @@ test("a message held behind a running command, and Stop it", async () => {
     hasText: "Look at the logs instead",
   });
   await expect(mine).toContainText(
-    /Waiting for (a moment|\d+s) in Claude Code’s queue, behind “bun test --watch” \(running for/
+    /Waiting for (a moment|\d+s) in Claude Code’s queue, behind “bun test --watch” \(running for/u
   );
   await mine.getByRole("button", { name: "Stop it" }).click();
   await expect(mine.getByRole("button", { name: "Stop it" })).toHaveCount(0);
@@ -3524,7 +3526,7 @@ test("Move to project: its files go with it, asked first", async () => {
     dialog.getByRole("heading", { name: "Move to “acme-web”?" })
   ).toBeVisible();
   await expect(dialog).toContainText(
-    /Its (file goes|\d+ files go) with it\. If a file there has the same name, nothing moves\./
+    /Its (file goes|\d+ files go) with it\. If a file there has the same name, nothing moves\./u
   );
   await dialog.getByRole("button", { name: "Move" }).click();
   await expect(dialog).toHaveCount(0);
@@ -3610,7 +3612,7 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
   await item("State").click();
   await menu.click();
   await item("Archived tasks").click();
-  await expect(page).toHaveURL(/\/archived$/);
+  await expect(page).toHaveURL(/\/archived$/u);
 });
 
 test("the conversation's rail: a tick per message, a card, a jump to one not loaded", async () => {
@@ -3701,12 +3703,12 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
   await page.getByLabel("Add a site").fill(" News.Example ");
   await page.getByLabel("Add a site").press("Enter");
   await expect(
-    sites.locator("li").filter({ hasText: /^news\.example$/ })
+    sites.locator("li").filter({ hasText: /^news\.example$/u })
   ).toHaveCount(1);
   await page.reload();
   await expect(dialogs).toHaveAttribute("aria-checked", "true");
   await expect(
-    sites.locator("li").filter({ hasText: /^news\.example$/ })
+    sites.locator("li").filter({ hasText: /^news\.example$/u })
   ).toHaveCount(1);
   // And back, as the mock had it.
   await sites.getByRole("button", { name: "Unblock news.example" }).click();
@@ -3728,18 +3730,18 @@ test("a task's browser: the order, New task's choice", async () => {
   await page.goto("/settings/browsers");
   const browsers = page.getByRole("list", { name: "Agents' browsers" });
   const first = browsers.locator("li").first();
-  await expect(first).toContainText(/Chrome on this Mac.*Default/s);
+  await expect(first).toContainText(/Chrome on this Mac.*Default/su);
   const menu = async (name: string, item: string) => {
     await browsers.getByRole("button", { name: `More for ${name}` }).click();
     await page.getByRole("menuitem", { name: item }).click();
   };
   await menu("Chrome on M1", "Make default");
-  await expect(first).toContainText(/Chrome on M1.*Default/s);
+  await expect(first).toContainText(/Chrome on M1.*Default/su);
 
   // Moved down a place, the first connected one is the default again.
   await page.goto("/settings/browsers");
   await menu("Chrome on M1", "Move down");
-  await expect(first).toContainText(/Chrome on this Mac.*Default/s);
+  await expect(first).toContainText(/Chrome on this Mac.*Default/su);
   // New task: the default, another picked and started with (start's `browser`).
   await page.goto("/new");
   const chip = page.getByRole("combobox", { name: "Browser" });
@@ -3748,7 +3750,7 @@ test("a task's browser: the order, New task's choice", async () => {
   await page.getByRole("option", { name: "Chrome on build box" }).click();
   await page.getByLabel("First message").fill("Open the dashboard");
   await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(/\/t\/s-/);
+  await expect(page).toHaveURL(/\/t\/s-/u);
 });
 
 // The task page's browser strip (job 5): while a browser drives the task (the mock's switch: Chrome on this Mac drives
@@ -3783,7 +3785,7 @@ test("Settings › Devices: this browser removed", async () => {
   await expect(rows.first()).toContainText("This browser");
   await rows
     .first()
-    .getByRole("button", { name: /^More for / })
+    .getByRole("button", { name: /^More for /u })
     .click();
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await page

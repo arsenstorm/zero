@@ -50,11 +50,11 @@ export const pairScreen = (
   hostname: string,
   account: { served: boolean; email?: string }
 ) =>
-  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(hostname)
+  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u.test(hostname)
     ? "code"
     : account.email
       ? "join"
-      : account.served || /^console\.withzero\.dev$/.test(hostname)
+      : account.served || /^console\.withzero\.dev$/u.test(hostname)
         ? "signIn"
         : "link";
 
@@ -148,7 +148,7 @@ function words(status: number, said?: string, code?: string) {
     return "Use 12 characters or more for the password.";
   }
   return said
-    ? `${said.replace(/\.?$/, ".")}`
+    ? `${said.replace(/\.?$/u, ".")}`
     : `The account server said no (${status}).`;
 }
 
@@ -232,7 +232,7 @@ export function notAllowed(said: string): string | null {
 /** An attach refused because this machine is in another account: by zerod (its words, "This Mac is…"), or by the
  * server (the page's, "This machine is…"). */
 export const otherAccount = (said: string) =>
-  /^This (Mac|machine) is in another Zero account/.test(said);
+  /^This (Mac|machine) is in another Zero account/u.test(said);
 
 const address = (email: string) => email.trim().toLowerCase();
 
@@ -264,7 +264,9 @@ export function changingEmail(token: string) {
   try {
     return Boolean(
       JSON.parse(
-        atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))
+        atob(
+          (token.split(".")[1] ?? "").replace(/-/gu, "+").replace(/_/gu, "/")
+        )
       ).updateTo
     );
   } catch {

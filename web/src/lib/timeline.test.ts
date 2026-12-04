@@ -10,10 +10,10 @@ test("a stamp says the day only before today, and the year only before this year
     "5:39 PM"
   );
   expect(stamp(new Date(2026, 9, 7, 17, 39).getTime(), now, "en-US")).toMatch(
-    /^Oct 7\D+5:39 PM$/
+    /^Oct 7\D+5:39 PM$/u
   );
   expect(stamp(new Date(2025, 9, 7, 17, 39).getTime(), now, "en-US")).toMatch(
-    /^Oct 7, 2025\D+5:39 PM$/
+    /^Oct 7, 2025\D+5:39 PM$/u
   );
 });
 

@@ -20,7 +20,7 @@ export const keyProblem = (typed: string) =>
         "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Emergency Kit. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
       : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
 const starts = (typed: string, mark: string) =>
-  typed.toUpperCase().replace(/[\s-]/g, "").startsWith(mark);
+  typed.toUpperCase().replace(/[\s-]/gu, "").startsWith(mark);
 
 /** A Secret Key typed where the backup code goes: stopped here, as the account server must never have one. Anything
  *  else is the server's to check. */
@@ -45,7 +45,7 @@ async function mock<T>(
     })
   ).json();
   if (!answer.ok) {
-    throw new Error(String(answer.error).replace(/^Error: /, ""));
+    throw new Error(String(answer.error).replace(/^Error: /u, ""));
   }
   return answer.result as T;
 }
@@ -151,7 +151,7 @@ async function dial(
   // As this browser keeps it (remote-link.ts newKey); `privateKey` a non-extractable handle for this handshake.
   const { publicKey, kept, privateKey } = await newKey();
   const x = await session();
-  const relay = machine.relay.replace(/^http/, "ws").replace(/\/$/, "");
+  const relay = machine.relay.replace(/^http/u, "ws").replace(/\/$/u, "");
   const put = (data: Uint8Array) => {
     const at = x.alloc(Math.max(data.length, 1));
     new Uint8Array(x.memory.buffer, at, data.length).set(data);
@@ -347,7 +347,7 @@ async function dial(
         return;
       }
       refused = true;
-      void fetch(`${relay.replace(/^ws/, "http")}/status`, {
+      void fetch(`${relay.replace(/^ws/u, "http")}/status`, {
         mode: "no-cors",
         cache: "no-store",
       }).then(

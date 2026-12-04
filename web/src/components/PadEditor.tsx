@@ -84,7 +84,7 @@ function shown(doc: DocNode, folded: string) {
     ) {
       return;
     }
-    for (const m of node.text.matchAll(new RegExp(address, "g"))) {
+    for (const m of node.text.matchAll(new RegExp(address, "gu"))) {
       found.push(
         Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
           nodeName: "a",
@@ -92,7 +92,7 @@ function shown(doc: DocNode, folded: string) {
         })
       );
     }
-    for (const m of node.text.matchAll(new RegExp(mention, "g"))) {
+    for (const m of node.text.matchAll(new RegExp(mention, "gu"))) {
       if (zero.state.loops?.some((l) => l.name === m[0].slice(1))) {
         found.push(
           Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
@@ -165,7 +165,7 @@ export default function PadEditor(props: PadEditorProps) {
         addInputRules() {
           return [
             new InputRule({
-              find: /^\[( |x)?\]\s$/,
+              find: /^\[( |x)?\]\s$/u,
               handler: ({ state, range, match, chain }) => {
                 const item = state.selection.$from.node(-1);
                 const list = state.selection.$from.node(-2);

@@ -31,7 +31,7 @@ export function padTitle(text: string) {
   const first = (text.split("\n").find((line) => line.trim()) ?? "")
     .slice(0, 60)
     .replaceAll("/", "∕");
-  return first.replace(/^[#>\s]+|[#>\s]+$/g, "") || "Saved";
+  return first.replace(/^[#>\s]+|[#>\s]+$/gu, "") || "Saved";
 }
 
 // A message of the user's own that its CLI holds, written but not yet read by the model (zerod's `delivery`), and
@@ -184,4 +184,4 @@ export function delivered(items: Step[]): Record<string, Said[]> {
 // zerod's refusal to take a message off the queue because it is there no more (send.rs `unqueue`): it went to the
 // agent already. Any other refusal is the user's to know.
 export const sentOn = (e: unknown) =>
-  /queued/i.test(e instanceof Error ? e.message : String(e));
+  /queued/iu.test(e instanceof Error ? e.message : String(e));

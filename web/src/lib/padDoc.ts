@@ -13,7 +13,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 export const PadImage = Image.extend({
   renderMarkdown: (node: JSONContent) => {
     const { src = "", alt = "", title = "" } = node.attrs ?? {};
-    return `![${alt}](${/\s/.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ""})`;
+    return `![${alt}](${/\s/u.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ""})`;
   },
 }).configure({ inline: true });
 
@@ -60,7 +60,7 @@ const raw = (name: string, inline: boolean) =>
   }
 ).parseHTMLToken = (token) => ({
   type: token.block ? "rawBlock" : "rawInline",
-  attrs: { raw: (token.raw ?? "").replace(/\n+$/, "") },
+  attrs: { raw: (token.raw ?? "").replace(/\n+$/u, "") },
 });
 
 // The nodes the editor and the tests share; the editor gives the task item and the picture their views.
@@ -97,7 +97,7 @@ export function docOf(text: string): JSONContent {
     );
     return {
       ...node,
-      ...(node.text && { text: node.text.replace(/\n/g, " ") }),
+      ...(node.text && { text: node.text.replace(/\n/gu, " ") }),
       ...(content && { content }),
     };
   };
@@ -122,7 +122,7 @@ export function chunksOf(text: string): Chunk[] {
     const nodes =
       token.type === "space" || token.type === "def"
         ? 0
-        : (m.parse(token.raw.replace(/^\n+|\n+$/g, "")).content?.length ?? 0);
+        : (m.parse(token.raw.replace(/^\n+|\n+$/gu, "")).content?.length ?? 0);
     if (nodes) {
       chunks.push({ raw: token.raw, nodes });
     } else {
@@ -189,18 +189,18 @@ export function textOf(
   const written = (
     between.length ? m.serialize({ type: "doc", content: between }).trim() : ""
   )
-    .split(/(^(?:```|~~~)[^]*?^(?:```|~~~)$)/m)
+    .split(/(^(?:```|~~~)[^]*?^(?:```|~~~)$)/mu)
     .map((piece, i) =>
       i % 2
         ? piece
         : (piece.includes("`")
             ? piece
             : piece.replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_")
-          ).replace(/\n{3,}/g, "\n\n")
+          ).replace(/\n{3,}/gu, "\n\n")
     )
     .join("");
   // A blank line between what's kept and what's written, and one line's end at the foot.
-  const lead = written && kept.trim() ? kept.replace(/\n*$/, "\n\n") : kept;
+  const lead = written && kept.trim() ? kept.replace(/\n*$/u, "\n\n") : kept;
   return `${lead}${written && (after ? `${written}\n\n` : `${written}\n`)}${after}`;
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);

@@ -34,7 +34,7 @@ export function show(symbols: string): string {
 
 /** The 26 symbols of a key as typed (any case, with or without dashes and spaces), or null if it isn't one. */
 export function symbolsOf(typed: string): string | null {
-  const plain = typed.toUpperCase().replace(/[\s-]/g, "");
+  const plain = typed.toUpperCase().replace(/[\s-]/gu, "");
   if (!plain.startsWith("Z1")) {
     return null;
   }
@@ -87,7 +87,7 @@ export async function admitKey(
     privateKey
   )) as JsonWebKey;
   const publicKey = toBase64(
-    fromBase64((x ?? "").replace(/-/g, "+").replace(/_/g, "/"))
+    fromBase64((x ?? "").replace(/-/gu, "+").replace(/_/gu, "/"))
   );
   return { privateKey, publicKey };
 }

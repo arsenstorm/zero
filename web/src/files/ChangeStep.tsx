@@ -130,8 +130,8 @@ export function ApprovalChanges({
 
 // A path in the task's folder named from it, as the Changes view names it.
 const relative = (path: string, cwd?: string | null) =>
-  cwd && path.startsWith(`${cwd.replace(/\/$/, "")}/`)
-    ? path.slice(cwd.replace(/\/$/, "").length + 1)
+  cwd && path.startsWith(`${cwd.replace(/\/$/u, "")}/`)
+    ? path.slice(cwd.replace(/\/$/u, "").length + 1)
     : path;
 
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {

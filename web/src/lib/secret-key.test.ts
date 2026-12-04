@@ -9,7 +9,7 @@ import {
 
 test("a key is Z1 and 26 symbols of the alphabet, in groups of 6 and 5", () => {
   const key = makeSecretKey();
-  expect(key).toMatch(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
+  expect(key).toMatch(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u);
   expect(ALPHABET).toHaveLength(31);
 });
 

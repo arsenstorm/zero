@@ -427,7 +427,7 @@ export function Conversation({
       !words &&
       (earlier > 0 || later > 0) &&
       asked.current !== target &&
-      /^[\w-]+$/.test(target)
+      /^[\w-]+$/u.test(target)
     ) {
       asked.current = target;
       void zero
@@ -1372,7 +1372,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const line = (reported?.says ?? text.split("\n")[0])
     .replaceAll("**", "")
     .replaceAll("`", "")
-    .replace(/:$/, "");
+    .replace(/:$/u, "");
   const rest = report.includes("\n")
     ? report.slice(report.indexOf("\n")).trim()
     : "";
@@ -1494,7 +1494,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   const whole = useZero((s) =>
     notice.command ? s.asks.find((a) => a.id === notice.id)?.output : undefined
   );
-  const output = whole?.trim() ? whole.replace(/\n+$/, "") : notice.output;
+  const output = whole?.trim() ? whole.replace(/\n+$/u, "") : notice.output;
   return (
     <div className="text-muted flex flex-col gap-1.5 text-sm">
       <button
@@ -1805,7 +1805,7 @@ function Picture({ path }: { path: string }) {
 // still coming is its words alone, an image still coming nothing, until each is whole.
 const streaming = (text: string) =>
   remend(text, { linkMode: "text-only" }).replace(
-    /!\[[^\]]*\]\(streamdown:incomplete-image\)/g,
+    /!\[[^\]]*\]\(streamdown:incomplete-image\)/gu,
     ""
   );
 
@@ -2305,7 +2305,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
   const turn = useContext(Turn);
   // Read only by a step that could have asked: the others never redraw with the asks.
   const asking =
-    kind.type === "command" && /\bzero (run|ask|approve)\b/.test(kind.command);
+    kind.type === "command" && /\bzero (run|ask|approve)\b/u.test(kind.command);
   const asks = useZero((s) => (asking ? s.asks : null));
   const asked =
     asks && turn
@@ -2418,7 +2418,7 @@ function CommandStep({ item }: { item: Item }) {
       : undefined;
   const opens = !!output || !!description || command.includes("\n");
   const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
-  const lines = output.replace(/\n$/, "").split("\n").length;
+  const lines = output.replace(/\n$/u, "").split("\n").length;
   const copy = () =>
     navigator.clipboard?.writeText(output || command).then(
       () => (setCopied(true), setTimeout(() => setCopied(false), 1500)),
@@ -2526,7 +2526,7 @@ function CommandStep({ item }: { item: Item }) {
               className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
               tabIndex={0}
             >
-              {output.replace(/\n$/, "")}
+              {output.replace(/\n$/u, "")}
             </pre>
           )}
         </div>

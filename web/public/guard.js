@@ -129,9 +129,11 @@
   }
 
   const missing =
-    /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/i;
+    /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/iu;
   const named = (message) =>
-    (String(message).match(/https?:\/\/\S+/g) ?? []).map(asset).filter(Boolean);
+    (String(message).match(/https?:\/\/\S+/gu) ?? [])
+      .map(asset)
+      .filter(Boolean);
   // A script or stylesheet tag of the page's own that didn't load (a missing file answered as HTML is refused too).
   addEventListener(
     "error",

@@ -224,7 +224,7 @@ export function brief(text: string, limit = 200) {
     )
     .map((line) => plain(line).trim())
     .filter(Boolean);
-  const joined = lines.join(" · ").replace(/\s+/g, " ");
+  const joined = lines.join(" · ").replace(/\s+/gu, " ");
   return joined.length > limit
     ? `${joined.slice(0, limit - 1).trim()}…`
     : joined;

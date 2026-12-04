@@ -296,7 +296,7 @@ export function Icon({
   const outline = first?.[1] ?? rest?.[1] ?? null;
   const glyph = first?.[2] ?? rest?.[2] ?? null;
   const svg = fill === "glyph" ? (glyph ?? outline) : (outline ?? glyph);
-  const size = /(^|\s|:)size-/.test(className) ? "" : "size-[1em]";
+  const size = /(^|\s|:)size-/u.test(className) ? "" : "size-[1em]";
   const said = label
     ? { role: "img", "aria-label": label }
     : { "aria-hidden": true };

@@ -27,7 +27,7 @@ export function spaceOf(id: string, { tasks, rows }: Lists): string | null {
   return row.workspace ?? "zero";
 }
 
-const task = (path: string) => path.match(/^\/t\/([^/]+)/)?.[1];
+const task = (path: string) => path.match(/^\/t\/([^/]+)/u)?.[1];
 // New task's pages: the workspace's place when no task is.
 const fresh = (path: string) => path === "/" || path === "/new";
 // What a page does to its workspace's kept place: a task takes it; New task clears it. A phone's "/" is the tasks'

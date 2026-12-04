@@ -151,7 +151,7 @@ const off = async (control: Locator, why: string) => {
 
 // The pair links zerod printed, one as it started each time.
 const links = () =>
-  readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/g) ??
+  readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/gu) ??
   [];
 
 // zerod stopped and started again: the link it prints then.
@@ -181,7 +181,7 @@ test("a link cut after zerod took the code pairs by the key", async ({
   );
   const tab = await other.newPage();
   let cut = false;
-  await tab.routeWebSocket(/\/phone\//, (ws) => {
+  await tab.routeWebSocket(/\/phone\//u, (ws) => {
     const server = ws.connectToServer();
     let frames = 0;
     ws.onMessage((message) => server.send(message));
@@ -237,7 +237,7 @@ test("through the relay, what is done on zerod's machine is off, and says why", 
   await expect(rows).not.toHaveCount(1);
   await rows
     .nth(1)
-    .getByRole("button", { name: /^More for / })
+    .getByRole("button", { name: /^More for /u })
     .click();
   await off(
     page.getByRole("menuitem", { name: "Remove" }),

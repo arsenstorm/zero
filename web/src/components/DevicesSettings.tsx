@@ -761,7 +761,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       setMaking(false);
     }
   }
-  const takes = /^zero:\/\/pair\?\S+/.test(pasted.trim());
+  const takes = /^zero:\/\/pair\?\S+/u.test(pasted.trim());
   async function take(e: FormEvent) {
     e.preventDefault();
     if (!takes) {

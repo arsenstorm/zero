@@ -604,7 +604,7 @@ function ServerMark({
   try {
     const at = server.url ? new URL(server.url) : null;
     if (asked && at?.protocol === "https:") {
-      site = at.hostname.replace(/^(mcp|api)\./, "");
+      site = at.hostname.replace(/^(mcp|api)\./u, "");
     }
   } catch {}
   return (

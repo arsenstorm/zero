@@ -73,7 +73,7 @@ test("the first browser pairs by the link, signs up, adds the Mac and makes the 
       all
         .filter((m) => m.to === email)
         .at(-1)
-        ?.text.match(/https?:\/\/\S+/)?.[0] ?? "";
+        ?.text.match(/https?:\/\/\S+/u)?.[0] ?? "";
     expect(link).not.toBe("");
   }).toPass({ timeout: 5000 });
   await member.goto(link);
@@ -85,7 +85,7 @@ test("the first browser pairs by the link, signs up, adds the Mac and makes the 
   await member.goto("/settings/account");
   await account(member).getByRole("button", { name: "Add to account" }).click();
   const shown = account(member).getByLabel("Secret Key");
-  await expect(shown).toHaveText(/^Z1-/, { timeout: 20_000 });
+  await expect(shown).toHaveText(/^Z1-/u, { timeout: 20_000 });
   secretKey = (await shown.textContent())!;
   await Promise.all([
     member.waitForEvent("download"),
@@ -111,7 +111,7 @@ test("by the Secret Key: a wrong one is refused, the right one joins, and nothin
   await key.fill("Z1-222222-22222-22222-22222-22222");
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
-    /didn't take that Secret Key/,
+    /didn't take that Secret Key/u,
     { timeout: 20_000 }
   );
   await key.fill(secretKey);
@@ -119,7 +119,7 @@ test("by the Secret Key: a wrong one is refused, the right one joins, and nothin
   await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible({
     timeout: 20_000,
   });
-  const symbols = secretKey.replace(/^Z1-/, "").replace(/-/g, "");
+  const symbols = secretKey.replace(/^Z1-/u, "").replace(/-/gu, "");
   expect(
     sent.filter((s) => s.includes(symbols) || s.includes(secretKey))
   ).toEqual([]);
@@ -148,7 +148,7 @@ test("by approval: refused, then admitted with the code the page shows", async (
     });
   // Cancelled, the request leaves the member's inbox, and the next one isn't refused as one already open.
   await page.getByRole("button", { name: "Ask" }).click();
-  await expect(page.getByLabel("The code")).toHaveText(/^\d{3} \d{3}$/, {
+  await expect(page.getByLabel("The code")).toHaveText(/^\d{3} \d{3}$/u, {
     timeout: 20_000,
   });
   await member.goto("/inbox");
@@ -158,18 +158,18 @@ test("by approval: refused, then admitted with the code the page shows", async (
   await expect(ask).toHaveCount(0, { timeout: 20_000 });
 
   await page.getByRole("button", { name: "Ask" }).click();
-  await expect(page.getByLabel("The code")).toHaveText(/^\d{3} \d{3}$/, {
+  await expect(page.getByLabel("The code")).toHaveText(/^\d{3} \d{3}$/u, {
     timeout: 20_000,
   });
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await ask.getByRole("button", { name: "Refuse" }).click();
-  await expect(page.getByRole("alert")).toHaveText(/refused this browser/, {
+  await expect(page.getByRole("alert")).toHaveText(/refused this browser/u, {
     timeout: 20_000,
   });
 
   await page.getByRole("button", { name: "Ask" }).click();
   const code = page.getByLabel("The code");
-  await expect(code).toHaveText(/^\d{3} \d{3}$/, { timeout: 20_000 });
+  await expect(code).toHaveText(/^\d{3} \d{3}$/u, { timeout: 20_000 });
   await member.goto("/inbox");
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await ask.getByRole("button", { name: "Admit…" }).click();
@@ -182,7 +182,7 @@ test("by approval: refused, then admitted with the code the page shows", async (
   );
   await typed.press("Enter");
   await expect(
-    member.getByText(/Type the code the browser's page shows/)
+    member.getByText(/Type the code the browser's page shows/u)
   ).toBeVisible({ timeout: 10_000 });
   await typed.fill((await code.textContent())!);
   await typed.press("Enter");

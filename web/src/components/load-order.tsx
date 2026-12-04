@@ -8,19 +8,19 @@ plugin({
   name: "vite-only",
   setup(build) {
     // bun reads `virtual:` as a namespace of its own.
-    build.onLoad({ filter: /^nucleo\//, namespace: "virtual" }, () => ({
+    build.onLoad({ filter: /^nucleo\//u, namespace: "virtual" }, () => ({
       contents: "export default null;",
       loader: "js",
     }));
-    build.onLoad({ filter: /^lucide$/, namespace: "virtual" }, () => ({
+    build.onLoad({ filter: /^lucide$/u, namespace: "virtual" }, () => ({
       contents: 'export * from "lucide-react";',
       loader: "js",
     }));
-    build.onResolve({ filter: /\?(url|raw)$|\.css$/ }, (args) => ({
+    build.onResolve({ filter: /\?(url|raw)$|\.css$/u }, (args) => ({
       path: args.path,
       namespace: "stub",
     }));
-    build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+    build.onLoad({ filter: /.*/u, namespace: "stub" }, () => ({
       contents: 'export default "";',
       loader: "js",
     }));

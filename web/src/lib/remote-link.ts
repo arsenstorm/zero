@@ -26,7 +26,7 @@ export type Pairing = {
 
 // The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
 export const again = (hostname: string) =>
-  /^console\.withzero\.dev$/.test(hostname)
+  /^console\.withzero\.dev$/u.test(hostname)
     ? "Join it again with your Secret Key"
     : "Pair it again";
 
@@ -52,7 +52,7 @@ export function relayLimit(
   said: string,
   now = Date.now()
 ): { text: string; until: number } | null {
-  if (!/through the relay are used: .* after 00:00 UTC/.test(said)) {
+  if (!/through the relay are used: .* after 00:00 UTC/u.test(said)) {
     return null;
   }
   const until = new Date(now);
@@ -115,7 +115,7 @@ export const moved = (kept: Pairing | undefined): Pairing | undefined =>
   kept && {
     ...kept,
     relay: kept.relay.replace(
-      /^wss:\/\/beta-relay\.withzero\.dev\b/,
+      /^wss:\/\/beta-relay\.withzero\.dev\b/u,
       "wss://relay.withzero.dev"
     ),
     ...(kept.previous && { previous: moved(kept.previous) }),

@@ -182,20 +182,20 @@ export function guessName(id: string) {
     return said;
   }
   return rest
-    .split(/[-_\s]+/)
+    .split(/[-_\s]+/u)
     .filter(Boolean)
     .reduce((name, part, i) => {
       // A short first word is a family's initials (gpt, glm), and its version hangs on it by a hyphen.
       const word =
-        i === 0 && /^[a-z]{1,3}$/.test(part)
+        i === 0 && /^[a-z]{1,3}$/u.test(part)
           ? part.toUpperCase()
-          : /^[a-z]+$/.test(part)
+          : /^[a-z]+$/u.test(part)
             ? capital(part)
             : part;
       return (
         name +
         (name
-          ? i === 1 && /^\d/.test(part) && /^[A-Z]+$/.test(name)
+          ? i === 1 && /^\d/u.test(part) && /^[A-Z]+$/u.test(name)
             ? "-"
             : " "
           : "") +

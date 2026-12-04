@@ -10,7 +10,7 @@ import { ghost } from "./ui/look";
 function useTerminalName() {
   const app = useZero((s) => s.settings?.terminalApp);
   return app
-    ? (app.split("/").pop() ?? app).replace(/\.app$/, "")
+    ? (app.split("/").pop() ?? app).replace(/\.app$/u, "")
     : "the terminal";
 }
 

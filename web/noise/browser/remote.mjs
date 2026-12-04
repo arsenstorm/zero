@@ -124,7 +124,7 @@ const link = await start(
     relay,
   ],
   { env: { ...process.env, HOME: run } },
-  (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?"))
+  (line) => line.split(/\s+/u).find((word) => word.startsWith("zero://pair?"))
 );
 const invite = Object.fromEntries(
   new URL(link.replace("zero://", "https://x/")).searchParams
@@ -474,7 +474,7 @@ async function freshInvite() {
       relay,
     ],
     { env: { ...process.env, HOME: run } },
-    (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?"))
+    (line) => line.split(/\s+/u).find((word) => word.startsWith("zero://pair?"))
   );
   const invite = Object.fromEntries(
     new URL(link.replace("zero://", "https://x/")).searchParams

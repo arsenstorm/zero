@@ -124,4 +124,4 @@ export const answer = (t: number, shot: string) =>
 export const outputLines = (t: number) =>
   Array.from({ length: 200 }, (_, n) => `${line(n, t)}\n`);
 export const answerWords = (t: number) =>
-  answer(t, `${SHOTS}shot-${t}.png`).split(/(?<= )/);
+  answer(t, `${SHOTS}shot-${t}.png`).split(/(?<= )/u);

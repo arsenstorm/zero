@@ -54,5 +54,5 @@ test("a wrapped key unwrapped later derives the secret the handshake's handle de
   expect(await sameSecret({ ...record, secret: "AAAA" })).toBe(
     "a different secret"
   );
-  expect(await sameSecret({ ...record, secret: undefined })).toMatch(/older/);
+  expect(await sameSecret({ ...record, secret: undefined })).toMatch(/older/u);
 });

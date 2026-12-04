@@ -65,7 +65,7 @@ function WithLink() {
   );
   const alert = refused && (
     <p className="text-red text-sm text-pretty" role="alert">
-      {refused.replace(/\.?$/, ".")}
+      {refused.replace(/\.?$/u, ".")}
     </p>
   );
   // zerod prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
@@ -182,7 +182,7 @@ function PasteLink({ cant }: { cant: boolean }) {
     event.preventDefault();
     const query = String(new FormData(event.currentTarget).get("link") ?? "")
       .trim()
-      .match(/^zero:\/\/pair\?(.+)$/)?.[1];
+      .match(/^zero:\/\/pair\?(.+)$/u)?.[1];
     if (!query) {
       return setWrong(true);
     }
@@ -230,7 +230,7 @@ function WithCode() {
   const [code, setCode] = useState("");
   const [pairing, setPairing] = useState(false);
   const [tried, setError] = useState<string | null>(null);
-  const error = tried ?? (refused ? refused.replace(/\.?$/, ".") : null);
+  const error = tried ?? (refused ? refused.replace(/\.?$/u, ".") : null);
   const [again, setAgain] = useState<Again | null>(null);
   // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
   const field = useRef<HTMLInputElement>(null);

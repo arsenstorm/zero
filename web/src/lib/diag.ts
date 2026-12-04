@@ -15,10 +15,10 @@ export type Line = { name: string; ok: boolean | null; said: string };
 /** The browser by its user agent, and whether it is an app hosting WebKit (WKWebView) rather than Safari. */
 export function host(ua: string): string {
   const ios =
-    /iPhone|iPad|iPod/.test(ua) ||
-    (/Macintosh/.test(ua) && /Mobile\//.test(ua));
+    /iPhone|iPad|iPod/u.test(ua) ||
+    (/Macintosh/u.test(ua) && /Mobile\//u.test(ua));
   const token = ua.match(
-    /\b(CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave)\/?[\d.]*/
+    /\b(CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave)\/?[\d.]*/u
   )?.[1];
   const name = {
     CriOS: "Chrome",
@@ -36,7 +36,7 @@ export function host(ua: string): string {
   if (name) {
     return `${name} on iOS: a WKWebView host`;
   }
-  if (/Version\/[\d.]+.*Safari\//.test(ua)) {
+  if (/Version\/[\d.]+.*Safari\//u.test(ua)) {
     return "Safari on iOS: not a WKWebView host";
   }
   return "An iOS app's web view: a WKWebView host";

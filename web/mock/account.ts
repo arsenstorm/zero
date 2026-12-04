@@ -75,8 +75,8 @@ const notices: string[] = [];
 function origin(r: Json) {
   const o = String(r.origin ?? "");
   if (
-    /^https:\/\/console\.withzero\.dev$/.test(o) ||
-    /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/.test(o)
+    /^https:\/\/console\.withzero\.dev$/u.test(o) ||
+    /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/u.test(o)
   ) {
     return o;
   }
@@ -84,7 +84,7 @@ function origin(r: Json) {
 }
 
 const hex64 = (v: unknown, what: string) => {
-  if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) {
+  if (typeof v !== "string" || !/^[0-9a-f]{64}$/u.test(v)) {
     throw new Error(`${what} isn't 64 hex`);
   }
   return v;
@@ -123,7 +123,7 @@ export const accountOps: Record<
   accountStatement: async (ws, r) => {
     const o = origin(r);
     const email = String(r.email ?? "").toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) {
+    if (!/^[^\s@]+@[^\s@]+$/u.test(email) || email.length > 254) {
       throw new Error("that isn't an e-mail");
     }
     const challenge = hex64(r.challenge, "the challenge");

@@ -79,7 +79,7 @@ export function blocks(items: Item[], working: boolean): Block[] {
       // Ending on an ask: the words just before it are the reasoning behind the question, shown in full above it
       // rather than folded with the commands. Only words that are the work's last.
       const before =
-        /\[zero: asked[^\]]*\]\s*$/.test(kind.text) &&
+        /\[zero: asked[^\]]*\]\s*$/u.test(kind.text) &&
         work.at(-1)?.kind.type === "agent"
           ? work.pop()
           : undefined;
@@ -195,7 +195,7 @@ export function took(verb: string, seconds: number | undefined, live = false) {
     return `${verb} for a moment`;
   }
   const said = lasted(seconds);
-  return `${verb} for ${live ? said : said.replace(/ 0[sm]$/, "")}`;
+  return `${verb} for ${live ? said : said.replace(/ 0[sm]$/u, "")}`;
 }
 
 // A task's name as the Mac gives it: its label, its title, its first message's first five words, else where it runs.
@@ -311,9 +311,9 @@ export function askNotice(notice: string): AskNotice | null {
     if (!q) {
       return null;
     }
-    const fence = /```\n([\s\S]*?)\n?```\s*$/.exec(q.rest);
+    const fence = /```\n([\s\S]*?)\n?```\s*$/u.exec(q.rest);
     const lost = q.rest.includes("Zero lost track of it");
-    const failed = /It FAILED with exit (-?\d+)/.exec(q.rest)?.[1];
+    const failed = /It FAILED with exit (-?\d+)/u.exec(q.rest)?.[1];
     const outcome = lost
       ? "lost"
       : stopped
@@ -326,7 +326,7 @@ export function askNotice(notice: string): AskNotice | null {
               : "ran"
             : "declined";
     // A lost run's line says what to do; a rejection's, the user's reason.
-    const said = q.rest.replace(/^[\s:,.]+/, "").trim();
+    const said = q.rest.replace(/^[\s:,.]+/u, "").trim();
     const output = fence
       ? fence[1]
       : lost
@@ -349,7 +349,7 @@ export function askNotice(notice: string): AskNotice | null {
   }
   const name = q.words || "Ask";
   if (notice.startsWith("The user answered your ask ")) {
-    const [first, ...more] = q.rest.replace(/^: /, "").split("\n");
+    const [first, ...more] = q.rest.replace(/^: /u, "").split("\n");
     return {
       id: q.id,
       name,
@@ -364,7 +364,7 @@ export function askNotice(notice: string): AskNotice | null {
       name,
       command: false,
       outcome: "declined",
-      output: q.rest.replace(/^[\s:,.]+/, "").trim() || null,
+      output: q.rest.replace(/^[\s:,.]+/u, "").trim() || null,
     };
   }
   if (
@@ -383,11 +383,11 @@ export function askOf(item: Item, own: Ask[]): Ask | null {
   const kind = item.kind;
   if (
     kind.type !== "command" ||
-    !/\bzero (run|ask|approve)\b/.test(kind.command)
+    !/\bzero (run|ask|approve)\b/u.test(kind.command)
   ) {
     return null;
   }
-  const id = /ask ([a-z0-9]{6})/.exec(kind.output)?.[1];
+  const id = /ask ([a-z0-9]{6})/u.exec(kind.output)?.[1];
   const named = id
     ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`))
     : undefined;
@@ -443,7 +443,7 @@ export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
 // A command as its step's row says it (the Mac's CommandText.line): the line that says something. A leading
 // `cd somewhere &&` is where, not what; a heredoc's first line is only its interpreter, so its body's first line goes
 // with it.
-const heredoc = /\s*<<-?\s*['"]?\w+['"]?/;
+const heredoc = /\s*<<-?\s*['"]?\w+['"]?/u;
 export function commandLine(command: string) {
   const lines = command
     .split("\n")
@@ -452,7 +452,7 @@ export function commandLine(command: string) {
   if (!lines.length) {
     return "";
   }
-  const first = lines[0].replace(/^cd\s+\S+\s*&&\s*/, "");
+  const first = lines[0].replace(/^cd\s+\S+\s*&&\s*/u, "");
   if (!heredoc.test(first)) {
     return first;
   }
@@ -537,7 +537,7 @@ const says = (b: Block) =>
   b.item.kind.type === "agent" &&
   !!spoken(b.item.kind.text).trim();
 const changes =
-  /\bzero (run|ask|approve|issue)\b|\bzero_(run|ask|approve|issue)\b|\[zero: asked/;
+  /\bzero (run|ask|approve|issue)\b|\bzero_(run|ask|approve|issue)\b|\[zero: asked/u;
 
 // A turn a worker's report or an event started that asked the user nothing and set no issue row.
 function quiet(turn: Block[]) {
@@ -877,7 +877,7 @@ export function zeroStep(command: string): ZeroStep | null {
   }
   const first = positional[0] ?? "";
   const short = (url: string) =>
-    /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/
+    /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/u
       .exec(url)
       ?.slice(1)
       .reduce((a, p, n) => a + (n === 1 ? "/" : n === 2 ? "#" : "") + p, "") ??
@@ -957,7 +957,7 @@ export function toolArgs(raw: string): { key: string; value: string }[] {
   return raw ? [{ key: "", value: raw }] : [];
 }
 export const toolLink = (raw: string) =>
-  toolArgs(raw).find((a) => a.key && /^https?:\/\//.test(a.value))?.value ??
+  toolArgs(raw).find((a) => a.key && /^https?:\/\//u.test(a.value))?.value ??
   null;
 
 // A cell of a table an agent handed over (`zero table`), as the Mac draws it (TableCell): a risk column's grade with
@@ -988,10 +988,10 @@ const named: Record<string, string> = {
   offline: "offline",
 };
 export function tableCell(text: string, column: string): Cell {
-  if (/risk/i.test(column)) {
+  if (/risk/iu.test(column)) {
     let rest = text.trim();
     const colon = rest.indexOf(":");
-    if (colon >= 0 && /risk/i.test(rest.slice(0, colon))) {
+    if (colon >= 0 && /risk/iu.test(rest.slice(0, colon))) {
       rest = rest.slice(colon + 1).trim();
     }
     const level = (["low", "medium", "high"] as const).find((l) =>
@@ -1001,7 +1001,7 @@ export function tableCell(text: string, column: string): Cell {
       return {
         type: "risk",
         level,
-        gaps: rest.slice(level.length).replace(/^[.,;:—– ]+|[.,;:—– ]+$/g, ""),
+        gaps: rest.slice(level.length).replace(/^[.,;:—– ]+|[.,;:—– ]+$/gu, ""),
       };
     }
   }

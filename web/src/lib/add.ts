@@ -8,7 +8,7 @@ export const padLink = (pad: PadSummary) => `[${pad.title}](${pad.link})`;
 
 // Pads matching every word on title and folder, the latest changed first.
 export function findPads(pads: PadSummary[], query: string) {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = query.toLowerCase().split(/\s+/u).filter(Boolean);
   return pads
     .filter((p) =>
       words.every((w) => `${p.title} ${p.folder}`.toLowerCase().includes(w))
@@ -25,8 +25,8 @@ export function insertAt(
 ) {
   const before = text.slice(0, start);
   const after = text.slice(end);
-  const lead = before && !/\s$/.test(before) ? " " : "";
-  const tail = !after || /^\s/.test(after) ? "" : " ";
+  const lead = before && !/\s$/u.test(before) ? " " : "";
+  const tail = !after || /^\s/u.test(after) ? "" : " ";
   const put = `${lead}${words}${tail}`;
   return { text: before + put + after, caret: before.length + put.length };
 }

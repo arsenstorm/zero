@@ -159,7 +159,7 @@ export function useNotifications() {
 
   // Seen: the task's page open (its own notification closes), or the inbox (the asks' close).
   useEffect(() => {
-    const opened = path.match(/^\/t\/([^/]+)/)?.[1];
+    const opened = path.match(/^\/t\/([^/]+)/u)?.[1];
     if (opened) {
       const id = decodeURIComponent(opened);
       close(id);

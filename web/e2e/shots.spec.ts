@@ -111,14 +111,14 @@ test("screens", async ({ page }) => {
   const permissions = page.getByRole("combobox", { name: "Permissions" });
   await permissions.click();
   await expect(
-    page.getByRole("option", { name: /^Unrestricted/ })
+    page.getByRole("option", { name: /^Unrestricted/u })
   ).toBeVisible();
   await shot(page, "selector-permissions");
-  await page.getByRole("option", { name: /^Unrestricted/ }).click();
+  await page.getByRole("option", { name: /^Unrestricted/u }).click();
   await expect(permissions).toHaveText("Unrestricted");
   await shot(page, "new-task-unrestricted");
   await permissions.click();
-  await page.getByRole("option", { name: /^Auto/ }).click();
+  await page.getByRole("option", { name: /^Auto/u }).click();
   // On a phone the picks row fades only at an end that hides a pick: the far end at first, the near one scrolled through.
   if (test.info().project.name === "phone") {
     const row = permissions.locator("..");
@@ -139,14 +139,14 @@ test("screens", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto("/");
-  await openTask(page, /Add dark mode/, "Acme Web");
+  await openTask(page, /Add dark mode/u, "Acme Web");
   await expect(
     page.getByRole("main").getByText("Keep the old toggle in the header?")
   ).toBeVisible();
   await shot(page, "task-ask");
 
   await page.goto("/");
-  await openTask(page, /Add the appearance/, "Billing");
+  await openTask(page, /Add the appearance/u, "Billing");
   await expect(
     page.getByRole("main").getByText("Allow this command?")
   ).toBeVisible();
@@ -163,7 +163,7 @@ test("screens", async ({ page }) => {
     expect(hit, "the tap area").toBeGreaterThanOrEqual(44);
   }
   await fold.click();
-  await expect(page.getByRole("main").getByText(/echo done/)).toBeAttached();
+  await expect(page.getByRole("main").getByText(/echo done/u)).toBeAttached();
   await expect(page.getByRole("button", { name: "Show less" })).toBeVisible();
   await choicesSeen(page);
 
@@ -171,7 +171,7 @@ test("screens", async ({ page }) => {
   await page.goto("/");
   await openTask(
     page,
-    /Rebuild the search/,
+    /Rebuild the search/u,
     "Quarterly infrastructure migration and the observability rewrite"
   );
   const block = page.locator("section[aria-label=Ask] pre");
@@ -186,9 +186,9 @@ test("screens", async ({ page }) => {
   await shot(page, "task-approval-wide");
 
   await page.goto("/");
-  await openTask(page, /Fix the flaky/, "Acme Web");
+  await openTask(page, /Fix the flaky/u, "Acme Web");
   await expect(
-    page.getByRole("main").getByText(/Running the whole suite/)
+    page.getByRole("main").getByText(/Running the whole suite/u)
   ).toBeVisible();
   // What the user wrote meanwhile, queued for after its turn, in the tab behind the box.
   await expect(page.getByRole("region", { name: "Queued" })).toContainText(
@@ -214,7 +214,7 @@ test("screens", async ({ page }) => {
   // Stop's key, on hover (a pointer's only: touch has no hover).
   if (test.info().project.name !== "phone") {
     await page.getByRole("button", { name: "Stop" }).hover();
-    await expect(page.getByText(/^Stop (⌘|Ctrl\+)\.$/)).toBeVisible();
+    await expect(page.getByText(/^Stop (⌘|Ctrl\+)\.$/u)).toBeVisible();
     await shot(page, "tooltip-stop");
     await page.mouse.move(0, 0);
   }
@@ -244,14 +244,14 @@ test("screens", async ({ page }) => {
     await shot(page, "peek");
     await page.mouse.move(700, 400);
   }
-  await page.getByRole("link", { name: /^Beta daemon/ }).click();
+  await page.getByRole("link", { name: /^Beta daemon/u }).click();
   await expect(
-    page.getByRole("heading", { name: /Beta daemon$/ })
+    page.getByRole("heading", { name: /Beta daemon$/u })
   ).toBeVisible();
   await shot(page, "worker");
   // Stopped with a message queued: held, with Send to let it go on.
   await page.goto("/");
-  await openTask(page, /Rename the billing/, "Billing");
+  await openTask(page, /Rename the billing/u, "Billing");
   const held = page.getByRole("region", { name: "Queued" });
   await expect(held.getByRole("heading", { name: "Held" })).toBeVisible();
   await expect(held).toContainText("Keep the old names as views");
@@ -283,7 +283,7 @@ test("screens", async ({ page }) => {
   await page.goto("/archived");
   // Any count: the flow, run first on the same mock, archives workers of its own.
   await page
-    .getByRole("button", { name: /workers? of (an )?open tasks?$/ })
+    .getByRole("button", { name: /workers? of (an )?open tasks?$/u })
     .click();
   await expect(
     page.getByRole("list", { name: "Archived tasks" })
@@ -291,7 +291,7 @@ test("screens", async ({ page }) => {
   await shot(page, "archived");
   if (test.info().project.name === "phone") {
     const hit = await page
-      .getByRole("button", { name: /^Unarchive / })
+      .getByRole("button", { name: /^Unarchive /u })
       .first()
       .evaluate((el) =>
         Number.parseFloat(getComputedStyle(el, "::before").height)
@@ -303,31 +303,31 @@ test("screens", async ({ page }) => {
   const issues = page.getByRole("region", { name: "Issues" });
   await expect(issues).toContainText("1 of 5 done");
   await shot(page, "issues");
-  await issues.getByRole("button", { name: /Show the issues/ }).click();
+  await issues.getByRole("button", { name: /Show the issues/u }).click();
   await issues.getByRole("button", { name: "WEB-12", exact: true }).click();
   await expect(issues.getByRole("listitem")).toHaveCount(1);
   await shot(page, "issues-board");
-  await issues.getByRole("button", { name: /Hide the issues/ }).click();
+  await issues.getByRole("button", { name: /Hide the issues/u }).click();
   await page.evaluate(() => localStorage.removeItem("zero.opened"));
 
   // Every task's asks on one page: the first opened, the rest in rows; a run ask, opened, shows its command.
   await page.goto("/");
-  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("link", { name: /^Inbox/u }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await expect(
     inbox.getByRole("heading", { name: "Keep the old toggle in the header?" })
   ).toBeVisible();
   await shot(page, "inbox");
-  await inbox.getByRole("button", { name: /gh pr checks 151/ }).click();
+  await inbox.getByRole("button", { name: /gh pr checks 151/u }).click();
   await expect(
     inbox.locator("pre", { hasText: "gh pr checks 151" })
   ).toBeVisible();
   await shot(page, "inbox-run");
 
   await page.goto("/");
-  await openTask(page, /Tidy the README/, "Home");
+  await openTask(page, /Tidy the README/u, "Home");
   await expect(
-    page.getByRole("main").getByText(/install steps are three lines/)
+    page.getByRole("main").getByText(/install steps are three lines/u)
   ).toBeVisible();
   await expect(page.locator("[data-user] img")).toBeVisible();
   await shot(page, "task-done");
@@ -359,7 +359,7 @@ test("screens", async ({ page }) => {
   // alone, never a link to nowhere or a broken image.
   // Replies from earlier runs (the mock keeps them) are skipped: only the one this message gets is read.
   await page.goto("/");
-  await openTask(page, /Write the release notes/, "Writing");
+  await openTask(page, /Write the release notes/u, "Writing");
   await expect(
     page.getByRole("main").getByText("Written in CHANGES.md.")
   ).toBeVisible();
@@ -381,7 +381,7 @@ test("screens", async ({ page }) => {
   ).toBeLessThan(first!.y);
   await shot(page, "issue-solo");
   const earlier = await page
-    .locator(".prose-zero", { hasText: /^Here is/ })
+    .locator(".prose-zero", { hasText: /^Here is/u })
     .count();
   await page.getByLabel("Message").fill("markdown please");
   await page.getByRole("button", { name: "Send" }).click();
@@ -390,7 +390,7 @@ test("screens", async ({ page }) => {
   expect(marks(seen), "marks shown as text").toEqual([]);
   expect(
     seen.filter((t) =>
-      / <(?!https:\/\/example\.com\/(guide|plan\.png)>)/.test(t)
+      / <(?!https:\/\/example\.com\/(guide|plan\.png)>)/u.test(t)
     ),
     "a link or image to nowhere"
   ).toEqual([]);
@@ -399,11 +399,13 @@ test("screens", async ({ page }) => {
   await page.goto("/later");
   const later = page.getByRole("list", { name: "Later" });
   await expect(
-    later.getByRole("link", { name: /Rework the invoices export/ })
+    later.getByRole("link", { name: /Rework the invoices export/u })
   ).toBeVisible();
-  await page.getByRole("button", { name: /Suggested by agents/ }).click();
+  await page.getByRole("button", { name: /Suggested by agents/u }).click();
   await shot(page, "later");
-  await later.getByRole("link", { name: /Rework the invoices export/ }).click();
+  await later
+    .getByRole("link", { name: /Rework the invoices export/u })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Rework the invoices export" })
   ).toBeVisible();
@@ -532,7 +534,7 @@ test("accounts", async ({ page }) => {
   await expect(claude.getByText("Signing in…")).toHaveCount(0);
 
   const fresh = await page.context().newPage();
-  await fresh.routeWebSocket(/\/ws$/, (socket) => {
+  await fresh.routeWebSocket(/\/ws$/u, (socket) => {
     const server = socket.connectToServer();
     server.onMessage((message) => {
       const parsed = JSON.parse(String(message));
@@ -593,7 +595,7 @@ test("model selector under stress", async ({ page }) => {
   await page.getByLabel("Search models").fill("unusually");
   await page.keyboard.press("ArrowDown");
   await expect(
-    page.getByLabel(/an-unusually-long-model-name.* details/)
+    page.getByLabel(/an-unusually-long-model-name.* details/u)
   ).toBeVisible();
   await shot(page, "selector-long");
 });
@@ -848,7 +850,7 @@ async function answers(
   page: Page,
   change: (result: Record<string, unknown>) => Record<string, unknown> | null
 ) {
-  await page.routeWebSocket(/\/ws$/, (ws) => {
+  await page.routeWebSocket(/\/ws$/u, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((message) => {
       const reply = JSON.parse(String(message)) as { result?: unknown };
@@ -934,12 +936,12 @@ test("network", async ({ page, isMobile }) => {
     const tasks = page.getByRole("navigation", { name: "Tasks" });
     const mini = tasks.getByRole("list", { name: "Mac mini", exact: true });
     await expect(
-      mini.getByRole("link", { name: /Build the release candidate/ })
+      mini.getByRole("link", { name: /Build the release candidate/u })
     ).toBeVisible();
     await expect(
       tasks.getByRole("list", { name: "Mac mini › Website" }).getByRole("link")
     ).toHaveCount(2);
-    await expect(tasks.getByText(/^Offline since/)).toBeVisible();
+    await expect(tasks.getByText(/^Offline since/u)).toBeVisible();
     // Studio, away, names no workspaces: its tasks flat under its name, no label.
     await expect(
       tasks
@@ -948,14 +950,14 @@ test("network", async ({ page, isMobile }) => {
     ).toHaveCount(0);
     await shot(page, "network");
     // A machine's label folds its tasks, kept across a reload.
-    await tasks.getByRole("button", { name: /^Mac mini/ }).click();
+    await tasks.getByRole("button", { name: /^Mac mini/u }).click();
     await expect(mini).toBeHidden();
     await page.reload();
     await expect(
-      tasks.getByRole("button", { name: /^Mac mini/ })
+      tasks.getByRole("button", { name: /^Mac mini/u })
     ).toHaveAttribute("aria-expanded", "false");
     await shot(page, "network-folded");
-    await tasks.getByRole("button", { name: /^Mac mini/ }).click();
+    await tasks.getByRole("button", { name: /^Mac mini/u }).click();
     await expect(mini).toBeVisible();
     if (!isMobile) {
       const edge = page.getByRole("separator", { name: "Sidebar width" });
@@ -966,7 +968,7 @@ test("network", async ({ page, isMobile }) => {
       await edge.blur();
     }
     await mini
-      .getByRole("link", { name: /Build the release candidate/ })
+      .getByRole("link", { name: /Build the release candidate/u })
       .click();
     await expect(
       page.getByText("Building now; the smoke checks run after.")
@@ -990,7 +992,7 @@ test("network", async ({ page, isMobile }) => {
     }
     await tasks
       .getByRole("list", { name: "Studio", exact: true })
-      .getByRole("link", { name: /Render the launch video/ })
+      .getByRole("link", { name: /Render the launch video/u })
       .click();
     await expect(
       page.getByRole("heading", { name: "Studio is offline" })
@@ -998,7 +1000,7 @@ test("network", async ({ page, isMobile }) => {
     await expect(page.getByLabel("Message")).toBeDisabled();
     await expect(page.getByLabel("Message")).toHaveAttribute(
       "placeholder",
-      /^Studio is offline since \d\d:\d\d$/
+      /^Studio is offline since \d\d:\d\d$/u
     );
     await shot(page, "network-away");
     await page.goto("/inbox");
@@ -1040,7 +1042,7 @@ test("network", async ({ page, isMobile }) => {
     await expect(mac.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await level()).toBe("watch");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-      /^zero:\/\/pair\?/
+      /^zero:\/\/pair\?/u
     );
     await expect(
       mac.getByText("Read only: it can't start or answer anything.")
@@ -1120,7 +1122,7 @@ test("network", async ({ page, isMobile }) => {
     await expect(rows.filter({ hasText: "Mac mini" })).toHaveCount(0);
     await page.goto("/");
     await expect(
-      tasks.getByRole("link", { name: /Build the release candidate/ })
+      tasks.getByRole("link", { name: /Build the release candidate/u })
     ).toHaveCount(0);
     await expect(mini).toHaveCount(0);
   } finally {
@@ -1173,7 +1175,7 @@ test("join", async ({ browser, baseURL }) => {
     await context.addInitScript(() =>
       localStorage.setItem("zero.checks.join", "1")
     );
-    await context.route(/\/api\/auth\/(.*)$/, (route) => {
+    await context.route(/\/api\/auth\/(.*)$/u, (route) => {
       const path = new URL(route.request().url()).pathname.replace(
         "/api/auth/",
         ""
@@ -1208,7 +1210,7 @@ test("join", async ({ browser, baseURL }) => {
   await page
     .getByRole("link", { name: "Sign in to join your machines" })
     .click();
-  await expect(page).toHaveURL(/^http:\/\/console\.test\/account(#in)?$/);
+  await expect(page).toHaveURL(/^http:\/\/console\.test\/account(#in)?$/u);
 
   // Signed in, paired with none: the machine's row offers Join.
   await page.goto("/account");
@@ -1223,13 +1225,13 @@ test("join", async ({ browser, baseURL }) => {
     page.getByRole("heading", { name: "Join a machine" })
   ).toBeVisible();
   await expect(
-    page.getByText(/This page's code can read your Secret Key/)
+    page.getByText(/This page's code can read your Secret Key/u)
   ).toBeVisible();
   await shot(page, "join");
   const key = page.getByRole("textbox", { name: "Secret Key" });
   await key.fill("Z1-ABC");
   await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(/That isn't a Secret Key/);
+  await expect(page.getByRole("alert")).toHaveText(/That isn't a Secret Key/u);
   await key.fill("Z1-222222-22222-22222-22222-22222");
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(

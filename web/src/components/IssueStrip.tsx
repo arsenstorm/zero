@@ -362,7 +362,7 @@ const None = () => <span className="text-faint">–</span>;
 
 // Its pull request as repo#number: a link in properties, medium on a dashed underline.
 function Pr({ url }: { url: string }) {
-  const [, repo, number] = url.match(/\/([^/]+)\/pull\/(\d+)/) ?? [];
+  const [, repo, number] = url.match(/\/([^/]+)\/pull\/(\d+)/u) ?? [];
   return (
     <Anchor
       className="decoration-muted shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"

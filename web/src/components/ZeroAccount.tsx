@@ -243,7 +243,7 @@ const out: Step = { kind: "out" };
 
 /** A link from the mail: its token is in the fragment, so it reaches no server log. */
 function fromLink(hash: string): Step | null {
-  const fields = new URLSearchParams(hash.replace(/^#/, ""));
+  const fields = new URLSearchParams(hash.replace(/^#/u, ""));
   const verify = fields.get("verify");
   const reset = fields.get("reset");
   return verify

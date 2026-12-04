@@ -2,13 +2,13 @@
 // conversation's and loads with a task's page, not with the first screen.
 // A message an agent or Zero gave the task ("<!-- from: zero -->\n…"): who from, and its words.
 export function from(text: string): { from: string; text: string } | null {
-  const match = /^<!-- from: (.+?) -->\n?/.exec(text);
+  const match = /^<!-- from: (.+?) -->\n?/u.exec(text);
   return match ? { from: match[1], text: text.slice(match[0].length) } : null;
 }
 
 // An answer without the ending line the agent gives Zero ("[zero: done]").
 export const spoken = (text: string) =>
-  text.replace(/\n*\[zero: [^\]]*\]\s*$/, "").trimEnd();
+  text.replace(/\n*\[zero: [^\]]*\]\s*$/u, "").trimEnd();
 
 // When something happened, as the Mac's `When.stamp` says it: the time today, the day too before ("Oct 7 at 5:39 PM"), the year once it
 // isn't this one; in the user's own clock and words.
@@ -45,7 +45,7 @@ export function toolName(raw: string) {
     return raw;
   }
   const server =
-    parts[0].replace("-server", "").split(/[_-]/).filter(Boolean).pop() ??
+    parts[0].replace("-server", "").split(/[_-]/u).filter(Boolean).pop() ??
     parts[0];
   return `${server[0].toUpperCase()}${server.slice(1).toLowerCase()} · ${parts.slice(1).join(" ").replaceAll("_", " ")}`;
 }
@@ -62,7 +62,7 @@ export function parts(first: string, text: string): Part[] {
     if (line.startsWith("```")) {
       fenced = !fenced;
     }
-    const sender = fenced ? null : /^<!-- from: (.+?) -->/.exec(line);
+    const sender = fenced ? null : /^<!-- from: (.+?) -->/u.exec(line);
     if (sender) {
       pieces.push({ from: sender[1], lines: [] });
     } else {

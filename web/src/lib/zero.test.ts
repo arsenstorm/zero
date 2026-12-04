@@ -616,16 +616,16 @@ test("Esc takes back the last answer only while zerod holds it", () => {
 test("the page's ids are the shapes zerod takes", () => {
   const at = Date.UTC(2026, 11, 2, 12);
   expect(sessionId(at)).toMatch(
-    new RegExp(`^${at.toString(16).padStart(12, "0")}[0-9a-f]{4}$`)
+    new RegExp(`^${at.toString(16).padStart(12, "0")}[0-9a-f]{4}$`, "u")
   );
   for (let n = 0; n < 50; n++) {
-    expect(shortId()).toMatch(/^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/);
+    expect(shortId()).toMatch(/^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/u);
   }
   expect(workspaceId("Café Work!", [])).toBe("cafe-work");
   expect(workspaceId("Café Work!", ["cafe-work", "cafe-work-2"])).toBe(
     "cafe-work-3"
   );
-  expect(workspaceId("日本", [])).toMatch(/^[a-z2-9]{6}$/);
+  expect(workspaceId("日本", [])).toMatch(/^[a-z2-9]{6}$/u);
   expect(workspaceId("x".repeat(100), []).length).toBeLessThanOrEqual(64);
 });
 
@@ -705,7 +705,7 @@ test("a new pad is listed at once and read once made; refused, it goes", async (
     workspace: "zero",
   });
   const id = sent[0].fields.args.id;
-  expect(id).toMatch(/^[a-z2-9]{6}$/);
+  expect(id).toMatch(/^[a-z2-9]{6}$/u);
   expect(zero.state.pads?.pads.map((p) => [p.id, p.title, p.folder])).toEqual([
     [id, "Plan", "Work"],
   ]);

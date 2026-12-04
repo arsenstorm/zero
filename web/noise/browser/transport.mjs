@@ -106,7 +106,7 @@ const link = await start(
     relay,
   ],
   { env: { ...process.env, HOME: run } },
-  (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?"))
+  (line) => line.split(/\s+/u).find((word) => word.startsWith("zero://pair?"))
 );
 await start(
   join(root, "web/node_modules/.bin/vite"),
@@ -273,7 +273,7 @@ try {
   // A link naming a relay zerod wouldn't use: not taken, and still taken off the address (nothing is dialled).
   const elsewhere = await (await browser.newContext()).newPage();
   await elsewhere.goto(
-    `${origin}/#${query.replace(/relay=[^&]*/, `relay=${encodeURIComponent("wss://beta-relay.withzero.dev")}`)}`
+    `${origin}/#${query.replace(/relay=[^&]*/u, `relay=${encodeURIComponent("wss://beta-relay.withzero.dev")}`)}`
   );
   const foreign = await elsewhere.evaluate(async () => {
     const taken = await (await import("/src/lib/remote.ts")).relayPaired();

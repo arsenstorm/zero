@@ -100,7 +100,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   // The Mac's side: its machine record, and a Secret Key kept there (as the account page sets it).
   call = await onPage();
   const challenge = b64(crypto.getRandomValues(new Uint8Array(32)).buffer)
-    .replace(/[^0-9a-f]/gi, "")
+    .replace(/[^0-9a-f]/giu, "")
     .padEnd(64, "0")
     .slice(0, 64)
     .toLowerCase();

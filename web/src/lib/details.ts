@@ -112,7 +112,7 @@ function shorn(name: string, ticket: string) {
   if (!name.startsWith(ticket)) {
     return name;
   }
-  const rest = name.slice(ticket.length).replace(/^[: ]+/, "");
+  const rest = name.slice(ticket.length).replace(/^[: ]+/u, "");
   return rest || name;
 }
 
@@ -130,16 +130,16 @@ function about(f: Followed, ticket: string) {
 
 // A GitHub pull request as "repo#123", another link without its scheme, words as they are.
 export function shown(value: string) {
-  const pr = value.match(/github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/);
+  const pr = value.match(/github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/u);
   if (pr) {
     return `${pr[1]}#${pr[2]}`;
   }
-  return /^https?:\/\//.test(value)
-    ? value.replace(/^https?:\/\//, "").replace(/\/+$/, "")
+  return /^https?:\/\//u.test(value)
+    ? value.replace(/^https?:\/\//u, "").replace(/\/+$/u, "")
     : value;
 }
 
-const isLink = (value: string) => /^https?:\/\//.test(value);
+const isLink = (value: string) => /^https?:\/\//u.test(value);
 
 // Its own links it doesn't follow (attributes that are addresses, its ticket when its team's page is known) and its
 // facts (the rest). A PR its words mention stands in when no attribute names one.
@@ -184,7 +184,7 @@ export function ownLinks(
 export function mentionedPR(texts: (string | null | undefined)[]) {
   for (const text of texts) {
     const found = text?.match(
-      /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/
+      /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/u
     );
     if (found) {
       return found[0];
@@ -216,7 +216,7 @@ export function bytes(count: number) {
   }
   return unit < 3
     ? `${Math.round(n)} ${units[unit]}`
-    : `${n.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
+    : `${n.toFixed(1).replace(/\.0$/u, "")} ${units[unit]}`;
 }
 
 /** zerod's `memory` while memory is short (null while fine): what holds it, by app, heaviest first. */

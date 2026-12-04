@@ -5,13 +5,13 @@ import { useSyncExternalStore } from "react";
 
 /** The build an entry script's address names: its file's name ("index-W_Ws6SuJ.js"). */
 export const buildOf = (src: string | null | undefined) =>
-  src?.split(/[?#]/)[0].split("/").pop() || null;
+  src?.split(/[?#]/u)[0].split("/").pop() || null;
 
 /** The live build, from /version.json's answer: only `{ "build": "<name>" }` counts. HTML (a page with no such file
  *  answers its own index), a 404's body or any other shape is no answer. */
 export function liveOf(answer: unknown): string | null {
   const build = (answer as { build?: unknown } | null)?.build;
-  return typeof build === "string" && /^[\w.@+-]{1,120}$/.test(build)
+  return typeof build === "string" && /^[\w.@+-]{1,120}$/u.test(build)
     ? build
     : null;
 }

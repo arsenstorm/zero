@@ -16,7 +16,7 @@ afterAll(() => mock.kill());
 async function pairingCode() {
   const reader = mock.stdout.getReader();
   let out = "";
-  while (!/Pairing code: (\d+)/.test(out)) {
+  while (!/Pairing code: (\d+)/u.test(out)) {
     const { value, done } = await reader.read();
     if (done) {
       throw new Error(`The mock ended: ${out}`);
@@ -24,7 +24,7 @@ async function pairingCode() {
     out += new TextDecoder().decode(value);
   }
   reader.releaseLock();
-  return out.match(/Pairing code: (\d+)/)![1];
+  return out.match(/Pairing code: (\d+)/u)![1];
 }
 const until = async (done: () => boolean, ms: number) => {
   for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) {

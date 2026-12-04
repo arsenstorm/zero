@@ -11,7 +11,7 @@ const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
       ? files(join(dir, e.name))
-      : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)
+      : /\.tsx?$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name)
         ? [join(dir, e.name)]
         : []
   );
@@ -22,14 +22,14 @@ const sources = files(src).map((file) => ({
 
 // Where a variable is sent as the op, and how that file's callers of the helper name it.
 const helpers: Record<string, RegExp> = {
-  "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(\w+)"/g,
-  "components/TasksMenu.tsx": /\bact\(\s*"(\w+)"/g,
-  "components/TaskMenuParts.tsx": /\bact\(\s*"[^"]*",\s*"(\w+)"/g,
-  "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(\w+)"/g,
-  "lib/zero.ts": /\bconnections\(\s*"(\w+)"/g,
+  "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(\w+)"/gu,
+  "components/TasksMenu.tsx": /\bact\(\s*"(\w+)"/gu,
+  "components/TaskMenuParts.tsx": /\bact\(\s*"[^"]*",\s*"(\w+)"/gu,
+  "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(\w+)"/gu,
+  "lib/zero.ts": /\bconnections\(\s*"(\w+)"/gu,
 };
-const sent = /\b(?:call|request)\(\s*"(\w+)"/g;
-const variable = /\b(?:call|request)\(\s*(?!")([A-Za-z_]\w*)\s*[,)]/g;
+const sent = /\b(?:call|request)\(\s*"(\w+)"/gu;
+const variable = /\b(?:call|request)\(\s*(?!")([A-Za-z_]\w*)\s*[,)]/gu;
 
 const named = (pattern: RegExp, text: string) =>
   [...text.matchAll(pattern)].map((m) => m[1]);
@@ -55,7 +55,7 @@ test("the mock's pad and later know every tool the pages use", () => {
   const cases = (from: string) => {
     const body = mock.slice(mock.indexOf(from));
     return new Set(
-      named(/case "(\w+)"/g, body.slice(0, body.search(/\n {0,2}}[,;]?\n/)))
+      named(/case "(\w+)"/gu, body.slice(0, body.search(/\n {0,2}\}[,;]?\n/u)))
     );
   };
   for (const [tool, from] of [
@@ -65,7 +65,7 @@ test("the mock's pad and later know every tool the pages use", () => {
     const used = new Set(
       sources.flatMap(({ text }) =>
         named(
-          new RegExp(`\\b(?:zero|this)\\.${tool}\\(\\s*"(\\w+)"`, "g"),
+          new RegExp(`\\b(?:zero|this)\\.${tool}\\(\\s*"(\\w+)"`, "gu"),
           text
         )
       )

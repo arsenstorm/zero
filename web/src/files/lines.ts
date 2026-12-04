@@ -9,7 +9,7 @@ export type Source = {
   text?: string;
 };
 
-const split = (text: string) => text.replace(/\n$/, "").split("\n");
+const split = (text: string) => text.replace(/\n$/u, "").split("\n");
 
 // A patch's lines by their number on each side.
 function sides(patch: string) {
@@ -18,7 +18,7 @@ function sides(patch: string) {
   let a = 0,
     b = 0;
   for (const line of patch.split("\n")) {
-    const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u);
     if (hunk) {
       [a, b] = [Number(hunk[1]), Number(hunk[2])];
     } else if (!(a || b)) {
@@ -73,7 +73,7 @@ export function quote(
       : [range.end, range.start];
   const where = from === to ? `line ${from}` : `lines ${from}–${to}`;
   const fence = "`".repeat(
-    Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1))
+    Math.max(3, ...[...text.matchAll(/`+/gu)].map((m) => m[0].length + 1))
   );
   return `\`${path}\` ${where}${gone ? " (removed)" : ""}:\n${fence}\n${text}\n${fence}`;
 }

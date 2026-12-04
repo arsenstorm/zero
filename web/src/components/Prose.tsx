@@ -154,8 +154,8 @@ export function TickBox({
 // A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
 // The words alone are drawn, as a link; the address, however long, is never on the page. Any other long word breaks.
 export function Linked({ text }: { text: string }) {
-  return text.split(/(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/).map((piece, i) => {
-    const [, words, href] = (i % 2 && piece.match(/^\[(.+)\]\((.+)\)$/)) || [];
+  return text.split(/(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u).map((piece, i) => {
+    const [, words, href] = (i % 2 && piece.match(/^\[(.+)\]\((.+)\)$/u)) || [];
     return href ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
       <Anchor
