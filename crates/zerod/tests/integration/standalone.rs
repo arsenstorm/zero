@@ -140,6 +140,15 @@ pub(crate) async fn served_with(name: &str, fetcher: Arc<dyn zerod::integrations
 }
 
 /// One HTTP request, its status and body.
+/// The answer's head, for its headers.
+async fn head_of(port: u16, path: &str) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    stream.write_all(format!("GET {path} HTTP/1.1\r\n{}\r\n\r\n", host(port)).as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    answer.split_once("\r\n\r\n").map(|(h, _)| h.to_lowercase()).unwrap_or_default()
+}
+
 async fn http(port: u16, method: &str, path: &str, headers: &[&str], body: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let headers: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
@@ -298,6 +307,11 @@ async fn the_ui_is_served_to_its_own_host_only() {
     assert_eq!(http(port, "GET", "/../secret.txt", &[&host(port)], "").await.0, 404, "nothing above its folder");
     assert_eq!(http(port, "GET", "/", &["Host: evil.example"], "").await.0, 403, "a rebound name is refused");
     assert_eq!(http(port, "GET", "/", &[], "").await.0, 403, "no Host, nothing");
+    // A hashed file never changes under its name: kept a year, so a page switch never waits for one. The page itself,
+    // and a client route, never kept: the next load names the newest build's files.
+    assert!(head_of(port, "/assets/app.js").await.contains("cache-control: public, max-age=31536000, immutable"));
+    assert!(head_of(port, "/").await.contains("cache-control: no-store"));
+    assert!(head_of(port, "/tasks/abc").await.contains("cache-control: no-store"));
 }
 
 /// The page names the task and the pad it makes, so it draws them before zerod answers: its ids come through the

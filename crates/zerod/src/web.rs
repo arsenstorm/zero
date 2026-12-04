@@ -213,9 +213,14 @@ async fn redirect(stream: &mut TcpStream, port: u16, path: &str) {
 }
 
 async fn respond_with(stream: &mut TcpStream, status: &str, kind: &str, extra: &str, body: &[u8]) {
+    respond_kept(stream, status, kind, extra, "no-store", body).await
+}
+
+/// `cache`: no-store for all but a build's hashed files (`file`), whose name changes with their content.
+async fn respond_kept(stream: &mut TcpStream, status: &str, kind: &str, extra: &str, cache: &str, body: &[u8]) {
     let head = format!(
         "HTTP/1.1 {status}\r\n{extra}Content-Type: {kind}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\n\
-         X-Frame-Options: DENY\r\nContent-Security-Policy: frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+         X-Frame-Options: DENY\r\nContent-Security-Policy: frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: {cache}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(head.as_bytes()).await;
@@ -325,7 +330,9 @@ async fn file(web: &Web, stream: &mut TcpStream, path: &str) {
         },
         None => return refuse(stream, "404 Not Found", "No such file").await,
     };
-    respond(stream, "200 OK", content_type(path), &data).await
+    // A build's hashed file is never asked for again: a page switch waits for no round trip.
+    let cache = if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-store" };
+    respond_kept(stream, "200 OK", content_type(path), "", cache, &data).await
 }
 
 fn content_type(path: &str) -> &'static str {
