@@ -765,6 +765,8 @@ function Rewound({
   const held = useCallback(() => hold(true), [hold]);
   const letGo = useCallback(() => hold(false), [hold]);
   return (
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: the Undo notice pauses its countdown while pointer or focus is on it (WCAG 2.2.1; allowed by the user, 2026-12-04)
+    // biome-ignore lint/a11y/noStaticElementInteractions: the same pause, on the notice's wrapper (allowed by the user, 2026-12-04)
     <div
       className="relative"
       onBlur={letGo}

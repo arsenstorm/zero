@@ -630,6 +630,7 @@ export function Composer({
   );
 
   return (
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: files dropped anywhere on the card attach; a drop target is no control (allowed by the user, 2026-12-04)
     <form
       className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
       onDragEnter={dragEnter}

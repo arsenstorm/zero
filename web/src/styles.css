@@ -223,7 +223,9 @@ textarea {
   }
   /* One scrollbar everywhere, as the Mac's thinScrollbar: thin, its thumb in --thumb. */
   * {
+    /* biome-ignore lint/suspicious/useBaseline: the thin scrollbar's colour, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
     scrollbar-color: var(--thumb) transparent;
+    /* biome-ignore lint/suspicious/useBaseline: the thin scrollbar, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
     scrollbar-width: thin;
   }
 }
@@ -242,6 +244,7 @@ textarea {
   margin-top: 1.2em;
   font-weight: 600;
   line-height: 1.3;
+  /* biome-ignore lint/suspicious/useBaseline: balanced headings, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   text-wrap: balance;
 }
 /* The text's first line at its top, a heading's too: a pad's Edit puts its Markdown's first line in the same place. */
@@ -325,6 +328,7 @@ textarea {
   margin-top: 1.2em;
   font-weight: 600;
   line-height: 1.3;
+  /* biome-ignore lint/suspicious/useBaseline: balanced headings, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   text-wrap: balance;
 }
 .pad-text h1 {
@@ -358,17 +362,20 @@ textarea {
 }
 
 /* A list's soft edge where more is beyond it (fades.ts sets the attributes; the Mac's 16 pt). */
+/* biome-ignore lint/suspicious/useBaseline: the list fade, animated, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
 @property --fade-above {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
+/* biome-ignore lint/suspicious/useBaseline: the list fade, animated, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
 @property --fade-below {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
 .fades {
+  /* biome-ignore lint/suspicious/useBaseline: the list fade, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -448,8 +455,11 @@ textarea {
    baseline, so the words sit in its exact middle at any zoom. A fixed 16 px box left an odd number of screen pixels
    to share, and the browser snaps the box and the letters apart: the words sat half a screen pixel high or low. */
 .task-box {
+  /* biome-ignore lint/suspicious/useBaseline: the dot snapped to whole pixels, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   --gap: round(2.75px, var(--dpx, 1px));
+  /* biome-ignore lint/suspicious/useBaseline: the dot snapped to whole pixels, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   width: calc(round(1cap, var(--dpx, 1px)) + 2 * var(--gap));
+  /* biome-ignore lint/suspicious/useBaseline: the dot snapped to whole pixels, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   height: calc(round(1cap, var(--dpx, 1px)) + 2 * var(--gap));
   vertical-align: calc(-1 * var(--gap));
 }
@@ -535,6 +545,7 @@ textarea {
   font-family: var(--font-sans);
   font-size: 12px;
   color: var(--faint);
+  /* biome-ignore lint/suspicious/useBaseline: no text selected on it, not "widely available" yet; without it the look changes (allowed by the user, 2026-12-04) */
   user-select: none;
   content: attr(data-language);
 }

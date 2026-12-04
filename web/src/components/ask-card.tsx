@@ -396,7 +396,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
         data-more={more || undefined}
         onScroll={measure}
         ref={code}
-        // Focusable, so a keyboard scrolls it too (Safari doesn't make scrolling boxes focusable on its own).
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling output box takes keyboard focus so keys can scroll it (WCAG 2.1.1; Safari won't focus it alone); allowed by the user, 2026-12-04
         tabIndex={0}
       >
         {all || lines.length <= fold ? text : lines.slice(0, fold).join("\n")}
@@ -1059,7 +1059,7 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
           // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
           className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} border-stroke bg-sunk shrink-0 overflow-auto overscroll-contain rounded-xl border px-3 font-mono text-[13px]`}
           ref={box}
-          // Focusable, so a keyboard scrolls it too.
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling output box takes keyboard focus so keys can scroll it (WCAG 2.1.1; Safari won't focus it alone); allowed by the user, 2026-12-04
           tabIndex={0}
         >
           {docked ? (

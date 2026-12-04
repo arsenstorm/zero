@@ -85,7 +85,9 @@ function Shell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* First: public/guard.js hears a file of the page's own that fails to load, from here on. */}
+        {/* biome-ignore lint/performance/noSyncScripts: runs before the first paint, so a missing file never leaves a blank page; inline, the console's script policy refuses it (allowed by the user, 2026-12-04) */}
         <script src="/guard.js" />
+        {/* biome-ignore lint/performance/noSyncScripts: sets the theme before the first paint, so a reload never flashes; inline, the console's script policy refuses it (allowed by the user, 2026-12-04) */}
         <script src="/theme.js" />
         <HeadContent />
       </head>

@@ -195,6 +195,7 @@ export default function FilesPanel({
     );
   }
   return (
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape from anywhere inside closes the files panel, as it bubbles here (allowed by the user, 2026-12-04)
     <aside
       aria-label="The task's files"
       className="bg-page md:border-line fixed inset-0 z-30 flex flex-col pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[min(50%,760px)] md:shrink-0 md:border-l md:pt-0"

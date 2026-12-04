@@ -57,6 +57,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:px-[22px]">
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape from any row inside closes the panel, as it bubbles here (allowed by the user, 2026-12-04) */}
       <section
         aria-label="Issues"
         className={`border-stroke bg-composer pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border ${opened || expanded ? "shadow-card" : ""}`}

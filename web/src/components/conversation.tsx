@@ -1713,6 +1713,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
           {/* Focusable, so a keyboard scrolls it too. */}
           <pre
             className={`border-stroke bg-sunk text-ink max-h-64 overflow-auto overscroll-contain rounded-xl border px-3 py-2 text-[13px] leading-normal ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling output box takes keyboard focus so keys can scroll it (WCAG 2.1.1; Safari won't focus it alone); allowed by the user, 2026-12-04
             tabIndex={0}
           >
             {output}
@@ -2788,6 +2789,7 @@ function CommandOutput({
           {/* Focusable, so a keyboard scrolls it too. */}
           <pre
             className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling output box takes keyboard focus so keys can scroll it (WCAG 2.1.1; Safari won't focus it alone); allowed by the user, 2026-12-04
             tabIndex={0}
           >
             {output.replace(TRAILING_NEWLINE, "")}
