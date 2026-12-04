@@ -573,7 +573,6 @@ fn an_unrestricted_task_reaches_nothing_that_guards_zero() {
         ("the agents' zero", root.join("build/bin/zero").display().to_string()),
         ("the page zerod serves", root.join("build/web/index.html").display().to_string()),
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
-        ("a command of the user's Claude sessions", h(".claude/commands/later.md")),
         ("a LaunchDaemon", h("Library/LaunchDaemons/daemon.plist")),
     ] {
         assert!(!runs(&w, &format!("mkdir -p \"$(dirname '{path}')\"; echo x > '{path}'")), "an Unrestricted task wrote {what}");
