@@ -1,6 +1,6 @@
 // A conversation read as the Mac shows it (ZeroCore's TimelineBlock): your messages, then each turn's work folded
 // under one line with only its answer in full.
-import type { Item } from "./zero";
+import type { Ask, Item } from "./zero";
 
 export type Block =
   | { type: "user"; item: Item }
@@ -155,4 +155,30 @@ export function askNotice(notice: string): AskNotice | null {
   if (notice.startsWith("The user declined your ask ")) return { id: q.id, name, command: false, outcome: "declined", output: q.rest.replace(/^[\s:,.]+/, "").trim() || null };
   if (notice.startsWith("Your ask ") && notice.includes(" expired without an answer")) return { id: q.id, name, command: false, outcome: "expired", output: null };
   return null;
+}
+
+// The ask a step made, when it was the agent asking the user through Zero (`zero run`, `ask`, `approve`), as the
+// Mac's ConversationItem.ask: by its id in what the step printed, else by its words in the command, the first asked
+// from when the step began. `own`: the task's own asks (not a provider approval's copy, a note or a message).
+export function askOf(item: Item, own: Ask[]): Ask | null {
+  const kind = item.kind;
+  if (kind.type !== "command" || !/\bzero (run|ask|approve)\b/.test(kind.command)) return null;
+  const id = /ask ([a-z0-9]{6})/.exec(kind.output)?.[1];
+  const named = id ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`)) : undefined;
+  if (named) return named;
+  const since = (item.at ?? 0) - 5000;
+  const made = own.filter((a) => Date.parse(a.createdAt ?? "") >= since && kind.command.includes((a.kind === "run" ? a.command : null) ?? a.title));
+  return made.sort((a, b) => Date.parse(a.createdAt ?? "") - Date.parse(b.createdAt ?? ""))[0] ?? null;
+}
+
+// What became of an ask, after " · " on its step's line: the Mac's words (AgentAskCard.answered), and "timed out".
+export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
+  if (ask.state === "waiting" || ask.state === "pending") return { words: "waiting on you" };
+  if (ask.state === "running") return { words: "running" };
+  if (ask.state === "declined" || ask.state === "expired") return { words: ask.state };
+  if (ask.kind !== "run") return { words: (ask.choice != null ? ask.options[ask.choice] : null) ?? ask.answer ?? "answered" };
+  if (ask.status === "lost") return { words: "lost", tone: "orange" };
+  if (ask.status === "stopped") return { words: "stopped" };
+  if (ask.status === "timeout") return { words: "timed out" };
+  return ask.exitCode ? { words: `ran, exited ${ask.exitCode}`, tone: "red" } : { words: "ran" };
 }

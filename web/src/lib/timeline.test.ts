@@ -25,3 +25,16 @@ test("Zero's word about a run reads as its command and how it ended", async () =
   expect(notices(`${ran}\nThe user answered your ask b ("Ship it?"): Yes`).length).toBe(2);
   expect(notices("Anything else\nThe user ran your command")).toEqual(["Anything else\nThe user ran your command"]);
 });
+
+test("a step that asked through Zero is found by its ask's id, else by its command", async () => {
+  const { askOf, askState } = await import("./timeline");
+  const step = (command: string, output = "") => ({ id: "i", status: "done", at: 10_000, kind: { type: "command", command, cwd: "/", output } }) as never;
+  const ask = (id: string, over: object = {}) => ({ id, kind: "run", command: "make test", title: "Run a command", state: "answered", options: [], createdAt: new Date(9_000).toISOString(), ...over }) as never;
+  expect(askOf(step("zero run 'make test' --async", "Asked: ask abc123"), [ask("zzz999"), ask("abc123")])).toMatchObject({ id: "abc123" });
+  expect(askOf(step("zero run 'make test'"), [ask("old111", { createdAt: new Date(1_000).toISOString() }), ask("new222")])).toMatchObject({ id: "new222" });
+  expect(askOf(step("make test"), [ask("abc123")])).toBeNull();
+  expect(askState(ask("a", { exitCode: 2 }))).toEqual({ words: "ran, exited 2", tone: "red" });
+  expect(askState(ask("a", { status: "timeout", exitCode: 143 })).words).toBe("timed out");
+  expect(askState(ask("a", { state: "running" })).words).toBe("running");
+  expect(askState(ask("a", { kind: "choice", choice: 1, options: ["Yes", "No"] })).words).toBe("No");
+});

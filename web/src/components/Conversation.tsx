@@ -2,12 +2,12 @@ import { useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, type Block, blocks, from, notices, spoken, stamp, took } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, from, notices, spoken, stamp, took } from "../lib/timeline";
 import { type Held as Waiting, held } from "../lib/message";
 import { providerName } from "../lib/models";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { MessageActions, MessageRowMenu } from "./MessageMenu";
-import { errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
+import { askTask, errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Linked, Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
@@ -493,6 +493,11 @@ function Work({ block, target }: { block: Extract<Block, { type: "work" }>; targ
 
 function StepLine({ item }: { item: Item }) {
   const kind = item.kind;
+  const turn = useContext(Turn);
+  // Read only by a step that could have asked: the others never redraw with the asks.
+  const asking = kind.type === "command" && /\bzero (run|ask|approve)\b/.test(kind.command);
+  const asks = useZero((s) => (asking ? s.asks : null));
+  const asked = asks && turn ? askOf(item, asks.filter((a) => askTask(a) === turn.id && !a.request && a.kind !== "note" && a.kind !== "message")) : null;
   const running = item.status === "running";
   switch (kind.type) {
     case "agent":
@@ -501,6 +506,21 @@ function StepLine({ item }: { item: Item }) {
     case "plan":
       return <p className="line-clamp-3 text-sm text-muted whitespace-pre-wrap">{kind.text}</p>;
     case "command":
+      if (asked) {
+        // The agent asking the user through Zero: that ask in the step's place, as the Mac's ("Asked to run … · ran").
+        const state = askState(asked);
+        const what = asked.kind === "run" ? (asked.command ?? asked.title) : asked.title;
+        return (
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <Icon name={asked.kind === "run" ? "terminal" : "circle-question"} className="size-3.5 shrink-0" />
+            <span className="shrink-0 font-medium">{asked.kind === "run" ? "Asked to run" : "Asked"}</span>
+            <span className={`min-w-0 truncate ${asked.kind === "run" && asked.command ? "font-mono text-[13px]" : ""}`} title={what}>
+              {what.split("\n")[0]}
+            </span>
+            <span className={`shrink-0 ${state.tone === "red" ? "text-red" : state.tone === "orange" ? "text-orange" : ""}`}>· {state.words}</span>
+          </p>
+        );
+      }
       return (
         <p className={`flex items-center gap-2 font-mono text-[13px] ${kind.exitCode ? "text-red" : "text-muted"}`}>
           {running && <Icon name="loader" label="Running" className="size-3.5 shrink-0 animate-spin" />}
