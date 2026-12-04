@@ -31,8 +31,10 @@ export const keys = {
   pick: { does: "Pick an answer in an ask", label: "1–9" },
   takeBack: { does: "Take back your last answer, within Settings › Inbox's time", chord: { key: "Escape" } },
   closePane: { does: "Close the side panel", chord: { key: "Escape" } },
-  nextTask: { does: "Next task in the list", chord: { key: "j" } },
-  previousTask: { does: "Previous task in the list", chord: { key: "k" } },
+  // Never a plain letter: every letter types into the composer (lib/typing.ts). The Mac app has no key for these;
+  // ⌥ with an arrow types no character on any layout.
+  nextTask: { does: "Next task in the list", chord: { key: "ArrowDown", alt: true } },
+  previousTask: { does: "Previous task in the list", chord: { key: "ArrowUp", alt: true } },
   // On a Mac only, as the Mac app's: elsewhere Alt with a digit is the browser's own (its tabs).
   workspace: { does: "Show a workspace, by its place in the rail (on a Mac)", label: "⌥ 1–9" },
   searchBefore: { does: "Settings search: the result before", chord: { key: "ArrowUp" } },

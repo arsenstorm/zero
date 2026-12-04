@@ -110,7 +110,7 @@ export const setSort = (sort: Sort) => (localStorage.setItem(SORT, sort), change
 export const toggleOpened = (lead: string) => change({ ...current(), opened: flip(current().opened, lead, OPENED) });
 export const toggleFolded = (key: string) => change({ ...current(), folded: flip(current().folded, key, FOLDED) });
 
-// Stepping through the list (J and K, the top bar's arrows): the order as it stood when the task open was opened. A
+// Stepping through the list (⌥↓ and ⌥↑, the top bar's arrows): the order as it stood when the task open was opened. A
 // task opened is marked seen and its row moves in the live list (Replied, read, ranks under Replied, unread); going on
 // from its new place passed tasks over or ended the walk at once. `kept`: the order taken as a task opened (`begun`) or
 // stepped to, and that task; it holds while that task is the one open, without the tasks gone since and with those new

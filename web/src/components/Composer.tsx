@@ -189,17 +189,19 @@ export function Composer({
           field: !!(e.target as HTMLElement).closest?.(FIELDS) || !!active?.closest(FIELDS),
           control: !!active?.matches(CONTROLS),
           cover: !!document.querySelector(COVERS),
-          steps: !!session,
+          draft: !!el.value,
           picks: document.querySelectorAll("[data-ask] ol > li").length,
         },
       );
+      // Backspace with nothing to delete does nothing at all (no browser Back).
+      if (e.key === "Backspace" && goes === "nothing" && !el.value && !document.querySelector(COVERS) && !(e.target as HTMLElement).closest?.(FIELDS)) return void e.preventDefault();
       if (goes !== "composer") return;
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [disabled, session]);
+  }, [disabled]);
 
   useImperativeHandle(ref, () => ({
     put(words, images) {

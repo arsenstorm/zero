@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { pageKey } from "../lib/keyboard";
-import { keys, pressed } from "../lib/keys";
+import { keys, mac, pressed, shortcutKeys } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
 import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
@@ -51,7 +51,7 @@ function Name({ text, heading }: { text: string; heading?: boolean }) {
 }
 
 // A task's place in the sidebar's list ("3 / 12") and the steps to the one above and below, in the list's own order
-// (its sort, what's folded or opened); J and K step too. Nothing when the task isn't in the list or is alone in it.
+// (its sort, what's folded or opened); ⌥↓ and ⌥↑ step too. Nothing when the task isn't in the list or is alone in it.
 // The walk under way: the order taken as the open task opened, or at the last step, and that task (lib/order.ts).
 let walk: Walk = null;
 
@@ -95,10 +95,10 @@ export function TaskSteps({ id }: { id: string }) {
       <span className="mr-1.5 text-[13px] text-muted tabular-nums">
         {at + 1} / {order.length}
       </span>
-      <button type="button" aria-label="Previous task" title="Previous task (K)" disabled={at === 0} onClick={() => go(at - 1)} className={`${more} disabled:pointer-events-none disabled:opacity-40`}>
+      <button type="button" aria-label="Previous task" title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`} disabled={at === 0} onClick={() => go(at - 1)} className={`${more} disabled:pointer-events-none disabled:opacity-40`}>
         <Icon name="chevron-down" className="size-4 rotate-180" />
       </button>
-      <button type="button" aria-label="Next task" title="Next task (J)" disabled={at === order.length - 1} onClick={() => go(at + 1)} className={`${more} disabled:pointer-events-none disabled:opacity-40`}>
+      <button type="button" aria-label="Next task" title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`} disabled={at === order.length - 1} onClick={() => go(at + 1)} className={`${more} disabled:pointer-events-none disabled:opacity-40`}>
         <Icon name="chevron-down" className="size-4" />
       </button>
     </>
