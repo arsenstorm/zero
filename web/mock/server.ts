@@ -1135,6 +1135,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   pause: (_ws, r) => (r.sessions.forEach((id: string) => (task(id).paused = true)), board(), r.sessions),
   unpause: (_ws, r) => (r.sessions.forEach((id: string) => ((task(id).paused = false), task(id).status === "idle" && drain(task(id)))), board(), r.sessions),
+  // Its stopped agent started in the background (session.rs resume): idle, ready for the message.
+  resume: (_ws, r) => {
+    const s = task(r.session);
+    if (s.status === "offline") change(s, { type: "status", status: "idle" }), board();
+    return null;
+  },
   restartAgent: (_ws, r) => (task(r.session), null),
   setParent: (_ws, r) => {
     const s = task(r.session);

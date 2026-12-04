@@ -22,7 +22,7 @@ import { shownState, taskGone } from "../lib/board";
 import { workerState } from "../lib/sidebar";
 import { agents, startable } from "../lib/agents";
 import { forTask, type Kept } from "../lib/kept";
-import { sentOn, taskDraft } from "../lib/message";
+import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
 import {
@@ -113,8 +113,15 @@ function TaskPage() {
     return Promise.resolve();
   }
   // Its unsent words, kept by task: back in the box after another task was open, or a reload.
-  const draft = useMemo(() => taskDraft(id), [id]);
-  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void; focus: () => void }>(null);
+  // Typing in it is doing something in it: its reply is seen; and a task whose agent has stopped is started (once a
+  // minute at most, never a paused one), so the message goes the moment it's sent. As the Mac's `opened` and `warm`.
+  const warmed = useRef(0);
+  const typed = useRef<(text: string) => void>(() => {});
+  const draft = useMemo(() => {
+    const kept = taskDraft(id);
+    return { ...kept, set: (text: string) => (kept.set(text), typed.current(text)) };
+  }, [id]);
+  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; quote: (text: string) => void; take: (text: string) => void; focus: () => void }>(null);
   // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
   // out of the box if it's still as it came back.
   const navigate = useNavigate();
@@ -226,6 +233,14 @@ function TaskPage() {
   const busy = working || conversation?.status === "waiting";
   // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.
   const paused = state === "paused";
+  typed.current = (text) => {
+    zero.markSeen(id);
+    if (!text || conversation?.status !== "offline" || paused || away || lost || Date.now() - warmed.current < 60_000) return;
+    warmed.current = Date.now();
+    zero.call("resume", { session: id }).catch(() => {});
+  };
+  // A message of the user's its CLI holds, not yet read by the model: Stop lets it start the next turn.
+  const waiting = !!conversation?.items.some((i) => heldMessage(i, conversation.items));
   // The docked ask card lies over the conversation's end: its height is kept under the last row, and it sinks as the
   // page is scrolled up (the foot's `--below`).
   const foot = useRef<HTMLDivElement>(null);
@@ -281,7 +296,7 @@ function TaskPage() {
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Skeleton data={conversation ?? null} sample={sampleConversation} label="Loading the conversation" className={fills}>
               {(shown) => (
-                <Quoting.Provider value={(text) => composer.current?.put(text, [])}>
+                <Quoting.Provider value={(text) => composer.current?.quote(text)}>
                   <Conversation conversation={shown} sending={mine} rewinds={away ? undefined : rewinds} endRoom={dockRoom} onBelow={(px) => foot.current?.style.setProperty("--below", `${px}px`)} />
                 </Quoting.Provider>
               )}
@@ -357,6 +372,7 @@ function TaskPage() {
                 draft={draft}
                 label="Message"
                 tight
+                stopTip={waiting ? "Stop. Your waiting message starts the next turn" : undefined}
                 placeholder={
                   lost
                     ? "Can't reach your machine. What you type stays here"
@@ -364,8 +380,8 @@ function TaskPage() {
                       ? `${macName} is offline${since ? ` since ${since}` : ""}`
                       : paused
                         ? "Send to resume it, or queue your message"
-                      : working
-                        ? "Steer it while it works"
+                      : busy
+                        ? conversation?.provider === "opencode" ? "OpenCode answers one message at a time" : "Steer it while it works"
                         : "Reply"
                 }
                 disabled={away || lost}

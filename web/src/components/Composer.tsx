@@ -21,6 +21,7 @@ export function Composer({
   onSend,
   onQueue,
   onStop,
+  stopTip,
   confirm,
   ref,
   autoFocus,
@@ -37,11 +38,14 @@ export function Composer({
   onSend: (text: string, images: string[], previews: string[]) => Promise<unknown>;
   onQueue?: (text: string, images: string[], previews: string[]) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
+  // Stop's tip, when it says more than "Stop" (a message of the user's waits in the CLI).
+  stopTip?: string;
   // Asked before the words leave the box (a paused task: resume, or queue); false keeps them there.
   confirm?: () => Promise<boolean>;
   // `put`: words (and kept images, by path and preview) back into the box, before what's written there.
   // `take`: those words out of the box again, if it still holds just them (a rewind undone).
-  ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void; focus: () => void }>;
+  // `quote`: words after what's written there, a blank line between (the Mac's DraftBox.quote).
+  ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void; quote: (text: string) => void; take: (text: string) => void; focus: () => void }>;
   autoFocus?: boolean;
   children?: ReactNode;
   label: string;
@@ -94,6 +98,8 @@ export function Composer({
   const [cut, setCut] = useState<Cut>("none");
   // More words above or below what the box shows.
   const [edges, setEdges] = useState<Cut>("none");
+  // Files dragged over the card (enters less leaves, as children fire both).
+  const [dropping, setDropping] = useState(0);
   // As the row or what's in it changes size (a longer model name, a turned phone).
   useEffect(() => {
     const row = picks.current;
@@ -204,6 +210,10 @@ export function Composer({
   }, [disabled]);
 
   useImperativeHandle(ref, () => ({
+    quote(words) {
+      setText(text ? `${text}\n\n${words}` : words);
+      box.current?.focus();
+    },
     put(words, images) {
       const back = images.map(({ path, preview }) => byPath(path, preview));
       // Their images before those attached here: these tokens count on from them.
@@ -259,9 +269,14 @@ export function Composer({
   return (
     <form
       onSubmit={submit}
-      onClick={(e) => e.target === e.currentTarget && box.current?.focus()}
+      // The whole card focuses the words, as the Mac's: its buttons, fields and tiles keep their own clicks.
+      onClick={(e) => !(e.target as HTMLElement).closest("button, a, input, textarea, li, [role=combobox]") && box.current?.focus()}
       onDragOver={(e) => upload && e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
+      onDragEnter={(e) => upload && e.dataTransfer.types.includes("Files") && setDropping((n) => n + 1)}
+      onDragLeave={() => setDropping((n) => Math.max(0, n - 1))}
       onDrop={(e) => {
+        setDropping(0);
         if (!upload || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         attach(e.dataTransfer.files);
@@ -273,7 +288,7 @@ export function Composer({
           {shown.map((a) => (
             <li key={a.id} className="group/tile relative size-[72px] shrink-0" title={a.error ?? a.file.name}>
               {a.file.type.startsWith("video/") ? (
-                <video src={a.preview} muted playsInline preload="metadata" className="size-full rounded-[10px] border border-stroke object-cover" />
+                <VideoTile src={a.preview} />
               ) : (
                 // Not come yet (a draft's, by its path): its place kept, no broken image.
                 a.preview ? <img src={a.preview} alt={a.file.name} className="size-full rounded-[10px] border border-stroke object-cover" /> : <span role="img" aria-label={a.file.name} className="block size-full rounded-[10px] border border-stroke bg-selected" />
@@ -379,7 +394,7 @@ export function Composer({
             >
               <Icon name="media-stop" fill="glyph" className="size-3" />
             </TooltipTrigger>
-            <TooltipContent>{mac ? "Stop ⌘." : "Stop Ctrl+."}</TooltipContent>
+            <TooltipContent>{`${stopTip ?? "Stop"} ${mac ? "⌘." : "Ctrl+."}`}</TooltipContent>
           </Tooltip>
         ) : (
           <Tooltip>
@@ -398,7 +413,30 @@ export function Composer({
           </Tooltip>
         )}
       </div>
+      {dropping > 0 && (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] bg-composer/90 text-[13px] font-medium text-blue ring-[1.5px] ring-blue ring-inset dark:text-ink dark:ring-ink">
+          Drop to attach
+        </span>
+      )}
     </form>
+  );
+}
+
+// A video's tile, as the Mac's VideoBadge: a play mark over it, and its length once its metadata is read.
+function VideoTile({ src }: { src: string }) {
+  const [seconds, setSeconds] = useState<number | null>(null);
+  return (
+    <>
+      <video src={src} muted playsInline preload="metadata" onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setSeconds(e.currentTarget.duration)} className="size-full rounded-[10px] border border-stroke object-cover" />
+      <span className="pointer-events-none absolute inset-0 m-auto flex size-[30px] items-center justify-center rounded-full bg-black/55 text-white">
+        <Icon name="media-play" fill="glyph" className="size-[13px]" />
+      </span>
+      {seconds !== null && (
+        <span className="pointer-events-none absolute right-[5px] bottom-[5px] rounded-full bg-black/55 px-[5px] py-px text-[10px] font-semibold text-white tabular-nums">
+          {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, "0")}
+        </span>
+      )}
+    </>
   );
 }
 
