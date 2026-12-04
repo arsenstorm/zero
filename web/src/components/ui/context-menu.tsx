@@ -1,3 +1,4 @@
+import { openTab } from "../../lib/links";
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
 import { Children, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
@@ -97,7 +98,7 @@ function copyImage(src: string) {
 async function saveImage({ src, name }: { src: string; name: string }) {
   const own = /^(data|blob):/.test(src) || new URL(src, location.href).origin === location.origin;
   const href = own ? src : await fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b), () => null);
-  if (!href) return void open(src, "_blank", "noopener");
+  if (!href) return openTab(src);
   Object.assign(document.createElement("a"), { href, download: name }).click();
   if (!own) setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
@@ -115,7 +116,7 @@ function ContentItems({ content }: { content: Offered }) {
       )}
       {href && (
         <>
-          <DropdownMenuItem onClick={() => open(href, "_blank", "noopener")}>
+          <DropdownMenuItem onClick={() => openTab(href)}>
             <Icon name="arrow-up-right" />
             Open in new tab
           </DropdownMenuItem>

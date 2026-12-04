@@ -1,30 +1,16 @@
-import { useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, createContext, type ElementType, type HTMLAttributes, useContext, useEffect, useMemo, useState } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { loopMentions, type PadSection, padAddresses, padHref } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
+import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 
 type Hast = { tagName?: string; properties?: Record<string, unknown>; children?: Hast[]; position?: { start: { line: number } } };
 type Node = { node?: Hast };
 
-// A zero://pad link opens the pad here, in the page; any other as a link does.
-function PadLink({ node: _, href, ...rest }: ComponentProps<"a"> & Node) {
-  const navigate = useNavigate();
-  if (!href?.startsWith("/pads/")) return <a href={href} {...rest} />;
-  return (
-    <a
-      href={href}
-      {...rest}
-      onClick={(e) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-        e.preventDefault();
-        navigate({ href });
-      }}
-    />
-  );
-}
+// Where a link opens is Anchor's to say (lib/links): a pad or a page of Zero's here, another site in a new tab.
+const ProseLink = ({ node: _, ...rest }: ComponentProps<"a"> & Node) => <Anchor {...rest} />;
 
 // A pad's headings by their line, as zerod read them: a heading takes its section's anchor, so #section reaches it.
 // Only the ones zerod counts get one (a setext heading or one in a quote has none), so none drifts.
@@ -78,9 +64,9 @@ export function Linked({ text }: { text: string }) {
     const [, words, href] = (i % 2 && piece.match(/^\[(.+)\]\((.+)\)$/)) || [];
     return href ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
-      <a key={i} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink">
+      <Anchor key={i} href={href} className="font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink">
         {words}
-      </a>
+      </Anchor>
     ) : (
       piece
     );
@@ -147,7 +133,7 @@ const components: Components = {
   th: auto("th"),
   span: Mention,
   pre: Block,
-  a: PadLink,
+  a: ProseLink,
   // Its own state per address: a pad written again under it shows the new picture, not the last one.
   img: (props: ComponentProps<"img"> & Node) => <Picture key={String(props.src)} {...props} />,
   input: TaskBox,

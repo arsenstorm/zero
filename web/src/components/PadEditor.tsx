@@ -1,5 +1,6 @@
 // A pad's text, written in as it reads: no Markdown shown, though "# ", "- " and "**…**" typed still make what they
 // mean. A file of its own, loaded by the pad's page alone: the editor is most of that page's weight.
+import { linkOf, openTab } from "../lib/links";
 import { useNavigate } from "@tanstack/react-router";
 import { Extension } from "@tiptap/core";
 import { TaskItem } from "@tiptap/extension-list";
@@ -9,7 +10,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { type Editor, EditorContent, NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { docOf, PadImage, padNodes, textOf } from "../lib/padDoc";
-import { address, mention, padHref, slugOf } from "../lib/pads";
+import { address, mention, slugOf } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
 import { Picture, TickBox } from "./Prose";
 
@@ -63,7 +64,6 @@ function shown(doc: DocNode, folded: string) {
   return DecorationSet.create(doc, found);
 }
 
-const opens = /^(https?:|mailto:)/i;
 
 export type PadEditorProps = {
   /** The pad's Markdown, without its folded title line. */
@@ -180,8 +180,9 @@ export default function PadEditor(props: PadEditorProps) {
         const href = (e.target as Element).closest("a")?.getAttribute("href");
         if (!href) return;
         e.preventDefault();
-        if (href.startsWith("zero://pad/")) navigate({ href: padHref(href) });
-        else if (opens.test(href)) open(href, "_blank", "noopener");
+        const link = linkOf(href, location.origin);
+        if (link?.place === "page") navigate({ href: link.to });
+        else if (link?.place === "tab") openTab(link.href);
       }}
     >
       <EditorContent editor={editor} />

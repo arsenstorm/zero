@@ -1,3 +1,4 @@
+import { Anchor } from "../components/ui/anchor";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { LaterMenu, pickUp, resume } from "../components/Later";
@@ -115,9 +116,9 @@ function Item({ id }: { id: string }) {
                         // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
                         <li key={link} className="truncate pb-1">
                           {/^https?:\/\//.test(link) ? (
-                            <a href={link} target="_blank" rel="noreferrer" className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
+                            <Anchor href={link} className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
                               {link}
-                            </a>
+                            </Anchor>
                           ) : (
                             link
                           )}

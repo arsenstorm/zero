@@ -1,3 +1,5 @@
+import { Anchor } from "./ui/anchor";
+import { openTab } from "../lib/links";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -888,7 +890,7 @@ export function LinearSettings() {
   async function connect() {
     const url = await run("connect Linear", zero.connectLinear());
     if (!url) return;
-    window.open(url, "_blank", "noopener");
+    openTab(url);
     setWaiting(true);
   }
   return (
@@ -1002,10 +1004,10 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">1. Make Zero's app in the workspace: Create, then Install to Workspace.</span>
-            <a href={slackAppUrl(posts)} target="_blank" rel="noreferrer" className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
+            <Anchor href={slackAppUrl(posts)} className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
               Open Slack
               <Icon name="arrow-up-right" className="ml-0.5 inline size-3.5 align-[-2px]" />
-            </a>
+            </Anchor>
           </div>
           <label className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">2. Paste its User OAuth Token.</span>

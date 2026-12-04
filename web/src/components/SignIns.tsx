@@ -1,3 +1,4 @@
+import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { useShape } from "../lib/shape";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -763,9 +764,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                   ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
                   : `1. Sign in on ${name}'s page, in a new tab.`}
               </span>
-              <a href={started.page!} target="_blank" rel="noreferrer" className={`self-start ${link}`}>
+              <Anchor href={started.page!} className={`self-start ${link}`}>
                 Open {name}'s sign-in page
-              </a>
+              </Anchor>
             </li>
             {flow === "codex" ? (
               <li className="flex flex-col gap-1.5">

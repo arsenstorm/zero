@@ -1,3 +1,4 @@
+import { Anchor } from "./ui/anchor";
 import { type FormEvent, useEffect, useState } from "react";
 import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
@@ -336,10 +337,10 @@ function SignIn({ name, page, relayed, onClose }: { name: string; page: string; 
               : "The page answers Zero on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
           </DialogDescription>
         </div>
-        <a href={page} target="_blank" rel="noreferrer" className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
+        <Anchor href={page} className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
           Open the sign-in page
           <Icon name="arrow-up-right" className="ml-0.5 inline size-3.5 align-[-2px]" />
-        </a>
+        </Anchor>
         <div className="flex justify-end">
           <DialogClose className={button}>Done</DialogClose>
         </div>

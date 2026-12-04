@@ -1,3 +1,4 @@
+import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { age, boardState, counts, kept, sorted } from "../lib/issues";
@@ -204,9 +205,9 @@ const None = () => <span className="text-faint">–</span>;
 function Pr({ url }: { url: string }) {
   const [, repo, number] = url.match(/\/([^/]+)\/pull\/(\d+)/) ?? [];
   return (
-    <a href={url} target="_blank" rel="noreferrer" title={url} onClick={(e) => e.stopPropagation()} className="shrink-0 truncate font-medium underline decoration-muted decoration-dashed underline-offset-[3px]">
+    <Anchor href={url} title={url} onClick={(e) => e.stopPropagation()} className="shrink-0 truncate font-medium underline decoration-muted decoration-dashed underline-offset-[3px]">
       {repo ? `${repo}#${number}` : url}
-    </a>
+    </Anchor>
   );
 }
 
