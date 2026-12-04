@@ -185,7 +185,9 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
               {(list) => {
                 const folders = words ? [] : list.folders.filter((f) => parentOf(f) === folder);
                 const pads = (words ? list.pads.filter((p) => `${p.title}\n${p.folder}`.toLowerCase().includes(words)) : list.pads.filter((p) => p.folder === folder)).sort(byTitle);
-                if (!folders.length && !pads.length) return <p className="pt-6 text-center text-sm text-faint">{words ? "No scratchpads match" : folder ? "This folder is empty" : "No scratchpads here"}</p>;
+                // A folder the address names that isn't there (renamed, or its last pad moved out): said as gone.
+                const gone = !!folder && !list.folders.some((f) => within(f, folder)) && !list.pads.some((p) => within(p.folder, folder));
+                if (!folders.length && !pads.length) return <p className="pt-6 text-center text-sm text-faint">{words ? "No scratchpads match" : gone ? "No such folder" : folder ? "This folder is empty" : "No scratchpads here"}</p>;
                 return (
                   <ul aria-label="Scratchpads" className={look.list}>
                     {folders.map((f) => {
