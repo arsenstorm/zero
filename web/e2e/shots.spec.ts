@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { must } from "../src/lib/must";
 import { marks, streamed } from "./streamed";
+import { inTurn } from "./wait";
 
 const UNRESTRICTED = /^Unrestricted/u;
 const AUTO = /^Auto/u;
@@ -107,15 +108,18 @@ test("screens", async ({ page }) => {
   await shot(page, "selector-model");
   // Each agent's, found by typing: the details follow the highlighted row, nothing picked yet.
   const search = page.getByLabel("Search models");
-  for (const [words, name, shownAgent] of [
-    ["gpt", "GPT-6.1", "codex"],
-    ["glm", "glm-5.3", "opencode"],
-  ]) {
-    await search.fill(words);
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByLabel(`${name} details`)).toBeVisible();
-    await shot(page, `selector-${shownAgent}`);
-  }
+  await inTurn(
+    [
+      ["gpt", "GPT-6.1", "codex"],
+      ["glm", "glm-5.3", "opencode"],
+    ],
+    async ([words, name, shownAgent]) => {
+      await search.fill(words);
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByLabel(`${name} details`)).toBeVisible();
+      await shot(page, `selector-${shownAgent}`);
+    }
+  );
   await search.fill("");
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
@@ -237,7 +241,7 @@ test("screens", async ({ page }) => {
   // On touch, a finger's 44 px for each of a row's buttons.
   if (test.info().project.name === "phone") {
     const queue = page.getByRole("region", { name: "Queued" });
-    for (const queued of await queue.getByRole("button").all()) {
+    await inTurn(await queue.getByRole("button").all(), async (queued) => {
       const hit = await queued.evaluate((el) =>
         Math.max(
           el.getBoundingClientRect().height,
@@ -248,7 +252,7 @@ test("screens", async ({ page }) => {
         hit,
         `${(await queued.getAttribute("aria-label")) ?? (await queued.textContent())}'s tap area`
       ).toBeGreaterThanOrEqual(44);
-    }
+    });
   }
   // Stop's key, on hover (a pointer's only: touch has no hover).
   if (test.info().project.name !== "phone") {
@@ -473,7 +477,7 @@ async function openTask(page: Page, name: RegExp, workspace: string) {
 // edges not clipped by the card's scroll or covered by the composer).
 async function choicesSeen(page: Page) {
   const viewport = must(page.viewportSize(), "The viewport");
-  for (const name of ["Allow", "Deny", "Deny and stop"]) {
+  await inTurn(["Allow", "Deny", "Deny and stop"], async (name) => {
     const button = page.getByRole("button", { name, exact: true });
     const box = must(await button.boundingBox(), `${name}'s box`);
     expect(box.y, `${name} below the top`).toBeGreaterThanOrEqual(0);
@@ -487,7 +491,7 @@ async function choicesSeen(page: Page) {
       );
     });
     expect(seen, `${name} in view`).toBe(true);
-  }
+  });
 }
 
 // From anywhere but this machine (the console), zerod takes no code: the page says to open its pair link.
@@ -660,52 +664,58 @@ test("settings", async ({ page, isMobile }) => {
     ).toBeVisible();
   }
   const dialog = page.getByRole("dialog");
-  for (const name of [
-    "inbox",
-    "agents",
-    "devices",
-    "mcp",
-    "workspaces",
-    "github",
-    "linear",
-    "slack",
-  ]) {
-    await page.goto(`/settings/${name}`);
-    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
-    await expect(
-      page.getByRole("main").getByRole("list").first()
-    ).toBeVisible();
-    // Inbox's Notifications don't wait on zerod: its Answers do.
-    if (name === "inbox") {
-      await expect(page.getByText("Undo an answer")).toBeVisible();
+  await inTurn(
+    [
+      "inbox",
+      "agents",
+      "devices",
+      "mcp",
+      "workspaces",
+      "github",
+      "linear",
+      "slack",
+    ],
+    async (name) => {
+      await page.goto(`/settings/${name}`);
+      await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+      await expect(
+        page.getByRole("main").getByRole("list").first()
+      ).toBeVisible();
+      // Inbox's Notifications don't wait on zerod: its Answers do.
+      if (name === "inbox") {
+        await expect(page.getByText("Undo an answer")).toBeVisible();
+      }
+      if (name === "agents") {
+        await page.getByRole("button", { name: "Show" }).click();
+      }
+      await shot(page, `settings-${name}`);
     }
-    if (name === "agents") {
-      await page.getByRole("button", { name: "Show" }).click();
-    }
-    await shot(page, `settings-${name}`);
-  }
+  );
   // Notifications in each of Chrome's answers (headless Chromium says "denied" whatever it's granted, so it's stood in
   // for): not asked yet, Allow…; allowed, a switch. Blocked is the shot above.
   await page.addInitScript(() => {
     const state = () => sessionStorage.getItem("shot.permission") ?? "default";
     Object.defineProperty(Notification, "permission", { get: state });
   });
-  for (const [permission, name, control] of [
-    ["default", "settings-inbox-ask", "button"],
-    ["granted", "settings-inbox-on", "switch"],
-  ] as const) {
-    await page.evaluate(
-      (p) => sessionStorage.setItem("shot.permission", p),
-      permission
-    );
-    await page.goto("/settings/inbox");
-    await expect(
-      page.getByRole(control, {
-        name: control === "button" ? "Allow…" : "Show notifications",
-      })
-    ).toBeVisible();
-    await shot(page, name);
-  }
+  await inTurn(
+    [
+      ["default", "settings-inbox-ask", "button"],
+      ["granted", "settings-inbox-on", "switch"],
+    ] as const,
+    async ([permission, name, control]) => {
+      await page.evaluate(
+        (p) => sessionStorage.setItem("shot.permission", p),
+        permission
+      );
+      await page.goto("/settings/inbox");
+      await expect(
+        page.getByRole(control, {
+          name: control === "button" ? "Allow…" : "Show notifications",
+        })
+      ).toBeVisible();
+      await shot(page, name);
+    }
+  );
   await page.goto("/settings/mcp");
   await page.getByRole("button", { name: "More for CVE lookup" }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();

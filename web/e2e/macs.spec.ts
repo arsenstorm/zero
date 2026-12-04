@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { must } from "../src/lib/must";
+import { inTurn } from "./wait";
 
 const WORK = /Work/u;
 const ZERO_PAIR = /^zero:\/\/pair\?/u;
@@ -44,9 +45,9 @@ test.beforeAll(async ({ browser }) => {
   const macA = must(process.env.MAC_A, "MAC_A");
   const macB = must(process.env.MAC_B, "MAC_B");
   contexts = [await own(macA), await own(macB)];
-  for (const c of contexts) {
+  await inTurn(contexts, async (c) => {
     await c.grantPermissions(["clipboard-read", "clipboard-write"]);
-  }
+  });
   a = await paired(contexts[0], macA, "a");
   b = await paired(contexts[1], macB, "b");
 });
@@ -61,10 +62,10 @@ const theirs = () =>
 
 // A copies a link at Work; B takes it at `level` (what A may do on B). Both pages show one code; Add on both.
 async function link(level: "Work" | "Watch") {
-  for (const page of [a, b]) {
+  await inTurn([a, b], async (page) => {
     await page.goto("/settings/devices");
     await page.getByRole("button", { name: "Add device" }).click();
-  }
+  });
   const mac = (page: Page) =>
     page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await expect(mac(a).getByRole("radio", { name: WORK })).toBeChecked();
@@ -97,14 +98,14 @@ async function link(level: "Work" | "Watch") {
     .getByRole("dialog")
     .getByRole("button", { name: "Add", exact: true })
     .click();
-  for (const page of [a, b]) {
+  await inTurn([a, b], async (page) => {
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
     await expect(
       rows(page)
         .filter({ hasText: name })
         .filter({ hasNotText: "This machine" })
     ).toHaveCount(1);
-  }
+  });
 }
 
 test("A links B: the same code on both pages, then each lists the other by its name", async () => {
@@ -208,10 +209,10 @@ test("A removes B: both forget each other, and B's tasks leave A's list", async 
 });
 
 test("a link copied, then another level picked: the first is withdrawn, and B is refused it", async () => {
-  for (const page of [a, b]) {
+  await inTurn([a, b], async (page) => {
     await page.goto("/settings/devices");
     await page.getByRole("button", { name: "Add device" }).click();
-  }
+  });
   const mac = (page: Page) =>
     page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await mac(a).getByRole("button", { name: "Copy link" }).click();
@@ -225,9 +226,9 @@ test("a link copied, then another level picked: the first is withdrawn, and B is
     "The other Mac refused the code",
     { timeout: 20_000 }
   );
-  for (const page of [a, b]) {
+  await inTurn([a, b], async (page) => {
     await page.keyboard.press("Escape");
-  }
+  });
 });
 
 test("B links A at Watch: A reads B's task; its message is refused with zerod's words", async () => {

@@ -40,18 +40,34 @@ export async function readUntil(
 }
 
 /** Runs `step` on each item in turn, each after the last one ended. */
-export async function inTurn<T>(
-  items: readonly T[],
+export function inTurn<T>(
+  items: Iterable<T>,
   step: (item: T) => Promise<unknown>
 ): Promise<void> {
-  const [first, ...rest] = items;
-  if (items.length === 0) {
-    return;
-  }
-  await step(first as T);
-  return inTurn(rest, step);
+  const list = [...items];
+  const from = async (at: number): Promise<void> => {
+    if (at >= list.length) {
+      return;
+    }
+    await step(list[at] as T);
+    return from(at + 1);
+  };
+  return from(0);
 }
 
 /** 0, 1, … `count - 1`. */
 export const upTo = (count: number, from = 0) =>
   Array.from({ length: count - from }, (_, i) => from + i);
+
+/** Looks up to `tries` times, `every` ms apart, until `done()`; it never fails itself: the check after it says why. */
+export async function lookFor(
+  done: () => boolean,
+  tries: number,
+  every: number
+): Promise<void> {
+  if (tries <= 0 || done()) {
+    return;
+  }
+  await sleep(every);
+  return lookFor(done, tries - 1, every);
+}

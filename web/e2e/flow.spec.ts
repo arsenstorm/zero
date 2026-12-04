@@ -5,6 +5,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { must } from "../src/lib/must";
 import { marks, streamed } from "./streamed";
+import { inTurn, upTo } from "./wait";
 
 const NEW_PAGE_CHUNK =
   /\/(?<chunk>assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u;
@@ -213,14 +214,14 @@ async function pairWithCode(tasks: Locator) {
       request.onsuccess = () => resolve(request.result);
     });
     const exports: string[] = [];
-    for (const format of ["pkcs8", "jwk"] as const) {
+    await inTurn(["pkcs8", "jwk"] as const, async (format) => {
       exports.push(
         await crypto.subtle.exportKey(format, key.privateKey).then(
           () => "exported",
           (e: Error) => e.name
         )
       );
-    }
+    });
     return {
       extractable: key.privateKey.extractable,
       exports,
@@ -518,7 +519,7 @@ test("images sent with a message", async () => {
   await page.reload();
   const kept = page.locator("[data-user] img");
   await expect(kept).toHaveCount(4);
-  for (const img of await kept.all()) {
+  await inTurn(await kept.all(), async (img) => {
     await expect(img).toHaveAttribute("src", DATA_IMAGE_JPEG_BASE);
     expect(
       await img.evaluate(
@@ -526,7 +527,7 @@ test("images sent with a message", async () => {
       ),
       "drawn"
     ).toBe(true);
-  }
+  });
 });
 
 // A task started with an image: New task's box takes it as the task's own does, and the first message shows it.
@@ -1053,18 +1054,21 @@ test("queue while it works: delete, edit, steer", async () => {
   const said = (words: string) =>
     page.getByRole("main").locator("[data-user]", { hasText: words });
   // Enter, or the button (on touch, Enter is a new line).
-  for (const words of ["First in line", "Second in line", "Third in line"]) {
-    await box.fill(words);
-    await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
-    if (words.startsWith("Second")) {
-      await page.getByRole("button", { name: "Queue" }).click();
-    } else {
-      await box.press("Enter");
+  await inTurn(
+    ["First in line", "Second in line", "Third in line"],
+    async (words) => {
+      await box.fill(words);
+      await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
+      if (words.startsWith("Second")) {
+        await page.getByRole("button", { name: "Queue" }).click();
+      } else {
+        await box.press("Enter");
+      }
+      await expect(
+        strip.getByRole("listitem").filter({ hasText: words })
+      ).toBeVisible();
     }
-    await expect(
-      strip.getByRole("listitem").filter({ hasText: words })
-    ).toBeVisible();
-  }
+  );
   await expect(box).toHaveValue("");
   await expect(said("First in line")).toHaveCount(0);
 
@@ -1325,21 +1329,27 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await expect(page.getByRole("main").getByText(A_SLOW_REPLY_THE)).toBeVisible({
     timeout: 20_000,
   });
-  for (const [pick, value] of [
-    [permissions, "Auto"],
-    [modelPick, model],
-  ] as const) {
-    await expect(pick).not.toHaveAttribute("title", "From the next turn");
-    await expect(pick).toHaveText(value);
-  }
+  await inTurn(
+    [
+      [permissions, "Auto"],
+      [modelPick, model],
+    ] as const,
+    async ([pick, value]) => {
+      await expect(pick).not.toHaveAttribute("title", "From the next turn");
+      await expect(pick).toHaveText(value);
+    }
+  );
   await effortIs("Medium");
   await page.reload();
-  for (const [pick, value] of [
-    [permissions, "Auto"],
-    [modelPick, model],
-  ] as const) {
-    await expect(pick).toHaveText(value);
-  }
+  await inTurn(
+    [
+      [permissions, "Auto"],
+      [modelPick, model],
+    ] as const,
+    async ([pick, value]) => {
+      await expect(pick).toHaveText(value);
+    }
+  );
   await effortIs("Medium");
   // New task's picks, kept in this browser, back to none for the tests after this one.
   await page.evaluate(() => {
@@ -1825,13 +1835,13 @@ test("a long conversation's earlier messages load above, without a jump", async 
     page.getByRole("main").getByText("Fake reply to: m1 of a long one")
   ).toBeVisible();
   // Past the 40 items a task opens with: two each, a message and its reply.
-  for (let n = 2; n <= 26; n += 1) {
+  await inTurn(upTo(26 + 1, 2), async (n) => {
     await message.fill(`m${n} of a long one`);
     await message.press("Enter");
     await expect(
       page.getByRole("main").getByText(`Fake reply to: m${n} of a long one`)
     ).toBeVisible();
-  }
+  });
   // Opened again, it has only its latest items; the first message isn't there yet.
   await page.reload();
   await expect(
@@ -2361,22 +2371,25 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await shot(page, "accounts");
 
   // Remove, asked first; each one this test added goes.
-  for (const [list, row, name] of [
-    [claude, key, "Web key"],
-    [openCode, router, "OpenRouter"],
-    [claude, token, "Claude"],
-    [codex, login, null],
-  ] as const) {
-    const before = await accountsIn(list).count();
-    await row.getByRole("button", { name: MORE_FOR }).click();
-    await page.getByRole("menuitem", { name: "Remove" }).click();
-    if (name) {
-      await expect(dialog.getByRole("heading")).toHaveText(`Remove ${name}?`);
+  await inTurn(
+    [
+      [claude, key, "Web key"],
+      [openCode, router, "OpenRouter"],
+      [claude, token, "Claude"],
+      [codex, login, null],
+    ] as const,
+    async ([list, row, name]) => {
+      const before = await accountsIn(list).count();
+      await row.getByRole("button", { name: MORE_FOR }).click();
+      await page.getByRole("menuitem", { name: "Remove" }).click();
+      if (name) {
+        await expect(dialog.getByRole("heading")).toHaveText(`Remove ${name}?`);
+      }
+      await dialog.getByRole("button", { name: "Remove" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(accountsIn(list)).toHaveCount(before - 1);
     }
-    await dialog.getByRole("button", { name: "Remove" }).click();
-    await expect(dialog).toBeHidden();
-    await expect(accountsIn(list)).toHaveCount(before - 1);
-  }
+  );
   if (!process.env.ZERO_URL) {
     await op({ op: "defaultSignIn", signin: { cli: "claude", id: "c-work" } });
   }

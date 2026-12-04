@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import * as Bun from "bun";
 import { must } from "../src/lib/must";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
+import { inTurn, lookFor } from "./wait";
 
 const idb = webkitIndexedDB();
 const kept = new Map<string, string>();
@@ -156,13 +157,11 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
-  for (
-    let i = 0;
-    i < 100 && !heard.some((m) => m.type === "up" || m.type === "down");
-    i += 1
-  ) {
-    await Bun.sleep(100);
-  }
+  await lookFor(
+    () => heard.some((m) => m.type === "up" || m.type === "down"),
+    100,
+    100
+  );
   expect(heard.find((m) => m.type === "up" || m.type === "down")).toEqual({
     type: "up",
   });
@@ -170,9 +169,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     type: "line",
     text: JSON.stringify({ op: "devices", id: "mine" }),
   });
-  for (let i = 0; i < 50 && !heard.some((m) => m.type === "line"); i += 1) {
-    await Bun.sleep(100);
-  }
+  await lookFor(() => heard.some((m) => m.type === "line"), 50, 100);
   const answer = JSON.parse(heard.find((m) => m.type === "line").text);
   expect(answer).toMatchObject({ id: "mine", ok: true });
   expect(answer.result.find((d: { you: boolean }) => d.you).key).toBe(
@@ -189,9 +186,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     type: "line",
     text: JSON.stringify({ op: "subscribe", lazy: true, id: "first" }),
   });
-  for (let i = 0; i < 50 && !board(heard); i += 1) {
-    await Bun.sleep(100);
-  }
+  await lookFor(() => board(heard), 50, 100);
   expect(board(heard)).toBe(true);
   const second = new MessageChannel();
   serve(second.port2);
@@ -199,16 +194,12 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   second.port1.onmessage = (event) => heard2.push(event.data);
   second.port1.start();
   second.port1.postMessage({ type: "open" });
-  for (let i = 0; i < 20 && !heard2.some((m) => m.type === "up"); i += 1) {
-    await Bun.sleep(50);
-  }
+  await lookFor(() => heard2.some((m) => m.type === "up"), 20, 50);
   second.port1.postMessage({
     type: "line",
     text: JSON.stringify({ op: "subscribe", lazy: true, id: "second" }),
   });
-  for (let i = 0; i < 50 && !board(heard2); i += 1) {
-    await Bun.sleep(100);
-  }
+  await lookFor(() => board(heard2), 50, 100);
   expect(board(heard2)).toBe(true);
   second.port1.postMessage({ type: "close" });
   port1.postMessage({ type: "close" });
@@ -275,19 +266,23 @@ test("a worker that sees the pairing runs the link; one that won't start leaves 
 test("a worker without the pairing, then one that never answers: the link runs in the tab", async () => {
   const { link } = await import("../src/lib/diag");
   const { PROBE } = await import("../src/lib/remote");
-  for (const [pong, why] of [
-    [false, "the worker has no pairing"],
-    [null, "the worker didn't answer in 0.2 s"],
-  ] as const) {
-    Object.assign(globalThis, { SharedWorker: fakeSharedWorker(pong) });
-    Object.assign(PROBE, { ms: 200, inTab: null });
-    const lines = await link();
-    expect(lines.filter((l) => l.ok === false)).toEqual([]);
-    expect(lines.find((l) => l.name === "Link: runs in")?.said).toBe(
-      `this tab (${why})`
-    );
-    expect(lines.some((l) => l.name === "Link: devices" && l.ok)).toBe(true);
-  }
+  // In turn: each case sets the page's one SharedWorker.
+  await inTurn(
+    [
+      [false, "the worker has no pairing"],
+      [null, "the worker didn't answer in 0.2 s"],
+    ] as const,
+    async ([pong, why]) => {
+      Object.assign(globalThis, { SharedWorker: fakeSharedWorker(pong) });
+      Object.assign(PROBE, { ms: 200, inTab: null });
+      const lines = await link();
+      expect(lines.filter((l) => l.ok === false)).toEqual([]);
+      expect(lines.find((l) => l.name === "Link: runs in")?.said).toBe(
+        `this tab (${why})`
+      );
+      expect(lines.some((l) => l.name === "Link: devices" && l.ok)).toBe(true);
+    }
+  );
 }, 60_000);
 
 // A link refused each time it opens (a worker that says it sees the pairing, then has none): the app counts each try
@@ -311,9 +306,7 @@ test("a refusal that comes back each time ends as the lost line", async () => {
   Object.assign(PROBE, { ms: 200, inTab: null });
   const { linkLost, zero } = await import("../src/lib/zero");
   zero.connect();
-  for (let i = 0; i < 150 && !linkLost(zero.state); i += 1) {
-    await Bun.sleep(100);
-  }
+  await lookFor(() => linkLost(zero.state), 150, 100);
   expect(linkLost(zero.state)).toBe(true);
   expect(zero.state.refused).toBe("This browser has no relay pairing");
   // On the console, the lost line offers Join again (the pairing refused); on any other host, Retry alone.
@@ -333,9 +326,7 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   Object.assign(globalThis, { SharedWorker: fakeSharedWorker(false) });
   Object.assign(PROBE, { ms: 200, inTab: null });
   zero.retryNow();
-  for (let i = 0; i < 150 && zero.state.status !== "ready"; i += 1) {
-    await Bun.sleep(100);
-  }
+  await lookFor(() => zero.state.status === "ready", 150, 100);
   expect(zero.state.status).toBe("ready");
   expect(zero.state.workspaces.length).toBeGreaterThan(0);
   expect(PROBE.inTab).toBe("the worker has no pairing");
@@ -347,27 +338,19 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
-  for (let i = 0; i < 50 && !heard.some((m) => m.type === "up"); i += 1) {
-    await Bun.sleep(50);
-  }
+  await lookFor(() => heard.some((m) => m.type === "up"), 50, 50);
   port1.postMessage({ type: "drop" });
-  for (let i = 0; i < 50 && !heard.some((m) => m.type === "down"); i += 1) {
-    await Bun.sleep(50);
-  }
+  await lookFor(() => heard.some((m) => m.type === "down"), 50, 50);
   expect(heard.find((m) => m.type === "down")).toEqual({ type: "down" });
   port1.postMessage({ type: "close" });
   // The app saw it go, and comes back on a new link.
-  for (let i = 0; i < 50 && zero.state.status === "ready"; i += 1) {
-    await Bun.sleep(20);
-  }
+  await lookFor(() => zero.state.status !== "ready", 50, 20);
   expect(zero.state.status).not.toBe("ready");
-  for (
-    let i = 0;
-    i < 100 && !(zero.state.status === "ready" && !linkLost(zero.state));
-    i += 1
-  ) {
-    await Bun.sleep(100);
-  }
+  await lookFor(
+    () => zero.state.status === "ready" && !linkLost(zero.state),
+    100,
+    100
+  );
   expect(zero.state.status).toBe("ready");
   expect(zero.state.workspaces.length).toBeGreaterThan(0);
   // The app stops here: its retry would meet `forgotten` before the next test's own link does.
@@ -389,13 +372,11 @@ test("a joined browser the Mac removes: its pairing goes only on zerod's word", 
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
-  for (
-    let i = 0;
-    i < 100 && !heard.some((m) => m.type === "down" || m.type === "up");
-    i += 1
-  ) {
-    await Bun.sleep(100);
-  }
+  await lookFor(
+    () => heard.some((m) => m.type === "down" || m.type === "up"),
+    100,
+    100
+  );
   const said = process.env.ZERO_FORGOTTEN !== "0";
   expect(heard.find((m) => m.type === "down" || m.type === "up")).toEqual(
     said ? { type: "down", refused: FORGOTTEN } : { type: "down" }
