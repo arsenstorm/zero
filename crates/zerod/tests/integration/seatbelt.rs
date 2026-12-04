@@ -886,6 +886,54 @@ fn an_auto_task_in_home_writes_nothing_opencode_s_service_loads() {
     assert!(runs_in(&w, &w.home, "echo x > in-home.txt"), "its own folder is still its own");
 }
 
+/// The user's own Codex runs outside every profile: no task, Auto or Unrestricted, reads its sign-in (its refresh token,
+/// which a copy would also sign the user out of: Codex rotates it), reaches its app's socket, or moves its folder away.
+#[test]
+fn a_task_reaches_no_codex_sign_in_or_socket() {
+    for (name, permissions) in [("ca", Permissions::Auto), ("cu", Permissions::Unrestricted)] {
+        let w = world_with(name, permissions, |home| write(&home.join(".codex/auth.json"), "{\"tokens\":{}}"));
+        let codex = w.home.join(".codex");
+        let auth = codex.join("auth.json");
+        write(&codex.join("config.toml"), "model = \"m\"");
+        assert!(runs(&w, &format!("cat '{}'", codex.join("config.toml").display())), "{name}: Codex's config is read");
+        assert!(!runs(&w, &format!("cat '{}'", auth.display())), "{name}: a task read the user's Codex sign-in");
+        assert!(!runs(&w, &format!("echo x > '{}'", auth.display())), "{name}: a task wrote the user's Codex sign-in");
+        for place in [w.repo.join("link"), w.home.join(".cache/link")] {
+            let link = format!("mkdir -p \"$(dirname '{1}')\"; ln '{0}' '{1}'; cat '{1}'", auth.display(), place.display());
+            assert!(!runs(&w, &link), "{name}: through a hard link at {}", place.display());
+        }
+        let moved = format!("mv '{0}' '{0}-moved' && cat '{0}-moved/auth.json'", codex.display());
+        assert!(!runs(&w, &moved) && auth.exists(), "{name}: a task moved ~/.codex away and read it");
+        // The socket is reached through a short link: the test's HOME is deeper than a socket's path may be.
+        let ipc = codex.join("ipc");
+        std::fs::create_dir_all(&ipc).unwrap();
+        let short = PathBuf::from(format!("/tmp/zcx-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_file(&short);
+        std::os::unix::fs::symlink(&ipc, &short).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(short.join("s.sock")).unwrap();
+        std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+        let python = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+        let connect = format!("python3 -I -c '{python}' '{}'", short.join("s.sock").display());
+        assert!(!runs(&w, &connect), "{name}: a task reached the user's Codex app");
+        assert!(!runs(&w, &format!("ls '{}'", ipc.display())), "{name}: a task listed its socket's folder");
+        let _ = std::fs::remove_file(&short);
+    }
+}
+
+/// An Auto task started in HOME writes nothing of the user's own Codex: its config, hooks, rules and skills run there
+/// outside every profile. (Unrestricted may: a write the user chose, as a shell start-up file is.)
+#[test]
+fn an_auto_task_in_home_writes_nothing_of_the_user_s_codex() {
+    let w = world("ch");
+    write(&w.home.join(".codex/config.toml"), "model = \"m\"");
+    for rest in [".codex/config.toml", ".codex/hooks.json", ".codex/rules/default.rules", ".codex/skills/s/SKILL.md"] {
+        let path = w.home.join(rest);
+        let wrote = runs_in(&w, &w.home, &format!("mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
+        assert!(!wrote, "an Auto task in HOME wrote {rest}");
+    }
+    assert!(runs_in(&w, &w.home, "echo x > in-home.txt"), "its own folder is still its own");
+}
+
 /// Every profile compiles: a mistake in its language would leave every task unable to start. Inside a profile (a
 /// task's own run of this test) sandbox-exec compiles it and is then refused applying it; anywhere else it runs.
 #[test]

@@ -105,6 +105,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 ; And what the user's OpenCode service, outside every profile, loads and runs: its config (plugins, MCP servers) and its
 ; data (sessions, automations) and its cache (the packages it installs), by no hard link or clone either.
 (deny file-write* file-link file-clone {opencode_later})
+; And the user's own Codex: its config, hooks, rules and skills, which it loads outside every profile.
+(deny file-write* file-link file-clone {codex_later})
 ; The standalone's folder, its home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
@@ -143,6 +145,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
                 .map(|folder| format!("(subpath {})", quoted(folder)))
                 .collect::<Vec<_>>()
                 .join(" "),
+            codex_later =
+                codex_folders(&places.home).iter().map(|folder| format!("(subpath {})", quoted(folder))).collect::<Vec<_>>().join(" "),
             exe = quoted(&real(&places.exe)),
             bin = quoted(&real(&places.bin)),
             // The page published beside it (web::published), which the standalone serves.
@@ -208,8 +212,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
       (global-name "com.apple.security.KeychainStasher") (global-name "com.apple.security.cloudkeychainproxy3")
       (global-name "com.apple.keychainsharingmessagingd") (global-name "com.apple.security.agent"))
     (deny file-read* file-write* (subpath {keychains}))))
-{opencode}"#,
+{opencode}{codex}"#,
         opencode = opencode_rules(&places.home),
+        codex = codex_rules(&places.home),
         git_key = in_git("git-signing-key"),
         git_key_pub = in_git("git-signing-key.pub"),
         git_hooks = in_git("git-hooks"),
@@ -305,7 +310,7 @@ const OPENCODE_LOADS: [(&str, &str); 3] = [("XDG_CONFIG_HOME", ".config"), ("XDG
 /// a task's start: zerod's own environment is still read).
 fn login_variable(name: &str) -> Option<PathBuf> {
     static SET: std::sync::LazyLock<Vec<(String, String)>> = std::sync::LazyLock::new(|| {
-        let names = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
+        let names = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME"];
         let script = names.iter().map(|n| format!("printf 'ZERO_{n}=%s\\n' \"${n}\"")).collect::<Vec<_>>().join("; ");
         let (shell, flags) = crate::adapter::shell();
         let Ok(mut child) = std::process::Command::new(shell)
@@ -397,6 +402,45 @@ fn opencode_rules(home: &Path) -> String {
 "#,
         secrets = secrets.join(" "),
         bins = bins.join(" "),
+        above = above.into_iter().collect::<Vec<_>>().join(" "),
+    )
+}
+
+/// The user's own Codex folder: ~/.codex, and CODEX_HOME as zerod and the login shell have it, each as named and as
+/// resolved.
+fn codex_folders(home: &Path) -> Vec<String> {
+    let given = [std::env::var_os("CODEX_HOME").map(PathBuf::from), login_variable("CODEX_HOME")];
+    let mut folders = std::collections::BTreeSet::new();
+    for folder in [home.join(".codex")].into_iter().chain(given.into_iter().flatten().filter(|p| p.is_absolute())) {
+        folders.insert(folder.to_string_lossy().into_owned());
+        folders.insert(resolved(&folder));
+    }
+    folders.into_iter().collect()
+}
+
+/// The rules that keep a task, Auto or Unrestricted, from the user's own Codex, which runs outside every profile: its
+/// sign-in (a refresh token Codex rotates, so a copy also signs the user out), its app's socket folder, and the folders
+/// above them (none moved away, which would take the files out from under these paths). Last, so no allow opens them.
+fn codex_rules(home: &Path) -> String {
+    let folders = codex_folders(home);
+    let mut secrets = vec![];
+    let mut sockets = vec![];
+    let mut above = std::collections::BTreeSet::new();
+    for folder in &folders {
+        secrets.push(format!("(literal {}) (subpath {})", quoted(&format!("{folder}/auth.json")), quoted(&format!("{folder}/ipc"))));
+        sockets.push(format!("(remote unix-socket (path-regex #\"^{}/ipc/\"))", regex_escaped(folder)));
+        for ancestor in Path::new(folder).ancestors().filter(|a| a.parent().is_some()) {
+            above.insert(format!("(literal {})", quoted(&ancestor.to_string_lossy())));
+        }
+    }
+    format!(
+        r#"; The user's own Codex runs outside every profile (codex_rules).
+(deny file-read* file-write* file-link file-clone {secrets})
+(deny file-write-unlink {above})
+(deny network-outbound {sockets})
+"#,
+        secrets = secrets.join(" "),
+        sockets = sockets.join(" "),
         above = above.into_iter().collect::<Vec<_>>().join(" "),
     )
 }
