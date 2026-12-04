@@ -737,3 +737,25 @@ fn every_change_of_the_browsers_strip_is_said_once() {
     changes("the browser goes", &|| browsers.detach("c1"), true);
     changes("one that isn't there goes", &|| browsers.detach("c1"), false);
 }
+
+/// A file given to a page (browser_upload) says its own type, by its name, as a browser's own file picker does: a
+/// form that takes only PDFs or CSVs refused every file while each one said image/png. One it doesn't know is plain
+/// bytes, never an image.
+#[test]
+fn an_uploaded_file_says_its_own_type() {
+    for (name, kind) in [
+        ("report.PDF", "application/pdf"),
+        ("rows.csv", "text/csv"),
+        ("notes.txt", "text/plain"),
+        ("data.json", "application/json"),
+        ("shot.png", "image/png"),
+        ("photo.jpeg", "image/jpeg"),
+        ("clip.mp4", "video/mp4"),
+        ("archive.zip", "application/zip"),
+        ("sheet.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("no-extension", "application/octet-stream"),
+        ("odd.xyz", "application/octet-stream"),
+    ] {
+        assert_eq!(zerod::browser::upload_type(&format!("/tmp/some folder/{name}")), kind, "{name}");
+    }
+}

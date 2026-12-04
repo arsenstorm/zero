@@ -1058,6 +1058,38 @@ fn text(words: &str) -> Value {
     json!({"content": [{"type": "text", "text": words}]})
 }
 
+/// A file's type by its name, as a browser's file picker says it: what a page's form checks an upload by. Unknown,
+/// plain bytes. ponytail: the kinds people upload; a missing one is a line here.
+pub fn upload_type(path: &str) -> &'static str {
+    match Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        Some("heic") => "image/heic",
+        Some("pdf") => "application/pdf",
+        Some("txt" | "log") => "text/plain",
+        Some("md") => "text/markdown",
+        Some("csv") => "text/csv",
+        Some("html" | "htm") => "text/html",
+        Some("json") => "application/json",
+        Some("xml") => "application/xml",
+        Some("zip") => "application/zip",
+        Some("mp4") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("webm") => "video/webm",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("doc") => "application/msword",
+        Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Some("xls") => "application/vnd.ms-excel",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    }
+}
+
 /// browser_upload's paths as the files themselves: `files: [{name, mimeType, data}]`, data in base64.
 fn with_files(mut args: Value) -> Result<Value, String> {
     let paths: Vec<String> = args["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
@@ -1073,7 +1105,7 @@ fn with_files(mut args: Value) -> Result<Value, String> {
             return Err("The files are over 10 MB together".into());
         }
         let name = Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-        files.push(json!({"name": name, "mimeType": crate::images::mime(path), "data": crate::images::base64(&bytes)}));
+        files.push(json!({"name": name, "mimeType": upload_type(path), "data": crate::images::base64(&bytes)}));
     }
     args["files"] = json!(files);
     args.as_object_mut().map(|a| a.remove("paths"));
