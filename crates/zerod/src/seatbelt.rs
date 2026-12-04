@@ -26,6 +26,8 @@ pub struct Places {
     /// zerod's own sockets (zerod.sock, zero.sock), when its agents have others that answer a task only instead
     /// (server::serve_agents, cli::serve_for).
     pub refused: Vec<PathBuf>,
+    /// The folder zerod keeps git's signing key, hooks, credential helper and signer in (git.rs).
+    pub git: PathBuf,
 }
 
 /// The path as the kernel names it (/tmp is /private/tmp), so the profile's rules match: Seatbelt checks real paths.
@@ -42,7 +44,7 @@ fn quoted(path: &str) -> String {
 /// the user gives: server/connection.rs) writes wherever the user can and runs what the user can, but for what guards Zero
 /// itself: its folders, sockets, programs and web port, other processes' environments, the Keychain for a task on a token,
 /// and launchd. For it that guard is a speed bump against accidents, not a wall: what it writes elsewhere (a shell start-up
-/// file, a program on PATH, git's config, which the next start reads below) runs or is read later outside the profile.
+/// file, a program on PATH) runs later outside the profile.
 /// Its parameters come from the agent's start (`login_shell`): CWD, its task's folder; GIT, that
 /// folder's git folder (a worktree's is in its main checkout); OWN, its account's Claude folder; KEY, HOOKS and
 /// HELPER, its git's signing key, hooks folder and credential helper; SIGNER, its git's signing program (/dev/null when
@@ -52,6 +54,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     let at = |rest: &str| quoted(&format!("{home}/{rest}"));
     let beside = quoted(&real(&places.beside));
     let in_beside = |name: &str| quoted(&real(&places.beside.join(name)));
+    // By the folder's real path: the files may not be there yet, and the start gives real paths.
+    let in_git = |name: &str| quoted(&format!("{}/{name}", real(&places.git)));
     let port = match places.port {
         Some(port) => format!("(deny network-outbound (remote tcp \"localhost:{port}\"))\n"),
         None => String::new(),
@@ -149,10 +153,14 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (deny file-read* file-write* (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
 (allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}) (subpath {sealed}))
 (allow file-read* file-write* (subpath (param "OWN")))
-; Its git's signing key, hooks, credential helper and signer, wherever Zero keeps them (git.rs: in a Zero folder). The
-; standalone's agents get no key file: they sign through zerod's ssh-agent (git.rs `through_agent`).
-(allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER"))
-  (literal (param "SIGNER")))
+; Its git's signing key, hooks, credential helper and signer, where Zero keeps them (git.rs: in a Zero folder), each when
+; its git's config names that very path: a config that names another (the user's global one is a task's to write when
+; Unrestricted, and anyone's to get wrong) opens nothing of Zero's. The standalone's agents get no key file: they sign
+; through zerod's ssh-agent (git.rs `through_agent`).
+(if (equal? (param "KEY") {git_key}) (allow file-read* (literal {git_key}) (literal {git_key_pub})))
+(if (equal? (param "HOOKS") {git_hooks}) (allow file-read* (subpath {git_hooks})))
+(if (equal? (param "HELPER") {git_helper}) (allow file-read* (literal {git_helper})))
+(if (equal? (param "SIGNER") {git_signer}) (allow file-read* (literal {git_signer})))
 ; Other processes' arguments and environments: other tasks' sign-in tokens and git token are in theirs (signins.rs,
 ; git.rs), and the secrets of whatever else the user runs.
 (deny sysctl-read (sysctl-name-prefix "kern.procargs"))
@@ -177,6 +185,11 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
       (global-name "com.apple.keychainsharingmessagingd") (global-name "com.apple.security.agent"))
     (deny file-read* file-write* (subpath {keychains}))))
 "#,
+        git_key = in_git("git-signing-key"),
+        git_key_pub = in_git("git-signing-key.pub"),
+        git_hooks = in_git("git-hooks"),
+        git_helper = in_git("git-credential"),
+        git_signer = in_git("git-sign"),
         env = in_beside("agent-env.sh"),
         plugin = in_beside("plugin"),
         no_zero = in_beside("no-zero"),
@@ -270,7 +283,8 @@ fn standalone_profile(permissions: Permissions) -> Option<PathBuf> {
         Permissions::Unrestricted => "agent-unrestricted.sb",
     });
     let refused = crate::own::own_sockets().to_vec();
-    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, refused }, permissions);
+    let git = crate::git::folder().unwrap_or_else(|| beside.join("zerod"));
+    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, refused, git }, permissions);
     let temporary = file.with_extension(format!("sb.{}", std::process::id()));
     std::fs::write(&temporary, text).and_then(|_| std::fs::rename(&temporary, &file)).ok()?;
     Some(file)

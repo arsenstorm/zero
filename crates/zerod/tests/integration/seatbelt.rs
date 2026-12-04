@@ -62,6 +62,7 @@ fn world_as(name: &str, permissions: Permissions) -> World {
         exe: build.join("zerod"),
         bin: build.join("bin"),
         refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
+        git: beside.join("zerod"),
     };
     let file = root.join("agent.sb");
     std::fs::write(&file, profile(&places, permissions)).unwrap();
@@ -240,6 +241,33 @@ fn an_agent_s_repository_opens_nothing_of_zeros() {
     write(&w.repo.join(".git/commondir"), &format!("{}\n", zero.display()));
     let planted = zero.join("zerod/planted");
     assert!(!runs(&w, &format!("echo x > '{}'", planted.display())), "a repository's commondir let an agent write the user's Zero");
+}
+
+/// Nor does the user's global git config, which an Unrestricted task may write and anyone may get wrong: a hooks folder
+/// above Zero's, or a key, helper or signer that is a file of Zero's, opens nothing to the tasks started after, in
+/// either mode. Only the paths zerod keeps git's files at are opened, and only when the config names them.
+#[test]
+fn git_s_global_config_opens_nothing_of_zeros() {
+    for (name, permissions) in [("gitconfig-auto", Permissions::Auto), ("gitconfig-free", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let b = |rest: &str| w.beside.join(rest).display().to_string();
+        let config = format!(
+            "[core]\n\thooksPath = {}\n[user]\n\tsigningKey = {}\n[credential]\n\thelper = {}\n[gpg \"ssh\"]\n\tprogram = {}\n",
+            w.home.display(),
+            b("code"),
+            b("zerod/secrets.json"),
+            b("zerod-serve.log")
+        );
+        write(&w.home.join(".gitconfig"), &config);
+        for path in [b("code"), b("zerod/secrets.json"), b("zerod-serve.log"), b("zerod/claude-homes/other/.claude.json")] {
+            assert!(!runs(&w, &format!("cat '{path}'")), "{name}: git's global config let an agent read {path}");
+        }
+        // zerod's own hooks, named by the config, stay readable; the rest of their folder doesn't open with them.
+        write(&w.beside.join("zerod/git-hooks/pre-commit"), "hook");
+        write(&w.home.join(".gitconfig"), &format!("[core]\n\thooksPath = {}\n", b("zerod/git-hooks")));
+        assert!(runs(&w, &format!("cat '{}'", b("zerod/git-hooks/pre-commit"))), "{name}: an agent couldn't read zerod's hooks");
+        assert!(!runs(&w, &format!("cat '{}'", b("zerod/secrets.json"))), "{name}: the hooks opened the rest of the folder");
+    }
 }
 
 /// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
@@ -540,6 +568,7 @@ fn the_profile_follows_the_task_s_permissions() {
         exe: root.join("build/zerod"),
         bin: root.join("build/bin"),
         refused: vec![root.join("home/.zero/zerod.sock")],
+        git: root.join("home/.zero/zerod"),
     };
     let (auto, free) = (profile(&places, Permissions::Auto), profile(&places, Permissions::Unrestricted));
     assert!(auto.contains("(deny file-write*)\n") && auto.contains("(subpath (param \"CWD\"))"), "{auto}");
@@ -549,6 +578,9 @@ fn the_profile_follows_the_task_s_permissions() {
             assert!(text.contains(guard), "no {guard} in\n{text}");
         }
         assert!(text.contains(&format!("(literal \"{}\")", root.join("build/zerod").display())), "zerod's program:\n{text}");
+        // Git's files are opened by zerod's own paths alone, never by what a config names.
+        assert!(!text.contains("(subpath (param \"HOOKS\"))") && !text.contains("(literal (param"), "{text}");
+        assert!(text.contains(&format!("(equal? (param \"HOOKS\") \"{}\")", root.join("home/.zero/zerod/git-hooks").display())), "{text}");
     }
     assert!(free.contains("Library/LaunchDaemons"), "{free}");
 }
@@ -606,6 +638,7 @@ fn write_profile() {
         exe: beside.join("zerod"),
         bin: beside.join("bin"),
         refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
+        git: beside.join("zerod"),
         beside,
         port: None,
     };

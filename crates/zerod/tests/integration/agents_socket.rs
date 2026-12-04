@@ -171,8 +171,15 @@ async fn an_auto_task_makes_nothing_unrestricted() {
         assert_eq!(got, Permissions::Auto, "{op} from an Auto task: {made}");
         assert_eq!(made["permissions"], "auto", "{op} says what it gave: {made}");
     }
-    // A session taken in comes as its lead's worker there, with no permissions of its own asked.
-    let adopted = call(&socket, json!({"op": "adopt", "thread": "no-such-session", "cwd": cwd, "permissions": "unrestricted"})).await;
-    assert!(adopted.is_err(), "{adopted:?}");
+    // A Claude Code session from outside Zero, taken in: its lead's worker, with none of the permissions asked.
+    let user = socket.parent().unwrap().join("user");
+    zerod.daemon.place(&user);
+    let file = zerod::handoff::claude_folder(&user, cwd).join("9f00.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let line = json!({"type": "user", "cwd": cwd, "uuid": "u1", "message": {"role": "user", "content": "hi"}});
+    std::fs::write(&file, line.to_string() + "\n").unwrap();
+    let adopted = call(&socket, json!({"op": "adopt", "thread": "9f00", "cwd": cwd, "permissions": "unrestricted"})).await.unwrap();
+    let taken = zerod.daemon.get(adopted["session"].as_str().unwrap()).unwrap();
+    assert_eq!((taken.permissions, taken.parent.as_deref()), (Permissions::Auto, Some(own.as_str())), "{adopted}");
     assert!(zerod.daemon.list().iter().all(|c| c.permissions == Permissions::Auto), "a task was made Unrestricted");
 }

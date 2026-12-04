@@ -140,6 +140,12 @@ pub fn key_path(home: &Path) -> PathBuf {
     home.join("git-signing-key")
 }
 
+/// The folder the key, the hooks, the credential helper and the signer are kept in, once `set`: what an agent's
+/// profile opens of them (seatbelt.rs).
+pub fn folder() -> Option<PathBuf> {
+    CURRENT.lock().unwrap().as_ref().and_then(|(_, key)| key.parent().map(Path::to_path_buf))
+}
+
 static CURRENT: LazyLock<Mutex<Option<(AgentGit, PathBuf)>>> = LazyLock::new(Default::default);
 
 /// What agents' processes get from here on (the settings as saved, and the key's place).
