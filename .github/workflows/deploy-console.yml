@@ -4,7 +4,7 @@
 #
 # Secrets (in the `console` environment, which should allow the main branch only):
 #   CLOUDFLARE_API_TOKEN     Account: Workers Scripts Edit, D1 Edit. Zone withzero.dev: Workers Routes Edit.
-#   ZERO_PRIVATE_DEPLOY_KEY  the private half of a read-only deploy key of arsenstorm/zero-private (Nucleo's icons).
+#   ZERO_PRIVATE_KEY  the private half of a read-only deploy key of arsenstorm/zero-private (Nucleo's icons).
 # Without the key the run fails: production never gets a build that draws Lucide's icons.
 #
 # Migrations go first, so the new Worker never meets an old schema. For the seconds between, the old Worker runs
@@ -52,10 +52,10 @@ jobs:
     steps:
       - name: Check the secrets are there
         env:
-          HAS_KEY: ${{ secrets.ZERO_PRIVATE_DEPLOY_KEY != '' }}
+          HAS_KEY: ${{ secrets.ZERO_PRIVATE_KEY != '' }}
           HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         run: |
-          [ "$HAS_KEY" = true ] || { echo "::error::No ZERO_PRIVATE_DEPLOY_KEY: the console isn't deployed with Lucide's icons"; exit 1; }
+          [ "$HAS_KEY" = true ] || { echo "::error::No ZERO_PRIVATE_KEY: the console isn't deployed with Lucide's icons"; exit 1; }
           [ "$HAS_TOKEN" = true ] || { echo "::error::No CLOUDFLARE_API_TOKEN"; exit 1; }
 
       # Side by side, as on a Mac: the build and apps/console/static.mjs look for ../zero-private.
@@ -70,7 +70,7 @@ jobs:
         with:
           repository: arsenstorm/zero-private
           path: zero-private
-          ssh-key: ${{ secrets.ZERO_PRIVATE_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.ZERO_PRIVATE_KEY }}
           persist-credentials: false
 
       - name: Set up Bun
