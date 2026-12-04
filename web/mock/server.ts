@@ -168,6 +168,12 @@ session("s-rows", "Conversation rows", "working", [
   agent("w25", "Building now; it prints as it goes.", minutes(2), false),
   cmd("w26", "bun run build", minutes(1), { description: "Build the site", output: "vite v7 building for production...\ntransforming (412) src/routes/t.$id.tsx\n" }, "running"),
 ]).advisor = "claude-fable-5-2";
+// An ask about words far up a long conversation: its About goes there, and the way down is the way back to it.
+asks.push({
+  id: "ask-rows", kind: "choice", title: "Rerun the failing spec?", body: "One spec fails in checkout; a rerun tells a flake from a break.",
+  options: ["Rerun it", "Leave it", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-rows", host: "mac" }, createdAt: iso(minutes(1)),
+  about: { item: "w6", title: "The suite ran: 228 pass, one spec fails in checkout." },
+});
 // A task in trouble (model.rs `failure`, `usage`, `stalled`, `stuck`): a turn that failed, a usage limit, a stall.
 Object.assign(session("s-failed", "Failed: push the branch", "idle", [
   user("t1", "Push the branch and open the pull request.", minutes(7)),
@@ -200,7 +206,7 @@ session("s-rtl", "Right to left, held, before an ask", "idle", [
   { id: "held-2", kind: { type: "notice", text: "<!-- from: s-w-beta -->\nWorker Beta daemon finished: the ops are in", error: false }, status: "done", at: minutes(9) },
 ]);
 session("s-readme", "Tidy the README", "idle", [
-  withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one:", minutes(90)), "/Users/you/Zero/screenshot.png"),
+  withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one: [Image #1] (and the clip [Video #1]).", minutes(90)), "/Users/you/Zero/screenshot.png"),
   command("r2", "wc -l README.md", minutes(89)),
   agent("r3", "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]", minutes(80)),
 ]);
