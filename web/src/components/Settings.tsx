@@ -31,6 +31,7 @@ import { Confirm } from "./Confirm";
 import { useWorkspaceMenu } from "./WorkspaceMenu";
 
 import { PhoneBar } from "./PhoneBar";
+import { LinkLine } from "./Sidebar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -146,6 +147,8 @@ export function SettingsSidebar() {
     <Sidebar collapsible="icon" render={<nav aria-label="Settings" />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
+        {/* As the tasks' and the Inbox's sidebars: said here while the link to the machine is down. */}
+        <LinkLine />
       </SidebarHeader>
       <div className="flex px-3 pb-2 icons:hidden">
         <SearchField query={query} setQuery={setQuery} onKeyDown={onKeyDown} />
