@@ -1,12 +1,15 @@
 // The page's guard against its own files going missing (a new build published while this one is open, or an old page
 // kept by a cache): a script, the stylesheet or a lazy chunk that fails to load never leaves a blank page. The first
 // failure reads the page and the failed files again past the cache, then reloads once; one more within a minute draws a
-// plain page with the words and a Reload button. A classic script with a stable name, loaded before everything: it
+// plain page with the words, what tripped it (small, grey) and a Reload button. It trips only on a file of the page's own
+// that is really gone (read again: not found, or answered with HTML); any other error is the app's to show. A classic script with a stable name, loaded before everything: it
 // needs no chunk, and the console's CSP takes it (no inline script, no style attribute: styles are set from here).
 // At the script's top, so made once; named for the page, as a classic script's names are shared with theme.js.
 const GUARD_MISSING =
   /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/iu;
 const GUARD_URL = /https?:\/\/\S+/gu;
+// The console's hosts, whose /refresh drops the site's cached files.
+const GUARD_CONSOLE = /(?:^|\.)withzero\.dev$/u;
 (() => {
   const KEY = "zero.guard";
   const AGAIN = 60_000;
@@ -38,43 +41,50 @@ const GUARD_URL = /https?:\/\/\S+/gu;
       return null;
     }
   };
-  // The page and the failed files read again past the cache (a cached copy of a missing file is HTML), then the reload.
-  // Bounded: a read that hangs doesn't hold the reload.
-  const reload = (files) => {
-    let gone = false;
-    const go = () => {
-      if (gone) {
-        return;
-      }
-      gone = true;
-      location.reload();
-    };
-    setTimeout(go, 4000);
-    try {
-      Promise.all(
-        [location.href, ...files].map((file) =>
-          fetch(file, { cache: "reload" }).catch(() => undefined)
-        )
-      ).then(go, go);
-    } catch {
-      go();
+  // A reload past every cache, never a loop: the console's /refresh drops the site's cached files (Clear-Site-Data,
+  // never storage) and sends back to the page; elsewhere (zerod's own page) the page asked with a query no cache has.
+  const fresh = () => {
+    if (GUARD_CONSOLE.test(location.hostname)) {
+      location.replace("/refresh");
+      return;
     }
+    location.replace(
+      `${location.pathname}?fresh=${Date.now()}${location.hash}`
+    );
   };
+  // Whether one of the page's own files is really gone: read again past the cache, not found or answered as HTML (a
+  // missing file served as the app's page). A read that fails (offline) doesn't say it's gone.
+  const gone = (file) =>
+    fetch(file, { cache: "reload" }).then(
+      (answer) =>
+        !answer?.ok ||
+        String(answer.headers?.get?.("content-type") ?? "").includes("html"),
+      () => false
+    );
 
   let handled = false;
-  function failed(files) {
-    if (handled) {
+  // `kind`: what tripped it, said on the plain page (no page text, only the kind and the file's path).
+  function failed(files, kind) {
+    if (handled || files.length === 0) {
       return;
     }
     handled = true;
-    if (Date.now() - last() < AGAIN || !mark()) {
-      return plain(files);
-    }
-    reload(files);
+    Promise.all(files.map(gone)).then((answers) => {
+      const missing = files.filter((_, n) => answers[n]);
+      // Not gone: another error, the app's own to show; the guard stays out of it.
+      if (missing.length === 0) {
+        handled = false;
+        return;
+      }
+      if (Date.now() - last() < AGAIN || !mark()) {
+        return plain(missing, kind);
+      }
+      fresh();
+    });
   }
 
   // The plain page: over everything, put back if the app's own drawing takes it away.
-  function plain(files) {
+  function plain(files, kind) {
     const dark = document.documentElement.dataset.theme === "dark";
     const set = (element, style) => Object.assign(element.style, style);
     const page = document.createElement("div");
@@ -114,13 +124,35 @@ const GUARD_URL = /https?:\/\/\S+/gu;
       background: dark ? "#ededed" : "#1a1a1a",
       color: dark ? "#161616" : "#ffffff",
     });
+    // What tripped it, for the user to pass on: the kind and the file's path, nothing of the page.
+    const detail = document.createElement("p");
+    const path = (file) => {
+      try {
+        return new URL(file).pathname;
+      } catch {
+        return String(file);
+      }
+    };
+    detail.textContent = `${kind}: ${files.map(path).join(", ")}`;
+    set(detail, {
+      margin: "0",
+      maxWidth: "360px",
+      font: "12px/1.4 ui-monospace, monospace",
+      opacity: "0.45",
+      overflowWrap: "anywhere",
+    });
+    // The user's Reload starts afresh: the guard's mark goes, so this is never a loop of plain pages.
     button.addEventListener("click", () => {
       button.disabled = true;
       button.textContent = "Reloading…";
-      mark();
-      reload(files);
+      try {
+        sessionStorage.removeItem(KEY);
+      } catch {
+        // Nothing kept: nothing to clear.
+      }
+      fresh();
     });
-    page.append(title, words, button);
+    page.append(title, words, button, detail);
     const show = () =>
       page.isConnected || document.documentElement.append(page);
     show();
@@ -146,7 +178,7 @@ const GUARD_URL = /https?:\/\/\S+/gu;
           ? asset(tag.src || tag.href)
           : null;
       if (file) {
-        failed([file]);
+        failed([file], tag.tagName === "SCRIPT" ? "Script" : "Stylesheet");
       }
     },
     true
@@ -160,7 +192,7 @@ const GUARD_URL = /https?:\/\/\S+/gu;
     const file = asset(tag.href);
     try {
       if (file && tag.sheet && tag.sheet.cssRules.length === 0) {
-        failed([file]);
+        failed([file], "Empty stylesheet");
       }
     } catch {
       // Another origin's sheet can't be read: not one of the page's own.
@@ -176,20 +208,24 @@ const GUARD_URL = /https?:\/\/\S+/gu;
   }
   // A lazy chunk (Vite's own event), and an import nobody caught.
   addEventListener("vite:preloadError", (event) =>
-    failed(named(event.payload?.message))
+    failed(named(event.payload?.message), "Lazy file")
   );
   addEventListener("unhandledrejection", (event) => {
     const message = event.reason?.message;
     if (message && GUARD_MISSING.test(message)) {
-      failed(named(message));
+      failed(named(message), "Import");
     }
   });
   // For the app's own error screen: whether an error is a file gone, and the reload that reads past the cache.
   window.zeroGuard = {
     missing: (message) => GUARD_MISSING.test(String(message)),
     reload: () => {
-      mark();
-      return reload([]);
+      try {
+        sessionStorage.removeItem(KEY);
+      } catch {
+        // Nothing kept: nothing to clear.
+      }
+      fresh();
     },
   };
 })();
