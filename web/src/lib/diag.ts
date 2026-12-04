@@ -374,11 +374,9 @@ export async function afterReload(): Promise<Line[]> {
       const different = wrong || (await sameSecret(read));
       lines.push({
         name: "After reload, wrapped key derives the same secret",
-        ok: wrong
-          ? false
-          : different.startsWith("kept by an older")
-            ? null
-            : !different,
+        ok:
+          !wrong &&
+          (different.startsWith("kept by an older") ? null : !different),
         said: different || `the same secret as when kept, ${age(read.at)}`,
       });
     }
@@ -685,6 +683,14 @@ export async function prfRoundTrip(): Promise<Line[]> {
   return lines;
 }
 
+// Which private key a pairing keeps.
+const keyKept = (kept: Pairing) => {
+  if (kept.wrap) {
+    return "wrapped key";
+  }
+  return kept.privateKey ? "plain key" : "no private key";
+};
+
 // The link to the machine, opened as the app opens it (remote.ts: the SharedWorker's, else this tab's own), then the
 // first screen's ops through it, each with its time and size, or the machine's refusal, or no answer. Only sizes and
 // times are shown, never what came.
@@ -730,7 +736,7 @@ export async function link(
   lines.push({
     name: "Link: the pairing",
     ok: true,
-    said: `kept: ${kept.wrap ? "wrapped key" : kept.privateKey ? "plain key" : "no private key"}${kept.code ? ", pair link not taken yet" : ""}`,
+    said: `kept: ${keyKept(kept)}${kept.code ? ", pair link not taken yet" : ""}`,
   });
   let port: MessagePort;
   try {
@@ -780,15 +786,16 @@ export async function link(
     return port.postMessage({ type: "open" });
   });
   const ms = () => `${Math.round(performance.now() - started)} ms`;
+  const openedSaid = () => {
+    if (opened === "up") {
+      return ms();
+    }
+    return opened === "late" ? `no answer in ${wait.open / 1000} s` : opened;
+  };
   lines.push({
     name: "Link: opened",
     ok: opened === "up",
-    said:
-      opened === "up"
-        ? ms()
-        : opened === "late"
-          ? `no answer in ${wait.open / 1000} s`
-          : opened,
+    said: openedSaid(),
   });
   if (opened !== "up") {
     port.postMessage({ type: "close" });

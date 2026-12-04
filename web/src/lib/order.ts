@@ -207,5 +207,9 @@ export function walked(kept: Walk, live: string[], id: string): string[] {
   return [...still, ...live.filter((t) => !still.includes(t))];
 }
 // The walk as a task opens: kept when stepped to (or still open), else begun from the live list, once it lists the task.
-export const begun = (kept: Walk, live: string[], id: string): Walk =>
-  kept?.at === id ? kept : live.includes(id) ? { order: live, at: id } : kept;
+export const begun = (kept: Walk, live: string[], id: string): Walk => {
+  if (kept?.at !== id && live.includes(id)) {
+    return { order: live, at: id };
+  }
+  return kept;
+};

@@ -59,14 +59,17 @@ export function accountServed(): Promise<boolean> {
 export const pairScreen = (
   hostname: string,
   account: { served: boolean; email?: string }
-) =>
-  ZERO_LOCALHOST_LOCALHOST.test(hostname)
-    ? "code"
-    : account.email
-      ? "join"
-      : account.served || CONSOLE_WITHZERO_DEV.test(hostname)
-        ? "signIn"
-        : "link";
+) => {
+  if (ZERO_LOCALHOST_LOCALHOST.test(hostname)) {
+    return "code";
+  }
+  if (account.email) {
+    return "join";
+  }
+  return account.served || CONSOLE_WITHZERO_DEV.test(hostname)
+    ? "signIn"
+    : "link";
+};
 
 /** The server's no, in the page's words, with its code: SESSION_NOT_FRESH and PASSKEY_NEEDED ask who it is again. */
 export class AccountError extends Error {
@@ -79,14 +82,15 @@ export class AccountError extends Error {
 }
 
 /** Codes that a sign-in again fixes: any for the first, only a passkey or backup code for the second. */
-export const again = (e: unknown): "any" | "strong" | null =>
-  e instanceof AccountError
-    ? e.code === "SESSION_NOT_FRESH"
-      ? "any"
-      : e.code === "PASSKEY_NEEDED"
-        ? "strong"
-        : null
-    : null;
+export const again = (e: unknown): "any" | "strong" | null => {
+  if (!(e instanceof AccountError)) {
+    return null;
+  }
+  if (e.code === "SESSION_NOT_FRESH") {
+    return "any";
+  }
+  return e.code === "PASSKEY_NEEDED" ? "strong" : null;
+};
 
 async function api<T>(
   path: string,
@@ -375,12 +379,12 @@ export const keptHere = () =>
 export const thisMachine = (
   listed: Machine[] | undefined,
   id: string | null | undefined
-) =>
-  id
-    ? listed?.find((m) => m.mac === id)
-    : listed?.length === 1
-      ? listed[0]
-      : undefined;
+) => {
+  if (id) {
+    return listed?.find((m) => m.mac === id);
+  }
+  return listed?.length === 1 ? listed[0] : undefined;
+};
 
 /** What this browser has and lacks on the way from sign-up to a first task, a line each in words: signed in, a machine
  *  in the account, the Secret Key, this browser joined. `paired`: with a machine at all (null: not known yet);
@@ -390,46 +394,58 @@ export interface Standing {
   ok: boolean;
   detail: string;
 }
-export function standing(at: {
+interface At {
   email: string;
   machines: number;
   paired: boolean | null;
   mine: boolean;
   keeps: boolean | null;
-}): Standing[] {
+}
+const machinesDetail = (at: At) => {
+  if (at.machines > 0) {
+    return at.machines === 1 ? "1 machine" : `${at.machines} machines`;
+  }
+  return at.paired
+    ? "None yet. This browser is paired with a machine: add it under Machines."
+    : "None yet. Pair this browser with your machine first, then add the machine here.";
+};
+const secretKeyDetail = (at: At) => {
+  if (at.machines === 0) {
+    return "Not made yet. It is made and shown once, when you add your first machine.";
+  }
+  return at.mine && at.keeps === false
+    ? "This machine keeps none yet: set yours on it under Machines, or make a new one."
+    : "Made when your first machine was added, and shown once. Zero keeps no copy.";
+};
+const browserDetail = (at: At) => {
+  if (at.mine) {
+    return "Joined to a machine of your account: it opens that machine's tasks.";
+  }
+  if (at.paired) {
+    return "Paired with a machine that is not in your account yet.";
+  }
+  return at.machines > 0
+    ? "Not joined to a machine yet: choose Join on a machine, with your Secret Key or by asking on a machine."
+    : "Paired with no machine yet.";
+};
+export function standing(at: At): Standing[] {
   const some = at.machines > 0;
   return [
     { name: "Signed in", ok: true, detail: at.email },
     {
       name: "A machine in your account",
       ok: some,
-      detail: some
-        ? at.machines === 1
-          ? "1 machine"
-          : `${at.machines} machines`
-        : at.paired
-          ? "None yet. This browser is paired with a machine: add it under Machines."
-          : "None yet. Pair this browser with your machine first, then add the machine here.",
+      detail: machinesDetail(at),
     },
     {
       name: "Secret Key",
       ok: some && !(at.mine && at.keeps === false),
-      detail: some
-        ? at.mine && at.keeps === false
-          ? "This machine keeps none yet: set yours on it under Machines, or make a new one."
-          : "Made when your first machine was added, and shown once. Zero keeps no copy."
-        : "Not made yet. It is made and shown once, when you add your first machine.",
+      detail: secretKeyDetail(at),
     },
     {
       name: "This browser",
       ok: at.mine,
-      detail: at.mine
-        ? "Joined to a machine of your account: it opens that machine's tasks."
-        : at.paired
-          ? "Paired with a machine that is not in your account yet."
-          : some
-            ? "Not joined to a machine yet: choose Join on a machine, with your Secret Key or by asking on a machine."
-            : "Paired with no machine yet.",
+      detail: browserDetail(at),
     },
   ];
 }

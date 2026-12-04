@@ -589,11 +589,10 @@ const owning = (
     );
     const raised =
       own !== "paused" && team?.some((m) => m.state === "needsYou");
-    return ids.includes(r.session)
-      ? { ...r, own, state: raised ? "needsYou" : own, team }
-      : team
-        ? { ...r, team }
-        : r;
+    if (ids.includes(r.session)) {
+      return { ...r, own, state: raised ? "needsYou" : own, team };
+    }
+    return team ? { ...r, team } : r;
   }),
 });
 // Why the user's status wouldn't show on a task now, or null when it shows at once. board.rs takes the user's word (a
@@ -806,18 +805,20 @@ const guessed: Record<
     })),
   }),
   release: (f) => (state) => ({
-    rows: state.rows.map((r) =>
-      r.session === f.session
-        ? { ...r, held: false }
-        : r.team?.some((m) => m.session === f.session)
-          ? {
-              ...r,
-              team: r.team.map((m) =>
-                m.session === f.session ? { ...m, held: false } : m
-              ),
-            }
-          : r
-    ),
+    rows: state.rows.map((r) => {
+      if (r.session === f.session) {
+        return { ...r, held: false };
+      }
+      if (!r.team?.some((m) => m.session === f.session)) {
+        return r;
+      }
+      return {
+        ...r,
+        team: r.team.map((m) =>
+          m.session === f.session ? { ...m, held: false } : m
+        ),
+      };
+    }),
   }),
   // Its follows and what it left running, off the lists.
   unfollow: (f) => (state) =>
@@ -862,19 +863,22 @@ const guessed: Record<
         }
       : {},
   // Settings' names and order: workspaces, accounts, devices; each list is read again on zerod's event.
-  saveWorkspace: (f) =>
-    f.new
-      ? (state) =>
-          state.workspaces.some((w) => w.id === f.workspace.id)
-            ? {}
-            : { workspaces: [...state.workspaces, f.workspace] }
-      : f.workspace?.id
-        ? (state) => ({
-            workspaces: state.workspaces.map((w) =>
-              w.id === f.workspace.id ? { ...w, ...f.workspace } : w
-            ),
-          })
-        : undefined,
+  saveWorkspace: (f) => {
+    if (f.new) {
+      return (state) =>
+        state.workspaces.some((w) => w.id === f.workspace.id)
+          ? {}
+          : { workspaces: [...state.workspaces, f.workspace] };
+    }
+    if (!f.workspace?.id) {
+      return;
+    }
+    return (state) => ({
+      workspaces: state.workspaces.map((w) =>
+        w.id === f.workspace.id ? { ...w, ...f.workspace } : w
+      ),
+    });
+  },
   start: (f) => (f.newSession ? (state) => starting(state, f) : undefined),
   reorderWorkspaces: (f) => (state) => ({
     workspaces: [...state.workspaces].sort(
@@ -933,14 +937,7 @@ const guessed: Record<
     if (f.tool === "delete" || f.tool === "restore") {
       return (state) => trashed(state, f.args.pad, f.tool === "delete");
     }
-    const change =
-      f.tool === "rename"
-        ? { title: f.args.title }
-        : f.tool === "move"
-          ? { folder: f.args.folder }
-          : f.tool === "place"
-            ? { workspace: f.args.workspace }
-            : null;
+    const change = padChange(f.tool, f.args);
     return change
       ? (state) =>
           state.pads
@@ -956,58 +953,64 @@ const guessed: Record<
       : undefined;
   },
   // A loop's words in the list at once (its page has them as typed); a new one at the list's end until zerod's list comes.
-  saveLoop: (f) => (state) =>
-    f.new
-      ? !state.loops || state.loops.some((l) => l.name === f.name)
-        ? {}
-        : {
-            loops: [
-              ...state.loops,
-              {
-                name: f.name,
+  saveLoop: (f) => (state) => {
+    if (!f.new) {
+      return {
+        loops: state.loops?.map((l) =>
+          l.name === f.name
+            ? {
+                ...l,
                 description: f.description,
                 body: f.body,
-                workspace: f.workspace ?? state.workspace,
-                children: [],
-                uses: [],
-              },
-            ],
-          }
-      : {
-          loops: state.loops?.map((l) =>
-            l.name === f.name
-              ? {
-                  ...l,
-                  description: f.description,
-                  body: f.body,
-                  ...(f.workspace && { workspace: f.workspace }),
-                }
-              : l
-          ),
+                ...(f.workspace && { workspace: f.workspace }),
+              }
+            : l
+        ),
+      };
+    }
+    if (!state.loops || state.loops.some((l) => l.name === f.name)) {
+      return {};
+    }
+    return {
+      loops: [
+        ...state.loops,
+        {
+          name: f.name,
+          description: f.description,
+          body: f.body,
+          workspace: f.workspace ?? state.workspace,
+          children: [],
+          uses: [],
         },
-  later: (f) =>
-    f.tool === "save" && f.args.id
-      ? (state) =>
-          !state.later || state.later.some((i) => i.id === f.args.id)
-            ? {}
-            : { later: [laterOf(f.args), ...state.later] }
-      : f.tool === "edit"
-        ? (state) => ({
-            later: state.later?.map((i) =>
-              i.id === f.args.item
-                ? {
-                    ...i,
-                    ...(f.args.done !== undefined && { done: f.args.done }),
-                    ...(f.args.keep && { suggested: false }),
-                  }
-                : i
-            ),
-          })
-        : f.tool === "delete"
-          ? (state) => ({
-              later: state.later?.filter((i) => i.id !== f.args.item),
-            })
-          : undefined,
+      ],
+    };
+  },
+  later: (f) => {
+    if (f.tool === "save" && f.args.id) {
+      return (state) =>
+        !state.later || state.later.some((i) => i.id === f.args.id)
+          ? {}
+          : { later: [laterOf(f.args), ...state.later] };
+    }
+    if (f.tool === "edit") {
+      return (state) => ({
+        later: state.later?.map((i) =>
+          i.id === f.args.item
+            ? {
+                ...i,
+                ...(f.args.done !== undefined && { done: f.args.done }),
+                ...(f.args.keep && { suggested: false }),
+              }
+            : i
+        ),
+      });
+    }
+    if (f.tool === "delete") {
+      return (state) => ({
+        later: state.later?.filter((i) => i.id !== f.args.item),
+      });
+    }
+  },
   saveForLater: (f) => (state) => without(state, f.session),
   resumeLater: (f) => (state) => ({
     later: state.later?.map((i) =>
@@ -1215,19 +1218,34 @@ const runAs = (
     }),
   });
   return {
-    rows: state.rows.map((r) =>
-      r.session === id
-        ? { ...r, next: next(r.next) }
-        : r.team?.some((m) => m.session === id)
-          ? {
-              ...r,
-              team: r.team.map((m) =>
-                m.session === id ? { ...m, next: next(m.next) } : m
-              ),
-            }
-          : r
-    ),
+    rows: state.rows.map((r) => {
+      if (r.session === id) {
+        return { ...r, next: next(r.next) };
+      }
+      if (!r.team?.some((m) => m.session === id)) {
+        return r;
+      }
+      return {
+        ...r,
+        team: r.team.map((m) =>
+          m.session === id ? { ...m, next: next(m.next) } : m
+        ),
+      };
+    }),
   };
+};
+// What a pad tool changes on the pad in the list: renamed, moved to a folder or placed in a workspace.
+const padChange = (tool: string, args: Fields) => {
+  if (tool === "rename") {
+    return { title: args.title };
+  }
+  if (tool === "move") {
+    return { folder: args.folder };
+  }
+  if (tool === "place") {
+    return { workspace: args.workspace };
+  }
+  return null;
 };
 // A pad to the trash, or back from it.
 const trashed = (state: State, id: string, out: boolean): Partial<State> => {

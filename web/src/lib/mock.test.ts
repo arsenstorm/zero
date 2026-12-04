@@ -12,13 +12,14 @@ const CLOSING_BRACE_LINE = /\n {0,2}\}[,;]?\n/u;
 // callers name it; a new one fails the last test until it is listed.
 const src = join(import.meta.dir, "..");
 const files = (dir: string): string[] =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory()
-      ? files(join(dir, e.name))
-      : TS_FILE.test(e.name) && !TEST_TSX.test(e.name)
-        ? [join(dir, e.name)]
-        : []
-  );
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.isDirectory()) {
+      return files(join(dir, e.name));
+    }
+    return TS_FILE.test(e.name) && !TEST_TSX.test(e.name)
+      ? [join(dir, e.name)]
+      : [];
+  });
 const sources = files(src).map((file) => ({
   file: file.slice(src.length + 1),
   text: readFileSync(file, "utf8"),

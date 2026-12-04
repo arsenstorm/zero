@@ -68,14 +68,13 @@ export function workerState(
   member: Member | undefined,
   task?: Pick<Summary, "status">
 ): BoardState {
-  if (!member) {
-    return task?.status === "working" || task?.status === "starting"
-      ? "working"
-      : task?.status === "offline"
-        ? "offline"
-        : "idle";
+  if (member) {
+    return shownState({ ...lead, own: member.state });
   }
-  return shownState({ ...lead, own: member.state });
+  if (task?.status === "working" || task?.status === "starting") {
+    return "working";
+  }
+  return task?.status === "offline" ? "offline" : "idle";
 }
 
 /**

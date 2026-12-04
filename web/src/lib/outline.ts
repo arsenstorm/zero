@@ -37,12 +37,10 @@ export function extend(
   if (items.some((i) => known.has(i.id))) {
     return null;
   }
-  const open =
-    !last || (last.answer !== null && last.answer !== undefined)
-      ? false
-      : kept.closed === undefined
-        ? undefined
-        : !kept.closed;
+  let open: boolean | undefined = false;
+  if (last && (last.answer === null || last.answer === undefined)) {
+    open = kept.closed === undefined ? undefined : !kept.closed;
+  }
   return walk(kept.marks, open, items, read);
 }
 

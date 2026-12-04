@@ -42,11 +42,10 @@ export function placeAt(
   phone: boolean
 ): { task: string } | "new" | null {
   const open = task(path);
-  return open
-    ? { task: open }
-    : path === "/new" || (path === "/" && !phone)
-      ? "new"
-      : null;
+  if (open) {
+    return { task: open };
+  }
+  return path === "/new" || (path === "/" && !phone) ? "new" : null;
 }
 
 // Where picking a workspace goes: null, nowhere (it's shown, at its task or New task); else its kept task while that

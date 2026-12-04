@@ -9,12 +9,12 @@ const token = /\[(?<kind>Image|Video|File) #(?<number>\d+)\]/gu;
 export type Kind = "Image" | "Video" | "File";
 // An image only of the types zerod inlines, by its file's extension (a HEIC, HEIF or TIFF made a JPEG first); an SVG
 // goes as a file.
-export const kindOf = (type: string): Kind =>
-  PICTURE_TYPE.test(type)
-    ? "Image"
-    : type.startsWith("video/")
-      ? "Video"
-      : "File";
+export const kindOf = (type: string): Kind => {
+  if (PICTURE_TYPE.test(type)) {
+    return "Image";
+  }
+  return type.startsWith("video/") ? "Video" : "File";
+};
 
 // A file kept on the Mac, known by its path alone (a draft's, one given back): its name without the characters zerod
 // puts before it (device_ops.rs kept_upload), and a type its extension gives.

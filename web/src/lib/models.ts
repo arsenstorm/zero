@@ -188,6 +188,9 @@ export function readable(id: string) {
   return `${capital(parts[1])} ${version}${long ? " (1M)" : ""}`;
 }
 
+// A lower-case word capitalized; anything else (a version, initials) as it is.
+const wordOf = (part: string) => (LOWER_WORD.test(part) ? capital(part) : part);
+
 // A name for a model added by its id, until the user types one: "gpt-5.5-codex" → "GPT-5.5 Codex", Claude's as `readable`.
 export function guessName(id: string) {
   const rest = id.slice(id.lastIndexOf("/") + 1);
@@ -201,20 +204,11 @@ export function guessName(id: string) {
     .reduce((name, part, i) => {
       // A short first word is a family's initials (gpt, glm), and its version hangs on it by a hyphen.
       const word =
-        i === 0 && SHORT_LOWER.test(part)
-          ? part.toUpperCase()
-          : LOWER_WORD.test(part)
-            ? capital(part)
-            : part;
-      return (
-        name +
-        (name
-          ? i === 1 && LEADING_DIGIT.test(part) && UPPER_WORD.test(name)
-            ? "-"
-            : " "
-          : "") +
-        word
-      );
+        i === 0 && SHORT_LOWER.test(part) ? part.toUpperCase() : wordOf(part);
+      const hyphen =
+        i === 1 && LEADING_DIGIT.test(part) && UPPER_WORD.test(name);
+      const gap = hyphen ? "-" : " ";
+      return name + (name ? gap : "") + word;
     }, "");
 }
 

@@ -9,33 +9,29 @@ const MAC_OS_X_MACINTOSH = /Mac OS X|Macintosh/u;
 const WINDOWS = /Windows/u;
 const CROS = /CrOS/u;
 const LINUX = /Linux/u;
+// The first that matches names it: Edge and Opera say Chrome too, Chrome says Safari.
+const BROWSERS: [RegExp, string][] = [
+  [EDGE, "Edge"],
+  [OPERA, "Opera"],
+  [FIREFOX_FXIOS, "Firefox"],
+  [CHROME_CRIOS, "Chrome"],
+  [SAFARI, "Safari"],
+];
+const SYSTEMS: [RegExp, string][] = [
+  [IPHONE_IPAD_IPOD, "iOS"],
+  [ANDROID, "Android"],
+  [MAC_OS_X_MACINTOSH, "macOS"],
+  [WINDOWS, "Windows"],
+  [CROS, "ChromeOS"],
+  [LINUX, "Linux"],
+];
+const named = (list: [RegExp, string][], agent: string) =>
+  list.find(([pattern]) => pattern.test(agent))?.[1];
 
 // What this browser is called in zerod's Devices: "Browser on System", from the user agent. No version and no other
 // detail, so the name says what it is and nothing that tells one person's browser from another's.
 export function browserName(agent: string): string {
-  const browser = EDGE.test(agent)
-    ? "Edge"
-    : OPERA.test(agent)
-      ? "Opera"
-      : FIREFOX_FXIOS.test(agent)
-        ? "Firefox"
-        : CHROME_CRIOS.test(agent)
-          ? "Chrome"
-          : SAFARI.test(agent)
-            ? "Safari"
-            : "Browser";
-  const system = IPHONE_IPAD_IPOD.test(agent)
-    ? "iOS"
-    : ANDROID.test(agent)
-      ? "Android"
-      : MAC_OS_X_MACINTOSH.test(agent)
-        ? "macOS"
-        : WINDOWS.test(agent)
-          ? "Windows"
-          : CROS.test(agent)
-            ? "ChromeOS"
-            : LINUX.test(agent)
-              ? "Linux"
-              : "";
+  const browser = named(BROWSERS, agent) ?? "Browser";
+  const system = named(SYSTEMS, agent);
   return system ? `${browser} on ${system}` : browser;
 }

@@ -79,8 +79,12 @@ export const shade = (count: number, busiest: number) =>
     ? Math.min(4, 1 + Math.floor((count / Math.max(1, busiest)) * 3.999))
     : 0;
 
-export const turns = (n: number) =>
-  n === 1 ? "1 turn" : n ? `${n} turns` : "No turns";
+export const turns = (n: number) => {
+  if (n === 1) {
+    return "1 turn";
+  }
+  return n ? `${n} turns` : "No turns";
+};
 
 // A cell's hover text: the day's turns, then each account's, the busiest first.
 // A day of another year than `today`'s says its year: the graph's first weeks are last year's.

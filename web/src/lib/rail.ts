@@ -64,8 +64,12 @@ export const accountsOf = (
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.
 export type Level = "normal" | "high" | "critical";
-export const level = (share: number): Level =>
-  share >= 0.9 ? "critical" : share >= 0.7 ? "high" : "normal";
+export const level = (share: number): Level => {
+  if (share >= 0.9) {
+    return "critical";
+  }
+  return share >= 0.7 ? "high" : "normal";
+};
 
 // A window's share while it hasn't reset (at most all of it), none once it has.
 export const windowUsed = (window: UsageWindow, now: number) =>
@@ -115,11 +119,12 @@ export function stale(usage: Usage, now: number): string | null {
     return null;
   }
   const minutes = Math.floor((now - read) / 60);
-  return minutes < 60
-    ? `Read ${minutes} min ago`
-    : minutes < 48 * 60
-      ? `Read ${Math.floor(minutes / 60)} h ago`
-      : `Read ${Math.floor(minutes / 1440)} days ago`;
+  if (minutes < 60) {
+    return `Read ${minutes} min ago`;
+  }
+  return minutes < 48 * 60
+    ? `Read ${Math.floor(minutes / 60)} h ago`
+    : `Read ${Math.floor(minutes / 1440)} days ago`;
 }
 
 // When a window resets, at a glance (the Mac's UsageMeter.resets): how long until within a day, else its day and time.
@@ -192,12 +197,12 @@ export function shown(
 export const STEP = 38;
 export const dropAt = (from: number, dy: number, count: number, step = STEP) =>
   Math.min(Math.max(from + Math.round(dy / step), 0), count - 1);
-export const makesWay = (i: number, from: number, to: number, step = STEP) =>
-  from < to && i > from && i <= to
-    ? -step
-    : to < from && i >= to && i < from
-      ? step
-      : 0;
+export const makesWay = (i: number, from: number, to: number, step = STEP) => {
+  if (from < to && i > from && i <= to) {
+    return -step;
+  }
+  return to < from && i >= to && i < from ? step : 0;
+};
 export function movedTo<T>(ids: T[], from: number, to: number): T[] {
   const out = [...ids];
   out.splice(to, 0, ...out.splice(from, 1));

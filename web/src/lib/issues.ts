@@ -48,9 +48,10 @@ export const counts = (issues: Issue[]) =>
 // Its time in its state: "14m", "3h", "2d".
 export function age(since: number, now: number) {
   const minutes = Math.max(0, Math.floor((now - since) / 60_000));
-  return minutes < 60
-    ? `${minutes}m`
-    : minutes < 48 * 60
-      ? `${Math.floor(minutes / 60)}h`
-      : `${Math.floor(minutes / 1440)}d`;
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  return minutes < 48 * 60
+    ? `${Math.floor(minutes / 60)}h`
+    : `${Math.floor(minutes / 1440)}d`;
 }

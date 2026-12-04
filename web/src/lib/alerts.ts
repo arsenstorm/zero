@@ -54,18 +54,21 @@ const issuesLine = (row: BoardRow) =>
     .map((i) => `${i.ticket} ${i.text}`)
     .join("|");
 
+// What a task needing the user asks: its asks, else (with no issue rows to say it) its line.
+function askedOf(row: BoardRow, issues: string) {
+  if (row.asks.length) {
+    return row.asks.map((a) => `${a.id} ${a.title}`).join("|");
+  }
+  return issues ? "" : (row.now ?? "");
+}
+
 // What a task was announced as: its state, and when it needs the user, what it asks.
 function announcement(row: BoardRow, state: BoardState) {
   if (state !== "needsYou") {
     return state;
   }
   const issues = issuesLine(row);
-  const asked = row.asks.length
-    ? row.asks.map((a) => `${a.id} ${a.title}`).join("|")
-    : issues
-      ? ""
-      : (row.now ?? "");
-  return `${state}:${asked}#${issues}`;
+  return `${state}:${askedOf(row, issues)}#${issues}`;
 }
 
 // What the tasks stand at when the page opens, as if announced: what was news before isn't news again.
@@ -89,18 +92,22 @@ const NAMES: Partial<Record<BoardState, string>> = {
   waiting: "Waiting",
 };
 
+// What a state says beyond its name: the ask, what's needed, the trouble; else the task's line.
+function detailOf(row: BoardRow, state: BoardState) {
+  if (state === "needsYou") {
+    return row.asks[0]?.title ?? row.now;
+  }
+  if (state === "handed") {
+    return row.needs ?? row.now;
+  }
+  return state === "trouble" ? (row.trouble ?? row.now) : row.now;
+}
+
 function body(row: BoardRow, state: BoardState, worker: boolean) {
   if (worker) {
     return `A worker needs you${row.asks[0] ? `: ${row.asks[0].title}` : ""}`;
   }
-  const detail =
-    state === "needsYou"
-      ? (row.asks[0]?.title ?? row.now)
-      : state === "handed"
-        ? (row.needs ?? row.now)
-        : state === "trouble"
-          ? (row.trouble ?? row.now)
-          : row.now;
+  const detail = detailOf(row, state);
   if (state === "needsYou" && detail) {
     return detail;
   }
@@ -195,13 +202,17 @@ export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
   return !(task && isTask(task));
 }
 
+function askWhat(ask: Ask) {
+  if (ask.kind === "run") {
+    return `Wants to run: ${ask.command ?? ask.title}`;
+  }
+  return ask.kind === "approve"
+    ? `Wants your approval: ${ask.title}`
+    : ask.title;
+}
+
 export function askAlert(ask: Ask): Alert {
-  const what =
-    ask.kind === "run"
-      ? `Wants to run: ${ask.command ?? ask.title}`
-      : ask.kind === "approve"
-        ? `Wants your approval: ${ask.title}`
-        : ask.title;
+  const what = askWhat(ask);
   return {
     session: ASK + ask.id,
     kind: "needsYou",

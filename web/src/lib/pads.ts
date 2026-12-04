@@ -41,7 +41,8 @@ export interface PadList {
 // A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
 export function slugOf(title: string) {
   return [...title.toLowerCase()]
-    .flatMap((c) => (c === " " ? ["-"] : WORD_CHAR.test(c) ? [c] : []))
+    .map((c) => (c === " " ? "-" : c))
+    .filter((c) => WORD_CHAR.test(c))
     .join("");
 }
 
@@ -108,13 +109,14 @@ function linkAddresses(node: MdNode) {
     if (parts.length === 1) {
       return [child];
     }
-    return parts.flatMap<MdNode>((value, i) =>
-      value
-        ? i % 2
-          ? [{ type: "link", url: value, children: [{ type: "text", value }] }]
-          : [{ type: "text", value }]
-        : []
-    );
+    return parts.flatMap<MdNode>((value, i) => {
+      if (!value) {
+        return [];
+      }
+      return i % 2
+        ? [{ type: "link", url: value, children: [{ type: "text", value }] }]
+        : [{ type: "text", value }];
+    });
   });
 }
 
@@ -139,21 +141,22 @@ function markMentions(node: MdNode) {
     if (parts.length === 1) {
       return [child];
     }
-    return parts.flatMap<Mention>((value, i) =>
-      value
-        ? i % 2
-          ? [
-              {
-                type: "text",
-                value,
-                data: {
-                  hName: "span",
-                  hProperties: { dataLoop: value.slice(1) },
-                },
+    return parts.flatMap<Mention>((value, i) => {
+      if (!value) {
+        return [];
+      }
+      return i % 2
+        ? [
+            {
+              type: "text",
+              value,
+              data: {
+                hName: "span",
+                hProperties: { dataLoop: value.slice(1) },
               },
-            ]
-          : [{ type: "text", value }]
-        : []
-    );
+            },
+          ]
+        : [{ type: "text", value }];
+    });
   });
 }

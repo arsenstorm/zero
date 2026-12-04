@@ -28,16 +28,18 @@ export const due = (now: number, last: number, why: "clock" | "front") =>
   now - last >= (why === "front" ? SOONEST : EVERY);
 
 // The build this page runs: its entry script's, read once. A dev server has none ("dev", as the mock answers).
-const loaded = () =>
-  typeof document === "undefined"
-    ? null
-    : import.meta.env.DEV
-      ? "dev"
-      : buildOf(
-          document
-            .querySelector('script[type="module"][src^="/assets/"]')
-            ?.getAttribute("src")
-        );
+const loaded = () => {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  return import.meta.env.DEV
+    ? "dev"
+    : buildOf(
+        document
+          .querySelector('script[type="module"][src^="/assets/"]')
+          ?.getAttribute("src")
+      );
+};
 
 let live: string | null = null;
 let asked = 0;

@@ -17,13 +17,15 @@ const TRAILING_SLASH = /\/$/u;
 const WS_URL = /^ws/u;
 
 /** The Secret Key as typed, checked for its shape before anything is dialled. */
-export const keyProblem = (typed: string) =>
-  symbolsOf(typed)
-    ? null
-    : starts(typed, "ZB")
-      ? // The account's other secret, in the same shape (apps/account newCode): said as what it is, with the way on.
-        "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Emergency Kit. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
-      : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
+export const keyProblem = (typed: string) => {
+  if (symbolsOf(typed)) {
+    return null;
+  }
+  return starts(typed, "ZB")
+    ? // The account's other secret, in the same shape (apps/account newCode): said as what it is, with the way on.
+      "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Emergency Kit. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
+    : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
+};
 const starts = (typed: string, mark: string) =>
   typed.toUpperCase().replace(/[\s-]/gu, "").startsWith(mark);
 
@@ -377,15 +379,15 @@ async function dial(
         () => end(new Error(UNREACHED))
       );
     };
+    // The step a close came at says why: the relay unreached, the link ended early, or refused.
+    const closedAt = () => {
+      if (step === 0) {
+        return UNREACHED;
+      }
+      return step === 1 ? then.early : then.refused;
+    };
     // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
     socket.onclose = () =>
-      refused ||
-      end(
-        leaving
-          ? unkept(true)
-          : new Error(
-              step === 0 ? UNREACHED : step === 1 ? then.early : then.refused
-            )
-      );
+      refused || end(leaving ? unkept(true) : new Error(closedAt()));
   });
 }

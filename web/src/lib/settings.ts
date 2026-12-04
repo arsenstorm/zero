@@ -144,11 +144,10 @@ export function tokens(typed: string): number | null {
   const text = typed.trim().toLowerCase();
   const thousands = text.endsWith("k");
   const number = Number(thousands ? text.slice(0, -1) : text);
-  return Number.isInteger(number) && number > 0
-    ? thousands
-      ? number * 1000
-      : number
-    : null;
+  if (!(Number.isInteger(number) && number > 0)) {
+    return null;
+  }
+  return thousands ? number * 1000 : number;
 }
 export const stuckWhen: [string, Stuck["when"]][] = [
   ["Tell me", "tell"],

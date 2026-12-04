@@ -18,6 +18,8 @@ const CD_PREFIX = /^cd\s+\S+\s*&&\s*/u;
 const HTTPS_PULL_ISSUES =
   /^https?:\/\/[^/]+\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/(?:pull|issues)\/(?<number>\d+)$/u;
 const HTTPS = /^https?:\/\//u;
+// What goes before each of a pull or issue link's parts, shortened: owner/repo#number.
+const PULL_SEPARATORS = ["", "/", "#"];
 const RISK = /risk/iu;
 const LEADING_LETTER = /^\p{L}/u;
 
@@ -166,6 +168,17 @@ export function stepWords(item: Item): {
   }
 }
 
+// One argument's value as words: a string as it is, a number written out, a list joined; anything else, none.
+const detailWords = (v: unknown) => {
+  if (typeof v === "string") {
+    return [v];
+  }
+  if (typeof v === "number") {
+    return [String(v)];
+  }
+  return Array.isArray(v) ? [v.join(", ")] : [];
+};
+
 // A tool's arguments as words (the Mac's ToolNames.detail): a JSON object's values, shortest first (what it's about
 // before what it says); anything else as it is.
 export function toolDetail(raw: string) {
@@ -174,15 +187,7 @@ export function toolDetail(raw: string) {
     if (!object || typeof object !== "object" || Array.isArray(object)) {
       return raw;
     }
-    const values = Object.values(object).flatMap((v) =>
-      typeof v === "string"
-        ? [v]
-        : typeof v === "number"
-          ? [String(v)]
-          : Array.isArray(v)
-            ? [v.join(", ")]
-            : []
-    );
+    const values = Object.values(object).flatMap(detailWords);
     return values.sort((a, b) => [...a].length - [...b].length).join(" · ");
   } catch {
     return raw;
@@ -192,11 +197,12 @@ export function toolDetail(raw: string) {
 // "2m 37s", "45s", "1h 3m" (the Mac's Took.length).
 export function lasted(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
-  return s < 60
-    ? `${s}s`
-    : s < 3600
-      ? `${Math.floor(s / 60)}m ${s % 60}s`
-      : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  if (s < 60) {
+    return `${s}s`;
+  }
+  return s < 3600
+    ? `${Math.floor(s / 60)}m ${s % 60}s`
+    : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
 // "Worked for 2m 37s"; finished, a zero tail is dropped ("8m"); live, both parts kept so the width holds.
@@ -328,33 +334,45 @@ export function askNotice(notice: string): AskNotice | null {
     const fence = TRAILING_FENCE.exec(q.rest);
     const lost = q.rest.includes("Zero lost track of it");
     const failed = IT_FAILED_WITH_EXIT.exec(q.rest)?.[1];
-    const outcome = lost
-      ? "lost"
-      : stopped
-        ? "stopped"
-        : timedOut
-          ? "timed out"
-          : ran
-            ? failed
-              ? `ran, exited ${failed}`
-              : "ran"
-            : "declined";
+    const outcomeOf = () => {
+      if (lost) {
+        return "lost";
+      }
+      if (stopped) {
+        return "stopped";
+      }
+      if (timedOut) {
+        return "timed out";
+      }
+      if (!ran) {
+        return "declined";
+      }
+      return failed ? `ran, exited ${failed}` : "ran";
+    };
     // A lost run's line says what to do; a rejection's, the user's reason.
     const said = q.rest.replace(LEADING_PUNCTUATION, "").trim();
-    const output = fence
-      ? fence[1]
-      : lost
-        ? "Check what it did before running it again."
-        : !(ran || stopped || timedOut) && said
-          ? said
-          : null;
+    const outputOf = () => {
+      if (fence) {
+        return fence[1];
+      }
+      if (lost) {
+        return "Check what it did before running it again.";
+      }
+      return !(ran || stopped || timedOut) && said ? said : null;
+    };
+    let tone: AskNotice["tone"];
+    if (lost) {
+      tone = "orange";
+    } else if (failed) {
+      tone = "red";
+    }
     return {
       id: q.id,
       name: q.words.split("\n")[0],
       command: true,
-      outcome,
-      tone: lost ? "orange" : failed ? "red" : undefined,
-      output,
+      outcome: outcomeOf(),
+      tone,
+      output: outputOf(),
     };
   }
   const q = quoted(' ("', '")');
@@ -577,19 +595,22 @@ function quiet(turn: Block[]) {
     .flatMap((b) => (b.type === "work" ? b.items : [b.item]));
   return !items.some((i) => {
     const k = i.kind;
-    return (
-      k.type === "table" ||
-      changes.test(
-        k.type === "command"
-          ? k.command
-          : k.type === "tool"
-            ? k.name
-            : k.type === "agent"
-              ? k.text
-              : ""
-      )
-    );
+    return k.type === "table" || changes.test(kindWords(k));
   });
+}
+
+// The words an item's change is read in: a command's, a tool's name, the agent's text; anything else, none.
+function kindWords(k: Item["kind"]) {
+  switch (k.type) {
+    case "command":
+      return k.command;
+    case "tool":
+      return k.name;
+    case "agent":
+      return k.text;
+    default:
+      return "";
+  }
 }
 
 // Consecutive quiet turns fold together, so what changed for the user stands out. The last turn, being read, never
@@ -905,8 +926,7 @@ export function zeroStep(command: string): ZeroStep | null {
   const short = (url: string) =>
     HTTPS_PULL_ISSUES.exec(url)
       ?.slice(1)
-      .reduce((a, p, n) => a + (n === 1 ? "/" : n === 2 ? "#" : "") + p, "") ??
-    url;
+      .reduce((a, p, n) => a + (PULL_SEPARATORS[n] ?? "") + p, "") ?? url;
   switch (words[1]) {
     case "spawn":
       return {
@@ -971,11 +991,9 @@ export function toolArgs(raw: string): { key: string; value: string }[] {
       return Object.entries(object).map(([key, v]) => ({
         key,
         value:
-          typeof v === "string"
-            ? v
-            : typeof v === "number"
-              ? String(v)
-              : JSON.stringify(v),
+          typeof v === "string" || typeof v === "number"
+            ? String(v)
+            : JSON.stringify(v),
       }));
     }
   } catch {
