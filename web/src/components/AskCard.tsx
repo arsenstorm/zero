@@ -5,6 +5,7 @@ import { type Approval, type Ask, answersHere, askTask, useZero, zero } from "..
 import { ApprovalChanges } from "../files/ChangeStep";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
+import { dockOrder } from "../lib/dock";
 import { Linked } from "./Prose";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
@@ -16,7 +17,18 @@ const wantsWords = (option: string) => option.endsWith("…") || option.endsWith
 // queue's strip sits between it and the composer.
 export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string; strip?: boolean }) {
   const [index, setIndex] = useState(0);
-  const cards = [...approvals.map((a) => ({ id: a.id, approval: a })), ...asks.map((a) => ({ id: a.id, ask: a }))];
+  const cards = dockOrder(asks, approvals);
+  // A card come to a page already open rises from behind the composer (the Mac's Foot.rise); there as the page
+  // opened, or under reduced motion, it shows in place.
+  const dock = useRef<HTMLDivElement>(null);
+  const was = useRef<{ session: string; has: boolean } | null>(null);
+  const has = cards.length > 0;
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = { session, has };
+    if (!has || !before || before.session !== session || before.has || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    dock.current?.firstElementChild?.animate([{ translate: "0 100%" }, { translate: "0 0" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  }, [session, has]);
   const at = Math.min(index, cards.length - 1);
   const card = cards[at];
   if (!card) return null;
@@ -34,9 +46,14 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
   return (
     // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it. Over the queue's strip,
     // inset within the strip's sides, so none of its foot shows beside the strip's.
-    <section aria-label="Ask" className={`${strip ? "mx-6 md:mx-7" : "mx-3"} relative -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9`}>
-      {"ask" in card ? <One key={card.id} ask={card.ask} said={said} docked pager={pager} /> : <Allow key={card.id} approval={card.approval} session={session} pager={pager} />}
-    </section>
+    // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least) and its tuck; past it, it scrolls inside.
+    // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
+    // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
+    <div ref={dock} className={`${strip ? "mx-6 md:mx-7" : "mx-3"} relative -mb-9 overflow-clip rounded-t-2xl`}>
+      <section aria-label="Ask" className="flex max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9">
+        {"ask" in card ? <One key={card.id} ask={card.ask} said={said} docked pager={pager} /> : <Allow key={card.id} approval={card.approval} session={session} pager={pager} />}
+      </section>
+    </div>
   );
 }
 
@@ -54,20 +71,25 @@ let carried = 0;
 const remember = () => (carried = document.activeElement?.matches("[data-ask] :focus-visible") ? Date.now() : 0);
 
 // The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
-// run's button shows only once it starts. `on` false (a card that approves, carriesFocus): nothing takes the focus and the
-// carry is dropped, so an Enter pressed after the last answer never approves anything.
-function useCarried<T extends HTMLButtonElement>(on = true) {
+// run's button shows only once it starts. `on` false (a card that approves, carriesFocus): no control takes the focus,
+// so an Enter pressed after the last answer never approves anything; the card's heading takes it (useCarriedHeading).
+function useCarried<T extends HTMLElement>(on = true) {
   const ref = useRef<T>(null);
   useEffect(() => {
-    if (!on) return void (carried = 0);
+    if (!on) return;
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (ref.current && !ref.current.disabled && lost && Date.now() - carried < 3000) {
+    if (ref.current && !(ref.current as HTMLElement & { disabled?: boolean }).disabled && lost && Date.now() - carried < 3000) {
       carried = 0;
       ref.current.focus();
     }
   });
   return ref;
 }
+
+// A card that approves: the carried focus goes to its heading, which a key does nothing on, so the next Tab goes on
+// from the card (not from the page's top) and Run or Allow still needs its own Tab and Enter.
+const useCarriedHeading = (card: Parameters<typeof carriesFocus>[0]) => useCarried<HTMLHeadingElement>(!carriesFocus(card));
+const heading = "rounded-sm text-[15px] font-semibold text-balance outline-offset-2";
 
 // A pick in flight: its row shows a spinner; refused, the error shows and the rows come back.
 // `id`: the ask's or approval's. Answered, its card goes at once (zero.guess); refused, it comes back, and the store
@@ -111,6 +133,7 @@ function Allow({ approval, session, pager }: { approval: Approval; session: stri
     if (picked === null) act(index, () => zero.decide(session, approval.id, approval.choices[index].id));
   };
   useNumberKeys(approval.choices.length, pick);
+  const title = useCarriedHeading(approval);
   const question = approval.command
     ? "Allow this command?"
     : approval.changes.length
@@ -123,7 +146,7 @@ function Allow({ approval, session, pager }: { approval: Approval; session: stri
     <div data-ask className={`flex min-h-0 flex-col ${tight}`}>
       <div className="flex shrink-0 flex-col gap-0.5">
         <div className="flex items-start justify-between gap-2">
-          <h2 className="text-[15px] font-semibold text-balance">{question}</h2>
+          <h2 ref={title} tabIndex={-1} className={heading}>{question}</h2>
           {pager}
         </div>
         {reason && <Why text={reason} />}
@@ -256,6 +279,8 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
   // A run is picked where its options are, under its whole command: a number key would approve one scrolled away.
   useNumberKeys(here && !ended && ask.kind !== "run" ? ask.options.length : 0, pick);
 
+  const title = useCarriedHeading(ask);
+
   // A run picked: about to start, or running. Ended, its card is gone.
   const live = ask.kind === "run" && ask.state !== "waiting";
 
@@ -309,7 +334,7 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
         <div className="flex flex-col gap-0.5">
           {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
+            <h2 ref={title} tabIndex={-1} className={heading}>{ask.title}</h2>
             {about}
             <span className="ml-auto flex shrink-0 items-center gap-2 self-center empty:hidden">
               {state}
@@ -321,7 +346,7 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
       ) : (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
+            <h2 ref={title} tabIndex={-1} className={heading}>{ask.title}</h2>
             {state}
           </div>
           {task && <p className="truncate text-sm text-muted">{task}</p>}
@@ -456,8 +481,6 @@ function Why({ text }: { text: string }) {
 // named without its "…". No numbers: no key picks a run.
 // `open`: the option whose words box is open above them, left out here.
 function Answers({ options, open, picked, pick }: { options: string[]; open: number | null; picked: number | null; pick: (index: number) => void }) {
-  // Run never takes the focus on its own (carriesFocus): the carry ends here.
-  useCarried(false);
   const button = (index: number) => (
     <button
       key={options[index]}
