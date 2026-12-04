@@ -683,6 +683,10 @@ pub struct Queued {
     /// Passes a blocking ask's hold (following::Heard::Urgent).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub urgent: bool,
+    /// A message of the user's their Stop held, still held once they wrote to the task (Daemon::send): the rest of
+    /// its queue goes, this waits for their Release or their next queued message.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 /// One step of a conversation's history, as sent to clients.

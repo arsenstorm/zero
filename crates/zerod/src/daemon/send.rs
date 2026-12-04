@@ -19,10 +19,9 @@ impl Daemon {
         }
         self.heard_from_user(id);
         let item = sent.filter(|s| !s.is_empty()).map_or_else(new_id, String::from);
-        let queued = Queued { id: item, text: text.into(), images: images.to_vec(), report: false, urgent: false };
+        let queued = Queued { id: item, text: text.into(), images: images.to_vec(), report: false, urgent: false, held: false };
         self.pending.lock().unwrap().entry(id.into()).or_default().push(queued.clone());
-        self.hold(id, false);
-        self.keep_pending(id);
+        self.let_go(id);
         if between_turns(&session.summary()) {
             self.deliver(id)
         }
@@ -44,7 +43,7 @@ impl Daemon {
     /// Lets a held queue go on.
     pub fn release(&self, id: &str) -> Result<(), String> {
         self.session(id)?;
-        self.hold(id, false);
+        self.let_go(id);
         self.heard_from_user(id);
         let _ = self.queues.send(());
         self.deliver(id);
@@ -53,8 +52,10 @@ impl Daemon {
 
     /// The user's messages waiting for `id`, in order (reports aren't theirs to see), and whether they're held.
     pub fn queued(&self, id: &str) -> (Vec<Queued>, bool) {
-        let list = self.pending.lock().unwrap().get(id).map(|l| l.iter().filter(|q| !q.report).cloned().collect()).unwrap_or_default();
-        (list, self.held.lock().unwrap().contains(id))
+        let list: Vec<Queued> =
+            self.pending.lock().unwrap().get(id).map(|l| l.iter().filter(|q| !q.report).cloned().collect()).unwrap_or_default();
+        let held = self.held.lock().unwrap().contains(id) || list.iter().any(|q| q.held);
+        (list, held)
     }
 
     /// Every session's queue, for the board.
@@ -64,7 +65,10 @@ impl Daemon {
             .lock()
             .unwrap()
             .iter()
-            .map(|(id, list)| (id.clone(), (list.iter().filter(|q| !q.report).cloned().collect::<Vec<_>>(), held.contains(id))))
+            .map(|(id, list)| {
+                let held = held.contains(id) || list.iter().any(|q| q.held);
+                (id.clone(), (list.iter().filter(|q| !q.report).cloned().collect::<Vec<_>>(), held))
+            })
             .filter(|(_, (list, _))| !list.is_empty())
             .collect()
     }
@@ -148,7 +152,30 @@ impl Daemon {
         if let Some(commit) = kept {
             attach_snapshot(&session, commit)
         }
+        self.wrote_past_stop(id);
         Ok(())
+    }
+
+    /// The user's message reached a task their Stop held: what others say to it (answers, reports, messages) goes
+    /// again, and only their own words queued before the Stop stay held, for their Release or next queued message.
+    fn wrote_past_stop(&self, id: &str) {
+        if !self.held.lock().unwrap().contains(id) {
+            return;
+        }
+        if let Some(list) = self.pending.lock().unwrap().get_mut(id) {
+            list.iter_mut().filter(|q| !q.report).for_each(|q| q.held = true)
+        }
+        self.hold(id, false);
+        self.keep_pending(id);
+    }
+
+    /// Everything the user's Stop held goes on: the task's hold, and their own messages it held.
+    fn let_go(&self, id: &str) {
+        if let Some(list) = self.pending.lock().unwrap().get_mut(id) {
+            list.iter_mut().for_each(|q| q.held = false)
+        }
+        self.hold(id, false);
+        self.keep_pending(id);
     }
 
     /// A message whose freshly started process ended without a word goes to a new one, once; its failure is reported.
@@ -593,6 +620,7 @@ impl Daemon {
             images: vec![],
             report: true,
             urgent,
+            held: false,
         });
         self.keep_pending(id);
         let Ok(session) = self.session(id) else { return };
@@ -851,7 +879,7 @@ pub(super) fn kept_pending(dir: &Path) -> Vec<Queued> {
         serde_json::from_slice::<Vec<String>>(&data)
             .unwrap_or_default()
             .into_iter()
-            .map(|text| Queued { id: new_id(), text, images: vec![], report: true, urgent: false })
+            .map(|text| Queued { id: new_id(), text, images: vec![], report: true, urgent: false, held: false })
             .collect()
     })
 }
@@ -960,7 +988,7 @@ impl Holding {
     }
 
     pub(super) fn may_go(&self, queued: &Queued) -> bool {
-        self.why(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero")), queued.urgent).is_none()
+        !queued.held && self.why(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero")), queued.urgent).is_none()
     }
 }
 

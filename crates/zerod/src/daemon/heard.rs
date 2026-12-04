@@ -536,6 +536,7 @@ impl Daemon {
             images: vec![],
             report: true,
             urgent: false,
+            held: false,
         });
         self.keep_pending(&conversation.id);
         if between_turns(conversation) {

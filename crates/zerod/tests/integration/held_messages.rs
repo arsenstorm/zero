@@ -195,6 +195,29 @@ async fn the_users_stop_holds_its_leads_words_too() {
 }
 
 #[tokio::test]
+async fn the_users_own_message_lifts_their_stops_hold() {
+    // Stopped with a message queued, the task's queue is held "until the user writes to it". Written to between turns
+    // (sent, not queued), it was held on: every answer, report and message for it waited from then on, unseen. Now
+    // what others say goes; the user's own message their Stop held still waits for their Release.
+    let t = team("held-written").await;
+    let fixing = t.daemon.session(&t.fixer).unwrap();
+    fixing.change(Change::Status { status: Status::Working, turn: None, error: None });
+    t.daemon.queue(&t.fixer, "the user's next words", &[]).unwrap();
+    t.daemon.interrupt(&t.fixer).await.unwrap();
+    idle(&t.daemon, &t.fixer).await;
+    t.daemon.send(&t.fixer, zerod::session::Message::text("carry on"), zerod::session::ModelChoice::default()).await.unwrap();
+    let why = t.daemon.notify_from(&t.fixer, &t.lead, "lead: go on").unwrap();
+    assert_eq!(why, None, "the user wrote to it: nothing holds its lead's words");
+    turn(&fixing, 1, "carry on", "On it.").await;
+    assert!(said(&t).contains("lead: go on"), "{}", said(&t));
+    assert!(!said(&t).contains("the user's next words"), "still held for the user: {}", said(&t));
+    assert!(t.daemon.queued(&t.fixer).1, "and shown held");
+    t.daemon.release(&t.fixer).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(said(&t).contains("the user's next words"), "{}", said(&t));
+}
+
+#[tokio::test]
 async fn a_leads_words_lift_the_pairs_hold() {
     let t = team("held-lifted").await;
     cross(&t).await;
