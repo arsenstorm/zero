@@ -89,6 +89,9 @@ const booted = Date.now();
 let ahead = 0;
 const now = () => epoch + (Date.now() - booted) + ahead;
 const minutes = (n: number) => now() - n * 60_000;
+// A pairing link's end, in real time as zerod's: the page counts it down on the browser's clock, so the fixed clock
+// above would end it before it showed.
+const linkUntil = () => Math.round(Date.now() / 1000) + 300;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
 const iso = (ms: number) => new Date(ms).toISOString().replace(FRACTION_Z, "Z");
 
@@ -3640,7 +3643,7 @@ export const ops: Record<
     return {
       link: `zero://pair?relay=ws%3A%2F%2F127.0.0.1%3A48821&mac=mac-self-0000&key=AAAA&code=${CODE}`,
       code: CODE,
-      until: Math.round(now() / 1000) + 300,
+      until: linkUntil(),
     };
   },
   pairWith: (_ws, r) => {
@@ -3761,7 +3764,7 @@ export const ops: Record<
     return {
       link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c",
       code: "731 204",
-      until: Math.round(now() / 1000) + 300,
+      until: linkUntil(),
       console: null,
     };
   },
