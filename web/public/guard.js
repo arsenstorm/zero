@@ -3,6 +3,10 @@
 // failure reads the page and the failed files again past the cache, then reloads once; one more within a minute draws a
 // plain page with the words and a Reload button. A classic script with a stable name, loaded before everything: it
 // needs no chunk, and the console's CSP takes it (no inline script, no style attribute: styles are set from here).
+// At the script's top, so made once; named for the page, as a classic script's names are shared with theme.js.
+const GUARD_MISSING =
+  /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/iu;
+const GUARD_URL = /https?:\/\/\S+/gu;
 (() => {
   const KEY = "zero.guard";
   const AGAIN = 60_000;
@@ -128,11 +132,8 @@
     button.focus();
   }
 
-  const missing =
-    /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/iu;
-  const URL_IN_TEXT = /https?:\/\/\S+/gu;
   const named = (message) =>
-    (String(message).match(URL_IN_TEXT) ?? []).map(asset).filter(Boolean);
+    (String(message).match(GUARD_URL) ?? []).map(asset).filter(Boolean);
   // A script or stylesheet tag of the page's own that didn't load (a missing file answered as HTML is refused too).
   addEventListener(
     "error",
@@ -173,13 +174,13 @@
   );
   addEventListener("unhandledrejection", (event) => {
     const message = event.reason?.message;
-    if (message && missing.test(message)) {
+    if (message && GUARD_MISSING.test(message)) {
       failed(named(message));
     }
   });
   // For the app's own error screen: whether an error is a file gone, and the reload that reads past the cache.
   window.zeroGuard = {
-    missing: (message) => missing.test(String(message)),
+    missing: (message) => GUARD_MISSING.test(String(message)),
     reload: () => (mark(), reload([])),
   };
 })();
