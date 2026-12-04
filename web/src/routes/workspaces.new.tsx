@@ -3,7 +3,13 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { PhoneBar } from "../components/PhoneBar";
 import { primary } from "../components/ui/look";
@@ -49,32 +55,41 @@ function NewWorkspace() {
   }, [glyph, color]);
 
   // Shown at once; refused, the workspace shown before comes back and the Rail says why.
-  function create(e: FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) {
-      return;
-    }
-    const shown = zero.state.workspace;
-    const { id, made } = zero.makeWorkspace({
-      name: name.trim(),
-      glyph,
-      color,
-    });
-    zero.showWorkspace(id);
-    navigate({ to: "/", state: { workspace: id } });
-    const picked = { name: name.trim(), glyph, color };
-    made.catch((error) => {
-      if (zero.state.workspace === id) {
-        zero.showWorkspace(shown);
+  const create = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      if (!name.trim()) {
+        return;
       }
-      zero.fail(`Zero couldn't make ${picked.name}: ${errorText(error)}`);
-      // Its name and picks back in the form: there at once if the user is still where making it left them.
-      refused = picked;
-      if (router.state.location.pathname === "/") {
-        navigate({ to: "/workspaces/new", replace: true });
-      }
-    });
-  }
+      const shown = zero.state.workspace;
+      const { id, made } = zero.makeWorkspace({
+        name: name.trim(),
+        glyph,
+        color,
+      });
+      zero.showWorkspace(id);
+      navigate({ to: "/", state: { workspace: id } });
+      const picked = { name: name.trim(), glyph, color };
+      made.catch((error) => {
+        if (zero.state.workspace === id) {
+          zero.showWorkspace(shown);
+        }
+        zero.fail(`Zero couldn't make ${picked.name}: ${errorText(error)}`);
+        // Its name and picks back in the form: there at once if the user is still where making it left them.
+        refused = picked;
+        if (router.state.location.pathname === "/") {
+          navigate({ to: "/workspaces/new", replace: true });
+        }
+      });
+    },
+    [name, glyph, color, navigate, router]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value),
+    []
+  );
+  const noColor = useCallback(() => setColor(""), []);
+  const cancel = useCallback(() => navigate({ to: "/" }), [navigate]);
 
   return (
     <div className="flex h-full flex-col">
@@ -90,7 +105,7 @@ function NewWorkspace() {
               autoFocus
               className="bg-well placeholder:text-faint focus-visible:ring-ink/70 h-11 w-full rounded-lg px-3 text-base outline-none ring-inset focus-visible:ring-[1.5px] md:h-[30px] md:text-sm pointer-coarse:text-base"
               data-1p-ignore
-              onChange={(e) => setName(e.target.value)}
+              onChange={type}
               placeholder="Personal, a client, a side project"
               value={name}
             />
@@ -99,22 +114,12 @@ function NewWorkspace() {
             <legend className={`${label} mb-2`}>Icon</legend>
             <div className={well}>
               {workspaceIcons.map((icon) => (
-                <button
-                  aria-label={icon
-                    .replace(NUMBER_SUFFIX, "")
-                    .replaceAll("-", " ")}
-                  aria-pressed={glyph === icon}
-                  className={cell}
+                <IconCell
+                  chosen={glyph === icon}
+                  icon={icon}
                   key={icon}
-                  onClick={() => setGlyph(icon)}
-                  type="button"
-                >
-                  <WorkspaceGlyph
-                    className={`size-[17px] ${glyph === icon ? "text-ink" : "text-muted"}`}
-                    fill={glyph === icon ? "glyph" : "outline"}
-                    glyph={icon}
-                  />
-                </button>
+                  pick={setGlyph}
+                />
               ))}
             </div>
           </fieldset>
@@ -125,32 +130,26 @@ function NewWorkspace() {
                 aria-label="No colour"
                 aria-pressed={!color}
                 className={cell}
-                onClick={() => setColor("")}
+                onClick={noColor}
                 type="button"
               >
                 <span className="border-faint after:bg-faint relative size-[18px] rounded-full border after:absolute after:top-1/2 after:left-1/2 after:h-px after:w-[18px] after:-translate-1/2 after:-rotate-45" />
               </button>
               {Object.entries(workspaceColors).map(([colorName, value]) => (
-                <button
-                  aria-label={colorName}
-                  aria-pressed={color === colorName}
-                  className={cell}
+                <ColorCell
+                  chosen={color === colorName}
                   key={colorName}
-                  onClick={() => setColor(colorName)}
-                  type="button"
-                >
-                  <span
-                    className="size-[18px] rounded-full"
-                    style={{ backgroundColor: value }}
-                  />
-                </button>
+                  name={colorName}
+                  pick={setColor}
+                  value={value}
+                />
               ))}
             </div>
           </fieldset>
           <div className="flex justify-end gap-2">
             <button
               className="bg-well hover:bg-selected relative h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:h-8 md:after:hidden"
-              onClick={() => navigate({ to: "/" })}
+              onClick={cancel}
               type="button"
             >
               Cancel
@@ -162,5 +161,60 @@ function NewWorkspace() {
         </div>
       </form>
     </div>
+  );
+}
+
+function IconCell({
+  icon,
+  chosen,
+  pick,
+}: {
+  icon: string;
+  chosen: boolean;
+  pick: (icon: string) => void;
+}) {
+  const click = useCallback(() => pick(icon), [pick, icon]);
+  return (
+    <button
+      aria-label={icon.replace(NUMBER_SUFFIX, "").replaceAll("-", " ")}
+      aria-pressed={chosen}
+      className={cell}
+      onClick={click}
+      type="button"
+    >
+      <WorkspaceGlyph
+        className={`size-[17px] ${chosen ? "text-ink" : "text-muted"}`}
+        fill={chosen ? "glyph" : "outline"}
+        glyph={icon}
+      />
+    </button>
+  );
+}
+
+function ColorCell({
+  name,
+  value,
+  chosen,
+  pick,
+}: {
+  name: string;
+  value: string;
+  chosen: boolean;
+  pick: (color: string) => void;
+}) {
+  const click = useCallback(() => pick(name), [pick, name]);
+  return (
+    <button
+      aria-label={name}
+      aria-pressed={chosen}
+      className={cell}
+      onClick={click}
+      type="button"
+    >
+      <span
+        className="size-[18px] rounded-full"
+        style={{ backgroundColor: value }}
+      />
+    </button>
   );
 }

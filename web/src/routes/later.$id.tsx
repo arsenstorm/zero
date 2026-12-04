@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LaterMenu, pickUp, resume } from "../components/Later";
 import { startFrom } from "../components/NewTask";
 import { PhoneBar } from "../components/PhoneBar";
@@ -137,6 +137,14 @@ function Note({
   waiting,
   navigate,
 }: Shown & { navigate: ReturnType<typeof useNavigate> }) {
+  const resumeIt = useCallback(
+    () => resume(shown, navigate),
+    [shown, navigate]
+  );
+  const start = useCallback(() => {
+    startFrom(pickUp(shown));
+    navigate({ to: "/new" });
+  }, [shown, navigate]);
   return (
     <article aria-label={shown.note} className="flex flex-col gap-4">
       <NoteHead
@@ -147,22 +155,11 @@ function Note({
       />
       <div className="flex flex-wrap items-center gap-2">
         {waiting ? (
-          <button
-            className={primary}
-            onClick={() => resume(shown, navigate)}
-            type="button"
-          >
+          <button className={primary} onClick={resumeIt} type="button">
             Resume task
           </button>
         ) : (
-          <button
-            className={primary}
-            onClick={() => {
-              startFrom(pickUp(shown));
-              navigate({ to: "/new" });
-            }}
-            type="button"
-          >
+          <button className={primary} onClick={start} type="button">
             Start a task from this
           </button>
         )}

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "cn";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { primary } from "../components/ui/look";
 import { BUILD } from "../lib/account";
 import {
@@ -25,6 +25,10 @@ const LAST = "zero.diag.last";
 interface Run {
   at: string;
   lines: Line[];
+}
+
+function reload() {
+  location.reload();
 }
 
 function Diag() {
@@ -87,6 +91,10 @@ function Diag() {
       setRunning(false);
     })();
   }, []);
+  const testPrf = useCallback(() => {
+    setPrf("asking");
+    prfRoundTrip().then(setPrf);
+  }, []);
   return (
     <main className="bg-page min-h-dvh px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
@@ -102,7 +110,7 @@ function Diag() {
           <button
             className={cn(primary, "h-11 md:h-9")}
             disabled={running}
-            onClick={() => location.reload()}
+            onClick={reload}
             type="button"
           >
             {running ? "Checking…" : "Reload and check again"}
@@ -128,10 +136,7 @@ function Diag() {
             <button
               className={cn(primary, "h-11 md:h-9")}
               disabled={prf === "asking"}
-              onClick={() => {
-                setPrf("asking");
-                prfRoundTrip().then(setPrf);
-              }}
+              onClick={testPrf}
               type="button"
             >
               {prf === "asking" ? "Testing…" : "Test PRF"}

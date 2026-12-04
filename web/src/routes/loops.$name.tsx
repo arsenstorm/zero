@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  type ChangeEvent,
+  type KeyboardEvent,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -113,33 +115,47 @@ function LoopView({ name }: { name: string }) {
     }
   }, [seen]);
 
-  async function write() {
-    clearTimeout(timer.current);
-    if (writing.current || !unsaved()) {
-      return;
-    }
-    writing.current = true;
-    const now = { ...typed.current };
-    try {
-      setLoop(await zero.saveLoop(name, now.description, now.text));
-      saved.current = now;
-      setProblem(null);
-    } catch (e) {
-      setProblem((e as Error).message);
-    } finally {
-      writing.current = false;
-    }
-    // Typed while it was out: written next.
-    if (saved.current === now && unsaved()) {
-      write();
-    }
-  }
-  const change = (part: "description" | "text", value: string) => {
-    typed.current = { ...typed.current, [part]: value };
-    (part === "text" ? setText : setDescription)(value);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(write, 600);
-  };
+  const write = useCallback(
+    async function save() {
+      clearTimeout(timer.current);
+      if (writing.current || !unsaved()) {
+        return;
+      }
+      writing.current = true;
+      const now = { ...typed.current };
+      try {
+        setLoop(await zero.saveLoop(name, now.description, now.text));
+        saved.current = now;
+        setProblem(null);
+      } catch (e) {
+        setProblem((e as Error).message);
+      } finally {
+        writing.current = false;
+      }
+      // Typed while it was out: written next.
+      if (saved.current === now && unsaved()) {
+        save();
+      }
+    },
+    [name, unsaved]
+  );
+  const change = useCallback(
+    (part: "description" | "text", value: string) => {
+      typed.current = { ...typed.current, [part]: value };
+      (part === "text" ? setText : setDescription)(value);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(write, 600);
+    },
+    [write]
+  );
+  const changeDescription = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => change("description", e.target.value),
+    [change]
+  );
+  const changeText = useCallback(
+    (e: ChangeEvent<HTMLTextAreaElement>) => change("text", e.target.value),
+    [change]
+  );
 
   // Leaving it (another loop, another page, the tab closed) writes what waits at once.
   useEffect(() => {
@@ -206,23 +222,15 @@ function LoopView({ name }: { name: string }) {
                   <h1 className="line-clamp-2 min-w-0 flex-1 text-[28px] leading-tight font-semibold break-all">
                     @{l.name}
                   </h1>
-                  <button
-                    className={`${ghost} mt-0.5 max-md:hidden`}
-                    onClick={() => copyName(l.name)}
-                    title={`Copy @${l.name} to name it in a message`}
-                    type="button"
-                  >
-                    <Icon className="size-4" name="copy" />
-                    Copy name
-                  </button>
+                  <CopyName name={l.name} />
                 </div>
                 <input
                   aria-label="Description"
                   className="text-muted placeholder:text-faint h-[22px] min-w-0 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
                   data-1p-ignore
                   onBlur={write}
-                  onChange={(e) => change("description", e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  onChange={changeDescription}
+                  onKeyDown={blurOnEnter}
                   placeholder="What this loop is for, in a line"
                   value={loop ? description : l.description}
                 />
@@ -239,7 +247,7 @@ function LoopView({ name }: { name: string }) {
                 aria-label="Markdown"
                 className="placeholder:text-faint field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none md:text-[13px] pointer-coarse:text-base"
                 onBlur={write}
-                onChange={(e) => change("text", e.target.value)}
+                onChange={changeText}
                 placeholder="Write in Markdown…"
                 spellCheck
                 value={loop ? text : l.body}
@@ -252,6 +260,26 @@ function LoopView({ name }: { name: string }) {
         </Skeleton>
       </div>
     </div>
+  );
+}
+
+// Return ends the description: the field lets go, which writes it.
+function blurOnEnter(e: KeyboardEvent<HTMLInputElement>) {
+  return e.key === "Enter" && e.currentTarget.blur();
+}
+
+function CopyName({ name }: { name: string }) {
+  const copyIt = useCallback(() => copyName(name), [name]);
+  return (
+    <button
+      className={`${ghost} mt-0.5 max-md:hidden`}
+      onClick={copyIt}
+      title={`Copy @${name} to name it in a message`}
+      type="button"
+    >
+      <Icon className="size-4" name="copy" />
+      Copy name
+    </button>
   );
 }
 

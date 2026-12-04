@@ -1,5 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { EmptyState } from "../components/EmptyState";
 import { LaterRowMenu, NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
@@ -36,6 +43,20 @@ function LaterPage() {
       );
     }
   }, [status]);
+  const unfold = useCallback(() => setUnfolded((was) => !was), []);
+  const write = useCallback(() => setWriting(true), []);
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
+    []
+  );
+  const saved = useCallback(
+    (id: string) => navigate({ to: "/later/$id", params: { id } }),
+    [navigate]
+  );
 
   const words = search.trim().toLowerCase();
   let listing: ReactNode = null;
@@ -51,7 +72,7 @@ function LaterPage() {
         {(list) => (
           <Listed
             items={list}
-            onUnfold={() => setUnfolded(!unfolded)}
+            onUnfold={unfold}
             unfolded={unfolded}
             words={words}
           />
@@ -68,7 +89,7 @@ function LaterPage() {
             <h1 className="text-[28px] leading-tight font-semibold">Later</h1>
             <button
               className="text-muted hover:bg-hover hover:text-ink flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors duration-150"
-              onClick={() => setWriting(true)}
+              onClick={write}
               type="button"
             >
               <Icon className="size-4" name="compose" />
@@ -84,8 +105,8 @@ function LaterPage() {
                 autoComplete="off"
                 className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none [&::-webkit-search-cancel-button]:hidden"
                 data-1p-ignore
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                onChange={type}
+                onKeyDown={key}
                 placeholder="Search Later"
                 spellCheck={false}
                 type="search"
@@ -95,7 +116,7 @@ function LaterPage() {
             <button
               aria-label="New note"
               className={iconButton}
-              onClick={() => setWriting(true)}
+              onClick={write}
               title="New note"
               type="button"
             >
@@ -107,7 +128,7 @@ function LaterPage() {
             autoComplete="off"
             className="border-stroke bg-composer placeholder:text-faint focus-visible:border-muted h-9 rounded-xl border px-3.5 text-sm outline-none max-md:hidden pointer-coarse:text-base"
             data-1p-ignore
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={type}
             placeholder="Search"
             spellCheck={false}
             type="search"
@@ -116,11 +137,7 @@ function LaterPage() {
           {listing}
         </div>
       </div>
-      <NewNote
-        onOpenChange={setWriting}
-        onSaved={(id) => navigate({ to: "/later/$id", params: { id } })}
-        open={writing}
-      />
+      <NewNote onOpenChange={setWriting} onSaved={saved} open={writing} />
     </div>
   );
 }

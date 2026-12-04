@@ -1,5 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactElement, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useState,
+} from "react";
 import { One } from "../components/AskCard";
 import { EmptyState } from "../components/EmptyState";
 import { OnMac } from "../components/OnMac";
@@ -155,19 +160,11 @@ function InboxPage() {
                 <One ask={ask} task={task(ask)} />
               </li>
             ) : (
-              <li key={ask.id}>
-                <AskRow ask={ask}>
-                  <button
-                    className={`hover:bg-hover active:bg-hover grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 md:h-[41px] md:py-0 md:text-sm ${columns}`}
-                    onClick={() => setPicked(ask.id)}
-                    type="button"
-                  >
-                    {what(ask)}
-                    {agent(ask)}
-                    <When at={ask.createdAt} />
-                  </button>
-                </AskRow>
-              </li>
+              <WaitingRow ask={ask} key={ask.id} pick={setPicked}>
+                {what(ask)}
+                {agent(ask)}
+                <When at={ask.createdAt} />
+              </WaitingRow>
             )
           )}
         </Table>
@@ -179,6 +176,32 @@ function InboxPage() {
         />
       )}
     </Page>
+  );
+}
+
+// An ask waiting, folded to its line: a click opens it in its place.
+function WaitingRow({
+  ask,
+  pick,
+  children,
+}: {
+  ask: Ask;
+  pick: (id: string) => void;
+  children: ReactNode;
+}) {
+  const open = useCallback(() => pick(ask.id), [pick, ask.id]);
+  return (
+    <li>
+      <AskRow ask={ask}>
+        <button
+          className={`hover:bg-hover active:bg-hover grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 md:h-[41px] md:py-0 md:text-sm ${columns}`}
+          onClick={open}
+          type="button"
+        >
+          {children}
+        </button>
+      </AskRow>
+    </li>
   );
 }
 
@@ -217,14 +240,15 @@ function AskRow({
   remove?: boolean;
 }) {
   const task = askTask(ask);
+  const dismiss = useCallback(
+    () =>
+      zero
+        .call("dismiss", { ask: ask.id })
+        .catch((e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`)),
+    [ask.id]
+  );
   const off = remove && (
-    <DropdownMenuItem
-      onClick={() =>
-        zero
-          .call("dismiss", { ask: ask.id })
-          .catch((e) => zero.fail(`Zero couldn't remove it: ${errorText(e)}`))
-      }
-    >
+    <DropdownMenuItem onClick={dismiss}>
       <Icon name="xmark" />
       Remove from Inbox
     </DropdownMenuItem>

@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { PadsPage } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 
@@ -14,13 +15,14 @@ export const Route = createFileRoute("/pads/")({
 function PadsIndex() {
   const { folder = "" } = Route.useSearch();
   const navigate = useNavigate();
+  const open = useCallback(
+    (f: string) => navigate({ to: "/pads", search: f ? { folder: f } : {} }),
+    [navigate]
+  );
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Scratchpads" />
-      <PadsPage
-        folder={folder}
-        open={(f) => navigate({ to: "/pads", search: f ? { folder: f } : {} })}
-      />
+      <PadsPage folder={folder} open={open} />
     </div>
   );
 }
