@@ -30,10 +30,13 @@ export function McpSettings() {
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
   const [signing, setSigning] = useState<{ name: string; page: string } | null>(null);
+  const read = () => void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
   useEffect(() => {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
-    if (status === "ready") void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
+    if (status === "ready") read();
   }, [status]);
+  // Refused, with nothing read before: no bones for what isn't coming, and Try again reads again.
+  const retry = error && !servers ? read : undefined;
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
     const read = () => void (zero.state.status === "ready" && zero.loadMcpServers().catch(() => {}));
@@ -53,8 +56,8 @@ export function McpSettings() {
   const where = (server: McpServer) =>
     server.workspaces.length ? server.workspaces.map((id) => workspaces.find((w) => w.id === id)?.name ?? id).join(", ") : "Every workspace";
   return (
-    <Frame title="MCP servers" error={error}>
-      <Skeleton data={servers} sample={sample} label="Loading the servers">
+    <Frame title="MCP servers" error={error} retry={retry}>
+      {!retry && <Skeleton data={servers} sample={sample} label="Loading the servers">
       {(servers) => (
         <Section
           title="Zero's servers"
@@ -126,7 +129,7 @@ export function McpSettings() {
           {!servers.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
         </Section>
       )}
-      </Skeleton>
+      </Skeleton>}
       {editing && <EditServer kept={editing} onClose={() => setEditing(null)} saved={() => zero.loadMcpServers().catch(() => {})} />}
       {signing && <SignIn {...signing} relayed={relayed} onClose={() => (setSigning(null), void zero.loadMcpServers().catch(() => {}))} />}
       {deleting && (

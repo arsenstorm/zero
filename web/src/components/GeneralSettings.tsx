@@ -10,18 +10,18 @@ import { control } from "./ui/look";
 
 // Settings › General: how this browser shows Zero, where its tasks open, and Zero's restart.
 export function GeneralSettings() {
-  const { settings, error, change } = useSettings();
+  const { settings, error, change, retry } = useSettings();
   const [appearance, setChosen] = useState<Appearance>(appearanceOf);
   const [restarting, setRestarting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   return (
-    <Frame title="General" error={error ?? refused}>
+    <Frame title="General" error={error ?? refused} retry={error ? retry : undefined}>
       <Section title="Appearance">
         <Row setting="theme">
           <Choice label={setting("theme").title} value={appearance} choices={appearances} onChange={(a) => (setAppearance(a), setChosen(a))} />
         </Row>
       </Section>
-      <Skeleton data={settings} sample={{}} label="Loading the settings">
+      {!retry && <Skeleton data={settings} sample={{}} label="Loading the settings">
         {(settings) => (
           <Section title="Tasks">
             <Row setting="terminalApp">
@@ -29,7 +29,7 @@ export function GeneralSettings() {
             </Row>
           </Section>
         )}
-      </Skeleton>
+      </Skeleton>}
       {/* The Mac restarts zerod from Settings › General's Health, at once: here, zerod, on the same port. */}
       <Section title="Health">
         <Row setting="restart">

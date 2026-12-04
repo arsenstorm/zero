@@ -4,13 +4,13 @@ import { useShape } from "../lib/shape";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
-import { type CustomModel, withModel } from "../lib/settings";
+import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./Mark";
 import { EmptyState } from "./EmptyState";
 import { NameDialog } from "./Pads";
 import { Skeleton } from "./ui/skeleton";
-import { heading, headingText, rows } from "./Settings";
+import { heading, headingText, rows, Said } from "./Settings";
 
 import { AccountUsage, UsageTiles } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -344,9 +344,12 @@ export function Models() {
   const opener = useRef<HTMLElement | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CustomModel | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = () => void outcome(zero.loadSettings(), "read your models", setError);
   useEffect(() => {
-    if (status === "ready") zero.loadSettings().catch(() => {});
+    if (status === "ready") read();
   }, [status]);
+  const retry = error && !settings ? read : undefined;
   return (
     <>
       <div className="flex h-8 items-center justify-between gap-3">
@@ -357,7 +360,8 @@ export function Models() {
         </button>
       </div>
       {/* Until zerod says them, a row in its shape; none added, a line as high as a row. */}
-      <Skeleton data={settings} sample={{ models: [{ cli: "claude" as Provider, id: "claude-model-id", name: "Model name" }] }} label="Loading models">
+      <Said error={retry ? error : null} retry={retry} />
+      {!retry && <Skeleton data={settings} sample={{ models: [{ cli: "claude" as Provider, id: "claude-model-id", name: "Model name" }] }} label="Loading models">
         {(loaded) => {
           const models = loaded.models ?? [];
           return (
@@ -373,7 +377,7 @@ export function Models() {
             </ul> : <EmptyState card title="No models added" detail="Add one that an agent does not list yet." />
           );
         }}
-      </Skeleton>
+      </Skeleton>}
       {adding && <AddModel added={added} finalFocus={opener} onClose={() => setAdding(false)} />}
       {removing && <RemoveModel model={removing} added={added ?? []} finalFocus={opener} onClose={() => setRemoving(null)} />}
     </>

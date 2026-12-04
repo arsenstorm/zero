@@ -232,18 +232,36 @@ export function SettingsList() {
 }
 
 // A page: its title (on a phone, back to Settings' list), and an error said once at its top.
-export function Frame({ title, error, back, children }: { title: string; error?: string | null; back?: { to: string; label: string }; children: ReactNode }) {
+// What a page says once: its error, and where a read was refused, the way to make it again.
+export function Said({ error, retry }: { error?: string | null; retry?: () => void }) {
+  if (!error) return null;
+  if (!retry)
+    return (
+      <p role="alert" className="text-sm text-red">
+        {error}
+      </p>
+    );
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-red">
+      <span role="alert" className="min-w-0 text-pretty">
+        {error}
+      </span>
+      <button type="button" onClick={retry} className={`${control} shrink-0 text-ink`}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+// `retry`: the page's read was refused and it has nothing to show; Try again makes it again.
+export function Frame({ title, error, retry, back, children }: { title: string; error?: string | null; retry?: () => void; back?: { to: string; label: string }; children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title={title} back={back ?? { to: "/settings", label: "Settings" }} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
           <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">{title}</h1>
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
+          <Said error={error} retry={retry} />
           {children}
         </div>
       </div>
@@ -420,12 +438,14 @@ export function useSettings() {
   const settings = useZero((s) => s.settings);
   const [error, setError] = useState<string | null>(null);
   // A read that lands clears the line: a refusal before the link was back isn't said for good.
+  const read = () => void outcome(zero.loadSettings(), "read the settings", setError);
   useEffect(() => {
-    if (status === "ready") void outcome(zero.loadSettings(), "read the settings", setError);
+    if (status === "ready") read();
   }, [status]);
   /** Whether zerod took it: its refusal is the page's error. */
   const change = (given: SettingsChange) => outcome(zero.configure(given), "save it", setError);
-  return { settings, error, change };
+  // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
+  return { settings, error, change, retry: error && !settings ? read : undefined };
 }
 
 // Until zerod answers, Skullet draws a page's own rows in their shape: unset settings read as zerod's defaults, and a
@@ -434,11 +454,11 @@ const connectionsSample: Integrations = { github: "someone", linear: "A workspac
 
 // Settings › Inbox: how long an answer can be taken back, and when an ask with no expiry of its own expires.
 export function InboxSettings() {
-  const { settings, error, change } = useSettings();
+  const { settings, error, change, retry } = useSettings();
   return (
-    <Frame title="Inbox" error={error}>
+    <Frame title="Inbox" error={error} retry={retry}>
       <NotificationsSection />
-      <Skeleton data={settings} sample={{}} label="Loading the settings">
+      {!retry && <Skeleton data={settings} sample={{}} label="Loading the settings">
       {(settings) => (
         <Section title="Answers">
           <Row setting="undoAnswer">
@@ -459,7 +479,7 @@ export function InboxSettings() {
           </Row>
         </Section>
       )}
-      </Skeleton>
+      </Skeleton>}
     </Frame>
   );
 }
@@ -494,17 +514,15 @@ function NotificationsSection() {
 // The Agents page's Behavior (the Mac's Settings › Agents): its tasks (stuck commands among them), Git, and what few
 // change, folded last as the Mac's Advanced.
 export function AgentDefaults() {
-  const { settings, error, change } = useSettings();
+  const { settings, error, change, retry } = useSettings();
   return (
     <>
-      {error && (
-        <p role="alert" className="text-sm text-red">
-          {error}
-        </p>
+      <Said error={error} retry={retry} />
+      {!retry && (
+        <Skeleton data={settings} sample={{}} label="Loading the settings">
+          {(settings) => <Agents settings={settings} change={change} />}
+        </Skeleton>
       )}
-      <Skeleton data={settings} sample={{}} label="Loading the settings">
-        {(settings) => <Agents settings={settings} change={change} />}
-      </Skeleton>
     </>
   );
 }
@@ -795,10 +813,12 @@ function useConnections() {
       (v) => (setError(null), v),
       (e: Error) => void setError(`Zero couldn't ${what}: ${e.message}`),
     );
+  const read = () => void run("read the connections", zero.loadIntegrations());
   useEffect(() => {
-    if (status === "ready") run("read the connections", zero.loadIntegrations());
+    if (status === "ready") read();
   }, [status]);
-  return { integrations, error, run };
+  // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
+  return { integrations, error, run, retry: error && !integrations ? read : undefined };
 }
 
 // The card of a service not connected yet: what it's for, and how to connect it.
@@ -847,11 +867,11 @@ function AgentWrites({ setting, title, after, service, connected }: { setting: "
 }
 
 export function GitHubSettings() {
-  const { integrations, error, run } = useConnections();
+  const { integrations, error, run, retry } = useConnections();
   const [checking, setChecking] = useState(false);
   return (
-    <Frame title="GitHub" error={error}>
-      <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
+    <Frame title="GitHub" error={error} retry={retry}>
+      {!retry && <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
       {(integrations) => integrations.github ? (
         <Section title="Connection">
           <Row title={`Connected as ${integrations.github}`} detail="Through the GitHub CLI on Zero's machine, signed in as it already is." />
@@ -874,13 +894,13 @@ export function GitHubSettings() {
           </button>
         </ConnectCard>
       )}
-      </Skeleton>
+      </Skeleton>}
     </Frame>
   );
 }
 
 export function LinearSettings() {
-  const { integrations, error, run } = useConnections();
+  const { integrations, error, run, retry } = useConnections();
   const [waiting, setWaiting] = useState(false);
   // While Linear's page is open in another tab: its connection read again every two seconds until it's there.
   useEffect(() => {
@@ -895,8 +915,8 @@ export function LinearSettings() {
     setWaiting(true);
   }
   return (
-    <Frame title="Linear" error={error}>
-      <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
+    <Frame title="Linear" error={error} retry={retry}>
+      {!retry && <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
       {(integrations) => integrations.linear ? (
         <Section title="Connection">
           <Row title={`Connected to ${integrations.linear}`} detail="Kept on Zero's machine." />
@@ -908,7 +928,7 @@ export function LinearSettings() {
           </button>
         </ConnectCard>
       )}
-      </Skeleton>
+      </Skeleton>}
       <AgentWrites
         setting="linearChanges"
         title="Let agents make changes"
@@ -927,7 +947,7 @@ export function LinearSettings() {
 const relayedToken = "Paste a token in Zero on the machine itself: a token isn't sent through the relay";
 
 export function SlackSettings() {
-  const { integrations, error, run } = useConnections();
+  const { integrations, error, run, retry } = useConnections();
   const relayed = useZero((s) => s.relayed);
   const [connecting, setConnecting] = useState(false);
   const connect = (
@@ -936,8 +956,8 @@ export function SlackSettings() {
     </button>
   );
   return (
-    <Frame title="Slack" error={error}>
-      <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
+    <Frame title="Slack" error={error} retry={retry}>
+      {!retry && <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
       {(integrations) => integrations.slack.length ? (
         <Section
           title="Workspaces"
@@ -961,7 +981,7 @@ export function SlackSettings() {
           {connect}
         </ConnectCard>
       )}
-      </Skeleton>
+      </Skeleton>}
       <AgentWrites
         setting="slackPosts"
         title="Let agents post"
