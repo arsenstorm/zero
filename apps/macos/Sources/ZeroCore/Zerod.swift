@@ -18,8 +18,9 @@ public enum Provider: String, Codable, Sendable, CaseIterable {
 }
 
 /// How freely an agent acts: auto lets the provider's own judgement decide what is safe (Claude's classifier, Codex's
-/// sandbox) and brings the user the rest; unrestricted lets it do anything without asking.
-public enum Permissions: String, Codable, Sendable, CaseIterable { case auto, unrestricted }
+/// sandbox) and brings the user the rest; unrestricted lets it do anything without asking; full (the user's to give)
+/// runs it as them with no profile.
+public enum Permissions: String, Codable, Sendable, CaseIterable { case auto, unrestricted, full }
 
 public enum SessionStatus: String, Decodable, Sendable { case starting, idle, working, waiting, offline }
 

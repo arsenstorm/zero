@@ -113,7 +113,7 @@ struct TaskDetails: View {
                 ComposerRows.catalogue(next.provider ?? conversation.provider).first { $0.id == model }?.name ?? ModelNames.readable(model)
             },
             next.effort.map { effortLabel($0, short: true) },
-            next.permissions.map { $0 == .unrestricted ? "unrestricted" : "auto" },
+            next.permissions.map { $0 == .full ? "full access" : $0.rawValue },
         ].compactMap { $0 }
         return parts.isEmpty ? nil : "Next turn: " + parts.joined(separator: " · ")
     }
