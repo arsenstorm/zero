@@ -1,6 +1,7 @@
 # Deploys Zero's console (web/ built by apps/console/build.sh, served by the account Worker in apps/account) to
 # console.withzero.dev when it changes on main: the checks first (types, tests, the first load's size), then the
-# D1 migrations not applied yet, the Worker, and a check that this commit is what the site serves.
+# D1 migrations not applied yet, the Worker with the last builds' files beside this one's (apps/console/keep.sh), and
+# a check that this commit is what the site serves.
 #
 # Secrets (in the `console` environment, which should allow the main branch only):
 #   CLOUDFLARE_API_TOKEN     Account: Workers Scripts Edit, D1 Edit. Zone withzero.dev: Workers Routes Edit.
@@ -124,6 +125,18 @@ jobs:
           echo "first load: $((bytes / 1024)) KB gzip"
           [ "$bytes" -gt 0 ] && [ "$bytes" -le $((350 * 1024)) ] || { echo "::error::The first load is over 350 KB gzip"; exit 1; }
 
+      # After the size check, which counts this build alone. Cloudflare serves only the newest version's files, and
+      # a page open from the build before asks for its own: the last builds' files go out with this one.
+      - name: Restore the files of the builds before
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept
+          key: console-assets-${{ github.sha }}
+          restore-keys: console-assets-
+
+      - name: Keep the files of the builds before
+        run: sh zero/apps/console/keep.sh kept zero/apps/console/dist "$(git -C zero rev-parse --short HEAD)"
+
       - name: Apply the database's migrations
         working-directory: zero/apps/account
         env:
@@ -136,6 +149,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: ./node_modules/.bin/wrangler deploy -c wrangler.toml
+
+      # Only what went out is a build to keep. (Run again for the same commit, the key is taken and nothing is saved:
+      # the store already has it.)
+      - name: Save the files for the builds after
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: kept
+          key: console-assets-${{ github.sha }}
 
       # Cloudflare can serve the files before for a minute or more: five minutes of asking.
       - name: Check this commit is live

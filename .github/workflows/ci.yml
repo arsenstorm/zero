@@ -115,6 +115,9 @@ jobs:
       - name: Test the extensions
         run: bun test apps/browser/tools apps/chrome-link
 
+      - name: Test what a deploy keeps of the builds before
+        run: sh apps/console/keep.test.sh
+
   # What deploy-console.yml checks before it deploys, for every push and pull request. web/ isn't Biome's
   # (biome.jsonc): its types and tests are its check.
   web:
