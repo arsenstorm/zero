@@ -253,9 +253,9 @@ function Folded({ title, text }: { title?: string; text: string }) {
   );
 }
 
-// A numbered row, as the question card's options.
+// A numbered row, as the question card's options; `keyed` false, one no digit picks, it draws none (nor past 9).
 // `tight`: docked, a row is a line: what picking it means follows its words, and falls under them where it can't.
-function Row({ number, picked, off, tight, carry, onClick, children }: { number: number; picked: number | null; off?: boolean; tight?: boolean; carry?: boolean; onClick: () => void; children: ReactNode }) {
+function Row({ number, keyed = true, picked, off, tight, carry, onClick, children }: { number: number; keyed?: boolean; picked: number | null; off?: boolean; tight?: boolean; carry?: boolean; onClick: () => void; children: ReactNode }) {
   const ref = useCarried<HTMLButtonElement>(carry);
   return (
     <button
@@ -265,7 +265,7 @@ function Row({ number, picked, off, tight, carry, onClick, children }: { number:
       disabled={picked !== null || off}
       className={`flex w-full items-start gap-3 rounded-xl bg-selected px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
     >
-      <Key number={number} chosen={picked === number - 1} />
+      {keyed && number <= 9 && <Key number={number} chosen={picked === number - 1} />}
       <span className={`flex min-w-0 flex-1 ${tight ? "flex-wrap items-baseline gap-x-2" : "flex-col gap-0.5"}`}>{children}</span>
       {picked === number - 1 && <Icon name="loader" label="Sending" className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />}
     </button>
@@ -296,8 +296,10 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
     act(index, () => zero.choose(ask.id, index));
   };
 
-  // A run is picked where its options are, under its whole command: a number key would approve one scrolled away.
-  useNumberKeys(here && !ended && ask.kind !== "run" ? ask.options.length : 0, pick);
+  // A run is picked where its options are, under its whole command: a number key would approve one scrolled away. Its
+  // rows draw no digit then (C-14).
+  const keyed = here && !ended && ask.kind !== "run";
+  useNumberKeys(keyed ? ask.options.length : 0, pick);
 
   const title = useCarriedHeading(ask);
 
@@ -433,7 +435,7 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
             typing === index ? (
               <li key={option}>
                 <Words
-                  number={index + 1}
+                  number={keyed ? index + 1 : undefined}
                   placeholder={option}
                   busy={picked === index}
                   onSend={(text) => act(index, () => zero.answer(ask.id, index, text))}
@@ -441,7 +443,7 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
               </li>
             ) : (
               <li key={option}>
-                <Row tight={docked} carry={carriesFocus(ask)} number={index + 1} picked={picked} off={ended} onClick={() => pick(index)}>
+                <Row tight={docked} carry={carriesFocus(ask)} number={index + 1} keyed={keyed} picked={picked} off={ended} onClick={() => pick(index)}>
                   <span className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}>{option}</span>
                   {notes(index).map((note) => (
                     <span key={note} className="text-[13px] text-muted">
