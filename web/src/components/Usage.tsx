@@ -192,6 +192,16 @@ const bars = { normal: "bg-ink/40", high: "bg-orange", critical: "bg-red" };
 
 // An account opened, under its row (the Mac's AccountDetails): a tile for each window its plan has, what's used, its
 // bar and when it resets; else why there are no figures.
+// Why an account shows no windows: its plan has none, it is at its limit, or no figures came yet.
+function noWindows(usage: Usage | undefined, now: number) {
+  if (usage?.noLimits) {
+    return "No plan limits: its plan has no windows to use up.";
+  }
+  return usage && limited(usage, now)
+    ? "At its limit. Its CLI hasn't said how much of each window it has used."
+    : "No usage figures yet. A Claude Code token's usage comes from its tasks as they run, so it shows once one has.";
+}
+
 export function UsageTiles({
   usage,
   now,
@@ -203,15 +213,7 @@ export function UsageTiles({
     (name) => usage?.windows.filter((w) => w.name === name).slice(0, 1) ?? []
   );
   if (!windows.length) {
-    return (
-      <p className="text-muted text-[13px]">
-        {usage?.noLimits
-          ? "No plan limits: its plan has no windows to use up."
-          : usage && limited(usage, now)
-            ? "At its limit. Its CLI hasn't said how much of each window it has used."
-            : "No usage figures yet. A Claude Code token's usage comes from its tasks as they run, so it shows once one has."}
-      </p>
-    );
+    return <p className="text-muted text-[13px]">{noWindows(usage, now)}</p>;
   }
   const old = usage ? (stale(usage, now) ?? undefined) : undefined;
   return (
@@ -219,6 +221,8 @@ export function UsageTiles({
       {windows.map((w) => {
         const live = (w.resetsAt ?? Number.POSITIVE_INFINITY) > now;
         const share = windowUsed(w, now);
+        // A non-breaking space while it doesn't say: the line keeps its height.
+        const resetAt = w.resetsAt ? resets(w.resetsAt, now) : "\u00a0";
         return (
           <div
             className="bg-well flex min-w-0 flex-1 flex-col gap-2 rounded-lg p-3"
@@ -240,11 +244,7 @@ export function UsageTiles({
               />
             </span>
             <span className="text-muted text-[11px] tabular-nums">
-              {live
-                ? w.resetsAt
-                  ? resets(w.resetsAt, now)
-                  : "\u00a0"
-                : "Reset since it was read"}
+              {live ? resetAt : "Reset since it was read"}
             </span>
           </div>
         );

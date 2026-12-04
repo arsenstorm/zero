@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 import remend from "remend";
-import { ChangeStep, Folder } from "../files/ChangeStep";
+import { ChangeStep, Folder, StatusMark } from "../files/ChangeStep";
 import { readAhead } from "../files/Diff";
 import { startable } from "../lib/agents";
 import { keys, pressed } from "../lib/keys";
@@ -1262,37 +1262,8 @@ function Mark({
 }) {
   return (
     <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-      <MarkIcon icon={icon} status={status} />
+      <StatusMark icon={icon} status={status} />
     </span>
-  );
-}
-function MarkIcon({
-  status,
-  icon,
-}: {
-  status: Item["status"];
-  icon?: "brain" | "graduation-cap";
-}) {
-  if (status === "running") {
-    return (
-      <Icon className="size-3 animate-spin" label="Running" name="loader" />
-    );
-  }
-  if (status === "failed") {
-    return (
-      <Icon className="text-red size-3.5" label="Failed" name="circle-xmark" />
-    );
-  }
-  if (status === "declined") {
-    return (
-      <Icon className="text-orange size-3.5" label="Declined" name="ban" />
-    );
-  }
-  return (
-    <Icon
-      className={icon ? "size-3.5" : "text-faint size-[13px]"}
-      name={icon ?? "check"}
-    />
   );
 }
 

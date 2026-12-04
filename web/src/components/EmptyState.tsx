@@ -67,14 +67,16 @@ export function EmptyState({
   fill?: boolean;
   className?: string;
 }) {
-  const shape = fill
-    ? "flex-1 items-center justify-center px-6 pb-16"
-    : card
-      ? `h-[104px] justify-center ${surface}`
-      : "";
+  let shape = "";
+  if (fill) {
+    shape = "flex-1 items-center justify-center px-6 pb-16";
+  } else if (card) {
+    shape = `h-[104px] justify-center ${surface}`;
+  }
+  const ghosts = fill ? pages : rows;
   return (
     <div className={`flex flex-col ${shape} ${className}`}>
-      {ghost ? (fill ? pages : rows) : null}
+      {ghost ? ghosts : null}
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="flex flex-col items-center gap-0.5">
           <h2 className="text-[15px] font-medium md:text-sm">{title}</h2>

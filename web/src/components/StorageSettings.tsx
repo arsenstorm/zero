@@ -91,12 +91,14 @@ function Walking({
   walking: boolean;
   partial?: boolean;
 }) {
-  const line = walking
-    ? "Counting…"
-    : partial
-      ? "Some sizes weren't counted in time"
-      : null;
-  return line && <span className="text-muted text-[13px]">{line}</span>;
+  if (walking) {
+    return <span className="text-muted text-[13px]">Counting…</span>;
+  }
+  return partial ? (
+    <span className="text-muted text-[13px]">
+      Some sizes weren't counted in time
+    </span>
+  ) : null;
 }
 
 // Through the relay, the clears are refused (devices::PAGE_CLEARS): the rows to read, and why there's no button.

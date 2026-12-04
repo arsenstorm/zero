@@ -154,22 +154,25 @@ function Diag() {
 const count = (lines: Line[]) =>
   `${lines.filter((l) => l.ok === true).length} pass, ${lines.filter((l) => l.ok === false).length} fail`;
 
+// A line's verdict: passed, failed, or only said.
+function verdictOf(ok: boolean | null) {
+  if (ok === true) {
+    return { tone: "text-green", word: "pass" };
+  }
+  return ok === false
+    ? { tone: "text-red", word: "FAIL" }
+    : { tone: "text-muted", word: "info" };
+}
+
 function Lines({ lines }: { lines: Line[] }) {
   return (
     <ul className="divide-line ring-line flex flex-col divide-y rounded-lg ring-1">
       {lines.map((line, i) => (
         <li className="flex gap-3 px-3 py-1.5 text-[13px]" key={i}>
           <span
-            className={cn(
-              "w-9 shrink-0 font-medium",
-              line.ok === true
-                ? "text-green"
-                : line.ok === false
-                  ? "text-red"
-                  : "text-muted"
-            )}
+            className={cn("w-9 shrink-0 font-medium", verdictOf(line.ok).tone)}
           >
-            {line.ok === true ? "pass" : line.ok === false ? "FAIL" : "info"}
+            {verdictOf(line.ok).word}
           </span>
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">{line.name}</span>

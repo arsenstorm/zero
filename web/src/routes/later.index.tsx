@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { LaterRowMenu, NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
@@ -38,6 +38,27 @@ function LaterPage() {
   }, [status]);
 
   const words = search.trim().toLowerCase();
+  let listing: ReactNode = null;
+  if (error) {
+    listing = (
+      <p className="text-red text-sm" role="alert">
+        Zero couldn't list them: {error}
+      </p>
+    );
+  } else if (items || kept) {
+    listing = (
+      <Skeleton data={items} label="Loading Later" sample={bones}>
+        {(list) => (
+          <Listed
+            items={list}
+            onUnfold={() => setUnfolded(!unfolded)}
+            unfolded={unfolded}
+            words={words}
+          />
+        )}
+      </Skeleton>
+    );
+  }
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" />
@@ -92,22 +113,7 @@ function LaterPage() {
             type="search"
             value={search}
           />
-          {error ? (
-            <p className="text-red text-sm" role="alert">
-              Zero couldn't list them: {error}
-            </p>
-          ) : items || kept ? (
-            <Skeleton data={items} label="Loading Later" sample={bones}>
-              {(list) => (
-                <Listed
-                  items={list}
-                  onUnfold={() => setUnfolded(!unfolded)}
-                  unfolded={unfolded}
-                  words={words}
-                />
-              )}
-            </Skeleton>
-          ) : null}
+          {listing}
         </div>
       </div>
       <NewNote
@@ -197,6 +203,14 @@ function Listed({
 
 // Each item a row: its note, then the task it came from (or that it is one, or when it was saved); done ones struck
 // through and faded.
+// An item's second line: a saved task's state (its name is the line above), else what it came from or when.
+function laterLine(item: LaterItem) {
+  if (item.resume) {
+    return item.done ? "Resumed" : "Task";
+  }
+  return item.task ?? `Saved ${stamp(item.created * 1000)}`;
+}
+
 function Items({ label, items }: { label: string; items: LaterItem[] }) {
   return (
     <ul
@@ -218,11 +232,7 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
               </span>
               <span className="text-muted truncate text-[13px] leading-4 tabular-nums md:text-xs">
                 {/* A saved task: Task while it waits, Resumed once it is (its name is the line above: C-3). */}
-                {item.resume
-                  ? item.done
-                    ? "Resumed"
-                    : "Task"
-                  : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
+                {laterLine(item)}
               </span>
             </Link>
           </LaterRowMenu>

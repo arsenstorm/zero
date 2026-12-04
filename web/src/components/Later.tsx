@@ -207,6 +207,28 @@ function useLaterMenu(
         }
       : act(what, () => zero.later("delete", { item: item.id }));
   const waiting = !!item.resume && !item.done;
+  // The last item: a suggestion dismissed, a saved task put back, else a note deleted.
+  let lastItem = (
+    <DropdownMenuItem onClick={() => setDeleting(true)}>
+      <Icon name="trash" />
+      Delete
+    </DropdownMenuItem>
+  );
+  if (item.suggested) {
+    lastItem = (
+      <DropdownMenuItem onClick={remove("dismiss it")}>
+        <Icon name="xmark" />
+        Dismiss
+      </DropdownMenuItem>
+    );
+  } else if (waiting) {
+    lastItem = (
+      <DropdownMenuItem onClick={remove("put it back")}>
+        <Icon name="undo" />
+        Put back
+      </DropdownMenuItem>
+    );
+  }
   const items = (
     <>
       {waiting ? (
@@ -244,22 +266,7 @@ function useLaterMenu(
         Copy link
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {item.suggested ? (
-        <DropdownMenuItem onClick={remove("dismiss it")}>
-          <Icon name="xmark" />
-          Dismiss
-        </DropdownMenuItem>
-      ) : waiting ? (
-        <DropdownMenuItem onClick={remove("put it back")}>
-          <Icon name="undo" />
-          Put back
-        </DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem onClick={() => setDeleting(true)}>
-          <Icon name="trash" />
-          Delete
-        </DropdownMenuItem>
-      )}
+      {lastItem}
     </>
   );
   const dialogs = (

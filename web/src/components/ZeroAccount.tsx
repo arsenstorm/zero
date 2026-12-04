@@ -181,6 +181,12 @@ function useAllow() {
   return { held, pending, run };
 }
 
+// Who allows a step: this browser (paired with the machine before it), else the machine itself.
+const allowWords = (held: { allow?: () => void }) =>
+  held.allow
+    ? "The machine asks you to allow this."
+    : "Allow this in Zero on the machine itself.";
+
 function AllowLine({ held }: { held: Held }) {
   const line = (
     <div
@@ -189,11 +195,7 @@ function AllowLine({ held }: { held: Held }) {
     >
       {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
       <span className="min-w-0 truncate">
-        {"waiting" in held
-          ? held.allow
-            ? "The machine asks you to allow this."
-            : "Allow this in Zero on the machine itself."
-          : held.said}
+        {"waiting" in held ? allowWords(held) : held.said}
       </span>
       {"waiting" in held ? (
         (held.allow || held.cancel) && (
@@ -258,11 +260,10 @@ function fromLink(hash: string): Step | null {
   const fields = new URLSearchParams(hash.replace(LEADING_HASH, ""));
   const verify = fields.get("verify");
   const reset = fields.get("reset");
-  return verify
-    ? { kind: "verify", token: verify }
-    : reset
-      ? { kind: "reset", token: reset }
-      : null;
+  if (verify) {
+    return { kind: "verify", token: verify };
+  }
+  return reset ? { kind: "reset", token: reset } : null;
 }
 
 // /account opened from a mail, outside the app's frame (no rail, no sidebar): one centred column under Zero's mark.
@@ -1399,6 +1400,13 @@ function SignedIn({
   }
   const strongIn =
     who.session.method === "passkey" || who.session.method === "backup";
+  // How this browser reaches a machine: joined to it (with its Secret Key or not), else only listed.
+  const reach = (m: Machine) => {
+    if (m !== thisMac) {
+      return "Not joined from this browser";
+    }
+    return keyless ? "No Secret Key on this machine" : host(m.relay);
+  };
   return (
     <>
       {said ? (
@@ -1513,7 +1521,7 @@ function SignedIn({
               {loaded.machines.map((m) => (
                 <Row
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
-                  detail={`${m.mac.slice(0, 8)} · ${m === thisMac ? (keyless ? "No Secret Key on this machine" : host(m.relay)) : "Not joined from this browser"}`}
+                  detail={`${m.mac.slice(0, 8)} · ${reach(m)}`}
                   key={m.signing}
                   title={m === thisMac ? "This machine" : "A machine"}
                 >

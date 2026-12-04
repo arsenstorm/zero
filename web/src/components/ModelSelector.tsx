@@ -21,6 +21,20 @@ import { Skeleton, useRead } from "./ui/skeleton";
 // one card, the details following the highlighted row, a pick that opens at once.
 
 // A model as the list shows it; `id` null is the agent's own default (an agent whose list is empty or not in yet).
+// After the model's name: its advisor, else its effort.
+function chipTail(
+  advising: string | null | undefined,
+  effort: string | null | undefined
+) {
+  if (advising) {
+    return ` + ${capital(advising)}`;
+  }
+  if (!effort) {
+    return "";
+  }
+  return ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}`;
+}
+
 export interface Row {
   key: string;
   provider: Provider;
@@ -183,12 +197,7 @@ export function ModelSelector({
       ) : (
         // As the Mac's chip: "Opus 5.5 · High", or advised "Opus 5.5 + Fable" (its effort then in the selector alone).
         <span className="truncate">
-          {chip(current) +
-            (advising
-              ? ` + ${capital(advising)}`
-              : effort
-                ? ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}`
-                : "")}
+          {chip(current) + chipTail(advising, effort)}
         </span>
       )}
       {/* Kept for the next turn: the Mac's clock after the words. */}

@@ -6,6 +6,19 @@ import { errorText, useZero, zero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 import { row } from "./ui/look";
 
+// The device's files as a row: any file once zerod gives the agent a path to them, until then images and videos.
+const upload = FILES
+  ? ({
+      detail: "Any file from this device",
+      icon: "arrow-up",
+      title: "Upload files",
+    } as const)
+  : ({
+      detail: "From this device",
+      icon: "image",
+      title: "Images and videos",
+    } as const);
+
 // The composer's + menu, as the Mac's AddMenu: what can go with a message, each with a line about it. Files and
 // folders are the task's own (its folder on the Mac, as the agent reads them); a scratchpad opens a list to find one.
 export default function AddMenu({
@@ -39,23 +52,7 @@ export default function AddMenu({
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col" ref={rows}>
       <p className="text-muted px-2 pt-1 pb-1.5 text-[12px]">Add</p>
-      {images ? (
-        FILES ? (
-          <Row
-            detail="Any file from this device"
-            icon="arrow-up"
-            onClick={images}
-            title="Upload files"
-          />
-        ) : (
-          <Row
-            detail="From this device"
-            icon="image"
-            onClick={images}
-            title="Images and videos"
-          />
-        )
-      ) : null}
+      {images ? <Row {...upload} onClick={images} /> : null}
       {session ? (
         <Row
           detail="From the task's folder, as its path"

@@ -26,6 +26,11 @@ export function PhoneBar({
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
   const limited = useZero((s) => s.limited?.text);
+  // Its tip: the whole of it, the lead's name first; none while it loads.
+  let whole: string | undefined;
+  if (title !== null) {
+    whole = lead ? `${lead} › ${title}` : title;
+  }
   return (
     <header className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden">
       {back ? (
@@ -48,7 +53,7 @@ export function PhoneBar({
       )}
       <h1
         className="flex min-w-0 flex-1 text-[15px] font-semibold"
-        title={title === null ? undefined : lead ? `${lead} › ${title}` : title}
+        title={whole}
       >
         {lead ? (
           <span className="text-muted flex max-w-[40%] shrink-0 font-normal">

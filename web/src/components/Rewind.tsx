@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { pressed, keys as shortcuts } from "../lib/keys";
 import {
   type Choice,
@@ -157,6 +157,40 @@ export default function RewindBar({
   const told = preview && summary(preview, choice);
   const choices = choicesOf(preview);
   const listed = open && !!told?.list;
+  // The first line: a failure, else what going back takes, else that it's still being looked at.
+  let firstLine: ReactNode = (
+    <span className="text-faint">Looking at what changed</span>
+  );
+  if (problem) {
+    firstLine = (
+      <span className="text-red truncate" role="alert" title={problem}>
+        {problem}
+      </span>
+    );
+  } else if (told) {
+    firstLine = (
+      <>
+        <span>{told.messages}</span>
+        <span className="text-faint">·</span>
+        {told.list ? (
+          <button
+            aria-expanded={open}
+            className="hover:bg-hover aria-expanded:bg-hover -mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150"
+            onClick={() => setOpen(!open)}
+            type="button"
+          >
+            {told.files}
+            <Icon
+              className={`text-muted size-2.5 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+              name="chevron-down"
+            />
+          </button>
+        ) : (
+          <span className="text-muted">{told.files}</span>
+        )}
+      </>
+    );
+  }
   return (
     <div
       aria-label="Rewind"
@@ -167,34 +201,7 @@ export default function RewindBar({
     >
       <p className="flex h-12 items-center gap-1 truncate px-3.5 text-[13px]">
         {/* A failure in the first line, which keeps its height: the buttons below never move under the pointer. */}
-        {problem ? (
-          <span className="text-red truncate" role="alert" title={problem}>
-            {problem}
-          </span>
-        ) : told ? (
-          <>
-            <span>{told.messages}</span>
-            <span className="text-faint">·</span>
-            {told.list ? (
-              <button
-                aria-expanded={open}
-                className="hover:bg-hover aria-expanded:bg-hover -mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150"
-                onClick={() => setOpen(!open)}
-                type="button"
-              >
-                {told.files}
-                <Icon
-                  className={`text-muted size-2.5 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
-                  name="chevron-down"
-                />
-              </button>
-            ) : (
-              <span className="text-muted">{told.files}</span>
-            )}
-          </>
-        ) : (
-          <span className="text-faint">Looking at what changed</span>
-        )}
+        {firstLine}
       </p>
       {listed ? (
         <ul

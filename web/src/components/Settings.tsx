@@ -238,11 +238,12 @@ function useSearch() {
       ?.scrollIntoView({ block: "nearest" });
   }, [choice]);
   const onKeyDown = (e: KeyboardEvent) => {
-    const step = pressed(e, keys.searchAfter.chord)
-      ? 1
-      : pressed(e, keys.searchBefore.chord)
-        ? -1
-        : 0;
+    let step = 0;
+    if (pressed(e, keys.searchAfter.chord)) {
+      step = 1;
+    } else if (pressed(e, keys.searchBefore.chord)) {
+      step = -1;
+    }
     if (step) {
       setAt(
         Math.max(
@@ -287,6 +288,27 @@ export function SettingsSidebar() {
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
+  const results = found.length ? (
+    found.map(({ page: pageName, entries }, i) => (
+      <SidebarGroup className={i ? "mt-3" : undefined} key={pageName}>
+        <SidebarGroupLabel>{pageTitles[pageName]}</SidebarGroupLabel>
+        <SidebarMenu>
+          {entries.map((e) => (
+            <SidebarMenuItem data-picked={e === choice || undefined} key={e.id}>
+              <SidebarMenuButton
+                isActive={e === choice}
+                render={<Link hash={slug(e.title)} to={e.page} />}
+              >
+                <span className="truncate">{e.title}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    ))
+  ) : (
+    <p className="text-muted px-4 py-2 text-[13px]">Nothing found</p>
+  );
   return (
     <Sidebar
       className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
@@ -302,30 +324,7 @@ export function SettingsSidebar() {
         <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
       </div>
       {query.trim() ? (
-        found.length ? (
-          found.map(({ page: pageName, entries }, i) => (
-            <SidebarGroup className={i ? "mt-3" : undefined} key={pageName}>
-              <SidebarGroupLabel>{pageTitles[pageName]}</SidebarGroupLabel>
-              <SidebarMenu>
-                {entries.map((e) => (
-                  <SidebarMenuItem
-                    data-picked={e === choice || undefined}
-                    key={e.id}
-                  >
-                    <SidebarMenuButton
-                      isActive={e === choice}
-                      render={<Link hash={slug(e.title)} to={e.page} />}
-                    >
-                      <span className="truncate">{e.title}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))
-        ) : (
-          <p className="text-muted px-4 py-2 text-[13px]">Nothing found</p>
-        )
+        results
       ) : (
         <>
           {account !== null && (
@@ -379,30 +378,24 @@ export function SettingsList() {
       </Link>
     </li>
   );
+  const results = found.length ? (
+    found.map(({ page: pageName, entries }) => (
+      <Section key={pageName} title={pageTitles[pageName]}>
+        {entries.map((e) =>
+          link(e.id, e.page, e.title, undefined, slug(e.title), e === choice)
+        )}
+      </Section>
+    ))
+  ) : (
+    <p className="text-muted text-[15px]">Nothing found</p>
+  );
   return (
     <Frame back={{ to: "/", label: "Tasks" }} title="Settings">
       <div className="flex">
         <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
       </div>
       {query.trim() ? (
-        found.length ? (
-          found.map(({ page: pageName, entries }) => (
-            <Section key={pageName} title={pageTitles[pageName]}>
-              {entries.map((e) =>
-                link(
-                  e.id,
-                  e.page,
-                  e.title,
-                  undefined,
-                  slug(e.title),
-                  e === choice
-                )
-              )}
-            </Section>
-          ))
-        ) : (
-          <p className="text-muted text-[15px]">Nothing found</p>
-        )
+        results
       ) : (
         <>
           {account !== null && (

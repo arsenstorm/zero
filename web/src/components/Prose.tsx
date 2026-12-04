@@ -37,22 +37,21 @@ interface Node {
 
 // Where a link opens is Anchor's to say (lib/links): a pad or a page of Zero's here, another site in a new tab.
 // An attachment's token in a sent message ("[Image #2]", linked by `tokened`): a pill, as the composer showed it.
+// An attachment's token by the kind its link ends with: a video, a file, else an image.
+function tokenIcon(href: string) {
+  if (href.endsWith("v")) {
+    return "media-play";
+  }
+  return href.endsWith("f") ? "file-content" : "image";
+}
+
 function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
   if (!rest.href?.startsWith(TOKEN)) {
     return <Anchor {...rest} />;
   }
   return (
     <span className="bg-ink/10 inline-flex items-center gap-1 rounded-md px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
-      <Icon
-        className="size-[1em]"
-        name={
-          rest.href.endsWith("v")
-            ? "media-play"
-            : rest.href.endsWith("f")
-              ? "file-content"
-              : "image"
-        }
-      />
+      <Icon className="size-[1em]" name={tokenIcon(rest.href)} />
       {rest.children}
     </span>
   );

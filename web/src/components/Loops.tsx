@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { copy } from "../lib/copy";
 import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { useCount } from "../lib/shape";
@@ -83,6 +83,46 @@ export function LoopsPage() {
   // cards that never come were a flash before the empty page.
   const kept = useCount("loops", here?.length);
   const [bones] = useState(() => sample.slice(0, kept));
+  // The list, or what stands in for it: none yet, why Zero couldn't list them, or nothing while it isn't asked.
+  let listing: ReactNode = null;
+  if (here && !here.length) {
+    listing = (
+      <EmptyState
+        detail="A loop is an instruction an agent follows when a message names it as @name."
+        fill
+        title="No loops yet"
+      />
+    );
+  } else if (failed) {
+    listing = (
+      <p className="text-red text-sm" role="alert">
+        Zero couldn't list them: {failed}
+      </p>
+    );
+  } else if (here || kept) {
+    listing = (
+      <Skeleton data={found ?? null} label="Loading the loops" sample={bones}>
+        {(list) =>
+          list.length ? (
+            <ul aria-label="Loops" className={views[view].list}>
+              {list.map((l) => (
+                <LoopCard
+                  key={l.name}
+                  look={views[view]}
+                  loop={l}
+                  remove={() => setDeleting(l.name)}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-faint pt-6 text-center text-sm">
+              No loops match
+            </p>
+          )
+        }
+      </Skeleton>
+    );
+  }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-6 px-3 pt-4 pb-10 md:px-9 md:pt-10">
@@ -115,42 +155,7 @@ export function LoopsPage() {
             <Icon className="size-4" name="compose" />
           </button>
         </div>
-        {here && !here.length ? (
-          <EmptyState
-            detail="A loop is an instruction an agent follows when a message names it as @name."
-            fill
-            title="No loops yet"
-          />
-        ) : failed ? (
-          <p className="text-red text-sm" role="alert">
-            Zero couldn't list them: {failed}
-          </p>
-        ) : here || kept ? (
-          <Skeleton
-            data={found ?? null}
-            label="Loading the loops"
-            sample={bones}
-          >
-            {(list) =>
-              list.length ? (
-                <ul aria-label="Loops" className={views[view].list}>
-                  {list.map((l) => (
-                    <LoopCard
-                      key={l.name}
-                      look={views[view]}
-                      loop={l}
-                      remove={() => setDeleting(l.name)}
-                    />
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-faint pt-6 text-center text-sm">
-                  No loops match
-                </p>
-              )
-            }
-          </Skeleton>
-        ) : null}
+        {listing}
       </div>
       {naming ? (
         <NewLoop

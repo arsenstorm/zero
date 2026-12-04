@@ -110,12 +110,10 @@ function calling(lead: BoardRow) {
   if (!count) {
     return null;
   }
-  const what =
-    lead.state === "needsYou"
-      ? count === 1
-        ? "needs you"
-        : "need you"
-      : "in trouble";
+  let what = "in trouble";
+  if (lead.state === "needsYou") {
+    what = count === 1 ? "needs you" : "need you";
+  }
   return `${count} worker${count === 1 ? "" : "s"} ${what}`;
 }
 
@@ -222,14 +220,14 @@ export function Sidebar() {
       />
     </SidebarGroupLabel>
   );
-  const awayLine = (mac: (typeof others)[number]) =>
-    mac.away
-      ? mac.since
-        ? `Offline since ${stamp(mac.since * 1000)}`
-        : "Offline"
-      : mac.limitedUntil
-        ? `Paused until ${stamp(mac.limitedUntil * 1000)}`
-        : null;
+  const awayLine = (mac: (typeof others)[number]) => {
+    if (mac.away) {
+      return mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline";
+    }
+    return mac.limitedUntil
+      ? `Paused until ${stamp(mac.limitedUntil * 1000)}`
+      : null;
+  };
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
   const pick = usePick();
   const navigate = useNavigate();
@@ -858,17 +856,11 @@ function Lead({
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
     onBlur: hover.leave,
   });
+  // A hidden row still shows while the sidebar is collapsed to its icons.
+  const hidden = hide ? "icons:block hidden" : undefined;
   return (
     <SidebarMenuItem
-      className={
-        hide
-          ? elsewhere
-            ? "hidden"
-            : "icons:block hidden"
-          : elsewhere
-            ? "hidden"
-            : undefined
-      }
+      className={elsewhere ? "hidden" : hidden}
       data-lead={lead.session}
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>

@@ -125,14 +125,12 @@ function InboxPage() {
               </li>
             ))}
           </Table>
-        ) : read ? (
-          <EmptyState
-            className="mt-6 md:-mx-4"
+        ) : (
+          <Nothing
             detail="What you answer or approve shows here."
+            read={read}
             title="Nothing answered yet"
           />
-        ) : (
-          <Loading />
         )}
       </Page>
     );
@@ -173,14 +171,12 @@ function InboxPage() {
             )
           )}
         </Table>
-      ) : read ? (
-        <EmptyState
-          className="mt-6 md:-mx-4"
+      ) : (
+        <Nothing
           detail="Agents' questions and approvals land here."
+          read={read}
           title="You're all caught up"
         />
-      ) : (
-        <Loading />
       )}
     </Page>
   );
@@ -307,6 +303,22 @@ function Table({
 }
 
 // Until zerod has listed the asks: a table of three rows, where they will be.
+// No asks to list: said once they're read, their bones until then.
+function Nothing({
+  read,
+  title,
+  detail,
+}: {
+  read: boolean;
+  title: string;
+  detail: string;
+}) {
+  if (!read) {
+    return <Loading />;
+  }
+  return <EmptyState className="mt-6 md:-mx-4" detail={detail} title={title} />;
+}
+
 function Loading() {
   return (
     <Skeleton

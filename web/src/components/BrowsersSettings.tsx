@@ -282,6 +282,7 @@ function BlockedSites({
       save([...sites, site]);
     }
   }
+  const wrongTip = wrong ? "A site's name, such as bank.com" : undefined;
   return (
     <Section title="Blocked sites">
       {sites.map((site) => (
@@ -313,13 +314,7 @@ function BlockedSites({
             }}
             placeholder="Add a site, such as bank.com"
             spellCheck={false}
-            title={
-              relayed
-                ? readOnly
-                : wrong
-                  ? "A site's name, such as bank.com"
-                  : undefined
-            }
+            title={relayed ? readOnly : wrongTip}
             value={adding}
           />
         </form>
@@ -368,13 +363,13 @@ function ChromeExtension() {
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }
   const code = "rounded bg-well px-1 font-mono text-[12px] text-ink";
+  // A non-breaking space until it's read: the row keeps its height.
+  const offTitle = off ? "Not in this Zero" : "\u00a0";
   return (
     <Section title="Zero for Chrome">
       <Row
         detail={off ?? (zip ? zip.name : "\u00a0")}
-        title={
-          zip ? `Version ${zip.version}` : off ? "Not in this Zero" : "\u00a0"
-        }
+        title={zip ? `Version ${zip.version}` : offTitle}
       >
         <button
           className={`${ghost} mr-1`}

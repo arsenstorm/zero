@@ -60,11 +60,12 @@ export function InboxSidebar() {
     }
     return "idle" as const;
   };
-  const place = open.agent
-    ? "agent"
-    : open.show === "answered"
-      ? "answered"
-      : "waiting";
+  let place = "waiting";
+  if (open.agent) {
+    place = "agent";
+  } else if (open.show === "answered") {
+    place = "answered";
+  }
 
   return (
     <Sidebar

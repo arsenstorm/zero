@@ -14,6 +14,37 @@ export const Folder = createContext<string | null>(null);
 // A row a file, as the Mac's FileChangeCard: its state's mark, what was done, the file's name with its folder after it
 // and quieter, the lines added and removed; its diff under it, open from the start.
 type Status = "running" | "done" | "failed" | "declined";
+
+// A step's state as its mark (the Mac's StatusIcon): spinning, failed, declined, else done (or the step's own icon).
+export function StatusMark({
+  status,
+  icon,
+}: {
+  status: Status;
+  icon?: "brain" | "graduation-cap";
+}) {
+  if (status === "running") {
+    return (
+      <Icon className="size-3 animate-spin" label="Running" name="loader" />
+    );
+  }
+  if (status === "failed") {
+    return (
+      <Icon className="text-red size-3.5" label="Failed" name="circle-xmark" />
+    );
+  }
+  if (status === "declined") {
+    return (
+      <Icon className="text-orange size-3.5" label="Declined" name="ban" />
+    );
+  }
+  return (
+    <Icon
+      className={icon ? "size-3.5" : "text-faint size-[13px]"}
+      name={icon ?? "check"}
+    />
+  );
+}
 export function ChangeStep({
   changes,
   status,
@@ -44,12 +75,12 @@ function FileRow({
   const path = relative(change.path, cwd);
   const file = path.split("/").pop() ?? path;
   const folder = path.slice(0, Math.max(0, path.length - file.length - 1));
-  const verb =
-    change.kind === "add" || change.kind === "create"
-      ? "Added"
-      : change.kind === "delete"
-        ? "Deleted"
-        : "Edited";
+  let verb = "Edited";
+  if (change.kind === "add" || change.kind === "create") {
+    verb = "Added";
+  } else if (change.kind === "delete") {
+    verb = "Deleted";
+  }
   const { added, removed } = counts(change);
   const opens = !!change.diff;
   return (
@@ -62,27 +93,7 @@ function FileRow({
         type="button"
       >
         <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-          {status === "running" ? (
-            <Icon
-              className="size-3 animate-spin"
-              label="Running"
-              name="loader"
-            />
-          ) : status === "failed" ? (
-            <Icon
-              className="text-red size-3.5"
-              label="Failed"
-              name="circle-xmark"
-            />
-          ) : status === "declined" ? (
-            <Icon
-              className="text-orange size-3.5"
-              label="Declined"
-              name="ban"
-            />
-          ) : (
-            <Icon className="text-faint size-[13px]" name="check" />
-          )}
+          <StatusMark status={status} />
         </span>
         <span className="shrink-0 font-medium">{verb}</span>
         <span className="min-w-0 truncate font-mono" title={path}>

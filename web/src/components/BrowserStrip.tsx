@@ -58,11 +58,12 @@ export function BrowserStrip({
     setRows(rows.map((b) => (b === driving ? { ...b, ...next } : b)));
     zero.call("browserControl", { session, action }).catch(fail);
   }
-  const words = driving.stopped
-    ? "Stopped"
-    : driving.held
-      ? "You have the tab"
-      : driving.name;
+  let words = driving.name;
+  if (driving.stopped) {
+    words = "Stopped";
+  } else if (driving.held) {
+    words = "You have the tab";
+  }
   const handBack = driving.stopped
     ? () => control("resume", { stopped: false })
     : () => control("release", { held: null });

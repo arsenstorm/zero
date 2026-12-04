@@ -24,6 +24,7 @@ import {
   zero,
 } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
+import { leftIcons } from "./LeftRunning";
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
 import type { Ask, Asking, Fail } from "./TaskMenu";
@@ -517,11 +518,6 @@ export function TaskItems({
   );
 }
 
-const leftIcons = {
-  process: "terminal",
-  simulator: "mobile",
-  container: "layers",
-} as const;
 const verbLabels = { archive: "Archive", move: "Move", restart: "Restart" };
 
 // What the confirming dialog asks: moving to a folder, restarting the agent, else archiving with its workers.

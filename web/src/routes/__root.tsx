@@ -217,6 +217,17 @@ function App() {
     );
   }
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
+  // The sidebar for where the page is: Settings', the Inbox's, else the tasks'.
+  let side = <Sidebar />;
+  if (settings) {
+    side = (
+      <Suspense fallback={<SidebarFrame title="Settings" />}>
+        <SettingsSidebar />
+      </Suspense>
+    );
+  } else if (inbox) {
+    side = <InboxSidebar />;
+  }
   return (
     <TooltipProvider>
       {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
@@ -234,15 +245,7 @@ function App() {
         <Rail />
         <Places />
         <div className="md:border-stroke flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
-          {settings ? (
-            <Suspense fallback={<SidebarFrame title="Settings" />}>
-              <SettingsSidebar />
-            </Suspense>
-          ) : inbox ? (
-            <InboxSidebar />
-          ) : (
-            <Sidebar />
-          )}
+          {side}
           <main
             className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"
             id="page"

@@ -242,11 +242,10 @@ function read(target: Element): { offer: Offer; field: Field | null } {
   const element = target.closest<HTMLElement>(
     "input, textarea, [contenteditable]:not([contenteditable='false'])"
   );
+  // A text field, not a checkbox's or a button's input.
   const input =
-    element instanceof HTMLInputElement
-      ? TEXT.test(element.type)
-        ? element
-        : null
+    element instanceof HTMLInputElement && !TEXT.test(element.type)
+      ? null
       : element;
   const box =
     input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
@@ -258,15 +257,14 @@ function read(target: Element): { offer: Offer; field: Field | null } {
   const selection = getSelection();
   const onIt = !!selection?.rangeCount && selection.containsNode(target, true);
   const picture = target.closest("img");
-  const selected = box
-    ? start !== null && end !== null
-      ? box.value.slice(start, end)
-      : ""
-    : onIt
-      ? String(selection)
-      : "";
+  let selected = onIt ? String(selection) : "";
+  if (box) {
+    selected =
+      start !== null && end !== null ? box.value.slice(start, end) : "";
+  }
+  const fieldKind = box?.type === "password" ? "password" : "text";
   const offer = pageMenu({
-    field: input ? (box?.type === "password" ? "password" : "text") : null,
+    field: input ? fieldKind : null,
     readOnly: !!box?.readOnly || !!box?.disabled,
     selected,
     href: target.closest<HTMLAnchorElement>("a[href]")?.href ?? null,

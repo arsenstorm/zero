@@ -22,11 +22,19 @@ const icons: Record<BoardState, [IconName, string]> = {
   offline: ["power-off", "text-muted"],
 };
 
+// 12 px in a pill; on a row 16 to a finger, 14 with a mouse (the spinner 12).
+function glyphSize(size: "row" | "pill", state: BoardState) {
+  if (size === "pill") {
+    return "size-3";
+  }
+  return state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5";
+}
+
 function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
   const [name, tint] = icons[state] ?? icons.idle;
   return (
     <Icon
-      className={`${size === "pill" ? "size-3" : state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5"} ${tint}`}
+      className={`${glyphSize(size, state)} ${tint}`}
       fill={state === "paused" ? "outline" : "glyph"}
       name={name}
     />

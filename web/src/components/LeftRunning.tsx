@@ -100,6 +100,18 @@ export default function LeftRunning({
 }
 
 // One thing left running: what it is, how long it has run and its memory, and Stop (here and in the task's details).
+// A thing left running, by its kind: its mark, and what Stop does to it.
+export const leftIcons = {
+  process: "terminal",
+  simulator: "mobile",
+  container: "layers",
+} as const;
+const stopTitles = {
+  process: "Stop it and what it started",
+  simulator: "Shut the simulator down",
+  container: "Stop it (nothing is removed)",
+};
+
 export function LeftRow({
   thing: t,
   now,
@@ -113,13 +125,7 @@ export function LeftRow({
     <li className="flex items-start gap-2">
       <Icon
         className="text-muted mt-0.5 size-3.5 shrink-0"
-        name={
-          t.kind === "process"
-            ? "terminal"
-            : t.kind === "simulator"
-              ? "mobile"
-              : "layers"
-        }
+        name={leftIcons[t.kind]}
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate" title={t.name}>
@@ -132,13 +138,7 @@ export function LeftRow({
       <button
         className={`${textAction} shrink-0`}
         onClick={stop}
-        title={
-          t.kind === "process"
-            ? "Stop it and what it started"
-            : t.kind === "simulator"
-              ? "Shut the simulator down"
-              : "Stop it (nothing is removed)"
-        }
+        title={stopTitles[t.kind]}
         type="button"
       >
         Stop

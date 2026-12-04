@@ -1,6 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { accountServed, machines, pairScreen, session } from "../lib/account";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
@@ -119,6 +125,26 @@ function WithLink() {
     primary,
     "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9"
   );
+  // A first machine is paired by a link alone; else Join (Sign in first), held where this browser can't keep a key.
+  let join: ReactNode = null;
+  if (!account.none) {
+    join = cant ? (
+      <span aria-disabled="true" className={disabled} title={CANT_KEEP}>
+        {account.email ? "Join a machine" : "Sign in"}
+      </span>
+    ) : (
+      <Link
+        className={cn(
+          primary,
+          "mt-1 flex h-11 items-center justify-center md:h-9"
+        )}
+        hash={account.email ? undefined : "in"}
+        to="/account"
+      >
+        {account.email ? "Join a machine" : "Sign in"}
+      </Link>
+    );
+  }
   return (
     <main className="bg-page flex min-h-dvh items-center justify-center px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
@@ -128,43 +154,10 @@ function WithLink() {
         </h1>
         {first}
         <p className="text-muted text-[15px] leading-relaxed text-pretty">
-          {account.email && account.none ? (
-            <>
-              You're signed in as{" "}
-              <span className="text-ink font-medium">{account.email}</span>. No
-              machine is in your account yet, so there is no Secret Key yet.
-              Pair this browser with your machine by a link. Then add the
-              machine on your account page: your Secret Key is made and shown
-              then.
-            </>
-          ) : account.email ? (
-            <>
-              You're signed in as{" "}
-              <span className="text-ink font-medium">{account.email}</span>.
-              Join one of your account's machines with your Secret Key, or ask
-              on a machine already in.
-            </>
-          ) : (
-            "Sign in to your Zero account, then join one of its machines with your Secret Key, or ask on a machine already in."
-          )}
+          <JoinWords email={account.email} none={account.none} />
         </p>
         {alert}
-        {account.none ? null : cant ? (
-          <span aria-disabled="true" className={disabled} title={CANT_KEEP}>
-            {account.email ? "Join a machine" : "Sign in"}
-          </span>
-        ) : (
-          <Link
-            className={cn(
-              primary,
-              "mt-1 flex h-11 items-center justify-center md:h-9"
-            )}
-            hash={account.email ? undefined : "in"}
-            to="/account"
-          >
-            {account.email ? "Join a machine" : "Sign in"}
-          </Link>
-        )}
+        {join}
         <section
           aria-label="Pair by a link"
           className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
@@ -181,6 +174,31 @@ function WithLink() {
 
 // The pair link zerod prints, pasted: its query is taken from the page's fragment as the console's link gives it
 // (remote.ts), so the page opens again with it there.
+// Where this browser stands with the account: signed in with no machine yet, signed in, or not signed in.
+function JoinWords({ email, none }: { email?: string; none?: boolean }) {
+  if (!email) {
+    return "Sign in to your Zero account, then join one of its machines with your Secret Key, or ask on a machine already in.";
+  }
+  if (none) {
+    return (
+      <>
+        You're signed in as{" "}
+        <span className="text-ink font-medium">{email}</span>. No machine is in
+        your account yet, so there is no Secret Key yet. Pair this browser with
+        your machine by a link. Then add the machine on your account page: your
+        Secret Key is made and shown then.
+      </>
+    );
+  }
+  return (
+    <>
+      You're signed in as <span className="text-ink font-medium">{email}</span>.
+      Join one of your account's machines with your Secret Key, or ask on a
+      machine already in.
+    </>
+  );
+}
+
 function PasteLink({ cant }: { cant: boolean }) {
   const [wrong, setWrong] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {

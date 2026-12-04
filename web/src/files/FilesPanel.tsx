@@ -1,6 +1,6 @@
 // A task's folder beside its conversation (over it on a phone), read-only and live: Changes (the changed files, a
 // file's diff) and Files (the folder, a file). Lines selected in either go to the task's composer as a quote.
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { usePane } from "../components/pane";
 import { Icon } from "../components/ui/icon";
 import { Diff, type Shown } from "./Diff";
@@ -71,11 +71,10 @@ export default function FilesPanel({
     setFresh((f) => ({ n: f.n + 1, paths }));
   });
 
-  const rows = changes?.repo
-    ? base === "turn"
-      ? (changes.turn?.files ?? [])
-      : changes.files
-    : [];
+  let rows: ChangeRow[] = [];
+  if (changes?.repo) {
+    rows = base === "turn" ? (changes.turn?.files ?? []) : changes.files;
+  }
   const showing = open?.tab === tab ? open.path : null;
   const send = () => {
     if (!selection) {
@@ -97,6 +96,68 @@ export default function FilesPanel({
     }
   };
 
+  // The panel's body: why the folder can't be read, the changes (one file's diff, or their list), or the files.
+  let body: ReactNode;
+  if (problem) {
+    body = (
+      <p className="text-muted px-4 py-6 text-sm" role="alert">
+        Zero can't read this task's folder: {problem}
+      </p>
+    );
+  } else if (tab !== "changes") {
+    body = (
+      <>
+        {showing ? (
+          <Guarded key={showing} path={showing}>
+            <FileView
+              fresh={fresh}
+              path={showing}
+              select={(range, source) =>
+                setSelection(range ? { path: showing, range, source } : null)
+              }
+              session={session}
+            />
+          </Guarded>
+        ) : null}
+        {/* Kept while a file is open, so going back finds the folders as they were left. */}
+        <div hidden={!!showing}>
+          <Tree
+            fresh={fresh}
+            open={(path) => setOpen({ tab: "files", path })}
+            session={session}
+          />
+        </div>
+      </>
+    );
+  } else if (showing) {
+    body = (
+      <Guarded key={`${base} ${showing}`} path={showing}>
+        <ChangeDiff
+          base={base}
+          fresh={fresh}
+          openFile={() => {
+            setTab("files");
+            return setOpen({ tab: "files", path: showing });
+          }}
+          path={showing}
+          select={(range, source) =>
+            setSelection(range ? { path: showing, range, source } : null)
+          }
+          session={session}
+          split={split}
+        />
+      </Guarded>
+    );
+  } else {
+    body = (
+      <ChangeList
+        base={base}
+        changes={changes}
+        open={(path) => setOpen({ tab: "changes", path })}
+        rows={rows}
+      />
+    );
+  }
   return (
     <aside
       aria-label="The task's files"
@@ -173,62 +234,7 @@ export default function FilesPanel({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
-        {problem ? (
-          <p className="text-muted px-4 py-6 text-sm" role="alert">
-            Zero can't read this task's folder: {problem}
-          </p>
-        ) : tab === "changes" ? (
-          showing ? (
-            <Guarded key={`${base} ${showing}`} path={showing}>
-              <ChangeDiff
-                base={base}
-                fresh={fresh}
-                openFile={() => {
-                  setTab("files");
-                  return setOpen({ tab: "files", path: showing });
-                }}
-                path={showing}
-                select={(range, source) =>
-                  setSelection(range ? { path: showing, range, source } : null)
-                }
-                session={session}
-                split={split}
-              />
-            </Guarded>
-          ) : (
-            <ChangeList
-              base={base}
-              changes={changes}
-              open={(path) => setOpen({ tab: "changes", path })}
-              rows={rows}
-            />
-          )
-        ) : (
-          <>
-            {showing ? (
-              <Guarded key={showing} path={showing}>
-                <FileView
-                  fresh={fresh}
-                  path={showing}
-                  select={(range, source) =>
-                    setSelection(
-                      range ? { path: showing, range, source } : null
-                    )
-                  }
-                  session={session}
-                />
-              </Guarded>
-            ) : null}
-            {/* Kept while a file is open, so going back finds the folders as they were left. */}
-            <div hidden={!!showing}>
-              <Tree
-                fresh={fresh}
-                open={(path) => setOpen({ tab: "files", path })}
-                session={session}
-              />
-            </div>
-          </>
-        )}
+        {body}
       </div>
 
       {selection ? (
@@ -505,12 +511,14 @@ function FileView({
   );
 }
 
-const size = (bytes: number) =>
-  bytes < 1024
-    ? `${bytes} B`
-    : bytes < 1024 * 1024
-      ? `${Math.round(bytes / 1024)} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const size = (bytes: number) => {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  return bytes < 1024 * 1024
+    ? `${Math.round(bytes / 1024)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+};
 
 // The folder as a tree: a folder read when it's first opened, and again when the event names a path in it.
 function Tree({

@@ -133,11 +133,12 @@ export function TaskSteps({ id }: { id: string }) {
       if (!pageKey(e.target as HTMLElement, document)) {
         return;
       }
-      const step = pressed(e, keys.nextTask.chord)
-        ? 1
-        : pressed(e, keys.previousTask.chord)
-          ? -1
-          : 0;
+      let step = 0;
+      if (pressed(e, keys.nextTask.chord)) {
+        step = 1;
+      } else if (pressed(e, keys.previousTask.chord)) {
+        step = -1;
+      }
       if (!step) {
         return;
       }

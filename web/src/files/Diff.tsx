@@ -25,25 +25,29 @@ export const readAhead = () => {
 
 const HEADER_LINE = /^(?:diff --git|index |--- |\+\+\+ )/u;
 // Its lines as they'll read, plain, while the code view loads: the box never shows blank.
-const plain = (shown: Shown) =>
-  "file" in shown
-    ? shown.file.contents
-    : "patch" in shown
-      ? shown.patch
-          .split("\n")
-          .filter((l) => !HEADER_LINE.test(l))
-          .join("\n")
-      : shown.new.contents || shown.old.contents;
+const plain = (shown: Shown) => {
+  if ("file" in shown) {
+    return shown.file.contents;
+  }
+  return "patch" in shown
+    ? shown.patch
+        .split("\n")
+        .filter((l) => !HEADER_LINE.test(l))
+        .join("\n")
+    : shown.new.contents || shown.old.contents;
+};
 
 // Its height while the code loads (18 px lines, diffs.css; a header and padding): up to a compact box's 420 px, else a
 // screenful, so nothing below jumps.
-const rows = (shown: Shown) =>
-  "file" in shown
-    ? shown.file.contents.split("\n").length
-    : "patch" in shown
-      ? shown.patch.split("\n").length - 2
-      : shown.new.contents.split("\n").length +
+const rows = (shown: Shown) => {
+  if ("file" in shown) {
+    return shown.file.contents.split("\n").length;
+  }
+  return "patch" in shown
+    ? shown.patch.split("\n").length - 2
+    : shown.new.contents.split("\n").length +
         shown.old.contents.split("\n").length;
+};
 
 export function Diff(props: ViewProps) {
   const lines = Math.min(rows(props.shown), props.compact ? 21 : 40);
