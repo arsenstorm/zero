@@ -369,9 +369,12 @@ pub fn runner() -> Runner {
                     }
                     let argv = crate::adapter::login_shell(&args.iter().map(String::as_str).collect::<Vec<_>>());
                     // Under the profile, in the account's home, its own: zerod's folder is refused to it.
-                    let home = job.env.iter().find(|(name, _)| name == "CODEX_HOME").map(|(_, home)| std::path::PathBuf::from(home));
+                    let given = |name: &str| job.env.iter().find(|(n, _)| n == name).map(|(_, value)| std::path::PathBuf::from(value));
+                    let home = given("CODEX_HOME");
                     let profiled = crate::seatbelt::armed() && home.is_some();
-                    let argv = crate::seatbelt::codex_own_run(argv, home.as_deref().unwrap_or(std::path::Path::new("/dev/null")))?;
+                    // The task's own folder (an Unrestricted one's is its account's: its sign-in is in the Auto home).
+                    let own = given("ZERO_AGENT_HOME").or_else(|| home.clone()).unwrap_or_else(|| "/dev/null".into());
+                    let argv = crate::seatbelt::codex_own_run(argv, &own)?;
                     let cwd = home.filter(|_| profiled).unwrap_or_else(|| job.cwd.clone().into());
                     let mut child = tokio::process::Command::new(&argv[0])
                         .args(&argv[1..])

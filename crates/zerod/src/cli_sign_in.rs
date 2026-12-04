@@ -177,10 +177,9 @@ pub async fn setup_token(
 pub async fn codex_device(env: &[(String, String)], shown: tokio::sync::oneshot::Sender<Option<(String, String)>>) -> Result<(), String> {
     static CODE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b").unwrap());
     let mut shown = Some(shown);
-    // Under the profile where zerod has them, the account's new home its own, as Codex's other runs there.
-    let home = env.iter().find(|(name, _)| name == "CODEX_HOME").map(|(_, home)| std::path::PathBuf::from(home));
-    let device = crate::seatbelt::codex_own_run(commands().device, &home.unwrap_or_else(|| "/dev/null".into()))?;
-    let signed_in = watch(&device, env, None, |screen| {
+    // Outside the profile, as a sign-in by the app-server (server/signins.rs codex_in): it makes the sign-in's file, which
+    // the profile refuses every task, in a home no task has run in yet.
+    let signed_in = watch(&commands().device, env, None, |screen| {
         if let (Some(url), Some(code)) = (page(screen), CODE.find(screen))
             && let Some(to) = shown.take()
         {

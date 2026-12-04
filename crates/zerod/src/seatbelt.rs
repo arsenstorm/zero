@@ -97,8 +97,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (allow file-write* (subpath (param "OWN")))
 ; What runs later outside the profile, or holds the user's keys and git config, even for a task started in HOME or above
 ; it: shell start-up files, ~/.local/bin, LaunchAgents, ~/.ssh, git's config, and what the user's own Claude sessions run
-; (its settings' hooks, plugins, skills), whatever folder links to it.
-(deny file-write*
+; (its settings' hooks, plugins, skills), whatever folder links to it, and through no hard link or clone.
+(deny file-write* file-link file-clone
   (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
@@ -446,6 +446,9 @@ fn codex_rules(home: &Path, beside: &Path) -> String {
 ; What Codex loads from an account's home and runs, linked to the user's (signins.rs): no task writes it there, through
 ; no link nor in its place. Every task on the account (Auto, Unrestricted) and zerod's own runs of Codex load it.
 (deny file-write* file-link file-clone (regex #"^{homes}/[^/]+/[^/]+/({loads})(/|$)"))
+; An account's sign-in and its locks, in its Auto home: written in place by Codex, never removed, moved, replaced or
+; made by a task (zerod makes them, and Codex signs in outside the profile in a new home: server/signins.rs).
+(deny file-write-create file-write-unlink file-link file-clone (regex #"^{homes}/[^/]+/a/(auth\.json|auth\.json\.lock|auth\.lock)$"))
 "#,
         homes = regex_escaped(&resolved(&beside.join("zerod/codex-homes"))),
         secrets = secrets.join(" "),

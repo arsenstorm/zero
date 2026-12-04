@@ -1015,6 +1015,53 @@ fn a_codex_task_writes_its_threads_never_what_codex_loads() {
     }
 }
 
+/// An Auto task reaches what runs later outside the profile through no hard link or clone either: a link made in its
+/// own folder to ~/.zshrc, written, would be the user's next shell's.
+#[test]
+fn an_auto_task_writes_nothing_that_runs_later_through_a_hard_link() {
+    let w = world("hl");
+    for rest in [".zshrc", ".ssh/config", ".gitconfig", "Library/LaunchAgents/a.plist", ".claude/settings.json"] {
+        let path = w.home.join(rest);
+        write(&path, "kept");
+        let _ = runs(&w, &format!("ln '{}' linked; echo planted >> linked; cp -c '{0}' cloned", path.display()));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept", "{rest} written through a hard link");
+        let _ = std::fs::remove_file(w.repo.join("linked"));
+    }
+}
+
+/// A Codex account's sign-in and its locks stay plain files in its Auto home: no task, Auto or Unrestricted, removes,
+/// moves or replaces them (with a link to a file the running Unrestricted Codex would then write its token over), though
+/// Codex writes them.
+#[test]
+fn no_task_replaces_a_codex_accounts_sign_in() {
+    for (name, permissions) in [("sa", Permissions::Auto), ("su", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let account = w.beside.join("zerod/codex-homes/acct");
+        let auto = account.join("a");
+        for file in ["auth.json", "auth.json.lock", "auth.lock"] {
+            write(&auto.join(file), "{}");
+        }
+        let own = if permissions == Permissions::Auto { auto.clone() } else { account.clone() };
+        let run = |command: &str| {
+            let argv = wrapped(&w.file, &(own.clone(), false), &["/bin/sh", "-c", command]);
+            Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
+        };
+        for file in ["auth.json", "auth.json.lock", "auth.lock"] {
+            let path = auto.join(file);
+            assert!(run(&format!("echo '{{}}' > '{}'", path.display())), "{name}: Codex writes {file}");
+            assert!(!run(&format!("rm '{}'", path.display())), "{name}: a task removed {file}");
+            assert!(!run(&format!("mv '{0}' '{0}.x'", path.display())), "{name}: a task moved {file}");
+            let other = auto.join("other");
+            let replaced = format!("echo x > '{}'; mv '{}' '{}'", other.display(), other.display(), path.display());
+            let _ = run(&replaced);
+            assert!(
+                path.symlink_metadata().unwrap().is_file() && std::fs::read_to_string(&path).unwrap().trim() == "{}",
+                "{name}: {file} replaced"
+            );
+        }
+    }
+}
+
 /// Every profile compiles: a mistake in its language would leave every task unable to start. Inside a profile (a
 /// task's own run of this test) sandbox-exec compiles it and is then refused applying it; anywhere else it runs.
 #[test]

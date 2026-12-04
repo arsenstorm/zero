@@ -204,7 +204,7 @@ async fn usage_of(daemon: &Daemon, signin: &crate::signins::SignIn) -> Option<Re
         },
         Kind::CodexHome => {
             let home = daemon.signins.folder(Provider::Codex, &signin.id).ok()?;
-            let (_child, input, output) = codex_in(&home).ok()?;
+            let (_child, input, output) = codex_in(&home, false).ok()?;
             crate::codex_login::rate_limits(output, input).await
         }
         Kind::ApiKey | Kind::Token => return None,
@@ -287,7 +287,7 @@ async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, St
         pending: true,
     })?;
     let home = signins.folder(Provider::Codex, &signin.id)?;
-    let (child, input, output) = codex_in(&home).inspect_err(|_| {
+    let (child, input, output) = codex_in(&home, true).inspect_err(|_| {
         let _ = signins.delete(&signin.id);
     })?;
     let (page, opened) = tokio::sync::oneshot::channel();
@@ -365,8 +365,13 @@ fn pending(zerod: &Zerod, cli: Provider, kind: crate::signins::Kind, label: &str
 }
 
 /// Codex's app-server, run in a sign-in's home.
-fn codex_in(home: &std::path::Path) -> Result<(tokio::process::Child, tokio::process::ChildStdin, tokio::process::ChildStdout), String> {
-    let argv = crate::seatbelt::codex_own_run(crate::cli_sign_in::app_server(), home)?;
+/// Under the profile (seatbelt::codex_own_run), but for a sign-in (`signing_in`): it makes the sign-in's file, which the
+/// profile refuses every task, in a home no task has run in yet.
+fn codex_in(
+    home: &std::path::Path, signing_in: bool,
+) -> Result<(tokio::process::Child, tokio::process::ChildStdin, tokio::process::ChildStdout), String> {
+    let argv = crate::cli_sign_in::app_server();
+    let argv = if signing_in { argv } else { crate::seatbelt::codex_own_run(argv, home)? };
     let mut child = tokio::process::Command::new(&argv[0])
         .args(&argv[1..])
         .env("CODEX_HOME", home)
@@ -394,7 +399,7 @@ pub async fn name_accounts(daemon: &Daemon, notices: &broadcast::Sender<&'static
             continue;
         }
         let Ok(home) = daemon.signins.folder(Provider::Codex, &signin.id) else { continue };
-        let Ok((child, input, output)) = codex_in(&home) else { continue };
+        let Ok((child, input, output)) = codex_in(&home, false) else { continue };
         let account = tokio::time::timeout(std::time::Duration::from_secs(30), crate::codex_login::account(output, input)).await;
         drop(child);
         let Ok(Ok(account)) = account else { continue };

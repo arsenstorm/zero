@@ -100,6 +100,8 @@ impl Daemon {
                     daemon.switching.lock().unwrap().remove(&id);
                     return;
                 }
+                let snapshot = session.snapshot();
+                let _ = daemon.carry_thread(&snapshot, &next, snapshot.permissions);
                 session.change(Change::Usage { usage: crate::model::Usage::default() });
                 session.change(Change::SignedIn { signin: Some(next.id) });
                 session.change(Change::Status { status: Status::Offline, turn: None, error: None });
@@ -190,6 +192,7 @@ impl Daemon {
             .choose_for(conversation.provider, now(), None, Some(model))
             .ok_or_else(|| format!("No account has {} free", crate::model::pretty(model)))?;
         self.take_offline(&session).await;
+        self.carry_thread(&session.snapshot(), &next, conversation.permissions)?;
         let thread = conversation.thread.clone().unwrap_or_default();
         session.change(Change::Thread { thread, model: Some(model.into()), effort: None });
         session.change(Change::Usage { usage: crate::model::Usage::default() });

@@ -675,6 +675,11 @@ impl SignIns {
         let folder = if cli == Provider::Codex { account.join(CODEX_AUTO) } else { account.clone() };
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         if cli == Provider::Codex {
+            // The sign-in's locks, made here: no task may make them (seatbelt.rs), and Codex takes them as it refreshes.
+            for lock in ["auth.json.lock", "auth.lock"] {
+                use std::os::unix::fs::OpenOptionsExt;
+                let _ = std::fs::File::options().append(true).create(true).custom_flags(libc::O_NOFOLLOW).open(folder.join(lock));
+            }
             for name in ["auth.json", "sessions"] {
                 let (old, new) = (account.join(name), folder.join(name));
                 if old.symlink_metadata().is_ok_and(|m| m.is_file() || m.is_dir()) && new.symlink_metadata().is_err() {
@@ -728,7 +733,7 @@ impl SignIns {
             return Ok((auto.clone(), auto));
         }
         let account = auto.parent().ok_or("No account folder")?.to_path_buf();
-        if auto.join("auth.json").symlink_metadata().is_ok_and(|m| !m.is_file()) {
+        if ["auth.json", "auth.json.lock", "auth.lock"].iter().any(|n| auto.join(n).symlink_metadata().is_ok_and(|m| !m.is_file())) {
             return Err(format!("{}'s sign-in was changed by a task: sign in again", signin.label));
         }
         let free = account.join(CODEX_UNRESTRICTED);
