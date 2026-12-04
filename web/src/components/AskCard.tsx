@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
+  type ChangeEvent,
   type FormEvent,
   type ReactNode,
   useCallback,
@@ -93,6 +94,8 @@ export function AskCard({
   }, []);
   const at = Math.min(index, cards.length - 1);
   const card = cards[at];
+  const previous = useCallback(() => setIndex(at - 1), [at]);
+  const next = useCallback(() => setIndex(at + 1), [at]);
   if (!card) {
     return null;
   }
@@ -102,7 +105,7 @@ export function AskCard({
         aria-label="Previous ask"
         className={turn}
         disabled={at === 0}
-        onClick={() => setIndex(at - 1)}
+        onClick={previous}
         type="button"
       >
         <Icon className="size-4 rotate-180" name="chevron-right" />
@@ -112,7 +115,7 @@ export function AskCard({
         aria-label="Next ask"
         className={turn}
         disabled={at === cards.length - 1}
-        onClick={() => setIndex(at + 1)}
+        onClick={next}
         type="button"
       >
         <Icon className="size-4" name="chevron-right" />
@@ -212,17 +215,20 @@ function usePick(id: string) {
   const [failed, setError] = useState<string | null>(null);
   const kept = useZero((s) => s.answerRefused?.[id]);
   const error = failed || kept || null;
-  async function act(index: number | null, run: () => Promise<unknown>) {
-    setPicked(index ?? -1);
-    setError(null);
-    remember();
-    try {
-      await run();
-    } catch (e) {
-      setPicked(null);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
+  const act = useCallback(
+    async (index: number | null, run: () => Promise<unknown>) => {
+      setPicked(index ?? -1);
+      setError(null);
+      remember();
+      try {
+        await run();
+      } catch (e) {
+        setPicked(null);
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    []
+  );
   return { picked, error, act };
 }
 
@@ -267,13 +273,16 @@ function Allow({
   pager?: ReactNode;
 }) {
   const { picked, error, act } = usePick(approval.id);
-  const pick = (index: number) => {
-    if (picked === null) {
-      act(index, () =>
-        zero.decide(session, approval.id, approval.choices[index].id)
-      );
-    }
-  };
+  const pick = useCallback(
+    (index: number) => {
+      if (picked === null) {
+        act(index, () =>
+          zero.decide(session, approval.id, approval.choices[index].id)
+        );
+      }
+    },
+    [picked, act, session, approval]
+  );
   useNumberKeys(approval.choices.length, pick);
   const title = useCarriedHeading(approval);
   const question = questionOf(approval);
@@ -304,8 +313,8 @@ function Allow({
           <li key={choice.id}>
             <Row
               carry={carriesFocus(approval)}
-              number={index + 1}
-              onClick={() => pick(index)}
+              index={index}
+              pick={pick}
               picked={picked}
               tight
             >
@@ -355,12 +364,13 @@ function Folded({ title, text }: { title?: string; text: string }) {
   // A line running past the box fades at its edge until scrolled to its end: what's cut off is still to read.
   const code = useRef<HTMLPreElement>(null);
   const [more, setMore] = useState(false);
-  const measure = () => {
+  const measure = useCallback(() => {
     const el = code.current;
     if (el) {
       setMore(cutRight(el));
     }
-  };
+  }, []);
+  const toggle = useCallback(() => setAll((a) => !a), []);
   // Measured again as what's shown in it changes (the words, or all of them): the box's own size may not.
   useLayoutEffect(() => {
     const el = code.current;
@@ -394,7 +404,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
       {lines.length > fold && (
         <button
           className="text-muted hover:text-ink relative mx-3 shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
-          onClick={() => setAll(!all)}
+          onClick={toggle}
           type="button"
         >
           {all ? "Show less" : `Show all ${lines.length} lines`}
@@ -407,30 +417,32 @@ function Folded({ title, text }: { title?: string; text: string }) {
 // A numbered row, as the question card's options; `keyed` false, one no digit picks, it draws none (nor past 9).
 // `tight`: docked, a row is a line: what picking it means follows its words, and falls under them where it can't.
 function Row({
-  number,
+  index,
   keyed = true,
   picked,
   off,
   tight: dense,
   carry,
-  onClick,
+  pick,
   children,
 }: {
-  number: number;
+  index: number;
   keyed?: boolean;
   picked: number | null;
   off?: boolean;
   tight?: boolean;
   carry?: boolean;
-  onClick: () => void;
+  pick: (index: number) => void;
   children: ReactNode;
 }) {
   const ref = useCarried<HTMLButtonElement>(carry);
+  const number = index + 1;
+  const choose = useCallback(() => pick(index), [pick, index]);
   return (
     <button
       className={`bg-selected flex w-full items-start gap-3 rounded-xl px-3 ${dense ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
       disabled={picked !== null || off}
-      onClick={onClick}
+      onClick={choose}
       ref={number === 1 ? ref : undefined}
       type="button"
     >
@@ -490,15 +502,18 @@ export function One({
     ? ask.body.replace(ANSWER_IT_IN_ZERO, "")
     : ask.body;
 
-  const pick = (index: number) => {
-    if (picked !== null || ended) {
-      return;
-    }
-    if (wantsWords(ask.options[index])) {
-      return setTyping(index);
-    }
-    act(index, () => zero.choose(ask.id, index));
-  };
+  const pick = useCallback(
+    (index: number) => {
+      if (picked !== null || ended) {
+        return;
+      }
+      if (wantsWords(ask.options[index])) {
+        return setTyping(index);
+      }
+      act(index, () => zero.choose(ask.id, index));
+    },
+    [picked, ended, ask, act]
+  );
 
   // A run is picked where its options are, under its whole command: a number key would approve one scrolled away. Its
   // rows draw no digit then (C-14).
@@ -772,6 +787,7 @@ function Foot(props: FootProps) {
 // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
 // past the whole of it.
 function DockedFoot({ ask, here, typing, picked, act, pick }: FootProps) {
+  const sendTyped = useTyped(ask.id, typing, act);
   const terms = ask.kind === "run" && ask.terms;
   const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
   return (
@@ -789,9 +805,7 @@ function DockedFoot({ ask, here, typing, picked, act, pick }: FootProps) {
             <div className="basis-full">
               <Words
                 busy={picked === typing}
-                onSend={(text) =>
-                  act(typing, () => zero.answer(ask.id, typing, text))
-                }
+                onSend={sendTyped}
                 placeholder={ask.options[typing]}
               />
             </div>
@@ -815,6 +829,15 @@ function DockedFoot({ ask, here, typing, picked, act, pick }: FootProps) {
   );
 }
 
+// The words for the option that asks for them, sent as its answer.
+function useTyped(id: string, typing: number | null, act: Act) {
+  return useCallback(
+    (text: string) =>
+      typing !== null && act(typing, () => zero.answer(id, typing, text)),
+    [id, typing, act]
+  );
+}
+
 // An ask's options as rows, the one that asks for words open into its box; none, a reply box.
 function Options({
   ask,
@@ -826,14 +849,14 @@ function Options({
   keyed,
   ended,
 }: FootProps) {
+  const { id } = ask;
+  const sendTyped = useTyped(id, typing, act);
+  const reply = useCallback(
+    (text: string) => act(null, () => zero.reply(id, text)),
+    [id, act]
+  );
   if (ask.options.length === 0) {
-    return (
-      <Words
-        busy={picked !== null}
-        onSend={(text) => act(null, () => zero.reply(ask.id, text))}
-        placeholder="Reply"
-      />
-    );
+    return <Words busy={picked !== null} onSend={reply} placeholder="Reply" />;
   }
   return (
     <ol
@@ -845,9 +868,7 @@ function Options({
             <Words
               busy={picked === index}
               number={keyed ? index + 1 : undefined}
-              onSend={(text) =>
-                act(index, () => zero.answer(ask.id, index, text))
-              }
+              onSend={sendTyped}
               placeholder={option}
             />
           </li>
@@ -855,10 +876,10 @@ function Options({
           <li key={option}>
             <Row
               carry={carriesFocus(ask)}
+              index={index}
               keyed={keyed}
-              number={index + 1}
               off={ended}
-              onClick={() => pick(index)}
+              pick={pick}
               picked={picked}
               tight={docked}
             >
@@ -902,6 +923,7 @@ function Why({ text }: { text: string }) {
       stop();
     };
   }, []);
+  const toggle = useCallback(() => setAll((a) => !a), []);
   return (
     <div className="flex items-baseline gap-2">
       <p
@@ -914,7 +936,7 @@ function Why({ text }: { text: string }) {
         <button
           aria-expanded={all}
           className="text-muted hover:text-ink relative shrink-0 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2"
-          onClick={() => setAll(!all)}
+          onClick={toggle}
           type="button"
         >
           {all ? "Less" : "More"}
@@ -939,17 +961,13 @@ function Answers({
   pick: (index: number) => void;
 }) {
   const button = (index: number) => (
-    <button
-      className={`relative h-8 rounded-lg px-3 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out active:scale-[0.96] disabled:cursor-default pointer-coarse:h-11 pointer-coarse:px-4 ${
-        index === 0 ? "bg-knob text-on-knob" : "hover:bg-hover"
-      } ${picked !== null && picked !== index ? "opacity-40" : ""}`}
-      disabled={picked !== null}
+    <Answer
+      index={index}
       key={options[index]}
-      onClick={() => pick(index)}
-      type="button"
-    >
-      {options[index].replace(TRAILING_ELLIPSIS, "")}
-    </button>
+      label={options[index]}
+      pick={pick}
+      picked={picked}
+    />
   );
   return (
     <div className="flex max-w-full flex-wrap justify-end gap-1">
@@ -958,6 +976,32 @@ function Answers({
         .map((_, index) => index + 1 !== open && button(index + 1))}
       {options.length > 0 && button(0)}
     </div>
+  );
+}
+
+function Answer({
+  index,
+  label,
+  picked,
+  pick,
+}: {
+  index: number;
+  label: string;
+  picked: number | null;
+  pick: (index: number) => void;
+}) {
+  const choose = useCallback(() => pick(index), [pick, index]);
+  return (
+    <button
+      className={`relative h-8 rounded-lg px-3 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out active:scale-[0.96] disabled:cursor-default pointer-coarse:h-11 pointer-coarse:px-4 ${
+        index === 0 ? "bg-knob text-on-knob" : "hover:bg-hover"
+      } ${picked !== null && picked !== index ? "opacity-40" : ""}`}
+      disabled={picked !== null}
+      onClick={choose}
+      type="button"
+    >
+      {label.replace(TRAILING_ELLIPSIS, "")}
+    </button>
   );
 }
 
@@ -1038,6 +1082,18 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const carry = useCarried<HTMLButtonElement>();
+  const { id } = ask;
+  const stop = useCallback(() => {
+    if (stopping) {
+      return;
+    }
+    setStopping(true);
+    setError(null);
+    zero.cancelRun(id).catch((e) => {
+      setStopping(false);
+      setError(e instanceof Error ? e.message : String(e));
+    });
+  }, [stopping, id]);
   if (ask.state !== "running") {
     return null;
   }
@@ -1059,17 +1115,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
             ? "text-red hover:bg-hover relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 active:scale-[0.96] aria-disabled:opacity-50"
             : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         }
-        onClick={() => {
-          if (stopping) {
-            return;
-          }
-          setStopping(true);
-          setError(null);
-          zero.cancelRun(ask.id).catch((e) => {
-            setStopping(false);
-            setError(e instanceof Error ? e.message : String(e));
-          });
-        }}
+        onClick={stop}
         ref={carry}
         type="button"
       >
@@ -1114,12 +1160,19 @@ function Words({
   onSend: (text: string) => void;
 }) {
   const [text, setText] = useState("");
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (text.trim() && !busy) {
-      onSend(text.trim());
-    }
-  };
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      if (text.trim() && !busy) {
+        onSend(text.trim());
+      }
+    },
+    [text, busy, onSend]
+  );
+  const typed = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setText(e.target.value),
+    []
+  );
   return (
     <form
       className="bg-selected flex items-center gap-3 rounded-xl py-1.5 pr-1.5 pl-3"
@@ -1135,7 +1188,7 @@ function Words({
         }
         className="placeholder:text-faint h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none md:text-[15px] pointer-coarse:text-base"
         data-1p-ignore
-        onChange={(e) => setText(e.target.value)}
+        onChange={typed}
         placeholder={placeholder}
         value={text}
       />
