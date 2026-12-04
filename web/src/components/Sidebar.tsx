@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
-import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { machines, useMacNames } from "../lib/network";
 import { stamp } from "../lib/words";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
@@ -141,6 +141,8 @@ export function Sidebar() {
   useEffect(() => {
     if (openRow) document.querySelector(`nav[aria-label="Tasks"] a[href="/t/${CSS.escape(openRow)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [openRow, current, read]);
+  const leadsList = useRef<HTMLUListElement>(null);
+  useGlide(leadsList, current);
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
   const leadRow = (row: BoardRow, elsewhere: boolean, hide = false, away = false) => (
@@ -262,7 +264,7 @@ export function Sidebar() {
       </SidebarGroup>
       <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className="shrink-0">
         {(list) => (
-        <SidebarMenu aria-label="Tasks" className="px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
+        <SidebarMenu ref={leadsList} aria-label="Tasks" className="px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
           {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This machine")}</li>}
           {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
@@ -324,6 +326,28 @@ export function Sidebar() {
       )}
     </Column>
   );
+}
+
+// Tasks coming and going move the rest smoothly, as the Mac's list: a lead whose place among the others changed glides
+// there in 250 ms, one that arrives fades in from above. Never when the whole list changes (a workspace picked, the
+// first load), nor when a lead only folds or unfolds, nor under reduced motion. A row that leaves goes at once.
+function useGlide(list: RefObject<HTMLElement | null>, space: string) {
+  const was = useRef<{ space: string; order: string; tops: Map<string, number> } | null>(null);
+  useLayoutEffect(() => {
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>(":scope > li[data-lead]") ?? [])].filter((r) => r.offsetParent);
+    const tops = new Map(rows.map((r) => [r.dataset.lead!, r.offsetTop]));
+    const before = was.current;
+    const order = [...tops.keys()].join();
+    was.current = { space, order, tops };
+    if (!before || before.space !== space || before.order === order || !rows.some((r) => before.tops.has(r.dataset.lead!))) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const glide = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
+    for (const row of rows) {
+      const from = before.tops.get(row.dataset.lead!);
+      if (from === undefined) row.animate([{ opacity: 0, transform: "translateY(-12px)" }, { opacity: 1, transform: "none" }], glide);
+      else if (from !== row.offsetTop) row.animate([{ transform: `translateY(${from - row.offsetTop}px)` }, { transform: "none" }], glide);
+    }
+  });
 }
 
 // The link to the machine, at the end of a sidebar's header while it is down: Reconnecting… for a blip; past that,
@@ -396,7 +420,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
     onBlur: hover.leave,
   });
   return (
-    <SidebarMenuItem className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "hidden" : undefined}>
+    <SidebarMenuItem data-lead={lead.session} className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "hidden" : undefined}>
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
         {/* Its menu open: the row stays lit, as under the pointer. */}
         <div className="group/row relative" {...on(lead.session)}>
