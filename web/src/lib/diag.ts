@@ -791,7 +791,8 @@ export async function link(
           : opened,
   });
   if (opened !== "up") {
-    return (link.postMessage({ type: "close" }), lines);
+    link.postMessage({ type: "close" });
+    return lines;
   }
   down = (why) =>
     lines.push({ name: "Link: closed while checking", ok: false, said: why });

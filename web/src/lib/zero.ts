@@ -1829,7 +1829,8 @@ class Zero {
         const rows: BoardRow[] = message.rows ?? [];
         // The first, while load() waits for it: it sets the board with the list it asked beside it.
         if (this.firstBoard) {
-          this.firstBoard(rows), (this.firstBoard = null);
+          this.firstBoard(rows);
+          this.firstBoard = null;
           return;
         }
         this.set({ rows });

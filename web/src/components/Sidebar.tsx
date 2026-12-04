@@ -992,7 +992,11 @@ function MemoryNotice() {
           timer = setTimeout(read, answer ? 10_000 : 30_000);
         },
         // Refused (a zerod from before the op) or the link gone: asked again later, at the same cost.
-        () => !gone && (timer = setTimeout(read, 30_000))
+        () => {
+          if (!gone) {
+            timer = setTimeout(read, 30_000);
+          }
+        }
       );
     read();
     return () => {

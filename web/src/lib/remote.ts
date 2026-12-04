@@ -108,20 +108,21 @@ export async function linkPort(): Promise<{ port: MessagePort; runs: string }> {
     }
     const pong = await new Promise<boolean | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), PROBE.ms);
-      worker.onmessage = (event: MessageEvent<FromLink>) =>
-        event.data.type === "pong" &&
-        (clearTimeout(timer), resolve(event.data.paired));
+      worker.onmessage = (event: MessageEvent<FromLink>) => {
+        if (event.data.type === "pong") {
+          clearTimeout(timer);
+          resolve(event.data.paired);
+        }
+      };
       worker.start();
       worker.postMessage({ type: "ping" } satisfies ToLink);
     });
     if (pong) {
-      return (
-        (worker.onmessage = null),
-        {
-          port: worker,
-          runs: "the SharedWorker (shared by this browser's tabs)",
-        }
-      );
+      worker.onmessage = null;
+      return {
+        port: worker,
+        runs: "the SharedWorker (shared by this browser's tabs)",
+      };
     }
     worker.postMessage({ type: "close" } satisfies ToLink);
     worker.close();

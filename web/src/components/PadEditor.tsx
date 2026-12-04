@@ -214,10 +214,12 @@ export default function PadEditor(props: PadEditorProps) {
       },
       handleKeyDown: (view, e) => {
         if (e.key === "Escape") {
-          return ((view.dom as HTMLElement).blur(), true);
+          (view.dom as HTMLElement).blur();
+          return true;
         }
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-          return (on.current.link(), true);
+          on.current.link();
+          return true;
         }
         return false;
       },

@@ -100,7 +100,8 @@ function linkAddresses(node: MdNode) {
   }
   node.children = node.children.flatMap((child) => {
     if (child.type !== "text" || !child.value) {
-      return (linkAddresses(child), [child]);
+      linkAddresses(child);
+      return [child];
     }
     const parts = child.value.split(address);
     if (parts.length === 1) {
@@ -129,7 +130,8 @@ function markMentions(node: MdNode) {
   }
   node.children = node.children.flatMap<Mention>((child) => {
     if (child.type !== "text" || !child.value) {
-      return (markMentions(child), [child]);
+      markMentions(child);
+      return [child];
     }
     const parts = child.value.split(mention);
     if (parts.length === 1) {

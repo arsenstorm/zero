@@ -141,7 +141,8 @@ export function Rail() {
       if (!moved.current && Math.abs(dy) < 4) {
         return;
       }
-      setDrag((moved.current = { id, from, dy }));
+      moved.current = { id, from, dy };
+      setDrag(moved.current);
     },
     onPointerUp: () => {
       const drag = moved.current;

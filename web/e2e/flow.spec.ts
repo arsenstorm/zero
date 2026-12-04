@@ -262,7 +262,8 @@ test("pair, start, list, open, send, answer", async () => {
   // Send: the message shows at once, and the reply streams in, word by word, before it is whole. Every length the
   // reply's text has is recorded in the page as it changes, so no step is missed between samples.
   await page.evaluate(() => {
-    const seen: number[] = ((window as any).lengths = []);
+    const seen: number[] = [];
+    (window as any).lengths = seen;
     new MutationObserver(() => {
       const text =
         [...document.querySelectorAll(".prose-zero")].pop()?.textContent ?? "";

@@ -1455,32 +1455,37 @@ async function accountServer(req: Request, path: string): Promise<Response> {
     return Response.json(who());
   }
   if (path === "/sign-up/email") {
-    return ((account.pending = String(body.email)), Response.json({}));
+    account.pending = String(body.email);
+    return Response.json({});
   }
   if (path === "/send-verification-email") {
     return Response.json({});
   }
   if (path === "/verify-email") {
-    return (
-      (account.email = account.pending ?? "you@example.com"),
-      (account.pending = null),
-      Response.json({})
-    );
+    account.email = account.pending ?? "you@example.com";
+    account.pending = null;
+    return Response.json({});
   }
   if (path === "/sign-in/email") {
-    return ((account.email = String(body.email)), Response.json({}));
+    account.email = String(body.email);
+    return Response.json({});
   }
   if (path === "/sign-out") {
-    return ((account.email = null), Response.json({}));
+    account.email = null;
+    return Response.json({});
   }
   if (path === "/zero/reset/request") {
     return Response.json({});
   }
   if (path === "/zero/backup/sign-in") {
-    return String(body.code).toUpperCase().replace(/[\s-]/gu, "") ===
+    if (
+      String(body.code).toUpperCase().replace(/[\s-]/gu, "") !==
       BACKUP.replace(/-/gu, "")
-      ? ((account.email = String(body.email)), Response.json({ code: BACKUP }))
-      : no(401, "That backup code isn't right");
+    ) {
+      return no(401, "That backup code isn't right");
+    }
+    account.email = String(body.email);
+    return Response.json({ code: BACKUP });
   }
   if (!account.email) {
     return no(401, "Sign in first");
@@ -3309,10 +3314,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // link (its pairing waits for the user here).
   mockMacs: (_ws, r) => {
     macsLinked = r.on === true;
-    r.on ||
-      ((pairings = []),
-      joined.splice(0),
-      macs.forEach((m) => delete m.removed));
+    if (!r.on) {
+      pairings = [];
+      joined.splice(0);
+      for (const m of macs) {
+        delete m.removed;
+      }
+    }
     board();
     everyone({ event: "devices" });
     return null;
@@ -3349,7 +3357,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       : { state: joinAsk?.state ?? "refused" };
   },
   mockJoinAnswer: (_ws, r) => {
-    joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused");
+    if (joinAsk) {
+      joinAsk.state = r.ok ? "admitted" : "refused";
+    }
     return null;
   },
   // The account server beside the page (apps/account), off until asked for, so `make web` can show sign-up to first
@@ -3485,7 +3495,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       via: "direct",
     } as any);
     everyone({ event: "devices" });
-    return (told("added", String(r.name), String(r.kind ?? "browser")), null);
+    told("added", String(r.name), String(r.kind ?? "browser"));
+    return null;
   },
   removeDevice: (_ws, r) => {
     const key = String(r.key ?? "");
@@ -3494,7 +3505,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       mac.removed = true;
       board();
       everyone({ event: "devices" });
-      return (told("removed", mac.name, "mac"), null);
+      told("removed", mac.name, "mac");
+      return null;
     }
     const seeded = seededDevices.findIndex((d) => d.key === key);
     const gone =
@@ -4048,7 +4060,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   image: (_ws, r) => {
     // The huge task's screenshots: one picture under many paths, each fetched (and decoded) on its own, as real ones are.
     if (String(r.path).startsWith(SHOTS)) {
-      return (shot ??= png(1600, 1000).toString("base64"));
+      shot ??= png(1600, 1000).toString("base64");
+      return shot;
     }
     const data = files.get(r.path);
     if (!data) {
@@ -4524,15 +4537,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("That id is taken");
     }
     if (!l) {
-      mockLoops.push(
-        (l = {
-          name,
-          description: "",
-          body: "",
-          workspace: String(r.workspace ?? "zero"),
-          uses: [],
-        })
-      );
+      l = {
+        name,
+        description: "",
+        body: "",
+        workspace: String(r.workspace ?? "zero"),
+        uses: [],
+      };
+      mockLoops.push(l);
     }
     l.description = String(r.description ?? "").trim();
     l.body = String(r.body ?? "");
@@ -5418,11 +5430,9 @@ if (import.meta.main) {
         const r = JSON.parse(String(raw));
         if (!ws.data.proved) {
           if (await proves(r, ws.data)) {
-            return (
-              (ws.data.proved = true),
-              (ws.data.key = r.key),
-              send(ws, { event: "authed" })
-            );
+            ws.data.proved = true;
+            ws.data.key = r.key;
+            return send(ws, { event: "authed" });
           }
           send(ws, { event: "refused", error: "This browser isn't paired." });
           return ws.close();

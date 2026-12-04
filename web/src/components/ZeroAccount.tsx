@@ -151,7 +151,13 @@ function useAllow() {
     };
     const answered = () => current() && setHeld(null);
     work({ waiting, answered, signal: stop.signal }).then(
-      (result) => current() && (setHeld(null), setPending(false), then(result)),
+      (result) => {
+        if (current()) {
+          setHeld(null);
+          setPending(false);
+          then(result);
+        }
+      },
       (e: Error) => {
         if (!current()) {
           return;
@@ -1899,7 +1905,12 @@ function Again({
   const strong = mode === "strong";
   return (
     <Dialog
-      onOpenChange={(open) => !(open || busy) && (onClose(), cancelled?.())}
+      onOpenChange={(open) => {
+        if (!(open || busy)) {
+          onClose();
+          cancelled?.();
+        }
+      }}
       open
     >
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">

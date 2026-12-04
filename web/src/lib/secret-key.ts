@@ -27,9 +27,12 @@ export function makeSecretKey(
 /** `Z1-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX`: groups for reading aloud and typing back. */
 export function show(symbols: string): string {
   let at = 0;
-  return ["Z1", ...GROUPS.map((size) => symbols.slice(at, (at += size)))].join(
-    "-"
-  );
+  const groups = GROUPS.map((size) => {
+    const group = symbols.slice(at, at + size);
+    at += size;
+    return group;
+  });
+  return ["Z1", ...groups].join("-");
 }
 
 /** The 26 symbols of a key as typed (any case, with or without dashes and spaces), or null if it isn't one. */

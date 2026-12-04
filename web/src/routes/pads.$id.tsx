@@ -166,9 +166,9 @@ function PadView({ id }: { id: string }) {
           got.revision === revision.current ||
           got.content === typed.current
         ) {
-          (revision.current = got.revision),
-            (saved.current = got.content),
-            setPad(got);
+          revision.current = got.revision;
+          saved.current = got.content;
+          setPad(got);
           return;
         }
         if (typed.current !== saved.current) {
@@ -235,7 +235,12 @@ function PadView({ id }: { id: string }) {
     timer.current = setTimeout(() => write(), 600);
   };
   const keepMine = () => write(true);
-  const takeTheirs = () => theirs && (took(theirs), setTheirs(null));
+  const takeTheirs = () => {
+    if (theirs) {
+      took(theirs);
+      setTheirs(null);
+    }
+  };
 
   // Leaving it (another pad, another page, the tab closed) writes what waits at once.
   useEffect(() => {

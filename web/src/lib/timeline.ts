@@ -839,7 +839,11 @@ export function shellWords(line: string) {
       escaped = true;
       started = true;
     } else if (quote) {
-      c === quote ? (quote = "") : (word += c);
+      if (c === quote) {
+        quote = "";
+      } else {
+        word += c;
+      }
     } else if (c === '"' || c === "'") {
       quote = c;
       started = true;

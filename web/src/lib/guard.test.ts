@@ -34,8 +34,10 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
   const state = { reloads: 0 };
   const window: any = {};
   const document = {
-    addEventListener: (name: string, run: (event: any) => void) =>
-      (heard[name] ??= []).push(run),
+    addEventListener: (name: string, run: (event: any) => void) => {
+      heard[name] ??= [];
+      heard[name].push(run);
+    },
     querySelectorAll: () => links,
     documentElement: {
       dataset: { theme: "dark" },
@@ -71,8 +73,10 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
     fetched.push(url);
     return Promise.resolve({});
   };
-  const addEventListener = (name: string, run: (event: any) => void) =>
-    (heard[name] ??= []).push(run);
+  const addEventListener = (name: string, run: (event: any) => void) => {
+    heard[name] ??= [];
+    heard[name].push(run);
+  };
   new Function(
     "window",
     "document",

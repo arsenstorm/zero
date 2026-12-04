@@ -569,8 +569,12 @@ export function TaskDialogs({
       setBusy(false);
     }
   }
-  const close = (open: boolean) =>
-    !(open || busy) && (setAsking(null), setError(null));
+  const close = (open: boolean) => {
+    if (!(open || busy)) {
+      setAsking(null);
+      setError(null);
+    }
+  };
   // Gone from the lists at once (zero.guess), so home at once when its page (or a worker's) is the one open: from a
   // row's menu, the page open stays. Refused, it comes back, and the Rail says why, as this menu may have gone with
   // its row.

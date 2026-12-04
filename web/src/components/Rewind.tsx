@@ -67,7 +67,12 @@ export default function RewindBar({
     setOpen(false);
     setProblem(null);
     zero.rewindPreview(session, message).then(
-      (seen) => live && (setPreview(seen), setChoice(firstChoice(seen))),
+      (seen) => {
+        if (live) {
+          setPreview(seen);
+          setChoice(firstChoice(seen));
+        }
+      },
       (e) => live && setProblem(said(e))
     );
     bar.current?.scrollIntoView({ block: "nearest" });

@@ -338,7 +338,8 @@ async function dial(
           ...kept,
         });
         if (!leaving) {
-          localStorage.setItem(JOINED, publicKey), end();
+          localStorage.setItem(JOINED, publicKey);
+          end();
           return;
         }
         say({ op: "removeDevice", key: publicKey, id: 1 });
