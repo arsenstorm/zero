@@ -463,7 +463,9 @@ describe("the backup code", () => {
 
   test("a wrong code and an unknown e-mail get the same refusal", async () => {
     const { email: address, code } = await withPasskey();
-    const wrong = await backupSignIn(address, `${code.slice(0, -1)}2`);
+    // The last symbol changed to another: one set to a fixed "2" was the right code whenever the code ended in 2.
+    const last = code.endsWith("2") ? "3" : "2";
+    const wrong = await backupSignIn(address, `${code.slice(0, -1)}${last}`);
     const unknown = await backupSignIn(email(), code);
     expect(wrong.status).toBe(403);
     expect(unknown).toMatchObject({ body: wrong.body, status: wrong.status });
