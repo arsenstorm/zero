@@ -440,7 +440,7 @@ function EditServer({
             title={remote ? "Headers" : "Environment"}
             values={values}
           />
-          <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">Workspaces</legend>
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -524,7 +524,7 @@ function Values({
     ids.current.push(rows);
   }
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center justify-between">
         <legend className="text-sm font-medium">{title}</legend>
         <button
