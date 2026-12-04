@@ -573,14 +573,15 @@ fn an_agent_s_brew_install_points_to_the_user() {
             String::from_utf8_lossy(&output.stderr).to_string(),
         )
     };
-    for install in ["install pari", "instal pari", "reinstall pari", "upgrade", "postinstall pari", "bundle"] {
+    for install in ["install pari", "instal pari", "reinstall pari", "upgrade", "postinstall pari", "bundle", "bundle install"] {
         let (code, out, said) = brew(install, true);
         assert!(code == Some(69) && said.contains("zero run") && out.is_empty(), "{install}: {code:?} {out} {said}");
     }
     // The command it gives runs as typed: each word quoted where the shell needs it.
     let (_, _, said) = brew(r#"install "a b" "it's""#, true);
     assert!(said.contains(r#"zero run 'brew install '\''a b'\'' '\''it'\''\'\'''\''s'\''' --why"#), "{said}");
-    for through in ["--prefix", "install --dry-run pari", "install --help"] {
+    assert!(brew(r"install 'a\nb'", true).2.contains(r"a\nb"), "the command is printed as typed");
+    for through in ["--prefix", "install --dry-run pari", "install --help", "bundle check"] {
         assert_eq!(brew(through, true).1, format!("real {through}"));
     }
     assert_eq!(brew("install pari", false), (Some(0), "real install pari".into(), String::new()), "outside the profile");
