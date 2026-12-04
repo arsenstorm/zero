@@ -158,7 +158,9 @@ jobs:
           path: kept
           key: console-assets-${{ github.sha }}
 
-      # Cloudflare can serve the files before for a minute or more: five minutes of asking.
+      # Done when this location serves the new page and every file it names, three times running. A deploy takes
+      # up to a few seconds to reach each of Cloudflare's locations and they don't change together (their
+      # documents, "Version skew and static assets"); one runner sees one location, so this is patient, not proof.
       - name: Check this commit is live
         working-directory: zero
         run: |
@@ -166,14 +168,21 @@ jobs:
           url=https://console.withzero.dev
           live() {
             curl -fsS "$url/api/auth/ok" >/dev/null || return 1
-            for script in $(curl -fsS "$url/" | grep -oE '/assets/[^"]+\.js' | sort -u); do
-              if curl -fsS "$url$script" | grep -cF "$commit" >/dev/null; then return 0; fi
+            files=$(curl -fsS "$url/" | grep -oE '(src|href)="/assets/[^"]+"' | grep -oE '/assets/[^"]+' | sort -u)
+            [ -n "$files" ] || return 1
+            named=1
+            for file in $files; do
+              type=$(curl -fsS -o "$RUNNER_TEMP/file" -w '%{content_type}' "$url$file") || return 1
+              case "$type" in text/html*) return 1 ;; esac
+              if grep -qF "$commit" "$RUNNER_TEMP/file"; then named=0; fi
             done
-            return 1
+            return "$named"
           }
+          passes=0
           for _ in $(seq 60); do
-            if live; then echo "live: $commit"; exit 0; fi
+            if live; then passes=$((passes + 1)); else passes=0; fi
+            if [ "$passes" -ge 3 ]; then echo "live: $commit"; exit 0; fi
             sleep 5
           done
-          echo "::error::$url doesn't serve $commit after five minutes"
+          echo "::error::$url doesn't serve $commit and its files after five minutes"
           exit 1
