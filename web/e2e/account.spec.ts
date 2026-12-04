@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
-import { inTurn } from "./wait";
 
 const HTTPS = /https?:\/\/\S+/u;
 const SETTINGS_ACCOUNT = /\/settings\/account$/u;

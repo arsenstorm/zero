@@ -1153,3 +1153,27 @@ test("a conversation held as a window: changes past it count below, a far jump a
     "a10",
   ]);
 });
+
+test("a file past 10 MB goes up in parts, in order, one at a time, then is done", async () => {
+  const sent: [string, number | undefined][] = [];
+  let open = 0;
+  (zero as { call?: unknown }).call = async (
+    op: string,
+    fields: { at?: number }
+  ) => {
+    open += 1;
+    expect(open).toBe(1);
+    sent.push([op, fields.at]);
+    await new Promise((done) => setTimeout(done, 1));
+    open -= 1;
+    return op === "uploadDone" ? "/tmp/big.bin" : null;
+  };
+  const size = 10_000_001;
+  const path = await zero.upload(new File([new Uint8Array(size)], "big.bin"));
+  const parts = sent.filter(([op]) => op === "uploadPart").map(([, at]) => at);
+  expect(parts.length).toBe(Math.ceil(size / 192_512));
+  expect(parts).toEqual(parts.map((_, i) => i * 192_512));
+  expect(sent.at(-1)?.[0]).toBe("uploadDone");
+  expect(path).toBe("/tmp/big.bin");
+  (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
+});

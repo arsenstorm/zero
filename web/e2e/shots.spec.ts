@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { marks, streamed } from "./streamed";
-import { inTurn } from "./wait";
 
 const UNRESTRICTED = /^Unrestricted/u;
 const AUTO = /^Auto/u;

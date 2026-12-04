@@ -80,6 +80,26 @@ export const folder = (
 export const file = (session: string, path: string, at?: number) =>
   zero.call("file", { session, path, ...(at && { at }) }) as Promise<FileText>;
 
+/** A file read on, part after part (each starts where the last ended), until past `upTo`: one text from 0. */
+export async function fileUpTo(
+  session: string,
+  path: string,
+  upTo: number
+): Promise<FileText> {
+  const readParts = async (got: FileText): Promise<FileText> => {
+    if (got.more === undefined || got.more >= upTo) {
+      return got;
+    }
+    const next = await file(session, path, got.more);
+    return readParts({
+      ...next,
+      at: 0,
+      text: (got.text ?? "") + (next.text ?? ""),
+    });
+  };
+  return readParts(await file(session, path));
+}
+
 // The task's files as they change: `changed(paths)` on each `files` event (paths [] when HEAD or the turn moved), and
 // once on every connection, as what changed while away was missed. Another Mac's task isn't watched from here (zerod
 // forwards no watch): read as it opens and again as each of its turns ends, not on a timer, as each read writes the

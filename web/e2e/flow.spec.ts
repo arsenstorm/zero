@@ -3,9 +3,10 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { marks, streamed } from "./streamed";
-import { inTurn, upTo } from "./wait";
+import { upTo } from "./wait";
 
 const NEW_PAGE_CHUNK =
   /\/(?<chunk>assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u;

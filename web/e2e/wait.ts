@@ -39,22 +39,6 @@ export async function readUntil(
   return readUntil(reader, enough, text + new TextDecoder().decode(value));
 }
 
-/** Runs `step` on each item in turn, each after the last one ended. */
-export function inTurn<T>(
-  items: Iterable<T>,
-  step: (item: T) => Promise<unknown>
-): Promise<void> {
-  const list = [...items];
-  const from = async (at: number): Promise<void> => {
-    if (at >= list.length) {
-      return;
-    }
-    await step(list[at] as T);
-    return from(at + 1);
-  };
-  return from(0);
-}
-
 /** 0, 1, … `count - 1`. */
 export const upTo = (count: number, from = 0) =>
   Array.from({ length: count - from }, (_, i) => from + i);

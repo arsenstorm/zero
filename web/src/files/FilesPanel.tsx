@@ -14,6 +14,7 @@ import {
   type FileDiff,
   type FileText,
   fileDiff,
+  fileUpTo,
   file as readFile,
   folder as readFolder,
   type Status,
@@ -452,13 +453,8 @@ function FileView({
   const [range, setRange] = useState<Range | null>(null);
   const seen = useRef(-1);
   // A file comes in parts of about 64 KB; a reload reads again as far as was read.
-  async function read(upTo = 0) {
-    let got = await readFile(session, path);
-    while (got.more !== undefined && got.more < upTo) {
-      const next = await readFile(session, path, got.more);
-      got = { ...next, at: 0, text: (got.text ?? "") + (next.text ?? "") };
-    }
-    return got;
+  function read(upTo = 0) {
+    return fileUpTo(session, path, upTo);
   }
   useEffect(() => {
     if (seen.current >= 0 && !touches(fresh, path)) {

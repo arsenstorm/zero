@@ -3,9 +3,10 @@
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
 import * as Bun from "bun";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
-import { inTurn, lookFor } from "./wait";
+import { lookFor } from "./wait";
 
 const idb = webkitIndexedDB();
 const kept = new Map<string, string>();

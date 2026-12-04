@@ -2,9 +2,10 @@
 // to the first screen and to ready, and the outline read once, then extended. Run: bun test ./e2e/round-trips.check.ts
 import { afterAll, expect, test } from "bun:test";
 import * as Bun from "bun";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
-import { inTurn, pollUntil, readUntil, upTo } from "./wait";
+import { pollUntil, readUntil, upTo } from "./wait";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 

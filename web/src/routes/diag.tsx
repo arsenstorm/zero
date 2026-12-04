@@ -14,6 +14,7 @@ import {
   prfRoundTrip,
   storage,
 } from "../lib/diag";
+import { inTurn } from "../lib/in-turn";
 
 // What this browser keeps of a key, for a screenshot (lib/diag.ts): needs no pairing, account or Mac, as /account.
 export const Route = createFileRoute("/diag")({ component: Diag });
@@ -63,21 +64,18 @@ function Diag() {
       ];
       setLines([...all]);
       // The reload's reads first: this run's keys replace the last run's.
-      for (const run of [
-        afterReload,
-        inWorkers,
-        inIndexedDB,
-        storage,
-        passkeys,
-        () => link(),
-      ]) {
-        all.push(
-          ...(await run().catch((e) => [
-            { name: run.name, ok: false, said: String(e) },
-          ]))
-        );
-        setLines([...all]);
-      }
+      // One at a time, so each is timed alone and its lines show as it ends.
+      await inTurn(
+        [afterReload, inWorkers, inIndexedDB, storage, passkeys, () => link()],
+        async (run) => {
+          all.push(
+            ...(await run().catch((e) => [
+              { name: run.name, ok: false, said: String(e) },
+            ]))
+          );
+          setLines([...all]);
+        }
+      );
       localStorage.setItem(
         LAST,
         JSON.stringify({

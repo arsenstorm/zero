@@ -5,8 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
-import { inTurn } from "./wait";
 
 const WORK = /Work/u;
 const ZERO_PAIR = /^zero:\/\/pair\?/u;

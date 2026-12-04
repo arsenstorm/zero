@@ -129,8 +129,11 @@ export async function whole(session: string): Promise<Conversation> {
   const { conversation: start, earlier } = held
     ? { conversation: held, earlier: zero.state.earlier[session] }
     : await read();
-  let { items } = start;
-  for (let left = earlier ?? 0; left > 0 && items[0]; ) {
+  // Each page of older items is read before the first item it has: one after another.
+  const readOlder = async (items: Item[], left: number): Promise<Item[]> => {
+    if (left <= 0 || !items[0]) {
+      return items;
+    }
     const known = new Set(items.map((i) => i.id));
     const older = (
       ((await zero.call("items", {
@@ -139,13 +142,11 @@ export async function whole(session: string): Promise<Conversation> {
         limit: 200,
       })) as Item[] | undefined) ?? []
     ).filter((i) => !known.has(i.id));
-    if (!older.length) {
-      break;
-    }
-    items = [...older, ...items];
-    left -= older.length;
-  }
-  return { ...start, items };
+    return older.length
+      ? readOlder([...older, ...items], left - older.length)
+      : items;
+  };
+  return { ...start, items: await readOlder(start.items, earlier ?? 0) };
 }
 
 /** A task as a prompt: its conversation and what it follows read now; `on`: its row, or a worker's on its lead's. */

@@ -100,7 +100,12 @@ export async function joinByAsk(
       { way: "ask", mac: machine.mac }
     );
     shown(check);
-    while (!signal.aborted) {
+    // Asked again half a second after each answer, until the machine answers or the page gives up.
+    const untilAnswered = async (): Promise<void> => {
+      if (signal.aborted) {
+        await mock("mockJoinState", { ask, cancel: true });
+        throw new DOMException("Cancelled", "AbortError");
+      }
       const state = await mock<{ state: string; code?: string }>(
         "mockJoinState",
         { ask }
@@ -112,9 +117,9 @@ export async function joinByAsk(
         throw new Error("The machine refused this browser");
       }
       await new Promise((done) => setTimeout(done, 500));
-    }
-    await mock("mockJoinState", { ask, cancel: true });
-    throw new DOMException("Cancelled", "AbortError");
+      return untilAnswered();
+    };
+    return untilAnswered();
   }
   await dial(machine, 1, "", {
     shown,

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { ActivityAnswer } from "./activity";
 import { browserName } from "./browser-name";
 import type { Followed, Left, Uses } from "./details";
+import { inTurn } from "./in-turn";
 import type { Loop } from "./loops";
 import { catalogue, type Model, type Permissions } from "./models";
 import type { Mirrored } from "./network";
@@ -1605,30 +1606,29 @@ class Zero {
 
   // load(), bounded: an answer that never comes (hello, the list, the board) leaves no skeletons for good. Not done in
   // WAIT.load, it runs once more on the same link; then the link is given up as lost, with its Retry.
-  private async loaded(socket: WebSocket) {
-    for (const again of [true, false]) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<false>((resolve) => {
-        timer = setTimeout(() => resolve(false), WAIT.load);
-        return timer;
-      });
-      const done = await Promise.race([
-        this.load().then(() => true),
-        late,
-      ]).catch(() => null);
-      clearTimeout(timer);
-      if (done || this.socket !== socket) {
-        return;
-      }
-      if (done === null || !again) {
-        // Given up: said as lost at once (closed() counts this try), not after three more.
-        if (done === false) {
-          this.retries = Math.max(this.retries, 3);
-        }
-        // Over the relay, the link itself goes too (remote.ts drop), so Retry makes a new one.
-        return socket instanceof RemoteSocket ? socket.drop() : socket.close();
-      }
+  private async loaded(socket: WebSocket, again = true): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), WAIT.load);
+      return timer;
+    });
+    const done = await Promise.race([this.load().then(() => true), late]).catch(
+      () => null
+    );
+    clearTimeout(timer);
+    if (done || this.socket !== socket) {
+      return;
     }
+    if (done === null || !again) {
+      // Given up: said as lost at once (closed() counts this try), not after three more.
+      if (done === false) {
+        this.retries = Math.max(this.retries, 3);
+      }
+      // Over the relay, the link itself goes too (remote.ts drop), so Retry makes a new one.
+      return socket instanceof RemoteSocket ? socket.drop() : socket.close();
+    }
+    // Once more on the same link, after the first try ran out.
+    return this.loaded(socket, false);
   }
 
   private async load() {
@@ -1681,8 +1681,8 @@ class Zero {
   private async reread() {
     // The tasks open here may have moved on while away. One gone meanwhile (archived from another device: its
     // `archived` change was missed) is no longer listed, and leaves as that change would have made it.
-    for (const id of Object.keys(this.truth.conversations)) {
-      await this.recent(id).catch(() => {
+    await inTurn(Object.keys(this.truth.conversations), (id) =>
+      this.recent(id).catch(() => {
         if (
           this.truth.status !== "ready" ||
           this.truth.tasks.some((t) => t.id === id)
@@ -1691,8 +1691,8 @@ class Zero {
         }
         const { [id]: _gone, ...rest } = this.truth.conversations;
         this.set({ conversations: rest });
-      });
-    }
+      })
+    );
     if (this.truth.later) {
       await this.laterList().catch(() => undefined);
     }
@@ -2496,14 +2496,19 @@ class Zero {
       })) as string;
     }
     const upload = crypto.randomUUID();
-    for (let at = 0; at < file.size; at += PART) {
-      await this.call("uploadPart", {
+    // The parts in order, one at a time.
+    const starts = Array.from(
+      { length: Math.ceil(file.size / PART) },
+      (_, i) => i * PART
+    );
+    await inTurn(starts, async (at) =>
+      this.call("uploadPart", {
         upload,
         at,
         data: await bytes(at, at + PART),
         ...there,
-      });
-    }
+      })
+    );
     return (await this.call("uploadDone", {
       upload,
       size: file.size,

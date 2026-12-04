@@ -2,6 +2,7 @@
 // `first` before the others, then renders Join and Settings' parts to a string. A cycle that reads an import while
 // its module is still loading (Settings > ZeroAccount > Join > Settings) throws here, as it does in the page.
 import { plugin } from "bun";
+import { inTurn } from "../lib/in-turn";
 
 const NUCLEO = /^nucleo\//u;
 const LUCIDE = /^lucide$/u;
@@ -39,12 +40,11 @@ const modules: Record<string, string> = {
   Join: "./Join",
 };
 const [, , first] = process.argv;
-for (const name of [
-  first,
-  ...Object.keys(modules).filter((m) => m !== first),
-]) {
-  await import(modules[name]);
-}
+// One by one, the asked one first: the order is what's checked.
+await inTurn(
+  [first, ...Object.keys(modules).filter((m) => m !== first)],
+  (name) => import(modules[name])
+);
 
 const { createElement: h } = await import("react");
 const { renderToString } = await import("react-dom/server");

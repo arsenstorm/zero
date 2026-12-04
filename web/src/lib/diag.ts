@@ -2,6 +2,7 @@
 // passkey abilities, each one line with its error text as the browser said it. Throwaway keys only, nothing secret,
 // no account, no Mac: the page is safe to screenshot. Its own database (zero-diag), never the pairing's.
 
+import { inTurn } from "./in-turn";
 import { must } from "./must";
 import {
   committed,
@@ -82,6 +83,10 @@ async function idb<T>(
 
 type Kind = "ECDSA P-256" | "X25519" | "AES-GCM";
 export const KINDS: Kind[] = ["ECDSA P-256", "X25519", "AES-GCM"];
+// Each kind of key, kept as it can't be read out and as it can: tried one after another, so each is timed alone.
+const keyKinds = KINDS.flatMap((kind) =>
+  [false, true].map((extractable) => [kind, extractable] as const)
+);
 // What is kept: the key, and for X25519 its public half's bytes to use it with.
 interface Kept {
   key: CryptoKey;
@@ -245,35 +250,33 @@ export async function inIndexedDB(): Promise<Line[]> {
   } catch (e) {
     lines.push({ name: "IndexedDB: a plain record", ok: false, said: said(e) });
   }
-  for (const kind of KINDS) {
-    for (const extractable of [false, true]) {
-      const name = `IndexedDB: ${label(kind, extractable)}`;
-      let step = "make";
-      try {
-        const kept = await made(kind, extractable);
-        step = "keep";
-        await late(
-          idb("readwrite", (s) => s.put(kept, label(kind, extractable)))
-        );
-        step = "read";
-        const read = await late(
-          idb<Kept | undefined>("readonly", (s) =>
-            s.get(label(kind, extractable))
-          )
-        );
-        const wrong = back(read);
-        if (wrong || !read) {
-          lines.push({ name, ok: false, said: wrong });
-          continue;
-        }
-        step = "use";
-        await use(kind, read);
-        lines.push({ name, ok: true, said: "kept, read back and used" });
-      } catch (e) {
-        lines.push({ name, ok: false, said: `${step}: ${said(e)}` });
+  await inTurn(keyKinds, async ([kind, extractable]) => {
+    const name = `IndexedDB: ${label(kind, extractable)}`;
+    let step = "make";
+    try {
+      const kept = await made(kind, extractable);
+      step = "keep";
+      await late(
+        idb("readwrite", (s) => s.put(kept, label(kind, extractable)))
+      );
+      step = "read";
+      const read = await late(
+        idb<Kept | undefined>("readonly", (s) =>
+          s.get(label(kind, extractable))
+        )
+      );
+      const wrong = back(read);
+      if (wrong || !read) {
+        lines.push({ name, ok: false, said: wrong });
+        return;
       }
+      step = "use";
+      await use(kind, read);
+      lines.push({ name, ok: true, said: "kept, read back and used" });
+    } catch (e) {
+      lines.push({ name, ok: false, said: `${step}: ${said(e)}` });
     }
-  }
+  });
   let step = "make";
   try {
     const { publicKey, kept, privateKey } = await newKey(false);
@@ -326,35 +329,33 @@ export async function inIndexedDB(): Promise<Line[]> {
 /** The keys the last run kept in IndexedDB, read after the reload, before this run replaces them. */
 export async function afterReload(): Promise<Line[]> {
   const lines: Line[] = [];
-  for (const kind of KINDS) {
-    for (const extractable of [false, true]) {
-      const name = `After reload, IndexedDB: ${label(kind, extractable)}`;
-      try {
-        const read = await late(
-          idb<Kept | undefined>("readonly", (s) =>
-            s.get(label(kind, extractable))
-          )
-        );
-        if (read === undefined) {
-          lines.push({ name, ok: null, said: "none kept by a last run" });
-          continue;
-        }
-        const wrong = back(read);
-        if (wrong) {
-          lines.push({ name, ok: false, said: wrong });
-        } else {
-          await use(kind, read);
-          lines.push({
-            name,
-            ok: true,
-            said: `${age(read.at)}, read back and used`,
-          });
-        }
-      } catch (e) {
-        lines.push({ name, ok: false, said: said(e) });
+  await inTurn(keyKinds, async ([kind, extractable]) => {
+    const name = `After reload, IndexedDB: ${label(kind, extractable)}`;
+    try {
+      const read = await late(
+        idb<Kept | undefined>("readonly", (s) =>
+          s.get(label(kind, extractable))
+        )
+      );
+      if (read === undefined) {
+        lines.push({ name, ok: null, said: "none kept by a last run" });
+        return;
       }
+      const wrong = back(read);
+      if (wrong) {
+        lines.push({ name, ok: false, said: wrong });
+      } else {
+        await use(kind, read);
+        lines.push({
+          name,
+          ok: true,
+          said: `${age(read.at)}, read back and used`,
+        });
+      }
+    } catch (e) {
+      lines.push({ name, ok: false, said: said(e) });
     }
-  }
+  });
   try {
     const read = await late(
       idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED))
@@ -507,27 +508,30 @@ export async function storage(): Promise<Line[]> {
     return [{ name: "navigator.storage", ok: false, said: "missing" }];
   }
   const lines: Line[] = [];
-  for (const [name, run] of [
-    ["storage.persisted()", () => s.persisted()],
-    ["storage.persist()", () => s.persist()],
+  await inTurn(
     [
-      "storage.estimate()",
-      () =>
-        s
-          .estimate()
-          .then(
-            (e) => `usage ${e.usage ?? "?"} B of quota ${e.quota ?? "?"} B`
-          ),
-    ],
-  ] as const) {
-    try {
-      const value: string | boolean = await late<string | boolean>(run());
-      // Whether the browser keeps this site's storage when space runs low: said, not passed or failed.
-      lines.push({ name, ok: null, said: String(value) });
-    } catch (e) {
-      lines.push({ name, ok: false, said: said(e) });
+      ["storage.persisted()", () => s.persisted()],
+      ["storage.persist()", () => s.persist()],
+      [
+        "storage.estimate()",
+        () =>
+          s
+            .estimate()
+            .then(
+              (e) => `usage ${e.usage ?? "?"} B of quota ${e.quota ?? "?"} B`
+            ),
+      ],
+    ] as const,
+    async ([name, run]) => {
+      try {
+        const value: string | boolean = await late<string | boolean>(run());
+        // Whether the browser keeps this site's storage when space runs low: said, not passed or failed.
+        lines.push({ name, ok: null, said: String(value) });
+      } catch (e) {
+        lines.push({ name, ok: false, said: said(e) });
+      }
     }
-  }
+  );
   return lines;
 }
 
@@ -648,7 +652,7 @@ export async function prfRoundTrip(): Promise<Line[]> {
     return [{ name: "PRF: passkey made", ok: false, said: said(e) }];
   }
   const outputs: ArrayBuffer[] = [];
-  for (const n of [1, 2]) {
+  await inTurn([1, 2], async (n) => {
     try {
       const got = await navigator.credentials.get({
         publicKey: {
@@ -673,7 +677,7 @@ export async function prfRoundTrip(): Promise<Line[]> {
     } catch (e) {
       lines.push({ name: `PRF: evaluation ${n}`, ok: false, said: said(e) });
     }
-  }
+  });
   if (outputs.length === 2) {
     lines.push({
       name: "PRF: both evaluations the same",
@@ -815,7 +819,7 @@ export async function link(
     board = done;
     return board;
   };
-  for (const [op, fields] of ops) {
+  await inTurn(ops, async ([op, fields]) => {
     const id = `diag-${op}`;
     const at = performance.now();
     const first =
@@ -856,7 +860,7 @@ export async function link(
       });
       board = null;
     }
-  }
+  });
   port.postMessage({ type: "close" });
   return lines;
 }
