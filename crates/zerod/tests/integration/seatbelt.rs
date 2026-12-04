@@ -270,6 +270,28 @@ fn git_s_global_config_opens_nothing_of_zeros() {
     }
 }
 
+/// Nor does its `.git/commondir` open another repository's git folder to the agents started there after: git follows
+/// it anywhere, the profile only where that repository names the task's folder its worktree.
+#[test]
+fn another_repository_s_git_folder_opens_to_its_own_worktrees_only() {
+    let w = world("commondir");
+    let other = w.repo.parent().unwrap().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let git = |folder: &Path, args: &[&str]| assert!(Command::new("git").args(args).current_dir(folder).status().unwrap().success());
+    git(&other, &["init", "-q"]);
+    git(&other, &["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"]);
+    git(&other, &["worktree", "add", "-q", "../tree"]);
+    let tree = other.parent().unwrap().join("tree");
+    let commit = "echo x > f && git add f && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x";
+    assert!(runs_in(&w, &tree, commit), "a task in a worktree couldn't commit to its repository");
+    // The task's own repository, pointed at the other's git folder, and at its worktree as its own.
+    git(&w.repo, &["config", "core.worktree", &tree.display().to_string()]);
+    write(&w.repo.join(".git/commondir"), &format!("{}\n", other.join(".git").display()));
+    let planted = other.join(".git/hooks/pre-commit");
+    assert!(!runs(&w, &format!("echo x > '{}'", planted.display())), "a commondir let a task write another repository's git folder");
+    assert!(runs(&w, "echo x > .git/note"), "a task still writes its own git folder");
+}
+
 /// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
 #[test]
 fn an_agent_signs_its_commits_with_the_key_in_the_standalone_s_folder() {
