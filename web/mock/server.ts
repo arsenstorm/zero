@@ -129,8 +129,18 @@ session("s-rows", "Conversation rows", "working", [
   { id: "w4d", kind: { type: "plan", text: "1. Wait on the total\n2. Run the spec 20 times\n3. Open the pull request" }, status: "done", at: minutes(57) },
   { id: "w4e", kind: { type: "fileChange", changes: sampleChanges }, status: "done", at: minutes(56) },
   cmd("w5", "zero note 'Suite run; one spec fails'", minutes(56)),
+  cmd("w5c", "zero spawn 'Fix the parser for GFM tables' --label Parser", minutes(56)),
+  cmd("w5d", 'zero issue ENG-9737 waiting "on the review"', minutes(56)),
+  cmd("w5e", "zero follow https://github.com/example/shop/pull/151", minutes(56)),
+  { id: "w5f", kind: { type: "tool", name: "WebFetch", detail: '{"url":"https://docs.example.com/guides/checkout/totals","prompt":"How is the total rounded?"}' }, status: "done", at: minutes(56) },
+  { id: "w5g", kind: { type: "tool", name: "advisor", detail: "" }, status: "done", at: minutes(56) },
+  agent("w5h", "Advisor: wait on the job, not on a sleep; a sleep only hides the race.", minutes(56), false),
+  { id: "w5i", kind: { type: "tool", name: "advisor", detail: "" }, status: "failed", at: minutes(56) },
+  { id: "w5j", kind: { type: "tool", name: "advisor", detail: "Check the lock before the read." }, status: "done", at: minutes(56) },
   cmd("w5b", "git status --short", minutes(56)),
   agent("w6", "The suite ran: **228 pass**, one spec fails in checkout. The workers are on it.", minutes(55)),
+  { id: "w6a", kind: { type: "table", title: "Where the workers stand", columns: ["Issue", "State", "Merge risk", "PR"], rows: [["ENG-9737 the cart's total", "Working", "low", "[#151](https://github.com/example/shop/pull/151)"], ["ENG-9790 `GFM` tables in the parser", "needs you", "medium. No dry run for the backfill", "—"], ["ENG-9801", "Merged", "Merge risk: high, touches billing", "-"]] }, status: "done", at: minutes(54) },
+  { id: "w6b", kind: { type: "table", title: "", columns: ["Nothing"], rows: [] }, status: "done", at: minutes(54) },
   user("w7", "<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: **The parser is in.**\n\nIt reads `GFM` tables now.\n\n- 14 tests added\n- No change to the public API\n\n(It is session s-w-ui; reply with `zero send s-w-ui \"...\"`.)", minutes(50)),
   cmd("w8", "git log --oneline -3", minutes(50), { output: "a1 parser\na2 tests\na3 docs\n" }),
   agent("w9", "[zero: waiting]", minutes(49)),
@@ -152,10 +162,10 @@ session("s-rows", "Conversation rows", "working", [
   { ...user("w23", "And this one never got there.", minutes(10)), kind: { type: "user", text: "And this one never got there.", delivery: { written: minutes(10), lost: minutes(10) + 1000 } } },
   { id: "w23a", kind: { type: "notice", text: "Following [example/shop#151](https://github.com/example/shop/pull/151): its reviews, checks and merge wake this task.", error: false }, status: "done", at: minutes(9) },
   { id: "w23b", kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: minutes(9) },
-  user("w24", "Run the long build.", minutes(2)),
+  user("w24", "Run the long build, as in https://docs.example.com/build:\n\n1. `bun install`\n2. `bun run build`\nThen tell me **how long** it took.\nA second line right under it.", minutes(2)),
   agent("w25", "Building now; it prints as it goes.", minutes(2), false),
   cmd("w26", "bun run build", minutes(1), { description: "Build the site", output: "vite v7 building for production...\ntransforming (412) src/routes/t.$id.tsx\n" }, "running"),
-]);
+]).advisor = "claude-fable-5-2";
 // A task in trouble (model.rs `failure`, `usage`, `stalled`, `stuck`): a turn that failed, a usage limit, a stall.
 Object.assign(session("s-failed", "Failed: push the branch", "idle", [
   user("t1", "Push the branch and open the pull request.", minutes(7)),
