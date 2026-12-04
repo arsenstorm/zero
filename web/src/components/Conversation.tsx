@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
-import { createContext, Fragment, type ReactNode, type RefObject, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, Fragment, memo, type ReactNode, type RefObject, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, heldHeight, liveFloor, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, kept as windowOf, carryOns, heldHeight, liveFloor, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
 import { StatePill } from "./StateIcon";
 import { delivered, quoted, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
@@ -23,8 +23,13 @@ import { keys, pressed } from "../lib/keys";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);
-// The task's items, for what a message the CLI holds waits behind (Queued).
-const Turn = createContext<Held | null>(null);
+// The task, as its rows need it: the same object while these stay, so a reply streaming in redraws only its own row.
+type Task = Pick<Held, "id" | "provider" | "advisor">;
+const Turn = createContext<Task | null>(null);
+// The user's messages that wait in the CLI's queue (Queued), and the one whose turn failed: few, and the same object
+// while they stay.
+type Waits = { waiting: Record<string, Waiting>; failed: ReturnType<typeof unanswered> };
+const Waits = createContext<Waits>({ waiting: {}, failed: null });
 // Going back to a message of yours: the one picked (its bar under it) and how to pick one.
 const Rewinding = createContext<((id: string) => void) | null>(null);
 // What its CLI said of each message of the user's the model has, or never got (lib/message `delivered`).
@@ -60,7 +65,13 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
   // The last message of anyone's: the turns before it fold.
   const lastUser = shown.findLastIndex((r) => r.type === "block" && r.block.type === "user");
   const [loadingEarlier, setLoadingEarlier] = useState(false);
-  const deliveries = useMemo(() => delivered(conversation.items), [conversation.items]);
+  // Each the same object while what it holds is the same (as text): the rows that read it redraw only when it changes.
+  const deliveries = useSame(delivered(conversation.items));
+  const waits = useSame<Waits>({
+    waiting: Object.fromEntries(conversation.items.flatMap((i) => (i.kind.type === "user" && i.kind.delivery ? [[i.id, held(i, conversation.items)]] : [])).filter(([, w]) => w)),
+    failed: unanswered(conversation),
+  });
+  const task = useMemo<Task>(() => ({ id: conversation.id, provider: conversation.provider, advisor: conversation.advisor }), [conversation.id, conversation.provider, conversation.advisor]);
   // Well above the end: a way back down.
   const [away, setAway] = useState(false);
   // Come from an ask's About (AskCard gives the ask in the link's state): until the way back is taken.
@@ -100,21 +111,73 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
   }, []);
   useEffect(() => setPicked(null), [conversation.id]);
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
+  // Held as a window that doesn't reach the end: newer pages read as the page nears its foot.
+  const later = useZero((s) => s.newer[conversation.id] ?? 0);
   const [earlierError, setEarlierError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
-  // As an older page lands: the distance from the content's end to the view's top, kept while it goes in above.
-  const anchor = useRef<number | null>(null);
+  // As rows go in or out above (an older page, turns far above let go): a row in view and where it was, put back
+  // there until the frame is drawn.
+  const kept = useRef<{ row: Element; top: number } | null>(null);
+  const hold = () => {
+    const el = scroller.current;
+    // Not the line at the top that pages come in under: it stays first.
+    const view = el?.getBoundingClientRect().top ?? 0;
+    const row = [...(page.current?.children ?? [])].find((r) => r !== top.current && r.getBoundingClientRect().bottom > view);
+    if (!row) return;
+    kept.current = { row, top: row.getBoundingClientRect().top };
+    requestAnimationFrame(() => (kept.current = null));
+  };
 
   // An older page put in above what's read leaves it where it was; otherwise the end is kept in view while the
   // reply streams, unless the user scrolled up to read.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    if (anchor.current !== null) el.scrollTop = el.scrollHeight - anchor.current;
-    else if (pinned.current) el.scrollTop = el.scrollHeight;
+    if (kept.current?.row.isConnected) el.scrollTop += kept.current.row.getBoundingClientRect().top - kept.current.top;
+    else if (pinned.current && !later) el.scrollTop = el.scrollHeight;
   });
+
+  // Past the window's turns: those far from the view let go (read again on the way back to them). Pinned at the end,
+  // the oldest; reading, those on the side of the page the view is further from. Never while a page comes in.
+  const items = conversation.items;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const end = (pinned.current && !later) || el.scrollTop + el.clientHeight / 2 > el.scrollHeight / 2;
+    const keep = windowOf(items, end);
+    if (!keep) return;
+    if (end) hold();
+    zero.trim(conversation.id, ...keep);
+  }, [items, later, conversation.id]);
+  // A task's page left: it keeps only its newest page.
+  useEffect(() => {
+    const id = conversation.id;
+    return () => zero.leave(id);
+  }, [conversation.id]);
+
+  // Near the foot of a window, the page after: one at a time, again while the foot stays in reach.
+  useEffect(() => {
+    const el = scroller.current;
+    const mark = foot.current;
+    if (!el || !mark || !later) return;
+    let loading = false;
+    const watch = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting || loading) return;
+        loading = true;
+        await zero.loadLater(conversation.id).catch((e) => setEarlierError(errorText(e)));
+        loading = false;
+        watch.unobserve(mark);
+        watch.observe(mark);
+      },
+      { root: el, rootMargin: "0px 0px 600px 0px" },
+    );
+    watch.observe(mark);
+    return () => watch.disconnect();
+  }, [conversation.id, later]);
 
   // Near the top, the page before: one at a time, again while the top stays in reach.
   useEffect(() => {
@@ -129,16 +192,13 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         setLoadingEarlier(true);
         let failed = false;
         try {
-          await zero.loadEarlier(conversation.id, () => {
-            anchor.current = el.scrollHeight - el.scrollTop;
-          });
+          await zero.loadEarlier(conversation.id, hold);
         } catch (e) {
           // Refused (the link down, the task gone): said at the top, with the way to try again.
           failed = true;
           setEarlierError(errorText(e));
         } finally {
           requestAnimationFrame(() => {
-            anchor.current = null;
             loading = false;
             setLoadingEarlier(false);
             // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
@@ -163,9 +223,9 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
   useEffect(() => {
     const words = target && target !== reached.current ? document.getElementById(target) : null;
     // A message older than what's read (a copied link to it): its items read first, as the rail's jump does; once.
-    if (target && !words && earlier > 0 && asked.current !== target && /^[\w-]+$/.test(target)) {
+    if (target && !words && (earlier > 0 || later > 0) && asked.current !== target && /^[\w-]+$/.test(target)) {
       asked.current = target;
-      void zero.loadEarlier(conversation.id, undefined, target).catch((e) => setEarlierError(errorText(e)));
+      void zero.jump(conversation.id, target).catch((e) => setEarlierError(errorText(e)));
     }
     if (!words) return;
     reached.current = target;
@@ -307,14 +367,12 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     if (pinned.current) el.scrollTop = el.scrollHeight;
   }, [endRoom]);
 
-  // The rail's jump: to a message loaded, smoothly; to one not yet, its items loaded first and straight there.
+  // The rail's jump: to a message loaded, smoothly; to one not yet, a window from it in place of what's held (the
+  // Mac's Workspace.jump), and straight there.
   const go = async (id: string) => {
     pinned.current = false;
-    const held = () => !!zero.state.conversations[conversation.id]?.items.some((i) => i.id === id);
-    const loaded = held();
-    // ponytail: loads every item from it to what's held (the Mac swaps in a window of 60); a window if that's slow.
-    // Twice: a page the top's watch had under way when it was clicked drops this one.
-    for (let tries = 0; tries < 2 && !held(); tries++) await zero.loadEarlier(conversation.id, undefined, id);
+    const loaded = !!zero.state.conversations[conversation.id]?.items.some((i) => i.id === id);
+    if (!loaded) await zero.jump(conversation.id, id);
     requestAnimationFrame(() => {
       const el = scroller.current;
       const message = document.getElementById(id);
@@ -331,11 +389,11 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
       onScroll={(e) => {
         const el = e.currentTarget;
         const below = el.scrollHeight - el.scrollTop - el.clientHeight;
-        pinned.current = below < 40;
+        pinned.current = below < 40 && !later;
         onBelow?.(Math.max(0, below));
         // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
         if (lifting.current) return;
-        setAway(below > 200);
+        setAway(below > 200 || later > 0);
         if (room.current && below >= room.current) giveBack();
       }}
       // Its top fades under the bar over 28 px: there's more above.
@@ -363,7 +421,8 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
           </div>
         ) : null}
         <Machine.Provider value={conversation.device}>
-        <Turn.Provider value={conversation}>
+        <Turn.Provider value={task}>
+        <Waits.Provider value={waits}>
         <Deliveries.Provider value={deliveries}>
         <Last.Provider value={lastId}>
         <Rewinding.Provider value={rewinds ? setPicked : null}>
@@ -374,7 +433,7 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
             const next = shown[at + 1];
             return (
             <Fragment key={block.type === "work" ? block.id : block.item.id}>
-              <BlockView block={block} target={target} answered={next?.type === "block" && next.block.type === "answer"} followed={at < lastUser} />
+              <Row block={block} target={target} answered={next?.type === "block" && next.block.type === "answer"} followed={at < lastUser} />
               {rewinds && block.type === "user" && rewinding === block.item.id && (
                 <Suspense fallback={null}>
                   <RewindBar
@@ -400,8 +459,10 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         </Rewinding.Provider>
         </Last.Provider>
         </Deliveries.Provider>
+        </Waits.Provider>
         </Turn.Provider>
         </Machine.Provider>
+        {later > 0 && <div ref={foot} className="h-6" />}
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
         ))}
@@ -417,12 +478,14 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         aria-label={back ? undefined : "Go to the latest"}
         title={back ? undefined : "Go to the latest"}
         style={{ bottom: endRoom ? 58 : 12 }}
-        onClick={() => {
+        onClick={async () => {
           const el = scroller.current;
           if (!el) return;
           setLeft(fromAsk ?? null);
+          // Held as a window: the newest page in its place, at its end at once.
+          if (later) await zero.toLatest(conversation.id);
           pinned.current = true;
-          el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          el.scrollTo({ top: el.scrollHeight, behavior: later || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         }}
         className={`arrive absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-stroke bg-card text-[12px] font-medium whitespace-nowrap text-ink transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover ${back ? "pr-3 pl-2.5" : "w-8"}`}
       >
@@ -624,6 +687,23 @@ function Mark({ status, icon }: { status: Item["status"]; icon?: "brain" | "grad
   );
 }
 
+// A row redrawn only when what it shows changed: its block's items (the same objects while unchanged) or its place.
+const sameBlock = (a: Block, b: Block) => {
+  if (a.type !== b.type) return false;
+  if (a.type !== "work" || b.type !== "work") return (a as { item: Item }).item === (b as { item: Item }).item;
+  return a.id === b.id && a.live === b.live && a.start === b.start && a.end === b.end && a.items.length === b.items.length && a.items.every((i, n) => i === b.items[n]);
+};
+type RowProps = { block: Block; target: string; answered?: boolean; followed?: boolean };
+const Row = memo(BlockView, (a: RowProps, b: RowProps) => a.target === b.target && a.answered === b.answered && a.followed === b.followed && sameBlock(a.block, b.block));
+
+// The value given again while it reads the same as text: few and small (deliveries, waits), so cheap to compare.
+function useSame<T>(value: T): T {
+  const kept = useRef<{ text: string; value: T } | null>(null);
+  const text = JSON.stringify(value);
+  if (kept.current?.text !== text) kept.current = { text, value };
+  return kept.current.value;
+}
+
 function BlockView({ block, target, answered, followed }: { block: Block; target: string; answered?: boolean; followed?: boolean }) {
   switch (block.type) {
     case "user":
@@ -789,12 +869,13 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
 function Bubble({ text, images, previews, fresh, item }: { text: string; images?: string[]; previews?: string[]; fresh?: boolean; item?: Item }) {
   const turn = useContext(Turn);
   const rewinding = useContext(Rewinding);
-  const waiting = item && turn ? held(item, turn.items) : null;
+  const waits = useContext(Waits);
+  const waiting = item ? (waits.waiting[item.id] ?? null) : null;
   const said = useContext(Deliveries)[item?.id ?? ""];
   const last = useContext(Last);
   // Its turn failed: said where the user sent it, with what Zero does next, unless the model never had it (said on
   // its row instead): one or the other, never both.
-  const failed = item && turn && !item.kind.type.startsWith("agent") ? unanswered(turn) : null;
+  const failed = item && !item.kind.type.startsWith("agent") ? waits.failed : null;
   const notAnswered = failed && failed.id === item?.id && !said?.some((p) => p.text.startsWith("The model never")) ? failed : null;
   const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
