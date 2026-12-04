@@ -628,7 +628,8 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
     if (size && size !== kept) save(size);
   };
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
+    // With its field, under the row's name on a phone: beside it, the name is cut to a few letters.
+    <div className={`flex shrink-0 items-center gap-1.5 ${typed ? "max-md:basis-full max-md:justify-end max-md:pt-2" : ""}`}>
       {typed && (
         <input data-1p-ignore
           aria-label="Context size"
