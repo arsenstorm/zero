@@ -22,6 +22,10 @@ import { control } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // Settings › General: how this browser shows Zero, where its tasks open, and Zero's restart.
+// The guard's own reload past every cache (public/guard.js: the console's /refresh, else a fresh address).
+const freshPage = () =>
+  window.zeroGuard ? window.zeroGuard.reload() : location.reload();
+
 export function GeneralSettings() {
   const { settings, error, change, retry } = useSettings();
   const [appearance, setChosen] = useState<Appearance>(appearanceOf);
@@ -85,6 +89,11 @@ export function GeneralSettings() {
             type="button"
           >
             Restart
+          </button>
+        </Row>
+        <Row setting="freshPage">
+          <button className={control} onClick={freshPage} type="button">
+            Clear cache and reload
           </button>
         </Row>
       </Section>

@@ -73,6 +73,13 @@ const settings = {
     "Running agents pause between steps, then carry on. This page connects again.",
     ["health", "daemon", "zerod", "reload"],
   ],
+  freshPage: [
+    "/settings/general",
+    "Health",
+    "Clear cache and reload",
+    "Loads this page again with none of its files from the browser's cache. Your pairing and sign-in stay.",
+    ["cache", "reload", "refresh", "stuck", "blank"],
+  ],
   notifications: [
     "/settings/inbox",
     "Notifications",
