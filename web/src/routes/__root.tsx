@@ -55,6 +55,8 @@ function Shell({ children }: { children: ReactNode }) {
     // data-theme is public/theme.js's, set before React hydrates.
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* First: public/guard.js hears a file of the page's own that fails to load, from here on. */}
+        <script src="/guard.js" />
         <script src="/theme.js" />
         <HeadContent />
       </head>

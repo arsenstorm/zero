@@ -13,7 +13,8 @@ function Broken({ error }: ErrorComponentProps) {
           <h2 className="text-[15px] font-medium md:text-sm">This page couldn't be shown</h2>
           <p className="max-w-[320px] text-[13px] text-pretty wrap-anywhere text-muted">{error instanceof Error ? error.message : String(error)}</p>
         </div>
-        <button type="button" onClick={() => location.reload()} className={primary}>
+        {/* A file gone: the reload that reads past the cache (a cached copy of a missing file would come back). */}
+        <button type="button" onClick={() => (window.zeroGuard?.missing(error instanceof Error ? error.message : String(error)) ? window.zeroGuard.reload() : location.reload())} className={primary}>
           Reload
         </button>
       </div>
@@ -25,14 +26,13 @@ export function getRouter() {
   return createRouter({ routeTree, scrollRestoration: false, defaultPreload: false, defaultErrorComponent: Broken });
 }
 
-// A page's code gone from the server (a new version published since this one loaded): load the new one, once.
-if (typeof window !== "undefined")
-  addEventListener("vite:preloadError", () => {
-    // Not twice in a row: a page that is truly gone would reload for ever.
-    if (Date.now() - Number(sessionStorage.getItem("zero.reloaded")) < 10_000) return;
-    sessionStorage.setItem("zero.reloaded", String(Date.now()));
-    location.reload();
-  });
+// A page's code gone from the server (a new version published since this one loaded) is public/guard.js's: it reads
+// the page again past the cache and reloads once, then draws a plain page.
+declare global {
+  interface Window {
+    zeroGuard?: { missing: (message: string) => boolean; reload: () => void };
+  }
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
