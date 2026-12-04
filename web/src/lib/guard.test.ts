@@ -56,7 +56,9 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
   const location = {
     href: "https://zero.example/t/1",
     origin: "https://zero.example",
-    reload: () => state.reloads++,
+    reload: () => {
+      state.reloads += 1;
+    },
   };
   const fetch = (url: string) => (fetched.push(url), Promise.resolve({}));
   const addEventListener = (name: string, run: (event: any) => void) =>

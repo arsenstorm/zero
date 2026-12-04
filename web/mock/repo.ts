@@ -54,13 +54,13 @@ const head = new Map<string, string | Uint8Array>([
   ["crates/zerod/src/main.rs", `fn main() {\n    println!("zerod");\n}\n`],
   ["crates/zerod/Cargo.toml", `[package]\nname = "zerod"\nversion = "0.1.0"\n`],
 ]);
-for (let i = 0; i < 48; i++) {
+for (let i = 0; i < 48; i += 1) {
   head.set(
     `src/components/Widget${String(i).padStart(2, "0")}.tsx`,
     `export function Widget${i}() {\n  return <div>${i}</div>;\n}\n`
   );
 }
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 12; i += 1) {
   head.set(
     `docs/guide/page-${i}.md`,
     `# Page ${i}\n\n${"Some words. ".repeat(40)}\n`
@@ -168,7 +168,11 @@ function row(path: string): Json {
     deletions = 0;
   for (const h of hunks) {
     for (const l of h.lines) {
-      l[0] === "+" ? insertions++ : l[0] === "-" && deletions++;
+      if (l[0] === "+") {
+        insertions += 1;
+      } else if (l[0] === "-") {
+        deletions += 1;
+      }
     }
   }
   return {

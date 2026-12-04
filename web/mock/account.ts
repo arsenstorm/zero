@@ -35,8 +35,9 @@ let allows = 0;
 // PROTOCOL.md's words: "<What>: not allowed on this Mac", "<What>: no one allowed it on this Mac within 5 minutes".
 const allowed = (ws: Socket, what: string) =>
   new Promise<void>((yes, no) => {
+    allows += 1;
     const ask = {
-      id: `account-allow-${++allows}`,
+      id: `account-allow-${allows}`,
       kind: "approve",
       title: `Allow ${what}?`,
       body: "A browser, through the relay, asks this Mac to sign for the Zero account. Answer it in Zero's page on its own machine.",

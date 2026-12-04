@@ -31,7 +31,7 @@ test("the one used last is first, else the first editor; the rest keep zerod's o
 test("a task's targets are read once; a zerod without the op, or with no answer in time, gives none and says nothing", async () => {
   let calls = 0;
   zero.call = async (op, fields = {}) => {
-    calls++;
+    calls += 1;
     if (fields.session === "old") {
       throw new Error("Unknown op openTargets");
     }

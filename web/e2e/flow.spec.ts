@@ -1806,7 +1806,7 @@ test("a long conversation's earlier messages load above, without a jump", async 
     page.getByRole("main").getByText("Fake reply to: m1 of a long one")
   ).toBeVisible();
   // Past the 40 items a task opens with: two each, a message and its reply.
-  for (let n = 2; n <= 26; n++) {
+  for (let n = 2; n <= 26; n += 1) {
     await message.fill(`m${n} of a long one`);
     await message.press("Enter");
     await expect(
@@ -2891,10 +2891,11 @@ test("Settings › Agents: Restart zerod", async () => {
   // Connected again: a new socket proved this browser's key.
   let authed = 0;
   page.on("websocket", (socket) =>
-    socket.on(
-      "framereceived",
-      (f) => void (String(f.payload).includes('"authed"') && authed++)
-    )
+    socket.on("framereceived", (f) => {
+      if (String(f.payload).includes('"authed"')) {
+        authed += 1;
+      }
+    })
   );
   // The Mac's: at once, no confirm.
   await page.getByRole("region", { name: "Health" }).scrollIntoViewIfNeeded();

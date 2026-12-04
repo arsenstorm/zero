@@ -292,7 +292,8 @@ async function inPage({ wasm, invite, steps }) {
       }
     };
     const call = async (op, fields = {}) => {
-      const id = ++next;
+      next += 1;
+      const id = next;
       send({ id, op, ...fields });
       const kept = [];
       for (;;) {

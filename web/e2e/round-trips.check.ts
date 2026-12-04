@@ -50,10 +50,10 @@ test("load: one round trip to the first screen, two to ready, the board once", a
   globalThis.WebSocket = class extends Socket {
     constructor(address: string | URL) {
       super(address);
-      this.addEventListener(
-        "message",
-        (m) => (heard++, (bytes += String(m.data).length))
-      );
+      this.addEventListener("message", (m) => {
+        heard += 1;
+        bytes += String(m.data).length;
+      });
     }
     send(data: string) {
       const { op } = JSON.parse(data);
@@ -135,7 +135,7 @@ test("outline, on a task its workers drive: read once, though the user's last me
   // Sixteen reports, each a turn with its final answer, before the page opens the task: its 40 latest items, as a page
   // coming back holds them, hold none of the user's messages.
   // Apart by a few ms: the mock names items by the time.
-  for (let n = 0; n < 16; n++) {
+  for (let n = 0; n < 16; n += 1) {
     await report(n), await Bun.sleep(15);
   }
   const latest = async () =>
@@ -162,7 +162,7 @@ test("outline, on a task its workers drive: read once, though the user's last me
   const first = await zero.outline("s-dark");
   expect(outlines()).toBe(before + 1);
   // More reports: the outline again on each answer, as the rail asks it, and twice at once on the last.
-  for (let n = 16; n < 19; n++) {
+  for (let n = 16; n < 19; n += 1) {
     const was = finals(zero.state.conversations["s-dark"]!.items);
     await report(n);
     await until(
@@ -198,7 +198,7 @@ test("outline after a gap: what came while the link was down is read again, once
   const phone = `From the phone ${Date.now()}`;
   await op({ op: "send", session: "s-readme", text: phone });
   await Bun.sleep(15);
-  for (let n = 0; n < 16; n++) {
+  for (let n = 0; n < 16; n += 1) {
     await op({
       op: "send",
       session: "s-readme",

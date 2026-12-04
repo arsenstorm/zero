@@ -166,7 +166,8 @@ export function textOf(
     first + chunks[head].nodes <= most &&
     range(chunks[head].nodes).every((i) => same(first + i, first + i))
   ) {
-    first += chunks[head++].nodes;
+    first += chunks[head].nodes;
+    head += 1;
   }
   let foot = chunks.length;
   let end = 0;
@@ -178,7 +179,8 @@ export function textOf(
       same(was - 1 - end - i, now.length - 1 - end - i)
     )
   ) {
-    end += chunks[--foot].nodes;
+    foot -= 1;
+    end += chunks[foot].nodes;
   }
   const kept = lined
     ? chunks

@@ -18,10 +18,13 @@ test("a key is Z1 and 26 symbols of the alphabet, in groups of 6 and 5", () => {
 test("bytes of 248 and over are drawn again, so every symbol is as likely", () => {
   let call = 0;
   // First draw: all 255 (thrown away), then all 247 (247 % 31 = 30, the last symbol).
-  const key = makeSecretKey((bytes) => bytes.fill(call++ === 0 ? 255 : 247));
+  const key = makeSecretKey((bytes) => {
+    call += 1;
+    return bytes.fill(call === 1 ? 255 : 247);
+  });
   expect(symbolsOf(key)).toBe("Z".repeat(26));
   const counts = new Map<string, number>();
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 400; i += 1) {
     for (const s of symbolsOf(makeSecretKey()) ?? "") {
       counts.set(s, (counts.get(s) ?? 0) + 1);
     }

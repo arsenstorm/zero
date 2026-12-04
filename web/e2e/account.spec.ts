@@ -35,7 +35,8 @@ const answers = new Map<string, (r: { ok: boolean }) => void>();
 let asked = 0;
 async function onMac(answer: "allow" | "refuse" | "expire") {
   await expect(async () => {
-    const id = `check-allow-${++asked}`;
+    asked += 1;
+    const id = `check-allow-${asked}`;
     const r = await new Promise<{ ok: boolean }>(
       (done) => (
         answers.set(id, done),

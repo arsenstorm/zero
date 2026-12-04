@@ -5,8 +5,8 @@ import { crc32, deflateSync } from "node:zlib";
 export function png(width: number, height: number, noise = false) {
   const stride = width * 3 + 1;
   const rows = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
       const at = y * stride + 1 + x * 3;
       if (noise) {
         rows.writeUIntBE(Math.floor(Math.random() * 0xff_ff_ff), at, 3);

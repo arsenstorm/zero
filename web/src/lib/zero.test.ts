@@ -621,7 +621,7 @@ test("the page's ids are the shapes zerod takes", () => {
   expect(sessionId(at)).toMatch(
     new RegExp(`^${at.toString(16).padStart(12, "0")}[0-9a-f]{4}$`, "u")
   );
-  for (let n = 0; n < 50; n++) {
+  for (let n = 0; n < 50; n += 1) {
     expect(shortId()).toMatch(ABCDEFGHIJKMNPQRSTUVWXYZ);
   }
   expect(workspaceId("Café Work!", [])).toBe("cafe-work");

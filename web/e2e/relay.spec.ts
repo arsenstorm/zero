@@ -192,7 +192,7 @@ test("a link cut after zerod took the code pairs by the key", async ({
     server.onClose(() => ws.close());
     // zerod's handshake frame, the relay's empty one, then its first line: by then it has taken the code.
     server.onMessage((message) => {
-      frames++;
+      frames += 1;
       const line =
         frames > 1 &&
         (typeof message === "string" ? message.length : message.byteLength) > 0;

@@ -28,7 +28,7 @@ export function wordAt(
   }
   let start = caret;
   while (start > 0 && !SPACE.test(text[start - 1])) {
-    start--;
+    start -= 1;
   }
   const symbol = text[start];
   if (start === caret || (symbol !== "/" && symbol !== "@")) {
@@ -36,7 +36,7 @@ export function wordAt(
   }
   let end = caret;
   while (end < text.length && !SPACE.test(text[end])) {
-    end++;
+    end += 1;
   }
   return { symbol, query: text.slice(start + 1, caret), start, end };
 }

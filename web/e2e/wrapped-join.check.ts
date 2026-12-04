@@ -73,7 +73,8 @@ async function onPage(): Promise<
   });
   return (op, fields = {}) =>
     new Promise((answered, failed) => {
-      const id = ++next;
+      next += 1;
+      const id = next;
       waiting.set(id, (m) =>
         m.ok ? answered(m.result) : failed(new Error(m.error))
       );
@@ -150,7 +151,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   for (
     let i = 0;
     i < 100 && !heard.some((m) => m.type === "up" || m.type === "down");
-    i++
+    i += 1
   ) {
     await Bun.sleep(100);
   }
@@ -161,7 +162,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     type: "line",
     text: JSON.stringify({ op: "devices", id: "mine" }),
   });
-  for (let i = 0; i < 50 && !heard.some((m) => m.type === "line"); i++) {
+  for (let i = 0; i < 50 && !heard.some((m) => m.type === "line"); i += 1) {
     await Bun.sleep(100);
   }
   const answer = JSON.parse(heard.find((m) => m.type === "line").text);
@@ -180,7 +181,7 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
     type: "line",
     text: JSON.stringify({ op: "subscribe", lazy: true, id: "first" }),
   });
-  for (let i = 0; i < 50 && !board(heard); i++) {
+  for (let i = 0; i < 50 && !board(heard); i += 1) {
     await Bun.sleep(100);
   }
   expect(board(heard)).toBe(true);
@@ -190,14 +191,14 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   second.port1.onmessage = (event) => heard2.push(event.data);
   second.port1.start();
   second.port1.postMessage({ type: "open" });
-  for (let i = 0; i < 20 && !heard2.some((m) => m.type === "up"); i++) {
+  for (let i = 0; i < 20 && !heard2.some((m) => m.type === "up"); i += 1) {
     await Bun.sleep(50);
   }
   second.port1.postMessage({
     type: "line",
     text: JSON.stringify({ op: "subscribe", lazy: true, id: "second" }),
   });
-  for (let i = 0; i < 50 && !board(heard2); i++) {
+  for (let i = 0; i < 50 && !board(heard2); i += 1) {
     await Bun.sleep(100);
   }
   expect(board(heard2)).toBe(true);
@@ -302,7 +303,7 @@ test("a refusal that comes back each time ends as the lost line", async () => {
   Object.assign(PROBE, { ms: 200, inTab: null });
   const { linkLost, zero } = await import("../src/lib/zero");
   zero.connect();
-  for (let i = 0; i < 150 && !linkLost(zero.state); i++) {
+  for (let i = 0; i < 150 && !linkLost(zero.state); i += 1) {
     await Bun.sleep(100);
   }
   expect(linkLost(zero.state)).toBe(true);
@@ -324,7 +325,7 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   Object.assign(globalThis, { SharedWorker: fakeSharedWorker(false) });
   Object.assign(PROBE, { ms: 200, inTab: null });
   zero.retryNow();
-  for (let i = 0; i < 150 && zero.state.status !== "ready"; i++) {
+  for (let i = 0; i < 150 && zero.state.status !== "ready"; i += 1) {
     await Bun.sleep(100);
   }
   expect(zero.state.status).toBe("ready");
@@ -338,24 +339,24 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   port1.onmessage = (event) => heard.push(event.data);
   port1.start();
   port1.postMessage({ type: "open" });
-  for (let i = 0; i < 50 && !heard.some((m) => m.type === "up"); i++) {
+  for (let i = 0; i < 50 && !heard.some((m) => m.type === "up"); i += 1) {
     await Bun.sleep(50);
   }
   port1.postMessage({ type: "drop" });
-  for (let i = 0; i < 50 && !heard.some((m) => m.type === "down"); i++) {
+  for (let i = 0; i < 50 && !heard.some((m) => m.type === "down"); i += 1) {
     await Bun.sleep(50);
   }
   expect(heard.find((m) => m.type === "down")).toEqual({ type: "down" });
   port1.postMessage({ type: "close" });
   // The app saw it go, and comes back on a new link.
-  for (let i = 0; i < 50 && zero.state.status === "ready"; i++) {
+  for (let i = 0; i < 50 && zero.state.status === "ready"; i += 1) {
     await Bun.sleep(20);
   }
   expect(zero.state.status).not.toBe("ready");
   for (
     let i = 0;
     i < 100 && !(zero.state.status === "ready" && !linkLost(zero.state));
-    i++
+    i += 1
   ) {
     await Bun.sleep(100);
   }
@@ -383,7 +384,7 @@ test("a joined browser the Mac removes: its pairing goes only on zerod's word", 
   for (
     let i = 0;
     i < 100 && !heard.some((m) => m.type === "down" || m.type === "up");
-    i++
+    i += 1
   ) {
     await Bun.sleep(100);
   }

@@ -226,7 +226,8 @@ export function bytes(count: number) {
   let n = count;
   let unit = 0;
   while (n >= 1024 && unit < units.length - 1) {
-    (n /= 1024), unit++;
+    n /= 1024;
+    unit += 1;
   }
   return unit < 3
     ? `${Math.round(n)} ${units[unit]}`

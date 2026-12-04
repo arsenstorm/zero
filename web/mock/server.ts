@@ -1270,7 +1270,7 @@ if (stress) {
     "the status page",
     "dark mode in Settings",
   ];
-  for (let n = 0; n < 40; n++) {
+  for (let n = 0; n < 40; n += 1) {
     const id = `s-many-${n}`;
     const s = session(
       id,
@@ -1613,7 +1613,7 @@ async function streamHuge(s: Session) {
   hugeLoop = true;
   change(s, { type: "status", status: "working" });
   board();
-  for (let t = s.items.length; hugeStreaming; t++) {
+  for (let t = s.items.length; hugeStreaming; t += 1) {
     const [message, tool, run, edited, said] = hugeTurn(t, now());
     for (const item of [message, tool]) {
       change(s, { type: "item", item: { ...item, at: now() } });
@@ -1709,7 +1709,8 @@ async function turn(s: Session, reply: string, pace = 40) {
   }
   const said = s.items.find((i) => i.id === id);
   change(s, { type: "item", item: { ...said, status: "done" } });
-  if (--s.turns > 0) {
+  s.turns -= 1;
+  if (s.turns > 0) {
     return;
   }
   // What was picked during the turn, as zerod applies it as the turn ends.
@@ -1864,12 +1865,15 @@ const sessionIdOk = (id: unknown) => {
 function start(r: Json, parent?: string) {
   // Its browser checked first, as zerod's: a refusal starts nothing.
   const browser = r.browser ? pairedBrowser(String(r.browser)) : undefined;
-  const id =
-    callerId(
-      r.newSession,
-      sessionIdOk(r.newSession),
-      sessions.has(String(r.newSession))
-    ) ?? `s-${now()}-${started++}`;
+  const given = callerId(
+    r.newSession,
+    sessionIdOk(r.newSession),
+    sessions.has(String(r.newSession))
+  );
+  const id = given ?? `s-${now()}-${started}`;
+  if (given === undefined) {
+    started += 1;
+  }
   if (browser) {
     browserPicks.set(id, browser);
   }
@@ -2097,7 +2101,7 @@ function padTool(tool: string, args: Json) {
       for (
         let n = 2;
         pads.some((p) => p.folder === folder && p.title === title);
-        n++
+        n += 1
       ) {
         title = `${base} ${n}`;
       }
@@ -2222,12 +2226,15 @@ function saveLater(r: Json): LaterItem {
   if (r.from && note.length > 100) {
     throw new Error(`The note is ${note.length} characters; keep it under 100`);
   }
-  const id =
-    callerId(
-      r.id,
-      SHORT_ID.test(String(r.id)),
-      shelved.some((i) => i.id === r.id)
-    ) ?? `l${++laterId}x`;
+  const given = callerId(
+    r.id,
+    SHORT_ID.test(String(r.id)),
+    shelved.some((i) => i.id === r.id)
+  );
+  if (given === undefined) {
+    laterId += 1;
+  }
+  const id = given ?? `l${laterId}x`;
   const item = {
     id,
     note,
@@ -2423,7 +2430,7 @@ const activity: Record<string, Record<number, number>> = {
 };
 {
   const today = Math.floor(epoch / 86_400_000);
-  for (let d = 0; d < 140; d++) {
+  for (let d = 0; d < 140; d += 1) {
     const day = today - d;
     const weekday = (day + 4) % 7 < 5;
     if (d > 30 && d < 38) {
@@ -2455,7 +2462,8 @@ const signins = () => everyone({ event: "signins" });
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
 function pendingSignIn(cli: string, kind: string, label: string) {
-  const signin = { id: `s-${++signinIds}`, cli, kind, label, pending: true };
+  signinIds += 1;
+  const signin = { id: `s-${signinIds}`, cli, kind, label, pending: true };
   accounts.push(signin);
   signins();
   return signin;
@@ -3739,7 +3747,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const count = Number(r.count ?? 250);
     const long =
       "Move the whole of the billing service, its invoices, its webhooks and every report that reads them, to the new schema without a minute of downtime";
-    for (let n = 0; n < count; n++) {
+    for (let n = 0; n < count; n += 1) {
       const name =
         n === 5
           ? "Supercalifragilisticexpialidocious".repeat(4)
@@ -3912,7 +3920,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           .replace(/^-|-$/gu, "") || "server";
       let [id, n] = [base, 2];
       while (mcpServers.some((s) => s.id === id)) {
-        id = `${base}-${n++}`;
+        id = `${base}-${n}`;
+        n += 1;
       }
       mcpServers.push({ ...server, id });
       server.id = id;
@@ -4136,7 +4145,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           .replace(/^-+|-+$/gu, "") || "workspace";
       let [id, n] = [base, 2];
       while (workspaces.some((x) => x.id === id)) {
-        id = `${base}-${n++}`;
+        id = `${base}-${n}`;
+        n += 1;
       }
       w.id = id;
     }
@@ -4891,8 +4901,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         "A browser saves an API key only: sign other accounts in by their CLI's own flow"
       );
     }
+    signinIds += 1;
     const signin: Account = {
-      id: `s-${++signinIds}`,
+      id: `s-${signinIds}`,
       cli,
       kind,
       label,
@@ -5269,7 +5280,7 @@ if (import.meta.main) {
           );
         }
         if (String(code).replace(/[\s-]/gu, "") !== CODE) {
-          tries++;
+          tries += 1;
           return Response.json(
             { error: "That code isn't right." },
             { status: 403 }

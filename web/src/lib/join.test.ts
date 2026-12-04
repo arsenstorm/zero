@@ -134,7 +134,7 @@ test("an ask given up before it dials opens no socket", async () => {
   let opened = 0;
   class Counted {
     constructor() {
-      opened++;
+      opened += 1;
     }
     close() {}
     send() {}

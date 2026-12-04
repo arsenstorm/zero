@@ -117,7 +117,8 @@ function useAllow() {
     fail: (e: Error) => void,
     cancelled?: () => void
   ) {
-    const mine = ++turn.current;
+    turn.current += 1;
+    const mine = turn.current;
     const current = () => turn.current === mine;
     const stop = new AbortController();
     const cancel = () => (

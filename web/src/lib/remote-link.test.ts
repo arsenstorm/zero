@@ -304,9 +304,12 @@ test("a pairing kept on the retired beta relay is read on the production one", (
 test("the Noise wasm's fetch that failed is asked again: one blip isn't kept for good", async () => {
   const { askedOnce } = await import("./remote-link");
   let asked = 0;
-  const read = askedOnce(async () =>
-    ++asked < 3 ? Promise.reject(new TypeError("Failed to fetch")) : "wasm"
-  );
+  const read = askedOnce(async () => {
+    asked += 1;
+    return asked < 3
+      ? Promise.reject(new TypeError("Failed to fetch"))
+      : "wasm";
+  });
   await expect(read()).rejects.toThrow("Failed to fetch");
   await expect(read()).rejects.toThrow("Failed to fetch");
   expect(await read()).toBe("wasm");

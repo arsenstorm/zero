@@ -634,7 +634,8 @@ class Link {
     if (request.op === "subscribe" && this.board) {
       port.postMessage({ type: "line", text: this.board } satisfies FromLink);
     }
-    const id = ++this.next;
+    this.next += 1;
+    const id = this.next;
     this.asked.set(id, { port, id: request.id });
     this.say({ ...request, id });
   }

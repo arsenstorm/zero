@@ -32,11 +32,16 @@ function sides(patch: string) {
     } else if (!(a || b)) {
       continue;
     } else if (line.startsWith("+") && !line.startsWith("+++")) {
-      now.set(b++, line.slice(1));
+      now.set(b, line.slice(1));
+      b += 1;
     } else if (line.startsWith("-") && !line.startsWith("---")) {
-      old.set(a++, line.slice(1));
+      old.set(a, line.slice(1));
+      a += 1;
     } else if (line.startsWith(" ")) {
-      old.set(a++, line.slice(1)), now.set(b++, line.slice(1));
+      old.set(a, line.slice(1));
+      now.set(b, line.slice(1));
+      a += 1;
+      b += 1;
     }
   }
   return { old, now };
@@ -59,7 +64,7 @@ export function selected(source: Source, range: Range): string {
     at = (n) => (side === "deletions" ? old : now).get(n);
   }
   const out: string[] = [];
-  for (let n = from; n <= to; n++) {
+  for (let n = from; n <= to; n += 1) {
     const line = at(n);
     if (line !== undefined) {
       out.push(line);

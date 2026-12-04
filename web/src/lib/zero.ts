@@ -1039,7 +1039,7 @@ export function workspaceId(name: string, taken: string[]) {
       .replace(/^-+|-+$/gu, "")
       .slice(0, 56) || shortId();
   let id = base;
-  for (let n = 2; taken.includes(id); n++) {
+  for (let n = 2; taken.includes(id); n += 1) {
     id = `${base}-${n}`;
   }
   return id;
@@ -1437,7 +1437,8 @@ class Zero {
       this.truth.limited && this.truth.limited.until > Date.now()
         ? this.truth.limited
         : null;
-    this.set({ status: "offline", tries: ++this.retries, limited });
+    this.retries += 1;
+    this.set({ status: "offline", tries: this.retries, limited });
     this.retry = setTimeout(
       () => this.connect(),
       limited
@@ -1729,7 +1730,8 @@ class Zero {
     if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) {
       return Promise.reject(new Error("Not connected to Zero"));
     }
-    const id = ++this.next;
+    this.next += 1;
+    const id = this.next;
     socket.send(JSON.stringify({ ...fields, op, id }));
     return new Promise((resolve, reject) =>
       this.waiting.set(id, { resolve, reject })
@@ -2830,7 +2832,8 @@ class Zero {
   // latest read is kept.
   private settingsRead = 0;
   loadSettings = async () => {
-    const read = ++this.settingsRead;
+    this.settingsRead += 1;
+    const read = this.settingsRead;
     const settings = ((await this.call("settings")) as ZeroSettings) ?? {};
     if (read === this.settingsRead) {
       this.set({ settings });
@@ -3217,7 +3220,7 @@ export function placeOf(
   for (
     let lead = parent(id), steps = 0;
     lead && steps < 50;
-    lead = parent(lead), steps++
+    lead = parent(lead), steps += 1
   ) {
     if (!parent(lead)) {
       return { lead, holder };
