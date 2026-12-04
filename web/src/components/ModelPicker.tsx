@@ -1,7 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { levelsOf, providerName } from "../lib/models";
-import { useZero } from "../lib/zero";
+import { type SignIn, useZero } from "../lib/zero";
 import { Mark } from "./Mark";
 import {
   type AccountPick,
@@ -244,6 +244,43 @@ function Details({
       className="beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0"
       ref={ref}
     >
+      <ModelAbout row={row} />
+      {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
+        <div className={`${line} mx-[-16px] mt-3`} />
+      )}
+      {levels.length > 0 && (
+        <EffortPick
+          level={level}
+          levels={levels}
+          name={`${id}-effort`}
+          pick={(l) => pick(row, l)}
+        />
+      )}
+      {advisors.length > 0 && (
+        <AdvisorPick
+          advised={advised}
+          advisors={advisors}
+          name={`${id}-advisor`}
+          pick={(a) => pickAdvisor?.(row, a)}
+        />
+      )}
+      {showAccounts ? (
+        <AccountsPick
+          account={account}
+          mine={mine}
+          name={`${id}-account`}
+          provider={row.provider}
+          signin={signin}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+// The model's name, its agent and provider, and what it's for.
+function ModelAbout({ row }: { row: Row }) {
+  return (
+    <>
       <p
         className="text-menu-hot line-clamp-2 text-[14px] leading-5 font-medium [overflow-wrap:anywhere]"
         title={row.name}
@@ -268,112 +305,151 @@ function Details({
       {row.model?.context ? (
         <p className="text-muted text-[12px]">{row.model.context}</p>
       ) : null}
-      {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
-        <div className={`${line} mx-[-16px] mt-3`} />
-      )}
-      {levels.length > 0 && (
-        <div className="mt-1.5 flex flex-col gap-1.5">
-          <span aria-hidden className="text-menu-text text-[13px]">
-            Effort
-          </span>
-          <div
-            aria-label="Effort"
-            className="bg-menu-hover flex rounded-lg p-0.5"
-            role="radiogroup"
+    </>
+  );
+}
+
+// The model's effort levels, the one it runs at checked. `name`: the radio group's.
+function EffortPick({
+  levels,
+  level,
+  name,
+  pick,
+}: {
+  levels: ReturnType<typeof levelsOf>;
+  level?: string | null;
+  name: string;
+  pick: (level: string) => void;
+}) {
+  return (
+    <div className="mt-1.5 flex flex-col gap-1.5">
+      <span aria-hidden className="text-menu-text text-[13px]">
+        Effort
+      </span>
+      <div
+        aria-label="Effort"
+        className="bg-menu-hover flex rounded-lg p-0.5"
+        role="radiogroup"
+      >
+        {levels.map((l) => (
+          <label
+            className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+            key={l.id}
+            title={l.detail}
           >
-            {levels.map((l) => (
-              <label
-                className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
-                key={l.id}
-                title={l.detail}
-              >
-                <input
-                  aria-label={effortName(l.id, l.name)}
-                  checked={l.id === level}
-                  className="sr-only"
-                  name={`${id}-effort`}
-                  onChange={() => pick(row, l.id)}
-                  type="radio"
-                />
-                {l.id === "xhigh" ? "XHigh" : l.name}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-      {advisors.length > 0 && (
-        <div className="mt-2.5 flex flex-col gap-1.5">
-          <span aria-hidden className="text-menu-text text-[13px]">
-            Advisor
-          </span>
-          <div
-            aria-label="Advisor"
-            className="bg-menu-hover flex rounded-lg p-0.5"
-            role="radiogroup"
-            title="A stronger model it consults mid-turn"
+            <input
+              aria-label={effortName(l.id, l.name)}
+              checked={l.id === level}
+              className="sr-only"
+              name={name}
+              onChange={() => pick(l.id)}
+              type="radio"
+            />
+            {l.id === "xhigh" ? "XHigh" : l.name}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The stronger models it can consult mid-turn, or none.
+function AdvisorPick({
+  advisors,
+  advised,
+  name,
+  pick,
+}: {
+  advisors: ReturnType<typeof advisorsOf>;
+  advised: string;
+  name: string;
+  pick: (advisor: string) => void;
+}) {
+  return (
+    <div className="mt-2.5 flex flex-col gap-1.5">
+      <span aria-hidden className="text-menu-text text-[13px]">
+        Advisor
+      </span>
+      <div
+        aria-label="Advisor"
+        className="bg-menu-hover flex rounded-lg p-0.5"
+        role="radiogroup"
+        title="A stronger model it consults mid-turn"
+      >
+        {[{ id: "", name: "None" }, ...advisors].map((a) => (
+          <label
+            className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+            key={a.id}
           >
-            {[{ id: "", name: "None" }, ...advisors].map((a) => (
-              <label
-                className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
-                key={a.id}
-              >
-                <input
-                  checked={a.id === advised}
-                  className="sr-only"
-                  name={`${id}-advisor`}
-                  onChange={() => pickAdvisor?.(row, a.id)}
-                  type="radio"
-                />
-                {a.name}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-      {showAccounts ? (
-        <div className="mt-2.5 flex flex-col gap-1">
-          <span aria-hidden className="text-menu-text text-[13px]">
-            Account
-          </span>
-          <div
-            aria-disabled={account.busy || undefined}
-            aria-label={
-              account.busy ? "Account, off until its turn ends" : "Account"
-            }
-            className="flex flex-col"
-            role="radiogroup"
-            title={
-              account.busy ? "Stop its turn to change the account" : undefined
-            }
+            <input
+              checked={a.id === advised}
+              className="sr-only"
+              name={name}
+              onChange={() => pick(a.id)}
+              type="radio"
+            />
+            {a.name}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The agent's accounts, the one it runs on checked: off during a turn.
+function AccountsPick({
+  mine,
+  signin,
+  account,
+  name,
+  provider,
+}: {
+  mine: SignIn[];
+  signin: string | null;
+  account: AccountPick;
+  name: string;
+  provider: Row["provider"];
+}) {
+  return (
+    <div className="mt-2.5 flex flex-col gap-1">
+      <span aria-hidden className="text-menu-text text-[13px]">
+        Account
+      </span>
+      <div
+        aria-disabled={account.busy || undefined}
+        aria-label={
+          account.busy ? "Account, off until its turn ends" : "Account"
+        }
+        className="flex flex-col"
+        role="radiogroup"
+        title={account.busy ? "Stop its turn to change the account" : undefined}
+      >
+        {mine.map((a) => (
+          <label
+            className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+            key={a.id}
           >
-            {mine.map((a) => (
-              <label
-                className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
-                key={a.id}
-              >
-                <input
-                  checked={a.id === signin}
-                  className="sr-only"
-                  disabled={account.busy}
-                  name={`${id}-account`}
-                  onChange={() => account.onChange(a.id, row.provider)}
-                  type="radio"
-                />
-                <span className="min-w-0 flex-1 truncate">
-                  {a.label}
-                  {a.plan ? (
-                    <span className="text-muted capitalize"> · {a.plan}</span>
-                  ) : null}
-                </span>
-                {a.id === signin && (
-                  <Icon className="text-menu-icon size-3.5" name="check" />
-                )}
-              </label>
-            ))}
-          </div>
-        </div>
-      ) : null}
-    </section>
+            <input
+              checked={a.id === signin}
+              className="sr-only"
+              disabled={account.busy}
+              name={name}
+              onChange={() => account.onChange(a.id, provider)}
+              type="radio"
+            />
+            <span className="min-w-0 flex-1 truncate">
+              {a.label}
+              {a.plan ? (
+                <span className="text-muted capitalize"> · {a.plan}</span>
+              ) : null}
+            </span>
+            {a.id === signin && (
+              <Icon className="text-menu-icon size-3.5" name="check" />
+            )}
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 

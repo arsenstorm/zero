@@ -69,6 +69,29 @@ interface Beside {
 }
 const besideKey = new PluginKey<Beside>("padBeside");
 
+// A text's bare pad addresses as links, and its loops' @names as tokens, `pos` where the text starts.
+function inline(text: string, pos: number, loops?: { name: string }[]) {
+  const found: Decoration[] = [];
+  for (const m of text.matchAll(new RegExp(address, "gu"))) {
+    found.push(
+      Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
+        nodeName: "a",
+        href: m[0],
+      })
+    );
+  }
+  for (const m of text.matchAll(new RegExp(mention, "gu"))) {
+    if (loops?.some((l) => l.name === m[0].slice(1))) {
+      found.push(
+        Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
+          class: "font-medium text-token",
+        })
+      );
+    }
+  }
+  return found;
+}
+
 // What the text shows that isn't written in it: a heading's anchor (as pads.rs numbers them, after the folded title's),
 // a code block's language, a bare pad address as a link, a loop's @name as a token, and the empty pad's prompt.
 // ponytail: found again over the whole text at every key; kept per block if a long pad types slowly.
@@ -99,23 +122,7 @@ function shown(doc: DocNode, { folded, loops }: Beside) {
     ) {
       return;
     }
-    for (const m of node.text.matchAll(new RegExp(address, "gu"))) {
-      found.push(
-        Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
-          nodeName: "a",
-          href: m[0],
-        })
-      );
-    }
-    for (const m of node.text.matchAll(new RegExp(mention, "gu"))) {
-      if (loops?.some((l) => l.name === m[0].slice(1))) {
-        found.push(
-          Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
-            class: "font-medium text-token",
-          })
-        );
-      }
-    }
+    found.push(...inline(node.text, pos, loops));
   });
   const only = doc.childCount === 1 ? doc.firstChild : null;
   if (only?.isTextblock && !only.content.size) {

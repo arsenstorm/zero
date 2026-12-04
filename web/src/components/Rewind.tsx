@@ -134,30 +134,11 @@ export default function RewindBar({
       if (document.querySelector("[data-popup-open]") || e.defaultPrevented) {
         return;
       }
-      const field = e.target as HTMLElement;
-      const typing =
-        field.matches?.("textarea, input") &&
-        (field as HTMLTextAreaElement).value.trim() !== "";
-      if (pressed(e, shortcuts.rewindCancel.chord)) {
-        keys.current.cancel();
-      } else if (pressed(e, shortcuts.rewindBefore.chord) && !typing) {
-        keys.current.move(-1);
-      } else if (pressed(e, shortcuts.rewindAfter.chord) && !typing) {
-        keys.current.move(1);
-      }
-      // Enter rewinds from the bar or the composer, never from a link, a menu row or a control elsewhere on the page.
-      else if (
-        pressed(e, shortcuts.rewindGo.chord) &&
-        !typing &&
-        !field.closest?.("button") &&
-        (field === document.body ||
-          field.matches?.("textarea") ||
-          bar.current?.contains(field))
-      ) {
-        keys.current.go();
-      } else {
+      const action = barKey(e, bar.current, keys.current);
+      if (!action) {
         return;
       }
+      action();
       e.preventDefault();
     };
     addEventListener("keydown", key);
@@ -284,3 +265,40 @@ export default function RewindBar({
 }
 
 const said = (e: unknown) => `Zero couldn't do that: ${errorText(e)}`;
+
+// What a key does to the bar: Esc leaves; ↑↓ move, and Return rewinds, unless a box has words in it. Return rewinds
+// from the bar or the composer, never from a link, a menu row or a control elsewhere on the page.
+function barKey(
+  e: KeyboardEvent,
+  bar: HTMLElement | null,
+  does: { go: () => unknown; cancel: () => void; move: (step: number) => void }
+) {
+  const field = e.target as HTMLElement;
+  const typing =
+    field.matches?.("textarea, input") &&
+    (field as HTMLTextAreaElement).value.trim() !== "";
+  if (pressed(e, shortcuts.rewindCancel.chord)) {
+    return does.cancel;
+  }
+  if (typing) {
+    return null;
+  }
+  if (pressed(e, shortcuts.rewindBefore.chord)) {
+    return () => does.move(-1);
+  }
+  if (pressed(e, shortcuts.rewindAfter.chord)) {
+    return () => does.move(1);
+  }
+  const fromHere =
+    field === document.body ||
+    field.matches?.("textarea") ||
+    bar?.contains(field);
+  if (
+    pressed(e, shortcuts.rewindGo.chord) &&
+    !field.closest?.("button") &&
+    fromHere
+  ) {
+    return does.go;
+  }
+  return null;
+}

@@ -139,111 +139,19 @@ export function McpSettings() {
               }
               title="Zero's servers"
             >
-              {listed.map((s) => {
-                // Zero signs in to it itself (it says which it does): what it knows of that, beside its name.
-                const needs = !s.signedIn && (s.waiting || s.notNow);
-                const items = (
-                  <>
-                    <DropdownMenuItem
-                      disabled={relayed}
-                      onClick={() => setEditing(s)}
-                      title={off}
-                    >
-                      <Icon name="pen" />
-                      Edit
-                    </DropdownMenuItem>
-                    {s.command && s.enabled ? (
-                      <DropdownMenuItem
-                        onClick={() =>
-                          run("reload it", zero.reloadMcpServer(s.id))
-                        }
-                        title="Running tasks start it again with what's saved"
-                      >
-                        <Icon name="arrow-rotate-clockwise" />
-                        Reload in running tasks
-                      </DropdownMenuItem>
-                    ) : null}
-                    {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
-                    {s.signedIn || needs ? (
-                      <DropdownMenuItem onClick={() => signIn(s)}>
-                        <Icon name="key" />
-                        {s.signedIn ? "Reauthenticate" : "Sign in"}
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setDeleting(s)}>
-                      <Icon name="trash" />
-                      Delete
-                    </DropdownMenuItem>
-                  </>
-                );
-                return (
-                  <RowMenu items={items} key={s.id}>
-                    <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-3 md:h-[52px] md:py-0">
-                      <ServerMark server={s} site={!relayed} />
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        {/* On a phone its pills go under its name: beside it, both are cut to a few letters. */}
-                        <span className="flex gap-x-2 gap-y-1 text-[15px] font-medium max-md:flex-col md:items-center md:text-sm">
-                          {/* Its address or command, on hover: the row is its name. */}
-                          <span
-                            className="truncate md:max-w-[60%] md:shrink-0"
-                            title={invoked(s)}
-                          >
-                            {s.name}
-                          </span>
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="bg-well text-muted min-w-0 truncate rounded-full px-2 py-px text-xs font-medium"
-                              title={where(s)}
-                            >
-                              {where(s)}
-                            </span>
-                            {needs ? (
-                              <span
-                                className="bg-orange/12 text-orange shrink-0 rounded-full px-2 py-px text-xs font-medium"
-                                title={
-                                  s.notNow
-                                    ? "You said Not now, so Zero asks no more. Tasks can't use it until you sign in."
-                                    : "Tasks can't use it until you sign in."
-                                }
-                              >
-                                Sign-in required
-                              </span>
-                            ) : null}
-                          </span>
-                        </span>
-                      </div>
-                      {needs ? (
-                        <button
-                          className={`${ghost} max-md:hidden`}
-                          onClick={() => signIn(s)}
-                          type="button"
-                        >
-                          Sign in
-                        </button>
-                      ) : null}
-                      <Switch
-                        label={`${s.name} on`}
-                        on={s.enabled}
-                        onChange={(enabled) =>
-                          run("save it", zero.saveMcpServer({ ...s, enabled }))
-                        }
-                      />
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          aria-label={`More for ${s.name}`}
-                          className={more}
-                        >
-                          <Icon className="size-4" name="dots" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {items}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </li>
-                  </RowMenu>
-                );
-              })}
+              {listed.map((server) => (
+                <ServerRow
+                  edit={setEditing}
+                  key={server.id}
+                  off={off}
+                  relayed={relayed}
+                  remove={setDeleting}
+                  run={run}
+                  server={server}
+                  signIn={signIn}
+                  where={where(server)}
+                />
+              ))}
               {!listed.length && (
                 <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet
@@ -291,6 +199,123 @@ export function McpSettings() {
         />
       ) : null}
     </Frame>
+  );
+}
+
+// One of Zero's servers: its name, where agents get it, whether it waits for a sign-in, on or off, and its menu.
+function ServerRow({
+  server: s,
+  where,
+  relayed,
+  off,
+  edit,
+  remove,
+  signIn,
+  run,
+}: {
+  server: McpServer;
+  where: string;
+  relayed: boolean;
+  off?: string;
+  edit: (s: McpServer) => void;
+  remove: (s: McpServer) => void;
+  signIn: (s: McpServer) => unknown;
+  run: (what: string, work: Promise<unknown>) => unknown;
+}) {
+  // Zero signs in to it itself (it says which it does): what it knows of that, beside its name.
+  const needs = !s.signedIn && (s.waiting || s.notNow);
+  const items = (
+    <>
+      <DropdownMenuItem disabled={relayed} onClick={() => edit(s)} title={off}>
+        <Icon name="pen" />
+        Edit
+      </DropdownMenuItem>
+      {s.command && s.enabled ? (
+        <DropdownMenuItem
+          onClick={() => run("reload it", zero.reloadMcpServer(s.id))}
+          title="Running tasks start it again with what's saved"
+        >
+          <Icon name="arrow-rotate-clockwise" />
+          Reload in running tasks
+        </DropdownMenuItem>
+      ) : null}
+      {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
+      {s.signedIn || needs ? (
+        <DropdownMenuItem onClick={() => signIn(s)}>
+          <Icon name="key" />
+          {s.signedIn ? "Reauthenticate" : "Sign in"}
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => remove(s)}>
+        <Icon name="trash" />
+        Delete
+      </DropdownMenuItem>
+    </>
+  );
+  return (
+    <RowMenu items={items}>
+      <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-3 md:h-[52px] md:py-0">
+        <ServerMark server={s} site={!relayed} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {/* On a phone its pills go under its name: beside it, both are cut to a few letters. */}
+          <span className="flex gap-x-2 gap-y-1 text-[15px] font-medium max-md:flex-col md:items-center md:text-sm">
+            {/* Its address or command, on hover: the row is its name. */}
+            <span
+              className="truncate md:max-w-[60%] md:shrink-0"
+              title={invoked(s)}
+            >
+              {s.name}
+            </span>
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                className="bg-well text-muted min-w-0 truncate rounded-full px-2 py-px text-xs font-medium"
+                title={where}
+              >
+                {where}
+              </span>
+              {needs ? (
+                <span
+                  className="bg-orange/12 text-orange shrink-0 rounded-full px-2 py-px text-xs font-medium"
+                  title={
+                    s.notNow
+                      ? "You said Not now, so Zero asks no more. Tasks can't use it until you sign in."
+                      : "Tasks can't use it until you sign in."
+                  }
+                >
+                  Sign-in required
+                </span>
+              ) : null}
+            </span>
+          </span>
+        </div>
+        {needs ? (
+          <button
+            className={`${ghost} max-md:hidden`}
+            onClick={() => signIn(s)}
+            type="button"
+          >
+            Sign in
+          </button>
+        ) : null}
+        <Switch
+          label={`${s.name} on`}
+          on={s.enabled}
+          onChange={(enabled) =>
+            run("save it", zero.saveMcpServer({ ...s, enabled }))
+          }
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`More for ${s.name}`}
+            className={more}
+          >
+            <Icon className="size-4" name="dots" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        </DropdownMenu>
+      </li>
+    </RowMenu>
   );
 }
 

@@ -512,6 +512,22 @@ function AddDevice({
   );
 }
 
+// The link's code to type in another browser. Not once it ended: a code that pairs nothing. Its line kept, so
+// nothing moves.
+function PairCode({ code, ended }: { code: string; ended: boolean }) {
+  return (
+    <span
+      aria-hidden={ended || undefined}
+      className={`text-muted ${ended ? "invisible" : ""}`}
+    >
+      Code{" "}
+      <span className="text-ink font-mono font-medium tabular-nums">
+        {code}
+      </span>
+    </span>
+  );
+}
+
 // Not on a relay (or the link refused), zerod's reason stands where the link would be, and a browser extension
 // can still be added below. Through the relay zerod makes no link (devices.rs): said, with where one is made.
 function Offer({
@@ -614,18 +630,7 @@ function Offer({
                       />
                       {copied ? "Copied" : "Copy link"}
                     </button>
-                    {/* Not once it ended: a code that pairs nothing. Its line kept, so nothing moves. */}
-                    {pair ? (
-                      <span
-                        aria-hidden={ended || undefined}
-                        className={`text-muted ${ended ? "invisible" : ""}`}
-                      >
-                        Code{" "}
-                        <span className="text-ink font-mono font-medium tabular-nums">
-                          {pair.code}
-                        </span>
-                      </span>
-                    ) : null}
+                    {pair ? <PairCode code={pair.code} ended={ended} /> : null}
                   </div>
                 </div>
                 <div className="flex h-8 items-center justify-between gap-2">

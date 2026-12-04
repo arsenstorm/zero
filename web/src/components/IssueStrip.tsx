@@ -240,64 +240,9 @@ function Row({
           {issue.ticket}
         </button>
         {solo ? (
-          <>
-            {/* One line on a phone too: what it needs there, else where it stands. */}
-            <Words
-              className={`min-w-0 flex-1 ${issue.needs ? "max-md:hidden" : ""}`}
-              lines={1}
-              text={issue.text}
-            />
-            {issue.needs ? (
-              <span className="min-w-0 flex-1 truncate font-medium md:hidden">
-                {issue.needs}
-              </span>
-            ) : null}
-            {issue.pr ? (
-              <span className="max-md:hidden">
-                <Pr url={issue.pr} />
-              </span>
-            ) : null}
-            {issue.needs ? (
-              <span className="flex max-w-[220px] min-w-0 items-baseline gap-1.5 max-md:hidden">
-                <span className="text-muted shrink-0">Needs you</span>
-                <span className="truncate font-medium">{issue.needs}</span>
-              </span>
-            ) : null}
-            {fields.map((f) => (
-              <span
-                className="relative shrink-0 max-md:hidden"
-                key={f.name}
-                title={f.name}
-              >
-                <Field value={f.value} />
-              </span>
-            ))}
-          </>
+          <SoloCells fields={fields} issue={issue} />
         ) : (
-          <>
-            <span className="max-md:hidden">
-              {issue.pr ? <Pr url={issue.pr} /> : <None />}
-            </span>
-            <Words
-              className="max-md:order-last max-md:basis-full"
-              lines={3}
-              text={issue.text}
-            >
-              {issue.needs ? (
-                <span className="block font-medium md:hidden">
-                  Needs you: {issue.needs}
-                </span>
-              ) : null}
-            </Words>
-            <span className="line-clamp-3 font-medium max-md:hidden">
-              {issue.needs || <None />}
-            </span>
-            {fields.map((f) => (
-              <span className="max-md:hidden" key={f.name}>
-                <Field value={f.value} />
-              </span>
-            ))}
-          </>
+          <GridCells fields={fields} issue={issue} />
         )}
         <span className="text-faint ml-auto w-7 shrink-0 text-right tabular-nums">
           {age(issue.since, now)}
@@ -305,6 +250,77 @@ function Row({
       </div>
       {open ? <Steps issue={issue} solo={solo} /> : null}
     </div>
+  );
+}
+
+type Cells = { name: string; value?: string }[];
+
+// The one issue's row, on one line: where it stands or what it needs, its pull request and its fields.
+function SoloCells({ issue, fields }: { issue: Issue; fields: Cells }) {
+  return (
+    <>
+      {/* One line on a phone too: what it needs there, else where it stands. */}
+      <Words
+        className={`min-w-0 flex-1 ${issue.needs ? "max-md:hidden" : ""}`}
+        lines={1}
+        text={issue.text}
+      />
+      {issue.needs ? (
+        <span className="min-w-0 flex-1 truncate font-medium md:hidden">
+          {issue.needs}
+        </span>
+      ) : null}
+      {issue.pr ? (
+        <span className="max-md:hidden">
+          <Pr url={issue.pr} />
+        </span>
+      ) : null}
+      {issue.needs ? (
+        <span className="flex max-w-[220px] min-w-0 items-baseline gap-1.5 max-md:hidden">
+          <span className="text-muted shrink-0">Needs you</span>
+          <span className="truncate font-medium">{issue.needs}</span>
+        </span>
+      ) : null}
+      {fields.map((f) => (
+        <span
+          className="relative shrink-0 max-md:hidden"
+          key={f.name}
+          title={f.name}
+        >
+          <Field value={f.value} />
+        </span>
+      ))}
+    </>
+  );
+}
+
+// An issue's cells in the table's grid: its pull request, where it stands, what it needs, and its fields.
+function GridCells({ issue, fields }: { issue: Issue; fields: Cells }) {
+  return (
+    <>
+      <span className="max-md:hidden">
+        {issue.pr ? <Pr url={issue.pr} /> : <None />}
+      </span>
+      <Words
+        className="max-md:order-last max-md:basis-full"
+        lines={3}
+        text={issue.text}
+      >
+        {issue.needs ? (
+          <span className="block font-medium md:hidden">
+            Needs you: {issue.needs}
+          </span>
+        ) : null}
+      </Words>
+      <span className="line-clamp-3 font-medium max-md:hidden">
+        {issue.needs || <None />}
+      </span>
+      {fields.map((f) => (
+        <span className="max-md:hidden" key={f.name}>
+          <Field value={f.value} />
+        </span>
+      ))}
+    </>
   );
 }
 
