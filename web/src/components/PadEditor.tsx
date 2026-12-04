@@ -2,7 +2,7 @@
 // mean. A file of its own, loaded by the pad's page alone: the editor is most of that page's weight.
 import { linkOf, openTab } from "../lib/links";
 import { useNavigate } from "@tanstack/react-router";
-import { Extension } from "@tiptap/core";
+import { Extension, InputRule } from "@tiptap/core";
 import { TaskItem } from "@tiptap/extension-list";
 import type { Node as DocNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
@@ -100,6 +100,24 @@ export default function PadEditor(props: PadEditorProps) {
         // The Mac's key for it (Settings › Shortcuts), beside the editor's own.
         addKeyboardShortcuts() {
           return { "Mod-Shift-x": () => this.editor.commands.toggleStrike() };
+        },
+        // "- [ ] " as Markdown has it: the bullet "- " made becomes a box on "[ ] " or "[x] " at its start. The list's
+        // own rule takes those only on a plain line, and inside a bullet the brackets stayed words, escaped in the file.
+        addInputRules() {
+          return [
+            new InputRule({
+              find: /^\[( |x)?\]\s$/,
+              handler: ({ state, range, match, chain }) => {
+                const item = state.selection.$from.node(-1);
+                const list = state.selection.$from.node(-2);
+                // ponytail: only a list of this one bullet (the "- " just typed): the whole list turns, and one with
+                // other bullets would turn them all. Split the list at the item if that is wanted.
+                if (item?.type.name !== "listItem" || list?.type.name !== "bulletList" || list.childCount !== 1) return null;
+                const run = chain().deleteRange(range).toggleTaskList();
+                (match[1] === "x" ? run.updateAttributes("taskItem", { checked: true }) : run).run();
+              },
+            }),
+          ];
         },
         addProseMirrorPlugins: () => [new Plugin({ props: { decorations: (state) => shown(state.doc, on.current.folded) } })],
       }),
