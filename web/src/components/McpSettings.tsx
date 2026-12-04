@@ -12,9 +12,9 @@ import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { button, field, ghost, more, primary } from "./ui/look";
 
-// zerod takes a server saved or deleted only from its own machine's bridge (a value typed here would otherwise cross the
-// relay): through a relay the list is read-only.
-const relayedEdit = "Change servers in Zero on the machine itself: they aren't changed through the relay";
+// A server's values are typed in its sheet: through the relay it isn't added or edited here. zerod takes the rest from
+// a paired browser wherever it is (devices.rs OWN_OPS): on or off, and Delete.
+const relayedEdit = "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: McpServer[] = [1, 2].map((n) => ({ ...blankServer(), id: `${n}`, name: "A server", command: "npx", args: ["-y", "an-mcp-server"] }));
@@ -86,7 +86,7 @@ export function McpSettings() {
                 {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
                 {(s.signedIn || needs) && <DropdownMenuItem onClick={() => signIn(s)}><Icon name="key" />{s.signedIn ? "Reauthenticate" : "Sign in"}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={relayed} title={off} onClick={() => setDeleting(s)}>
+                <DropdownMenuItem onClick={() => setDeleting(s)}>
                   <Icon name="trash" />
                   Delete
                 </DropdownMenuItem>
@@ -115,7 +115,7 @@ export function McpSettings() {
                       Sign in
                     </button>
                   )}
-                  <Switch label={`${s.name} on`} on={s.enabled} disabled={relayed} title={off} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
+                  <Switch label={`${s.name} on`} on={s.enabled} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
                   <DropdownMenu>
                     <DropdownMenuTrigger aria-label={`More for ${s.name}`} className={more}>
                       <Icon name="dots" className="size-4" />

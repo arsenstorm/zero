@@ -51,8 +51,6 @@ type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof ope
 
 // Why a key can't be typed here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
 const relayedKey = "Type a key in Zero on the machine itself: a key isn't sent through the relay";
-// Why Rename is off: zerod takes no sign-in op through the relay.
-const relayedRename = "Rename it in Zero on the machine itself: accounts aren't changed through the relay";
 
 
 // Under its name: what kind of account it is, as the Mac says it.
@@ -258,12 +256,11 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  const relayed = useZero((s) => s.relayed);
   const items = (
     <>
       {!signin.pending && (
         <>
-          <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={() => rename(more.current)}>
+          <DropdownMenuItem onClick={() => rename(more.current)}>
             <Icon name="pen" />
             Rename
           </DropdownMenuItem>

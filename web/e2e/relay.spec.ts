@@ -176,7 +176,7 @@ test("through the relay, what is done on zerod's machine is off, and says why", 
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/mcp");
-  await off(page.getByRole("button", { name: "Add server" }), "Change servers in Zero on the machine itself: they aren't changed through the relay");
+  await off(page.getByRole("button", { name: "Add server" }), "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay");
 
   await page.goto("/settings/accounts");
   await page.getByRole("button", { name: "Add account" }).first().click();
