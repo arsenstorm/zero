@@ -4,6 +4,7 @@ import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
 import { copyWith } from "../lib/copy";
 import { outcome } from "../lib/settings";
+import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
@@ -64,11 +65,14 @@ export function DevicesSettings() {
   const line = (row: DeviceRow) => (
     <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} renaming={renaming?.key === row.device?.key && !!row.device} rename={setRenaming} save={(d, name) => void outcome(zero.renameDevice(d.key, name), "rename it", setError)} done={() => setRenaming(null)} remove={setRemoving} />
   );
+  // As many rows as the list had the last time (kept in this browser): what loads lands where the bones were.
+  // Those not seen lately fold into one row.
+  const bones = Number(useShape("devices", devices && deviceRows(devices, !relayed, relayed ? [] : pairings).length + (old.length ? 1 : 0), "2"));
   const listed = devices && deviceRows(devices, !relayed, relayed ? [] : pairings);
   return (
     <Frame title="Devices" error={error}>
       <Lately />
-      <Skeleton data={listed ?? (error ? [] : null)} sample={sample.map((device) => ({ id: device.key, name: device.name, kind: device.kind, device }))} label="Loading the devices">
+      <Skeleton data={listed ?? (error ? [] : null)} sample={Array.from({ length: bones }, (_, n) => sample[n % sample.length]).map((device, n) => ({ id: `${n}`, name: device.name, kind: device.kind, device: { ...device, key: `${n}` } }))} label="Loading the devices">
         {(list) => (
           <Section
             title="In this network"
