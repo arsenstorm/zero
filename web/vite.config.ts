@@ -69,8 +69,8 @@ const lucide: Plugin = {
     // Both tables: the first screen's (icon.tsx) and the rest (icons-later.ts).
     const table = ["icon.tsx", "icons-later.ts"].map((file) => readFileSync(fileURLToPath(new URL(`./src/components/ui/${file}`, import.meta.url)), "utf8")).join("\n");
     const has = new Map([...table.matchAll(/^import (\w+) from "virtual:nucleo\/([\w-]+)";$/gm)].map(([, name, file]) => [name, existsSync(`${icons}/${file}.svg`)]));
-    const names = [...new Set([...table.matchAll(/^import \{ ([^}]+) \} from "virtual:lucide";$/gm)].flatMap((m) => m[1].split(", ")))];
-    const rows = [...table.matchAll(/\[(\w+), (\w+|null), (\w+|null)\]/g)];
+    const names = [...new Set([...table.matchAll(/^import \{([^}]+)\} from "virtual:lucide";$/gm)].flatMap((m) => m[1].split(",").map((name) => name.trim()).filter(Boolean)))];
+    const rows = [...table.matchAll(/\[\s*(\w+),\s*(\w+|null),\s*(\w+|null),?\s*\]/g)];
     const drawn = new Set(rows.filter(([, , outline, glyph]) => !has.get(outline) && !has.get(glyph)).map(([, name]) => name));
     // A name the table's rows don't account for stays real: an icon missing is worse than 300 bytes.
     const real = names.filter((name) => drawn.has(name) || !rows.some(([, row]) => row === name));
