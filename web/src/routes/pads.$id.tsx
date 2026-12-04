@@ -5,10 +5,13 @@ import {
 } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/react";
 import {
+  type ChangeEvent,
   type KeyboardEvent,
   lazy,
+  type MouseEvent,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -35,6 +38,7 @@ import { withKeys } from "../lib/with-keys";
 import { stamp } from "../lib/words";
 import { errorText, useZero, zero } from "../lib/zero";
 
+const NEWLINES = /\n/gu;
 const TITLE_LINE = /^# (?<title>.*)(?<end>\n\n?|$)/u;
 
 // The editor, asked for as this page is: there by the time the pad is read.
@@ -102,28 +106,37 @@ function PadView({ id }: { id: string }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false);
   held.current = !!theirs;
-  const took = (got: Pad) => {
-    revision.current = got.revision;
-    saved.current = got.content;
-    typed.current = got.content;
-    setText(got.content);
-    setPad(got);
-    // Kept for the next visit: drawn at once then, and read again.
-    readAhead.set(id, got);
-  };
-  const read = () => zero.pad("read", { pad: id }) as Promise<Pad>;
+  const took = useCallback(
+    (got: Pad) => {
+      revision.current = got.revision;
+      saved.current = got.content;
+      typed.current = got.content;
+      setText(got.content);
+      setPad(got);
+      // Kept for the next visit: drawn at once then, and read again.
+      readAhead.set(id, got);
+    },
+    [id]
+  );
+  const read = useCallback(
+    () => zero.pad("read", { pad: id }) as Promise<Pad>,
+    [id]
+  );
   // Moved to the Trash while open (from another device, or by an agent): said on the page with Put back, its text
   // read only. zerod reads no pad in the trash, so nothing typed there could be saved.
   const inTrash = useZero((s) => !!s.padTrash?.some((p) => p.id === id));
-  const putBack = () =>
-    (zero.pad("restore", { pad: id }) as Promise<unknown>).then(read).then(
-      (got) => {
-        took(got);
-        setMissing(null);
-        return setProblem(null);
-      },
-      (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`)
-    );
+  const putBack = useCallback(
+    () =>
+      (zero.pad("restore", { pad: id }) as Promise<unknown>).then(read).then(
+        (got) => {
+          took(got);
+          setMissing(null);
+          return setProblem(null);
+        },
+        (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`)
+      ),
+    [id, read, took]
+  );
 
   // Connected: read, and what waits written. Run as the link comes back, with what this page holds then.
   const connected = useEffectEvent(() => {
@@ -199,62 +212,72 @@ function PadView({ id }: { id: string }) {
     }
   }, [seen, polled]);
 
-  async function write(force = false) {
-    clearTimeout(timer.current);
-    if (
-      writing.current ||
-      (held.current && !force) ||
-      typed.current === saved.current
-    ) {
-      return;
-    }
-    writing.current = true;
-    const content = typed.current;
-    let failed = false;
-    try {
-      const got = (await zero.pad("write", {
-        pad: id,
-        content,
-        ...(force ? {} : { revision: revision.current }),
-      })) as Pad;
-      revision.current = got.revision;
-      saved.current = content;
-      setPad(got);
-      readAhead.set(id, { ...got, content });
-      setTheirs(null);
-      setProblem(null);
-    } catch (e) {
-      // Refused: a conflict when it is at another revision now; anything else is said, and the text kept.
-      failed = true;
-      const now = await read().catch(() => null);
-      if (now && now.revision !== revision.current && now.content !== content) {
-        setTheirs(now);
-      } else {
-        setProblem((e as Error).message);
+  const write = useCallback(
+    async function save(force = false) {
+      clearTimeout(timer.current);
+      if (
+        writing.current ||
+        (held.current && !force) ||
+        typed.current === saved.current
+      ) {
+        return;
       }
-    } finally {
-      writing.current = false;
-    }
-    // Typed while it was out: written next, with the revision it answered.
-    if (!failed && typed.current !== saved.current) {
-      write();
-    }
-  }
+      writing.current = true;
+      const content = typed.current;
+      let failed = false;
+      try {
+        const got = (await zero.pad("write", {
+          pad: id,
+          content,
+          ...(force ? {} : { revision: revision.current }),
+        })) as Pad;
+        revision.current = got.revision;
+        saved.current = content;
+        setPad(got);
+        readAhead.set(id, { ...got, content });
+        setTheirs(null);
+        setProblem(null);
+      } catch (e) {
+        // Refused: a conflict when it is at another revision now; anything else is said, and the text kept.
+        failed = true;
+        const now = await read().catch(() => null);
+        if (
+          now &&
+          now.revision !== revision.current &&
+          now.content !== content
+        ) {
+          setTheirs(now);
+        } else {
+          setProblem((e as Error).message);
+        }
+      } finally {
+        writing.current = false;
+      }
+      // Typed while it was out: written next, with the revision it answered.
+      if (!failed && typed.current !== saved.current) {
+        save();
+      }
+    },
+    [id, read]
+  );
 
-  const change = (value: string) => {
-    typed.current = value;
-    setText(value);
-    setProblem(null);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => write(), 600);
-  };
-  const keepMine = () => write(true);
-  const takeTheirs = () => {
+  const change = useCallback(
+    (value: string) => {
+      typed.current = value;
+      setText(value);
+      setProblem(null);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => write(), 600);
+    },
+    [write]
+  );
+  const keepMine = useCallback(() => write(true), [write]);
+  const takeTheirs = useCallback(() => {
     if (theirs) {
       took(theirs);
       setTheirs(null);
     }
-  };
+  }, [theirs, took]);
 
   // Leaving it (another pad, another page, the tab closed) writes what waits at once.
   useEffect(() => {
@@ -324,23 +347,30 @@ function PadView({ id }: { id: string }) {
   const fresh = useRef(takeWriteNext(id));
   // The title's line, folded away: not in the editor's text, put back before what it writes.
   const head = pad ? headOf(text, pad.title) : "";
-  const typedIn = (body: string) =>
-    change(headOf(typed.current, pad?.title ?? "") + body);
+  const padTitle = pad?.title ?? "";
+  const typedIn = useCallback(
+    (body: string) => change(headOf(typed.current, padTitle) + body),
+    [change, padTitle]
+  );
   // A click under the text: the caret at its end, on a line of its own after a table or a code block.
-  const writeAtEnd = () =>
-    editor
-      ?.chain()
-      .command(({ tr, state }) => {
-        if (!(state.doc.lastChild?.type.name === "paragraph")) {
-          tr.insert(
-            state.doc.content.size,
-            state.schema.nodes.paragraph.create()
-          );
-        }
-        return true;
-      })
-      .focus("end")
-      .run();
+  const writeAtEnd = useCallback(
+    () =>
+      editor
+        ?.chain()
+        .command(({ tr, state }) => {
+          if (!(state.doc.lastChild?.type.name === "paragraph")) {
+            tr.insert(
+              state.doc.content.size,
+              state.schema.nodes.paragraph.create()
+            );
+          }
+          return true;
+        })
+        .focus("end")
+        .run(),
+    [editor]
+  );
+  const startLinking = useCallback(() => setLinking(true), []);
   const read0 = pad && (
     <Prose fold={pad.title} sections={pad.sections} text={text} />
   );
@@ -426,7 +456,7 @@ function PadView({ id }: { id: string }) {
               focused={setFocused}
               folded={head && pad.title}
               fresh={fresh.current}
-              link={() => setLinking(true)}
+              link={startLinking}
               ready={setEditor}
               text={text.slice(head.length)}
             />
@@ -603,6 +633,49 @@ const keysFor = (keys: string) =>
     ? keys
     : `Ctrl+${keys.replace("⇧", "Shift+").replace("⌥", "Alt+").replace("⌘", "")}`;
 
+// A tool's press keeps the caret in the text.
+function keepCaret(e: MouseEvent) {
+  e.preventDefault();
+}
+
+function ToolButton({
+  tool,
+  editor,
+  setLinking,
+}: {
+  tool: Tool;
+  editor: Editor | null;
+  setLinking: (on: boolean) => void;
+}) {
+  const use = useCallback(
+    () => editor && (tool.run ? tool.run(editor) : setLinking(true)),
+    [editor, tool, setLinking]
+  );
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            aria-label={tool.name}
+            className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-7 md:after:hidden"
+            onClick={use}
+            onMouseDown={keepCaret}
+            type="button"
+          />
+        }
+      >
+        <Icon className="size-[15px]" name={tool.icon} />
+      </TooltipTrigger>
+      <TooltipContent>
+        {tool.name}
+        {tool.keys ? (
+          <span className="text-faint ml-1.5">{keysFor(tool.keys)}</span>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function Toolbar({
   editor,
   shown,
@@ -616,26 +689,42 @@ function Toolbar({
 }) {
   // The address typed: given to the words selected (or to the link the caret is in); with none selected, written as
   // the link's own words. Empty, the link is taken off.
-  const link = (href: string) => {
-    setLinking(false);
-    if (!editor) {
-      return;
-    }
-    const chain = editor.chain().focus().extendMarkRange("link");
-    if (!href) {
-      chain.unsetLink().run();
-    } else if (editor.state.selection.empty && !editor.isActive("link")) {
-      chain
-        .insertContent({
-          type: "text",
-          text: href,
-          marks: [{ type: "link", attrs: { href } }],
-        })
-        .run();
-    } else {
-      chain.setLink({ href }).run();
-    }
-  };
+  const link = useCallback(
+    (href: string) => {
+      setLinking(false);
+      if (!editor) {
+        return;
+      }
+      const chain = editor.chain().focus().extendMarkRange("link");
+      if (!href) {
+        chain.unsetLink().run();
+      } else if (editor.state.selection.empty && !editor.isActive("link")) {
+        chain
+          .insertContent({
+            type: "text",
+            text: href,
+            marks: [{ type: "link", attrs: { href } }],
+          })
+          .run();
+      } else {
+        chain.setLink({ href }).run();
+      }
+    },
+    [editor, setLinking]
+  );
+  const stopLinking = useCallback(() => setLinking(false), [setLinking]);
+  const addressKey = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") {
+        link(e.currentTarget.value.trim());
+      }
+      if (e.key === "Escape") {
+        setLinking(false);
+        editor?.commands.focus();
+      }
+    },
+    [link, setLinking, editor]
+  );
   return (
     // Held at the top while the text scrolls under it, as the Mac's sits over its own scroll view; as wide as the
     // widest block under it (a picture bleeds).
@@ -648,16 +737,8 @@ function Toolbar({
           autoFocus
           className="placeholder:text-faint block h-11 w-full bg-transparent text-[15px] outline-none md:h-9 pointer-coarse:text-base"
           defaultValue={editor?.getAttributes("link").href ?? ""}
-          onBlur={() => setLinking(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              link(e.currentTarget.value.trim());
-            }
-            if (e.key === "Escape") {
-              setLinking(false);
-              editor?.commands.focus();
-            }
-          }}
+          onBlur={stopLinking}
+          onKeyDown={addressKey}
           placeholder="Paste a link, then Return"
         />
       ) : (
@@ -669,32 +750,12 @@ function Toolbar({
           {withKeys(tools, (tool) => tool?.name ?? "divider").map(
             ({ key, item: tool }) =>
               tool ? (
-                <Tooltip key={tool.name}>
-                  <TooltipTrigger
-                    render={
-                      <button
-                        aria-label={tool.name}
-                        className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-7 md:after:hidden"
-                        onClick={() =>
-                          editor &&
-                          (tool.run ? tool.run(editor) : setLinking(true))
-                        }
-                        onMouseDown={(e) => e.preventDefault()}
-                        type="button"
-                      />
-                    }
-                  >
-                    <Icon className="size-[15px]" name={tool.icon} />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {tool.name}
-                    {tool.keys ? (
-                      <span className="text-faint ml-1.5">
-                        {keysFor(tool.keys)}
-                      </span>
-                    ) : null}
-                  </TooltipContent>
-                </Tooltip>
+                <ToolButton
+                  editor={editor}
+                  key={tool.name}
+                  setLinking={setLinking}
+                  tool={tool}
+                />
               ) : (
                 <span
                   aria-hidden
@@ -720,7 +781,7 @@ function Title({
   fail: (said: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const done = () => {
+  const done = useCallback(() => {
     const title = draft?.replace(/\s+/gu, " ").trim();
     setDraft(null);
     if (!title || title === pad.title) {
@@ -735,16 +796,25 @@ function Title({
         return fail(e.message);
       }
     );
-  };
-  const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      done();
-    }
-    if (e.key === "Escape") {
-      setDraft(null);
-    }
-  };
+  }, [draft, pad, renamed, fail]);
+  const key = useCallback(
+    (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        done();
+      }
+      if (e.key === "Escape") {
+        setDraft(null);
+      }
+    },
+    [done]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLTextAreaElement>) =>
+      setDraft(e.target.value.replace(NEWLINES, " ")),
+    []
+  );
+  const edit = useCallback(() => setDraft(pad.title), [pad.title]);
   if (draft !== null) {
     return (
       // As tall as the title it stands in for (up to two lines), so a click doesn't move the page; a newline is a space.
@@ -754,7 +824,7 @@ function Title({
         className="placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none"
         data-1p-ignore
         onBlur={done}
-        onChange={(e) => setDraft(e.target.value.replace(/\n/gu, " "))}
+        onChange={type}
         onKeyDown={key}
         placeholder="Untitled"
         rows={1}
@@ -766,7 +836,7 @@ function Title({
     <h1 className="min-w-0 flex-1 text-[28px] leading-tight font-semibold">
       <button
         className="line-clamp-2 cursor-text text-left"
-        onClick={() => setDraft(pad.title)}
+        onClick={edit}
         type="button"
       >
         {pad.title || <span className="text-faint">Untitled</span>}
@@ -780,43 +850,50 @@ function Title({
 function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   const [section, setSection] = useState<PadSection>();
   const link = `zero://pad/${pad.id}`;
+  const copySection = useCallback(
+    () => section && copy(`[${section.title}](${link}#${section.slug})`),
+    [section, link]
+  );
+  const copyPad = useCallback(
+    () => copy(`[${pad.title}](${link})`),
+    [pad.title, link]
+  );
+  const { sections } = pad;
+  const opened = useCallback(
+    (target: Element, box: HTMLElement) => {
+      const heads = [
+        ...box.querySelectorAll(
+          "h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]"
+        ),
+      ];
+      const above = heads
+        .filter(
+          (h) =>
+            h.contains(target) ||
+            h.compareDocumentPosition(target) ===
+              Node.DOCUMENT_POSITION_FOLLOWING
+        )
+        .at(-1);
+      setSection(sections.find((s) => s.slug === above?.id));
+    },
+    [sections]
+  );
   const items = (
     <>
       {section ? (
-        <DropdownMenuItem
-          onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}
-        >
+        <DropdownMenuItem onClick={copySection}>
           <Icon name="link" />
           Copy link to “{section.title}”
         </DropdownMenuItem>
       ) : null}
-      <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
+      <DropdownMenuItem onClick={copyPad}>
         <Icon name="link" />
         Copy link to scratchpad
       </DropdownMenuItem>
     </>
   );
   return (
-    <RowMenu
-      items={items}
-      onOpen={(target, box) => {
-        const heads = [
-          ...box.querySelectorAll(
-            "h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]"
-          ),
-        ];
-        const above = heads
-          .filter(
-            (h) =>
-              h.contains(target) ||
-              h.compareDocumentPosition(target) ===
-                Node.DOCUMENT_POSITION_FOLLOWING
-          )
-          .at(-1);
-        setSection(pad.sections.find((s) => s.slug === above?.id));
-      }}
-      text
-    >
+    <RowMenu items={items} onOpen={opened} text>
       <div>{children}</div>
     </RowMenu>
   );

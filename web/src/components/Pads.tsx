@@ -1,7 +1,12 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  type ChangeEvent,
   createContext,
+  type DragEvent,
+  type KeyboardEvent,
+  memo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -138,15 +143,30 @@ export function PadsPage({
   const [trashOpen, setTrash] = useState(
     () => localStorage.getItem(TRASH) === "1"
   );
-  const setTrashOpen = (on: boolean) => {
-    localStorage.setItem(TRASH, on ? "1" : "0");
-    return setTrash(on);
-  };
-  const go = (id: string) => navigate({ to: "/pads/$id", params: { id } });
-  const create = () => {
+  const toggleTrash = useCallback(() => {
+    localStorage.setItem(TRASH, trashOpen ? "0" : "1");
+    return setTrash(!trashOpen);
+  }, [trashOpen]);
+  const go = useCallback(
+    (id: string) => navigate({ to: "/pads/$id", params: { id } }),
+    [navigate]
+  );
+  const create = useCallback(() => {
     setProblem(null);
     return tried(setProblem, newPad(folder, workspace, go));
-  };
+  }, [folder, workspace, go]);
+  const openTop = useCallback(() => open(""), [open]);
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
+    []
+  );
+  const startNaming = useCallback(() => setNaming(true), []);
+  const stopNaming = useCallback(() => setNaming(false), []);
+  const dismiss = useCallback(() => setProblem(null), []);
   const words = search.trim().toLowerCase();
   // Nothing at all (no pad, folder or Trash): the empty page, with the one way to start.
   const bare =
@@ -218,27 +238,15 @@ export function PadsPage({
           }
           return (
             <ul aria-label="Scratchpads" className={look.list}>
-              {folders.map((f) => {
-                const count = list.pads.filter((p) =>
-                  within(p.folder, f)
-                ).length;
-                return (
-                  <li className={look.item} key={f}>
-                    <Icon className={look.icon} name="folder" />
-                    <span className={look.title}>{nameOf(f)}</span>
-                    <span className={look.foot}>
-                      {count === 1 ? "1 scratchpad" : `${count} scratchpads`}
-                    </span>
-                    <button
-                      aria-label={`Open ${nameOf(f)}`}
-                      className={look.cover}
-                      data-cover
-                      onClick={() => open(f)}
-                      type="button"
-                    />
-                  </li>
-                );
-              })}
+              {folders.map((f) => (
+                <FolderCard
+                  count={list.pads.filter((p) => within(p.folder, f)).length}
+                  folder={f}
+                  key={f}
+                  look={look}
+                  open={open}
+                />
+              ))}
               {pads.map((p) => (
                 <PadCard
                   folders={list.folders}
@@ -267,7 +275,7 @@ export function PadsPage({
               {folder ? (
                 <button
                   className={`${crumb} shrink-0`}
-                  onClick={() => open("")}
+                  onClick={openTop}
                   type="button"
                 >
                   Scratchpads
@@ -290,10 +298,7 @@ export function PadsPage({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       {trail.slice(0, -2).map((f) => (
-                        <DropdownMenuItem key={f} onClick={() => open(f)}>
-                          <Icon name="folder" />
-                          {nameOf(f)}
-                        </DropdownMenuItem>
+                        <FolderItem folder={f} key={f} open={open} />
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -306,13 +311,7 @@ export function PadsPage({
                     name="chevron-right"
                   />
                   {i < shown.length - 1 ? (
-                    <button
-                      className={crumb}
-                      onClick={() => open(f)}
-                      type="button"
-                    >
-                      {nameOf(f)}
-                    </button>
+                    <FolderCrumb folder={f} open={open} />
                   ) : (
                     <h1 className="truncate">{nameOf(f)}</h1>
                   )}
@@ -327,8 +326,8 @@ export function PadsPage({
                 className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
                 data-1p-ignore
                 disabled={!here?.pads.length}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                onChange={type}
+                onKeyDown={key}
                 placeholder="Search scratchpads"
                 spellCheck={false}
                 type="search"
@@ -340,7 +339,7 @@ export function PadsPage({
               <button
                 aria-label="New folder"
                 className={iconButton}
-                onClick={() => setNaming(true)}
+                onClick={startNaming}
                 title="New folder"
                 type="button"
               >
@@ -366,7 +365,7 @@ export function PadsPage({
               <button
                 aria-label="Dismiss"
                 className="text-muted hover:text-ink transition-colors duration-150"
-                onClick={() => setProblem(null)}
+                onClick={dismiss}
                 type="button"
               >
                 <Icon className="size-3" name="xmark" />
@@ -379,7 +378,7 @@ export function PadsPage({
               <button
                 aria-expanded={trashOpen}
                 className="text-muted hover:text-ink flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
-                onClick={() => setTrashOpen(!trashOpen)}
+                onClick={toggleTrash}
                 type="button"
               >
                 <Icon
@@ -401,13 +400,73 @@ export function PadsPage({
         </div>
       </div>
       {naming ? (
-        <NewFolder
-          made={open}
-          onClose={() => setNaming(false)}
-          parent={folder}
-        />
+        <NewFolder made={open} onClose={stopNaming} parent={folder} />
       ) : null}
     </Problem.Provider>
+  );
+}
+
+// A folder's card: a click opens it in the page.
+const FolderCard = memo(function FolderCardView({
+  folder,
+  count,
+  look,
+  open,
+}: {
+  folder: string;
+  count: number;
+  look: Look;
+  open: (folder: string) => void;
+}) {
+  const openIt = useCallback(() => open(folder), [open, folder]);
+  return (
+    <li className={look.item}>
+      <Icon className={look.icon} name="folder" />
+      <span className={look.title}>{nameOf(folder)}</span>
+      <span className={look.foot}>
+        {count === 1 ? "1 scratchpad" : `${count} scratchpads`}
+      </span>
+      <button
+        aria-label={`Open ${nameOf(folder)}`}
+        className={look.cover}
+        data-cover
+        onClick={openIt}
+        type="button"
+      />
+    </li>
+  );
+});
+
+// A folder between, in the trail's ⋯.
+function FolderItem({
+  folder,
+  open,
+}: {
+  folder: string;
+  open: (folder: string) => void;
+}) {
+  const openIt = useCallback(() => open(folder), [open, folder]);
+  return (
+    <DropdownMenuItem onClick={openIt}>
+      <Icon name="folder" />
+      {nameOf(folder)}
+    </DropdownMenuItem>
+  );
+}
+
+// A folder up the trail, a click back to it.
+function FolderCrumb({
+  folder,
+  open,
+}: {
+  folder: string;
+  open: (folder: string) => void;
+}) {
+  const openIt = useCallback(() => open(folder), [open, folder]);
+  return (
+    <button className={crumb} onClick={openIt} type="button">
+      {nameOf(folder)}
+    </button>
   );
 }
 
@@ -460,7 +519,7 @@ const samplePad = (n: number): PadSummary => ({
 });
 
 // A pad's card: its title, when it last changed (its folder too, in a search's answer), its ⋯.
-function PadCard({
+const PadCard = memo(function PadCardView({
   pad,
   folders,
   withFolder,
@@ -473,6 +532,28 @@ function PadCard({
 }) {
   const menu = usePadMenu(pad, folders);
   const name = pad.title || "Untitled";
+  const href = link(pad);
+  // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
+  const drag = useCallback(
+    (e: DragEvent) => {
+      e.dataTransfer.clearData();
+      e.dataTransfer.setData("text/uri-list", href);
+      e.dataTransfer.setData("text/plain", href);
+    },
+    [href]
+  );
+  // Only while the pointer's on it: the page shows it in its first frame.
+  // Once a card: its page reads it again as it opens, so a pass of the pointer over the grid is a read each, not one a pass.
+  const { id } = pad;
+  const readIt = useCallback(
+    () =>
+      readAhead.has(id) ||
+      (zero.pad("read", { pad: id }) as Promise<Pad>).then(
+        (got) => readAhead.set(id, got),
+        () => undefined
+      ),
+    [id]
+  );
   return (
     <RowMenu items={menu.items}>
       <li className={look.item}>
@@ -485,21 +566,8 @@ function PadCard({
         <Link
           aria-label={name}
           className={look.cover}
-          // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
-          onDragStart={(e) => {
-            e.dataTransfer.clearData();
-            e.dataTransfer.setData("text/uri-list", link(pad));
-            e.dataTransfer.setData("text/plain", link(pad));
-          }}
-          // Only while the pointer's on it: the page shows it in its first frame.
-          // Once a card: its page reads it again as it opens, so a pass of the pointer over the grid is a read each, not one a pass.
-          onMouseEnter={() =>
-            readAhead.has(pad.id) ||
-            (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then(
-              (got) => readAhead.set(pad.id, got),
-              () => undefined
-            )
-          }
+          onDragStart={drag}
+          onMouseEnter={readIt}
           params={{ id: pad.id }}
           to="/pads/$id"
         />
@@ -508,7 +576,7 @@ function PadCard({
       </li>
     </RowMenu>
   );
-}
+});
 
 // A pad's own page: the ⋯ after its name in the top bar and the phone's, with its row's items; a refusal in the page's
 // problem line.
@@ -549,27 +617,42 @@ function usePadMenu(
     ...(pad.folder ? [""] : []),
     ...folders.filter((f) => f !== pad.folder),
   ];
-  const move = (args: Record<string, string>) =>
-    tried(
-      fail,
-      zero.pad(args.workspace ? "place" : "move", { pad: pad.id, ...args })
-    );
-  const trash = () =>
-    tried(
-      fail,
-      zero.pad("delete", { pad: pad.id }).then(() => {
-        if (path === `/pads/${pad.id}`) {
-          navigate({ to: "/pads" });
-        }
-      })
-    );
+  const { id } = pad;
+  const href = link(pad);
+  const move = useCallback(
+    (args: Record<string, string>) =>
+      tried(
+        fail,
+        zero.pad(args.workspace ? "place" : "move", { pad: id, ...args })
+      ),
+    [fail, id]
+  );
+  const trash = useCallback(
+    () =>
+      tried(
+        fail,
+        zero.pad("delete", { pad: id }).then(() => {
+          if (path === `/pads/${id}`) {
+            navigate({ to: "/pads" });
+          }
+        })
+      ),
+    [fail, id, path, navigate]
+  );
+  const copyLink = useCallback(() => copy(href), [href]);
+  const copyMarkdown = useCallback(
+    () => copy(`[${pad.title}](${href})`),
+    [pad.title, href]
+  );
+  const startRenaming = useCallback(() => setRenaming(true), []);
+  const stopRenaming = useCallback(() => setRenaming(false), []);
   const items = (
     <>
-      <DropdownMenuItem onClick={() => copy(link(pad))}>
+      <DropdownMenuItem onClick={copyLink}>
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link(pad)})`)}>
+      <DropdownMenuItem onClick={copyMarkdown}>
         <Icon name="copy" />
         Copy Markdown link
       </DropdownMenuItem>
@@ -582,21 +665,18 @@ function usePadMenu(
           </DropdownMenuSubTrigger>
           <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {sections.map((s) => (
-              <DropdownMenuItem
+              <SectionItem
+                href={href}
                 key={s.slug}
-                onClick={() =>
-                  copy(`[${pad.title} › ${s.title}](${link(pad)}#${s.slug})`)
-                }
-              >
-                {"\u00a0".repeat(3 * Math.max(0, s.level - 1))}
-                {s.title}
-              </DropdownMenuItem>
+                section={s}
+                title={pad.title}
+              />
             ))}
           </DropdownMenuContent>
         </DropdownMenuSub>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => setRenaming(true)}>
+      <DropdownMenuItem onClick={startRenaming}>
         <Icon name="pen" />
         Rename
       </DropdownMenuItem>
@@ -611,13 +691,10 @@ function usePadMenu(
           </DropdownMenuSubTrigger>
           <DropdownMenuContent align="start" side="right" sideOffset={4}>
             {elsewhere.map((f) => (
-              <DropdownMenuItem
-                key={f || "/"}
-                onClick={() => move({ folder: f })}
-              >
+              <MoveItem field="folder" key={f || "/"} move={move} to={f}>
                 <Icon name={f ? "folder" : "note-3"} />
                 {f || "Scratchpads"}
-              </DropdownMenuItem>
+              </MoveItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenuSub>
@@ -632,12 +709,9 @@ function usePadMenu(
             {workspaces
               .filter((w) => w.id !== pad.workspace)
               .map((w) => (
-                <DropdownMenuItem
-                  key={w.id}
-                  onClick={() => move({ workspace: w.id })}
-                >
+                <MoveItem field="workspace" key={w.id} move={move} to={w.id}>
                   {w.name}
-                </DropdownMenuItem>
+                </MoveItem>
               ))}
           </DropdownMenuContent>
         </DropdownMenuSub>
@@ -652,32 +726,86 @@ function usePadMenu(
   return {
     items,
     dialogs: renaming && (
-      <Rename fail={fail} onClose={() => setRenaming(false)} pad={pad} />
+      <Rename fail={fail} onClose={stopRenaming} pad={pad} />
     ),
   };
 }
 
+// A section's Markdown link, by its heading, on the pad's own page.
+function SectionItem({
+  title,
+  href,
+  section: s,
+}: {
+  title: string;
+  href: string;
+  section: PadSection;
+}) {
+  const copyIt = useCallback(
+    () => copy(`[${title} › ${s.title}](${href}#${s.slug})`),
+    [title, s.title, href, s.slug]
+  );
+  return (
+    <DropdownMenuItem onClick={copyIt}>
+      {"\u00a0".repeat(3 * Math.max(0, s.level - 1))}
+      {s.title}
+    </DropdownMenuItem>
+  );
+}
+
+// Move to a folder, or to a workspace.
+function MoveItem({
+  field,
+  to,
+  move,
+  children,
+}: {
+  field: "folder" | "workspace";
+  to: string;
+  move: (args: Record<string, string>) => unknown;
+  children: ReactNode;
+}) {
+  const moveIt = useCallback(() => move({ [field]: to }), [move, field, to]);
+  return <DropdownMenuItem onClick={moveIt}>{children}</DropdownMenuItem>;
+}
+
 // A pad in the Trash: Put back (and it opens), or Delete forever after a Confirm.
-function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
+const Trashed = memo(function TrashedCard({
+  pad,
+  look,
+}: {
+  pad: PadSummary;
+  look: Look;
+}) {
   const fail = useContext(Problem);
   const navigate = useNavigate();
   const [purging, setPurging] = useState(false);
+  const { id } = pad;
+  const putBack = useCallback(
+    () =>
+      tried(
+        fail,
+        zero
+          .pad("restore", { pad: id })
+          .then(() => navigate({ to: "/pads/$id", params: { id } }))
+      ),
+    [fail, id, navigate]
+  );
+  const startPurging = useCallback(() => setPurging(true), []);
+  const stopPurging = useCallback(() => setPurging(false), []);
+  // Closes at once: it goes from the trash (zero.guess); refused, it comes back and the Rail says why.
+  const purge = useCallback(() => {
+    zero
+      .call("padPurge", { args: { pad: id } })
+      .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+  }, [id]);
   const items = (
     <>
-      <DropdownMenuItem
-        onClick={() =>
-          tried(
-            fail,
-            zero
-              .pad("restore", { pad: pad.id })
-              .then(() => navigate({ to: "/pads/$id", params: { id: pad.id } }))
-          )
-        }
-      >
+      <DropdownMenuItem onClick={putBack}>
         <Icon name="undo" />
         Put back
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setPurging(true)}>
+      <DropdownMenuItem onClick={startPurging}>
         <Icon name="trash" />
         Delete forever
       </DropdownMenuItem>
@@ -698,22 +826,15 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
           <Confirm
             action="Delete"
             detail="It can't be put back."
-            onClose={() => setPurging(false)}
-            // Closes at once: it goes from the trash (zero.guess); refused, it comes back and the Rail says why.
-            run={() => {
-              zero
-                .call("padPurge", { args: { pad: pad.id } })
-                .catch((e) =>
-                  zero.fail(`Zero couldn't delete it: ${errorText(e)}`)
-                );
-            }}
+            onClose={stopPurging}
+            run={purge}
             title={`Delete “${name}” forever?`}
           />
         ) : null}
       </li>
     </RowMenu>
   );
-}
+});
 
 // Renamed at once in the list (zero.guess): the dialog closes, a refusal in the page's problem line.
 function Rename({
@@ -725,13 +846,18 @@ function Rename({
   fail: (said: string) => void;
   onClose: () => void;
 }) {
+  const { id } = pad;
+  const save = useCallback(
+    (title: string) => {
+      tried(fail, zero.pad("rename", { pad: id, title }));
+    },
+    [fail, id]
+  );
   return (
     <NameDialog
       label="Rename"
       onClose={onClose}
-      save={(title) => {
-        tried(fail, zero.pad("rename", { pad: pad.id, title }));
-      }}
+      save={save}
       title="Rename"
       value={pad.title}
     />
@@ -747,11 +873,14 @@ function NewFolder({
   onClose: () => void;
   made: (folder: string) => void;
 }) {
-  const save = async (name: string) => {
-    const folder = parent ? `${parent}/${name}` : name;
-    await zero.pad("folder", { folder });
-    made(folder);
-  };
+  const save = useCallback(
+    async (name: string) => {
+      const folder = parent ? `${parent}/${name}` : name;
+      await zero.pad("folder", { folder });
+      made(folder);
+    },
+    [parent, made]
+  );
   return (
     <NameDialog
       label="Create"
