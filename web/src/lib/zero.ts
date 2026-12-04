@@ -1679,6 +1679,8 @@ class Zero {
       reject(new Error("Zero closed the connection"));
     }
     this.waiting.clear();
+    // A read sent on the link gone is never joined on the next one.
+    this.reads.clear();
   }
 
   // What the page is making, by the id it gave, to the id zerod made it under (null: refused). A read of it waits until

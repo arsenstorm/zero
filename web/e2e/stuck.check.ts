@@ -73,7 +73,8 @@ test("the list never answered after a reconnect: load once more, then lost with 
   await op({ op: "mockLink", down: false });
   const at = Date.now();
   zero.retryNow();
-  await until(() => zero.state.status === "connecting", 2000);
+  // A try after a failed one stays "offline": Reconnecting… holds.
+  expect(zero.state.status).toBe("offline");
   await until(() => linkLost(zero.state), 5000);
   // Twice the bound, not the backoff's tries: about 1.2 s.
   expect(Date.now() - at).toBeLessThan(3000);
