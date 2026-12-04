@@ -172,7 +172,7 @@ pub fn set(settings: Option<AgentGit>, key: PathBuf) {
 /// calls have a folder), and is not done. `GIT_ATTR_SOURCE` is git 2.40's: an older git ignores it and its filters run.
 pub fn on_task_tree(dir: &Path, args: &[&str]) -> std::process::Command {
     // Where tasks run under profiles, zerod's git starts nothing but git: the wall the list below is not.
-    let own = crate::seatbelt::on().then(programs);
+    let own = crate::seatbelt::armed().then(programs);
     on_task_tree_with(dir, args, own.as_ref().map(|found| found.as_ref()))
 }
 
