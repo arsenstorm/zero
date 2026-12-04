@@ -50,10 +50,11 @@ export function extend(
 // the next message of anyone's; Zero's messages make no mark. `open`: the last mark's turn on, undefined if unknown.
 function walk(
   marks: Mark[],
-  open: boolean | undefined,
+  wasOpen: boolean | undefined,
   items: Item[],
   read: boolean
 ): Outline | null {
+  let open = wasOpen;
   const out = [...marks];
   for (const { id, kind } of items) {
     if (kind.type === "user") {

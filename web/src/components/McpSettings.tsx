@@ -92,8 +92,9 @@ export function McpSettings() {
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
     const readServers = () => {
-      zero.state.status === "ready" &&
+      if (zero.state.status === "ready") {
         zero.loadMcpServers().catch(() => undefined);
+      }
     };
     addEventListener("focus", readServers);
     return () => removeEventListener("focus", readServers);

@@ -146,7 +146,8 @@ export function Rail() {
     },
     onPointerUp: () => {
       const moving = moved.current;
-      press.current = moved.current = null;
+      press.current = null;
+      moved.current = null;
       if (!moving) {
         return;
       }
@@ -169,7 +170,8 @@ export function Rail() {
       }
     },
     onPointerCancel: () => {
-      press.current = moved.current = null;
+      press.current = null;
+      moved.current = null;
       setDrag(null);
     },
   });

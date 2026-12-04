@@ -315,11 +315,12 @@ function PadView({ id }: { id: string }) {
     editor
       ?.chain()
       .command(({ tr, state }) => {
-        state.doc.lastChild?.type.name === "paragraph" ||
+        if (!(state.doc.lastChild?.type.name === "paragraph")) {
           tr.insert(
             state.doc.content.size,
             state.schema.nodes.paragraph.create()
           );
+        }
         return true;
       })
       .focus("end")

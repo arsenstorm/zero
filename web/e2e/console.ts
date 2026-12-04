@@ -86,8 +86,11 @@ Bun.serve<Pipe, never>({
         headers: { origin: ws.data.origin },
       } as never);
       ws.data.upstream = upstream;
-      upstream.onopen = () =>
-        ws.data.held.splice(0).forEach((m) => upstream.send(m));
+      upstream.onopen = () => {
+        for (const m of ws.data.held.splice(0)) {
+          upstream.send(m);
+        }
+      };
       upstream.onmessage = (e) => ws.send(String(e.data));
       upstream.onclose = () => ws.close();
     },

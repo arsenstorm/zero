@@ -1010,12 +1010,11 @@ test("signIns, settings and projectFolders asked together go out once each; afte
     },
   };
   z.proved = true;
-  const answer = () =>
-    ids
-      .splice(0)
-      .forEach((id) =>
-        z.receive(JSON.stringify({ id, ok: true, result: null }))
-      );
+  const answer = () => {
+    for (const id of ids.splice(0)) {
+      z.receive(JSON.stringify({ id, ok: true, result: null }));
+    }
+  };
   const all = [
     zero.signIns(),
     zero.signIns(),

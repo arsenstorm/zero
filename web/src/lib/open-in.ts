@@ -57,7 +57,9 @@ export function openTargets(
   let answered = false;
   const late = new Promise<OpenTarget[]>((resolve) =>
     setTimeout(() => {
-      answered || read.delete(session);
+      if (!answered) {
+        read.delete(session);
+      }
       resolve([]);
     }, wait)
   );

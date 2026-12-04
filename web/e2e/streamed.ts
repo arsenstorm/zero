@@ -21,7 +21,11 @@ export function streamed(page: Page, start: string, end: string, skip = 0) {
           if (text) {
             frames.push(text + links.join(""));
           }
-          text?.endsWith(last) ? done(frames) : requestAnimationFrame(look);
+          if (text?.endsWith(last)) {
+            done(frames);
+          } else {
+            requestAnimationFrame(look);
+          }
         };
         look();
       }),

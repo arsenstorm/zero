@@ -333,8 +333,9 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     }
     const link = fromLink(hash);
     if (!link) {
-      step ??
+      if (step === null || step === undefined) {
         refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined);
+      }
       return;
     }
     setStep(link);

@@ -199,7 +199,11 @@ async function dial(
       ended = true;
       clearTimeout(quiet);
       socket.close();
-      error ? reject(error) : resolve();
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
     };
     // A line to the Mac on the joined session, in the wasm's frames (as remote-link.ts's `say`).
     const say = (request: Record<string, unknown>) => {
@@ -308,7 +312,9 @@ async function dial(
         };
         // Past the first line: only the answer to forgetting this browser counts (events may come first).
         if (step === 4) {
-          leaving && said.id === 1 && end(unkept(!!said.ok));
+          if (leaving && said.id === 1) {
+            end(unkept(!!said.ok));
+          }
           return;
         }
         const { joined } = said;

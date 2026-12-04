@@ -1727,7 +1727,9 @@ class Zero {
     const read = this.request(op);
     this.reads.set(op, read);
     const done = () => {
-      this.reads.get(op) === read && this.reads.delete(op);
+      if (this.reads.get(op) === read) {
+        this.reads.delete(op);
+      }
     };
     read.then(done, done);
     return read;
@@ -1850,21 +1852,29 @@ class Zero {
       }
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        this.truth.accounts && this.signIns(true).catch(() => undefined);
+        if (this.truth.accounts) {
+          this.signIns(true).catch(() => undefined);
+        }
         return;
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
-        this.truth.later && this.laterList().catch(() => undefined);
+        if (this.truth.later) {
+          this.laterList().catch(() => undefined);
+        }
         return;
       case "mcp":
-        this.truth.mcpServers && this.loadMcpServers().catch(() => undefined);
+        if (this.truth.mcpServers) {
+          this.loadMcpServers().catch(() => undefined);
+        }
         return;
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) {
           this.relist();
         }
-        this.truth.devices && this.loadDevices().catch(() => undefined);
+        if (this.truth.devices) {
+          this.loadDevices().catch(() => undefined);
+        }
         return;
       case "browsers":
         return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
@@ -1876,11 +1886,15 @@ class Zero {
         return this.set({ followingSeen: (this.truth.followingSeen ?? 0) + 1 });
       case "pads":
         this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 });
-        this.truth.pads && this.padsList().catch(() => undefined);
+        if (this.truth.pads) {
+          this.padsList().catch(() => undefined);
+        }
         return;
       case "loops":
         this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 });
-        this.truth.loops && this.loopsList().catch(() => undefined);
+        if (this.truth.loops) {
+          this.loopsList().catch(() => undefined);
+        }
         return;
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
@@ -1896,7 +1910,9 @@ class Zero {
             notice,
           ],
         });
-        this.truth.devices && this.loadDevices().catch(() => undefined);
+        if (this.truth.devices) {
+          this.loadDevices().catch(() => undefined);
+        }
         return;
       }
       case "workspaces":
@@ -1963,7 +1979,9 @@ class Zero {
   }
 
   // A conversation as zerod sent it, with any older pages already loaded here kept before it.
-  private keep(conversation: Conversation, earlier: number) {
+  private keep(arrived: Conversation, arrivedEarlier: number) {
+    let conversation = arrived;
+    let earlier = arrivedEarlier;
     const held = this.truth.conversations[conversation.id];
     const first = conversation.items[0]?.id;
     const overlap =
@@ -2480,10 +2498,11 @@ class Zero {
   }
   // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
   private remember(images: string[], previews: string[]) {
-    images.forEach(
-      (path, n) =>
-        previews[n] && this.see(`${MESSAGE_SIDE} ${path}`, previews[n])
-    );
+    for (const [n, path] of images.entries()) {
+      if (previews[n]) {
+        this.see(`${MESSAGE_SIDE} ${path}`, previews[n]);
+      }
+    }
   }
   // Kept as the newest seen; past PICTURES bytes the least recently seen go, fetched again if shown again.
   private see(key: string, url: string | undefined) {

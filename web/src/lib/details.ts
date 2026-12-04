@@ -95,7 +95,9 @@ export function linkGroups(
     if (!own.length) {
       continue;
     }
-    own.forEach((f) => taken.add(f));
+    for (const f of own) {
+      taken.add(f);
+    }
     const changes: Change[] = [];
     for (const f of own.filter((item) => source(item) === "github")) {
       const name = shorn(f.name || f.summary, ticket);

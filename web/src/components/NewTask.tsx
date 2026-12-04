@@ -220,13 +220,13 @@ export function NewTask({ home }: { home?: boolean }) {
                   router.state.location.pathname === `/t/${id}`;
                 started.then(
                   (made) => {
-                    made !== id &&
-                      shown() &&
+                    if (made !== id && shown()) {
                       navigate({
                         to: "/t/$id",
                         params: { id: made },
                         replace: true,
                       });
+                    }
                   },
                   (e) => {
                     zero.fail(`Zero couldn't start it: ${errorText(e)}`);

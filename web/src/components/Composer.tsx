@@ -12,18 +12,9 @@ import {
   useState,
 } from "react";
 import { insertAt } from "../lib/add";
+import { keys, pressed } from "../lib/keys";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import { suggestions, take, type Word, wordAt } from "../lib/suggest";
-import { MESSAGE_SIDE, useZero, zero } from "../lib/zero";
-import { Suggestions } from "./Suggestions";
-import { Icon } from "./ui/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-
-// The + menu, loaded as it first opens: not on the first screen.
-const AddMenu = lazy(() => import("./AddMenu"));
-
-import { keys, pressed } from "../lib/keys";
 import {
   compact,
   FILES,
@@ -39,7 +30,15 @@ import {
   typeOf,
 } from "../lib/tokens";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
+import { MESSAGE_SIDE, useZero, zero } from "../lib/zero";
 import { FileTile } from "./FileTile";
+import { Suggestions } from "./Suggestions";
+import { Icon } from "./ui/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+
+// The + menu, loaded as it first opens: not on the first screen.
+const AddMenu = lazy(() => import("./AddMenu"));
 
 const MAC_IPHONE_IPAD = /Mac|iPhone|iPad/u;
 
@@ -579,7 +578,9 @@ export function Composer({
         }}
         // The list is read ahead, so it draws whole as "@" is typed.
         onFocus={() => {
-          !zero.state.loops && zero.loopsList().catch(() => undefined);
+          if (!zero.state.loops) {
+            zero.loopsList().catch(() => undefined);
+          }
         }}
         onKeyDown={(e) => {
           // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.

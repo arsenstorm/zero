@@ -1518,18 +1518,25 @@ async function accountServer(req: Request, path: string): Promise<Response> {
 }
 
 const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
-const everyone = (message: Json) =>
-  sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
+const everyone = (message: Json) => {
+  for (const ws of sockets) {
+    if (ws.data.subscribed) {
+      send(ws, message);
+    }
+  }
+};
 // To each subscriber: with `macs`, the other Macs' rows too (federation.rs's board: an away Mac has none).
 const rowsFor = (ws: any) => [
   ...leads().map(row),
   ...(ws.data.macs ? macRows() : []),
 ];
-const board = () =>
-  sockets.forEach(
-    (ws) =>
-      ws.data.subscribed && send(ws, { event: "board", rows: rowsFor(ws) })
-  );
+const board = () => {
+  for (const ws of sockets) {
+    if (ws.data.subscribed) {
+      send(ws, { event: "board", rows: rowsFor(ws) });
+    }
+  }
+};
 
 // An issue's row as `zero issue` sets it, its steps from one before it (model.rs Issue::set, shortened).
 function issue(
@@ -2019,9 +2026,9 @@ const pads: MockPad[] = [
       .join("\n")}`,
   },
 ];
-pads.forEach((p, i) => {
+for (const [i, p] of pads.entries()) {
   p.updated = seconds(now()) - (i + 1) * 3600;
-});
+}
 const trashed: MockPad[] = [];
 const revisionOf = (text: string) =>
   Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
@@ -2223,9 +2230,10 @@ function padTool(tool: string, args: Json) {
       if (!folder) {
         throw new Error("folder needs folder");
       }
-      folder
-        .split("/")
-        .forEach((_, i, all) => padFolders.add(all.slice(0, i + 1).join("/")));
+      const steps = folder.split("/");
+      for (let i = 1; i <= steps.length; i += 1) {
+        padFolders.add(steps.slice(0, i).join("/"));
+      }
       everyone({ event: "pads" });
       return { folders: [...padFolders].sort() };
     }
@@ -3144,17 +3152,19 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   pause: (_ws, r) => {
-    r.sessions.forEach((id: string) => {
+    for (const id of r.sessions) {
       task(id).paused = true;
-    });
+    }
     board();
     return r.sessions;
   },
   unpause: (_ws, r) => {
-    r.sessions.forEach((id: string) => {
+    for (const id of r.sessions) {
       task(id).paused = false;
-      task(id).status === "idle" && drain(task(id));
-    });
+      if (task(id).status === "idle") {
+        drain(task(id));
+      }
+    }
     board();
     return r.sessions;
   },
@@ -3778,7 +3788,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockLink: (_ws, r) => {
     linkDown = !!r.down;
     if (linkDown) {
-      sockets.forEach((s) => s.close());
+      for (const s of sockets) {
+        s.close();
+      }
     }
     return null;
   },
@@ -3789,10 +3801,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const text =
       "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
     if (linkDown) {
-      sockets.forEach((s) => {
+      for (const s of sockets) {
         send(s, { event: "limited", text });
         s.close();
-      });
+      }
     }
     return null;
   },
@@ -3824,7 +3836,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // zerod starts again on the same port: every connection closes, and the page connects again.
   restart: () => {
-    setTimeout(() => sockets.forEach((s) => s.close()), 50);
+    setTimeout(() => {
+      for (const s of sockets) {
+        s.close();
+      }
+    }, 50);
     return { restarting: true };
   },
   ...fileOps,
@@ -4298,7 +4314,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         f.session === r.session &&
         (r.all === true || r.topics?.includes(f.topic))
     );
-    gone.forEach((f) => follows.splice(follows.indexOf(f), 1));
+    for (const f of gone) {
+      follows.splice(follows.indexOf(f), 1);
+    }
     everyone({ event: "following" });
     return { removed: gone.length };
   },

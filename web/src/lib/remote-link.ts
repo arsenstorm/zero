@@ -93,12 +93,14 @@ export function committed<T>(
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     tx.oncomplete = () => resolve(request.result as T);
-    tx.onabort = tx.onerror = () =>
+    const failed = () =>
       reject(
         request.error ??
           tx.error ??
           new Error("The browser's storage didn't keep it")
       );
+    tx.onabort = failed;
+    tx.onerror = failed;
   });
 }
 
@@ -500,7 +502,9 @@ class Link {
       // The relay's word, never zerod's: its limit ends the link, before or after up; any other isn't for Noise.
       if (typeof event.data === "string") {
         const said = limitIn(event.data);
-        relayLimit(said) && this.limit(said);
+        if (relayLimit(said)) {
+          this.limit(said);
+        }
         return;
       }
       const frame = new Uint8Array(event.data as ArrayBuffer);

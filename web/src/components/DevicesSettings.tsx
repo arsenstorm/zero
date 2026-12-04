@@ -20,14 +20,6 @@ import {
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 
-// To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
-const put = (text: string) =>
-  new Promise<void>((done, no) => {
-    copyWith(navigator.clipboard, text, (message) =>
-      no(new Error(message))
-    ).then(() => done());
-  });
-
 import { Confirm } from "./Confirm";
 import { Frame, InlineName, Section } from "./Settings";
 import { RowMenu } from "./ui/context-menu";
@@ -47,6 +39,14 @@ import {
 import { Icon } from "./ui/icon";
 import { button, control, field, ghost, more, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
+
+// To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
+const put = (text: string) =>
+  new Promise<void>((done, no) => {
+    copyWith(navigator.clipboard, text, (message) =>
+      no(new Error(message))
+    ).then(() => done());
+  });
 
 const ZERO_PAIR = /^zero:\/\/pair\?\S+/u;
 
@@ -1006,13 +1006,13 @@ function CheckCode({
 function QrCode({ text }: { text: string }) {
   const { size, data } = encode(text, { border: 0, ecc: "M" });
   let path = "";
-  data.forEach((row, y) =>
-    row.forEach((dark, x) => {
+  for (const [y, row] of data.entries()) {
+    for (const [x, dark] of row.entries()) {
       if (dark) {
         path += `M${x} ${y}h1v1h-1z`;
       }
-    })
-  );
+    }
+  }
   return (
     <svg
       aria-label="QR code of the link"

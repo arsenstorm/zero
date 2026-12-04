@@ -460,7 +460,8 @@ test("images sent with a message", async () => {
   // (nothing jumps as zerod's copy of the message replaces the one shown at once).
   await page.evaluate(() => {
     const w = window as any;
-    w.lost = w.placeheld = false;
+    w.lost = false;
+    w.placeheld = false;
     const look = () => {
       const box = document.querySelector<HTMLTextAreaElement>(
         "textarea[aria-label=Message]"
@@ -1330,11 +1331,11 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   }
   await effortIs("Medium");
   // New task's picks, kept in this browser, back to none for the tests after this one.
-  await page.evaluate(() =>
-    ["permissions", "model.claude", "effort.claude"].forEach((name) =>
-      localStorage.removeItem(`zero.${name}`)
-    )
-  );
+  await page.evaluate(() => {
+    for (const name of ["permissions", "model.claude", "effort.claude"]) {
+      localStorage.removeItem(`zero.${name}`);
+    }
+  });
 });
 
 // The account a task runs as, when its agent has more than one: another taken between turns, kept by zerod; during a
@@ -1601,7 +1602,7 @@ test("a task's account, between turns only", async () => {
                 })
               );
             } else if (message.event === "authed") {
-              labels.forEach((label, id) =>
+              for (const [id, label] of labels.entries()) {
                 socket.send(
                   JSON.stringify({
                     id,
@@ -1613,8 +1614,8 @@ test("a task's account, between turns only", async () => {
                       value: `sk-ant-check-${id}`,
                     },
                   })
-                )
-              );
+                );
+              }
             } else if (
               "id" in message &&
               answered.push(message.ok || message.error) === labels.length

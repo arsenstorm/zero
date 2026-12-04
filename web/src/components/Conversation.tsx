@@ -347,7 +347,8 @@ export function Conversation({
       return;
     }
     const idle =
-      window.requestIdleCallback ?? ((go: () => void) => setTimeout(go, 2000));
+      window.requestIdleCallback ??
+      ((idle: () => void) => setTimeout(idle, 2000));
     idle(readAhead);
   }, [edits]);
   // A task's page left: it keeps only its newest page.
@@ -489,13 +490,15 @@ export function Conversation({
       zero.markSeen(id);
     };
     const events = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
-    events.forEach((e) =>
-      document.addEventListener(e, touched, { passive: true })
-    );
+    for (const e of events) {
+      document.addEventListener(e, touched, { passive: true });
+    }
     window.addEventListener("focus", atEnd);
     document.addEventListener("visibilitychange", atEnd);
     return () => {
-      events.forEach((e) => document.removeEventListener(e, touched));
+      for (const e of events) {
+        document.removeEventListener(e, touched);
+      }
       window.removeEventListener("focus", atEnd);
       document.removeEventListener("visibilitychange", atEnd);
     };

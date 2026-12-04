@@ -34,7 +34,7 @@ export type Block =
   | { type: "answer"; item: Item }
   | { type: "step"; item: Item };
 
-export function blocks(items: Item[], working: boolean): Block[] {
+export function blocks(listed: Item[], working: boolean): Block[] {
   const out: Block[] = [];
   let work: Item[] = [];
   let start: number | undefined;
@@ -53,7 +53,7 @@ export function blocks(items: Item[], working: boolean): Block[] {
     work = [];
   };
   // The messages given to the agent: a held event (a paused task's) gives way to the later one it went in.
-  items = advised(items);
+  const items = advised(listed);
   const given = items.flatMap((item, index) =>
     item.kind.type === "user" && from(item.kind.text)
       ? [{ at: index, text: item.kind.text }]

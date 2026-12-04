@@ -21,7 +21,11 @@ const supported = () => typeof Notification !== "undefined";
 // "on" (allowed and wanted), "off" (allowed, turned off here), "ask" (not asked yet), "blocked", "unsupported".
 export type Permission = "on" | "off" | "ask" | "blocked" | "unsupported";
 const listeners = new Set<() => void>();
-const changed = () => listeners.forEach((l) => l());
+const changed = () => {
+  for (const l of listeners) {
+    l();
+  }
+};
 function permission(): Permission {
   if (!supported()) {
     return "unsupported";
@@ -123,7 +127,9 @@ export function useNotifications() {
     }
     const { alerts, cleared } = changes(last.current, rows, said.current);
     last.current = rows;
-    cleared.forEach(close);
+    for (const tag of cleared) {
+      close(tag);
+    }
     for (const alert of alerts) {
       // A worker's ask, told as its lead's: the click opens the worker, where its card is.
       const row = rows.find((r) => r.session === alert.session);

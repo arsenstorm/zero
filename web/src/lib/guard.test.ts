@@ -101,8 +101,11 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
       }
     }
   );
-  const fire = (name: string, event: any) =>
-    heard[name].forEach((run) => run(event));
+  const fire = (name: string, event: any) => {
+    for (const run of heard[name]) {
+      run(event);
+    }
+  };
   return { fire, fetched, drawn, state, window, kept };
 }
 const settle = () => new Promise((done) => setTimeout(done, 0));
