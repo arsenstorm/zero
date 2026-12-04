@@ -114,6 +114,41 @@ session("s-index", "Rebuild the search index", "waiting", [
   command: `bin/rails runner 'Search::Index.rebuild!(scope: Archive.where(created_at: 2.years.ago..), batch_size: 500, concurrency: 4, dry_run: false, notify: "ops@example.com", skip_callbacks: true)' --environment=production`,
   choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
 });
+// The conversation's rows (the Mac's Timeline): a command with output, one that failed, one running and printing; a
+// turn that ended on a failure with no answer; a worker's report, another task's message, Zero's note, quiet turns
+// folded; a message received, one the model never got. Long enough to scroll, for the way down.
+const cmd = (id: string, cmd: string, at: number, more: Record<string, unknown> = {}, status = "done") => ({ id, kind: { type: "command", command: cmd, cwd: "/Users/you/Zero", output: "", exitCode: status === "done" ? 0 : null, ...more }, status, at });
+session("s-rows", "Conversation rows", "working", [
+  { ...user("w1", "Run the suite, then tell me what the workers found.", minutes(60)), kind: { type: "user", text: "Run the suite, then tell me what the workers found.", delivery: { written: minutes(60), received: minutes(60) + 1000 } } },
+  cmd("w2", "cd web && bun test src", minutes(59), { description: "Run the unit tests", output: Array.from({ length: 40 }, (_, n) => `ok ${n + 1} - src/lib/case-${n + 1}.test.ts (a long line that runs past the box so it scrolls sideways, ${n * 37} ms)`).join("\n") + "\n" }),
+  cmd("w3", "python3 - <<'EOF'\nimport json\nprint(json.dumps({'ok': True}))\nEOF", minutes(58), { output: '{"ok": true}\n' }),
+  cmd("w4", "bin/rspec spec/checkout_spec.rb", minutes(57), { exitCode: 1, output: "F\n\nFailures:\n  1) checkout totals the cart\n     expected: 12\n          got: 10\n" }, "failed"),
+  cmd("w5", "zero note 'Suite run; one spec fails'", minutes(56)),
+  cmd("w5b", "git status --short", minutes(56)),
+  agent("w6", "The suite ran: **228 pass**, one spec fails in checkout. The workers are on it.", minutes(55)),
+  user("w7", "<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: **The parser is in.**\n\nIt reads `GFM` tables now.\n\n- 14 tests added\n- No change to the public API\n\n(It is session s-w-ui; reply with `zero send s-w-ui \"...\"`.)", minutes(50)),
+  cmd("w8", "git log --oneline -3", minutes(50), { output: "a1 parser\na2 tests\na3 docs\n" }),
+  agent("w9", "[zero: waiting]", minutes(49)),
+  user("w10", "<!-- from: s-w-beta -->\nWorker Docs looks stuck: no word for 10 minutes\n\nIts last step was `bun run build`.", minutes(45)),
+  agent("w11", "[zero: waiting]", minutes(44)),
+  user("w12", "<!-- from: zero -->\nScheduled: look at the checks again", minutes(40)),
+  agent("w13", "[zero: waiting]", minutes(39)),
+  user("w14", "<!-- from: s-spec -->\nThe checkout fix is on my branch `fix/cart-total`.\n\nRebase on it before you run the suite again:\n\n```\ngit rebase fix/cart-total\n```", minutes(35)),
+  agent("w15", "Rebased on the checkout fix. Running the suite again.", minutes(34)),
+  user("w16", "<!-- from: zero -->\nThe user moved this task under Ship the web slice (s-lead): you're its worker now, and you report to it.", minutes(33)),
+  agent("w16a", "[zero: waiting]", minutes(32)),
+  user("w17", "<!-- from: s-w-ui -->\nWorker Parser, level 2 finished: one more fix\n\n<!-- from: s-w-beta -->\nWorker Docs failed: the build broke\n\nSee the log.", minutes(31)),
+  agent("w17a", "Docs failed its build; I am looking at it.", minutes(30)),
+  { ...user("w18", "Try the deploy.", minutes(20)), kind: { type: "user", text: "Try the deploy.", delivery: { written: minutes(20), received: minutes(20) + 1000 } } },
+  { id: "w19", kind: { type: "reasoning", text: "The deploy needs the token." }, status: "done", at: minutes(19) },
+  cmd("w20", "bin/deploy staging", minutes(19), { exitCode: 2, output: "error: no token\n" }, "failed"),
+  agent("w21", "The deploy needs a token I do not have.", minutes(18), false),
+  { id: "w22", kind: { type: "notice", text: "The turn failed: Claude Code's process ended (exit 1). Its last lines: connection reset", error: true }, status: "done", at: minutes(18) },
+  { ...user("w23", "And this one never got there.", minutes(10)), kind: { type: "user", text: "And this one never got there.", delivery: { written: minutes(10), lost: minutes(10) + 1000 } } },
+  user("w24", "Run the long build.", minutes(2)),
+  agent("w25", "Building now; it prints as it goes.", minutes(2), false),
+  cmd("w26", "bun run build", minutes(1), { description: "Build the site", output: "vite v7 building for production...\ntransforming (412) src/routes/t.$id.tsx\n" }, "running"),
+]);
 session("s-readme", "Tidy the README", "idle", [
   withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one:", minutes(90)), "/Users/you/Zero/screenshot.png"),
   command("r2", "wc -l README.md", minutes(89)),
