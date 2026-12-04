@@ -558,7 +558,7 @@ const placeOf = (u: Unlock, signing: string) => ({
 });
 
 /** Whether the signed-in passkey keeps a Secret Key for that machine: then Join uses it, with no key typed. */
-export const keeps = (signing: string) => !!unlock?.wraps[signing];
+export const passkeyKeeps = (signing: string) => !!unlock?.wraps[signing];
 
 /** What the page says once a removed passkey had kept Secret Keys: the machines (as their rows name them) to give a
  *  New Secret Key, as removing it doesn't take back the keys it opened. Null when it kept none. */

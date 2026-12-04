@@ -23,7 +23,6 @@ import {
   type Hold,
   type Kept,
   keepSecretKey,
-  keeps,
   keptHere,
   type Machine,
   machines,
@@ -31,6 +30,7 @@ import {
   notAllowed,
   otherAccount,
   type Passkey,
+  passkeyKeeps,
   passkeys,
   rekeep,
   removedNotice,
@@ -1502,7 +1502,7 @@ function SignedIn({
   // How this browser reaches a machine: joined to it (with its Secret Key or not), else only listed.
   const reach = (m: Machine) => {
     if (m !== thisMac) {
-      return keeps(m.signing)
+      return passkeyKeeps(m.signing)
         ? "Your passkey unlocks it"
         : "Not joined from this browser";
     }
@@ -1815,7 +1815,7 @@ function JoinButton({
 }) {
   const [joining, setJoining] = useState(false);
   const joinIt = useCallback(() => {
-    if (!keeps(machine.signing)) {
+    if (!passkeyKeeps(machine.signing)) {
       return join(machine);
     }
     setJoining(true);

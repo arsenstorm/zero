@@ -81,7 +81,8 @@ export async function joinKept(
     if (e instanceof Error && e.message === KEY_REFUSED) {
       await dropKeys(machine.signing, true);
       throw new Error(
-        "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit"
+        "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit",
+        { cause: e }
       );
     }
     throw e;

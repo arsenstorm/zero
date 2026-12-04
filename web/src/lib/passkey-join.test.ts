@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import {
   keepKey,
-  keeps,
   keptKey,
   type Machine,
+  passkeyKeeps,
   removedNotice,
   signIn,
   signInWithPasskey,
@@ -31,10 +31,10 @@ const place = (signing: string) => ({
 const calls: { path: string; body: Record<string, unknown> }[] = [];
 let answers: Record<string, () => Response> = {};
 const real = { fetch: globalThis.fetch, pkc: globalThis.PublicKeyCredential };
-globalThis.fetch = (async (url: string, init?: RequestInit) => {
-  const path = url.replace("/api/auth", "").split("?")[0];
+globalThis.fetch = ((url: string, init?: RequestInit) => {
+  const [path] = url.replace("/api/auth", "").split("?");
   calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : {} });
-  return answers[path]?.() ?? Response.json({});
+  return Promise.resolve(answers[path]?.() ?? Response.json({}));
 }) as typeof fetch;
 (globalThis as Record<string, unknown>).PublicKeyCredential = {
   parseRequestOptionsFromJSON: (o: object) => ({ ...o }),
@@ -85,15 +85,16 @@ test("a passkey sign-in asks for PRF, posts no extension results, and opens only
   const blob = await sealed(SYMBOLS, "s-a");
   // The same blob listed under another machine: the AAD refuses it there.
   await passkeyIn({ "s-a": blob, "s-moved": blob });
-  const first = (
-    asked?.publicKey?.extensions as { prf: { eval: { first: Uint8Array } } }
-  ).prf.eval.first;
+  const extensions = asked?.publicKey?.extensions as unknown as {
+    prf: { eval: { first: Uint8Array } };
+  };
+  const { first } = extensions.prf.eval;
   expect([...first]).toEqual([...(await prfSalt())]);
   const posted = calls.find((c) => c.path === "/passkey/verify-authentication");
   const response = posted?.body.response as Record<string, unknown>;
   expect(response.clientExtensionResults).toEqual({});
   expect(JSON.stringify(posted?.body)).not.toContain("prf");
-  expect(keeps("s-a")).toBe(true);
+  expect(passkeyKeeps("s-a")).toBe(true);
   expect(await keptKey("s-a")).toBe(`Z1${SYMBOLS}`);
   expect(await keptKey("s-moved")).toBeNull();
   expect(await keptKey("s-none")).toBeNull();
@@ -110,19 +111,19 @@ test("a key the machine took is kept with the passkey; a stale sign-in keeps not
   answers["/zero/wrap"] = () =>
     Response.json({ code: "SESSION_NOT_FRESH" }, { status: 403 });
   await keepKey(SYMBOLS, "s-c");
-  expect(keeps("s-b")).toBe(false);
+  expect(passkeyKeeps("s-b")).toBe(false);
 });
 
 test("no PRF from the passkey, or a password sign-in after: no wrap key, nothing kept", async () => {
   withPrf = false;
   await passkeyIn({ "s-a": await sealed(SYMBOLS, "s-a") });
   withPrf = true;
-  expect(keeps("s-a")).toBe(false);
+  expect(passkeyKeeps("s-a")).toBe(false);
   await keepKey(SYMBOLS, "s-a");
   expect(calls.some((c) => c.path === "/zero/wrap")).toBe(false);
   await passkeyIn({ "s-a": await sealed(SYMBOLS, "s-a") });
   await signIn("a@b.c", "password");
-  expect(keeps("s-a")).toBe(false);
+  expect(passkeyKeeps("s-a")).toBe(false);
 });
 
 test("Join with the kept key: refused drops this passkey's blob; a timeout drops nothing; unopened sends no proof", async () => {
@@ -139,14 +140,14 @@ test("Join with the kept key: refused drops this passkey's blob; a timeout drops
   expect(tried).toEqual([`Z1${SYMBOLS}`]);
   const drop = calls.find((c) => c.path === "/zero/wrap/drop");
   expect(drop?.body).toEqual({ credentialID: "cred-1", signing: "s-a" });
-  expect(keeps("s-a")).toBe(false);
+  expect(passkeyKeeps("s-a")).toBe(false);
 
   await passkeyIn({ "s-a": blob });
   const silent = () =>
     Promise.reject(new Error("That machine didn't answer in time"));
   await expect(joinKept(machine("s-a"), silent)).rejects.toThrow("in time");
   expect(calls.some((c) => c.path === "/zero/wrap/drop")).toBe(false);
-  expect(keeps("s-a")).toBe(true);
+  expect(passkeyKeeps("s-a")).toBe(true);
 
   await passkeyIn({ "s-x": blob });
   tried.length = 0;
