@@ -51,10 +51,17 @@ test("an agent can be started only with its CLI found and an account signed in",
   ).toEqual(["claude"]);
   expect(
     startable({
+      accounts: { signins: [account("opencode"), account("claude")] },
+      models: { opencode: models, claude: models },
+    })
+  ).toEqual(["claude", "opencode"]);
+  // Codex is never offered, signed in and found or not.
+  expect(
+    startable({
       accounts: { signins: [account("codex"), account("claude")] },
       models: { codex: models, claude: models },
     })
-  ).toEqual(["claude", "codex"]);
+  ).toEqual(["claude"]);
   // A CLI without an account (or one still being signed in), and an account without a CLI: neither.
   expect(
     startable({
@@ -102,8 +109,5 @@ test("zerod's word on the CLIs it found is taken over the models' guess; an olde
     })
   ).toEqual(["claude"]);
   // No `found`: the guess.
-  expect(startable({ ...state, accounts: { signins } })).toEqual([
-    "claude",
-    "codex",
-  ]);
+  expect(startable({ ...state, accounts: { signins } })).toEqual(["claude"]);
 });

@@ -29,6 +29,9 @@ export function runningBy(
 
 // Every agent Zero knows, in the one order its lists use.
 export const agents: Provider[] = ["claude", "codex", "opencode"];
+// The agents a task may start with or continue as. Codex is left out for now (the user, 2026-12-04): its tasks and
+// accounts still show, it is never offered.
+const offered = agents.filter((p) => p !== "codex");
 
 // The agents this machine can really start a task with, in that order: its CLI found AND an account of it signed in.
 // The one answer for every place that offers another agent (a task's selector, "Continue with …"). Unknown until both
@@ -41,7 +44,7 @@ export function startable(state: {
   models: Partial<Record<Provider, unknown[]>>;
 }): Provider[] {
   const found = state.accounts?.found;
-  return agents.filter(
+  return offered.filter(
     (p) =>
       (found ? !!found[p] : !!state.models[p]?.length) &&
       !!state.accounts?.signins.some((s) => s.cli === p && !s.pending)
