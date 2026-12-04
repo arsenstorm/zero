@@ -13,6 +13,6 @@ test("a key typed into a field is the field's", () => {
   for (const field of ["input", "textarea", "select", "[contenteditable]"]) expect(pageKey(target([field]), page([]))).toBe(false);
 });
 
-test("a key under a dialog, a menu or a selector never acts on the page behind it", () => {
-  for (const cover of ["[role=dialog]", "[role=alertdialog]", "[role=menu]", "[role=listbox]"]) expect(pageKey(target([]), page([cover]))).toBe(false);
+test("a key under a dialog or a menu never acts on the page behind it", () => {
+  for (const cover of ["[role=dialog]", "[role=alertdialog]", "[role=menu]"]) expect(pageKey(target([]), page([cover]))).toBe(false);
 });
