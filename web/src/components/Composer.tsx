@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 const AddMenu = lazy(() => import("./AddMenu"));
 import { compact, namedIn, naming, removed, shifted, tokenOf } from "../lib/tokens";
 import { keys, pressed } from "../lib/keys";
+import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
@@ -174,6 +175,32 @@ export function Composer({
 
   // The words as `put` last left them (its images' tokens added): what `take` takes back.
   const given = useRef("");
+  // Typing with nothing focused goes into the box, as on the Mac: the box takes the focus in keydown, its caret at
+  // the end, and the key's own default types it (lib/typing.ts decides; build-dev/web/mac-typing.md has the Mac's rule).
+  useEffect(() => {
+    if (disabled) return;
+    const key = (e: KeyboardEvent) => {
+      const el = box.current;
+      const active = document.activeElement;
+      if (e.defaultPrevented || !el || el.readOnly) return;
+      const goes = keyGoes(
+        { key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, composing: e.isComposing },
+        {
+          field: !!(e.target as HTMLElement).closest?.(FIELDS) || !!active?.closest(FIELDS),
+          control: !!active?.matches(CONTROLS),
+          cover: !!document.querySelector(COVERS),
+          steps: !!session,
+          picks: document.querySelectorAll("[data-ask] ol > li").length,
+        },
+      );
+      if (goes !== "composer") return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [disabled, session]);
+
   useImperativeHandle(ref, () => ({
     put(words, images) {
       const back = images.map(({ path, preview }) => byPath(path, preview));
