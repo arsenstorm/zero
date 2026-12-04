@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { pageKey } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
 import { taskOrder, useView } from "../lib/order";
@@ -87,9 +88,8 @@ export function TaskSteps({ id }: { id: string }) {
   useEffect(() => {
     if (!shown) return;
     const key = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
       // Not while typing, nor over a menu or dialog.
-      if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]")) return;
+      if (!pageKey(e.target as HTMLElement, document)) return;
       const step = pressed(e, keys.nextTask.chord) ? 1 : pressed(e, keys.previousTask.chord) ? -1 : 0;
       if (!step) return;
       e.preventDefault();
