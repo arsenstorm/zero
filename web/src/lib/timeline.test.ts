@@ -480,10 +480,15 @@ test("Continue with … is offered only for another agent this machine can start
     accounts: { signins: [account("claude")] },
     models: { claude: models },
   });
-  const two = startable({
-    accounts: { signins: [account("claude"), account("codex")] },
-    models: { claude: models, codex: models },
-  });
+  // Codex is never startable now (lib/agents `offered`), so it is never offered to continue a task.
+  expect(
+    startable({
+      accounts: { signins: [account("claude"), account("codex")] },
+      models: { claude: models, codex: models },
+    })
+  ).toEqual(["claude"]);
+  // carryOns itself, given two startable agents.
+  const two = ["claude", "codex"];
   expect(carryOns("claude", one)).toEqual([]);
   expect(
     carryOns("claude", two).map((p) => `Continue with ${providerName[p]}`)
