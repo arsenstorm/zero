@@ -156,7 +156,7 @@ async fn relayed(
     if path.starts_with("/push/") {
         let mut body = vec![0; length];
         read.read_exact(&mut body).await.unwrap();
-        let refused = refusing.fetch_update(std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst, |n| n.checked_sub(1));
+        let refused = refusing.try_update(std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst, |n| n.checked_sub(1));
         if refused.is_ok() {
             let _ = write.write_all(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
             return;
