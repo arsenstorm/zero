@@ -146,3 +146,7 @@ export function delivered(items: Step[], now = Date.now()): Record<string, Said[
   }
   return lines;
 }
+
+// zerod's refusal to take a message off the queue because it is there no more (send.rs `unqueue`): it went to the
+// agent already. Any other refusal is the user's to know.
+export const sentOn = (e: unknown) => /queued/i.test(e instanceof Error ? e.message : String(e));

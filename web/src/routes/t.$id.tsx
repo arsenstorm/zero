@@ -22,7 +22,7 @@ import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { shownState, taskGone } from "../lib/board";
 import { workerState } from "../lib/sidebar";
 import { forTask, type Kept } from "../lib/kept";
-import { taskDraft } from "../lib/message";
+import { sentOn, taskDraft } from "../lib/message";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
 import {
@@ -157,7 +157,19 @@ function TaskPage() {
   }, [id]);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
-    if (await zero.unqueue(id, item.id)) await withImages(item);
+    if (await unqueue(item, "take back")) await withImages(item);
+  }
+  // Off the queue; false when it isn't. Sent on already is no news (its message is on the page); any other
+  // refusal (the link down) is said, as the row comes back.
+  async function unqueue(item: Queued, what: string) {
+    setQueueError(null);
+    try {
+      await zero.call("unqueue", { session: id, item: item.id });
+      return true;
+    } catch (e) {
+      if (!sentOn(e)) said(what)(e);
+      return false;
+    }
   }
   // Words and their images into the box, each image's preview fetched when this browser has none.
   async function withImages(item: { text: string; images?: string[] }) {
@@ -315,7 +327,7 @@ function TaskPage() {
                   working={busy}
                   steer={steer}
                   edit={edit}
-                  remove={(item) => zero.unqueue(id, item.id)}
+                  remove={(item) => unqueue(item, "delete")}
                   release={() => {
                     setQueueError(null);
                     zero.release(id).catch(said("send"));

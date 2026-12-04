@@ -1667,6 +1667,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const s = sessions.get(r.session);
     const gone = s?.queue?.find((q: Json) => q.id === r.item);
     if (!s || !gone) throw new Error("It isn't queued: Zero sent it on already");
+    // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
+    if (/can't unqueue/i.test(gone.text)) throw new Error("its agent isn't answering");
     s.queue = s.queue.filter((q: Json) => q !== gone);
     if (!s.queue.length) s.held = false;
     board();

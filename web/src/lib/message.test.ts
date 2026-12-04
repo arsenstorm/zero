@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { held, padTitle, quoted, sendButton, afterRefusal, givenBack, keptWith, taskDraft } from "./message";
+import { held, padTitle, quoted, sendButton, afterRefusal, givenBack, keptWith, sentOn, taskDraft } from "./message";
 
 test("a quote puts each line after > and leaves room for the reply", () => {
   expect(quoted("One\n\nTwo")).toBe("> One\n> \n> Two\n\n");
@@ -93,4 +93,10 @@ test("a message the model has says Received and what came since, by time; one it
   expect(lines.u1.find((p) => p.text === "1 pad write")?.pad).toBe("zero://pad/p1");
   expect(lines.u2).toEqual([{ text: "Received" }]);
   expect(lines.u3).toEqual([{ text: "The model never got this message" }]);
+});
+
+test("a queued message gone to the agent already is told from another refusal", () => {
+  expect(sentOn(new Error("That message isn't queued any more"))).toBe(true);
+  expect(sentOn(new Error("Nothing is queued"))).toBe(true);
+  expect(sentOn(new Error("Zero isn't connected"))).toBe(false);
 });
