@@ -512,15 +512,13 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
           Zero couldn't stop it: {stopError}
         </p>
       )}
-      {/* One button, Stop and then Close: the focus stays on it as the run ends. */}
-      {(ask.state === "running" || ask.state === "answered") && (
+      {/* aria-disabled, not disabled: a disabled button drops the focus. Ended, the card is gone: no Close. */}
+      {ask.state === "running" && (
         <button
           ref={carry}
           type="button"
-          // aria-disabled, not disabled: a disabled button drops the focus.
-          aria-disabled={(ask.state === "running" && stopping) || undefined}
+          aria-disabled={stopping || undefined}
           onClick={() => {
-            if (ask.state !== "running") return (remember(), zero.putAway(ask.id));
             if (stopping) return;
             setStopping(true);
             setStopError(null);
@@ -531,7 +529,7 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
           }}
           className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         >
-          {ask.state === "running" ? "Stop" : "Close"}
+          Stop
         </button>
       )}
     </>

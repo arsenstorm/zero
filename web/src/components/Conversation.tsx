@@ -140,16 +140,40 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
       document.removeEventListener("visibilitychange", atEnd);
     };
   }, [conversation.id, answer]);
-  // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it.
+  // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it. Growing as
+  // what's docked under it leaves (an ask answered, a run ended), the words keep their place, as on the Mac (its
+  // `room`): the page keeps the height it had, what comes next fills that room, and it's given back once scrolled
+  // further from the end than it is tall.
+  const page = useRef<HTMLDivElement>(null);
+  const room = useRef(0);
+  const giveBack = () => {
+    room.current = 0;
+    if (page.current) page.current.style.minHeight = "";
+  };
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    let was = el.clientHeight;
+    let win = innerHeight;
     const keep = new ResizeObserver(() => {
+      const grew = el.clientHeight - was;
+      // ponytail: the window's own height unchanged means the foot shrank; a foot that shrinks as the window resizes
+      // is missed (the words then move with it, as before).
+      if (grew > 0 && pinned.current && win === innerHeight && page.current) {
+        // Added to room still held (a run ended, then the next ask answered); filled since, it only counts for more.
+        room.current += grew;
+        page.current.style.minHeight = `${page.current.offsetHeight + grew}px`;
+      }
+      // The foot growing again (the next ask's card) takes its room back first.
+      else if (grew < 0 && room.current) giveBack();
+      was = el.clientHeight;
+      win = innerHeight;
       if (pinned.current) el.scrollTop = el.scrollHeight;
     });
     keep.observe(el);
     return () => keep.disconnect();
   }, []);
+  useEffect(giveBack, [conversation.id]);
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, its items loaded first and straight there.
   const go = async (id: string) => {
@@ -174,12 +198,14 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
       ref={scroller}
       onScroll={(e) => {
         const el = e.currentTarget;
-        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+        pinned.current = below < 40;
+        if (room.current && below >= room.current) giveBack();
       }}
       className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
     >
       {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
-      <div className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6 [&>[data-rewind=conversation]~*]:opacity-40`}>
+      <div ref={page} className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6 [&>[data-rewind=conversation]~*]:opacity-40`}>
         {earlier > 0 && (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
             <Icon name="loader" className="size-4 animate-spin text-faint" />

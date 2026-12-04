@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { backoff, type BoardRow, linkLost, markWaits, sessionId, shortId, workspaceId, zero } from "./zero";
+import { backoff, type BoardRow, inInbox, linkLost, markWaits, sessionId, shortId, showsRun, workspaceId, zero } from "./zero";
 
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
@@ -475,4 +475,12 @@ test("a workspace shown that the machine no longer lists gives way to Zero's own
   expect(shownWorkspace("gone", [{ id: "site", name: "Site" }])).toBe("site");
   // Not read yet: nothing to check it against.
   expect(shownWorkspace("gone", [])).toBe("gone");
+});
+
+test("a run that ended leaves the dock and the inbox at once, however it ended", () => {
+  const run = (state: string, status?: string) => ({ id: "r1", kind: "run", state, status, options: [] }) as never;
+  expect(showsRun(run("running"), [])).toBe(true);
+  expect(showsRun(run("pending"), ["r1"])).toBe(true);
+  for (const status of [undefined, "stopped", "timeout", "lost"]) expect(inInbox(run("answered", status), ["r1"])).toBe(false);
+  expect(inInbox(run("declined"), ["r1"])).toBe(false);
 });

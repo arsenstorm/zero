@@ -1030,14 +1030,10 @@ class Zero {
         return this.change(message.session, message.seq, message.change);
       case "asks": {
         const asks: Ask[] = message.asks ?? [];
-        // Running when the page came (a reload, a tab opened mid-run): its card stays as it ends.
-        for (const a of asks) if (a.kind === "run" && a.state === "running") this.keepRun(a.id);
         return this.set({ asks });
       }
       case "ask": {
         const ask = message.ask as Ask;
-        // Seen running (picked on the Mac, or in another tab): its card stays as it ends.
-        if (ask.kind === "run" && ask.state === "running") this.keepRun(ask.id);
         // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
         const asks = this.truth.asks.some((a) => a.id === ask.id)
           ? this.truth.asks.map((a) => (a.id === ask.id ? { ...ask, output: ask.output || a.output } : a))
@@ -1317,7 +1313,7 @@ class Zero {
   private keepRun(ask: string) {
     if (!this.truth.ran.includes(ask)) this.set({ ran: [...this.truth.ran, ask] });
   }
-  // A run's card put away.
+  // A run's pick taken back: its card is the waiting one again.
   putAway = (ask: string) => this.set({ ran: this.truth.ran.filter((id) => id !== ask) });
   answer = (ask: string, option: number, text: string) => this.answering(ask, this.call("answerAsk", { ask, option, text }), true);
   reply = (ask: string, text: string) => this.answering(ask, this.call("reply", { ask, text }), true);
@@ -1621,9 +1617,11 @@ export const answersHere = (ask: Pick<Ask, "createdAt">, s: Pick<State, "relayed
   return s.pairedAt != null && s.pairedAt < Math.floor(asked);
 };
 // An ask that waits on the user's answer: not a note or a message, which only tell.
-// A run under way, or one picked here and not yet put away: its card shows its output (declined, it has none).
+// A run under way, or one picked here and about to start: its card shows its output. Ended (ran, failed, stopped,
+// timed out, lost), it's final and leaves at once, as on the Mac (DockSlot: `!state.isFinal`); its step in the
+// conversation says how it ended.
 export const showsRun = (ask: Ask, ran: string[]) =>
-  ask.kind === "run" && (ask.state === "running" || ((ask.state === "pending" || ask.state === "answered") && ran.includes(ask.id)));
+  ask.kind === "run" && (ask.state === "running" || (ask.state === "pending" && ran.includes(ask.id)));
 export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "note" && ask.kind !== "message";
 // What the Inbox lists and counts, one source for both (the Mac counts every ask not yet final): the waiting ones and
 // the runs still showing.
