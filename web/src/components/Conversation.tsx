@@ -529,10 +529,10 @@ export function Conversation({
         win === innerHeight &&
         (pinned.current || (grew < 0 && room.current))
       ) {
-        const held = Number.parseFloat(at.style.minHeight) || 0;
+        const holding = Number.parseFloat(at.style.minHeight) || 0;
         at.style.minHeight = "";
         const natural = at.offsetHeight;
-        const next = Math.max(held, natural) + grew;
+        const next = Math.max(holding, natural) + grew;
         at.style.minHeight = next > natural ? `${next}px` : "";
         room.current = Math.max(0, next - natural);
       }
@@ -721,7 +721,7 @@ export function Conversation({
       <div
         // Its top fades under the bar over 28 px: there's more above. The scrollbar's room is kept on both sides, so
         // the column never moves as the page starts to scroll, and stays centred over the composer.
-        className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none]"
         onScroll={(e) => {
           const el = e.currentTarget;
           const below = el.scrollHeight - el.scrollTop - el.clientHeight;
