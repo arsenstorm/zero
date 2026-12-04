@@ -185,25 +185,7 @@ function TaskPage() {
   // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
   // out of the box if it's still as it came back.
   const navigate = useNavigate();
-  const [undoable, setUndoable] = useState<{
-    task: string;
-    undo?: string | null;
-    conversation: boolean;
-    text: string;
-  } | null>(null);
-  // Its 6 s wait while the pointer or the focus is on it, and start again as they leave.
-  const [holding, setHolding] = useState(false);
-  useEffect(() => {
-    if (!undoable || holding) {
-      return;
-    }
-    const gone = setTimeout(() => setUndoable(null), 6000);
-    return () => clearTimeout(gone);
-  }, [undoable, holding]);
-  // Another task opened: the undo was the last one's (dropped before this render shows).
-  if (undoable && undoable.task !== id) {
-    setUndoable(null);
-  }
+  const [undoable, setUndoable, setHolding] = useUndoable(id);
   const rewinds: Rewinds = {
     rewound(text, choice) {
       const toConversation = choice !== "files";
@@ -563,6 +545,30 @@ function dockedOver(cards: number, stripped: boolean) {
     return "composer";
   }
   return stripped ? "narrow card" : "card";
+}
+
+// The rewind that can be undone, for `id`'s page: gone after 6 s, a wait held while the pointer or the focus is on its
+// notice (`setHolding`) and started again as they leave.
+function useUndoable(id: string) {
+  const [undoable, setUndoable] = useState<{
+    task: string;
+    undo?: string | null;
+    conversation: boolean;
+    text: string;
+  } | null>(null);
+  const [holding, setHolding] = useState(false);
+  useEffect(() => {
+    if (!undoable || holding) {
+      return;
+    }
+    const gone = setTimeout(() => setUndoable(null), 6000);
+    return () => clearTimeout(gone);
+  }, [undoable, holding]);
+  // Another task opened: the undo was the last one's (dropped before this render shows).
+  if (undoable && undoable.task !== id) {
+    setUndoable(null);
+  }
+  return [undoable, setUndoable, setHolding] as const;
 }
 
 // A worker: its own state on its lead's row; a lead: its row's.
