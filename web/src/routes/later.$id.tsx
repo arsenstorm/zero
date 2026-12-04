@@ -11,6 +11,8 @@ import { Skeleton } from "../components/ui/skeleton";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 
+const HTTPS = /^https?:\/\//u;
+
 export const Route = createFileRoute("/later/$id")({
   component: LaterItemPage,
 });
@@ -169,7 +171,7 @@ function Item({ id }: { id: string }) {
                       {item.links.map((link) => (
                         // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
                         <li className="truncate pb-1" key={link}>
-                          {/^https?:\/\//u.test(link) ? (
+                          {HTTPS.test(link) ? (
                             <Anchor
                               className="decoration-faint font-medium underline decoration-dashed underline-offset-4"
                               href={link}

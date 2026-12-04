@@ -9,6 +9,9 @@ import { Logo } from "./Logo";
 import { Icon } from "./ui/icon";
 import { field, primary } from "./ui/look";
 
+const TRAILING_PERIOD = /\.?$/u;
+const ZERO_PAIR = /^zero:\/\/pair\?(.+)$/u;
+
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
 export function Pairing() {
@@ -68,7 +71,7 @@ function WithLink() {
   );
   const alert = refused && (
     <p className="text-red text-sm text-pretty" role="alert">
-      {refused.replace(/\.?$/u, ".")}
+      {refused.replace(TRAILING_PERIOD, ".")}
     </p>
   );
   // zerod prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
@@ -185,7 +188,7 @@ function PasteLink({ cant }: { cant: boolean }) {
     event.preventDefault();
     const query = String(new FormData(event.currentTarget).get("link") ?? "")
       .trim()
-      .match(/^zero:\/\/pair\?(.+)$/u)?.[1];
+      .match(ZERO_PAIR)?.[1];
     if (!query) {
       return setWrong(true);
     }
@@ -233,7 +236,8 @@ function WithCode() {
   const [code, setCode] = useState("");
   const [pairing, setPairing] = useState(false);
   const [tried, setError] = useState<string | null>(null);
-  const error = tried ?? (refused ? refused.replace(/\.?$/u, ".") : null);
+  const error =
+    tried ?? (refused ? refused.replace(TRAILING_PERIOD, ".") : null);
   const [again, setAgain] = useState<Again | null>(null);
   // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
   const field = useRef<HTMLInputElement>(null);

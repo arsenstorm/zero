@@ -1,5 +1,7 @@
 import { toolName } from "./words";
 
+const QUEUED = /queued/iu;
+
 // A message as a quote, as the Mac's DraftBox.quote: each line after "> ", room after it for the reply.
 export const quoted = (text: string) =>
   `${text
@@ -192,4 +194,4 @@ export function delivered(items: Step[]): Record<string, Said[]> {
 // zerod's refusal to take a message off the queue because it is there no more (send.rs `unqueue`): it went to the
 // agent already. Any other refusal is the user's to know.
 export const sentOn = (e: unknown) =>
-  /queued/iu.test(e instanceof Error ? e.message : String(e));
+  QUEUED.test(e instanceof Error ? e.message : String(e));

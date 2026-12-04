@@ -23,6 +23,8 @@ import { address, mention, slugOf } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
 import { Picture, TickBox } from "./Prose";
 
+const TASK_BOX = /^\[( |x)?\]\s$/u;
+
 // A task's box beside its words, both on the first line's baseline: the box sits as it does in the read text.
 function TaskView({ node, updateAttributes }: NodeViewProps) {
   const checked = !!node.attrs.checked;
@@ -165,7 +167,7 @@ export default function PadEditor(props: PadEditorProps) {
         addInputRules() {
           return [
             new InputRule({
-              find: /^\[( |x)?\]\s$/u,
+              find: TASK_BOX,
               handler: ({ state, range, match, chain }) => {
                 const item = state.selection.$from.node(-1);
                 const list = state.selection.$from.node(-2);

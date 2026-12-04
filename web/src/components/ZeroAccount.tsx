@@ -64,6 +64,8 @@ import { Icon } from "./ui/icon";
 import { button, control, dangerSoft, field, ghost, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
+const LEADING_HASH = /^#/u;
+
 // Settings › Zero account, and /account on its own (the mail's links open it in any browser, paired or not): only where
 // the page has an account server beside it (build-dev/web/accounts-plan.md, section 0). A website account: e-mail and
 // password, passkeys, a backup code. This Mac attaches after sign-in; the Secret Key is made then, shown once, and
@@ -243,7 +245,7 @@ const out: Step = { kind: "out" };
 
 /** A link from the mail: its token is in the fragment, so it reaches no server log. */
 function fromLink(hash: string): Step | null {
-  const fields = new URLSearchParams(hash.replace(/^#/u, ""));
+  const fields = new URLSearchParams(hash.replace(LEADING_HASH, ""));
   const verify = fields.get("verify");
   const reset = fields.get("reset");
   return verify

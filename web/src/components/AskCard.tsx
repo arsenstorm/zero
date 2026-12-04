@@ -22,6 +22,12 @@ import {
 import { Linked } from "./Prose";
 import { Icon } from "./ui/icon";
 
+const ANSWER_IT_IN_ZERO =
+  /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/u;
+const TRAILING_ELLIPSIS = /(…|\.\.\.)$/u;
+const TRAILING_NEWLINE = /\n$/u;
+const ELLIPSIS_END = /…|\.\.\.$/u;
+
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) =>
   option.endsWith("…") || option.endsWith("...");
@@ -464,10 +470,7 @@ export function One({
   const ended = left === 0;
   // zerod's body ends with the sentence the card says in its place (below).
   const body = ask.onThisMachine
-    ? ask.body.replace(
-        /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/u,
-        ""
-      )
+    ? ask.body.replace(ANSWER_IT_IN_ZERO, "")
     : ask.body;
 
   const pick = (index: number) => {
@@ -786,7 +789,7 @@ function Answers({
       onClick={() => pick(index)}
       type="button"
     >
-      {options[index].replace(/(…|\.\.\.)$/u, "")}
+      {options[index].replace(TRAILING_ELLIPSIS, "")}
     </button>
   );
   return (
@@ -829,7 +832,7 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
       el.scrollTop = el.scrollHeight;
     }
   }, [ask.output]);
-  const output = ask.output?.replace(/\n$/u, "") ?? "";
+  const output = ask.output?.replace(TRAILING_NEWLINE, "") ?? "";
   return (
     <>
       <pre
@@ -948,7 +951,7 @@ function Words({
     >
       {number && <Key chosen={false} number={number} />}
       <input
-        aria-label={placeholder.replace(/…|\.\.\.$/u, "")}
+        aria-label={placeholder.replace(ELLIPSIS_END, "")}
         // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
         // the keyboard would rise over the card.
         autoFocus={

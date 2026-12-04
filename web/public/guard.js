@@ -130,10 +130,9 @@
 
   const missing =
     /dynamically imported module|module script|Importing a module script failed|Unable to preload CSS/iu;
+  const URL_IN_TEXT = /https?:\/\/\S+/gu;
   const named = (message) =>
-    (String(message).match(/https?:\/\/\S+/gu) ?? [])
-      .map(asset)
-      .filter(Boolean);
+    (String(message).match(URL_IN_TEXT) ?? []).map(asset).filter(Boolean);
   // A script or stylesheet tag of the page's own that didn't load (a missing file answered as HTML is refused too).
   addEventListener(
     "error",

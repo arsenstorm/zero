@@ -74,6 +74,8 @@ import {
 import { Skeleton, useRead } from "./ui/skeleton";
 import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
 
+const TASK_ID_PATH = /^\/t\/([^/]+)/u;
+
 // The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
 // pointer has rested 450 ms on a row.
 const peekCard = () => import("./Peek");
@@ -168,7 +170,7 @@ export function Sidebar() {
   const byUrgency = byOrder(sort);
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({
-    select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/u)?.[1],
+    select: (s) => s.location.pathname.match(TASK_ID_PATH)?.[1],
   });
   const at = open ? placeOf(tasks, open) : null;
   // This Mac's tasks: the workspace shown first, the open task's row held where it was when it opened (lib/order.ts);

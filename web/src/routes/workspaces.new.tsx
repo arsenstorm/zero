@@ -15,6 +15,8 @@ import {
 import { setDraft } from "../lib/draft";
 import { errorText, zero } from "../lib/zero";
 
+const NUMBER_SUFFIX = /-\d$/u;
+
 export const Route = createFileRoute("/workspaces/new")({
   component: NewWorkspace,
 });
@@ -98,7 +100,9 @@ function NewWorkspace() {
             <div className={well}>
               {workspaceIcons.map((icon) => (
                 <button
-                  aria-label={icon.replace(/-\d$/u, "").replaceAll("-", " ")}
+                  aria-label={icon
+                    .replace(NUMBER_SUFFIX, "")
+                    .replaceAll("-", " ")}
                   aria-pressed={glyph === icon}
                   className={cell}
                   key={icon}

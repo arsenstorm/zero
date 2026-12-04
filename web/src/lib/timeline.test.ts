@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { stamp } from "./timeline";
 
+const OCT_PM = /^Oct 7\D+5:39 PM$/u;
+const OCT_7_DATE = /^Oct 7, 2025\D+5:39 PM$/u;
+
 test("a stamp says the day only before today, and the year only before this year", () => {
   const now = new Date(2026, 11, 1, 23, 0).getTime();
   expect(stamp(new Date(2026, 11, 1, 22, 42).getTime(), now, "en-GB")).toBe(
@@ -10,10 +13,10 @@ test("a stamp says the day only before today, and the year only before this year
     "5:39 PM"
   );
   expect(stamp(new Date(2026, 9, 7, 17, 39).getTime(), now, "en-US")).toMatch(
-    /^Oct 7\D+5:39 PM$/u
+    OCT_PM
   );
   expect(stamp(new Date(2025, 9, 7, 17, 39).getTime(), now, "en-US")).toMatch(
-    /^Oct 7, 2025\D+5:39 PM$/u
+    OCT_7_DATE
   );
 });
 

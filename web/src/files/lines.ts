@@ -1,3 +1,6 @@
+const TRAILING_NEWLINE = /\n$/u;
+const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
+
 // The text of the lines selected in a diff or a file, and the quote "Send to the task" puts in the composer. Taken from
 // the data drawn, never from the page: the rows are virtualized inside a shadow root.
 export type Side = "additions" | "deletions";
@@ -14,7 +17,7 @@ export interface Source {
   text?: string;
 }
 
-const split = (text: string) => text.replace(/\n$/u, "").split("\n");
+const split = (text: string) => text.replace(TRAILING_NEWLINE, "").split("\n");
 
 // A patch's lines by their number on each side.
 function sides(patch: string) {
@@ -23,7 +26,7 @@ function sides(patch: string) {
   let a = 0,
     b = 0;
   for (const line of patch.split("\n")) {
-    const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u);
+    const hunk = line.match(HUNK_HEADER);
     if (hunk) {
       [a, b] = [Number(hunk[1]), Number(hunk[2])];
     } else if (!(a || b)) {

@@ -12,6 +12,8 @@ import { StateIcon, StatePill, stateTint } from "./StateIcon";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 
+const PULL = /\/([^/]+)\/pull\/(\d+)/u;
+
 // A lead's issues (`zero issue`) as one live board over the top of its conversation, as the Mac's IssueStrip. Closed,
 // a 36 px strip: a bar of how far they've come and the first that's on the user. Opened, the board drops over the
 // page: a row per issue in zerod's order, kept so while open; a row opened shows the states it went through. One
@@ -362,7 +364,7 @@ const None = () => <span className="text-faint">–</span>;
 
 // Its pull request as repo#number: a link in properties, medium on a dashed underline.
 function Pr({ url }: { url: string }) {
-  const [, repo, number] = url.match(/\/([^/]+)\/pull\/(\d+)/u) ?? [];
+  const [, repo, number] = url.match(PULL) ?? [];
   return (
     <Anchor
       className="decoration-muted shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"

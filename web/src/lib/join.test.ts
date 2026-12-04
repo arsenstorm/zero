@@ -2,6 +2,12 @@ import { expect, test } from "bun:test";
 import { joinByAsk, joinByKey, WAIT } from "./join";
 import { makeSecretKey } from "./secret-key";
 
+const DIDN_T_ANSWER = /didn't answer/u;
+const WOULDN_T_LINK_TO = /wouldn't link to that machine/u;
+const CHECK_THIS_DEVICE_S = /check this device's connection/u;
+const CANCEL_ABORT = /Cancel|abort/iu;
+const ISN_T_THE_ONE = /isn't the one your account lists/u;
+
 // A relay that takes the socket and then says nothing (a machine stuck, a stalled link): the join ends saying so, never
 // "Joining…" for good.
 test("a join no machine answers ends with why, so it can be tried again", async () => {
@@ -40,7 +46,7 @@ test("a join no machine answers ends with why, so it can be tried again", async 
   };
   try {
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
-      /didn't answer/u
+      DIDN_T_ANSWER
     );
   } finally {
     globalThis.WebSocket = real;
@@ -93,12 +99,12 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
           : real.fetch(url, init)) as typeof fetch);
     stub(async (url) => (asked.push(url), new Response(null)));
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
-      /wouldn't link to that machine/u
+      WOULDN_T_LINK_TO
     );
     expect(asked).toEqual(["https://relay.example/status"]);
     stub(() => Promise.reject(new TypeError("Failed to fetch")));
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
-      /check this device's connection/u
+      CHECK_THIS_DEVICE_S
     );
   } finally {
     Object.assign(globalThis, { WebSocket: real.socket, fetch: real.fetch });
@@ -149,7 +155,7 @@ test("an ask given up before it dials opens no socket", async () => {
         () => {},
         stop.signal
       )
-    ).rejects.toThrow(/Cancel|abort/iu);
+    ).rejects.toThrow(CANCEL_ABORT);
     expect(opened).toBe(0);
   } finally {
     globalThis.WebSocket = real;
@@ -182,7 +188,7 @@ test("a machine listed with a key that is no key ends at once, saying so", async
         },
         makeSecretKey()
       )
-    ).rejects.toThrow(/isn't the one your account lists/u);
+    ).rejects.toThrow(ISN_T_THE_ONE);
     expect(Date.now() - began).toBeLessThan(250);
   } finally {
     globalThis.WebSocket = real;

@@ -7,6 +7,12 @@
 import { endorsement } from "./secret-key";
 import { answersHere, zero } from "./zero";
 
+const ZERO_LOCALHOST_LOCALHOST =
+  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u;
+const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
+const TRAILING_PERIOD = /\.?$/u;
+const THIS_MAC_MACHINE_IS = /^This (Mac|machine) is in another Zero account/u;
+
 const API = "/api/auth";
 
 export interface Machine {
@@ -50,11 +56,11 @@ export const pairScreen = (
   hostname: string,
   account: { served: boolean; email?: string }
 ) =>
-  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u.test(hostname)
+  ZERO_LOCALHOST_LOCALHOST.test(hostname)
     ? "code"
     : account.email
       ? "join"
-      : account.served || /^console\.withzero\.dev$/u.test(hostname)
+      : account.served || CONSOLE_WITHZERO_DEV.test(hostname)
         ? "signIn"
         : "link";
 
@@ -148,7 +154,7 @@ function words(status: number, said?: string, code?: string) {
     return "Use 12 characters or more for the password.";
   }
   return said
-    ? `${said.replace(/\.?$/u, ".")}`
+    ? `${said.replace(TRAILING_PERIOD, ".")}`
     : `The account server said no (${status}).`;
 }
 
@@ -231,8 +237,7 @@ export function notAllowed(said: string): string | null {
 
 /** An attach refused because this machine is in another account: by zerod (its words, "This Mac is…"), or by the
  * server (the page's, "This machine is…"). */
-export const otherAccount = (said: string) =>
-  /^This (Mac|machine) is in another Zero account/u.test(said);
+export const otherAccount = (said: string) => THIS_MAC_MACHINE_IS.test(said);
 
 const address = (email: string) => email.trim().toLowerCase();
 

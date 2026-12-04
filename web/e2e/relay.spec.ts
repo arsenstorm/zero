@@ -11,6 +11,9 @@ import {
   test,
 } from "@playwright/test";
 
+const PHONE = /\/phone\//u;
+const MORE_FOR = /^More for /u;
+
 test.skip(!process.env.ZERO_PAIR_LINK, "only through a relay (relay.sh)");
 // One browser for the file: the pair link works once.
 test.describe.configure({ mode: "serial" });
@@ -181,7 +184,7 @@ test("a link cut after zerod took the code pairs by the key", async ({
   );
   const tab = await other.newPage();
   let cut = false;
-  await tab.routeWebSocket(/\/phone\//u, (ws) => {
+  await tab.routeWebSocket(PHONE, (ws) => {
     const server = ws.connectToServer();
     let frames = 0;
     ws.onMessage((message) => server.send(message));
@@ -235,10 +238,7 @@ test("through the relay, what is done on zerod's machine is off, and says why", 
   // Another browser (paired earlier in this run): neither removed nor renamed from here.
   const rows = page.locator('ul[aria-label="In this network"] li');
   await expect(rows).not.toHaveCount(1);
-  await rows
-    .nth(1)
-    .getByRole("button", { name: /^More for /u })
-    .click();
+  await rows.nth(1).getByRole("button", { name: MORE_FOR }).click();
   await off(
     page.getByRole("menuitem", { name: "Remove" }),
     "Remove other devices in Zero on the machine itself: through the relay, only this browser"

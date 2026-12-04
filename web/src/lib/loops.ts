@@ -1,3 +1,5 @@
+const LEADING_AT = /^@/u;
+
 // Loops, as zerod keeps them (loops.rs): named instructions an agent follows when a message names one as @name.
 
 export interface LoopUse {
@@ -41,7 +43,7 @@ export function refusal(typed: string, loops: Loop[]) {
 // By name, numbers read as numbers (loop-2 before loop-10); a search finds by name or description. A name is found as
 // its card shows it ("@ship-it") and as its words ("ship it") too.
 export function findLoops(loops: Loop[], query: string) {
-  const q = query.trim().toLowerCase().replace(/^@/u, "");
+  const q = query.trim().toLowerCase().replace(LEADING_AT, "");
   const name = slug(q);
   return loops
     .filter(

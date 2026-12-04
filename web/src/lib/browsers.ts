@@ -1,5 +1,10 @@
 import type { Device } from "./settings";
 
+const A_Z_A_Z = /^[a-z][a-z0-9+.-]*:\/\//u;
+const WILDCARD_HOST = /^\*\./u;
+const PATH_END = /[/?#]/u;
+const HOST_PORT = /^[^\s:@]+(:\d+)?$/u;
+
 // The browsers a task can use in zerod: the paired Zero extensions, in the user's order (Settings › Browsers),
 // those not in it after, as paired. zerod's rule for the default (browser.rs, job 3): the first in the order, connected
 // or not (a task is refused rather than moved); with none of the order still paired, the first paired one in zerod's list of
@@ -53,10 +58,10 @@ export function siteOf(typed: string): string | null {
   const site = typed
     .trim()
     .toLowerCase()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//u, "")
-    .replace(/^\*\./u, "")
-    .split(/[/?#]/u)[0];
-  return /^[^\s:@]+(:\d+)?$/u.test(site) ? site : null;
+    .replace(A_Z_A_Z, "")
+    .replace(WILDCARD_HOST, "")
+    .split(PATH_END)[0];
+  return HOST_PORT.test(site) ? site : null;
 }
 
 // How often a list of browsers is read by the clock. zerod says when they change (the `browsers` event, c2a09bef): once

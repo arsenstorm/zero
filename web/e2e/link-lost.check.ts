@@ -4,6 +4,8 @@
 import { afterAll, expect, test } from "bun:test";
 import { installPage } from "./fake-browser";
 
+const PAIRING_CODE = /Pairing code: (\d+)/u;
+
 const port = 48_861;
 const page = `http://127.0.0.1:${port}`;
 const mock = Bun.spawn(["bun", "mock/server.ts"], {
@@ -17,7 +19,7 @@ afterAll(() => mock.kill());
 async function pairingCode() {
   const reader = mock.stdout.getReader();
   let out = "";
-  while (!/Pairing code: (\d+)/u.test(out)) {
+  while (!PAIRING_CODE.test(out)) {
     const { value, done } = await reader.read();
     if (done) {
       throw new Error(`The mock ended: ${out}`);
@@ -25,7 +27,7 @@ async function pairingCode() {
     out += new TextDecoder().decode(value);
   }
   reader.releaseLock();
-  return out.match(/Pairing code: (\d+)/u)![1];
+  return out.match(PAIRING_CODE)![1];
 }
 const op = (body: Record<string, unknown>) =>
   fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(

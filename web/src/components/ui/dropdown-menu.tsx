@@ -14,6 +14,8 @@ import { createPortal } from "react-dom";
 import { Icon, IconFill } from "./icon";
 import { card, line, row } from "./look";
 
+const TRAILING_ELLIPSIS_CHAR = /…$/u;
+
 const DropdownMenu = MenuPrimitive.Root;
 const DropdownMenuTrigger = MenuPrimitive.Trigger;
 const DropdownMenuGroup = MenuPrimitive.Group;
@@ -192,7 +194,7 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
         onClick={() => drill.into(null)}
       >
         <Icon className="size-3.5! rotate-180" name="chevron-right" />
-        {sub.label.replace(/…$/u, "")}
+        {sub.label.replace(TRAILING_ELLIPSIS_CHAR, "")}
       </MenuPrimitive.Item>
       {props.children as ReactNode}
     </>,

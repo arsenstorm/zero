@@ -22,6 +22,9 @@ import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 
+const HTTPS = /(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
+const MARKDOWN_LINK = /^\[(.+)\]\((.+)\)$/u;
+
 interface Hast {
   tagName?: string;
   properties?: Record<string, unknown>;
@@ -156,8 +159,8 @@ export function TickBox({
 // A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
 // The words alone are drawn, as a link; the address, however long, is never on the page. Any other long word breaks.
 export function Linked({ text }: { text: string }) {
-  return text.split(/(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u).map((piece, i) => {
-    const [, words, href] = (i % 2 && piece.match(/^\[(.+)\]\((.+)\)$/u)) || [];
+  return text.split(HTTPS).map((piece, i) => {
+    const [, words, href] = (i % 2 && piece.match(MARKDOWN_LINK)) || [];
     return href ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
       <Anchor

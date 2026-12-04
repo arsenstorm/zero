@@ -9,11 +9,16 @@ import { TableKit } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import { StarterKit } from "@tiptap/starter-kit";
 
+const SPACE = /\s/u;
+const TRAILING_NEWLINES = /\n+$/u;
+const FENCED_BLOCK = /(^(?:```|~~~)[^]*?^(?:```|~~~)$)/mu;
+const TRAILING_NEWLINES_ANY = /\n*$/u;
+
 // A picture stands in its paragraph, as Markdown has it; a path with a space keeps its <…>, or it reads back as words.
 export const PadImage = Image.extend({
   renderMarkdown: (node: JSONContent) => {
     const { src = "", alt = "", title = "" } = node.attrs ?? {};
-    return `![${alt}](${/\s/u.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ""})`;
+    return `![${alt}](${SPACE.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ""})`;
   },
 }).configure({ inline: true });
 
@@ -60,7 +65,7 @@ const raw = (name: string, inline: boolean) =>
   }
 ).parseHTMLToken = (token) => ({
   type: token.block ? "rawBlock" : "rawInline",
-  attrs: { raw: (token.raw ?? "").replace(/\n+$/u, "") },
+  attrs: { raw: (token.raw ?? "").replace(TRAILING_NEWLINES, "") },
 });
 
 // The nodes the editor and the tests share; the editor gives the task item and the picture their views.
@@ -194,7 +199,7 @@ export function textOf(
   const written = (
     between.length ? m.serialize({ type: "doc", content: between }).trim() : ""
   )
-    .split(/(^(?:```|~~~)[^]*?^(?:```|~~~)$)/mu)
+    .split(FENCED_BLOCK)
     .map((piece, i) =>
       i % 2
         ? piece
@@ -205,7 +210,8 @@ export function textOf(
     )
     .join("");
   // A blank line between what's kept and what's written, and one line's end at the foot.
-  const lead = written && kept.trim() ? kept.replace(/\n*$/u, "\n\n") : kept;
+  const lead =
+    written && kept.trim() ? kept.replace(TRAILING_NEWLINES_ANY, "\n\n") : kept;
   return `${lead}${written && (after ? `${written}\n\n` : `${written}\n`)}${after}`;
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);

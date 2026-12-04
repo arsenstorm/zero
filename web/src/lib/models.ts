@@ -2,6 +2,12 @@
 // (ZeroCore's ModelNames and ClaudeModels).
 import type { Provider } from "./zero";
 
+const WORD_BREAKS = /[-_\s]+/u;
+const A_Z = /^[a-z]{1,3}$/u;
+const LOWER_WORD = /^[a-z]+$/u;
+const LEADING_DIGIT = /^\d/u;
+const UPPER_WORD = /^[A-Z]+$/u;
+
 // What the lists give, and only that (PROTOCOL.md, New task's pickers). No list gives a model's context size: `context`
 // is said only where the id itself says it (Claude's "[1m]"), as the Mac does.
 // A level's `detail`: Codex's line for it.
@@ -190,20 +196,20 @@ export function guessName(id: string) {
     return said;
   }
   return rest
-    .split(/[-_\s]+/u)
+    .split(WORD_BREAKS)
     .filter(Boolean)
     .reduce((name, part, i) => {
       // A short first word is a family's initials (gpt, glm), and its version hangs on it by a hyphen.
       const word =
-        i === 0 && /^[a-z]{1,3}$/u.test(part)
+        i === 0 && A_Z.test(part)
           ? part.toUpperCase()
-          : /^[a-z]+$/u.test(part)
+          : LOWER_WORD.test(part)
             ? capital(part)
             : part;
       return (
         name +
         (name
-          ? i === 1 && /^\d/u.test(part) && /^[A-Z]+$/u.test(name)
+          ? i === 1 && LEADING_DIGIT.test(part) && UPPER_WORD.test(name)
             ? "-"
             : " "
           : "") +

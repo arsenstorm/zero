@@ -1,5 +1,8 @@
 import { type BoardRow, type BoardState, type Summary, teamOf } from "./zero";
 
+const TASK_ID_PATH = /^\/t\/([^/]+)/u;
+const NO_SESSION_SUCH_TASK = /^No (session|such task)\b|\barchived\b/iu;
+
 // All tasks (the Mac's BoardView): every task of the workspace at once, Running then Not running.
 
 // What its pill shows: the lead's own state, Offline when it isn't running (BoardRow.shownState).
@@ -44,7 +47,7 @@ export function sections(rows: BoardRow[], workspace: string) {
 
 // Whether the page open goes with a task put away (archived): its own page, or one of its workers'.
 export function goesWith(path: string, id: string, tasks: Summary[]) {
-  const open = path.match(/^\/t\/([^/]+)/u)?.[1];
+  const open = path.match(TASK_ID_PATH)?.[1];
   return (
     !!open && (open === id || teamOf(tasks, id).some((t) => t.id === open))
   );
@@ -61,5 +64,4 @@ export function foundIn<T extends { task: string }>(
 
 // Why a task's page can't open it: whether zerod has no such task (archived or saved for later from elsewhere while
 // this tab was away), as against a read that failed. zerod says "No session <id>"; the page itself, "it was archived."
-export const taskGone = (why: string) =>
-  /^No (session|such task)\b|\barchived\b/iu.test(why);
+export const taskGone = (why: string) => NO_SESSION_SUCH_TASK.test(why);

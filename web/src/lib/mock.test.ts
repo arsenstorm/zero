@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ops } from "../../mock/server";
 
+const TS_FILE = /\.tsx?$/u;
+const TEST_TSX = /\.test\.tsx?$/u;
+const CLOSING_BRACE_LINE = /\n {0,2}\}[,;]?\n/u;
+
 // `make web` runs the pages on the mock alone: every op a page sends must be one the mock answers. The ops are read from
 // the source, as literals where they are sent. A helper that takes the op as a variable is listed below, with how its
 // callers name it; a new one fails the last test until it is listed.
@@ -11,7 +15,7 @@ const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory()
       ? files(join(dir, e.name))
-      : /\.tsx?$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name)
+      : TS_FILE.test(e.name) && !TEST_TSX.test(e.name)
         ? [join(dir, e.name)]
         : []
   );
@@ -55,7 +59,7 @@ test("the mock's pad and later know every tool the pages use", () => {
   const cases = (from: string) => {
     const body = mock.slice(mock.indexOf(from));
     return new Set(
-      named(/case "(\w+)"/gu, body.slice(0, body.search(/\n {0,2}\}[,;]?\n/u)))
+      named(/case "(\w+)"/gu, body.slice(0, body.search(CLOSING_BRACE_LINE)))
     );
   };
   for (const [tool, from] of [

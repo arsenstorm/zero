@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 
+const MARKDOWN_MARKS = /\*|`|\[|\]\(|!\[/u;
+const ANGLE_TAIL = / <.*/u;
+
 // Every frame of a reply as it streams in, from the first frame it shows until it ends with `end`: its words, then
 // each link's and image's address in <>. `skip` replies starting the same way came before it.
 export function streamed(page: Page, start: string, end: string, skip = 0) {
@@ -28,6 +31,4 @@ export function streamed(page: Page, start: string, end: string, skip = 0) {
 
 // Frames that show Markdown's own marks (**, `, [, ](, ![) as text.
 export const marks = (frames: string[]) =>
-  frames.filter((frame) =>
-    /\*|`|\[|\]\(|!\[/u.test(frame.replace(/ <.*/u, ""))
-  );
+  frames.filter((frame) => MARKDOWN_MARKS.test(frame.replace(ANGLE_TAIL, "")));

@@ -11,6 +11,8 @@ import {
   zero,
 } from "./zero";
 
+const LINE_BREAK = /\r?\n/u;
+
 /** The latest answer, without Zero's ending line; null with none. */
 export function lastAnswer(items: Item[]): string | null {
   const last = items.findLast(
@@ -19,7 +21,7 @@ export function lastAnswer(items: Item[]): string | null {
   return last?.kind.type === "agent" ? spoken(last.kind.text) : null;
 }
 
-const oneLine = (text: string) => text.trim().split(/\r?\n/u)[0] ?? "";
+const oneLine = (text: string) => text.trim().split(LINE_BREAK)[0] ?? "";
 // A message under its heading: the user's, or from whoever gave it, each part of a joined one under its own.
 function message(text: string) {
   const given = from(text);

@@ -1,3 +1,12 @@
+const TRAILING_NEWLINE = /\n$/u;
+const DIFF_GIT = /^diff --git /mu;
+const OLD_FILE_A = /^--- a\//mu;
+const NEW_FILE_B = /^\+\+\+ b\//mu;
+const OLD_FILE_LINE = /^--- /mu;
+const NEW_FILE_LINE = /^\+\+\+ /mu;
+const ADDED_LINE = /^\+(?!\+\+ )/u;
+const REMOVED_LINE = /^-(?!-- )/u;
+
 // A change as an agent's step or approval carries it, made into what the diff view draws. The CLIs say it three ways:
 // Codex a unified diff's hunks (`@@ …`) for an update and the whole text for an add or a delete; Claude and ACP agents
 // the text taken out and put in, as `-` and `+` lines with no hunk header.
@@ -15,7 +24,7 @@ export type DiffInput =
     };
 
 export function diffInput({ path, kind, diff }: Change): DiffInput {
-  const lines = diff.replace(/\n$/u, "").split("\n");
+  const lines = diff.replace(TRAILING_NEWLINE, "").split("\n");
   if (lines.some((l) => l.startsWith("@@"))) {
     return { patch: headed(diff, path) };
   }
@@ -41,13 +50,13 @@ export function diffInput({ path, kind, diff }: Change): DiffInput {
 // `diff --git` line says they're prefixes.
 export function headed(patch: string, path: string): string {
   const text = patch.endsWith("\n") ? patch : `${patch}\n`;
-  if (/^diff --git /mu.test(text)) {
+  if (DIFF_GIT.test(text)) {
     return text;
   }
-  if (/^--- a\//mu.test(text) && /^\+\+\+ b\//mu.test(text)) {
+  if (OLD_FILE_A.test(text) && NEW_FILE_B.test(text)) {
     return `diff --git a/${path} b/${path}\n${text}`;
   }
-  if (/^--- /mu.test(text) && /^\+\+\+ /mu.test(text)) {
+  if (OLD_FILE_LINE.test(text) && NEW_FILE_LINE.test(text)) {
     return text;
   }
   return `--- ${path}\n+++ ${path}\n${text}`;
@@ -58,7 +67,7 @@ export function counts({ kind, diff }: Change) {
   if (!diff) {
     return { added: 0, removed: 0 };
   }
-  const lines = diff.replace(/\n$/u, "").split("\n");
+  const lines = diff.replace(TRAILING_NEWLINE, "").split("\n");
   const marked = (mark: RegExp) => lines.filter((l) => mark.test(l)).length;
   if (
     (kind === "add" || kind === "create") &&
@@ -66,5 +75,5 @@ export function counts({ kind, diff }: Change) {
   ) {
     return { added: lines.length, removed: 0 };
   }
-  return { added: marked(/^\+(?!\+\+ )/u), removed: marked(/^-(?!-- )/u) };
+  return { added: marked(ADDED_LINE), removed: marked(REMOVED_LINE) };
 }

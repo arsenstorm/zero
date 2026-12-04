@@ -2,6 +2,8 @@ import type { Workspace } from "../lib/zero";
 import { Logo } from "./Logo";
 import { Icon, isIcon } from "./ui/icon";
 
+const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+
 // The colours a workspace's mark can take, by the names zerod keeps: the Mac's system colours, light and dark.
 export const workspaceColors: Record<string, string> = {
   red: "light-dark(rgb(255 59 48), rgb(255 69 58))",
@@ -54,7 +56,7 @@ export const workspaceIcons = [
 ] as const;
 
 const emoji = (glyph: string) =>
-  /\p{Extended_Pictographic}/u.test(glyph) && [...glyph].length <= 2;
+  EXTENDED_PICTOGRAPHIC.test(glyph) && [...glyph].length <= 2;
 
 // A workspace's glyph: Zero's mark for none, an emoji as itself, an icon by name (one no longer in the palette draws its
 // first, never a blank).

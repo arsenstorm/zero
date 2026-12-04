@@ -25,6 +25,8 @@ import {
 import { Icon, IconFill } from "./icon";
 import { card } from "./look";
 
+const DATA_BLOB = /^(data|blob):/u;
+
 // Zero's own menu where the browser's would show: a row's ⋯ items at the pointer (RowMenu), and the page's own for
 // fields (PageMenu). Selected words, a link, an image get their items in either, above a row's own. The items are
 // dropdown-menu.tsx's: Base UI's context menu is made of the same menu parts. Shift with the right button keeps the
@@ -164,7 +166,7 @@ function copyImage(src: string) {
 // it; one that site won't hand over opens in a new tab.
 async function saveImage({ src, name }: { src: string; name: string }) {
   const own =
-    /^(data|blob):/u.test(src) ||
+    DATA_BLOB.test(src) ||
     new URL(src, location.href).origin === location.origin;
   const href = own
     ? src

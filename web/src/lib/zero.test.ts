@@ -13,6 +13,9 @@ import {
   zero,
 } from "./zero";
 
+const ABCDEFGHIJKMNPQRSTUVWXYZ = /^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/u;
+const A_Z = /^[a-z2-9]{6}$/u;
+
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
   const sent: [string, Record<string, unknown>][] = [];
@@ -619,13 +622,13 @@ test("the page's ids are the shapes zerod takes", () => {
     new RegExp(`^${at.toString(16).padStart(12, "0")}[0-9a-f]{4}$`, "u")
   );
   for (let n = 0; n < 50; n++) {
-    expect(shortId()).toMatch(/^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/u);
+    expect(shortId()).toMatch(ABCDEFGHIJKMNPQRSTUVWXYZ);
   }
   expect(workspaceId("Café Work!", [])).toBe("cafe-work");
   expect(workspaceId("Café Work!", ["cafe-work", "cafe-work-2"])).toBe(
     "cafe-work-3"
   );
-  expect(workspaceId("日本", [])).toMatch(/^[a-z2-9]{6}$/u);
+  expect(workspaceId("日本", [])).toMatch(A_Z);
   expect(workspaceId("x".repeat(100), []).length).toBeLessThanOrEqual(64);
 });
 
@@ -705,7 +708,7 @@ test("a new pad is listed at once and read once made; refused, it goes", async (
     workspace: "zero",
   });
   const id = sent[0].fields.args.id;
-  expect(id).toMatch(/^[a-z2-9]{6}$/u);
+  expect(id).toMatch(A_Z);
   expect(zero.state.pads?.pads.map((p) => [p.id, p.title, p.folder])).toEqual([
     [id, "Plan", "Work"],
   ]);

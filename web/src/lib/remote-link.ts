@@ -6,6 +6,10 @@
 
 import { browserName } from "./browser-name";
 
+const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
+const THROUGH_THE_RELAY_ARE = /through the relay are used: .* after 00:00 UTC/u;
+const WSS_BETA_RELAY_WITHZERO = /^wss:\/\/beta-relay\.withzero\.dev\b/u;
+
 // A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zerod's relay, id and key (pinned), this
 // browser's X25519 key (its private half wrapped, `wrap`; one kept before the wrap is a plain non-extractable
 // `privateKey`, still read as it is: the wasm is given only its public half and one DH), and the pairing code until
@@ -26,7 +30,7 @@ export interface Pairing {
 
 // The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
 export const again = (hostname: string) =>
-  /^console\.withzero\.dev$/u.test(hostname)
+  CONSOLE_WITHZERO_DEV.test(hostname)
     ? "Join it again with your Secret Key"
     : "Pair it again";
 
@@ -52,7 +56,7 @@ export function relayLimit(
   said: string,
   now = Date.now()
 ): { text: string; until: number } | null {
-  if (!/through the relay are used: .* after 00:00 UTC/u.test(said)) {
+  if (!THROUGH_THE_RELAY_ARE.test(said)) {
     return null;
   }
   const until = new Date(now);
@@ -115,7 +119,7 @@ export const moved = (kept: Pairing | undefined): Pairing | undefined =>
   kept && {
     ...kept,
     relay: kept.relay.replace(
-      /^wss:\/\/beta-relay\.withzero\.dev\b/u,
+      WSS_BETA_RELAY_WITHZERO,
       "wss://relay.withzero.dev"
     ),
     ...(kept.previous && { previous: moved(kept.previous) }),

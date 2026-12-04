@@ -1,6 +1,8 @@
 import { formatting } from "./format";
 import { keys, type Shortcut } from "./keys";
 
+const L_N = /[^\p{L}\p{N}]+/u;
+
 // Every setting Settings' search finds, as the Mac's SettingsSearch has them: its page, section, name and line, and
 // other words people use for it. Rows in Settings.tsx take their name and line from here (`setting("terminalApp")`),
 // so the search can't say what the page doesn't; settingsIndex.test.ts checks the other pages still show each title.
@@ -359,7 +361,7 @@ const words = (text: string) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/gu, "")
     .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
+    .split(L_N)
     .filter(Boolean);
 
 // How well `query` finds an entry, best first: each word typed starts a word of its title (0); of its title, section,

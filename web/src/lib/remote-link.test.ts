@@ -11,6 +11,11 @@ import {
   privateKeyOf,
 } from "./remote-link";
 
+const COULDN_T_KEEP_THE = /couldn't keep the key it joined with/u;
+const COULDN_T_KEEP = /couldn't keep/u;
+const DATACLONEERROR_THE_KEY_CAN = /DataCloneError: the key can't be read/u;
+const EXPORTKEY_RAW_PUBLICKEY = /^exportKey\("raw", [\w.]*publicKey\)$/u;
+
 // A pairing kept the old way: a plain X25519 CryptoKey (desktop browsers before the wrap).
 async function made(): Promise<Pairing> {
   const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, [
@@ -55,7 +60,7 @@ test("a pairing the browser's storage gives back empty, with no error, isn't kep
       await made(),
       store(() => undefined)
     )
-  ).toMatch(/couldn't keep the key it joined with/u);
+  ).toMatch(COULDN_T_KEEP_THE);
 });
 
 test("a pairing read back as another, or with a key that no longer works, isn't kept", async () => {
@@ -65,13 +70,13 @@ test("a pairing read back as another, or with a key that no longer works, isn't 
       await made(),
       store(() => other)
     )
-  ).toMatch(/couldn't keep/u);
+  ).toMatch(COULDN_T_KEEP);
   expect(
     await keep(
       await made(),
       store((kept) => ({ ...kept, privateKey: {} as CryptoKey }))
     )
-  ).toMatch(/couldn't keep/u);
+  ).toMatch(COULDN_T_KEEP);
 });
 
 test("a read that fails says why", async () => {
@@ -82,7 +87,7 @@ test("a read that fails says why", async () => {
         Promise.reject(new Error("DataCloneError: the key can't be read"))
       )
     )
-  ).toMatch(/DataCloneError: the key can't be read/u);
+  ).toMatch(DATACLONEERROR_THE_KEY_CAN);
 });
 
 test("a write is done only once its transaction is: its request's success alone isn't enough", async () => {
@@ -246,7 +251,7 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
         wrap: { ...kept.wrap!, wrapped: bent.buffer },
       }))
     )
-  ).toMatch(/couldn't keep/u);
+  ).toMatch(COULDN_T_KEEP);
 });
 
 test("a pairing kept the old way still reads, its key as it was", async () => {
@@ -264,7 +269,7 @@ test("the relay key's private half is never exported: only public halves, as raw
   for (const file of ["remote-link.ts", "remote.ts", "join.ts"]) {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
     for (const call of source.match(/exportKey\([^)]*\)/gu) ?? []) {
-      expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/u);
+      expect(call).toMatch(EXPORTKEY_RAW_PUBLICKEY);
     }
   }
 });

@@ -1,3 +1,12 @@
+const LEADING_COLONS = /^[: ]+/u;
+const L_N = /[^\p{L}\p{N}-]+/u;
+const GITHUB_COM_PULL = /github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/u;
+const HTTPS = /^https?:\/\//u;
+const TRAILING_SLASHES = /\/+$/u;
+const HTTPS_GITHUB_COM_PULL =
+  /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/u;
+const TRAILING_POINT_ZERO = /\.0$/u;
+
 // The task's details pane (Details.tsx), as the Mac's TaskDetails: what it follows grouped by issue (ZeroCore's
 // LinkGroups), its own links and facts (TaskLinksList), and how long and how much what it left running has used.
 
@@ -119,7 +128,7 @@ function shorn(name: string, ticket: string) {
   if (!name.startsWith(ticket)) {
     return name;
   }
-  const rest = name.slice(ticket.length).replace(/^[: ]+/u, "");
+  const rest = name.slice(ticket.length).replace(LEADING_COLONS, "");
   return rest || name;
 }
 
@@ -132,21 +141,21 @@ function about(f: Followed, ticket: string) {
   if (source(f) !== "github") {
     return false;
   }
-  return (f.name || f.summary).split(/[^\p{L}\p{N}-]+/u).includes(ticket);
+  return (f.name || f.summary).split(L_N).includes(ticket);
 }
 
 // A GitHub pull request as "repo#123", another link without its scheme, words as they are.
 export function shown(value: string) {
-  const pr = value.match(/github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/u);
+  const pr = value.match(GITHUB_COM_PULL);
   if (pr) {
     return `${pr[1]}#${pr[2]}`;
   }
-  return /^https?:\/\//u.test(value)
-    ? value.replace(/^https?:\/\//u, "").replace(/\/+$/u, "")
+  return HTTPS.test(value)
+    ? value.replace(HTTPS, "").replace(TRAILING_SLASHES, "")
     : value;
 }
 
-const isLink = (value: string) => /^https?:\/\//u.test(value);
+const isLink = (value: string) => HTTPS.test(value);
 
 // Its own links it doesn't follow (attributes that are addresses, its ticket when its team's page is known) and its
 // facts (the rest). A PR its words mention stands in when no attribute names one.
@@ -190,9 +199,7 @@ export function ownLinks(
 // The latest GitHub pull request in these words, newest first.
 export function mentionedPR(texts: (string | null | undefined)[]) {
   for (const text of texts) {
-    const found = text?.match(
-      /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/u
-    );
+    const found = text?.match(HTTPS_GITHUB_COM_PULL);
     if (found) {
       return found[0];
     }
@@ -223,7 +230,7 @@ export function bytes(count: number) {
   }
   return unit < 3
     ? `${Math.round(n)} ${units[unit]}`
-    : `${n.toFixed(1).replace(/\.0$/u, "")} ${units[unit]}`;
+    : `${n.toFixed(1).replace(TRAILING_POINT_ZERO, "")} ${units[unit]}`;
 }
 
 /** zerod's `memory` while memory is short (null while fine): what holds it, by app, heaviest first. */

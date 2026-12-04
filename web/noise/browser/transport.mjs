@@ -14,6 +14,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
+const WHITESPACE = /\s+/u;
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const zerod = process.env.ZEROD;
@@ -106,7 +108,8 @@ const link = await start(
     relay,
   ],
   { env: { ...process.env, HOME: run } },
-  (line) => line.split(/\s+/u).find((word) => word.startsWith("zero://pair?"))
+  (line) =>
+    line.split(WHITESPACE).find((word) => word.startsWith("zero://pair?"))
 );
 await start(
   join(root, "web/node_modules/.bin/vite"),

@@ -1,3 +1,9 @@
+const L_N = /[\p{L}\p{N}_-]/u;
+const HEADING_MARK = /^#{1,6} /u;
+const TRAILING_HASHES = /#+$/u;
+const DIGITS = /^\d+$/u;
+const ZERO_PAD = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/u;
+
 // Scratchpads, as zerod keeps them (pads.rs): Markdown notes in folders, shared with every agent, read and changed by
 // the `pad` op's tools (PROTOCOL.md).
 
@@ -35,7 +41,7 @@ export interface PadList {
 // A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
 export function slugOf(title: string) {
   return [...title.toLowerCase()]
-    .flatMap((c) => (c === " " ? ["-"] : /[\p{L}\p{N}_-]/u.test(c) ? [c] : []))
+    .flatMap((c) => (c === " " ? ["-"] : L_N.test(c) ? [c] : []))
     .join("");
 }
 
@@ -49,17 +55,17 @@ export function sectionsOf(text: string): PadSection[] {
     if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
       return void (fenced = !fenced);
     }
-    const level = /^#{1,6} /u.exec(line)?.[0].length;
+    const level = HEADING_MARK.exec(line)?.[0].length;
     if (fenced || !level) {
       return;
     }
-    const title = line.slice(level).trim().replace(/#+$/u, "").trim();
+    const title = line.slice(level).trim().replace(TRAILING_HASHES, "").trim();
     const base = slugOf(title);
     const repeats = found.filter(
       (s) =>
         s.slug === base ||
         (s.slug.startsWith(`${base}-`) &&
-          /^\d+$/u.test(s.slug.slice(base.length + 1)))
+          DIGITS.test(s.slug.slice(base.length + 1)))
     ).length;
     found.push({
       slug: repeats ? `${base}-${repeats}` : base,
@@ -73,7 +79,7 @@ export function sectionsOf(text: string): PadSection[] {
 
 // zero://pad/<id>#<section> as the page's own address; anything else as it was.
 export function padHref(href: string) {
-  const m = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/u.exec(href);
+  const m = ZERO_PAD.exec(href);
   return m ? `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}` : href;
 }
 

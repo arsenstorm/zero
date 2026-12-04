@@ -10,6 +10,13 @@ import {
   privateKeyOf,
 } from "./remote-link";
 
+const IPHONE_IPAD_IPOD = /iPhone|iPad|iPod/u;
+const MACINTOSH = /Macintosh/u;
+const MOBILE = /Mobile\//u;
+const CRIOS_FXIOS_EDGIOS_OPIOS =
+  /\b(CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave)\/?[\d.]*/u;
+const VERSION_SAFARI = /Version\/[\d.]+.*Safari\//u;
+
 export interface Line {
   name: string;
   ok: boolean | null;
@@ -19,11 +26,8 @@ export interface Line {
 /** The browser by its user agent, and whether it is an app hosting WebKit (WKWebView) rather than Safari. */
 export function host(ua: string): string {
   const ios =
-    /iPhone|iPad|iPod/u.test(ua) ||
-    (/Macintosh/u.test(ua) && /Mobile\//u.test(ua));
-  const token = ua.match(
-    /\b(CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave)\/?[\d.]*/u
-  )?.[1];
+    IPHONE_IPAD_IPOD.test(ua) || (MACINTOSH.test(ua) && MOBILE.test(ua));
+  const token = ua.match(CRIOS_FXIOS_EDGIOS_OPIOS)?.[1];
   const name = {
     CriOS: "Chrome",
     FxiOS: "Firefox",
@@ -40,7 +44,7 @@ export function host(ua: string): string {
   if (name) {
     return `${name} on iOS: a WKWebView host`;
   }
-  if (/Version\/[\d.]+.*Safari\//u.test(ua)) {
+  if (VERSION_SAFARI.test(ua)) {
     return "Safari on iOS: not a WKWebView host";
   }
   return "An iOS app's web view: a WKWebView host";

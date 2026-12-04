@@ -11,6 +11,32 @@ import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
 
+const FRACTION_Z = /\.\d+Z$/u;
+const AFTER_SPACE = /(?<= )/u;
+const APPROVE_MY_EDIT = /approve my edit/iu;
+const APPROVE_ME = /approve me/iu;
+const MARKDOWN = /markdown/iu;
+const LONG_COMMAND = /long command/iu;
+const SLOW = /slow/iu;
+const ASK_ME = /ask me/iu;
+const A_F = /^[0-9a-f]{16}$/u;
+const ZERO_PAD = /^zero:\/\/pad\//u;
+const PATH_SEPARATOR = /[/\\]/u;
+const WHITESPACE = /\s+/u;
+const LEADING_AT = /^@/u;
+const ZEROD = /^zerod-/u;
+const A_Z = /^[a-z0-9-]{1,64}$/u;
+const FROM = /^<!-- from: /u;
+const USERS_YOU_ZERO = /^\/Users\/you\/Zero\/[^/]+$/u;
+const CAN_T_UNQUEUE = /can't unqueue/iu;
+const A_Z_A_Z = /^[a-z0-9]+(-[a-z0-9]+)*$/u;
+const SLASHES_AFTER_CHAR = /(.)\/+$/u;
+const F_F = /[\u0000-\u001f\u007f]/u;
+const PRINTF = /printf '([^']*)'/u;
+const AFTER_NEWLINE = /(?<=\n)/u;
+const SLEEP = /sleep (\d+)/u;
+const EXIT = /exit (\d+)/u;
+
 type Json = Record<string, any>;
 
 const CODE = "483920";
@@ -31,7 +57,7 @@ let ahead = 0;
 const now = () => epoch + (Date.now() - booted) + ahead;
 const minutes = (n: number) => now() - n * 60_000;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
-const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/u, "Z");
+const iso = (ms: number) => new Date(ms).toISOString().replace(FRACTION_Z, "Z");
 
 type Session = Json & {
   id: string;
@@ -1665,7 +1691,7 @@ async function turn(s: Session, reply: string, pace = 40) {
     type: "item",
     item: { ...agent(id, "", now()), status: "running" },
   });
-  for (const word of reply.split(/(?<= )/u)) {
+  for (const word of reply.split(AFTER_SPACE)) {
     await sleep(pace);
     if (stopped.has(s.id)) {
       change(s, {
@@ -1713,7 +1739,7 @@ async function turn(s: Session, reply: string, pace = 40) {
 // streams a reply with bold, code, a link and an image in it.
 function respond(s: Session, text: string) {
   // The mock's own: "approve my edit" asks to change three files.
-  if (/approve my edit/iu.test(text)) {
+  if (APPROVE_MY_EDIT.test(text)) {
     const approval = {
       id: `ap-${now()}`,
       item: null,
@@ -1733,7 +1759,7 @@ function respond(s: Session, text: string) {
     everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
-  if (/approve me/iu.test(text)) {
+  if (APPROVE_ME.test(text)) {
     const approval = {
       id: `ap-${now()}`,
       item: null,
@@ -1754,7 +1780,7 @@ function respond(s: Session, text: string) {
     everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
-  if (/markdown/iu.test(text)) {
+  if (MARKDOWN.test(text)) {
     return void turn(
       s,
       "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.",
@@ -1762,7 +1788,7 @@ function respond(s: Session, text: string) {
     );
   }
   // A step that runs until stopped (stopCommand): a message sent meanwhile waits behind it.
-  if (/long command/iu.test(text)) {
+  if (LONG_COMMAND.test(text)) {
     s.turns = (s.turns ?? 0) + 1;
     change(s, { type: "status", status: "working" });
     const step = command(`c-${now()}`, "bun test --watch", now(), "running");
@@ -1770,14 +1796,14 @@ function respond(s: Session, text: string) {
     change(s, { type: "item", item: step });
     return void board();
   }
-  if (/slow/iu.test(text)) {
+  if (SLOW.test(text)) {
     return void turn(
       s,
       `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`,
       250
     );
   }
-  if (!/ask me/iu.test(text)) {
+  if (!ASK_ME.test(text)) {
     return void turn(s, `Fake reply to: ${text}`);
   }
   const ask = {
@@ -1832,9 +1858,7 @@ function callerId(id: unknown, valid: boolean, taken: boolean) {
 // from it), then 4 more.
 const sessionIdOk = (id: unknown) => {
   const off = Number.parseInt(String(id).slice(0, 12), 16) - Date.now();
-  return (
-    /^[0-9a-f]{16}$/u.test(String(id)) && off >= -86_400_000 && off <= 300_000
-  );
+  return A_F.test(String(id)) && off >= -86_400_000 && off <= 300_000;
 };
 
 function start(r: Json, parent?: string) {
@@ -2042,7 +2066,7 @@ const padOf = (p: MockPad) => ({
 });
 const findPad = (id: unknown) => {
   const bare = String(id ?? "")
-    .replace(/^zero:\/\/pad\//u, "")
+    .replace(ZERO_PAD, "")
     .split("#")[0];
   const found = pads.find((p) => p.id === bare);
   if (!found) {
@@ -2118,7 +2142,7 @@ function padTool(tool: string, args: Json) {
     case "rename": {
       const p = findPad(args.pad);
       const title = String(args.title ?? "").trim();
-      if (!title || /[/\\]/u.test(title)) {
+      if (!title || PATH_SEPARATOR.test(title)) {
         throw new Error("A title can't be empty or have a slash");
       }
       p.title = title;
@@ -3401,7 +3425,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const key = String(r.key ?? "");
     const name = String(r.name ?? "")
       .replace(/[\p{Cc}\p{Cf}]/gu, "")
-      .split(/\s+/u)
+      .split(WHITESPACE)
       .filter(Boolean)
       .join(" ");
     if (!name || name.length > 64) {
@@ -3820,7 +3844,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   gitAccount: (_ws, r) => {
     const login = String(r.args?.login ?? "")
       .trim()
-      .replace(/^@/u, "");
+      .replace(LEADING_AT, "");
     if (!login || login === "nobody") {
       throw new Error(`GitHub has no account ${login}`);
     }
@@ -3984,7 +4008,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   create: (_ws, r) => {
     // An ask is about the agent's words just before it in this turn (about.rs `automatic`).
     const items: Json[] =
-      sessions.get(r.ask.agent.name.replace(/^zerod-/u, ""))?.items ?? [];
+      sessions.get(r.ask.agent.name.replace(ZEROD, ""))?.items ?? [];
     const turn = items.slice(
       items.findLastIndex((i) => i.kind.type === "user") + 1
     );
@@ -4100,7 +4124,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (r.new) {
       callerId(
         w.id,
-        /^[a-z0-9-]{1,64}$/u.test(String(w.id)),
+        A_Z.test(String(w.id)),
         workspaces.some((x) => x.id === w.id)
       );
     }
@@ -4272,7 +4296,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("No such task");
     }
     return s.items.flatMap((i, n) => {
-      if (i.kind.type !== "user" || /^<!-- from: /u.test(i.kind.text)) {
+      if (i.kind.type !== "user" || FROM.test(i.kind.text)) {
         return [];
       }
       const turn = s.items.slice(n + 1);
@@ -4296,7 +4320,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!s) {
       throw new Error("No such task");
     }
-    if (!/^\/Users\/you\/Zero\/[^/]+$/u.test(s.cwd)) {
+    if (!USERS_YOU_ZERO.test(s.cwd)) {
       throw new Error(
         "Only a task in a folder of its own in ~/Zero moves to a project"
       );
@@ -4368,7 +4392,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("It isn't queued: Zero sent it on already");
     }
     // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
-    if (/can't unqueue/iu.test(gone.text)) {
+    if (CAN_T_UNQUEUE.test(gone.text)) {
       throw new Error("its agent isn't answering");
     }
     s.queue = s.queue.filter((q: Json) => q !== gone);
@@ -4428,7 +4452,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   loop: (_ws, r) => loopOf(findLoop(r.name)),
   saveLoop: (_ws, r) => {
     const name = String(r.name ?? "");
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/u.test(name) || name.length > 60) {
+    if (!A_Z_A_Z.test(name) || name.length > 60) {
       throw new Error(`${name} isn't a loop's name`);
     }
     let l = mockLoops.find((x) => x.name === name);
@@ -4539,7 +4563,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // New task's project folders, over a canned home: no disk read, zerod's refusals (projects.rs).
   projectFolders: () => projects,
   addProjectFolder: (_ws, r) => {
-    const path = String(r.cwd ?? "").replace(/(.)\/+$/u, "$1");
+    const path = String(r.cwd ?? "").replace(SLASHES_AFTER_CHAR, "$1");
     if (!path.startsWith("/")) {
       throw new Error("A project is a folder by its full path");
     }
@@ -4563,7 +4587,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   browseFolders: (_ws, r) => {
     const path =
-      r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/u, "$1");
+      r.cwd === undefined
+        ? home
+        : String(r.cwd).replace(SLASHES_AFTER_CHAR, "$1");
     if (!path.startsWith("/")) {
       throw new Error("A folder by its full path");
     }
@@ -4791,7 +4817,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
-    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/u.test(typed)) {
+    if (!typed || typed.length > 2048 || F_F.test(typed)) {
       throw new Error(
         "That isn't a sign-in code: paste the one line the page shows"
       );
@@ -5108,15 +5134,14 @@ async function run(ask: Json) {
   ask.output ??= "";
   everyone({ event: "ask", ask });
   const said =
-    /printf '([^']*)'/u.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ??
-    "";
-  for (const line of said.split(/(?<=\n)/u).filter(Boolean)) {
+    PRINTF.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ?? "";
+  for (const line of said.split(AFTER_NEWLINE).filter(Boolean)) {
     await sleep(300);
     ask.output += line;
     everyone({ event: "output", ask: ask.id, chunk: line });
   }
   const until =
-    now() + 1000 * Number(/sleep (\d+)/u.exec(ask.command ?? "")?.[1] ?? 0.3);
+    now() + 1000 * Number(SLEEP.exec(ask.command ?? "")?.[1] ?? 0.3);
   while (now() < until && !ask.stopped) {
     await sleep(100);
   }
@@ -5133,7 +5158,7 @@ async function run(ask: Json) {
       state: "answered",
       answer: "Run",
       answeredAt: iso(now()),
-      exitCode: Number(/exit (\d+)/u.exec(ask.command ?? "")?.[1] ?? 0),
+      exitCode: Number(EXIT.exec(ask.command ?? "")?.[1] ?? 0),
     });
   }
   everyone({ event: "ask", ask });

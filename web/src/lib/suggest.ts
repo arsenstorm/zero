@@ -1,3 +1,5 @@
+const SPACE = /\s/u;
+
 // The composer's "/" and "@" suggestions, as the Mac's (ComposeField.trigger, Composer.suggest and accept): which word
 // is being completed, what it offers, and the words once one is taken.
 
@@ -25,7 +27,7 @@ export function wordAt(
     return null;
   }
   let start = caret;
-  while (start > 0 && !/\s/u.test(text[start - 1])) {
+  while (start > 0 && !SPACE.test(text[start - 1])) {
     start--;
   }
   const symbol = text[start];
@@ -33,7 +35,7 @@ export function wordAt(
     return null;
   }
   let end = caret;
-  while (end < text.length && !/\s/u.test(text[end])) {
+  while (end < text.length && !SPACE.test(text[end])) {
     end++;
   }
   return { symbol, query: text.slice(start + 1, caret), start, end };
@@ -99,7 +101,7 @@ export function suggestions(
 
 // The whole word replaced by the pick, a space after it unless one follows already; the caret after that space.
 export function take(text: string, word: Word, insert: string) {
-  const spaced = word.end < text.length && /\s/u.test(text[word.end]);
+  const spaced = word.end < text.length && SPACE.test(text[word.end]);
   const put = insert + (spaced ? "" : " ");
   return {
     text: text.slice(0, word.start) + put + text.slice(word.end),

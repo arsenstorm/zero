@@ -1,3 +1,7 @@
+const MAILTO = /^mailto:/iu;
+const HTTPS = /^(https?:|\/)/iu;
+const HTTP_PROTOCOL = /^https?:$/u;
+
 // Where a link drawn from content goes (an agent's or the user's message, an ask, a pad, a Later item, a sign-in's
 // page): the one rule, for every anchor and every click that opens an address. Zero's tab is never replaced.
 //   page    one of Zero's own pages, opened here by the router: a route's path, this origin's address of one, zero://pad/…
@@ -43,10 +47,10 @@ export function linkOf(href: string | null | undefined, origin: string): Link {
       to: `/pads/${own[1]}${own[2] ? `#${own[2]}` : ""}`,
     };
   }
-  if (/^mailto:/iu.test(href)) {
+  if (MAILTO.test(href)) {
     return { place: "tab", href };
   }
-  if (!/^(https?:|\/)/iu.test(href)) {
+  if (!HTTPS.test(href)) {
     return null;
   }
   let url: URL;
@@ -55,7 +59,7 @@ export function linkOf(href: string | null | undefined, origin: string): Link {
   } catch {
     return null;
   }
-  if (!/^https?:$/u.test(url.protocol)) {
+  if (!HTTP_PROTOCOL.test(url.protocol)) {
     return null;
   }
   if (url.origin !== origin) {

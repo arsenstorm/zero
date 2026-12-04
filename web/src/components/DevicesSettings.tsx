@@ -48,6 +48,8 @@ import { Icon } from "./ui/icon";
 import { button, control, field, ghost, more, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
+const ZERO_PAIR = /^zero:\/\/pair\?\S+/u;
+
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zerod's own machine.
 const relayedAdd =
   "Through the relay, this page adds no device. Add one in Zero's page on the machine itself.";
@@ -761,7 +763,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       setMaking(false);
     }
   }
-  const takes = /^zero:\/\/pair\?\S+/u.test(pasted.trim());
+  const takes = ZERO_PAIR.test(pasted.trim());
   async function take(e: FormEvent) {
     e.preventDefault();
     if (!takes) {

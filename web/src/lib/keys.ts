@@ -1,3 +1,6 @@
+const DIGIT = /^Digit([1-9])$/u;
+const DIGIT_KEY = /^(Digit|Key)/u;
+
 // The web app's keys in one table: each handler matches its own entry (`pressed`), and Settings › Shortcuts lists
 // the table, so the page can't drift from what the keys do. ⌘ on a Mac, Ctrl elsewhere.
 
@@ -116,7 +119,7 @@ export const keys = {
 // with Option it types another character ("¡"). Never in a field (`typing`): there the key types that character (a
 // German keyboard's [ ] | { } are ⌥5 to ⌥9).
 export function workspaceDigit(e: Pressed, typing = false): number | null {
-  const digit = /^Digit([1-9])$/u.exec(e.code);
+  const digit = DIGIT.exec(e.code);
   return digit && !typing && e.altKey && !(e.metaKey || e.ctrlKey || e.shiftKey)
     ? Number(digit[1]) - 1
     : null;
@@ -140,9 +143,7 @@ const names: Record<string, [string, string]> = {
 
 // A chord's keys as the platform writes them: ⌘⇧X on a Mac, Ctrl+Shift+X elsewhere.
 export function chordKeys(chord: Chord, isMac = mac): string[] {
-  const base = chord.code
-    ? chord.code.replace(/^(Digit|Key)/u, "")
-    : chord.key!;
+  const base = chord.code ? chord.code.replace(DIGIT_KEY, "") : chord.key!;
   const name = names[base.toLowerCase()]?.[isMac ? 0 : 1] ?? base.toUpperCase();
   const held = [
     chord.mod && (isMac ? "⌘" : "Ctrl"),

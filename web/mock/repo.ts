@@ -4,6 +4,9 @@
 // fake agent changing a file mid-turn.
 import { createTwoFilesPatch, structuredPatch } from "diff";
 
+const TRAILING_SLASH = /\/$/u;
+const INPUT_EDIT = /input\); \/\/ 1( \(edit \d+\))?\n/u;
+
 type Json = Record<string, any>;
 const FOLDER = "/Users/you/Zero";
 const TEXT_CAP = 48 * 1024;
@@ -195,7 +198,7 @@ function inside(path: unknown): string {
   ) {
     throw new Error(REFUSED);
   }
-  return p.replace(/\/$/u, "");
+  return p.replace(TRAILING_SLASH, "");
 }
 
 const watchers = new Map<any, Set<string>>();
@@ -332,10 +335,7 @@ export function edit(session: string, send: (ws: any, message: Json) => void) {
   const store = work.get("src/lib/store.ts") as string;
   work.set(
     "src/lib/store.ts",
-    store.replace(
-      /input\); \/\/ 1( \(edit \d+\))?\n/u,
-      `input); // 1 (edit ${edits})\n`
-    )
+    store.replace(INPUT_EDIT, `input); // 1 (edit ${edits})\n`)
   );
   work.set(
     "src/files/Panel.tsx",

@@ -29,6 +29,9 @@ import {
 } from "./settings";
 import { spoken } from "./words";
 
+const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
+const ZEROD = /^zerod-/u;
+
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
 export type SessionStatus =
   | "starting"
@@ -661,7 +664,7 @@ export const joinAgain = (
   linkLost(s) &&
   !s.limited &&
   (!!s.relayed || !!s.refused) &&
-  /^console\.withzero\.dev$/u.test(location.hostname);
+  CONSOLE_WITHZERO_DEV.test(location.hostname);
 // Reads the page's parts ask for as they mount, one in flight each (C-1: `signIns` three times on one load).
 const shared = new Set(["signIns", "settings", "projectFolders"]);
 // Ops that change nothing: sent, they leave the shared reads in flight to join. Any other forgets them.
@@ -3107,7 +3110,7 @@ export const MESSAGE_SIDE = 640;
 // session: that one is the asker's own word, and a card is drawn under the task this names.
 // Another Mac's ask: the same, with the ask's "@<that Mac>".
 export const askTask = (ask: Ask) => {
-  const id = ask.agent.ref || ask.agent.name.replace(/^zerod-/u, "");
+  const id = ask.agent.ref || ask.agent.name.replace(ZEROD, "");
   const mac =
     ask.device && ask.id.includes("@")
       ? ask.id.slice(ask.id.lastIndexOf("@"))

@@ -5,12 +5,14 @@ import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { ghost } from "./ui/look";
 
+const APP_SUFFIX = /\.app$/u;
+
 // The terminal app zerod opens a task in (its setting, else Ghostty where installed, else Terminal), by its name: the
 // setting may be an .app's path. Zero reads the settings when it's ready (zero.ts load).
 function useTerminalName() {
   const app = useZero((s) => s.settings?.terminalApp);
   return app
-    ? (app.split("/").pop() ?? app).replace(/\.app$/u, "")
+    ? (app.split("/").pop() ?? app).replace(APP_SUFFIX, "")
     : "the terminal";
 }
 

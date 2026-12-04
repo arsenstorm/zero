@@ -3,6 +3,8 @@
 // bar, the hot key, notifications) isn't zerod's, so it isn't here. Pure: the calls are zero.ts's.
 import type { Provider } from "./zero";
 
+const NEEDS_QUOTES = /[\s"']/u;
+
 // What Zero does about a command that looks stuck (stuck.rs Settings), sent whole: zerod fills a field left out with its
 // default, so a change sent alone would reset the rest.
 export interface Stuck {
@@ -209,7 +211,7 @@ export const argsOf = (line: string) =>
 export const argsLine = (args: string[]) =>
   args
     .map((a) =>
-      a && !/[\s"']/u.test(a) ? a : `"${a.replace(/[\\"]/gu, "\\$&")}"`
+      a && !NEEDS_QUOTES.test(a) ? a : `"${a.replace(/[\\"]/gu, "\\$&")}"`
     )
     .join(" ");
 // What a save sends: a URL's or a command's fields only, and no value kept in the Keychain unless it was there already

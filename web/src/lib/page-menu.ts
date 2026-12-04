@@ -1,3 +1,5 @@
+const FILE_EXTENSION = /\.\w{2,5}$/u;
+
 // What Zero's own menus offer in place of the browser's (ui/context-menu.tsx): a text field's Cut, Copy, Paste and
 // Select all; otherwise what's under the pointer (selected words' Copy, a link's Open in new tab and Copy link, an
 // image's Copy image and Save image), above a row's own items when it has a menu; elsewhere nothing, and no browser
@@ -58,7 +60,7 @@ export function pageMenu(under: Under): PageMenu {
 
 /** A file name for Save image: its alt when it names a file, else the address's last part, else "image". */
 export function imageName(alt: string, src: string) {
-  if (/\.\w{2,5}$/u.test(alt)) {
+  if (FILE_EXTENSION.test(alt)) {
     return alt;
   }
   const last =

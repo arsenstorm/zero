@@ -1,3 +1,5 @@
+const AFTER_SPACE = /(?<= )/u;
+
 // A task the size of a lead's after a day (a transcript over 100 MB, thousands of turns), for the memory checks:
 // `mockHuge` (server.ts) seeds it and streams more into it, fast.
 type Json = Record<string, any>;
@@ -124,4 +126,4 @@ export const answer = (t: number, shot: string) =>
 export const outputLines = (t: number) =>
   Array.from({ length: 200 }, (_, n) => `${line(n, t)}\n`);
 export const answerWords = (t: number) =>
-  answer(t, `${SHOTS}shot-${t}.png`).split(/(?<= )/u);
+  answer(t, `${SHOTS}shot-${t}.png`).split(AFTER_SPACE);

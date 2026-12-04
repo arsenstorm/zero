@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { host, sameSecret, secretOf } from "./diag";
 
+const OLDER = /older/u;
+
 test("a browser is named by its user agent, and an app hosting WebKit on iOS is told from Safari", () => {
   const iphone = (tail: string) =>
     `Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${tail}`;
@@ -54,5 +56,5 @@ test("a wrapped key unwrapped later derives the secret the handshake's handle de
   expect(await sameSecret({ ...record, secret: "AAAA" })).toBe(
     "a different secret"
   );
-  expect(await sameSecret({ ...record, secret: undefined })).toMatch(/older/u);
+  expect(await sameSecret({ ...record, secret: undefined })).toMatch(OLDER);
 });

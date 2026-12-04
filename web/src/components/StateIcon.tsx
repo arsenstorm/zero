@@ -1,6 +1,8 @@
 import { type BoardState, stateTitle, useZero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 
+const APP_SUFFIX = /\.app$/u;
+
 // A task's state as the Mac's sidebar draws it (TaskRow's glyphs): Nucleo's filled icon, a colour each, the words for
 // screen readers and on hover. Working spins, as on the Mac. Paused has the outline, as the Mac's. The states that ask
 // nothing of the user are one grey (Theme.quiet), told apart by their glyphs.
@@ -53,7 +55,7 @@ export function StatePill({ state }: { state: BoardState }) {
     state === "inTerminal" ? s.settings?.terminalApp : undefined
   );
   const terminal = app
-    ? (app.split("/").pop() ?? app).replace(/\.app$/u, "")
+    ? (app.split("/").pop() ?? app).replace(APP_SUFFIX, "")
     : null;
   return (
     <span

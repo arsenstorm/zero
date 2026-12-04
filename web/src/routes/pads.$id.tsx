@@ -32,6 +32,8 @@ import type { Pad, PadSection } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { errorText, useZero, zero } from "../lib/zero";
 
+const TITLE_LINE = /^# (.*)(\n\n?|$)/u;
+
 // The editor, asked for as this page is: there by the time the pad is read.
 const editorFile = () => import("../components/PadEditor");
 const PadEditor = lazy(editorFile);
@@ -63,7 +65,7 @@ const sample: Pad = {
 // The first line "# <title>" (and the blank line after it): folded away when read, so left out of the text being
 // edited too (the header edits the title), and put back on each write.
 const headOf = (text: string, title: string) => {
-  const line = text.match(/^# (.*)(\n\n?|$)/u);
+  const line = text.match(TITLE_LINE);
   return line && line[1].trim() === title.trim() ? line[0] : "";
 };
 

@@ -45,6 +45,8 @@ import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
 import { WorkspaceGlyph } from "./WorkspaceMark";
 
+const USERS_HOME_ZERO = /^\/(Users|home)\/[^/]+\/Zero\/[^/]+$/u;
+
 // A task's menu's items and the dialogs they open (TaskMenu.tsx has the menus): loaded when a menu first opens, as
 // every sidebar row has one and none is open on the first screen.
 
@@ -61,8 +63,7 @@ const settable: BoardState[] = ["done", "waiting", "blocked"];
 
 // A folder zerod made for a task started without a project: its own, in ~/Zero (Projects.isTaskFolder).
 // ponytail: the home read from the path's shape (/Users/x or /home/x); zerod checks it again on setCwd.
-const ownFolder = (cwd?: string) =>
-  !!cwd && /^\/(Users|home)\/[^/]+\/Zero\/[^/]+$/u.test(cwd);
+const ownFolder = (cwd?: string) => !!cwd && USERS_HOME_ZERO.test(cwd);
 
 // The items, mounted only while a menu is open: a sidebar of rows reads nothing until one is.
 export function TaskItems({

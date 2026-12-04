@@ -41,6 +41,8 @@ import {
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
 import { FileTile } from "./FileTile";
 
+const MAC_IPHONE_IPAD = /Mac|iPhone|iPad/u;
+
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
 // (`onStop`), an empty box's button stops it, as does ⌘. (Ctrl+. elsewhere). Where it queues (`onQueue`), Enter and
@@ -288,7 +290,7 @@ export function Composer({
     typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
   const mac =
     typeof navigator !== "undefined" &&
-    /Mac|iPhone|iPad/u.test(navigator.userAgent);
+    MAC_IPHONE_IPAD.test(navigator.userAgent);
 
   useLayoutEffect(() => {
     const el = box.current;

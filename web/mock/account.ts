@@ -5,6 +5,12 @@
 
 import { fields, fromBase64, message, toBase64 } from "../src/lib/signing";
 
+const HTTPS_CONSOLE_WITHZERO_DEV = /^https:\/\/console\.withzero\.dev$/u;
+const HTTP_LOCALHOST_ZERO_LOCALHOST =
+  /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/u;
+const A_F = /^[0-9a-f]{64}$/u;
+const EMAIL = /^[^\s@]+@[^\s@]+$/u;
+
 type Json = Record<string, unknown>;
 
 const keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
@@ -75,8 +81,8 @@ const notices: string[] = [];
 function origin(r: Json) {
   const o = String(r.origin ?? "");
   if (
-    /^https:\/\/console\.withzero\.dev$/u.test(o) ||
-    /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/u.test(o)
+    HTTPS_CONSOLE_WITHZERO_DEV.test(o) ||
+    HTTP_LOCALHOST_ZERO_LOCALHOST.test(o)
   ) {
     return o;
   }
@@ -84,7 +90,7 @@ function origin(r: Json) {
 }
 
 const hex64 = (v: unknown, what: string) => {
-  if (typeof v !== "string" || !/^[0-9a-f]{64}$/u.test(v)) {
+  if (typeof v !== "string" || !A_F.test(v)) {
     throw new Error(`${what} isn't 64 hex`);
   }
   return v;
@@ -125,7 +131,7 @@ export const accountOps: Record<
   accountStatement: async (ws, r) => {
     const o = origin(r);
     const email = String(r.email ?? "").toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+$/u.test(email) || email.length > 254) {
+    if (!EMAIL.test(email) || email.length > 254) {
       throw new Error("that isn't an e-mail");
     }
     const challenge = hex64(r.challenge, "the challenge");

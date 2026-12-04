@@ -90,6 +90,12 @@ import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { hit } from "./ui/look";
 
+const SLUG = /^[\w-]+$/u;
+const TRAILING_COLON = /:$/u;
+const TRAILING_NEWLINES = /\n+$/u;
+const ZERO_RUN_ASK_APPROVE = /\bzero (run|ask|approve)\b/u;
+const TRAILING_NEWLINE = /\n$/u;
+
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);
 // The task, as its rows need it: the same object while these stay, so a reply streaming in redraws only its own row.
@@ -427,7 +433,7 @@ export function Conversation({
       !words &&
       (earlier > 0 || later > 0) &&
       asked.current !== target &&
-      /^[\w-]+$/u.test(target)
+      SLUG.test(target)
     ) {
       asked.current = target;
       void zero
@@ -1372,7 +1378,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const line = (reported?.says ?? text.split("\n")[0])
     .replaceAll("**", "")
     .replaceAll("`", "")
-    .replace(/:$/u, "");
+    .replace(TRAILING_COLON, "");
   const rest = report.includes("\n")
     ? report.slice(report.indexOf("\n")).trim()
     : "";
@@ -1494,7 +1500,9 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   const whole = useZero((s) =>
     notice.command ? s.asks.find((a) => a.id === notice.id)?.output : undefined
   );
-  const output = whole?.trim() ? whole.replace(/\n+$/u, "") : notice.output;
+  const output = whole?.trim()
+    ? whole.replace(TRAILING_NEWLINES, "")
+    : notice.output;
   return (
     <div className="text-muted flex flex-col gap-1.5 text-sm">
       <button
@@ -2305,7 +2313,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
   const turn = useContext(Turn);
   // Read only by a step that could have asked: the others never redraw with the asks.
   const asking =
-    kind.type === "command" && /\bzero (run|ask|approve)\b/u.test(kind.command);
+    kind.type === "command" && ZERO_RUN_ASK_APPROVE.test(kind.command);
   const asks = useZero((s) => (asking ? s.asks : null));
   const asked =
     asks && turn
@@ -2418,7 +2426,7 @@ function CommandStep({ item }: { item: Item }) {
       : undefined;
   const opens = !!output || !!description || command.includes("\n");
   const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
-  const lines = output.replace(/\n$/u, "").split("\n").length;
+  const lines = output.replace(TRAILING_NEWLINE, "").split("\n").length;
   const copy = () =>
     navigator.clipboard?.writeText(output || command).then(
       () => (setCopied(true), setTimeout(() => setCopied(false), 1500)),
@@ -2526,7 +2534,7 @@ function CommandStep({ item }: { item: Item }) {
               className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
               tabIndex={0}
             >
-              {output.replace(/\n$/u, "")}
+              {output.replace(TRAILING_NEWLINE, "")}
             </pre>
           )}
         </div>

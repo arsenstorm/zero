@@ -6,6 +6,8 @@ import { Diff } from "./Diff";
 import { Guarded } from "./Guarded";
 import { type Change, counts, diffInput } from "./patch";
 
+const TRAILING_SLASH = /\/$/u;
+
 const name = (path: string) => path.split("/").pop();
 
 // The task's folder, which a step's paths are named from (the conversation gives it).
@@ -130,8 +132,8 @@ export function ApprovalChanges({
 
 // A path in the task's folder named from it, as the Changes view names it.
 const relative = (path: string, cwd?: string | null) =>
-  cwd && path.startsWith(`${cwd.replace(/\/$/u, "")}/`)
-    ? path.slice(cwd.replace(/\/$/u, "").length + 1)
+  cwd && path.startsWith(`${cwd.replace(TRAILING_SLASH, "")}/`)
+    ? path.slice(cwd.replace(TRAILING_SLASH, "").length + 1)
     : path;
 
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {

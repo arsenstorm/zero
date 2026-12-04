@@ -3,24 +3,29 @@
 // its module is still loading (Settings > ZeroAccount > Join > Settings) throws here, as it does in the page.
 import { plugin } from "bun";
 
+const NUCLEO = /^nucleo\//u;
+const LUCIDE = /^lucide$/u;
+const URL_RAW_CSS = /\?(url|raw)$|\.css$/u;
+const ANYTHING = /.*/u;
+
 // What Vite gives the page and bun doesn't: Nucleo's icons (none: Lucide's are drawn), asset URLs and raw files, CSS.
 plugin({
   name: "vite-only",
   setup(build) {
     // bun reads `virtual:` as a namespace of its own.
-    build.onLoad({ filter: /^nucleo\//u, namespace: "virtual" }, () => ({
+    build.onLoad({ filter: NUCLEO, namespace: "virtual" }, () => ({
       contents: "export default null;",
       loader: "js",
     }));
-    build.onLoad({ filter: /^lucide$/u, namespace: "virtual" }, () => ({
+    build.onLoad({ filter: LUCIDE, namespace: "virtual" }, () => ({
       contents: 'export * from "lucide-react";',
       loader: "js",
     }));
-    build.onResolve({ filter: /\?(url|raw)$|\.css$/u }, (args) => ({
+    build.onResolve({ filter: URL_RAW_CSS }, (args) => ({
       path: args.path,
       namespace: "stub",
     }));
-    build.onLoad({ filter: /.*/u, namespace: "stub" }, () => ({
+    build.onLoad({ filter: ANYTHING, namespace: "stub" }, () => ({
       contents: 'export default "";',
       loader: "js",
     }));

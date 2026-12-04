@@ -1,3 +1,6 @@
+const BLOCK_PREFIX = /^\s*(?:#{1,6}|>|[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/u;
+const LINE_BREAK = /\r?\n/u;
+
 // An expanded loop as its @name (loops.rs collapse), and other HTML comments out, one a cut left open too.
 export const uncomment = (text: string) =>
   text
@@ -15,11 +18,11 @@ export const plain = (text: string) =>
     .replace(/(\*\*|__|~~)(.+?)\1/gu, "$2")
     .replace(/`([^`]*)`/gu, "$1")
     .replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=$|[\s).,!?:;])/gu, "$1$2")
-    .replace(/^\s*(?:#{1,6}|>|[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/u, "")
+    .replace(BLOCK_PREFIX, "")
     .replace(/\*\*|`/gu, "");
 
 // A title's first line, "…" after it when more lines follow, as the sidebar cuts it.
 export function firstLine(text: string) {
-  const lines = text.split(/\r?\n/u).filter((l) => l.trim());
+  const lines = text.split(LINE_BREAK).filter((l) => l.trim());
   return (lines[0] ?? "") + (lines.length > 1 ? "…" : "");
 }

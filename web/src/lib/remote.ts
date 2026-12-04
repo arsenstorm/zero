@@ -10,6 +10,9 @@ import {
   type ToLink,
 } from "./remote-link";
 
+const WS_LOCALHOST_WSS_RELAY =
+  /^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/u;
+
 // A pair link opened here: zerod's `zero://pair?relay=…&mac=…&key=…&code=…`, its query as the page's fragment
 // (`/#relay=…&mac=…&key=…&code=…`). The fragment never reaches a server, and is taken off the address at once.
 function linkInAddress() {
@@ -23,17 +26,7 @@ function linkInAddress() {
   }
   history.replaceState(history.state, "", location.pathname + location.search);
   // zerod's relays only, as zerod's allowed_relay allows them: a link naming another isn't taken.
-  if (
-    !(
-      relay &&
-      mac &&
-      key &&
-      code &&
-      /^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/u.test(
-        relay
-      )
-    )
-  ) {
+  if (!(relay && mac && key && code && WS_LOCALHOST_WSS_RELAY.test(relay))) {
     return null;
   }
   return { relay, mac, key, code };

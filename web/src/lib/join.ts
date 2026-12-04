@@ -11,6 +11,11 @@ import { symbolsOf } from "./secret-key";
 import { fromBase64 } from "./signing";
 import { zero } from "./zero";
 
+const ERROR = /^Error: /u;
+const HTTP_URL = /^http/u;
+const TRAILING_SLASH = /\/$/u;
+const WS_URL = /^ws/u;
+
 /** The Secret Key as typed, checked for its shape before anything is dialled. */
 export const keyProblem = (typed: string) =>
   symbolsOf(typed)
@@ -45,7 +50,7 @@ async function mock<T>(
     })
   ).json();
   if (!answer.ok) {
-    throw new Error(String(answer.error).replace(/^Error: /u, ""));
+    throw new Error(String(answer.error).replace(ERROR, ""));
   }
   return answer.result as T;
 }
@@ -151,7 +156,9 @@ async function dial(
   // As this browser keeps it (remote-link.ts newKey); `privateKey` a non-extractable handle for this handshake.
   const { publicKey, kept, privateKey } = await newKey();
   const x = await session();
-  const relay = machine.relay.replace(/^http/u, "ws").replace(/\/$/u, "");
+  const relay = machine.relay
+    .replace(HTTP_URL, "ws")
+    .replace(TRAILING_SLASH, "");
   const put = (data: Uint8Array) => {
     const at = x.alloc(Math.max(data.length, 1));
     new Uint8Array(x.memory.buffer, at, data.length).set(data);
@@ -347,7 +354,7 @@ async function dial(
         return;
       }
       refused = true;
-      void fetch(`${relay.replace(/^ws/u, "http")}/status`, {
+      void fetch(`${relay.replace(WS_URL, "http")}/status`, {
         mode: "no-cors",
         cache: "no-store",
       }).then(

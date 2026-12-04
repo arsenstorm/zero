@@ -4,6 +4,22 @@
 import { from, type Part, parts, spoken, stamp, toolName } from "./words";
 import type { Ask, Item } from "./zero";
 
+const ZERO_ASKED = /\[zero: asked[^\]]*\]\s*$/u;
+const L_FF_FB_D = /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
+const ZERO_UNIT = / 0[sm]$/u;
+const TRAILING_FENCE = /```\n([\s\S]*?)\n?```\s*$/u;
+const IT_FAILED_WITH_EXIT = /It FAILED with exit (-?\d+)/u;
+const LEADING_PUNCTUATION = /^[\s:,.]+/u;
+const LEADING_COLON = /^: /u;
+const ZERO_RUN_ASK_APPROVE = /\bzero (run|ask|approve)\b/u;
+const ASK_A_Z = /ask ([a-z0-9]{6})/u;
+const CD_PREFIX = /^cd\s+\S+\s*&&\s*/u;
+const HTTPS_PULL_ISSUES =
+  /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/u;
+const HTTPS = /^https?:\/\//u;
+const RISK = /risk/iu;
+const LEADING_LETTER = /^\p{L}/u;
+
 export { from, type Part, parts, spoken, stamp, toolName } from "./words";
 
 export type Block =
@@ -79,8 +95,7 @@ export function blocks(items: Item[], working: boolean): Block[] {
       // Ending on an ask: the words just before it are the reasoning behind the question, shown in full above it
       // rather than folded with the commands. Only words that are the work's last.
       const before =
-        /\[zero: asked[^\]]*\]\s*$/u.test(kind.text) &&
-        work.at(-1)?.kind.type === "agent"
+        ZERO_ASKED.test(kind.text) && work.at(-1)?.kind.type === "agent"
           ? work.pop()
           : undefined;
       flush(at(item), false);
@@ -121,8 +136,7 @@ const heldWords = (item: Item) =>
     : null;
 
 // Whether words run right to left, by their first strong letter (the Mac's Bidi.rightToLeft).
-export const rightToLeft = (text: string) =>
-  /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u.test(text);
+export const rightToLeft = (text: string) => L_FF_FB_D.test(text);
 
 // A step as one line, for the live turn's latest (the Mac's StepLine): what it is, on one line whatever its kind.
 // `strong`: its first words, drawn medium (a tool's name).
@@ -195,7 +209,7 @@ export function took(verb: string, seconds: number | undefined, live = false) {
     return `${verb} for a moment`;
   }
   const said = lasted(seconds);
-  return `${verb} for ${live ? said : said.replace(/ 0[sm]$/u, "")}`;
+  return `${verb} for ${live ? said : said.replace(ZERO_UNIT, "")}`;
 }
 
 // A task's name as the Mac gives it: its label, its title, its first message's first five words, else where it runs.
@@ -312,9 +326,9 @@ export function askNotice(notice: string): AskNotice | null {
     if (!q) {
       return null;
     }
-    const fence = /```\n([\s\S]*?)\n?```\s*$/u.exec(q.rest);
+    const fence = TRAILING_FENCE.exec(q.rest);
     const lost = q.rest.includes("Zero lost track of it");
-    const failed = /It FAILED with exit (-?\d+)/u.exec(q.rest)?.[1];
+    const failed = IT_FAILED_WITH_EXIT.exec(q.rest)?.[1];
     const outcome = lost
       ? "lost"
       : stopped
@@ -327,7 +341,7 @@ export function askNotice(notice: string): AskNotice | null {
               : "ran"
             : "declined";
     // A lost run's line says what to do; a rejection's, the user's reason.
-    const said = q.rest.replace(/^[\s:,.]+/u, "").trim();
+    const said = q.rest.replace(LEADING_PUNCTUATION, "").trim();
     const output = fence
       ? fence[1]
       : lost
@@ -350,7 +364,7 @@ export function askNotice(notice: string): AskNotice | null {
   }
   const name = q.words || "Ask";
   if (notice.startsWith("The user answered your ask ")) {
-    const [first, ...more] = q.rest.replace(/^: /u, "").split("\n");
+    const [first, ...more] = q.rest.replace(LEADING_COLON, "").split("\n");
     return {
       id: q.id,
       name,
@@ -365,7 +379,7 @@ export function askNotice(notice: string): AskNotice | null {
       name,
       command: false,
       outcome: "declined",
-      output: q.rest.replace(/^[\s:,.]+/u, "").trim() || null,
+      output: q.rest.replace(LEADING_PUNCTUATION, "").trim() || null,
     };
   }
   if (
@@ -382,13 +396,10 @@ export function askNotice(notice: string): AskNotice | null {
 // from when the step began. `own`: the task's own asks (not a provider approval's copy, a note or a message).
 export function askOf(item: Item, own: Ask[]): Ask | null {
   const kind = item.kind;
-  if (
-    kind.type !== "command" ||
-    !/\bzero (run|ask|approve)\b/u.test(kind.command)
-  ) {
+  if (kind.type !== "command" || !ZERO_RUN_ASK_APPROVE.test(kind.command)) {
     return null;
   }
-  const id = /ask ([a-z0-9]{6})/u.exec(kind.output)?.[1];
+  const id = ASK_A_Z.exec(kind.output)?.[1];
   const named = id
     ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`))
     : undefined;
@@ -455,7 +466,7 @@ export function commandLine(command: string) {
   if (!lines.length) {
     return "";
   }
-  const first = lines[0].replace(/^cd\s+\S+\s*&&\s*/u, "");
+  const first = lines[0].replace(CD_PREFIX, "");
   if (!heredoc.test(first)) {
     return first;
   }
@@ -882,8 +893,7 @@ export function zeroStep(command: string): ZeroStep | null {
   }
   const first = positional[0] ?? "";
   const short = (url: string) =>
-    /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/u
-      .exec(url)
+    HTTPS_PULL_ISSUES.exec(url)
       ?.slice(1)
       .reduce((a, p, n) => a + (n === 1 ? "/" : n === 2 ? "#" : "") + p, "") ??
     url;
@@ -962,8 +972,7 @@ export function toolArgs(raw: string): { key: string; value: string }[] {
   return raw ? [{ key: "", value: raw }] : [];
 }
 export const toolLink = (raw: string) =>
-  toolArgs(raw).find((a) => a.key && /^https?:\/\//u.test(a.value))?.value ??
-  null;
+  toolArgs(raw).find((a) => a.key && HTTPS.test(a.value))?.value ?? null;
 
 // A cell of a table an agent handed over (`zero table`), as the Mac draws it (TableCell): a risk column's grade with
 // the gaps behind it, a state as the board's, a dash for nothing, or words.
@@ -993,16 +1002,16 @@ const named: Record<string, string> = {
   offline: "offline",
 };
 export function tableCell(text: string, column: string): Cell {
-  if (/risk/iu.test(column)) {
+  if (RISK.test(column)) {
     let rest = text.trim();
     const colon = rest.indexOf(":");
-    if (colon >= 0 && /risk/iu.test(rest.slice(0, colon))) {
+    if (colon >= 0 && RISK.test(rest.slice(0, colon))) {
       rest = rest.slice(colon + 1).trim();
     }
     const level = (["low", "medium", "high"] as const).find((l) =>
       rest.toLowerCase().startsWith(l)
     );
-    if (level && !/^\p{L}/u.test(rest.slice(level.length))) {
+    if (level && !LEADING_LETTER.test(rest.slice(level.length))) {
       return {
         type: "risk",
         level,

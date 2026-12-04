@@ -1,28 +1,40 @@
+const EDG_E_A_IOS = /Edg(e|A|iOS)?\//u;
+const OPERA = /OPR\//u;
+const FIREFOX_FXIOS = /Firefox\/|FxiOS\//u;
+const CHROME_CRIOS = /Chrome\/|CriOS\//u;
+const SAFARI = /Safari\//u;
+const IPHONE_IPAD_IPOD = /iPhone|iPad|iPod/u;
+const ANDROID = /Android/u;
+const MAC_OS_X_MACINTOSH = /Mac OS X|Macintosh/u;
+const WINDOWS = /Windows/u;
+const CROS = /CrOS/u;
+const LINUX = /Linux/u;
+
 // What this browser is called in zerod's Devices: "Browser on System", from the user agent. No version and no other
 // detail, so the name says what it is and nothing that tells one person's browser from another's.
 export function browserName(agent: string): string {
-  const browser = /Edg(e|A|iOS)?\//u.test(agent)
+  const browser = EDG_E_A_IOS.test(agent)
     ? "Edge"
-    : /OPR\//u.test(agent)
+    : OPERA.test(agent)
       ? "Opera"
-      : /Firefox\/|FxiOS\//u.test(agent)
+      : FIREFOX_FXIOS.test(agent)
         ? "Firefox"
-        : /Chrome\/|CriOS\//u.test(agent)
+        : CHROME_CRIOS.test(agent)
           ? "Chrome"
-          : /Safari\//u.test(agent)
+          : SAFARI.test(agent)
             ? "Safari"
             : "Browser";
-  const system = /iPhone|iPad|iPod/u.test(agent)
+  const system = IPHONE_IPAD_IPOD.test(agent)
     ? "iOS"
-    : /Android/u.test(agent)
+    : ANDROID.test(agent)
       ? "Android"
-      : /Mac OS X|Macintosh/u.test(agent)
+      : MAC_OS_X_MACINTOSH.test(agent)
         ? "macOS"
-        : /Windows/u.test(agent)
+        : WINDOWS.test(agent)
           ? "Windows"
-          : /CrOS/u.test(agent)
+          : CROS.test(agent)
             ? "ChromeOS"
-            : /Linux/u.test(agent)
+            : LINUX.test(agent)
               ? "Linux"
               : "";
   return system ? `${browser} on ${system}` : browser;

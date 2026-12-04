@@ -25,6 +25,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 
+const WHITESPACE = /\s+/u;
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const target = process.env.CARGO_TARGET_DIR ?? join(here, "../target");
@@ -124,7 +126,8 @@ const link = await start(
     relay,
   ],
   { env: { ...process.env, HOME: run } },
-  (line) => line.split(/\s+/u).find((word) => word.startsWith("zero://pair?"))
+  (line) =>
+    line.split(WHITESPACE).find((word) => word.startsWith("zero://pair?"))
 );
 const invite = Object.fromEntries(
   new URL(link.replace("zero://", "https://x/")).searchParams
@@ -474,7 +477,8 @@ async function freshInvite() {
       relay,
     ],
     { env: { ...process.env, HOME: run } },
-    (line) => line.split(/\s+/u).find((word) => word.startsWith("zero://pair?"))
+    (line) =>
+      line.split(WHITESPACE).find((word) => word.startsWith("zero://pair?"))
   );
   const invite = Object.fromEntries(
     new URL(link.replace("zero://", "https://x/")).searchParams
