@@ -336,6 +336,14 @@ impl McpAuth {
     }
 }
 
+impl Job {
+    /// The sign-in of `server` for `conversation`'s account, run in `own`, a folder of zerod's: never the task's
+    /// folder, whose own settings (hooks) and MCP files the CLI would read there, under no profile.
+    pub fn of(conversation: &Conversation, server: String, env: Vec<(String, String)>, own: &std::path::Path) -> Job {
+        Job { server, provider: conversation.provider, cwd: own.to_string_lossy().into_owned(), env, mcp: conversation.mcp.clone() }
+    }
+}
+
 /// The real sign-ins: the task's CLI, run by Zero for as long as the sign-in takes.
 pub fn runner() -> Runner {
     Arc::new(|job: Job, page| {
@@ -449,8 +457,7 @@ pub fn start(daemon: Arc<crate::daemon::Daemon>, inbox: Arc<Inbox>) {
                     return daemon.push_mcp_everywhere();
                 }
                 let env = crate::process::SESSION_ENV.lock().unwrap().get(&conversation.id).cloned().unwrap_or_default();
-                let job =
-                    Job { server, provider: conversation.provider, cwd: conversation.cwd.clone(), env, mcp: conversation.mcp.clone() };
+                let job = Job::of(&conversation, server, env, daemon.home());
                 daemon.mcp_auth.wanted(&conversation, job);
             });
         }

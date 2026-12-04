@@ -272,3 +272,20 @@ async fn an_ask_unanswered_isnt_made_again_by_a_restart_the_same_day() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!((runs.lock().unwrap().len(), inbox.open_asks().len()), (0, 0), "asked today already");
 }
+
+/// The Claude (or Codex) that signs in to a server is zerod's own, under no profile: it runs in a folder of zerod's,
+/// never the task's, and reads the user's settings only. A task writes its folder's `.claude/settings.json`, and a
+/// hook there ran at that Claude's start (tried with Claude Code itself, 2026-12-04: with the task's folder and no
+/// `--setting-sources` a SessionStart hook ran; with either changed it did not).
+#[test]
+fn the_sign_in_agent_runs_in_zerods_folder_on_the_users_settings_only() {
+    let conversation = Conversation::new("s1", Provider::Claude, "/work/the tasks folder");
+    let own = std::path::Path::new("/zero/zerod");
+    let job = Job::of(&conversation, "linear".into(), vec![], own);
+    assert_eq!(job.cwd, "/zero/zerod", "never the task's folder");
+    let command = zerod::claude_login::mcp_command(None);
+    let at = command.iter().position(|part| part == "--setting-sources").expect("it says which settings");
+    assert_eq!(command[at + 1], "user", "the user's own, no folder's");
+    let tools = command.iter().position(|part| part == "--tools").expect("it says which tools");
+    assert_eq!(command[tools + 1], "", "none: it only signs in");
+}

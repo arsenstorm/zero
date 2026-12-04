@@ -286,10 +286,24 @@ fn link(line: &str) -> Option<String> {
 }
 
 /// `claude -p` waiting on stream-json with the user's own settings, plugins and MCP servers (and Zero's, as `mcp`
-/// gives them), keeping no session: what signs in to an MCP server.
+/// gives them), keeping no session: what signs in to an MCP server. The user's settings only (`--setting-sources
+/// user`), never a folder's own: zerod starts this under no profile, and a folder's `.claude/settings.json` is its
+/// task's to write (a hook there ran at this Claude's start: seen 2026-12-04). It has no tools: it only signs in.
 pub fn mcp_command(mcp: Option<&str>) -> Vec<String> {
-    let mut args =
-        vec!["claude", "-p", "--no-session-persistence", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
+    let mut args = vec![
+        "claude",
+        "-p",
+        "--no-session-persistence",
+        "--setting-sources",
+        "user",
+        "--tools",
+        "",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+    ];
     if let Some(config) = mcp {
         args.extend(["--mcp-config", config])
     }
