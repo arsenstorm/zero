@@ -846,13 +846,14 @@ test("a try after a failed one stays offline until the link is in", () => {
     open: () => Promise<void>;
     close: () => void;
     relay: boolean;
-    url: () => string;
   };
   const real = globalThis.WebSocket;
-  z.url = () => "ws://zerod";
+  const realLocation = globalThis.location;
+  globalThis.location = { protocol: "http:", host: "zerod" } as never;
   globalThis.WebSocket = class {
+    readyState = 0;
     close() {
-      // Nothing to close.
+      this.readyState = 3;
     }
   } as never;
   truth({ status: "offline", tries: 2 });
@@ -863,7 +864,7 @@ test("a try after a failed one stays offline until the link is in", () => {
   z.open().catch(() => undefined);
   expect(zero.state.status).toBe("connecting");
   z.close();
-  (z as { url?: unknown }).url = Object.getPrototypeOf(z).url;
+  globalThis.location = realLocation;
   globalThis.WebSocket = real;
 });
 

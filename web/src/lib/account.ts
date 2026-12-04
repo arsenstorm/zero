@@ -73,11 +73,10 @@ export const pairScreen = (
 
 /** The server's no, in the page's words, with its code: SESSION_NOT_FRESH and PASSKEY_NEEDED ask who it is again. */
 export class AccountError extends Error {
-  constructor(
-    message: string,
-    readonly code?: string
-  ) {
+  readonly code?: string;
+  constructor(message: string, code?: string) {
     super(message);
+    this.code = code;
   }
 }
 

@@ -2,6 +2,18 @@ import { expect, test } from "bun:test";
 import { joinByAsk, joinByKey, WAIT } from "./join";
 import { makeSecretKey } from "./secret-key";
 
+// A socket that goes nowhere: what was sent is kept, and close() closes it.
+class FakeSocket {
+  readyState = 0;
+  sent: unknown[] = [];
+  send(data: unknown) {
+    this.sent.push(data);
+  }
+  close() {
+    this.readyState = 3;
+  }
+}
+
 const DIDNT_ANSWER = /didn't answer/u;
 const WOULDNT_LINK_TO = /wouldn't link to that machine/u;
 const CHECK_CONNECTION = /check this device's connection/u;
@@ -11,20 +23,15 @@ const ISNT_THE_ONE = /isn't the one your account lists/u;
 // A relay that takes the socket and then says nothing (a machine stuck, a stalled link): the join ends saying so, never
 // "Joining…" for good.
 test("a join no machine answers ends with why, so it can be tried again", async () => {
-  class Silent {
+  class Silent extends FakeSocket {
     binaryType = "";
     onopen: (() => void) | null = null;
     onmessage: unknown = null;
     onerror: unknown = null;
     onclose: unknown = null;
     constructor() {
+      super();
       setTimeout(() => this.onopen?.(), 0);
-    }
-    send() {
-      // The fake socket sends nowhere.
-    }
-    close() {
-      // Nothing to close.
     }
   }
   const real = globalThis.WebSocket;
@@ -61,23 +68,18 @@ test("a join no machine answers ends with why, so it can be tried again", async 
 // The relay refuses the socket (an HTTP answer the page can't read) both when the machine isn't connected and when it
 // can't be reached: its status page, reached or not, tells which.
 test("a machine that isn't connected is told apart from a relay out of reach", async () => {
-  class Refused {
+  class Refused extends FakeSocket {
     binaryType = "";
     onopen: unknown = null;
     onmessage: unknown = null;
     onerror: (() => void) | null = null;
     onclose: (() => void) | null = null;
     constructor() {
+      super();
       setTimeout(() => {
         this.onerror?.();
         this.onclose?.();
       }, 0);
-    }
-    send() {
-      // The fake socket sends nowhere.
-    }
-    close() {
-      // Nothing to close.
     }
   }
   const real = { socket: globalThis.WebSocket, fetch: globalThis.fetch };
@@ -148,15 +150,10 @@ test("a backup code typed as the Secret Key, and the reverse: each says which se
 // The page left while the key was made: the ask never reaches the machine's inbox.
 test("an ask given up before it dials opens no socket", async () => {
   let opened = 0;
-  class Counted {
+  class Counted extends FakeSocket {
     constructor() {
+      super();
       opened += 1;
-    }
-    close() {
-      // Nothing to close.
-    }
-    send() {
-      // The fake socket sends nowhere.
     }
   }
   const real = globalThis.WebSocket;
@@ -184,17 +181,12 @@ test("an ask given up before it dials opens no socket", async () => {
 
 // A listed key that is no base64 throws as the socket opens: said at once, not after the wait as the relay's fault.
 test("a machine listed with a key that is no key ends at once, saying so", async () => {
-  class Opens {
+  class Opens extends FakeSocket {
     binaryType = "";
     onopen: (() => void) | null = null;
     constructor() {
+      super();
       setTimeout(() => this.onopen?.(), 0);
-    }
-    send() {
-      // The fake socket sends nowhere.
-    }
-    close() {
-      // Nothing to close.
     }
   }
   const real = globalThis.WebSocket;

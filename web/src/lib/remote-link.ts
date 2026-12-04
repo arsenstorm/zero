@@ -437,9 +437,11 @@ class Link {
     { port: MessagePort; id: unknown }
   >();
 
-  constructor(
-    private readonly tell: (message: FromLink, to?: MessagePort) => void
-  ) {}
+  private readonly tell: (message: FromLink, to?: MessagePort) => void;
+
+  constructor(tell: (message: FromLink, to?: MessagePort) => void) {
+    this.tell = tell;
+  }
 
   // The Noise session, there from open() on: every call below runs after it.
   private get noise(): Exports {

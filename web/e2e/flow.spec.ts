@@ -3248,10 +3248,11 @@ test("notifications: told while away, a click opens the task, read settles Repli
       onclick: (() => void) | null = null;
       onclose: (() => void) | null = null;
       closed = false;
-      constructor(
-        public title: string,
-        public options: { body: string; tag: string }
-      ) {
+      title: string;
+      options: { body: string; tag: string };
+      constructor(title: string, options: { body: string; tag: string }) {
+        this.title = title;
+        this.options = options;
         w.notes.push(this);
       }
       close() {

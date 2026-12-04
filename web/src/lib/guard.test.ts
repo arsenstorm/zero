@@ -96,8 +96,9 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
     addEventListener,
     (run: () => void) => timers.push(run),
     class {
-      observe() {
-        // The test's page never changes.
+      observed: unknown[] = [];
+      observe(target: unknown) {
+        this.observed.push(target);
       }
     }
   );

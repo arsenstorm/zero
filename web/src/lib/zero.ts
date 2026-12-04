@@ -1287,6 +1287,12 @@ export const shownWorkspace = (kept: string, workspaces: Workspace[]) =>
 // An agent's models in flight: told apart from a loaded empty list by identity (catalogue() makes a new array).
 export const asking: Model[] = [];
 
+// zerod's socket, beside the page that zerod (or its proxy) serves.
+function socketUrl() {
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${location.host}/ws`;
+}
+
 class Zero {
   // zerod's own word, as its answers and events said it; what pages read (`state`) is this with the guesses over it.
   private truth: State = {
@@ -1394,11 +1400,6 @@ class Zero {
         throw e;
       }
     );
-  }
-
-  private url() {
-    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${scheme}//${location.host}/ws`;
   }
 
   private key: Key | undefined;
@@ -1516,7 +1517,7 @@ class Zero {
     }
     const socket = this.relay
       ? (new RemoteSocket() as unknown as WebSocket)
-      : new WebSocket(this.url());
+      : new WebSocket(socketUrl());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
     socket.onclose = () => this.closed(socket);
