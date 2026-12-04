@@ -886,7 +886,7 @@ export function zeroStep(command: string): ZeroStep | null {
   }
   const args = words.slice(2);
   const positional: string[] = [];
-  const flags: Record<string, string> = {};
+  const flags: Record<string, string | undefined> = {};
   for (let i = 0; i < args.length && args[i] !== "--"; i += 1) {
     if (args[i].startsWith("--")) {
       const next =

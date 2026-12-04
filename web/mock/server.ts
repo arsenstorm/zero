@@ -2285,7 +2285,7 @@ function saveLater(r: Json): LaterItem {
   shelved.push(item);
   return item;
 }
-const laterItem = (id: string) => {
+const laterItem = (id: unknown) => {
   const item = shelved.find(
     (i) => i.id === String(id ?? "").replace("zero://later/", "")
   );
@@ -5348,13 +5348,19 @@ if (import.meta.main) {
       if (path === "/pair" && req.method === "POST") {
         const { code, key, name } = (await req.json()) as {
           code: string;
-          key: string;
+          key?: string;
           name?: string;
         };
+        if (key === undefined) {
+          return Response.json(
+            { error: "That isn't a P-256 public key." },
+            { status: 400 }
+          );
+        }
         const valid = await crypto.subtle
           .importKey(
             "raw",
-            bytes(String(key ?? "")),
+            bytes(key),
             { name: "ECDSA", namedCurve: "P-256" },
             false,
             ["verify"]

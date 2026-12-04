@@ -348,7 +348,7 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
     kind: "browser",
     ...(steps.includes("pair") ? { code: theInvite.code } : {}),
   });
-  if (pinnedLink.refused) {
+  if ("refused" in pinnedLink) {
     step("paired", false, pinnedLink.refused);
     return result;
   }

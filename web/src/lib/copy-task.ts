@@ -141,7 +141,7 @@ export async function whole(session: string): Promise<Conversation> {
         session,
         before: items[0].id,
         limit: 200,
-      })) as Item[]) ?? []
+      })) as Item[] | undefined) ?? []
     ).filter((i) => !known.has(i.id));
     if (!older.length) {
       break;

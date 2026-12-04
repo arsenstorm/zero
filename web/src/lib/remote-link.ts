@@ -426,7 +426,7 @@ export async function session(): Promise<Exports> {
 }
 
 class Link {
-  up = false;
+  up?: boolean;
   private socket: WebSocket | null = null;
   private x: Exports | null = null;
   private next = 0;
@@ -664,7 +664,7 @@ class Link {
     this.down();
   }
 
-  private ended = false;
+  private ended?: boolean;
 
   // Forgotten by zerod's word: ended at once (its close, just after, says nothing more), then this browser's
   // pairing goes (if still this one), and every tab is told why.

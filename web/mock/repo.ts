@@ -158,8 +158,8 @@ function row(path: string): Json {
   const { hunks } = structuredPatch(
     "a",
     "b",
-    (a as string) ?? "",
-    (b as string) ?? "",
+    (a as string | undefined) ?? "",
+    (b as string | undefined) ?? "",
     "",
     "",
     { context: 0 }
@@ -233,8 +233,8 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
     if (isBinary(a) || isBinary(b)) {
       return { ...base, binary: true };
     }
-    const oldText = (a as string) ?? "",
-      newText = (b as string) ?? "";
+    const oldText = (a as string | undefined) ?? "",
+      newText = (b as string | undefined) ?? "";
     if (size(oldText) <= TEXT_CAP && size(newText) <= TEXT_CAP) {
       return { ...base, oldText, newText };
     }

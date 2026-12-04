@@ -1305,7 +1305,7 @@ class Zero {
   >();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
-  private woken = false;
+  private woken?: boolean;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -1385,7 +1385,7 @@ class Zero {
 
   private key: Key | undefined;
   // Paired through a relay (a pair link, remote.ts): the transport is the relay link, not /ws.
-  private relay = false;
+  private relay?: boolean;
 
   // Opens the socket and proves the key kept from pairing; with none kept, waits for the code. Back in front or online
   // again (a phone woken, a laptop opened), a link gone is tried at once, not after its backoff.
@@ -1450,7 +1450,7 @@ class Zero {
       () => this.connect(),
       limited
         ? limited.until - Date.now()
-        : backoff(this.retries - 1, this.relay)
+        : backoff(this.retries - 1, this.relay ?? false)
     );
   }
 
@@ -1576,7 +1576,7 @@ class Zero {
       pairedAt: hello?.pairedAt,
       onRelay: hello?.relay,
       rows,
-      tasks: (tasks as Summary[]) ?? [],
+      tasks: (tasks as Summary[] | undefined) ?? [],
       ...this.spaces(workspaces),
     });
     this.network();
@@ -1628,7 +1628,7 @@ class Zero {
   private spaces(
     read: unknown
   ): Pick<State, "workspaces"> & Partial<Pick<State, "workspace">> {
-    const workspaces = (read as Workspace[]) ?? [];
+    const workspaces = (read as Workspace[] | undefined) ?? [];
     const shown = this.making.has(this.truth.workspace)
       ? this.truth.workspace
       : shownWorkspace(this.truth.workspace, workspaces);
@@ -2097,10 +2097,12 @@ class Zero {
         new CustomEvent("refused", { detail: session })
       );
       throw e;
-    })) as {
-      conversation: Conversation;
-      earlier?: number;
-    };
+    })) as
+      | {
+          conversation: Conversation;
+          earlier?: number;
+        }
+      | undefined;
     if (result?.conversation) {
       this.fresh(result.conversation, result.earlier ?? 0);
     }
@@ -2114,11 +2116,13 @@ class Zero {
 
   // A window of the conversation from that item, in place of what's held (the rail's jump to a message far away).
   async jump(session: string, from: string) {
-    const got = (await this.call("window", { session, from, limit: 60 })) as {
-      items: Item[];
-      earlier: number;
-      later: number;
-    };
+    const got = (await this.call("window", { session, from, limit: 60 })) as
+      | {
+          items: Item[];
+          earlier: number;
+          later: number;
+        }
+      | undefined;
     const held = this.truth.conversations[session];
     if (!(held && got?.items.length)) {
       return;
@@ -2144,7 +2148,7 @@ class Zero {
       session,
       after: last.id,
       limit: 40,
-    })) as { items: Item[]; later: number };
+    })) as { items: Item[]; later: number } | undefined;
     const now = this.truth.conversations[session];
     if (!now || now.items.at(-1)?.id !== last.id) {
       return;
@@ -2217,7 +2221,7 @@ class Zero {
         before: first.id,
         from,
         limit: 40,
-      })) as Item[]) ?? [];
+      })) as Item[] | undefined) ?? [];
     const now = this.truth.conversations[session];
     if (!now || now.items[0]?.id !== first.id) {
       return;
@@ -2255,7 +2259,8 @@ class Zero {
       .catch(async () => {
         await this.ready(session);
         const marks =
-          ((await this.call("outline", { session })) as Mark[]) ?? [];
+          ((await this.call("outline", { session })) as Mark[] | undefined) ??
+          [];
         return extend({ marks }, items(), true) ?? { marks };
       });
     this.outlines.set(session, read);
@@ -2448,7 +2453,7 @@ class Zero {
   private teams = "";
   private firstBoard: ((rows: BoardRow[]) => void) | null = null;
   private listing: Promise<unknown> | null = null;
-  private again = false;
+  private again?: boolean;
   // Other Macs' tasks listed: their names (the devices list) and each one's workspaces, asked once a Mac shows. An
   // away Mac refuses: its groups keep their ids until it's back (a relist then).
   private network() {
@@ -2469,7 +2474,7 @@ class Zero {
           this.set({
             macSpaces: {
               ...this.truth.macSpaces,
-              [key]: (got as Workspace[]) ?? [],
+              [key]: (got as Workspace[] | undefined) ?? [],
             },
           }),
         () => undefined
@@ -2483,7 +2488,7 @@ class Zero {
     }
     this.listing = this.call("list", { macs: true })
       .then((tasks) => {
-        this.set({ tasks: (tasks as Summary[]) ?? [] });
+        this.set({ tasks: (tasks as Summary[] | undefined) ?? [] });
         return this.network();
       })
       .catch(() => undefined)
@@ -2631,7 +2636,9 @@ class Zero {
   };
   // Loops (notes.rs): the list kept here; a new one goes in the workspace shown, one already made stays in its own.
   loopsList = async () =>
-    this.set({ loops: ((await this.call("loops", {})) as Loop[]) ?? [] });
+    this.set({
+      loops: ((await this.call("loops", {})) as Loop[] | undefined) ?? [],
+    });
   loop = async (name: string) => {
     await this.ready(name);
     return (await this.call("loop", { name })) as Loop;
@@ -2669,7 +2676,9 @@ class Zero {
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () =>
-    this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
+    this.set({
+      later: ((await this.later("list")) as LaterItem[] | undefined) ?? [],
+    });
   laterItem = async (item: string) => {
     await this.ready(item);
     return (await this.later("view", { item })) as LaterItem;
@@ -2704,11 +2713,14 @@ class Zero {
   // New task's project folders, kept by zerod; a folder added, the list it answers with.
   projectFolders = async () =>
     this.set({
-      projects: ((await this.call("projectFolders")) as Project[]) ?? [],
+      projects:
+        ((await this.call("projectFolders")) as Project[] | undefined) ?? [],
     });
   addProjectFolder = async (cwd: string) => {
     const projects =
-      ((await this.call("addProjectFolder", { cwd })) as Project[]) ?? [];
+      ((await this.call("addProjectFolder", { cwd })) as
+        | Project[]
+        | undefined) ?? [];
     this.set({ projects });
     return projects;
   };
@@ -2869,7 +2881,9 @@ class Zero {
   fail = (failure: string | null) => this.set({ failure });
   // Archived tasks, read when All tasks' archived page asks; unarchived, out of it at once (zerod sends no event for it).
   loadArchived = async () =>
-    this.set({ archived: ((await this.call("archived")) as Archived[]) ?? [] });
+    this.set({
+      archived: ((await this.call("archived")) as Archived[] | undefined) ?? [],
+    });
   unarchive = async (session: string) => {
     const out = (state: State) => ({
       archived: state.archived?.filter((a) => a.id !== session),
@@ -2878,7 +2892,9 @@ class Zero {
   };
   removeProjectFolder = async (cwd: string) => {
     const projects =
-      ((await this.call("removeProjectFolder", { cwd })) as Project[]) ?? [];
+      ((await this.call("removeProjectFolder", { cwd })) as
+        | Project[]
+        | undefined) ?? [];
     this.set({ projects });
     return projects;
   };
@@ -2890,7 +2906,8 @@ class Zero {
   loadSettings = async () => {
     this.settingsRead += 1;
     const read = this.settingsRead;
-    const settings = ((await this.call("settings")) as ZeroSettings) ?? {};
+    const settings =
+      ((await this.call("settings")) as ZeroSettings | undefined) ?? {};
     if (read === this.settingsRead) {
       this.set({ settings });
     }
@@ -2911,7 +2928,8 @@ class Zero {
   // the running tasks that have it. zerod sends `mcp` after a save or a removal.
   loadMcpServers = async () =>
     this.set({
-      mcpServers: ((await this.call("mcpServers")) as McpServer[]) ?? [],
+      mcpServers:
+        ((await this.call("mcpServers")) as McpServer[] | undefined) ?? [],
     });
   // What Zero knows of the server's sign-in is its own to say: not sent back.
   saveMcpServer = async ({
@@ -2961,16 +2979,19 @@ class Zero {
   loadMacPairings = async () =>
     this.set({
       macPairings:
-        ((await this.call("tunnel")) as { pairings?: MacPairing[] })
+        ((await this.call("tunnel")) as { pairings?: MacPairing[] } | undefined)
           ?.pairings ?? [],
     });
   loadFollowing = async (session: string) => {
     const list =
-      ((await this.call("following", { session })) as Followed[]) ?? [];
+      ((await this.call("following", { session })) as Followed[] | undefined) ??
+      [];
     this.set({ follows: { ...this.truth.follows, [session]: list } });
   };
   loadDevices = async () =>
-    this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
+    this.set({
+      devices: ((await this.call("devices")) as Device[] | undefined) ?? [],
+    });
   removeDevice = (key: string) => this.call("removeDevice", { key });
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
   renameDevice = (key: string, name: string) =>
@@ -3076,7 +3097,7 @@ export function apply(
       return {
         ...c,
         approvals: [
-          ...(c.approvals ?? []).filter((a) => a.id !== approval.id),
+          ...c.approvals.filter((a) => a.id !== approval.id),
           approval,
         ],
       };
@@ -3084,7 +3105,7 @@ export function apply(
     case "resolved":
       return {
         ...c,
-        approvals: (c.approvals ?? []).filter((a) => a.id !== change.approval),
+        approvals: c.approvals.filter((a) => a.id !== change.approval),
       };
     case "issue": {
       const issue = change.issue as Issue;

@@ -42,7 +42,7 @@ export const LARGEST = 2 ** 30;
 
 // Files that aren't images or videos taken: off until zerod gives the agent a path to them it can read (its profile
 // refuses Zero's uploads folder; build-dev/web/brief-ui-any-file.md).
-export const FILES = false;
+export const FILES: boolean = false;
 export const takes = (type: string, files = FILES) =>
   files || kindOf(type) !== "File";
 
