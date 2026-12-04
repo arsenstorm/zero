@@ -109,7 +109,7 @@ function Graph({
         className="flex w-[23px] shrink-0 flex-col gap-[3px] pt-[17px] text-[9.5px] leading-3"
       >
         {cols[0].map((day, d) => (
-          <span className="h-3" key={d}>
+          <span className="h-3" key={dayKey(day)}>
             {d % 2 === 1 &&
               day.toLocaleDateString(undefined, { weekday: "short" })}
           </span>
@@ -118,7 +118,10 @@ function Graph({
       <div className="flex flex-col gap-[3px]">
         <div aria-hidden className="flex gap-[3px] text-[10px] leading-[14px]">
           {cols.map((col, w) => (
-            <span className="h-[14px] w-3 shrink-0 whitespace-nowrap" key={w}>
+            <span
+              className="h-[14px] w-3 shrink-0 whitespace-nowrap"
+              key={dayKey(col[0])}
+            >
               {month(w) &&
                 col[0].toLocaleDateString(undefined, { month: "short" })}
             </span>
@@ -136,16 +139,16 @@ function Graph({
               const busiest = Math.max(1, ...activity.totals.values());
               return (
                 <div className="flex gap-[3px]">
-                  {cols.map((col, w) => (
+                  {cols.map((col) => (
                     <div
                       className="flex w-3 shrink-0 flex-col gap-[3px]"
-                      key={w}
+                      key={dayKey(col[0])}
                     >
-                      {col.map((day, d) =>
+                      {col.map((day) =>
                         day > today ? null : (
                           <span
                             className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-ink/35 ring-1 ring-inset" : ""}`}
-                            key={d}
+                            key={dayKey(day)}
                             skullet-block=""
                             title={tip(activity, day)}
                           />

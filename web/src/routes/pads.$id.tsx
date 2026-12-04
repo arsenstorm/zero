@@ -30,6 +30,7 @@ import {
 } from "../components/ui/tooltip";
 import { copy } from "../lib/copy";
 import type { Pad, PadSection } from "../lib/pads";
+import { withKeys } from "../lib/with-keys";
 import { stamp } from "../lib/words";
 import { errorText, useZero, zero } from "../lib/zero";
 
@@ -685,42 +686,42 @@ function Toolbar({
           className="-ml-[9px] flex items-center gap-0.5 overflow-x-auto py-1"
           role="toolbar"
         >
-          {tools.map((tool, i) =>
-            tool ? (
-              <Tooltip key={tool.name}>
-                <TooltipTrigger
-                  render={
-                    <button
-                      aria-label={tool.name}
-                      className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-7 md:after:hidden"
-                      onClick={() =>
-                        editor &&
-                        (tool.run ? tool.run(editor) : setLinking(true))
-                      }
-                      onMouseDown={(e) => e.preventDefault()}
-                      type="button"
-                    />
-                  }
-                >
-                  <Icon className="size-[15px]" name={tool.icon} />
-                </TooltipTrigger>
-                <TooltipContent>
-                  {tool.name}
-                  {tool.keys ? (
-                    <span className="text-faint ml-1.5">
-                      {keysFor(tool.keys)}
-                    </span>
-                  ) : null}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the dividers never move
-              <span
-                aria-hidden
-                className="bg-stroke mx-[5px] h-4 w-px shrink-0"
-                key={i}
-              />
-            )
+          {withKeys(tools, (tool) => tool?.name ?? "divider").map(
+            ({ key, item: tool }) =>
+              tool ? (
+                <Tooltip key={tool.name}>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        aria-label={tool.name}
+                        className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-7 md:after:hidden"
+                        onClick={() =>
+                          editor &&
+                          (tool.run ? tool.run(editor) : setLinking(true))
+                        }
+                        onMouseDown={(e) => e.preventDefault()}
+                        type="button"
+                      />
+                    }
+                  >
+                    <Icon className="size-[15px]" name={tool.icon} />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {tool.name}
+                    {tool.keys ? (
+                      <span className="text-faint ml-1.5">
+                        {keysFor(tool.keys)}
+                      </span>
+                    ) : null}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <span
+                  aria-hidden
+                  className="bg-stroke mx-[5px] h-4 w-px shrink-0"
+                  key={key}
+                />
+              )
           )}
         </div>
       )}

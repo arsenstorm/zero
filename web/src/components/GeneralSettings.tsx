@@ -8,6 +8,7 @@ import {
 import { mac, shortcutKeys } from "../lib/keys";
 import { restartRefused } from "../lib/settings";
 import { setting, shortcutGroups } from "../lib/settingsIndex";
+import { withKeys } from "../lib/with-keys";
 import { zero } from "../lib/zero";
 import {
   Choice,
@@ -97,10 +98,10 @@ export function ShortcutsSettings() {
                 aria-label={shortcutKeys(s).join(mac ? " " : "+")}
                 className="flex shrink-0 gap-1"
               >
-                {shortcutKeys(s).map((k, i) => (
+                {withKeys(shortcutKeys(s)).map(({ key, item: k }) => (
                   <kbd
                     className="bg-well text-ink min-w-6 rounded-md px-1.5 py-0.5 text-center font-sans text-xs font-medium"
-                    key={i}
+                    key={key}
                   >
                     {k}
                   </kbd>

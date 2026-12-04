@@ -18,6 +18,7 @@ import {
   padHref,
 } from "../lib/pads";
 import { TOKEN } from "../lib/token-links";
+import { withKeys } from "../lib/with-keys";
 import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
@@ -158,14 +159,13 @@ export function TickBox({
 // A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
 // The words alone are drawn, as a link; the address, however long, is never on the page. Any other long word breaks.
 export function Linked({ text }: { text: string }) {
-  return text.split(HTTPS).map((piece, i) => {
+  return withKeys(text.split(HTTPS)).map(({ key, item: piece }, i) => {
     const [, words, href] = (i % 2 && piece.match(MARKDOWN_LINK)) || [];
     return href ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
       <Anchor
         className="text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
         href={href}
-        key={i}
+        key={key}
       >
         {words}
       </Anchor>

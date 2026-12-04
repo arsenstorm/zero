@@ -500,6 +500,8 @@ function EditServer({
   );
 }
 
+let rows = 0;
+
 // A server's environment or headers: each named, and kept in Zero's file (typed here) or fetched by the server's own
 // command. One in the Keychain was set on the Mac; a browser can't write the Keychain, so it's kept as it is.
 // `kept`: the names zerod already keeps a value for, which a save without one leaves as it is.
@@ -516,6 +518,12 @@ function Values({
 }) {
   const set = (at: number, value: Partial<McpValue>) =>
     setValues(values.map((v, i) => (i === at ? { ...v, ...value } : v)));
+  // Each row's key, its own from when it's added: kept while its name is typed and when a row before it goes.
+  const ids = useRef<number[]>([]);
+  while (ids.current.length < values.length) {
+    rows += 1;
+    ids.current.push(rows);
+  }
   return (
     <fieldset className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -534,7 +542,7 @@ function Values({
         return (
           <div
             className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 md:grid-cols-[8rem_auto_minmax(0,1fr)_auto]"
-            key={at}
+            key={ids.current[at]}
           >
             <input
               aria-label="Name"
@@ -586,7 +594,10 @@ function Values({
             <button
               aria-label={`Remove ${v.name || "it"}`}
               className={more}
-              onClick={() => setValues(values.filter((_, i) => i !== at))}
+              onClick={() => {
+                ids.current.splice(at, 1);
+                setValues(values.filter((_, i) => i !== at));
+              }}
               type="button"
             >
               <Icon className="size-4" name="xmark" />

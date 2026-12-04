@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import { pageKey } from "../lib/keyboard";
 import { keys, mac, pressed, shortcutKeys } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
@@ -18,8 +18,8 @@ import { Skeleton } from "./ui/skeleton";
 // A page's top on a wider screen (a task, a pad, a Later item), Linear's concept: in the page, its fill, no line under
 // it, as tall as the sidebar's header and level with it. Where it sits › its name, its menu right after the name, and
 // at the far end what steps through its list. A phone keeps PhoneBar.
-// `crumbs`: the places before the name, each a link or words. `heading`: the name is the page's h1 (a pad and a Later
-// item have their own). `title` null: still loading, its place held.
+// `crumbs`: the places before the name, each a link with a key of its own, or words. `heading`: the name is the
+// page's h1 (a pad and a Later item have their own). `title` null: still loading, its place held.
 export function TopBar({
   crumbs,
   title,
@@ -28,7 +28,7 @@ export function TopBar({
   menu,
   trail,
 }: {
-  crumbs: ReactNode[];
+  crumbs: (ReactElement | string)[];
   title: string | null;
   heading?: boolean;
   icon?: ReactNode;
@@ -48,12 +48,12 @@ export function TopBar({
             aria-label="Where it is"
             className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium"
           >
-            {crumbs.map((c, i) => (
+            {crumbs.map((c) => (
               // Quieter than the name, and giving way first when the bar is short of room (the Mac's lead before a
               // worker): whole up to 240 px while there is room.
               <span
                 className="text-muted flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal"
-                key={i}
+                key={typeof c === "string" ? c : c.key}
               >
                 <span className="min-w-0 truncate">{c}</span>
                 <Icon

@@ -11,6 +11,7 @@ import { ApprovalChanges } from "../files/ChangeStep";
 import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
+import { withKeys } from "../lib/with-keys";
 import {
   type Approval,
   type Ask,
@@ -331,12 +332,11 @@ function Whole({ text, docked }: { text: string; docked?: boolean }) {
       aria-label="Command"
       className={`border-stroke bg-sunk shrink-0 rounded-xl border px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
     >
-      {text.split("\n").map((line, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: lines of a text that never changes
+      {withKeys(text.split("\n")).map(({ key, item: line }) => (
         <span
           className="block border-l-2 border-transparent pl-4 -indent-4 break-all whitespace-break-spaces [unicode-bidi:bidi-override]"
           dir="ltr"
-          key={index}
+          key={key}
         >
           {line || " "}
         </span>

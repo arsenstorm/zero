@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { age, boardState, counts, kept, sorted } from "../lib/issues";
+import { withKeys } from "../lib/with-keys";
 import { type Issue, stateTitle } from "../lib/zero";
 import { StateIcon, StatePill, stateTint } from "./StateIcon";
 import { Anchor } from "./ui/anchor";
@@ -319,20 +320,22 @@ function Steps({ issue, solo }: { issue: Issue; solo?: boolean }) {
     <ol
       className={`flex flex-col gap-[7px] pt-1 pr-4 pb-3.5 pl-4 text-[13px] ${solo ? "md:pl-[116px]" : "md:pl-[262px]"}`}
     >
-      {steps.map((step, n) => (
-        <li className="flex items-center gap-2" key={n}>
-          <time
-            className="text-faint w-[52px] shrink-0 tabular-nums"
-            dateTime={new Date(step.at).toISOString()}
-          >
-            {when(step.at)}
-          </time>
-          <span className="flex size-3.5 shrink-0 scale-[0.82] items-center justify-center">
-            <StateIcon state={boardState(step.state)} />
-          </span>
-          <span className="text-muted line-clamp-2">{step.text || "–"}</span>
-        </li>
-      ))}
+      {withKeys(steps, (s) => `${s.at} ${s.state} ${s.text}`).map(
+        ({ key, item: step }) => (
+          <li className="flex items-center gap-2" key={key}>
+            <time
+              className="text-faint w-[52px] shrink-0 tabular-nums"
+              dateTime={new Date(step.at).toISOString()}
+            >
+              {when(step.at)}
+            </time>
+            <span className="flex size-3.5 shrink-0 scale-[0.82] items-center justify-center">
+              <StateIcon state={boardState(step.state)} />
+            </span>
+            <span className="text-muted line-clamp-2">{step.text || "–"}</span>
+          </li>
+        )
+      )}
     </ol>
   );
 }

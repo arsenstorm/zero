@@ -15,6 +15,7 @@ import {
   storage,
 } from "../lib/diag";
 import { inTurn } from "../lib/in-turn";
+import { withKeys } from "../lib/with-keys";
 
 // What this browser keeps of a key, for a screenshot (lib/diag.ts): needs no pairing, account or Mac, as /account.
 export const Route = createFileRoute("/diag")({ component: Diag });
@@ -167,8 +168,8 @@ function verdictOf(ok: boolean | null) {
 function Lines({ lines }: { lines: Line[] }) {
   return (
     <ul className="divide-line ring-line flex flex-col divide-y rounded-lg ring-1">
-      {lines.map((line, i) => (
-        <li className="flex gap-3 px-3 py-1.5 text-[13px]" key={i}>
+      {withKeys(lines, (l) => l.name).map(({ key, item: line }) => (
+        <li className="flex gap-3 px-3 py-1.5 text-[13px]" key={key}>
           <span
             className={cn("w-9 shrink-0 font-medium", verdictOf(line.ok).tone)}
           >

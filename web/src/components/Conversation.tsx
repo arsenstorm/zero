@@ -68,6 +68,7 @@ import {
 } from "../lib/timeline";
 import { tokened } from "../lib/token-links";
 import { kindOf, nameOf, typeOf } from "../lib/tokens";
+import { withKeys } from "../lib/with-keys";
 import { from, spoken, stamp, toolName } from "../lib/words";
 import {
   askTask,
@@ -1365,12 +1366,11 @@ function Given({ item }: { item: Item }) {
     if (about.some((a) => a.notice)) {
       return (
         <div className="flex flex-col gap-1" id={item.id}>
-          {about.map((a, n) =>
-            // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a message that never changes
+          {withKeys(about, (a) => a.text).map(({ key, item: a }) =>
             a.notice ? (
-              <AskLine at={item.at} key={n} notice={a.notice} />
+              <AskLine at={item.at} key={key} notice={a.notice} />
             ) : (
-              <p className="text-muted line-clamp-2 text-sm" key={n}>
+              <p className="text-muted line-clamp-2 text-sm" key={key}>
                 {a.text}
               </p>
             )
@@ -1382,10 +1382,11 @@ function Given({ item }: { item: Item }) {
     const each = givenRows(given.from, given.text);
     return (
       <div className="flex scroll-my-24 flex-col gap-3" data-given id={item.id}>
-        {each.map((part, n) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a message that never changes
-          <GivenRow from={part.from} key={n} text={part.text} />
-        ))}
+        {withKeys(each, (part) => `${part.from}\n${part.text}`).map(
+          ({ key, item: part }) => (
+            <GivenRow from={part.from} key={key} text={part.text} />
+          )
+        )}
       </div>
     );
   }
@@ -1502,9 +1503,11 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                   <GroupTitle title={group.title} url={group.url} />
                 ) : null}
               </p>
-              {group.events.map((event, n) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: events as zerod listed them.
-                <div className="flex flex-col gap-1" key={n}>
+              {withKeys(
+                group.events,
+                (e) => `${e.summary}\n${e.body}\n${e.url ?? ""}`
+              ).map(({ key, item: event }) => (
+                <div className="flex flex-col gap-1" key={key}>
                   <p className="text-ink flex min-w-0 items-baseline gap-2">
                     <span className="bg-muted size-[5px] shrink-0 -translate-y-0.5 rounded-full" />
                     <span className="line-clamp-2 min-w-0 wrap-anywhere">
@@ -1816,18 +1819,16 @@ function Delivered({ said }: { said: Said[] }) {
       className="text-muted min-w-0 truncate text-[11.5px] tabular-nums max-md:w-full max-md:text-right"
       title={said.map((p) => p.text).join("")}
     >
-      {said.map((part, n) => {
+      {withKeys(said, (p) => p.text).map(({ key, item: part }) => {
         const href = saidHref(part);
-        // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
         if (!href) {
-          return <Fragment key={n}>{part.text}</Fragment>;
+          return <Fragment key={key}>{part.text}</Fragment>;
         }
         return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
           <Anchor
             className="hover:text-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
             href={href}
-            key={n}
+            key={key}
           >
             {part.text}
           </Anchor>
@@ -1987,9 +1988,8 @@ function Table({
             className="grid gap-4 px-4 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]"
             style={grid}
           >
-            {columns.map((c, n) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: columns in their order, two may share a name.
-              <span key={n}>{c}</span>
+            {withKeys(columns).map(({ key, item: c }) => (
+              <span key={key}>{c}</span>
             ))}
           </div>
           <div className="bg-card rounded-[10px]">
@@ -1998,24 +1998,21 @@ function Table({
                 Nothing in it
               </p>
             )}
-            {tableRows.map((row, r) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: rows as given, never reordered.
-              <div
-                className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-stroke border-t" : ""}`}
-                key={r}
-                style={grid}
-              >
-                {row.map((text, c) => {
-                  const cell = tableCell(text, columns[c] ?? "");
-                  return (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: cells in their columns' order.
-                    <div className="min-w-0" key={c}>
-                      <TableCell cell={cell} />
+            {withKeys(tableRows, (row) => row.join("\t")).map(
+              ({ key, item: row }, r) => (
+                <div
+                  className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-stroke border-t" : ""}`}
+                  key={key}
+                  style={grid}
+                >
+                  {withKeys(row).map(({ key: cellKey, item: text }, c) => (
+                    <div className="min-w-0" key={cellKey}>
+                      <TableCell cell={tableCell(text, columns[c] ?? "")} />
                     </div>
-                  );
-                })}
-              </div>
-            ))}
+                  ))}
+                </div>
+              )
+            )}
           </div>
         </div>
       </div>

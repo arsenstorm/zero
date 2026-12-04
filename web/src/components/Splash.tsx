@@ -77,12 +77,12 @@ export function Splash() {
         viewBox={viewBox}
       >
         <path className="opacity-[0.18]" d={shape} strokeWidth={20} />
-        {shapes.map((d, i) => (
+        {shapes.map((d) => (
           // Still for reduced motion: the mark alone, filled.
           <path
             className="splash-trace motion-reduce:hidden"
             d={d}
-            key={i}
+            key={d}
             pathLength={1}
             strokeLinecap="round"
             strokeWidth={30}

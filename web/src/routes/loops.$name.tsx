@@ -9,6 +9,7 @@ import { ghost } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
+import { withKeys } from "../lib/with-keys";
 import { stamp } from "../lib/words";
 import { errorText, taskName, useZero, zero } from "../lib/zero";
 
@@ -267,12 +268,12 @@ function Footer({ loop }: { loop: Loop }) {
         <section className="flex flex-col gap-1.5">
           <h2 className="text-muted text-[12px] font-medium">Run by</h2>
           <ul className="flex flex-col gap-2">
-            {[...loop.uses]
-              .reverse()
-              .slice(0, 5)
-              .map((use, i) => (
-                <Use key={i} use={use} />
-              ))}
+            {withKeys(
+              [...loop.uses].reverse().slice(0, 5),
+              (use) => `${use.session} ${use.role} ${use.at}`
+            ).map(({ key, item: use }) => (
+              <Use key={key} use={use} />
+            ))}
           </ul>
           {hidden > 0 && (
             <p className="text-faint text-[12px]">
