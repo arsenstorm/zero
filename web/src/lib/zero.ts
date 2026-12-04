@@ -278,6 +278,9 @@ type State = {
   // `loopsSeen` counts so an open loop reads itself again.
   loops?: Loop[];
   loopsSeen?: number;
+  // `browsers` events counted: zerod's word that its browsers changed (one comes or goes, a task drives one, a tab is
+  // taken over). A list of them reads itself again on each; unset, this zerod has sent none (lib/browsers.ts).
+  browsersSeen?: number;
   // What each task's processes use and what each left running (uses.rs, left.rs), as zerod pushes them; `followingSeen`
   // counts `following` events, so a list of follows reads itself again. `follows`: each task's, as last read, so its
   // details pane opened again draws its Links at once.
@@ -1022,6 +1025,8 @@ class Zero {
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) this.relist();
         return void (this.truth.devices && this.loadDevices().catch(() => {}));
+      case "browsers":
+        return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
       case "uses":
         return this.set({ uses: message.tasks ?? {} });
       case "left":

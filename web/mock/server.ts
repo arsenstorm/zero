@@ -1004,6 +1004,12 @@ const browserPicks = new Map<string, string>();
 // would add Stop buttons other checks don't expect.
 let slow: { ms: number; fail: string[] } = { ms: 0, fail: [] };
 const browserDriving = new Map<string, { browser: string; held: boolean; stopped: boolean }>();
+// A zerod from before c2a09bef (`mockOld`, on: true): no `browsers` event, no `found` in signIns, and branchNow,
+// openTargets and openIn refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
+let old = false;
+const newOps = ["branchNow", "openTargets", "openIn"];
+// zerod's notice that what `browsers` answers changed (browser.rs on_change).
+const browsersChanged = () => old || everyone({ event: "browsers" });
 // A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
 const pairedBrowser = (want: string) => {
   const ext = seededDevices.filter((d) => d.kind === "extension");
@@ -1322,6 +1328,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As zerod's browserPick: a paired extension, connected or not, by its key or its name; kept for the task.
   browserPick: (_ws, r) => {
     browserPicks.set(String(r.session), pairedBrowser(String(r.browser ?? "")));
+    browsersChanged();
     return null;
   },
   browserSettings: () => browserKept,
@@ -1335,6 +1342,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     else if (r.action === "release") drives.held = false;
     else if (r.action === "resume") drives.stopped = false;
     else throw new Error("stop, hold, release or resume?");
+    browsersChanged();
     return null;
   },
   // As zerod's (dde4a082): zerod's own Chrome extension, a zip to load unpacked (here an empty one).
@@ -1361,8 +1369,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockDrive: (_ws, r) => {
     if (r.browser) browserDriving.set(String(r.session), { browser: String(r.browser), held: false, stopped: false });
     else browserDriving.delete(String(r.session));
+    browsersChanged();
     return null;
   },
+  mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
   mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
   // zerod's `memory`: null while memory is fine. A check's switch, and `make web`'s (curl -d '{"op":"mockMemory","short":true}'
   // 127.0.0.1:5198/op): short, as a busy Mac is.
@@ -1760,7 +1770,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     post(s, r.text, r.images, r.item);
     // The user's own message lets a task its browser stopped act again (browserControl resume).
     const drives = browserDriving.get(String(r.session));
-    if (drives) drives.stopped = false;
+    if (drives?.stopped) (drives.stopped = false), browsersChanged();
     return null;
   },
   start: (_ws, r) => start(r),
@@ -2237,6 +2247,7 @@ if (import.meta.main) Bun.serve<Socket>({
       const op = ops[r.op];
       // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
       if (!op) return refuse(`The mock has no ${r.op} (mock/server.ts)`);
+      if (old && newOps.includes(r.op)) return refuse(`Unknown op ${r.op}`);
       const away = awayFor(r);
       if (away) return refuse(away);
       // Some ops answer later (the account's, which sign): each is answered once it has.

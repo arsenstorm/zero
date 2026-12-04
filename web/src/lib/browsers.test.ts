@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { defaultBrowser, extensions, firstOf, moved, siteOf, takesPicks } from "./browsers";
+import { browsersEvery, defaultBrowser, extensions, firstOf, moved, siteOf, takesPicks } from "./browsers";
 import type { Device } from "./settings";
 
 const device = (key: string, kind: Device["kind"] = "extension"): Device => ({ key, name: key, kind, level: "work", addedAt: 0, state: "online", you: false });
@@ -45,4 +45,10 @@ test("a blocked site as typed becomes its host, as zerod matches it; what is no 
   expect(siteOf("intranet:8443/admin")).toBe("intranet:8443");
   expect(siteOf("not a site")).toBeNull();
   expect(siteOf("")).toBeNull();
+});
+
+test("browsers are read by the clock only until zerod has said once that they changed", () => {
+  expect(browsersEvery(undefined)).toBe(15_000);
+  expect(browsersEvery(1)).toBeNull();
+  expect(browsersEvery(7)).toBeNull();
 });

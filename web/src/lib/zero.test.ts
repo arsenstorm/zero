@@ -503,3 +503,13 @@ test("a task's failure, usage and stall follow zerod's changes", () => {
   const over = apply(stalled, { type: "stalled", reason: null });
   expect([over.stalled, over.stuck]).toEqual([null, null]);
 });
+
+test("each `browsers` event from zerod is counted; none yet is unset", () => {
+  const hear = (message: Record<string, unknown>) => (zero as unknown as { event: (m: Record<string, unknown>) => void }).event(message);
+  truth({ browsersSeen: undefined });
+  expect(zero.state.browsersSeen).toBeUndefined();
+  hear({ event: "browsers" });
+  hear({ event: "browsers" });
+  expect(zero.state.browsersSeen).toBe(2);
+  truth({ browsersSeen: undefined });
+});

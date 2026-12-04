@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { forTask, type Kept } from "../lib/kept";
-import { useZero, zero } from "../lib/zero";
+import { useBrowsersRead } from "../lib/on-browsers";
+import { zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
 // zerod's rows for a task (11745751): held is the tab the user took over; no tab title while it drives.
@@ -11,9 +12,8 @@ const insets = { composer: "inset-x-6 md:inset-x-[52px]", card: "inset-x-9 md:in
 
 // While a browser drives the task (job 5): which, and Stop, Take over and Hand back (browserControl, said to the
 // browser). A tab behind the composer's top edge, as the queue's, out of the flow and one fixed height: the
-// conversation doesn't move as it comes and goes. Read with zerod's list every 3 s, as Details' Browser line.
+// conversation doesn't move as it comes and goes. Read with zerod's list, again when zerod says it changed.
 export function BrowserStrip({ session, fail, over }: { session: string; fail: (e: unknown) => void; over: keyof typeof insets }) {
-  const status = useZero((s) => s.status);
   // Kept with the task they were read for: the strip stays as the task changes, and another task's rows (its Stop
   // too) never show on this one, however late this one's read answers (lib/kept.ts).
   const [seen, setSeen] = useState<Kept<Row[]>>(null);
@@ -21,19 +21,10 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
   const setRows = (value: Row[]) => setSeen({ id: session, value });
   // A read sent before the last click answers with the state before it: dropped, so the strip doesn't flip back.
   const clicked = useRef(0);
-  useEffect(() => {
-    if (status !== "ready") return;
-    // Not while the tab is hidden: read as it shows again, then every 3 s.
-    const read = () => {
-      if (document.visibilityState !== "visible") return;
-      const sent = Date.now();
-      zero.call("browsers", { session }).then((list) => sent > clicked.current && setRows(list as Row[]), () => {});
-    };
-    read();
-    const every = setInterval(read, 3000);
-    document.addEventListener("visibilitychange", read);
-    return () => (clearInterval(every), document.removeEventListener("visibilitychange", read));
-  }, [session, status]);
+  useBrowsersRead(() => {
+    const sent = Date.now();
+    zero.call("browsers", { session }).then((list) => sent > clicked.current && setRows(list as Row[]), () => {});
+  }, session);
   const driving = rows.find((b) => b.driving);
   if (!driving) return null;
   function control(action: "stop" | "hold" | "release" | "resume", next: Partial<Row>) {

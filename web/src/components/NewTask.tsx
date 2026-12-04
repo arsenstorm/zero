@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { takesPicks } from "../lib/browsers";
 import { type Permissions, providerName, startFolder, startOptions } from "../lib/models";
 import { givenBack } from "../lib/message";
+import { useBrowsersRead } from "../lib/on-browsers";
 import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { ProjectPick } from "./Folders";
@@ -53,20 +54,12 @@ export function NewTask({ home }: { home?: boolean }) {
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
   const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
-  // Which browser its agent uses: zerod's list (read again every 3 s, as Settings › Browsers does), offered once two or
+  // Which browser its agent uses: zerod's list (read again when zerod says it changed, as Settings › Browsers does), offered once two or
   // more are connected and zerod takes a pick (its rows say `connected` since start has `browser`). Its value the
   // default (`used`) until another is picked; only another is sent.
   const status = useZero((s) => s.status);
   const [browsers, setBrowsers] = useState<{ id: string; name: string; used: boolean; connected?: boolean }[]>([]);
-  useEffect(() => {
-    if (status !== "ready") return;
-    // Not while the tab is hidden: read as it shows again, then every 3 s.
-    const read = () => document.visibilityState === "visible" && zero.call("browsers").then((b) => setBrowsers(b as typeof browsers), () => {});
-    read();
-    const every = setInterval(read, 3000);
-    document.addEventListener("visibilitychange", read);
-    return () => (clearInterval(every), document.removeEventListener("visibilitychange", read));
-  }, [status]);
+  useBrowsersRead(() => void zero.call("browsers").then((b) => setBrowsers(b as typeof browsers), () => {}));
   const connected = browsers.filter((b) => b.connected);
   const offered = takesPicks(browsers) && connected.length > 1;
   const usual = connected.find((b) => b.used)?.id ?? "";

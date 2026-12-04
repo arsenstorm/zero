@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { defaultBrowser, extensions as inOrder, firstOf, moved, siteOf } from "../lib/browsers";
+import { useBrowsersRead } from "../lib/on-browsers";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
@@ -24,31 +25,23 @@ const sample: Device = { key: "x", name: "Chrome on this Mac", kind: "extension"
 const readOnly = "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
 
 export function BrowsersSettings() {
-  const status = useZero((s) => s.status);
   const relayed = useZero((s) => s.relayed);
   const [kept, setKept] = useState<Kept | null>(null);
   const [extensions, setExtensions] = useState<Device[] | null>(null);
   const [attached, setAttached] = useState<Attached[]>([]);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (status !== "ready") return;
-    // A read refused is said and asked again with the others, so the page's bones are never there for good.
-    let unread = true;
-    const settings = () =>
+  // A read refused is said and asked again with the others, so the page's bones are never there for good.
+  const unread = useRef(true);
+  // Which extensions are connected now: read again when zerod says its browsers changed.
+  useBrowsersRead(() => {
+    if (unread.current)
       zero.call("browserSettings").then(
-        (k) => ((unread = false), setKept(k as Kept), setError(null)),
+        (k) => ((unread.current = false), setKept(k as Kept), setError(null)),
         (e) => setError(`Zero couldn't read the browser settings: ${errorText(e)}`),
       );
-    // Which extensions are connected now, read again while the page is open (the Mac's every 3 s).
-    const read = () => {
-      if (unread) settings();
-      zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
-      zero.call("browsers").then((b) => setAttached((b as Attached[]).filter((a) => a.connected !== false)), () => {});
-    };
-    read();
-    const every = setInterval(read, 3000);
-    return () => clearInterval(every);
-  }, [status]);
+    zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
+    zero.call("browsers").then((b) => setAttached((b as Attached[]).filter((a) => a.connected !== false)), () => {});
+  });
 
   async function save(next: Kept) {
     const before = kept;
@@ -219,7 +212,6 @@ type Zip = { name: string; id: string; version: string; data: string };
 let zipOnce: Promise<Zip> | null = null;
 
 function ChromeExtension() {
-  const status = useZero((s) => s.status);
   const relayed = useZero((s) => s.relayed);
   const [zip, setZip] = useState<Zip | null>(null);
   const [off, setOff] = useState<string | null>(null);
