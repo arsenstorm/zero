@@ -5,7 +5,7 @@
 // (accountSecretKey). The password goes to the account server only; the Secret Key goes nowhere (secret-key.ts).
 
 import { endorsement } from "./secret-key";
-import { zero } from "./zero";
+import { answersHere, zero } from "./zero";
 
 const API = "/api/auth";
 
@@ -81,19 +81,27 @@ function words(status: number, said?: string, code?: string) {
 }
 
 /** A step the Mac may hold for the user's Allow: `waiting` is called once it does (`cancellable` when dropping it here
- *  leaves nothing behind), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops before
- *  anything reaches the account server. */
-export type Hold = { waiting: (cancellable: boolean) => void; answered: () => void; signal: AbortSignal };
+ *  leaves nothing behind; `allow` when this browser may give the Allow itself: paired with the machine before the
+ *  step, zero.ts `answersHere`), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops
+ *  before anything reaches the account server. */
+export type Hold = { waiting: (cancellable: boolean, allow?: () => void) => void; answered: () => void; signal: AbortSignal };
 
-// A call that zerod may hold for the user's Allow on its own machine (5 minutes), through the relay. The Allow is
-// an inbox ask (approve, on this machine) zerod sends before it waits, to this connection too: one new after the
-// call went out is the sign it waits.
+// A call that zerod may hold for the user's Allow (5 minutes), through the relay: given on its own machine, or in a
+// browser paired with it before the call. The Allow is an inbox ask (approve, on this machine) zerod sends before it
+// waits, to this connection too: one new after the call went out is the sign it waits.
 // ponytail: an Allow another browser opened at the same moment would show the line here too; a call id on the ask if
 // that ever matters.
 async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, cancellable = true): Promise<T> {
   const before = new Set(zero.state.asks.map((a) => a.id));
-  const opened = () => zero.state.asks.some((a) => !before.has(a.id) && a.kind === "approve" && a.onThisMachine && a.state === "waiting");
-  const unwatch = hold && zero.subscribe(() => opened() && (unwatch?.(), hold.waiting(cancellable)));
+  const opened = () => zero.state.asks.find((a) => !before.has(a.id) && a.kind === "approve" && a.onThisMachine && a.state === "waiting");
+  const unwatch =
+    hold &&
+    zero.subscribe(() => {
+      const ask = opened();
+      if (!ask) return;
+      unwatch?.();
+      hold.waiting(cancellable, answersHere(ask, zero.state) ? () => void zero.choose(ask.id, 0) : undefined);
+    });
   try {
     const answer = (await zero.call(op, fields)) as T;
     hold?.answered();

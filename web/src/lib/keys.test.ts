@@ -38,3 +38,18 @@ test("nothing that approves takes a carried focus; a choice and a run's Stop do"
   expect(carriesFocus({ kind: "run", state: "running" })).toBe(true);
   expect(carriesFocus({ kind: "run", state: "answered" })).toBe(true);
 });
+
+// Which Allows this page may give (zerod decides; this is what the card draws): the machine's own page, or a browser
+// paired with it before the ask. One that joined through the account has no pairing time.
+test("an Allow kept for the machine is this page's when it was paired before the ask", async () => {
+  const { answersHere } = await import("./zero");
+  const ask = { createdAt: "2026-12-04T10:00:00Z" };
+  const at = Date.parse(ask.createdAt) / 1000;
+  expect(answersHere(ask, { relayed: false })).toBe(true);
+  expect(answersHere(ask, { relayed: true, pairedAt: at - 60 })).toBe(true);
+  expect(answersHere(ask, { relayed: true, pairedAt: at })).toBe(false);
+  expect(answersHere(ask, { relayed: true, pairedAt: at + 60 })).toBe(false);
+  expect(answersHere(ask, { relayed: true, pairedAt: null })).toBe(false);
+  expect(answersHere(ask, { relayed: true })).toBe(false);
+  expect(answersHere({}, { relayed: true, pairedAt: 1 })).toBe(false);
+});

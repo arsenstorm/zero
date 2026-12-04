@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
+import { type Approval, type Ask, answersHere, askTask, useZero, zero } from "../lib/zero";
 import { ApprovalChanges } from "../files/ChangeStep";
 import { carriesFocus, pickedDigit } from "../lib/keys";
 import { Linked } from "./Prose";
@@ -235,10 +235,11 @@ function Row({ number, picked, off, tight, carry, onClick, children }: { number:
 export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: string; said?: string; docked?: boolean; pager?: ReactNode }) {
   const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
-  // An account change asked for through the relay, and an agent's MCP server, are answered only on zerod's own
-  // machine: read-only elsewhere.
+  // An account change asked for through the relay, and an agent's MCP server, are answered on zerod's own machine
+  // or in a browser paired with it before they were asked: read-only elsewhere.
   const relayed = useZero((s) => s.relayed) ?? false;
-  const here = !(ask.onThisMachine || ask.mcp) || !relayed;
+  const pairedAt = useZero((s) => s.pairedAt);
+  const here = !(ask.onThisMachine || ask.mcp) || answersHere(ask, { relayed, pairedAt });
   // Closed by its time: its rows go off until zerod takes it away, so a live Allow never shows after it ended.
   // A run waits as long as any ask: no clock on it.
   const left = useLeft(ask.onThisMachine && ask.kind !== "run" && ask.state === "waiting" ? ask.expiresAt : undefined);
@@ -283,10 +284,8 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
     </p>
   );
   const onlyThere = ask.mcp
-    ? "Answer this in Zero on the machine itself: an MCP server is added only there."
-    : ask.kind === "run"
-      ? "Answer this in Zero on the machine itself: a command is approved only there."
-      : "Answer this in Zero on the machine itself.";
+    ? "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked: an MCP server is added only there."
+    : "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked.";
   const lock = <Icon name="lock" className="mt-px size-3.5 shrink-0" />;
 
   return (

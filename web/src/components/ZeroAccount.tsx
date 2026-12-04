@@ -83,7 +83,7 @@ function Alert({ said }: { said: string | null }) {
 // A step the Mac may hold for the user's Allow there (through the relay, 5 minutes): attaching a Mac kept in another
 // account, and a new Secret Key. Waiting, a line takes the step's buttons' place at their height; a refusal or the
 // time running out is said there too, calmly, with Try again.
-type Held = { waiting: true; cancel?: () => void } | { said: string; again: () => void; dismiss: () => void };
+type Held = { waiting: true; cancel?: () => void; allow?: () => void } | { said: string; again: () => void; dismiss: () => void };
 
 function useAllow() {
   const [held, setHeld] = useState<Held | null>(null);
@@ -99,7 +99,8 @@ function useAllow() {
     const cancel = () => (stop.abort(), (turn.current += 1), setHeld(null), setPending(false), cancelled?.());
     setHeld(null);
     setPending(true);
-    const waiting = (cancellable: boolean) => current() && setHeld({ waiting: true, cancel: cancellable ? cancel : undefined });
+    const waiting = (cancellable: boolean, allow?: () => void) =>
+      current() && setHeld({ waiting: true, cancel: cancellable ? cancel : undefined, allow });
     const answered = () => current() && setHeld(null);
     work({ waiting, answered, signal: stop.signal }).then(
       (result) => current() && (setHeld(null), setPending(false), then(result)),
@@ -119,12 +120,24 @@ function useAllow() {
 function AllowLine({ held }: { held: Held }) {
   return (
     <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8">
-      <span className="min-w-0 truncate">{"waiting" in held ? "Allow this in Zero on the machine itself." : held.said}</span>
+      {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
+      <span className="min-w-0 truncate">
+        {"waiting" in held ? (held.allow ? "The machine asks you to allow this." : "Allow this in Zero on the machine itself.") : held.said}
+      </span>
       {"waiting" in held
-        ? held.cancel && (
-            <button type="button" onClick={held.cancel} className={ghost}>
-              Cancel
-            </button>
+        ? (held.allow || held.cancel) && (
+            <span className="flex shrink-0">
+              {held.allow && (
+                <button type="button" onClick={held.allow} className={ghost}>
+                  Allow
+                </button>
+              )}
+              {held.cancel && (
+                <button type="button" onClick={held.cancel} className={ghost}>
+                  Cancel
+                </button>
+              )}
+            </span>
           )
         : (
             <span className="flex shrink-0">

@@ -227,6 +227,9 @@ type State = {
   tries?: number;
   // Reached through a relay, not zerod's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
   relayed?: boolean;
+  // When this browser was paired with the machine by a code made on it, in seconds (hello's `pairedAt`); none for one
+  // that joined through the account, or a zerod that doesn't say.
+  pairedAt?: number | null;
   // Whether zerod is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
   onRelay?: boolean;
   // Each agent's models, once asked for.
@@ -796,7 +799,7 @@ class Zero {
     // Bounded: a board that doesn't come in 3 s of the answer (a link whose first board went before) is asked for.
     const late = subscribed.then(() => new Promise((wait) => setTimeout(wait, 3000))).then(() => this.firstBoard && this.call("board"));
     const [hello, tasks, workspaces, rows] = await Promise.all([
-      this.call("hello").catch(() => null) as Promise<{ relay?: boolean; bridge?: boolean } | null>,
+      this.call("hello").catch(() => null) as Promise<{ relay?: boolean; bridge?: boolean; pairedAt?: number | null } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
       this.call("workspaces"),
@@ -807,6 +810,7 @@ class Zero {
     this.teams = teamsOf(rows);
     this.set({
       relayed: this.relay || hello?.bridge === false || checksRelayed(),
+      pairedAt: hello?.pairedAt,
       onRelay: hello?.relay,
       rows,
       tasks: (tasks as Summary[]) ?? [],
@@ -1576,6 +1580,14 @@ export const askTask = (ask: Ask) => {
   const id = ask.agent.ref || ask.agent.name.replace(/^zerod-/, "");
   const mac = ask.device && ask.id.includes("@") ? ask.id.slice(ask.id.lastIndexOf("@")) : "";
   return id && mac && !id.includes("@") ? `${id}${mac}` : id;
+};
+// Whether this page may answer an ask kept for the user's own machine (an account change asked through the relay, an
+// agent's MCP server): the page on the machine itself, or a browser paired with it before the ask (zerod's
+// Devices::paired_before, which decides: this only says what to draw).
+export const answersHere = (ask: Pick<Ask, "createdAt">, s: Pick<State, "relayed" | "pairedAt">) => {
+  if (!s.relayed) return true;
+  const asked = Date.parse(ask.createdAt ?? "") / 1000;
+  return s.pairedAt != null && s.pairedAt < Math.floor(asked);
 };
 // An ask that waits on the user's answer: not a note or a message, which only tell.
 // A run under way, or one picked here and not yet put away: its card shows its output (declined, it has none).
