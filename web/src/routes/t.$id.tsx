@@ -9,6 +9,7 @@ import { IssueStrip } from "../components/IssueStrip";
 import { Notice } from "../components/Notice";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
+import { ResumeDialog } from "../components/ResumeDialog";
 import { Quoting } from "../components/MessageMenu";
 import { ModelSelector } from "../components/ModelSelector";
 import { PermissionsPick } from "../components/RunAs";
@@ -207,6 +208,28 @@ function TaskPage() {
   const state = row ? (row.own ?? row.state) : member?.state;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
+  // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.
+  const paused = state === "paused";
+  const [asking, setAsking] = useState<((choice: "resume" | "queue" | null) => void) | null>(null);
+  const resuming = useRef(false);
+  const askResume = () =>
+    new Promise<boolean>((done) =>
+      setAsking(() => (choice: "resume" | "queue" | null) => {
+        setAsking(null);
+        resuming.current = choice === "resume";
+        done(!!choice);
+      }),
+    );
+  const resume = () => zero.call("unpause", { sessions: [id] });
+  // Queued first: zerod's Resume gives the agent what came meanwhile, then the message.
+  function sendPaused(text: string, images: string[], previews: string[]) {
+    setQueueError(null);
+    zero.queue(id, text, images, previews).then(() => resuming.current && resume()).catch((e) => {
+      back({ text, images });
+      said("queue")(e);
+    });
+    return Promise.resolve();
+  }
   const menu = conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />;
   // Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
   const workspaces = useZero((s) => s.workspaces);
@@ -267,11 +290,11 @@ function TaskPage() {
               <BrowserStrip
                 session={id}
                 fail={said("pass that to the browser for")}
-                over={open.length || approvals.length ? (queued.length > 0 || held ? "narrow card" : "card") : "composer"}
+                over={open.length || approvals.length ? (queued.length > 0 || held || paused ? "narrow card" : "card") : "composer"}
               />
             )}
             <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
-              strip={queued.length > 0 || held}
+              strip={queued.length > 0 || held || paused}
             />
             <div>
               {queueError && (
@@ -279,10 +302,15 @@ function TaskPage() {
                   {queueError}
                 </p>
               )}
-              {(queued.length > 0 || held) && (
+              {(queued.length > 0 || held || paused) && (
                 <QueueStrip
                   queued={queued}
                   held={held}
+                  paused={paused}
+                  resume={() => {
+                    setQueueError(null);
+                    resume().catch(said("resume"));
+                  }}
                   working={busy}
                   steer={steer}
                   edit={edit}
@@ -311,13 +339,16 @@ function TaskPage() {
                     ? "Can't reach your machine. What you type stays here"
                     : away
                       ? `${macName} is offline${since ? ` since ${since}` : ""}`
+                      : paused
+                        ? "Send to resume it, or queue your message"
                       : working
                         ? "Steer it while it works"
                         : "Reply"
                 }
                 disabled={away || lost}
-                onSend={(text, images, previews) => zero.send(id, text, images, previews)}
-                onQueue={busy && !away ? queue : undefined}
+                onSend={paused ? sendPaused : (text, images, previews) => zero.send(id, text, images, previews)}
+                onQueue={busy && !away && !paused ? queue : undefined}
+                confirm={paused ? askResume : undefined}
                 upload={away ? undefined : (file) => zero.upload(file, conversation?.device)}
                 session={away || !conversation ? undefined : id}
                 onStop={busy && !away ? () => zero.interrupt(id) : undefined}
@@ -326,6 +357,7 @@ function TaskPage() {
                 {!conversation && !away && <ChipsSkeleton sample={["A model", "Auto"]} label="Loading the task's model" />}
               </Composer>
               )}
+              {asking && <ResumeDialog choose={asking} focus={() => composer.current?.focus()} />}
             </div>
           </div>
         )}

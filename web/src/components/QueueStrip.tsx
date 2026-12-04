@@ -4,29 +4,38 @@ import type { Queued } from "../lib/zero";
 
 // The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer's top edge: each goes
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).
-// Held since the user stopped the agent, the tab says so, with Send to let the queue go on.
-export function QueueStrip({ queued, held, working, steer, edit, remove, release }: {
+// Held since the user stopped the agent, the tab says so, with Send to let the queue go on. Paused by the user, it
+// says so with Resume, rows or none: nothing steers then, the queue waits for Resume.
+export function QueueStrip({ queued, held, paused, working, steer, edit, remove, release, resume }: {
   queued: Queued[];
   held: boolean;
+  paused?: boolean;
   working: boolean;
   steer: (item: Queued) => void;
   edit: (item: Queued) => void;
   remove: (item: Queued) => void;
   release: () => void;
+  resume?: () => void;
 }) {
+  const title = paused ? "Paused" : held ? "Held" : "Queued";
+  const action = paused
+    ? { name: "Resume", title: "What came meanwhile goes to the agent first, then your messages", run: resume }
+    : held
+      ? { name: "Send all", title: "You stopped the agent; let the queue go on", run: release }
+      : null;
   return (
-    <section aria-label="Queued" className="relative -mb-3 mx-3 rounded-t-[18px] bg-well px-0.5 md:mx-4">
-      <div className={`flex ${held ? "h-11" : "h-7"} items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted md:h-7 ${queued.length ? "" : "box-content pb-3"}`}>
-        <Icon name={held ? "media-stop" : "clock"} fill={held ? "glyph" : "outline"} className="size-3" />
-        <h2>{held ? "Held" : "Queued"}</h2>
-        {held && (
+    <section aria-label={title} className="relative -mb-3 mx-3 rounded-t-[18px] bg-well px-0.5 md:mx-4">
+      <div className={`flex ${action ? "h-11" : "h-7"} items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted md:h-7 ${queued.length ? "" : "box-content pb-3"}`}>
+        <Icon name={paused ? "circle-pause" : held ? "media-stop" : "clock"} fill={held && !paused ? "glyph" : "outline"} className="size-3" />
+        <h2>{title}</h2>
+        {action && (
           <button
             type="button"
-            onClick={release}
-            title="You stopped the agent; let the queue go on"
+            onClick={action.run}
+            title={action.title}
             className="relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
           >
-            Send all
+            {action.name}
           </button>
         )}
       </div>
@@ -43,7 +52,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
               <RowButton label={`Delete “${gist(item)}”`} title="Delete" onClick={() => remove(item)}>
                 <Icon name="trash" className="size-3.5" />
               </RowButton>
-              <button
+              {!paused && <button
                 type="button"
                 onClick={() => steer(item)}
                 aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
@@ -52,7 +61,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
               >
                 {working ? "Steer" : "Send"}
                 <Icon name="arrow-turn-up-2" className="size-3" />
-              </button>
+              </button>}
             </li>
           ))}
         </ul>

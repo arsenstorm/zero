@@ -1004,7 +1004,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   pause: (_ws, r) => (r.sessions.forEach((id: string) => (task(id).paused = true)), board(), r.sessions),
-  unpause: (_ws, r) => (r.sessions.forEach((id: string) => (task(id).paused = false)), board(), r.sessions),
+  unpause: (_ws, r) => (r.sessions.forEach((id: string) => ((task(id).paused = false), task(id).status === "idle" && drain(task(id)))), board(), r.sessions),
   restartAgent: (_ws, r) => (task(r.session), null),
   setParent: (_ws, r) => {
     const s = task(r.session);
@@ -1604,7 +1604,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!s) throw new Error("No such task");
     const queued = { id: r.item ?? `q-${now()}`, text: r.text, ...(r.images?.length && { images: r.images }) };
     s.held = false;
-    if (!["working", "waiting", "starting"].includes(s.status)) post(s, r.text, r.images, queued.id);
+    // Paused, it waits for Resume.
+    if (!s.paused && !["working", "waiting", "starting"].includes(s.status)) post(s, r.text, r.images, queued.id);
     else s.queue = [...(s.queue ?? []), queued];
     board();
     return queued;

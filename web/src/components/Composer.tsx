@@ -18,6 +18,7 @@ export function Composer({
   onSend,
   onQueue,
   onStop,
+  confirm,
   ref,
   autoFocus,
   children,
@@ -32,6 +33,8 @@ export function Composer({
   onSend: (text: string, images: string[], previews: string[]) => Promise<unknown>;
   onQueue?: (text: string, images: string[], previews: string[]) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
+  // Asked before the words leave the box (a paused task: resume, or queue); false keeps them there.
+  confirm?: () => Promise<boolean>;
   // `put`: words (and kept images, by path and preview) back into the box, before what's written there.
   // `take`: those words out of the box again, if it still holds just them (a rewind undone).
   ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void; focus: () => void }>;
@@ -175,6 +178,7 @@ export function Composer({
     const go = onQueue && !now ? onQueue : onSend;
     const words = text.trim();
     if ((!words && !files.length) || sending || disabled) return;
+    if (confirm && !(await confirm())) return void box.current?.focus();
     setSending(true);
     setError(null);
     const sent = files;
