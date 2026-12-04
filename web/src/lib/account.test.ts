@@ -55,3 +55,17 @@ test("an account server out of reach is said in the page's words, never the brow
     globalThis.fetch = real;
   }
 });
+
+// B-46: an Allow given here that zerod refuses comes back with its words, for the held line; one it takes, null.
+test("the Allow from this browser says zerod's refusal, or null once taken", async () => {
+  const { allowFrom } = await import("./account");
+  const { zero } = await import("./zero");
+  const z = zero as unknown as { call?: unknown };
+  z.call = async (_op: string, fields: Record<string, unknown>) => {
+    if (fields.ask === "no") throw new Error("Answer it in Zero's page on its own machine");
+    return null;
+  };
+  expect(await allowFrom("no")()).toBe("Answer it in Zero's page on its own machine");
+  expect(await allowFrom("yes")()).toBeNull();
+  delete z.call;
+});

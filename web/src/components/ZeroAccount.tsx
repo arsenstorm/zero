@@ -84,7 +84,9 @@ function Alert({ said }: { said: string | null }) {
 // A step the Mac may hold for the user's Allow there (through the relay, 5 minutes): attaching a Mac kept in another
 // account, and a new Secret Key. Waiting, a line takes the step's buttons' place at their height; a refusal or the
 // time running out is said there too, calmly, with Try again.
-type Held = { waiting: true; cancel?: () => void; allow?: () => void } | { said: string; again: () => void; dismiss: () => void };
+type Held =
+  | { waiting: true; cancel?: () => void; allow?: () => void; refused?: string }
+  | { said: string; again: () => void; dismiss: () => void };
 
 function useAllow() {
   const [held, setHeld] = useState<Held | null>(null);
@@ -100,8 +102,12 @@ function useAllow() {
     const cancel = () => (stop.abort(), (turn.current += 1), setHeld(null), setPending(false), cancelled?.());
     setHeld(null);
     setPending(true);
-    const waiting = (cancellable: boolean, allow?: () => void) =>
-      current() && setHeld({ waiting: true, cancel: cancellable ? cancel : undefined, allow });
+    // An Allow zerod refuses keeps the step waiting (it can still be allowed on the machine), its reason under it.
+    const waiting = (cancellable: boolean, allowing?: () => Promise<string | null>) => {
+      const held = { waiting: true as const, cancel: cancellable ? cancel : undefined };
+      const allow = allowing && (() => void allowing().then((refused) => current() && refused && setHeld({ ...held, allow, refused })));
+      return current() && setHeld({ ...held, allow });
+    };
     const answered = () => current() && setHeld(null);
     work({ waiting, answered, signal: stop.signal }).then(
       (result) => current() && (setHeld(null), setPending(false), then(result)),
@@ -119,7 +125,7 @@ function useAllow() {
 }
 
 function AllowLine({ held }: { held: Held }) {
-  return (
+  const line = (
     <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8">
       {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
       <span className="min-w-0 truncate">
@@ -150,6 +156,15 @@ function AllowLine({ held }: { held: Held }) {
               </button>
             </span>
           )}
+    </div>
+  );
+  if (!("waiting" in held) || !held.refused) return line;
+  return (
+    <div className="flex min-w-0 flex-col max-md:w-full">
+      {line}
+      <p role="alert" className="text-sm text-pretty text-red">
+        {held.refused}
+      </p>
     </div>
   );
 }

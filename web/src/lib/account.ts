@@ -87,7 +87,13 @@ function words(status: number, said?: string, code?: string) {
  *  leaves nothing behind; `allow` when this browser may give the Allow itself: paired with the machine before the
  *  step, zero.ts `answersHere`), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops
  *  before anything reaches the account server. */
-export type Hold = { waiting: (cancellable: boolean, allow?: () => void) => void; answered: () => void; signal: AbortSignal };
+export type Hold = { waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void; answered: () => void; signal: AbortSignal };
+
+/** The Allow given from this browser: null once zerod takes it, else its refusal's words, for the held line (B-46). */
+export const allowFrom = (ask: string) => () => zero.choose(ask, 0).then(
+  () => null,
+  (e: Error) => e.message,
+);
 
 // A call that zerod may hold for the user's Allow (5 minutes), through the relay: given on its own machine, or in a
 // browser paired with it before the call. The Allow is an inbox ask (approve, on this machine) zerod sends before it
@@ -103,7 +109,7 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
       const ask = opened();
       if (!ask) return;
       unwatch?.();
-      hold.waiting(cancellable, answersHere(ask, zero.state) ? () => void zero.choose(ask.id, 0) : undefined);
+      hold.waiting(cancellable, answersHere(ask, zero.state) ? allowFrom(ask.id) : undefined);
     });
   try {
     const answer = (await zero.call(op, fields)) as T;

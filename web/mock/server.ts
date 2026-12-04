@@ -2102,6 +2102,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A check's switch: answers come as through the relay, so one on such an ask is refused (connection.rs).
   mockAnswerHere: (_ws, r) => ((answerHere = !!r.on), null),
   choose: (_ws, r) => {
+    // The account's Allow (mock/account.ts), refused as any ask on this machine; taken, it answers the oldest open one.
+    if (String(r.ask).startsWith("account-allow-")) {
+      if (!answerHere) throw new Error("Answer it in Zero's page on its own machine");
+      return accountOps.accountAllow(_ws, { answer: r.option === 0 ? "allow" : "refuse" }).then(() => null);
+    }
     const ask = asks.find((a) => a.id === r.ask);
     if (ask?.onThisMachine && !answerHere) throw new Error("Answer it in Zero's page on its own machine");
     if (ask?.mcp && !answerHere) throw new Error("An MCP server is approved in Zero's page on its own machine");
