@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback } from "react";
 import type { Queued } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 
@@ -72,54 +72,79 @@ export function QueueStrip({
       {queued.length > 0 && (
         <ul className="bg-raised overflow-hidden rounded-t-2xl pb-3">
           {queued.map((item) => (
-            <li
-              className="group/row hover:bg-well flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 has-[[data-control]:hover]:bg-transparent md:h-8"
+            <QueueRow
+              edit={edit}
+              item={item}
               key={item.id}
-            >
-              <button
-                className="min-w-0 flex-1 self-stretch truncate text-left text-[15px] md:text-[13px]"
-                onClick={() => edit(item)}
-                title="Back into the composer"
-                type="button"
-              >
-                {gist(item)}
-              </button>
-              <span
-                className="flex items-center gap-0.5 self-stretch"
-                data-control
-              >
-                <RowButton
-                  label={`Edit “${gist(item)}”`}
-                  onClick={() => edit(item)}
-                  title="Edit in the composer"
-                >
-                  <Icon className="size-3.5" name="pen" />
-                </RowButton>
-                <RowButton
-                  label={`Delete “${gist(item)}”`}
-                  onClick={() => remove(item)}
-                  title="Delete"
-                >
-                  <Icon className="size-3.5" name="trash" />
-                </RowButton>
-                {!paused && (
-                  <button
-                    aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
-                    className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
-                    onClick={() => steer(item)}
-                    title={working ? "Send it now, mid-turn" : "Send it now"}
-                    type="button"
-                  >
-                    {working ? "Steer" : "Send"}
-                    <Icon className="size-3" name="arrow-turn-up-2" />
-                  </button>
-                )}
-              </span>
-            </li>
+              paused={paused}
+              remove={remove}
+              steer={steer}
+              working={working}
+            />
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function QueueRow({
+  item,
+  paused,
+  working,
+  steer,
+  edit,
+  remove,
+}: {
+  item: Queued;
+  paused?: boolean;
+  working: boolean;
+  steer: (item: Queued) => void;
+  edit: (item: Queued) => void;
+  remove: (item: Queued) => void;
+}) {
+  const back = useCallback(() => edit(item), [edit, item]);
+  const drop = useCallback(() => remove(item), [remove, item]);
+  const send = useCallback(() => steer(item), [steer, item]);
+  return (
+    <li className="group/row hover:bg-well flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 has-[[data-control]:hover]:bg-transparent md:h-8">
+      <button
+        className="min-w-0 flex-1 self-stretch truncate text-left text-[15px] md:text-[13px]"
+        onClick={back}
+        title="Back into the composer"
+        type="button"
+      >
+        {gist(item)}
+      </button>
+      <span className="flex items-center gap-0.5 self-stretch" data-control>
+        <RowButton
+          label={`Edit “${gist(item)}”`}
+          onClick={back}
+          title="Edit in the composer"
+        >
+          <Icon className="size-3.5" name="pen" />
+        </RowButton>
+        <RowButton
+          label={`Delete “${gist(item)}”`}
+          onClick={drop}
+          title="Delete"
+        >
+          <Icon className="size-3.5" name="trash" />
+        </RowButton>
+        {!paused && (
+          <button
+            aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
+            className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
+            onClick={send}
+            title={working ? "Send it now, mid-turn" : "Send it now"}
+            type="button"
+          >
+            {working ? "Steer" : "Send"}
+            <Icon className="size-3" name="arrow-turn-up-2" />
+          </button>
+        )}
+      </span>
+    </li>
   );
 }
 

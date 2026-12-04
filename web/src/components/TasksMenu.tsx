@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import type { Sort } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import {
@@ -54,6 +54,18 @@ export function TasksMenu({
   const act = (op: string, sessions: string[]) => () =>
     zero.call(op, { sessions }).catch((e) => setFailed(errorText(e)));
   const pick = (to: Sort) => () => setSort(to);
+  const showLeft = useCallback(() => setShowing(true), []);
+  const hideLeft = useCallback(() => setShowing(false), []);
+  // One item: over the page, as the Mac's; a phone has no room for it, and opens the page.
+  const showArchive = useCallback(
+    () =>
+      matchMedia("(min-width: 768px)").matches
+        ? setArchive(true)
+        : navigate({ to: "/archived" }),
+    [navigate]
+  );
+  const hideArchive = useCallback(() => setArchive(false), []);
+  const failedChange = useCallback((o: boolean) => !o && setFailed(null), []);
 
   return (
     <>
@@ -97,7 +109,7 @@ export function TasksMenu({
           )}
           <DropdownMenuSeparator />
           {things > 0 && (
-            <DropdownMenuItem onClick={() => setShowing(true)}>
+            <DropdownMenuItem onClick={showLeft}>
               <Icon name="server" />
               Left running
               <span className="text-muted ml-auto pl-4 tabular-nums">
@@ -105,20 +117,13 @@ export function TasksMenu({
               </span>
             </DropdownMenuItem>
           )}
-          {/* One item: over the page, as the Mac's; a phone has no room for it, and opens the page. */}
-          <DropdownMenuItem
-            onClick={() =>
-              matchMedia("(min-width: 768px)").matches
-                ? setArchive(true)
-                : navigate({ to: "/archived" })
-            }
-          >
+          <DropdownMenuItem onClick={showArchive}>
             <Icon name="layers" />
             Archived tasks
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog onOpenChange={(o) => !o && setFailed(null)} open={!!failed}>
+      <Dialog onOpenChange={failedChange} open={!!failed}>
         <DialogContent
           className="w-[min(340px,calc(100vw-2rem))]"
           finalFocus={trigger}
@@ -134,17 +139,14 @@ export function TasksMenu({
       </Dialog>
       {archive ? (
         <Suspense fallback={null}>
-          <ArchivedDialog
-            finalFocus={trigger}
-            onClose={() => setArchive(false)}
-          />
+          <ArchivedDialog finalFocus={trigger} onClose={hideArchive} />
         </Suspense>
       ) : null}
       {showing ? (
         <Suspense fallback={null}>
           <LeftRunning
             finalFocus={trigger}
-            onClose={() => setShowing(false)}
+            onClose={hideLeft}
             tasks={settled}
           />
         </Suspense>

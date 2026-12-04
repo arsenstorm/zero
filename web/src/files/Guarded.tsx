@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { secretLooking } from "./secret";
 
 // A secret-looking file's contents (secret.ts) wait for the user's Show; until then the view under it isn't mounted,
@@ -13,6 +13,7 @@ export function Guarded({
   children: ReactNode;
 }) {
   const [shown, setShown] = useState(false);
+  const show = useCallback(() => setShown(true), []);
   if (shown || !secretLooking(path)) {
     return children;
   }
@@ -26,7 +27,7 @@ export function Guarded({
       </p>
       <button
         className="text-ink font-medium underline decoration-dashed underline-offset-4"
-        onClick={() => setShown(true)}
+        onClick={show}
         type="button"
       >
         Show

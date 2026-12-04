@@ -1,7 +1,9 @@
 import {
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -25,16 +27,29 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const now = useMinute();
   const strip = useRef<HTMLButtonElement>(null);
-  const toggle = () => {
+  const toggle = useCallback(() => {
     if (opened) {
       setExpanded(null);
     } else {
       setOrder(sorted(issues).map((i) => i.ticket));
     }
     setOpened(!opened);
-  };
-  const expand = (ticket: string) =>
-    setExpanded(expanded === ticket ? null : ticket);
+  }, [opened, issues]);
+  const expand = useCallback(
+    (ticket: string) => setExpanded((was) => (was === ticket ? null : ticket)),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent) => {
+      // Closed from the keyboard, the focus goes back to the strip: the row it was on goes with the board.
+      if (e.key !== "Escape" || !opened) {
+        return;
+      }
+      toggle();
+      strip.current?.focus();
+    },
+    [opened, toggle]
+  );
   const solo = issues.length === 1 ? issues[0] : null;
   const names = [
     ...new Set(issues.flatMap((i) => (i.fields ?? []).map((f) => f.name))),
@@ -45,18 +60,11 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
       <section
         aria-label="Issues"
         className={`border-stroke bg-composer pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border ${opened || expanded ? "shadow-card" : ""}`}
-        onKeyDown={(e) => {
-          // Closed from the keyboard, the focus goes back to the strip: the row it was on goes with the board.
-          if (e.key !== "Escape" || !opened) {
-            return;
-          }
-          toggle();
-          strip.current?.focus();
-        }}
+        onKeyDown={key}
       >
         {solo ? (
           <Row
-            expand={() => expand(solo.ticket)}
+            expand={expand}
             issue={solo}
             now={now}
             open={expanded === solo.ticket}
@@ -91,7 +99,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
                 </div>
                 {kept(issues, order).map((issue) => (
                   <Row
-                    expand={() => expand(issue.ticket)}
+                    expand={expand}
                     issue={issue}
                     key={issue.ticket}
                     names={names}
@@ -206,9 +214,11 @@ function Row({
   now: number;
   names?: string[];
   open: boolean;
-  expand: () => void;
+  expand: (ticket: string) => void;
   solo?: boolean;
 }) {
+  const ticket = issue.ticket;
+  const toggle = useCallback(() => expand(ticket), [expand, ticket]);
   const quiet = (issue.state === "done" || issue.state === "parked") && !open;
   const fields = solo
     ? (issue.fields ?? []).filter((f) => f.value)
@@ -234,7 +244,7 @@ function Row({
         <button
           aria-expanded={open}
           className="shrink-0 truncate text-left font-medium after:absolute after:inset-0"
-          onClick={expand}
+          onClick={toggle}
           type="button"
         >
           {issue.ticket}

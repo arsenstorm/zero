@@ -1,4 +1,4 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useCallback, useRef, useState } from "react";
 import { bytes, type Left, ranFor } from "../lib/details";
 import { errorText, zero } from "../lib/zero";
 import {
@@ -29,12 +29,16 @@ export default function LeftRunning({
   const sorted = [...tasks].sort(([, a], [, b]) => memory(b) - memory(a));
   const count = tasks.reduce((n, [, l]) => n + l.things.length, 0);
   const now = Date.now();
-  const stop = (session: string, things?: string[]) =>
-    zero
-      .call("stopLeft", { session, ...(things && { args: { things } }) })
-      .catch((e) => setFailed(errorText(e)));
+  const stop = useCallback(
+    (session: string, things?: string[]) =>
+      zero
+        .call("stopLeft", { session, ...(things && { args: { things } }) })
+        .catch((e) => setFailed(errorText(e))),
+    []
+  );
+  const openChange = useCallback((o: boolean) => !o && onClose(), [onClose]);
   return (
-    <Dialog onOpenChange={(o) => !o && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(440px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -53,35 +57,13 @@ export default function LeftRunning({
         </div>
         <div className="-mx-1 flex max-h-[360px] flex-col gap-4 overflow-y-auto px-1 text-[13px]">
           {sorted.map(([session, l]) => (
-            <section
-              aria-label={l.task}
-              className="flex flex-col gap-1.5"
+            <LeftTask
               key={session}
-            >
-              <div className="flex items-center gap-2">
-                <h3 className="truncate font-medium">{l.task}</h3>
-                {l.archived ? (
-                  <span className="text-muted">Archived</span>
-                ) : null}
-                <button
-                  className={`${textAction} ml-auto shrink-0`}
-                  onClick={() => stop(session)}
-                  type="button"
-                >
-                  Stop all
-                </button>
-              </div>
-              <ul className="flex flex-col gap-1.5">
-                {l.things.map((t) => (
-                  <LeftRow
-                    key={t.id}
-                    now={now}
-                    stop={() => stop(session, [t.id])}
-                    thing={t}
-                  />
-                ))}
-              </ul>
-            </section>
+              left={l}
+              now={now}
+              session={session}
+              stop={stop}
+            />
           ))}
         </div>
         {failed ? (
@@ -96,6 +78,47 @@ export default function LeftRunning({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// One task's things left running, with Stop all.
+function LeftTask({
+  session,
+  left,
+  now,
+  stop,
+}: {
+  session: string;
+  left: Left;
+  now: number;
+  stop: (session: string, things?: string[]) => void;
+}) {
+  const stopAll = useCallback(() => stop(session), [stop, session]);
+  return (
+    <section aria-label={left.task} className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <h3 className="truncate font-medium">{left.task}</h3>
+        {left.archived ? <span className="text-muted">Archived</span> : null}
+        <button
+          className={`${textAction} ml-auto shrink-0`}
+          onClick={stopAll}
+          type="button"
+        >
+          Stop all
+        </button>
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {left.things.map((t) => (
+          <LeftRow
+            key={t.id}
+            now={now}
+            session={session}
+            stop={stop}
+            thing={t}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -115,12 +138,18 @@ const stopTitles = {
 export function LeftRow({
   thing: t,
   now,
+  session,
   stop,
 }: {
   thing: Left["things"][number];
   now: number;
-  stop: () => void;
+  session: string;
+  stop: (session: string, things?: string[]) => void;
 }) {
+  const stopIt = useCallback(
+    () => stop(session, [t.id]),
+    [stop, session, t.id]
+  );
   return (
     <li className="flex items-start gap-2">
       <Icon
@@ -137,7 +166,7 @@ export function LeftRow({
       </span>
       <button
         className={`${textAction} shrink-0`}
-        onClick={stop}
+        onClick={stopIt}
         title={stopTitles[t.kind]}
         type="button"
       >

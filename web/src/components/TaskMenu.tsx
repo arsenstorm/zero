@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
   Suspense,
+  useCallback,
   useRef,
   useState,
 } from "react";
@@ -118,15 +119,18 @@ export function TaskLinkMenu({
   more?: ReactNode;
 }) {
   const navigate = useNavigate();
+  const open = useCallback(
+    () => navigate({ to: "/t/$id", params: { id } }),
+    [navigate, id]
+  );
+  const copyLink = useCallback(() => copy(`${location.origin}/t/${id}`), [id]);
   const items = (
     <>
-      <DropdownMenuItem
-        onClick={() => navigate({ to: "/t/$id", params: { id } })}
-      >
+      <DropdownMenuItem onClick={open}>
         <Icon name="arrow-up-right" />
         Open task
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>
+      <DropdownMenuItem onClick={copyLink}>
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
@@ -151,6 +155,7 @@ function useTaskDialogs(
 ) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const clear = useCallback(() => setFailed(null), []);
   const items = (
     <Suspense fallback={null}>
       <TaskItems ask={setAsking} fail={setFailed} id={id} />
@@ -171,7 +176,7 @@ function useTaskDialogs(
           />
         </Suspense>
       ) : null}
-      <Failed back={back} onClose={() => setFailed(null)} said={failed} />
+      <Failed back={back} onClose={clear} said={failed} />
     </>
   );
   return { items, shown };
@@ -187,8 +192,12 @@ export function Failed({
   back?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open={!!said}>
+    <Dialog onOpenChange={openChange} open={!!said}>
       <DialogContent
         className="w-[min(340px,calc(100vw-2rem))]"
         finalFocus={back}

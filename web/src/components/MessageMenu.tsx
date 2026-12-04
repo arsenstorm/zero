@@ -1,4 +1,10 @@
-import { createContext, type ReactElement, useContext, useState } from "react";
+import {
+  createContext,
+  type ReactElement,
+  useCallback,
+  useContext,
+  useState,
+} from "react";
 import { padTitle, quoted } from "../lib/message";
 import { errorText, zero } from "../lib/zero";
 import { RowMenu } from "./ui/context-menu";
@@ -31,15 +37,18 @@ export function MessageActions({
   const quote = useContext(Quoting);
   const [copied, setCopied] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const copy = () =>
-    navigator.clipboard?.writeText(text).then(
-      () => {
-        setCopied(true);
-        return setTimeout(() => setCopied(false), 1500);
-      },
-      () => undefined
-    );
-  function save() {
+  const copy = useCallback(
+    () =>
+      navigator.clipboard?.writeText(text).then(
+        () => {
+          setCopied(true);
+          return setTimeout(() => setCopied(false), 1500);
+        },
+        () => undefined
+      ),
+    [text]
+  );
+  const save = useCallback(() => {
     setSaid(null);
     zero
       .pad("create", {
@@ -56,7 +65,8 @@ export function MessageActions({
         },
         (e) => setSaid(`Zero couldn't save it: ${errorText(e)}`)
       );
-  }
+  }, [text]);
+  const quoteIt = useCallback(() => quote?.(quoted(text)), [quote, text]);
   return (
     <>
       <span className="flex items-center opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
@@ -94,7 +104,7 @@ export function MessageActions({
               Copy
             </DropdownMenuItem>
             {quote && (
-              <DropdownMenuItem onClick={() => quote(quoted(text))}>
+              <DropdownMenuItem onClick={quoteIt}>
                 <Icon name="quote" />
                 Quote in reply
               </DropdownMenuItem>
@@ -128,16 +138,22 @@ export function MessageRowMenu({
   rewind?: () => void;
   children: ReactElement;
 }) {
-  const copy = (words: string) =>
-    navigator.clipboard?.writeText(words).catch(() => undefined);
+  const copyText = useCallback(
+    () => navigator.clipboard?.writeText(text).catch(() => undefined),
+    [text]
+  );
+  const copyLink = useCallback(
+    () => link && navigator.clipboard?.writeText(link).catch(() => undefined),
+    [link]
+  );
   const items = (
     <>
-      <DropdownMenuItem onClick={() => copy(text)}>
+      <DropdownMenuItem onClick={copyText}>
         <Icon name="copy" />
         Copy message
       </DropdownMenuItem>
       {link ? (
-        <DropdownMenuItem onClick={() => copy(link)}>
+        <DropdownMenuItem onClick={copyLink}>
           <Icon name="link" />
           Copy link to message
         </DropdownMenuItem>

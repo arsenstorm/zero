@@ -1,6 +1,6 @@
 // A change in the conversation, drawn by the app's one diff view: a step's (folded under its line until opened) and an
 // approval's (each file in a box that scrolls, so the card's question and choices stay in view).
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { Icon } from "../components/ui/icon";
 import { Diff } from "./Diff";
 import { Guarded } from "./Guarded";
@@ -72,6 +72,7 @@ function FileRow({
   cwd: string | null;
 }) {
   const [open, setOpen] = useState(true);
+  const toggle = useCallback(() => setOpen((o) => !o), []);
   const path = relative(change.path, cwd);
   const file = path.split("/").pop() ?? path;
   const folder = path.slice(0, Math.max(0, path.length - file.length - 1));
@@ -89,7 +90,7 @@ function FileRow({
         aria-expanded={opens ? open : undefined}
         className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
         disabled={!opens}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         type="button"
       >
         <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">

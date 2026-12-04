@@ -4,6 +4,7 @@ import {
   Children,
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -97,7 +98,7 @@ function Drill({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState<number>();
   const here = useRef<HTMLDivElement>(null);
-  const into = (id: string | null) => {
+  const into = useCallback((id: string | null) => {
     // The menu keeps the width it had at its top.
     setWidth(
       id
@@ -105,7 +106,7 @@ function Drill({ children }: { children: ReactNode }) {
         : undefined
     );
     setOpen(id);
-  };
+  }, []);
   useEffect(() => {
     const popup = here.current?.parentElement;
     if (popup) {
@@ -152,13 +153,16 @@ function DropdownMenuSubTrigger({
     .join("")
     .trim();
   useEffect(() => sub?.setLabel(words), [sub, words]);
+  const into = drill?.into;
+  const subId = sub?.id;
+  const drillIn = useCallback(() => subId && into?.(subId), [into, subId]);
   const chevron = <Icon className="ml-auto size-3.5!" name="chevron-right" />;
   if (sub && drill) {
     return (
       <MenuPrimitive.Item
         className={cn(row, className)}
         closeOnClick={false}
-        onClick={() => drill.into(sub.id)}
+        onClick={drillIn}
       >
         {children as ReactNode}
         {chevron}
@@ -180,6 +184,8 @@ function DropdownMenuSubTrigger({
 function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
   const sub = useContext(Sub);
   const drill = useContext(Drilling);
+  const into = drill?.into;
+  const back = useCallback(() => into?.(null), [into]);
   if (!(sub && drill)) {
     return <MenuContent {...props} />;
   }
@@ -191,7 +197,7 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
       <MenuPrimitive.Item
         className={cn(row, "text-menu-icon")}
         closeOnClick={false}
-        onClick={() => drill.into(null)}
+        onClick={back}
       >
         <Icon className="size-3.5! rotate-180" name="chevron-right" />
         {sub.label.replace(TRAILING_ELLIPSIS_CHAR, "")}

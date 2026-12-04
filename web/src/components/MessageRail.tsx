@@ -1,6 +1,9 @@
 import {
+  type PointerEvent,
   type RefObject,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -139,11 +142,35 @@ export function MessageRail({
 
   // Only in the column's left margin, with 8 px to its words (they start 36 px into it): no tick covers them.
   const words = (page - Math.min(832, page)) / 2 + 36;
+  const placed = useMemo(
+    () => layout(marks.length, height),
+    [marks.length, height]
+  );
+  const mark = at && marks[at.mark];
+  const markId = mark ? mark.id : null;
+  const open = useCallback(() => markId && go(markId), [markId, go]);
+  // A moment to cross to the card; it stays while the pointer's on it.
+  const leave = useCallback(
+    () => setTimeout(() => !onCard.current && setAt(null), 200),
+    []
+  );
+  const point = useCallback(
+    (e: PointerEvent<HTMLDivElement>) =>
+      !onCard.current &&
+      setAt(
+        pointAt(e.clientY - e.currentTarget.getBoundingClientRect().top, placed)
+      ),
+    [placed]
+  );
+  const enterCard = useCallback(() => {
+    onCard.current = true;
+  }, []);
+  const leaveCard = useCallback(() => {
+    onCard.current = false;
+  }, []);
   if (!shown || marks.length < 2 || words < inset + lengths[0] + 8) {
     return null;
   }
-  const placed = layout(marks.length, height);
-  const mark = at && marks[at.mark];
   // In the margin left of the conversation's column where there's room, so it covers none of its words.
   const margin = (page - Math.min(832, page - 72)) / 2 - wide - 12;
   const width = Math.max(
@@ -158,20 +185,9 @@ export function MessageRail({
       aria-hidden
       className="absolute top-10 bottom-10 left-0 z-10 max-md:hidden"
       data-rail
-      onClick={() => mark && go(mark.id)}
-      // A moment to cross to the card; it stays while the pointer's on it.
-      onPointerLeave={() =>
-        setTimeout(() => !onCard.current && setAt(null), 200)
-      }
-      onPointerMove={(e) =>
-        !onCard.current &&
-        setAt(
-          pointAt(
-            e.clientY - e.currentTarget.getBoundingClientRect().top,
-            placed
-          )
-        )
-      }
+      onClick={open}
+      onPointerLeave={leave}
+      onPointerMove={point}
       ref={setBox}
       style={{ width: reach }}
     >
@@ -197,12 +213,8 @@ export function MessageRail({
       {mark && at && !document.querySelector("[data-popup-open]") && (
         <div
           className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
-          onPointerEnter={() => {
-            onCard.current = true;
-          }}
-          onPointerLeave={() => {
-            onCard.current = false;
-          }}
+          onPointerEnter={enterCard}
+          onPointerLeave={leaveCard}
           style={{
             left: wide,
             top: Math.min(
