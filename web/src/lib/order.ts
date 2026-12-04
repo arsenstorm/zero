@@ -7,11 +7,42 @@ import { type BoardRow, type BoardState, type Summary, workersOf } from "./zero"
 
 export type Sort = "state" | "name";
 
-// How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
-const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2, handed: 3, answered: 4, waiting: 5, done: 9 };
+// zerod's own order of the states (board.rs `State`, most urgent first), which the Mac's list shows as sent; newest
+// first within one. Sorted here too, so a row the page guessed (a task just started, an ask just answered) is in place
+// before zerod's board comes.
+const states: BoardState[] = ["needsYou", "trouble", "blocked", "working", "inTerminal", "handed", "answered", "waiting", "paused", "read", "done", "idle", "offline"];
 // By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
-const rank = (row: BoardRow) => urgency[row.state] ?? 8;
-export const byOrder = (sort: Sort) => (a: BoardRow, b: BoardRow) => (sort === "name" ? a.task.localeCompare(b.task) : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
+const rank = (row: BoardRow) => states.indexOf(row.state);
+// By name as the Finder does: "Task 2" before "Task 10".
+export const byOrder = (sort: Sort) => (a: BoardRow, b: BoardRow) =>
+  sort === "name" ? a.task.localeCompare(b.task, undefined, { numeric: true }) : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+
+// The open task's row held where it was when it was opened (the Mac's `BoardRow.kept`): reading it turns Replied to
+// Read, which re-sorts it, and the row just clicked moved away under the pointer. `id`: its lead, so a worker opened
+// under it keeps the hold. It takes its own place once another task opens.
+export type Held = { id: string; index: number } | null;
+export function holdOf(was: Held, ids: string[], lead: string | null | undefined): Held {
+  if (!lead) return null;
+  if (was?.id === lead) return was;
+  const index = ids.indexOf(lead);
+  return index < 0 ? null : { id: lead, index };
+}
+export function heldAt<T extends { session: string }>(rows: T[], held: Held): T[] {
+  const from = held ? rows.findIndex((r) => r.session === held.id) : -1;
+  if (!held || from < 0 || from === held.index) return rows;
+  const out = [...rows];
+  const [row] = out.splice(from, 1);
+  out.splice(Math.min(held.index, out.length), 0, row);
+  return out;
+}
+// The hold under way, one for the page: the sidebar and the top bar's steps list the same rows.
+let held: Held = null;
+/** This machine's leads in the workspace shown, sorted, the open task's lead held in place. */
+export function leadsHere(rows: BoardRow[], workspace: string, sort: Sort, lead: string | null | undefined): BoardRow[] {
+  const here = rows.filter((r) => !r.device && (r.workspace ?? "zero") === workspace).sort(byOrder(sort));
+  held = holdOf(held, here.map((r) => r.session), lead);
+  return heldAt(here, held);
+}
 
 // The rows top to bottom, with the rail (a wider screen): this machine's leads in the workspace shown, then each other
 // machine's, place by place; a lead's workers under it when shown (opened, or holding the open task). A folded machine's
@@ -24,6 +55,8 @@ export function taskOrder(o: {
   view: View;
   // The open task's lead: its workers show while it is open.
   holding?: string | null;
+  // The lead whose row is held in place: the open task's own, or its lead's.
+  lead?: string | null;
 }): string[] {
   const by = byOrder(o.view.sort);
   const ids: string[] = [];
@@ -32,10 +65,7 @@ export function taskOrder(o: {
     if (o.view.opened.has(row.session) || o.holding === row.session) for (const w of workersOf(o.tasks, row.session)) ids.push(w.id);
   };
   if (!(o.others.length && o.view.folded.has("here")))
-    o.rows
-      .filter((r) => !r.device && (r.workspace ?? "zero") === o.workspace)
-      .sort(by)
-      .forEach(add);
+    leadsHere(o.rows, o.workspace, o.view.sort, o.lead).forEach(add);
   for (const mac of o.others) if (!o.view.folded.has(mac.key)) for (const place of mac.places) [...place.leads].sort(by).forEach(add);
   return ids;
 }

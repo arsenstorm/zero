@@ -83,7 +83,7 @@ export function TaskSteps({ id }: { id: string }) {
   const view = useView();
   const navigate = useNavigate();
   // The order as it stood when this task opened: opened, it is marked seen and moves in the live list.
-  const live = taskOrder({ rows, tasks, others: machines(rows, tasks, devices, spaces), workspace, view, holding: placeOf(tasks, id)?.lead });
+  const live = taskOrder({ rows, tasks, others: machines(rows, tasks, devices, spaces), workspace, view, holding: placeOf(tasks, id)?.lead, lead: placeOf(tasks, id)?.lead ?? id });
   walk = begun(walk, live, id);
   const order = walked(walk, live, id);
   const at = order.indexOf(id);

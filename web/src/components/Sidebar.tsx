@@ -14,7 +14,7 @@ import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
 import { TasksMenu } from "./TasksMenu";
-import { byOrder, setSort, toggleFolded, toggleOpened, useView } from "../lib/order";
+import { byOrder, leadsHere, setSort, toggleFolded, toggleOpened, useView } from "../lib/order";
 import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { fills, Skeleton, useRead } from "./ui/skeleton";
@@ -74,8 +74,12 @@ export function Sidebar() {
   // Shared with a task's top bar, which steps through the same list (lib/order.ts).
   const { sort, opened, folded } = useView();
   const byUrgency = byOrder(sort);
-  // This Mac's tasks; then each other Mac's, under its own workspaces (lib/network.ts).
-  const sorted = rows.filter((row) => !row.device).sort(byUrgency);
+  // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
+  const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
+  const at = open ? placeOf(tasks, open) : null;
+  // This Mac's tasks: the workspace shown first, the open task's row held where it was when it opened (lib/order.ts);
+  // then each other Mac's, under its own workspaces (lib/network.ts).
+  const sorted = [...leadsHere(rows, current, sort, at?.lead ?? open), ...rows.filter((row) => !row.device && (row.workspace ?? "zero") !== current).sort(byUrgency)];
   const others = machines(rows, tasks, devices, spaces);
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
   const shownSpace = workspaces.find((w) => w.id === current);
@@ -98,9 +102,6 @@ export function Sidebar() {
   );
   const awayLine = (mac: (typeof others)[number]) =>
     mac.away ? (mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline") : mac.limitedUntil ? `Paused until ${stamp(mac.limitedUntil * 1000)}` : null;
-  // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
-  const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
-  const at = open ? placeOf(tasks, open) : null;
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
   const pick = usePick();
 
