@@ -30,10 +30,15 @@ export function host(ua: string): string {
     DuckDuckGo: "DuckDuckGo",
     Brave: "Brave",
   }[token ?? ""];
-  if (!ios) return "Not iOS: not a WKWebView host";
-  if (name) return `${name} on iOS: a WKWebView host`;
-  if (/Version\/[\d.]+.*Safari\//.test(ua))
+  if (!ios) {
+    return "Not iOS: not a WKWebView host";
+  }
+  if (name) {
+    return `${name} on iOS: a WKWebView host`;
+  }
+  if (/Version\/[\d.]+.*Safari\//.test(ua)) {
     return "Safari on iOS: not a WKWebView host";
+  }
   return "An iOS app's web view: a WKWebView host";
 }
 
@@ -73,7 +78,7 @@ type Kept = { key: CryptoKey; pub?: ArrayBuffer; at: number };
 
 async function made(kind: Kind, extractable: boolean): Promise<Kept> {
   const at = Date.now();
-  if (kind === "AES-GCM")
+  if (kind === "AES-GCM") {
     return {
       key: await crypto.subtle.generateKey(
         { name: "AES-GCM", length: 256 },
@@ -82,6 +87,7 @@ async function made(kind: Kind, extractable: boolean): Promise<Kept> {
       ),
       at,
     };
+  }
   if (kind === "ECDSA P-256") {
     const pair = (await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" },
@@ -105,18 +111,20 @@ async function made(kind: Kind, extractable: boolean): Promise<Kept> {
 // The key used once: what a kept key is for.
 async function use(kind: Kind, kept: Kept) {
   const data = new Uint8Array(16);
-  if (kind === "AES-GCM")
+  if (kind === "AES-GCM") {
     return void (await crypto.subtle.encrypt(
       { name: "AES-GCM", iv: new Uint8Array(12) },
       kept.key,
       data
     ));
-  if (kind === "ECDSA P-256")
+  }
+  if (kind === "ECDSA P-256") {
     return void (await crypto.subtle.sign(
       { name: "ECDSA", hash: "SHA-256" },
       kept.key,
       data
     ));
+  }
   const pub = await crypto.subtle.importKey(
     "raw",
     kept.pub!,
@@ -133,11 +141,16 @@ async function use(kind: Kind, kept: Kept) {
 
 // What a read gave back, as plainly as it can be said.
 function back(value: unknown): string {
-  if (value === undefined) return "read gave back nothing (undefined)";
-  if (value === null) return "read gave back null";
+  if (value === undefined) {
+    return "read gave back nothing (undefined)";
+  }
+  if (value === null) {
+    return "read gave back null";
+  }
   const key = (value as Kept).key;
-  if (!(key instanceof CryptoKey))
+  if (!(key instanceof CryptoKey)) {
     return `read gave back a record without its key (key: ${key === undefined ? "undefined" : String(key)})`;
+  }
   return "";
 }
 
@@ -170,16 +183,20 @@ export async function secretOf(key: CryptoKey, peer: string) {
 }
 /** The same secret from the unwrapped key as from the handshake's handle when kept: "" if so, else why not. */
 export async function sameSecret(read: Kept2): Promise<string> {
-  if (!read.peer || !read.secret)
+  if (!read.peer || !read.secret) {
     return "kept by an older /diag, without a secret to compare";
+  }
   return (await secretOf(await privateKeyOf(read), read.peer)) === read.secret
     ? ""
     : "a different secret";
 }
 async function wrappedUsed(read: Kept2 | undefined): Promise<string> {
-  if (read === undefined) return "read gave back nothing (undefined)";
-  if (!(read?.wrap?.aes instanceof CryptoKey))
+  if (read === undefined) {
+    return "read gave back nothing (undefined)";
+  }
+  if (!(read?.wrap?.aes instanceof CryptoKey)) {
     return `read gave back a record without its AES-GCM key (aes: ${String(read?.wrap?.aes)})`;
+  }
   const own = await crypto.subtle.importKey(
     "raw",
     Uint8Array.from(atob(read.publicKey), (c) => c.charCodeAt(0)),
@@ -213,7 +230,7 @@ export async function inIndexedDB(): Promise<Line[]> {
   } catch (e) {
     lines.push({ name: "IndexedDB: a plain record", ok: false, said: said(e) });
   }
-  for (const kind of KINDS)
+  for (const kind of KINDS) {
     for (const extractable of [false, true]) {
       const name = `IndexedDB: ${label(kind, extractable)}`;
       let step = "make";
@@ -241,6 +258,7 @@ export async function inIndexedDB(): Promise<Line[]> {
         lines.push({ name, ok: false, said: `${step}: ${said(e)}` });
       }
     }
+  }
   let step = "make";
   try {
     const { publicKey, kept, privateKey } = await newKey(false);
@@ -292,7 +310,7 @@ export async function inIndexedDB(): Promise<Line[]> {
 /** The keys the last run kept in IndexedDB, read after the reload, before this run replaces them. */
 export async function afterReload(): Promise<Line[]> {
   const lines: Line[] = [];
-  for (const kind of KINDS)
+  for (const kind of KINDS) {
     for (const extractable of [false, true]) {
       const name = `After reload, IndexedDB: ${label(kind, extractable)}`;
       try {
@@ -306,8 +324,9 @@ export async function afterReload(): Promise<Line[]> {
           continue;
         }
         const wrong = back(read);
-        if (wrong) lines.push({ name, ok: false, said: wrong });
-        else {
+        if (wrong) {
+          lines.push({ name, ok: false, said: wrong });
+        } else {
           await use(kind, read);
           lines.push({
             name,
@@ -319,17 +338,18 @@ export async function afterReload(): Promise<Line[]> {
         lines.push({ name, ok: false, said: said(e) });
       }
     }
+  }
   try {
     const read = await late(
       idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED))
     );
-    if (read === undefined)
+    if (read === undefined) {
       lines.push({
         name: `After reload, ${WRAPPED}`,
         ok: null,
         said: "none kept by a last run",
       });
-    else {
+    } else {
       const wrong = await wrappedUsed(read);
       lines.push({
         name: `After reload, ${WRAPPED}`,
@@ -362,17 +382,17 @@ async function heldBy(
   const lines: Line[] = [];
   try {
     const { held } = await late(talk({}));
-    if (held == null)
+    if (held == null) {
       lines.push({
         name: `After reload, ${name}`,
         ok: null,
         said: "holds nothing (none given, or it was stopped)",
       });
-    else {
+    } else {
       const wrong = back(held);
-      if (wrong)
+      if (wrong) {
         lines.push({ name: `After reload, ${name}`, ok: false, said: wrong });
-      else {
+      } else {
         await use("X25519", held as Kept);
         lines.push({
           name: `After reload, ${name}`,
@@ -388,7 +408,9 @@ async function heldBy(
     const kept = await made("X25519", false);
     const { held } = await late(talk({ put: kept }));
     const wrong = back(held);
-    if (!wrong) await use("X25519", held as Kept);
+    if (!wrong) {
+      await use("X25519", held as Kept);
+    }
     lines.push({
       name: `${name}: X25519, not extractable`,
       ok: !wrong,
@@ -417,13 +439,13 @@ const ask = (to: MessagePort | ServiceWorker, message: unknown) =>
 
 export async function inWorkers(): Promise<Line[]> {
   const lines: Line[] = [];
-  if (typeof SharedWorker === "undefined")
+  if (typeof SharedWorker === "undefined") {
     lines.push({
       name: "SharedWorker",
       ok: false,
       said: "this browser has no SharedWorker",
     });
-  else {
+  } else {
     const port = new SharedWorker(
       new URL("./diag-worker.ts", import.meta.url),
       { type: "module", name: "zero-diag" }
@@ -431,13 +453,13 @@ export async function inWorkers(): Promise<Line[]> {
     port.start();
     lines.push(...(await heldBy("SharedWorker", (m) => ask(port, m))));
   }
-  if (!("serviceWorker" in navigator))
+  if (!("serviceWorker" in navigator)) {
     lines.push({
       name: "Service worker",
       ok: false,
       said: "this browser has no service worker",
     });
-  else
+  } else {
     try {
       const registration = await late(
         navigator.serviceWorker.register("/diag-sw.js", { scope: "/diag-sw/" }),
@@ -445,7 +467,7 @@ export async function inWorkers(): Promise<Line[]> {
       );
       const worker =
         registration.active ?? registration.waiting ?? registration.installing;
-      if (worker && worker.state !== "activated")
+      if (worker && worker.state !== "activated") {
         await late(
           new Promise((done) =>
             worker.addEventListener(
@@ -455,18 +477,22 @@ export async function inWorkers(): Promise<Line[]> {
           ),
           5000
         );
+      }
       lines.push(
         ...(await heldBy("Service worker", (m) => ask(registration.active!, m)))
       );
     } catch (e) {
       lines.push({ name: "Service worker", ok: false, said: said(e) });
     }
+  }
   return lines;
 }
 
 export async function storage(): Promise<Line[]> {
   const s = navigator.storage;
-  if (!s) return [{ name: "navigator.storage", ok: false, said: "missing" }];
+  if (!s) {
+    return [{ name: "navigator.storage", ok: false, said: "missing" }];
+  }
   const lines: Line[] = [];
   for (const [name, run] of [
     ["storage.persisted()", () => s.persisted()],
@@ -480,7 +506,7 @@ export async function storage(): Promise<Line[]> {
             (e) => `usage ${e.usage ?? "?"} B of quota ${e.quota ?? "?"} B`
           ),
     ],
-  ] as const)
+  ] as const) {
     try {
       const value: string | boolean = await late<string | boolean>(run());
       // Whether the browser keeps this site's storage when space runs low: said, not passed or failed.
@@ -488,6 +514,7 @@ export async function storage(): Promise<Line[]> {
     } catch (e) {
       lines.push({ name, ok: false, said: said(e) });
     }
+  }
   return lines;
 }
 
@@ -496,32 +523,34 @@ type Capable = typeof PublicKeyCredential & {
 };
 
 export async function passkeys(): Promise<Line[]> {
-  if (typeof PublicKeyCredential === "undefined")
+  if (typeof PublicKeyCredential === "undefined") {
     return [{ name: "WebAuthn", ok: false, said: "no PublicKeyCredential" }];
+  }
   const lines: Line[] = [];
   const pkc = PublicKeyCredential as Capable;
   try {
     const all = pkc.getClientCapabilities
       ? await late(pkc.getClientCapabilities())
       : null;
-    if (!all)
+    if (!all) {
       lines.push({
         name: "getClientCapabilities()",
         ok: false,
         said: "not in this browser",
       });
-    else {
+    } else {
       for (const name of [
         "extension:prf",
         "conditionalGet",
         "hybridTransport",
         "passkeyPlatformAuthenticator",
-      ])
+      ]) {
         lines.push({
           name: `capability ${name}`,
           ok: all[name] ?? null,
           said: name in all ? String(all[name]) : "not listed",
         });
+      }
       lines.push({
         name: "getClientCapabilities(), in full",
         ok: null,
@@ -603,7 +632,7 @@ export async function prfRoundTrip(): Promise<Line[]> {
     return [{ name: "PRF: passkey made", ok: false, said: said(e) }];
   }
   const outputs: ArrayBuffer[] = [];
-  for (const n of [1, 2])
+  for (const n of [1, 2]) {
     try {
       const got = await navigator.credentials.get({
         publicKey: {
@@ -617,7 +646,9 @@ export async function prfRoundTrip(): Promise<Line[]> {
         },
       });
       const first = prfOf(got)?.results?.first;
-      if (first) outputs.push(first);
+      if (first) {
+        outputs.push(first);
+      }
       lines.push({
         name: `PRF: evaluation ${n}`,
         ok: !!first,
@@ -626,12 +657,14 @@ export async function prfRoundTrip(): Promise<Line[]> {
     } catch (e) {
       lines.push({ name: `PRF: evaluation ${n}`, ok: false, said: said(e) });
     }
-  if (outputs.length === 2)
+  }
+  if (outputs.length === 2) {
     lines.push({
       name: "PRF: both evaluations the same",
       ok: same(outputs[0], outputs[1]),
       said: same(outputs[0], outputs[1]) ? "the same" : "different",
     });
+  }
   return lines;
 }
 
@@ -657,7 +690,7 @@ export async function link(
   const kept = await Promise.race([pairing.read(), late]).catch(
     (e) => e as Error
   );
-  if (kept instanceof Error)
+  if (kept instanceof Error) {
     return [
       {
         name: "Link: the pairing",
@@ -665,7 +698,8 @@ export async function link(
         said: `can't be read: ${said(kept)}`,
       },
     ];
-  if (!kept)
+  }
+  if (!kept) {
     return [
       {
         name: "Link",
@@ -675,6 +709,7 @@ export async function link(
           : "this browser isn't joined, nor paired by a link",
       },
     ];
+  }
   lines.push({
     name: "Link: the pairing",
     ok: true,
@@ -696,13 +731,21 @@ export async function link(
     event: MessageEvent<{ type: string; text?: string; refused?: string }>
   ) => {
     const m = event.data;
-    if (m.type === "up") return up?.();
-    if (m.type === "down")
+    if (m.type === "up") {
+      return up?.();
+    }
+    if (m.type === "down") {
       return down?.(m.refused ?? "it closed, no reason given");
-    if (m.type !== "line" || !m.text) return;
+    }
+    if (m.type !== "line" || !m.text) {
+      return;
+    }
     const line = JSON.parse(m.text);
-    if (line.event === "board") board?.(m.text.length);
-    else if (typeof line.id === "string") answers.get(line.id)?.(m.text);
+    if (line.event === "board") {
+      board?.(m.text.length);
+    } else if (typeof line.id === "string") {
+      answers.get(line.id)?.(m.text);
+    }
   };
   link.start();
   const timed = <T>(ms: number, run: (done: (v: T) => void) => void) =>
@@ -730,7 +773,9 @@ export async function link(
           ? `no answer in ${wait.open / 1000} s`
           : opened,
   });
-  if (opened !== "up") return (link.postMessage({ type: "close" }), lines);
+  if (opened !== "up") {
+    return (link.postMessage({ type: "close" }), lines);
+  }
   down = (why) =>
     lines.push({ name: "Link: closed while checking", ok: false, said: why });
   const ops: [string, Record<string, unknown>][] = [
@@ -758,13 +803,13 @@ export async function link(
       )
     );
     const took = `${Math.round(performance.now() - at)} ms`;
-    if (got === "late")
+    if (got === "late") {
       lines.push({
         name: `Link: ${op}`,
         ok: false,
         said: `no answer in ${wait.answer / 1000} s`,
       });
-    else {
+    } else {
       const answer = JSON.parse(got);
       lines.push({
         name: `Link: ${op}`,

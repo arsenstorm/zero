@@ -126,7 +126,9 @@ export function Accounts() {
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     zero.signIns().then(
       () => setError(null),
       (e: Error) => setError(`Zero couldn't list them: ${e.message}`)
@@ -178,7 +180,9 @@ export function Accounts() {
             {agents.map(({ cli, title }) => {
               const mine = listed.signins.filter((s) => s.cli === cli);
               // An agent with no account has no section: Add account is where one starts.
-              if (!mine.length) return null;
+              if (!mine.length) {
+                return null;
+              }
               return (
                 <section
                   key={cli}
@@ -536,7 +540,9 @@ export function Models() {
   const read = () =>
     void outcome(zero.loadSettings(), "read your models", setError);
   useEffect(() => {
-    if (status === "ready") read();
+    if (status === "ready") {
+      read();
+    }
   }, [status]);
   const retry = error && !settings ? read : undefined;
   return (
@@ -716,10 +722,11 @@ function AddModel({
     e.preventDefault();
     const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
     const list = withModel(added, model);
-    if (!list)
+    if (!list) {
       return setError(
         "Zero hasn't read your models yet. Wait for the list, then add it again."
       );
+    }
     setBusy(true);
     setError(null);
     try {
@@ -1004,8 +1011,9 @@ function RemoveAccount({
 type Started = { id: string; page: string | null; code?: string | null };
 
 function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
-  if (way.flow === "key")
+  if (way.flow === "key") {
     return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
+  }
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
@@ -1052,7 +1060,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   }, []);
   useEffect(() => {
     // Attempt 0 is the name, asked before anything starts.
-    if (begun.current === attempt) return;
+    if (begun.current === attempt) {
+      return;
+    }
     begun.current = attempt;
     setStarted(null);
     setProblem(null);
@@ -1068,24 +1078,28 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         : zero.codexDevice(name)
     )
       .then(async (answer) => {
-        if (stale()) return void zero.deleteSignIn(answer.id).catch(() => {});
+        if (stale()) {
+          return void zero.deleteSignIn(answer.id).catch(() => {});
+        }
         // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
         await zero.signIns();
         setStarted(answer);
-        if (!answer.page)
+        if (!answer.page) {
           setProblem(
             claude
               ? "Claude Code didn't show its sign-in page."
               : "Codex didn't show its sign-in page and code."
           );
+        }
       })
       .catch((e: Error) => !stale() && setProblem(e.message));
   }, [flow, attempt]);
 
   // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
   function drop() {
-    if (started && listed?.pending)
+    if (started && listed?.pending) {
       zero.deleteSignIn(started.id).catch(() => {});
+    }
   }
   function close() {
     drop();
@@ -1094,7 +1108,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!started || !code.trim()) return;
+    if (!started || !code.trim()) {
+      return;
+    }
     setSending(true);
     setRefused(null);
     try {
@@ -1108,13 +1124,17 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   }
 
   async function copy() {
-    if (!started?.code) return;
+    if (!started?.code) {
+      return;
+    }
     // The check only for a copy that was made: refused (or no clipboard here), the code is still there to select.
     const made = await (navigator.clipboard?.writeText(started.code).then(
       () => true,
       () => false
     ) ?? false);
-    if (!made) return;
+    if (!made) {
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }

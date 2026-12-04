@@ -18,7 +18,9 @@ function AgentsPage() {
   useEffect(() => {
     const target = hash ? document.getElementById(hash) : null;
     const column = target?.closest<HTMLElement>(".overflow-y-auto");
-    if (!target?.parentElement || !column) return;
+    if (!target?.parentElement || !column) {
+      return;
+    }
     // The column only: scrollIntoView would scroll the window too.
     const keep = () =>
       column.scrollTo({
@@ -33,12 +35,15 @@ function AgentsPage() {
     const stop = () => watch.disconnect();
     const timer = setTimeout(stop, 2000);
     const by = ["wheel", "touchstart", "keydown"] as const;
-    for (const e of by)
+    for (const e of by) {
       addEventListener(e, stop, { once: true, passive: true });
+    }
     return () => {
       stop();
       clearTimeout(timer);
-      for (const e of by) removeEventListener(e, stop);
+      for (const e of by) {
+        removeEventListener(e, stop);
+      }
     };
   }, [hash]);
   return (
@@ -93,10 +98,11 @@ function Activity() {
   const status = useZero((s) => s.status);
   const [answer, setAnswer] = useState<ActivityAnswer | null>(null);
   useEffect(() => {
-    if (status === "ready")
+    if (status === "ready") {
       zero
         .accountActivity()
         .then(setAnswer, () => setAnswer({ hours: {}, accounts: {} }));
+    }
   }, [status]);
   return <ActivityCard answer={answer} />;
 }

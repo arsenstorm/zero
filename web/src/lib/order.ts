@@ -47,8 +47,12 @@ export function holdOf(
   ids: string[],
   lead: string | null | undefined
 ): Held {
-  if (!lead) return null;
-  if (was?.id === lead) return was;
+  if (!lead) {
+    return null;
+  }
+  if (was?.id === lead) {
+    return was;
+  }
   const index = ids.indexOf(lead);
   return index < 0 ? null : { id: lead, index };
 }
@@ -57,7 +61,9 @@ export function heldAt<T extends { session: string }>(
   held: Held
 ): T[] {
   const from = held ? rows.findIndex((r) => r.session === held.id) : -1;
-  if (!held || from < 0 || from === held.index) return rows;
+  if (!held || from < 0 || from === held.index) {
+    return rows;
+  }
   const out = [...rows];
   const [row] = out.splice(from, 1);
   out.splice(Math.min(held.index, out.length), 0, row);
@@ -101,14 +107,22 @@ export function taskOrder(o: {
   const ids: string[] = [];
   const add = (row: BoardRow) => {
     ids.push(row.session);
-    if (o.view.opened.has(row.session) || o.holding === row.session)
-      for (const w of workersOf(o.tasks, row.session)) ids.push(w.id);
+    if (o.view.opened.has(row.session) || o.holding === row.session) {
+      for (const w of workersOf(o.tasks, row.session)) {
+        ids.push(w.id);
+      }
+    }
   };
-  if (!(o.others.length && o.view.folded.has("here")))
+  if (!(o.others.length && o.view.folded.has("here"))) {
     leadsHere(o.rows, o.workspace, o.view.sort, o.lead).forEach(add);
-  for (const mac of o.others)
-    if (!o.view.folded.has(mac.key))
-      for (const place of mac.places) [...place.leads].sort(by).forEach(add);
+  }
+  for (const mac of o.others) {
+    if (!o.view.folded.has(mac.key)) {
+      for (const place of mac.places) {
+        [...place.leads].sort(by).forEach(add);
+      }
+    }
+  }
   return ids;
 }
 
@@ -142,11 +156,15 @@ const current = () =>
     : none);
 const change = (next: View) => {
   view = next;
-  for (const l of listeners) l();
+  for (const l of listeners) {
+    l();
+  }
 };
 const flip = (set: Set<string>, id: string, key: string) => {
   const next = new Set(set);
-  if (!next.delete(id)) next.add(id);
+  if (!next.delete(id)) {
+    next.add(id);
+  }
   localStorage.setItem(key, JSON.stringify([...next]));
   return next;
 };
@@ -172,7 +190,9 @@ export const toggleFolded = (key: string) =>
 // since at its end.
 export type Walk = { order: string[]; at: string } | null;
 export function walked(kept: Walk, live: string[], id: string): string[] {
-  if (kept?.at !== id || !live.includes(id)) return live;
+  if (kept?.at !== id || !live.includes(id)) {
+    return live;
+  }
   const still = kept.order.filter((t) => live.includes(t));
   return [...still, ...live.filter((t) => !still.includes(t))];
 }

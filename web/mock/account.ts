@@ -55,7 +55,9 @@ const allowed = (ws: Socket, what: string) =>
               ? "expired"
               : "declined"
         );
-        if (choice === "allow") return yes();
+        if (choice === "allow") {
+          return yes();
+        }
         no(
           new Error(
             `${What(what)}: ${choice === "expire" ? "no one allowed it on this Mac within 5 minutes" : "not allowed on this Mac"}`
@@ -75,14 +77,16 @@ function origin(r: Json) {
   if (
     /^https:\/\/console\.withzero\.dev$/.test(o) ||
     /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/.test(o)
-  )
+  ) {
     return o;
+  }
   throw new Error("accountStatement isn't open for that origin");
 }
 
 const hex64 = (v: unknown, what: string) => {
-  if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v))
+  if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) {
     throw new Error(`${what} isn't 64 hex`);
+  }
   return v;
 };
 
@@ -119,8 +123,9 @@ export const accountOps: Record<
   accountStatement: async (ws, r) => {
     const o = origin(r);
     const email = String(r.email ?? "").toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254)
+    if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) {
       throw new Error("that isn't an e-mail");
+    }
     const challenge = hex64(r.challenge, "the challenge");
     // One account per Mac: attaching it to another only with the user's Allow.
     if (kept.email && kept.email !== email) {
@@ -138,7 +143,9 @@ export const accountOps: Record<
   },
   accountSecretKey: async (ws, r) => {
     const email = String(r.email ?? "");
-    if (!email) throw new Error("accountSecretKey needs the account's e-mail");
+    if (!email) {
+      throw new Error("accountSecretKey needs the account's e-mail");
+    }
     const admit = String(r.admit ?? "");
     const endorsement = String(r.endorsement ?? "");
     const key = await crypto.subtle
@@ -160,7 +167,9 @@ export const accountOps: Record<
       throw new Error("That Secret Key isn't endorsed for this Mac");
     }
     // Set once at once; a new one replaces a way in, so only with the user's Allow.
-    if (kept.admit) await allowed(ws, "a new Secret Key");
+    if (kept.admit) {
+      await allowed(ws, "a new Secret Key");
+    }
     Object.assign(kept, { admit, endorsement, email });
     notices.push(
       "A new Secret Key was set for this Mac. The one before it no longer admits anyone."
@@ -176,7 +185,9 @@ export const accountOps: Record<
   // Mock only, for the checks: the user's answer on the Mac to the oldest open Allow ("allow", "refuse" or "expire").
   accountAllow: async (_ws, r) => {
     const ask = open.shift();
-    if (!ask) throw new Error("No Allow is open");
+    if (!ask) {
+      throw new Error("No Allow is open");
+    }
     ask.answer(String(r.answer));
     return ask.what;
   },

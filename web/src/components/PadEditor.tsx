@@ -70,41 +70,47 @@ function shown(doc: DocNode, folded: string) {
       );
     }
     if (node.type.name === "codeBlock") {
-      if (node.attrs.language)
+      if (node.attrs.language) {
         found.push(
           Decoration.node(pos, end, { "data-language": node.attrs.language })
         );
+      }
       return false;
     }
     if (
       !node.isText ||
       !node.text ||
       node.marks.some((m) => m.type.name === "link" || m.type.name === "code")
-    )
+    ) {
       return;
-    for (const m of node.text.matchAll(new RegExp(address, "g")))
+    }
+    for (const m of node.text.matchAll(new RegExp(address, "g"))) {
       found.push(
         Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
           nodeName: "a",
           href: m[0],
         })
       );
-    for (const m of node.text.matchAll(new RegExp(mention, "g")))
-      if (zero.state.loops?.some((l) => l.name === m[0].slice(1)))
+    }
+    for (const m of node.text.matchAll(new RegExp(mention, "g"))) {
+      if (zero.state.loops?.some((l) => l.name === m[0].slice(1))) {
         found.push(
           Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
             class: "font-medium text-token",
           })
         );
+      }
+    }
   });
   const only = doc.childCount === 1 ? doc.firstChild : null;
-  if (only?.isTextblock && !only.content.size)
+  if (only?.isTextblock && !only.content.size) {
     found.push(
       Decoration.node(0, only.nodeSize, {
         class: "pad-empty",
         "data-placeholder": "Write here…",
       })
     );
+  }
   return DecorationSet.create(doc, found);
 }
 
@@ -169,8 +175,9 @@ export default function PadEditor(props: PadEditorProps) {
                   item?.type.name !== "listItem" ||
                   list?.type.name !== "bulletList" ||
                   list.childCount !== 1
-                )
+                ) {
                   return null;
+                }
                 const run = chain().deleteRange(range).toggleTaskList();
                 (match[1] === "x"
                   ? run.updateAttributes("taskItem", { checked: true })
@@ -204,9 +211,12 @@ export default function PadEditor(props: PadEditorProps) {
         spellcheck: "true",
       },
       handleKeyDown: (view, e) => {
-        if (e.key === "Escape") return ((view.dom as HTMLElement).blur(), true);
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")
+        if (e.key === "Escape") {
+          return ((view.dom as HTMLElement).blur(), true);
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
           return (on.current.link(), true);
+        }
         return false;
       },
       // A pasted image (a screenshot; not one that came with words): kept on Zero's machine, put at the caret.
@@ -228,7 +238,9 @@ export default function PadEditor(props: PadEditorProps) {
               : blocks
           );
         }
-        if (!image || words) return false;
+        if (!image || words) {
+          return false;
+        }
         zero.upload(image).then(
           (src) =>
             view.isDestroyed ||
@@ -250,7 +262,9 @@ export default function PadEditor(props: PadEditorProps) {
     onUpdate: ({ editor }) => {
       const was = base.current.doc;
       const now = editor.state.doc;
-      if (!was) return;
+      if (!was) {
+        return;
+      }
       sent.current = textOf(
         base.current.text,
         was.childCount,
@@ -263,14 +277,18 @@ export default function PadEditor(props: PadEditorProps) {
   // The page is told before the paint the editor's text is first in: the read text it drew goes in that same paint
   // (told as the editor says it's made, a moment later, both were on the page for a frame).
   useLayoutEffect(() => {
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     made.current = editor;
     base.current.doc = editor.state.doc;
     on.current.ready(editor);
   }, [editor]);
   // Text from elsewhere (read again, Take theirs): the document is made from it anew.
   useEffect(() => {
-    if (!editor || text === sent.current) return;
+    if (!editor || text === sent.current) {
+      return;
+    }
     sent.current = text;
     editor.commands.setContent(docOf(text), { emitUpdate: false });
     base.current = { text, doc: editor.state.doc };
@@ -279,8 +297,9 @@ export default function PadEditor(props: PadEditorProps) {
   const loops = useZero((s) => s.loops);
   const live = useZero((s) => s.status === "ready");
   useEffect(() => {
-    if (live && !zero.state.loops && mention.test(text))
+    if (live && !zero.state.loops && mention.test(text)) {
       zero.loopsList().catch(() => {});
+    }
   }, [live]);
   useEffect(
     () => void editor?.view.dispatch(editor.state.tr),
@@ -299,11 +318,16 @@ export default function PadEditor(props: PadEditorProps) {
       // A link opens: a pad's here in the page, an address in a tab of its own.
       onClick={(e) => {
         const href = (e.target as Element).closest("a")?.getAttribute("href");
-        if (!href) return;
+        if (!href) {
+          return;
+        }
         e.preventDefault();
         const link = linkOf(href, location.origin);
-        if (link?.place === "page") navigate({ href: link.to });
-        else if (link?.place === "tab") openTab(link.href);
+        if (link?.place === "page") {
+          navigate({ href: link.to });
+        } else if (link?.place === "tab") {
+          openTab(link.href);
+        }
       }}
     >
       <EditorContent editor={editor} />

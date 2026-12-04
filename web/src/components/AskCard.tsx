@@ -62,8 +62,9 @@ export function AskCard({
       before.session !== session ||
       before.has ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
+    ) {
       return;
+    }
     dock.current?.firstElementChild?.animate(
       [{ translate: "0 100%" }, { translate: "0 0" }],
       { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
@@ -73,7 +74,9 @@ export function AskCard({
   room.current = onRoom;
   useEffect(() => {
     const el = dock.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const tell = () => room.current?.(Math.max(0, el.offsetHeight - TUCK));
     const seen = new ResizeObserver(tell);
     seen.observe(el);
@@ -84,7 +87,9 @@ export function AskCard({
   }, [has]);
   const at = Math.min(index, cards.length - 1);
   const card = cards[at];
-  if (!card) return null;
+  if (!card) {
+    return null;
+  }
   const pager = cards.length > 1 && (
     <span className="flex shrink-0 items-center gap-0.5 text-[13px] text-muted tabular-nums">
       <button
@@ -166,7 +171,9 @@ const remember = () =>
 function useCarried<T extends HTMLElement>(on = true) {
   const ref = useRef<T>(null);
   useEffect(() => {
-    if (!on) return;
+    if (!on) {
+      return;
+    }
     const lost =
       !document.activeElement || document.activeElement === document.body;
     if (
@@ -216,8 +223,12 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const n = pickedDigit(e);
-      if (!n || !pageKey(e.target as HTMLElement, document)) return;
-      if (n <= count) pick(n - 1);
+      if (!n || !pageKey(e.target as HTMLElement, document)) {
+        return;
+      }
+      if (n <= count) {
+        pick(n - 1);
+      }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -236,10 +247,11 @@ function Allow({
 }) {
   const { picked, error, act } = usePick(approval.id);
   const pick = (index: number) => {
-    if (picked === null)
+    if (picked === null) {
       act(index, () =>
         zero.decide(session, approval.id, approval.choices[index].id)
       );
+    }
   };
   useNumberKeys(approval.choices.length, pick);
   const title = useCarriedHeading(approval);
@@ -332,7 +344,9 @@ function Folded({ title, text }: { title?: string; text: string }) {
   const [more, setMore] = useState(false);
   const measure = () => {
     const el = code.current;
-    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    if (el) {
+      setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    }
   };
   useLayoutEffect(measure, [text, all]);
   return (
@@ -458,8 +472,12 @@ export function One({
     : ask.body;
 
   const pick = (index: number) => {
-    if (picked !== null || ended) return;
-    if (wantsWords(ask.options[index])) return setTyping(index);
+    if (picked !== null || ended) {
+      return;
+    }
+    if (wantsWords(ask.options[index])) {
+      return setTyping(index);
+    }
     act(index, () => zero.choose(ask.id, index));
   };
 
@@ -711,7 +729,9 @@ function Why({ text }: { text: string }) {
   const words = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     const el = words.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
     measure();
     const seen = new ResizeObserver(measure);
@@ -787,7 +807,9 @@ function useLeft(at: string | undefined) {
   const [left, setLeft] = useState(count);
   useEffect(() => {
     setLeft(count());
-    if (Number.isNaN(until)) return;
+    if (Number.isNaN(until)) {
+      return;
+    }
     const every = setInterval(() => setLeft(count()), 1000);
     return () => clearInterval(every);
   }, [until]);
@@ -801,7 +823,9 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
   const box = useRef<HTMLPreElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [ask.output]);
   const output = ask.output?.replace(/\n$/, "") ?? "";
   return (
@@ -833,7 +857,9 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const carry = useCarried<HTMLButtonElement>();
-  if (ask.state !== "running") return null;
+  if (ask.state !== "running") {
+    return null;
+  }
   return (
     <>
       {error && (
@@ -850,7 +876,9 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
         // aria-disabled, not disabled: a disabled button drops the focus.
         aria-disabled={stopping || undefined}
         onClick={() => {
-          if (stopping) return;
+          if (stopping) {
+            return;
+          }
           setStopping(true);
           setError(null);
           zero.cancelRun(ask.id).catch((e) => {
@@ -907,7 +935,9 @@ function Words({
   const [text, setText] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (text.trim() && !busy) onSend(text.trim());
+    if (text.trim() && !busy) {
+      onSend(text.trim());
+    }
   };
   return (
     <form

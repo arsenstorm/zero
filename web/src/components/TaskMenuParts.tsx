@@ -114,7 +114,9 @@ export function TaskItems({
   const movable = !worker && !row?.device && ownFolder(conversation?.cwd);
   const projects = useZero((s) => s.projects);
   useEffect(() => {
-    if (movable && !projects) zero.projectFolders().catch(() => {});
+    if (movable && !projects) {
+      zero.projectFolders().catch(() => {});
+    }
   }, [movable, projects]);
 
   // The branch its folder is on now, read as the menu opens (the Copy menu is a step further in): offered once zerod
@@ -145,7 +147,9 @@ export function TaskItems({
       ? listed.entries.filter((e) => e.name !== ".git").length +
         (listed.more ?? 0)
       : 1;
-    if (!files) return act("move it", "setCwd", { cwd: project.path })();
+    if (!files) {
+      return act("move it", "setCwd", { cwd: project.path })();
+    }
     ask({ kind: "move", to: { ...project, files } });
   }
 
@@ -484,10 +488,14 @@ export function TaskItems({
             zero.call("saveForLater", { session: id }).then(
               (item) => {
                 const later = (item as { id?: string } | null)?.id;
-                if (later && here()) say({ id: later, at }, true);
+                if (later && here()) {
+                  say({ id: later, at }, true);
+                }
               },
               (e) => {
-                if (here()) say(undefined, true);
+                if (here()) {
+                  say(undefined, true);
+                }
                 zero.fail(`Zero couldn't save it for later: ${errorText(e)}`);
               }
             );
@@ -575,7 +583,9 @@ export function TaskDialogs({
     Promise.all(stopping.map((session) => zero.call("stopLeft", { session })))
       .then(() => zero.archive(id))
       .catch((e) => zero.fail(`Zero couldn't archive it: ${errorText(e)}`));
-    if (leaves) navigate({ to: "/" });
+    if (leaves) {
+      navigate({ to: "/" });
+    }
   }
 
   return (
@@ -753,7 +763,9 @@ function PairDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function go() {
-    if (!chosen) return;
+    if (!chosen) {
+      return;
+    }
     setBusy(true);
     try {
       await pick(chosen);

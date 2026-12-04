@@ -43,10 +43,13 @@ export function sectionsOf(text: string): PadSection[] {
   let fenced = false;
   text.split("\n").forEach((line, index) => {
     const trimmed = line.trimStart();
-    if (trimmed.startsWith("```") || trimmed.startsWith("~~~"))
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
       return void (fenced = !fenced);
+    }
     const level = /^#{1,6} /.exec(line)?.[0].length;
-    if (fenced || !level) return;
+    if (fenced || !level) {
+      return;
+    }
     const title = line.slice(level).trim().replace(/#+$/, "").trim();
     const base = slugOf(title);
     const repeats = found.filter(
@@ -82,13 +85,17 @@ type MdNode = {
 export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {
-  if (!node.children || node.type === "link" || node.type === "linkReference")
+  if (!node.children || node.type === "link" || node.type === "linkReference") {
     return;
+  }
   node.children = node.children.flatMap((child) => {
-    if (child.type !== "text" || !child.value)
+    if (child.type !== "text" || !child.value) {
       return (linkAddresses(child), [child]);
+    }
     const parts = child.value.split(address);
-    if (parts.length === 1) return [child];
+    if (parts.length === 1) {
+      return [child];
+    }
     return parts.flatMap<MdNode>((value, i) =>
       !value
         ? []
@@ -107,13 +114,17 @@ type Mention = MdNode & {
 };
 export const loopMentions = () => (tree: MdNode) => markMentions(tree);
 function markMentions(node: MdNode) {
-  if (!node.children || node.type === "link" || node.type === "linkReference")
+  if (!node.children || node.type === "link" || node.type === "linkReference") {
     return;
+  }
   node.children = node.children.flatMap<Mention>((child) => {
-    if (child.type !== "text" || !child.value)
+    if (child.type !== "text" || !child.value) {
       return (markMentions(child), [child]);
+    }
     const parts = child.value.split(mention);
-    if (parts.length === 1) return [child];
+    if (parts.length === 1) {
+      return [child];
+    }
     return parts.flatMap<Mention>((value, i) =>
       !value
         ? []

@@ -89,9 +89,11 @@ function WithLink() {
   );
   // Nothing until the account answers: signed in or not, a console leads with another screen, so neither shows and then
   // swaps.
-  if (!account) return <main className="min-h-dvh bg-page" />;
+  if (!account) {
+    return <main className="min-h-dvh bg-page" />;
+  }
   const screen = pairScreen(location.hostname, account);
-  if (screen === "link")
+  if (screen === "link") {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-page px-6">
         <div className="flex w-full max-w-sm flex-col gap-3">
@@ -105,6 +107,7 @@ function WithLink() {
         </div>
       </main>
     );
+  }
   // A console: the account first, with why this browser is here again; zerod's command only after, for a machine
   // at hand.
   const disabled = cn(
@@ -180,7 +183,9 @@ function PasteLink({ cant }: { cant: boolean }) {
     const query = String(new FormData(event.currentTarget).get("link") ?? "")
       .trim()
       .match(/^zero:\/\/pair\?(.+)$/)?.[1];
-    if (!query) return setWrong(true);
+    if (!query) {
+      return setWrong(true);
+    }
     location.hash = query;
     location.reload();
   }
@@ -230,7 +235,9 @@ function WithCode() {
   // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!matchMedia("(pointer: coarse)").matches) field.current?.focus();
+    if (!matchMedia("(pointer: coarse)").matches) {
+      field.current?.focus();
+    }
   }, []);
   useEffect(() => {
     fetch("/pair")
@@ -240,7 +247,9 @@ function WithCode() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!code.trim() || pairing) return;
+    if (!code.trim() || pairing) {
+      return;
+    }
     setPairing(true);
     setError(null);
     try {

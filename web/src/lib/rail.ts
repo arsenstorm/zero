@@ -72,11 +72,13 @@ export const windowUsed = (window: UsageWindow, now: number) =>
 export function fullest(usage: Usage, now: number): UsageWindow | undefined {
   let best: UsageWindow | undefined;
   for (const w of usage.windows) {
-    if (!best) best = w;
-    else {
+    if (!best) {
+      best = w;
+    } else {
       const [x, y] = [windowUsed(best, now), windowUsed(w, now)];
-      if (y > x || (y === x && best.name !== "7 days" && w.name === "7 days"))
+      if (y > x || (y === x && best.name !== "7 days" && w.name === "7 days")) {
         best = w;
+      }
     }
   }
   return best;
@@ -88,7 +90,9 @@ export const limited = (usage: Usage, now: number) =>
 
 // An account's fullest window's share; all of it while it's at its limit, whatever the figures say.
 export function used(usage: Usage, now: number) {
-  if (limited(usage, now)) return 1;
+  if (limited(usage, now)) {
+    return 1;
+  }
   const window = fullest(usage, now);
   return window ? windowUsed(window, now) : 0;
 }
@@ -98,9 +102,13 @@ export function stale(usage: Usage, now: number): string | null {
   const reads = usage.windows
     .map((w) => w.readAt)
     .filter((r): r is number => r != null);
-  if (!reads.length) return null;
+  if (!reads.length) {
+    return null;
+  }
   const read = Math.min(...reads);
-  if (now - read <= 30 * 60) return null;
+  if (now - read <= 30 * 60) {
+    return null;
+  }
   const minutes = Math.floor((now - read) / 60);
   return minutes < 60
     ? `Read ${minutes} min ago`
@@ -112,15 +120,20 @@ export function stale(usage: Usage, now: number): string | null {
 // When a window resets, at a glance (the Mac's UsageMeter.resets): how long until within a day, else its day and time.
 export function resets(at: number, now: number) {
   const minutes = Math.floor(Math.max(0, at - now) / 60);
-  if (minutes < 60) return `Resets in ${Math.max(1, minutes)}m`;
-  if (minutes < 24 * 60)
+  if (minutes < 60) {
+    return `Resets in ${Math.max(1, minutes)}m`;
+  }
+  if (minutes < 24 * 60) {
     return `Resets in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
   return `Resets ${new Date(at * 1000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
 }
 
 // An account's usage in words, a line each (the Mac's UsageAccount.details): its limit, its windows, how old they are.
 export function usageDetails(usage: Usage, now: number) {
-  if (usage.noLimits) return "No plan limits";
+  if (usage.noLimits) {
+    return "No plan limits";
+  }
   const clock = (at: number) => stamp(at * 1000, now * 1000);
   return [
     ...(limited(usage, now)
@@ -130,7 +143,9 @@ export function usageDetails(usage: Usage, now: number) {
       : []),
     ...["5 hours", "7 days"].flatMap((name) => {
       const w = usage.windows.find((x) => x.name === name);
-      if (!w) return [];
+      if (!w) {
+        return [];
+      }
       const live =
         w.resetsAt && w.resetsAt > now ? ` · resets ${clock(w.resetsAt)}` : "";
       return [
@@ -156,7 +171,9 @@ export function shown(
   });
   return rows.sort((a, b) => {
     const [fullA, fullB] = [used(a.usage, now) >= 1, used(b.usage, now) >= 1];
-    if (fullA !== fullB) return fullA ? 1 : -1;
+    if (fullA !== fullB) {
+      return fullA ? 1 : -1;
+    }
     const [x, y] = [
       accounts.lastTurn[a.signin.id] ?? -Infinity,
       accounts.lastTurn[b.signin.id] ?? -Infinity,
@@ -191,8 +208,9 @@ export const middle = (text: string, most = 26) =>
 // Shown accounts by agent: the agents in the order their first account comes.
 export function byCli<T extends { signin: SignIn }>(rows: T[]): T[][] {
   const groups = new Map<string, T[]>();
-  for (const row of rows)
+  for (const row of rows) {
     groups.set(row.signin.cli, [...(groups.get(row.signin.cli) ?? []), row]);
+  }
   return [...groups.values()];
 }
 

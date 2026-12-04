@@ -59,12 +59,13 @@ export function BrowsersSettings() {
   const unread = useRef(true);
   // Which extensions are connected now: read again when zerod says its browsers changed.
   useBrowsersRead(() => {
-    if (unread.current)
+    if (unread.current) {
       zero.call("browserSettings").then(
         (k) => ((unread.current = false), setKept(k as Kept), setError(null)),
         (e) =>
           setError(`Zero couldn't read the browser settings: ${errorText(e)}`)
       );
+    }
     zero.call("devices").then(
       (d) =>
         setExtensions((d as Device[]).filter((x) => x.kind === "extension")),
@@ -265,9 +266,13 @@ function BlockedSites({
     // Its host, as zerod matches it: "https://bank.com/login" and "bank.com" are one site. What is no host stays in
     // the field, marked.
     const site = siteOf(adding);
-    if (!site) return setWrong(!!adding.trim());
+    if (!site) {
+      return setWrong(!!adding.trim());
+    }
     setAdding("");
-    if (!sites.includes(site)) save([...sites, site]);
+    if (!sites.includes(site)) {
+      save([...sites, site]);
+    }
   }
   return (
     <Section title="Blocked sites">
@@ -323,7 +328,9 @@ function ChromeExtension() {
   const [zip, setZip] = useState<Zip | null>(null);
   const [off, setOff] = useState<string | null>(null);
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     zipOnce ??= zero.call("extensionZip") as Promise<Zip>;
     zipOnce.then(setZip, (e) => {
       zipOnce = null;
@@ -331,7 +338,9 @@ function ChromeExtension() {
     });
   }, [status]);
   function download() {
-    if (!zip) return;
+    if (!zip) {
+      return;
+    }
     const bytes = Uint8Array.from(atob(zip.data), (c) => c.charCodeAt(0));
     const link = document.createElement("a");
     link.href = URL.createObjectURL(

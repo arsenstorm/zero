@@ -25,8 +25,12 @@ export function slug(typed: string) {
 // Why a typed name won't do, or null.
 export function refusal(typed: string, loops: Loop[]) {
   const name = slug(typed);
-  if (name.length > MOST) return `At most ${MOST} characters`;
-  if (loops.some((l) => l.name === name)) return `@${name} exists already`;
+  if (name.length > MOST) {
+    return `At most ${MOST} characters`;
+  }
+  if (loops.some((l) => l.name === name)) {
+    return `@${name} exists already`;
+  }
   return null;
 }
 

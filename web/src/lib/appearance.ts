@@ -17,8 +17,11 @@ export function appearanceOf(): Appearance {
 }
 
 export function setAppearance(appearance: Appearance) {
-  if (appearance === "system") localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, appearance);
+  if (appearance === "system") {
+    localStorage.removeItem(KEY);
+  } else {
+    localStorage.setItem(KEY, appearance);
+  }
   dispatchEvent(new Event("zero-appearance"));
 }
 

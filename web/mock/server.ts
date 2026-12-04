@@ -1142,13 +1142,14 @@ function row(s: Session): any {
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
   // A failed turn puts its lead in trouble, with what went wrong (the board's `trouble`), unless it needs the user.
   const failed = (s as any).failure?.message as string | undefined;
-  if (failed && state !== "needsYou")
+  if (failed && state !== "needsYou") {
     return {
       ...row({ ...s, failure: undefined } as Session),
       state: "trouble",
       own: "trouble",
       trouble: failed,
     };
+  }
   return {
     session: s.id,
     task: s.label,
@@ -1205,8 +1206,11 @@ for (const [id, workspace] of Object.entries({
   "s-readme": "home",
   "s-notes": "writing",
   "s-off": "writing",
-}))
-  if (sessions.has(id)) sessions.get(id)!.workspace = workspace;
+})) {
+  if (sessions.has(id)) {
+    sessions.get(id)!.workspace = workspace;
+  }
+}
 const workspacesChanged = () => everyone({ event: "workspaces" });
 
 // MOCK_STRESS=1, for the rail's and the selector's stress shots: thirteen workspaces (one with neither glyph nor colour),
@@ -1252,7 +1256,7 @@ if (stress) {
       ]
     );
     s.workspace = workspaces[n % workspaces.length].id as string;
-    if (n % 9 === 4)
+    if (n % 9 === 4) {
       asks.push({
         id: `ask-many-${n}`,
         kind: "choice",
@@ -1264,6 +1268,7 @@ if (stress) {
         agent: { name: `zerod-${id}`, host: "mac" },
         createdAt: iso(minutes(30 - n / 2)),
       });
+    }
   }
 }
 
@@ -1317,7 +1322,9 @@ const queueOn = (s: Session) => ({
 // The next queued message, as zerod sends it on as a turn ends: one turn each, none while held.
 function drain(s: Session) {
   const next = !s.held && s.queue?.shift();
-  if (next) post(s, next.text, next.images, next.id);
+  if (next) {
+    post(s, next.text, next.images, next.id);
+  }
 }
 // A message of the user's into the conversation, under the app's id for it, and the agent's answer.
 function post(
@@ -1336,11 +1343,12 @@ function post(
     ...(held && { delivery: { written: now() } }),
   };
   s.mark = undefined;
-  if (held)
+  if (held) {
     return void change(s, {
       type: "item",
       item: { id: `u-${now()}`, kind, status: "done", at: now() },
     });
+  }
   change(s, {
     type: "item",
     item: { id: `u-${now()}`, kind, status: "done", at: now() },
@@ -1355,8 +1363,9 @@ function yourMessage(s: Session, id: string) {
     !item ||
     item.kind.type !== "user" ||
     item.kind.text.startsWith("<!-- from: ")
-  )
+  ) {
     throw new Error("That isn't a message of yours");
+  }
   return { at, item };
 }
 // What a rewind to `at` removes: it, the answers and the messages after it.
@@ -1374,7 +1383,9 @@ const rewindChanges = [
 ];
 function task(id: string) {
   const s = sessions.get(id);
-  if (!s) throw new Error("No such task");
+  if (!s) {
+    throw new Error("No such task");
+  }
   return s;
 }
 const leads = () =>
@@ -1399,7 +1410,9 @@ const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
 async function accountServer(req: Request, path: string): Promise<Response> {
   const no = (status: number, message: string, code?: string) =>
     Response.json({ message, code }, { status });
-  if (!account.on) return new Response("Not found", { status: 404 });
+  if (!account.on) {
+    return new Response("Not found", { status: 404 });
+  }
   const body: Json =
     req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const who = () =>
@@ -1412,42 +1425,65 @@ async function accountServer(req: Request, path: string): Promise<Response> {
           },
         }
       : null;
-  if (path === "/ok") return Response.json({ ok: true });
-  if (path === "/get-session") return Response.json(who());
-  if (path === "/sign-up/email")
+  if (path === "/ok") {
+    return Response.json({ ok: true });
+  }
+  if (path === "/get-session") {
+    return Response.json(who());
+  }
+  if (path === "/sign-up/email") {
     return ((account.pending = String(body.email)), Response.json({}));
-  if (path === "/send-verification-email") return Response.json({});
-  if (path === "/verify-email")
+  }
+  if (path === "/send-verification-email") {
+    return Response.json({});
+  }
+  if (path === "/verify-email") {
     return (
       (account.email = account.pending ?? "you@example.com"),
       (account.pending = null),
       Response.json({})
     );
-  if (path === "/sign-in/email")
+  }
+  if (path === "/sign-in/email") {
     return ((account.email = String(body.email)), Response.json({}));
-  if (path === "/sign-out") return ((account.email = null), Response.json({}));
-  if (path === "/zero/reset/request") return Response.json({});
-  if (path === "/zero/backup/sign-in")
+  }
+  if (path === "/sign-out") {
+    return ((account.email = null), Response.json({}));
+  }
+  if (path === "/zero/reset/request") {
+    return Response.json({});
+  }
+  if (path === "/zero/backup/sign-in") {
     return String(body.code).toUpperCase().replace(/[\s-]/g, "") ===
       BACKUP.replace(/-/g, "")
       ? ((account.email = String(body.email)), Response.json({ code: BACKUP }))
       : no(401, "That backup code isn't right");
-  if (!account.email) return no(401, "Sign in first");
-  if (path === "/zero/devices") return Response.json(account.machines);
-  if (path === "/passkey/list-user-passkeys")
+  }
+  if (!account.email) {
+    return no(401, "Sign in first");
+  }
+  if (path === "/zero/devices") {
+    return Response.json(account.machines);
+  }
+  if (path === "/passkey/list-user-passkeys") {
     return Response.json(account.passkeys);
-  if (path === "/zero/backup/new") return Response.json({ code: BACKUP });
-  if (path === "/zero/challenge")
+  }
+  if (path === "/zero/backup/new") {
+    return Response.json({ code: BACKUP });
+  }
+  if (path === "/zero/challenge") {
     return Response.json({ challenge: "0".repeat(64) });
+  }
   if (path === "/zero/devices/attach") {
     const first = account.machines.length === 0;
-    if (!account.machines.some((m) => m.mac === body.mac))
+    if (!account.machines.some((m) => m.mac === body.mac)) {
       account.machines.push({
         signing: body.signing,
         noise: body.noise,
         relay: body.relay,
         mac: body.mac,
       });
+    }
     return Response.json({ first });
   }
   return no(501, "The mock's account server doesn't do that");
@@ -1493,35 +1529,49 @@ function change(s: Session, change: Json) {
   s.seq += 1;
   if (change.type === "item") {
     const at = s.items.findIndex((i) => i.id === change.item.id);
-    if (at < 0) s.items.push(change.item);
-    else s.items[at] = change.item;
+    if (at < 0) {
+      s.items.push(change.item);
+    } else {
+      s.items[at] = change.item;
+    }
   } else if (change.type === "delta") {
     const item = s.items.find((i) => i.id === change.item);
-    if (item?.kind.type === "command") item.kind.output += change.text;
-    else if (item) item.kind.text += change.text;
-  } else if (change.type === "status") s.status = change.status;
-  else if (change.type === "approval") s.approvals.push(change.approval);
-  else if (change.type === "thread")
+    if (item?.kind.type === "command") {
+      item.kind.output += change.text;
+    } else if (item) {
+      item.kind.text += change.text;
+    }
+  } else if (change.type === "status") {
+    s.status = change.status;
+  } else if (change.type === "approval") {
+    s.approvals.push(change.approval);
+  } else if (change.type === "thread") {
     Object.assign(s, {
       model: change.model ?? s.model,
       effort: change.effort ?? s.effort,
     });
-  else if (change.type === "permitted") s.permissions = change.permissions;
-  else if (change.type === "terminal") s.terminal = change.terminal;
-  else if (change.type === "switched")
+  } else if (change.type === "permitted") {
+    s.permissions = change.permissions;
+  } else if (change.type === "terminal") {
+    s.terminal = change.terminal;
+  } else if (change.type === "switched") {
     Object.assign(s, {
       provider: change.provider,
       model: change.model,
       effort: change.effort,
     });
-  else if (change.type === "signedIn") s.signin = change.signin;
-  else if (change.type === "advised") s.advisor = change.advisor;
-  else if (change.type === "placed") s.workspace = change.workspace;
-  else if (change.type === "issue")
+  } else if (change.type === "signedIn") {
+    s.signin = change.signin;
+  } else if (change.type === "advised") {
+    s.advisor = change.advisor;
+  } else if (change.type === "placed") {
+    s.workspace = change.workspace;
+  } else if (change.type === "issue") {
     s.issues = [
       ...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket),
       change.issue,
     ];
+  }
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
 
@@ -1535,14 +1585,17 @@ let hugePace = 20;
 let hugeLoop = false;
 // Turn after turn into the huge task while its stream is on: a message, its command's output by line, its answer by word.
 async function streamHuge(s: Session) {
-  if (hugeLoop) return;
+  if (hugeLoop) {
+    return;
+  }
   hugeLoop = true;
   change(s, { type: "status", status: "working" });
   board();
   for (let t = s.items.length; hugeStreaming; t++) {
     const [message, tool, run, edited, said] = hugeTurn(t, now());
-    for (const item of [message, tool])
+    for (const item of [message, tool]) {
       change(s, { type: "item", item: { ...item, at: now() } });
+    }
     change(s, {
       type: "item",
       item: {
@@ -1552,10 +1605,12 @@ async function streamHuge(s: Session) {
         kind: { ...run.kind, output: "", exitCode: null },
       },
     });
-    for (const out of outputLines(t))
-      if (hugeStreaming)
+    for (const out of outputLines(t)) {
+      if (hugeStreaming) {
         await sleep(hugePace),
           change(s, { type: "delta", item: run.id, text: out });
+      }
+    }
     change(s, {
       type: "item",
       item: {
@@ -1576,10 +1631,12 @@ async function streamHuge(s: Session) {
         at: now(),
       },
     });
-    for (const word of answerWords(t))
-      if (hugeStreaming)
+    for (const word of answerWords(t)) {
+      if (hugeStreaming) {
         await sleep(hugePace),
           change(s, { type: "delta", item: id, text: word });
+      }
+    }
     change(s, {
       type: "item",
       item: { ...s.items.find((i) => i.id === id), status: "done" },
@@ -1630,21 +1687,26 @@ async function turn(s: Session, reply: string, pace = 40) {
   }
   const said = s.items.find((i) => i.id === id);
   change(s, { type: "item", item: { ...said, status: "done" } });
-  if (--s.turns > 0) return;
+  if (--s.turns > 0) {
+    return;
+  }
   // What was picked during the turn, as zerod applies it as the turn ends.
   const next = s.next;
   s.next = undefined;
-  if (next?.model || next?.effort)
+  if (next?.model || next?.effort) {
     change(s, {
       type: "thread",
       thread: s.id,
       model: next.model,
       effort: next.effort,
     });
-  if (next?.permissions)
+  }
+  if (next?.permissions) {
     change(s, { type: "permitted", permissions: next.permissions });
-  if (next?.advisor !== undefined)
+  }
+  if (next?.advisor !== undefined) {
     change(s, { type: "advised", advisor: next.advisor || null });
+  }
   change(s, { type: "status", status: "idle" });
   board();
   drain(s);
@@ -1696,12 +1758,13 @@ function respond(s: Session, text: string) {
     everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
-  if (/markdown/i.test(text))
+  if (/markdown/i.test(text)) {
     return void turn(
       s,
       "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.",
       150
     );
+  }
   // A step that runs until stopped (stopCommand): a message sent meanwhile waits behind it.
   if (/long command/i.test(text)) {
     s.turns = (s.turns ?? 0) + 1;
@@ -1711,13 +1774,16 @@ function respond(s: Session, text: string) {
     change(s, { type: "item", item: step });
     return void board();
   }
-  if (/slow/i.test(text))
+  if (/slow/i.test(text)) {
     return void turn(
       s,
       `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`,
       250
     );
-  if (!/ask me/i.test(text)) return void turn(s, `Fake reply to: ${text}`);
+  }
+  if (!/ask me/i.test(text)) {
+    return void turn(s, `Fake reply to: ${text}`);
+  }
   const ask = {
     id: `ask-${now()}`,
     kind: "choice",
@@ -1755,9 +1821,15 @@ let started = 0;
 // and nothing is made. None given: the mock makes one.
 const SHORT_ID = /^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/;
 function callerId(id: unknown, valid: boolean, taken: boolean) {
-  if (id === undefined || id === null) return undefined;
-  if (!valid) throw new Error(`Not an id zerod makes: ${id}`);
-  if (taken) throw new Error("That id is taken");
+  if (id === undefined || id === null) {
+    return undefined;
+  }
+  if (!valid) {
+    throw new Error(`Not an id zerod makes: ${id}`);
+  }
+  if (taken) {
+    throw new Error("That id is taken");
+  }
   return String(id);
 }
 // A task's: 12 hex digits of ms from a day behind the clock to 5 minutes ahead (the real clock: the page's ids are made
@@ -1778,7 +1850,9 @@ function start(r: Json, parent?: string) {
       sessionIdOk(r.newSession),
       sessions.has(String(r.newSession))
     ) ?? `s-${now()}-${started++}`;
-  if (browser) browserPicks.set(id, browser);
+  if (browser) {
+    browserPicks.set(id, browser);
+  }
   const s = session(
     id,
     r.label ?? r.prompt.split(" ").slice(0, 5).join(" "),
@@ -1795,7 +1869,9 @@ function start(r: Json, parent?: string) {
     advisor: r.advisor ?? null,
     ...(r.signin && { signin: r.signin }),
   });
-  if (parent) s.parent = parent;
+  if (parent) {
+    s.parent = parent;
+  }
   board();
   setTimeout(() => {
     const first = user(`u-${now()}`, r.prompt, now());
@@ -1811,7 +1887,9 @@ function start(r: Json, parent?: string) {
 }
 function lead(id: string, parent: string | undefined) {
   const s = sessions.get(id);
-  if (!s) throw new Error(`No session ${id}`);
+  if (!s) {
+    throw new Error(`No session ${id}`);
+  }
   s.parent = parent;
   board();
   return parent ? { session: id } : null;
@@ -1945,7 +2023,9 @@ const mockLoops: MockLoop[] = [
 ];
 const findLoop = (name: unknown) => {
   const found = mockLoops.find((l) => l.name === name);
-  if (!found) throw new Error(`No loop named ${name}`);
+  if (!found) {
+    throw new Error(`No loop named ${name}`);
+  }
   return found;
 };
 const loopOf = (l: MockLoop) => ({
@@ -1969,7 +2049,9 @@ const findPad = (id: unknown) => {
     .replace(/^zero:\/\/pad\//, "")
     .split("#")[0];
   const found = pads.find((p) => p.id === bare);
-  if (!found) throw new Error(`No scratchpad ${bare}`);
+  if (!found) {
+    throw new Error(`No scratchpad ${bare}`);
+  }
   return found;
 };
 const changedPad = (p: MockPad) => (
@@ -1996,8 +2078,9 @@ function padTool(tool: string, args: Json) {
         let n = 2;
         pads.some((p) => p.folder === folder && p.title === title);
         n++
-      )
+      ) {
         title = `${base} ${n}`;
+      }
       const workspace =
         workspaces.find(
           (w) =>
@@ -2020,38 +2103,46 @@ function padTool(tool: string, args: Json) {
         workspace,
       };
       pads.push(made);
-      if (folder) padFolders.add(folder);
+      if (folder) {
+        padFolders.add(folder);
+      }
       return changedPad(made);
     }
     case "write": {
       const p = findPad(args.pad);
       const at = revisionOf(p.content);
-      if (args.revision && args.revision !== at)
+      if (args.revision && args.revision !== at) {
         throw new Error(
           `${p.title} changed since revision ${args.revision}; read it again (it's at ${at} now)`
         );
+      }
       p.content = String(args.content);
       return changedPad(p);
     }
     case "rename": {
       const p = findPad(args.pad);
       const title = String(args.title ?? "").trim();
-      if (!title || /[/\\]/.test(title))
+      if (!title || /[/\\]/.test(title)) {
         throw new Error("A title can't be empty or have a slash");
+      }
       p.title = title;
       return changedPad(p);
     }
     case "move": {
       const p = findPad(args.pad);
       p.folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
-      if (p.folder) padFolders.add(p.folder);
+      if (p.folder) {
+        padFolders.add(p.folder);
+      }
       return changedPad(p);
     }
     // As zerod's pads.rs `place`: the pad in another workspace, by its id; one zerod doesn't have is refused.
     case "place": {
       const p = findPad(args.pad);
       const to = workspaces.find((w) => w.id === args.workspace);
-      if (!to) throw new Error(`No workspace ${args.workspace}`);
+      if (!to) {
+        throw new Error(`No workspace ${args.workspace}`);
+      }
       p.workspace = String(to.id);
       return changedPad(p);
     }
@@ -2066,7 +2157,9 @@ function padTool(tool: string, args: Json) {
       return { pads: trashed.map(summaryOf) };
     case "restore": {
       const p = trashed.find((t) => t.id === args.pad);
-      if (!p) throw new Error("Not in the trash");
+      if (!p) {
+        throw new Error("Not in the trash");
+      }
       trashed.splice(trashed.indexOf(p), 1);
       pads.push(p);
       return changedPad(p);
@@ -2085,7 +2178,9 @@ function padTool(tool: string, args: Json) {
     }
     case "folder": {
       const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
-      if (!folder) throw new Error("folder needs folder");
+      if (!folder) {
+        throw new Error("folder needs folder");
+      }
       folder
         .split("/")
         .forEach((_, i, all) => padFolders.add(all.slice(0, i + 1).join("/")));
@@ -2099,12 +2194,14 @@ function padTool(tool: string, args: Json) {
 const shelved: LaterItem[] = [];
 function saveLater(r: Json): LaterItem {
   const note = String(r.note ?? "").trim();
-  if (!note)
+  if (!note) {
     throw new Error(
       "Something saved for later needs a note: what's to be done, in plain words"
     );
-  if (r.from && note.length > 100)
+  }
+  if (r.from && note.length > 100) {
     throw new Error(`The note is ${note.length} characters; keep it under 100`);
+  }
   const id =
     callerId(
       r.id,
@@ -2137,13 +2234,17 @@ const laterItem = (id: string) => {
   const item = shelved.find(
     (i) => i.id === String(id ?? "").replace("zero://later/", "")
   );
-  if (!item) throw new Error(`Nothing saved for later as ${id}`);
+  if (!item) {
+    throw new Error(`Nothing saved for later as ${id}`);
+  }
   return item;
 };
 // A task saved whole leaves the board; resumed or put back, it's on it again.
 const bringBack = (session?: string) => {
   const s = session && sessions.get(session);
-  if (s) (s.savedForLater = false), board();
+  if (s) {
+    (s.savedForLater = false), board();
+  }
 };
 saveLater({
   note: "Rework the invoices export",
@@ -2305,12 +2406,18 @@ const activity: Record<string, Record<number, number>> = {
   for (let d = 0; d < 140; d++) {
     const day = today - d;
     const weekday = (day + 4) % 7 < 5;
-    if (d > 30 && d < 38) continue;
+    if (d > 30 && d < 38) {
+      continue;
+    }
     const turns = ((day * 7919) % 13) + (weekday ? 6 : 0) - 4;
-    if (turns <= 0) continue;
+    if (turns <= 0) {
+      continue;
+    }
     const id = d > 110 ? "codex" : day % 3 ? "c-work" : "c-home";
     activity[id][day * 24 + 10] = turns;
-    if (weekday && turns > 8) activity["c-work"][day * 24 + 15] = turns - 6;
+    if (weekday && turns > 8) {
+      activity["c-work"][day * 24 + 15] = turns - 6;
+    }
   }
 }
 const lastTurn: Record<string, number> = {
@@ -2345,14 +2452,18 @@ function endSignIn(
   reason = "the sign-in wasn't finished"
 ) {
   const at = accounts.findIndex((a) => a.id === id);
-  if (at < 0) return;
-  if (as) accounts[at] = { ...accounts[at], ...as, pending: false };
-  else
+  if (at < 0) {
+    return;
+  }
+  if (as) {
+    accounts[at] = { ...accounts[at], ...as, pending: false };
+  } else {
     failed[id] = {
       cli: accounts.splice(at, 1)[0].cli,
       reason,
       at: secs(now()),
     };
+  }
   signins();
 }
 
@@ -2728,10 +2839,11 @@ const pairedBrowser = (want: string) => {
   const hit =
     ext.find((d) => d.key === want) ??
     ext.find((d) => d.name.toLowerCase() === want.toLowerCase());
-  if (!hit)
+  if (!hit) {
     throw new Error(
       `No browser ${want}: browser_list says which are connected`
     );
+  }
   return hit.key;
 };
 // `order` only once saved, as zerod: absent, the first connected is the default.
@@ -2901,7 +3013,9 @@ const awayFor = (r: Json) => {
 };
 const macWorkspaces = (device: string) => {
   const mac = macs.find((m) => m.key === device);
-  if (!mac) throw new Error(`Mac ${device} isn't paired with this one`);
+  if (!mac) {
+    throw new Error(`Mac ${device} isn't paired with this one`);
+  }
   return mac.workspaces;
 };
 // The linked Macs in `devices`, as zerod lists them to zerod's page on its own machine (never through a relay).
@@ -2934,10 +3048,11 @@ const joined: {
 }[] = [];
 const levelOf = (r: Json) => {
   const level = String(r.args?.level ?? "work");
-  if (level === "owner")
+  if (level === "owner") {
     throw new Error(
       "A Mac linked in Zero's page is at Watch or Work, never Owner"
     );
+  }
   return level;
 };
 const pairingFrom = (name: string) => {
@@ -2968,8 +3083,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   setStatus: (_ws, r) => {
-    if (!["done", "waiting", "blocked"].includes(r.state))
+    if (!["done", "waiting", "blocked"].includes(r.state)) {
       throw new Error("A task's status is one of done, waiting or blocked");
+    }
     task(r.session).mark = r.state;
     board();
     return null;
@@ -2991,8 +3107,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Its stopped agent started in the background (session.rs resume): idle, ready for the message.
   resume: (_ws, r) => {
     const s = task(r.session);
-    if (s.status === "offline")
+    if (s.status === "offline") {
       change(s, { type: "status", status: "idle" }), board();
+    }
     return null;
   },
   restartAgent: (_ws, r) => (task(r.session), null),
@@ -3007,8 +3124,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   stopCommand: (_ws, r) => {
     const s = task(r.session);
     const step = s.items.find((i) => i.id === r.item && i.status === "running");
-    if (!step || s.stuck !== step.id)
+    if (!step || s.stuck !== step.id) {
       throw new Error("That command isn't running");
+    }
     s.stuck = undefined;
     change(s, {
       type: "item",
@@ -3024,7 +3142,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         i.kind.delivery &&
         i.kind.delivery.received == null
     );
-    for (const i of held)
+    for (const i of held) {
       change(s, {
         type: "item",
         item: {
@@ -3035,6 +3153,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           },
         },
       });
+    }
     s.turns -= 1;
     respond(s, held.at(-1)?.kind.text ?? "");
     return null;
@@ -3054,12 +3173,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   rewind: (_ws, r) => {
     const s = task(r.session);
     const { at, item } = yourMessage(s, r.message);
-    if (r.messages != null && r.messages !== going(s, at))
+    if (r.messages != null && r.messages !== going(s, at)) {
       throw new Error(
         "The conversation went on since: look at what rewinding removes again"
       );
-    if (s.status === "working" || s.status === "waiting")
+    }
+    if (s.status === "working" || s.status === "waiting") {
       throw new Error("Claude Code is working; stop its turn first");
+    }
     if (r.conversation !== false) {
       s.rewound = s.items.slice(at);
       s.items = s.items.slice(0, at);
@@ -3076,8 +3197,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   unrewind: (_ws, r) => {
     const s = task(r.session);
     if (r.conversation) {
-      if (!s.rewound)
+      if (!s.rewound) {
         throw new Error("There's no rewind to undo: something was said since");
+      }
       s.items.push(...s.rewound);
       s.rewound = undefined;
       change(s, { type: "unrewound" });
@@ -3118,7 +3240,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   ),
   seen: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     s.seen = r.answer;
     board();
     return null;
@@ -3142,20 +3266,26 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // the mock's code, as a joined browser is paired.
   mockJoin: (_ws, r) => {
     if (r.way === "key") {
-      if (r.symbols !== JOIN_KEY)
+      if (r.symbols !== JOIN_KEY) {
         throw new Error("That Secret Key doesn't open this machine's network");
+      }
       return { code: CODE };
     }
-    if (joinAsk?.state === "waiting")
+    if (joinAsk?.state === "waiting") {
       throw new Error(
         "This machine has a request open already: try again in a minute"
       );
+    }
     joinAsk = { id: `j${Date.now().toString(36)}`, state: "waiting" };
     return { ask: joinAsk.id, check: "482913" };
   },
   mockJoinState: (_ws, r) => {
-    if (joinAsk?.id !== r.ask) return { state: "refused" };
-    if (r.cancel) joinAsk = null;
+    if (joinAsk?.id !== r.ask) {
+      return { state: "refused" };
+    }
+    if (r.cancel) {
+      joinAsk = null;
+    }
     return joinAsk?.state === "admitted"
       ? { state: "admitted", code: CODE }
       : { state: joinAsk?.state ?? "refused" };
@@ -3212,10 +3342,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return { step };
   },
   pairCode: (_ws, r) => {
-    if (r.args?.kind !== "mac")
+    if (r.args?.kind !== "mac") {
       throw new Error(
         "Zero's page makes a code for a Mac only: add a browser with Add device"
       );
+    }
     lastLevel = levelOf(r);
     return {
       link: `zero://pair?relay=ws%3A%2F%2F127.0.0.1%3A48821&mac=mac-self-0000&key=AAAA&code=${CODE}`,
@@ -3226,23 +3357,26 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   pairWith: (_ws, r) => {
     lastLevel = levelOf(r);
     const link = String(r.args?.link ?? "").trim();
-    if (!link.startsWith("zero://pair?"))
+    if (!link.startsWith("zero://pair?")) {
       throw new Error(
         "That isn't a pair link: copy it from the other Mac's Add device"
       );
+    }
     const { id, check, name } = pairingFrom("MacBook Air");
     return { pairing: id, check, name };
   },
   tunnel: () => ({ pairings }),
   pairConfirm: async (_ws, r) => {
     const at = pairings.findIndex((p) => p.id === r.args?.pairing);
-    if (at < 0)
+    if (at < 0) {
       throw new Error(
         "That pairing has ended: it was cancelled, or took longer than five minutes"
       );
+    }
     const [p] = pairings.splice(at, 1);
-    if (r.args?.ok !== true)
+    if (r.args?.ok !== true) {
       throw new Error("Cancelled: neither Mac keeps the other");
+    }
     await new Promise((done) => setTimeout(done, 300));
     const mac = { key: `joined-${joined.length}`, name: p.name, online: true };
     joined.push(mac);
@@ -3265,12 +3399,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       .split(/\s+/)
       .filter(Boolean)
       .join(" ");
-    if (!name || name.length > 64)
+    if (!name || name.length > 64) {
       throw new Error("A device's name is plain text, up to 64 characters");
+    }
     const seeded = seededDevices.find((d) => d.key === key);
-    if (seeded) seeded.name = name;
-    else if (keys.has(key)) names.set(key, name);
-    else throw new Error("No device with that key");
+    if (seeded) {
+      seeded.name = name;
+    } else if (keys.has(key)) {
+      names.set(key, name);
+    } else {
+      throw new Error("No device with that key");
+    }
     everyone({ event: "devices" });
     return null;
   },
@@ -3304,18 +3443,25 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
         : keys.delete(key)
           ? { name: names.get(key) ?? "Browser", kind: "browser" }
           : null;
-    if (!gone) throw new Error("No device with that key");
+    if (!gone) {
+      throw new Error("No device with that key");
+    }
     everyone({ event: "devices" });
     told("removed", gone.name, gone.kind);
     // Removed, its connection closes.
-    for (const s of sockets) if (s.data.key === key) s.close();
+    for (const s of sockets) {
+      if (s.data.key === key) {
+        s.close();
+      }
+    }
     return null;
   },
   pairBrowser: () => {
-    if (!relayed)
+    if (!relayed) {
       throw new Error(
         "Zero isn't on a relay: start it with --relay to add a browser elsewhere"
       );
+    }
     return {
       link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c",
       code: "731 204",
@@ -3384,15 +3530,22 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       seededDevices.some(
         (d) => d.key === drives.browser && d.state === "online"
       );
-    if (!drives || !online)
+    if (!drives || !online) {
       throw new Error(
         "No browser is driving this task now: nothing to stop or take over"
       );
-    if (r.action === "stop") drives.stopped = true;
-    else if (r.action === "hold") drives.held = true;
-    else if (r.action === "release") drives.held = false;
-    else if (r.action === "resume") drives.stopped = false;
-    else throw new Error("stop, hold, release or resume?");
+    }
+    if (r.action === "stop") {
+      drives.stopped = true;
+    } else if (r.action === "hold") {
+      drives.held = true;
+    } else if (r.action === "release") {
+      drives.held = false;
+    } else if (r.action === "resume") {
+      drives.stopped = false;
+    } else {
+      throw new Error("stop, hold, release or resume?");
+    }
     browsersChanged();
     return null;
   },
@@ -3412,10 +3565,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As zerod's: a field left out is kept.
   saveBrowserSettings: (_ws, r) => {
     const next = r.browser ?? {};
-    if (Array.isArray(next.blocked))
+    if (Array.isArray(next.blocked)) {
       browserKept.blocked = next.blocked.map(String);
-    if (typeof next.dialogs === "boolean") browserKept.dialogs = next.dialogs;
-    if (Array.isArray(next.order)) browserKept.order = next.order.map(String);
+    }
+    if (typeof next.dialogs === "boolean") {
+      browserKept.dialogs = next.dialogs;
+    }
+    if (Array.isArray(next.order)) {
+      browserKept.order = next.order.map(String);
+    }
     return browserKept;
   },
   // A check's switch: every op from a page waits `ms` before it runs (a slow relay), and those in `fail` are refused
@@ -3427,13 +3585,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockRelay: (_ws, r) => ((relayed = !!r.on), null),
   // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
   mockDrive: (_ws, r) => {
-    if (r.browser)
+    if (r.browser) {
       browserDriving.set(String(r.session), {
         browser: String(r.browser),
         held: false,
         stopped: false,
       });
-    else browserDriving.delete(String(r.session));
+    } else {
+      browserDriving.delete(String(r.session));
+    }
     browsersChanged();
     return null;
   },
@@ -3441,7 +3601,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // the lead); null off a repository.
   branchNow: (_ws, r) => {
     const s = sessions.get(String(r.session));
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     return {
       branch:
         s.id === "s-lead"
@@ -3452,12 +3614,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As zerod's openTargets and openIn (open_in.rs): Finder, the editors found, Xcode for a folder it opens, the
   // terminal app. Nothing opens here: `mockOpened` says what the last openIn asked for.
   openTargets: (_ws, r) => {
-    if (!sessions.get(String(r.session))) throw new Error("No such task");
+    if (!sessions.get(String(r.session))) {
+      throw new Error("No such task");
+    }
     return openTargets;
   },
   openIn: (_ws, r) => {
-    if (!openTargets.some((t) => t.id === r.name))
+    if (!openTargets.some((t) => t.id === r.name)) {
       throw new Error(`Zero doesn't open folders in ${r.name} here`);
+    }
     opened = { session: String(r.session), name: String(r.name) };
     return null;
   },
@@ -3471,7 +3636,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // another, a delta every `pace` ms, until `stream: false`.
   mockHuge: (_ws, r) => {
     const turns = Number(r.turns ?? 5000);
-    if (!sessions.has("s-huge"))
+    if (!sessions.has("s-huge")) {
       session(
         "s-huge",
         "A day's lead",
@@ -3480,9 +3645,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           hugeTurn(t, minutes(turns * 2 - t * 2))
         ).flat()
       );
+    }
     hugeStreaming = r.stream === true;
     hugePace = Number(r.pace ?? 20);
-    if (hugeStreaming) void streamHuge(sessions.get("s-huge")!);
+    if (hugeStreaming) {
+      void streamHuge(sessions.get("s-huge")!);
+    }
     board();
     return { items: sessions.get("s-huge")!.items.length };
   },
@@ -3520,7 +3688,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // reaches dist.
   mockLink: (_ws, r) => {
     linkDown = !!r.down;
-    if (linkDown) sockets.forEach((s) => s.close());
+    if (linkDown) {
+      sockets.forEach((s) => s.close());
+    }
     return null;
   },
   // `make web`'s (curl -d '{"op":"mockLimit","on":true}' 127.0.0.1:5198/op): the relay's daily limit, as RemoteSocket
@@ -3529,8 +3699,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     linkDown = !!r.on;
     const text =
       "Today's 2 GB through the relay are used: phones reach this Mac again after 00:00 UTC.";
-    if (linkDown)
+    if (linkDown) {
       sockets.forEach((s) => (send(s, { event: "limited", text }), s.close()));
+    }
     return null;
   },
   // A check's switch, and `make web`'s (curl -d '{"op":"mockMany","count":250}' 127.0.0.1:5198/op): that many more tasks
@@ -3578,12 +3749,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     ],
   }),
   configure: (_ws, r) => {
-    for (const key of settingKeys)
-      if (r[key] !== undefined)
+    for (const key of settingKeys) {
+      if (r[key] !== undefined) {
         settings[key] =
           key === "stuck" ? { ...stuckDefaults, ...r.stuck } : r[key];
-    for (const key of ["slackPosts", "linearChanges"] as const)
-      if (typeof r[key] === "boolean") writes[key] = r[key];
+      }
+    }
+    for (const key of ["slackPosts", "linearChanges"] as const) {
+      if (typeof r[key] === "boolean") {
+        writes[key] = r[key];
+      }
+    }
     return null;
   },
   mcpServers: () => mcpServers.map(hidden),
@@ -3596,9 +3772,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   }),
   storageClear: (_ws, r) => {
     const row = storageKinds.find((k) => k.kind === r.kind);
-    if (!row) throw new Error(`There is no storage kind "${r.kind}"`);
-    if (!row.clear)
+    if (!row) {
+      throw new Error(`There is no storage kind "${r.kind}"`);
+    }
+    if (!row.clear) {
       throw new Error(`Zero does not clear ${r.kind} here: ${row.keeps.why}`);
+    }
     const cleared = { count: row.clear.count, size: row.clear.size };
     walkAfter(() =>
       Object.assign(row, {
@@ -3621,12 +3800,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   }),
   worktreeRemove: (_ws, r) => {
     const w = worktrees.find((o) => o.path === r.path);
-    if (!w)
+    if (!w) {
       throw new Error(
         "This folder is not a worktree that this Zero's tasks used"
       );
-    if (!w.removable || (w.force && !r.force))
+    }
+    if (!w.removable || (w.force && !r.force)) {
       throw new Error(w.why ?? "Git could not remove the worktree");
+    }
     walkAfter(() => worktrees.splice(worktrees.indexOf(w), 1));
     return { removed: true, branch: w.branch };
   },
@@ -3635,8 +3816,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const login = String(r.args?.login ?? "")
       .trim()
       .replace(/^@/, "");
-    if (!login || login === "nobody")
+    if (!login || login === "nobody") {
       throw new Error(`GitHub has no account ${login}`);
+    }
     return {
       login,
       name: login === "zero-agent" ? "Zero Agent" : login,
@@ -3656,24 +3838,30 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A URL server's sign-in page (server.rs mcp_sign_in): it finishes in a browser on zerod's machine.
   mcpSignIn: (_ws, r) => {
     const server = mcpServers.find((s) => s.id === r.args?.server);
-    if (!server?.url) throw new Error("Which server?");
+    if (!server?.url) {
+      throw new Error("Which server?");
+    }
     // The mock's sign-in finishes at once: the row says so when the list is read again.
-    if ("signedIn" in server)
+    if ("signedIn" in server) {
       Object.assign(server, { signedIn: true, waiting: false, notNow: false });
+    }
     return { page: `https://mcp.example/authorize?server=${server.id}` };
   },
   // As mcp_servers.rs save: a name, a command or a URL; a Keychain or command value never kept; a file value left out
   // keeps the one it had.
   saveMcpServer: (_ws, r) => {
     const server = { ...r.server, name: String(r.server?.name ?? "").trim() };
-    if (!server.name) throw new Error("A server needs a name");
+    if (!server.name) {
+      throw new Error("A server needs a name");
+    }
     if (
       !String(server.command ?? "").trim() &&
       !String(server.url ?? "").trim()
-    )
+    ) {
       throw new Error("A server runs a command or is at a URL");
+    }
     const kept = mcpServers.find((s) => s.id === server.id);
-    for (const field of ["env", "headers"])
+    for (const field of ["env", "headers"]) {
       server[field] = (server[field] ?? []).map((v: Json) =>
         v.from !== "file"
           ? { ...v, value: null }
@@ -3687,6 +3875,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
                   )?.value ?? null,
               }
       );
+    }
     if (!server.id) {
       const base =
         server.name
@@ -3694,17 +3883,24 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "") || "server";
       let [id, n] = [base, 2];
-      while (mcpServers.some((s) => s.id === id)) id = `${base}-${n++}`;
+      while (mcpServers.some((s) => s.id === id)) {
+        id = `${base}-${n++}`;
+      }
       mcpServers.push({ ...server, id });
       server.id = id;
-    } else if (kept) Object.assign(kept, server);
-    else throw new Error(`No server ${server.id}`);
+    } else if (kept) {
+      Object.assign(kept, server);
+    } else {
+      throw new Error(`No server ${server.id}`);
+    }
     mcpChanged();
     return hidden(server);
   },
   deleteMcpServer: (_ws, r) => {
     const at = mcpServers.findIndex((s) => s.id === r.server);
-    if (at < 0) throw new Error(`No server ${r.server}`);
+    if (at < 0) {
+      throw new Error(`No server ${r.server}`);
+    }
     mcpServers.splice(at, 1);
     mcpChanged();
     return null;
@@ -3720,13 +3916,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   disconnectLinear: () => ((integrations.linear = null), integrations),
   // A pasted user token: "xoxp-good" connects a second workspace, anything else is refused as Slack refuses it.
   connectSlack: (_ws, r) => {
-    if (r.token !== "xoxp-good")
+    if (r.token !== "xoxp-good") {
       throw new Error("Slack auth.test: invalid_auth");
-    if (!integrations.slack.some((t: Json) => t.team.id === "T2"))
+    }
+    if (!integrations.slack.some((t: Json) => t.team.id === "T2")) {
       integrations.slack.push({
         team: { id: "T2", name: "Side project", domain: "side" },
         channels: [],
       });
+    }
     return integrations;
   },
   disconnectSlack: (_ws, r) => {
@@ -3738,7 +3936,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   refreshSlack: () => integrations,
   removeProjectFolder: (_ws, r) => {
     const at = projects.findIndex((p) => p.path === r.cwd);
-    if (at >= 0) projects.splice(at, 1);
+    if (at >= 0) {
+      projects.splice(at, 1);
+    }
     return projects;
   },
   upload: (_ws, r) => keep(r.name, r.data),
@@ -3752,16 +3952,20 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   uploadDone: (_ws, r) => {
     const whole = Buffer.concat(parts.get(r.upload) ?? []);
     parts.delete(r.upload);
-    if (whole.length !== r.size)
+    if (whole.length !== r.size) {
       throw new Error("The upload's parts don't make its size");
+    }
     return keep(r.name, whole.toString("base64"));
   },
   image: (_ws, r) => {
     // The huge task's screenshots: one picture under many paths, each fetched (and decoded) on its own, as real ones are.
-    if (String(r.path).startsWith(SHOTS))
+    if (String(r.path).startsWith(SHOTS)) {
       return (shot ??= png(1600, 1000).toString("base64"));
+    }
     const data = files.get(r.path);
-    if (!data) throw new Error("Not a file a device may read");
+    if (!data) {
+      throw new Error("Not a file a device may read");
+    }
     return data;
   },
   hello: () => ({ version: 1, relay: relayed, bridge: true }),
@@ -3783,11 +3987,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const words = turn.findLast(
       (i) => i.kind.type === "agent" && i.kind.text.trim()
     );
-    if (r.ask.kind !== "note" && words)
+    if (r.ask.kind !== "note" && words) {
       r.ask.about ??= {
         item: words.id,
         title: words.kind.text.split("\n")[0].slice(0, 60),
       };
+    }
     asks.push(r.ask);
     everyone({ event: "ask", ask: r.ask });
     board();
@@ -3796,7 +4001,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Archived with its workers (archive.rs): they go `with` it, and come back with it.
   archive: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error(`No session ${r.session}`);
+    if (!s) {
+      throw new Error(`No session ${r.session}`);
+    }
     for (const gone of [s, ...team(s.id)]) {
       change(gone, { type: "archived" });
       sessions.delete(gone.id);
@@ -3809,8 +4016,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const back = shelf.filter(
       (a) => a.session.id === r.session || a.with === r.session
     );
-    if (!back.length) throw new Error(`Nothing archived as ${r.session}`);
-    for (const a of back) sessions.set(a.session.id, a.session);
+    if (!back.length) {
+      throw new Error(`Nothing archived as ${r.session}`);
+    }
+    for (const a of back) {
+      sessions.set(a.session.id, a.session);
+    }
     shelf = shelf.filter((a) => !back.includes(a));
     board();
     return back.map((a) => a.session.id);
@@ -3830,7 +4041,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A lead's issue row set (`zero issue TICKET state "…" --needs --pr --field`).
   issue: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error(`No session ${r.session}`);
+    if (!s) {
+      throw new Error(`No session ${r.session}`);
+    }
     const before = (s.issues ?? []).find((i: Json) => i.ticket === r.ticket);
     const kept = {
       needs:
@@ -3842,14 +4055,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     for (const field of r.fields ?? []) {
       const [name, value] = field.split("=").map((w: string) => w.trim());
       const had = kept.fields.some((f: Json) => f.name === name);
-      if (!value)
+      if (!value) {
         kept.fields = kept.fields.filter((f: Json) => f.name !== name);
-      else
+      } else {
         kept.fields = had
           ? kept.fields.map((f: Json) =>
               f.name === name ? { name, value } : f
             )
           : [...kept.fields, { name, value }];
+      }
     }
     change(s, {
       type: "issue",
@@ -3859,10 +4073,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A task becomes this lead's worker (`zero adopt`), or a worker a task of its own (`zero detach`).
   adopt: (_ws, r) => {
-    if (sessions.get(r.thread)?.parent)
+    if (sessions.get(r.thread)?.parent) {
       throw new Error(
         "It has a lead already: a task adopts only a task of its own"
       );
+    }
     return lead(r.thread, r.session);
   },
   detach: (_ws, r) => lead(r.thread, undefined),
@@ -3875,13 +4090,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       ...r.workspace,
       name: String(r.workspace?.name ?? "").trim(),
     };
-    if (!w.name) throw new Error("A workspace needs a name");
-    if (r.new)
+    if (!w.name) {
+      throw new Error("A workspace needs a name");
+    }
+    if (r.new) {
       callerId(
         w.id,
         /^[a-z0-9-]{1,64}$/.test(String(w.id)),
         workspaces.some((x) => x.id === w.id)
       );
+    }
     if (!w.id) {
       const base =
         w.name
@@ -3889,29 +4107,45 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           .replace(/[^\p{L}\p{N}]/gu, "-")
           .replace(/^-+|-+$/g, "") || "workspace";
       let [id, n] = [base, 2];
-      while (workspaces.some((x) => x.id === id)) id = `${base}-${n++}`;
+      while (workspaces.some((x) => x.id === id)) {
+        id = `${base}-${n++}`;
+      }
       w.id = id;
     }
-    if (w.id === "zero") w.name = "Zero";
+    if (w.id === "zero") {
+      w.name = "Zero";
+    }
     const at = workspaces.findIndex((x) => x.id === w.id);
-    if (at < 0) workspaces.push(w);
-    else workspaces[at] = w;
+    if (at < 0) {
+      workspaces.push(w);
+    } else {
+      workspaces[at] = w;
+    }
     workspacesChanged();
     return w;
   },
   deleteWorkspace: (_ws, r) => {
-    if (r.workspace === "zero") throw new Error("Zero is always there");
+    if (r.workspace === "zero") {
+      throw new Error("Zero is always there");
+    }
     const at = workspaces.findIndex((x) => x.id === r.workspace);
-    if (at < 0) throw new Error(`No workspace ${r.workspace}`);
+    if (at < 0) {
+      throw new Error(`No workspace ${r.workspace}`);
+    }
     workspaces.splice(at, 1);
-    for (const t of sessions.values())
-      if (t.workspace === r.workspace && !t.device) t.workspace = "zero";
+    for (const t of sessions.values()) {
+      if (t.workspace === r.workspace && !t.device) {
+        t.workspace = "zero";
+      }
+    }
     workspacesChanged();
     board();
     return null;
   },
   reorderWorkspaces: (_ws, r) => {
-    if (!Array.isArray(r.order)) throw new Error("In which order?");
+    if (!Array.isArray(r.order)) {
+      throw new Error("In which order?");
+    }
     const named = (r.order as string[]).flatMap((id, i, all) =>
       all.indexOf(id) === i ? workspaces.filter((w) => w.id === id) : []
     );
@@ -3922,11 +4156,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   placeInWorkspace: (_ws, r) => {
     const t = sessions.get(r.session);
-    if (!t) throw new Error("No such session");
+    if (!t) {
+      throw new Error("No such session");
+    }
     const to = r.workspace || "zero";
-    if (!workspaces.some((w) => w.id === to))
+    if (!workspaces.some((w) => w.id === to)) {
       throw new Error(`No workspace ${to}`);
-    if (t.workspace !== to) change(t, { type: "placed", workspace: to });
+    }
+    if (t.workspace !== to) {
+      change(t, { type: "placed", workspace: to });
+    }
     board();
     return null;
   },
@@ -3936,7 +4175,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const first = !ws.data.subscribed;
     ws.data.subscribed = true;
     ws.data.macs = r.macs === true;
-    if (!first) return null;
+    if (!first) {
+      return null;
+    }
     send(ws, { event: "uses", tasks: uses });
     send(ws, { event: "left", tasks: left });
     send(ws, { event: "board", rows: rowsFor(ws) });
@@ -3957,13 +4198,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   stopLeft: (_ws, r) => {
     const mine = left[r.session];
-    if (!mine) return { stopped: 0 };
+    if (!mine) {
+      return { stopped: 0 };
+    }
     const things: string[] | undefined = r.args?.things;
     const stopped = mine.things.filter(
       (t: Json) => !things || things.includes(t.id)
     );
     mine.things = mine.things.filter((t: Json) => !stopped.includes(t));
-    if (!mine.things.length) delete left[r.session];
+    if (!mine.things.length) {
+      delete left[r.session];
+    }
     everyone({ event: "left", tasks: left });
     return { stopped: stopped.length };
   },
@@ -3978,7 +4223,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   ),
   recent: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     return {
       conversation: { ...s, items: s.items.slice(-40) },
       earlier: Math.max(0, s.items.length - 40),
@@ -3986,7 +4233,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   items: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     const end = s.items.findIndex((i) => i.id === r.before);
     const from = r.from ? s.items.findIndex((i) => i.id === r.from) : -1;
     return s.items.slice(
@@ -3997,9 +4246,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A window of the items (pages.rs `window`): from an item, or after one, `limit` of them, with how many before and after.
   window: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     const at = s.items.findIndex((i) => i.id === (r.from ?? r.after));
-    if (at < 0) return { items: [], earlier: 0, later: 0 };
+    if (at < 0) {
+      return { items: [], earlier: 0, later: 0 };
+    }
     const start = r.from ? at : at + 1;
     const end = Math.min(start + (r.limit ?? 60), s.items.length);
     return {
@@ -4011,9 +4264,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // The user's own messages, each with the final answer of its turn (pages.rs `outline`).
   outline: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     return s.items.flatMap((i, n) => {
-      if (i.kind.type !== "user" || /^<!-- from: /.test(i.kind.text)) return [];
+      if (i.kind.type !== "user" || /^<!-- from: /.test(i.kind.text)) {
+        return [];
+      }
       const turn = s.items.slice(n + 1);
       const next = turn.findIndex((t) => t.kind.type === "user");
       const answer = (next < 0 ? turn : turn.slice(0, next)).find(
@@ -4032,15 +4289,20 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Move to project (start.rs move_to): out of its own ~/Zero folder into a project, between turns.
   setCwd: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
-    if (!/^\/Users\/you\/Zero\/[^/]+$/.test(s.cwd))
+    if (!s) {
+      throw new Error("No such task");
+    }
+    if (!/^\/Users\/you\/Zero\/[^/]+$/.test(s.cwd)) {
       throw new Error(
         "Only a task in a folder of its own in ~/Zero moves to a project"
       );
-    if (!(r.cwd in disk) || r.cwd === s.cwd)
+    }
+    if (!(r.cwd in disk) || r.cwd === s.cwd) {
       throw new Error(`${r.cwd} isn't a folder to move it to`);
-    if (["working", "waiting", "starting"].includes(s.status))
+    }
+    if (["working", "waiting", "starting"].includes(s.status)) {
       throw new Error("It's in a turn: move it once the turn ends");
+    }
     delete disk[s.cwd];
     disk[`${home}/Zero`] = disk[`${home}/Zero`].filter(
       (name) => `${home}/Zero/${name}` !== s.cwd
@@ -4051,27 +4313,35 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   openTerminal: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     change(s, { type: "terminal", terminal: { id: "4242", mark: 0 } });
     board();
     return { terminal: "4242" };
   },
   closeTerminal: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (s?.terminal) change(s, { type: "terminal", terminal: null }), board();
+    if (s?.terminal) {
+      change(s, { type: "terminal", terminal: null }), board();
+    }
     return null;
   },
   // Stopped: what's queued is held until the user says (queueing again, or Send).
   interrupt: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (s?.queue?.length) (s.held = true), board();
+    if (s?.queue?.length) {
+      (s.held = true), board();
+    }
     stopped.add(r.session);
     return null;
   },
   // For after the current turn; between turns it goes now. Queueing lets a held queue go on.
   queue: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     const queued = {
       id: r.item ?? `q-${now()}`,
       text: r.text,
@@ -4079,54 +4349,72 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     };
     s.held = false;
     // Paused, it waits for Resume.
-    if (!s.paused && !["working", "waiting", "starting"].includes(s.status))
+    if (!s.paused && !["working", "waiting", "starting"].includes(s.status)) {
       post(s, r.text, r.images, queued.id);
-    else s.queue = [...(s.queue ?? []), queued];
+    } else {
+      s.queue = [...(s.queue ?? []), queued];
+    }
     board();
     return queued;
   },
   unqueue: (_ws, r) => {
     const s = sessions.get(r.session);
     const gone = s?.queue?.find((q: Json) => q.id === r.item);
-    if (!s || !gone)
+    if (!s || !gone) {
       throw new Error("It isn't queued: Zero sent it on already");
+    }
     // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
-    if (/can't unqueue/i.test(gone.text))
+    if (/can't unqueue/i.test(gone.text)) {
       throw new Error("its agent isn't answering");
+    }
     s.queue = s.queue.filter((q: Json) => q !== gone);
-    if (!s.queue.length) s.held = false;
+    if (!s.queue.length) {
+      s.held = false;
+    }
     board();
     return gone;
   },
   release: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     s.held = false;
     board();
-    if (s.status !== "working" && s.status !== "waiting") drain(s);
+    if (s.status !== "working" && s.status !== "waiting") {
+      drain(s);
+    }
     return null;
   },
   decide: (_ws, r) => {
     const s = sessions.get(r.session);
     const approval = s?.approvals.find((a: Json) => a.id === r.approval);
-    if (!s || !approval) throw new Error("That approval isn't waiting");
+    if (!s || !approval) {
+      throw new Error("That approval isn't waiting");
+    }
     settle(s, approval, r.choice);
     return null;
   },
   send: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such task");
+    if (!s) {
+      throw new Error("No such task");
+    }
     post(s, r.text, r.images, r.item);
     // The user's own message lets a task its browser stopped act again (browserControl resume).
     const drives = browserDriving.get(String(r.session));
-    if (drives?.stopped) (drives.stopped = false), browsersChanged();
+    if (drives?.stopped) {
+      (drives.stopped = false), browsersChanged();
+    }
     return null;
   },
   start: (_ws, r) => start(r),
   pad: (_ws, r) => padTool(String(r.tool), r.args ?? {}),
   padPurge: (_ws, r) => {
     const at = trashed.findIndex((p) => p.id === r.args?.pad);
-    if (at < 0) throw new Error("Not in the trash");
+    if (at < 0) {
+      throw new Error("Not in the trash");
+    }
     trashed.splice(at, 1);
     everyone({ event: "pads" });
     return { purged: true };
@@ -4136,11 +4424,14 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   loop: (_ws, r) => loopOf(findLoop(r.name)),
   saveLoop: (_ws, r) => {
     const name = String(r.name ?? "");
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60)
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60) {
       throw new Error(`${name} isn't a loop's name`);
+    }
     let l = mockLoops.find((x) => x.name === name);
-    if (r.new && l) throw new Error("That id is taken");
-    if (!l)
+    if (r.new && l) {
+      throw new Error("That id is taken");
+    }
+    if (!l) {
       mockLoops.push(
         (l = {
           name,
@@ -4150,6 +4441,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           uses: [],
         })
       );
+    }
     l.description = String(r.description ?? "").trim();
     l.body = String(r.body ?? "");
     everyone({ event: "loops" });
@@ -4185,10 +4477,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           return saveLater(args);
         case "edit": {
           const item = laterItem(args.item);
-          if (args.done !== undefined) item.done = args.done;
-          if (args.keep) item.suggested = false;
-          if (args.note !== undefined)
+          if (args.done !== undefined) {
+            item.done = args.done;
+          }
+          if (args.keep) {
+            item.suggested = false;
+          }
+          if (args.note !== undefined) {
             item.note = String(args.note).trim() || item.note;
+          }
           item.updated = seconds(now());
           return item;
         }
@@ -4202,12 +4499,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           throw new Error(`No later tool ${r.tool}`);
       }
     })();
-    if (r.tool !== "list" && r.tool !== "view") everyone({ event: "later" });
+    if (r.tool !== "list" && r.tool !== "view") {
+      everyone({ event: "later" });
+    }
     return result;
   },
   saveForLater: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error(`No session ${r.session}`);
+    if (!s) {
+      throw new Error(`No session ${r.session}`);
+    }
     const item = saveLater({
       note: s.label,
       artifact: "",
@@ -4223,7 +4524,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   resumeLater: (_ws, r) => {
     const item = laterItem(r.args?.item);
-    if (!item.resume) throw new Error("That item isn't a task saved for later");
+    if (!item.resume) {
+      throw new Error("That item isn't a task saved for later");
+    }
     bringBack(item.resume);
     item.done = true;
     everyone({ event: "later" });
@@ -4233,34 +4536,50 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   projectFolders: () => projects,
   addProjectFolder: (_ws, r) => {
     const path = String(r.cwd ?? "").replace(/(.)\/+$/, "$1");
-    if (!path.startsWith("/"))
+    if (!path.startsWith("/")) {
       throw new Error("A project is a folder by its full path");
-    if (!(path in disk)) throw new Error(`No folder at ${r.cwd}`);
-    if (path === "/")
+    }
+    if (!(path in disk)) {
+      throw new Error(`No folder at ${r.cwd}`);
+    }
+    if (path === "/") {
       throw new Error("Not the whole disk: a project is a folder in it");
-    if (path.split("/").includes(".zero"))
+    }
+    if (path.split("/").includes(".zero")) {
       throw new Error("Zero's own folder isn't a project");
+    }
     const name = String(r.name ?? "").trim() || path.split("/").pop()!;
     const kept = projects.find((p) => p.path === path);
-    if (kept) kept.name = name;
-    else projects.push({ path, name });
+    if (kept) {
+      kept.name = name;
+    } else {
+      projects.push({ path, name });
+    }
     return projects;
   },
   browseFolders: (_ws, r) => {
     const path =
       r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/, "$1");
-    if (!path.startsWith("/")) throw new Error("A folder by its full path");
-    if (path.split("/").includes("..")) throw new Error("A path without ..");
-    if (!(path in disk)) throw new Error(`Not a folder: ${r.cwd}`);
-    if (path !== home && !path.startsWith(`${home}/`))
+    if (!path.startsWith("/")) {
+      throw new Error("A folder by its full path");
+    }
+    if (path.split("/").includes("..")) {
+      throw new Error("A path without ..");
+    }
+    if (!(path in disk)) {
+      throw new Error(`Not a folder: ${r.cwd}`);
+    }
+    if (path !== home && !path.startsWith(`${home}/`)) {
       throw new Error("Only folders in your home folder");
+    }
     if (
       path
         .slice(home.length)
         .split("/")
         .some((part) => part.startsWith("."))
-    )
+    ) {
       throw new Error("A hidden folder isn't listed");
+    }
     return {
       path,
       folders: disk[path].filter((name) => !name.startsWith(".")),
@@ -4331,39 +4650,48 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
   switch: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such session");
+    if (!s) {
+      throw new Error("No such session");
+    }
     if (s.status === "working") {
       // Each one given replaces what was kept, and is dropped when it's what the task has already.
       const next = { ...s.next };
-      if (r.provider && r.provider !== s.provider)
+      if (r.provider && r.provider !== s.provider) {
         (next.provider = r.provider),
           (next.model = r.model ?? undefined),
           (next.effort = undefined);
-      else if (r.model) next.model = r.model !== s.model ? r.model : undefined;
-      if (r.effort) next.effort = r.effort !== s.effort ? r.effort : undefined;
+      } else if (r.model) {
+        next.model = r.model !== s.model ? r.model : undefined;
+      }
+      if (r.effort) {
+        next.effort = r.effort !== s.effort ? r.effort : undefined;
+      }
       s.next = next;
       board();
-    } else if (r.provider && r.provider !== s.provider)
+    } else if (r.provider && r.provider !== s.provider) {
       change(s, {
         type: "switched",
         provider: r.provider,
         model: r.model ?? null,
         effort: r.effort ?? null,
       });
-    else
+    } else {
       change(s, {
         type: "thread",
         thread: s.id,
         model: r.model,
         effort: r.effort,
       });
+    }
     return null;
   },
   // As send.rs set_advisor: mid-turn kept for the next turn ("" for none, dropped when it's the one it has); between
   // turns, now.
   setAdvisor: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such session");
+    if (!s) {
+      throw new Error("No such session");
+    }
     const advisor = r.advisor || null;
     if (s.status === "working") {
       const { advisor: _, ...rest } = s.next ?? {};
@@ -4372,13 +4700,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           ? rest
           : { ...rest, advisor: advisor ?? "" };
       board();
-    } else if (advisor !== (s.advisor ?? null))
+    } else if (advisor !== (s.advisor ?? null)) {
       change(s, { type: "advised", advisor });
+    }
     return null;
   },
   setPermissions: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such session");
+    if (!s) {
+      throw new Error("No such session");
+    }
     if (s.status === "working") {
       const { permissions, ...rest } = s.next ?? {};
       s.next =
@@ -4386,14 +4717,18 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           ? rest
           : { ...rest, permissions: r.permissions };
       board();
-    } else if (r.permissions !== s.permissions)
+    } else if (r.permissions !== s.permissions) {
       change(s, { type: "permitted", permissions: r.permissions });
+    }
     return null;
   },
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
   signIns: () => {
-    for (const [id, f] of Object.entries(failed))
-      if (secs(now()) - f.at >= 600) delete failed[id];
+    for (const [id, f] of Object.entries(failed)) {
+      if (secs(now()) - f.at >= 600) {
+        delete failed[id];
+      }
+    }
     // The Claude accounts signed in by /login keep their sign-in in the Keychain (zerod's sandbox says so).
     const note = {
       reason:
@@ -4444,19 +4779,22 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   finishClaude: () => {
     for (const a of accounts.filter(
       (a) => a.kind === "claudeHome" && a.pending
-    ))
+    )) {
       awaitingCode.delete(a.id), endSignIn(a.id, loggedIn(a));
+    }
     return null;
   },
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
-    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed))
+    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed)) {
       throw new Error(
         "That isn't a sign-in code: paste the one line the page shows"
       );
-    if (!awaitingCode.delete(id))
+    }
+    if (!awaitingCode.delete(id)) {
       throw new Error("No sign-in is waiting for a code");
+    }
     const a = accounts.find((a) => a.id === id);
     const login = a?.kind === "claudeHome";
     const reason = login
@@ -4474,10 +4812,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   codexSignIn: (_ws, r) => {
-    if (!r.signin?.device)
+    if (!r.signin?.device) {
       throw new Error(
         "codexSignIn isn't open to this device: only its device code is"
       );
+    }
     const { id } = pendingSignIn(
       "codex",
       "codexHome",
@@ -4493,29 +4832,35 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     // A label given at the start stays; one still called Codex takes its email (signins.rs name_accounts).
     for (const a of accounts.filter(
       (a) => a.cli === "codex" && a.pending && a.id !== "x-new"
-    ))
+    )) {
       endSignIn(a.id, {
         ...(a.label === "Codex" && { label: "you@chatgpt.example" }),
         plan: "plus",
       });
+    }
     return null;
   },
   // The op proposed to zerod for a browser's Rename (Beta daemon 2): only the label changes.
   renameSignIn: (_ws, r) => {
     const signin = accounts.find((a) => a.id === r.signin?.id && !a.pending);
-    if (!signin) throw new Error("No such account");
+    if (!signin) {
+      throw new Error("No such account");
+    }
     const label = String(r.signin?.label ?? "").trim();
-    if (!label) throw new Error("A name, please");
+    if (!label) {
+      throw new Error("A name, please");
+    }
     signin.label = label;
     signins();
     return signin;
   },
   saveSignIn: (_ws, r) => {
     const { cli, kind, label, variable, value } = r.signin ?? {};
-    if (kind !== "apiKey" || cli === "codex")
+    if (kind !== "apiKey" || cli === "codex") {
       throw new Error(
         "A browser saves an API key only: sign other accounts in by their CLI's own flow"
       );
+    }
     const signin: Account = {
       id: `s-${++signinIds}`,
       cli,
@@ -4523,24 +4868,31 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       label,
       ...(variable && { variable }),
     };
-    if (!String(value ?? "").trim()) throw new Error("Which key?");
+    if (!String(value ?? "").trim()) {
+      throw new Error("Which key?");
+    }
     accounts.push(signin);
     signins();
     return signin;
   },
   deleteSignIn: (_ws, r) => {
     const at = accounts.findIndex((a) => a.id === r.signin);
-    if (at < 0) throw new Error(`No sign-in ${r.signin}`);
+    if (at < 0) {
+      throw new Error(`No sign-in ${r.signin}`);
+    }
     const [gone] = accounts.splice(at, 1);
     awaitingCode.delete(gone.id);
-    if (defaults[gone.cli] === gone.id) delete defaults[gone.cli];
+    if (defaults[gone.cli] === gone.id) {
+      delete defaults[gone.cli];
+    }
     signins();
     return null;
   },
   defaultSignIn: (_ws, r) => {
     const { cli, id } = r.signin ?? {};
-    if (!accounts.some((a) => a.id === id && a.cli === cli && !a.pending))
+    if (!accounts.some((a) => a.id === id && a.cli === cli && !a.pending)) {
       throw new Error(`No sign-in ${id}`);
+    }
     defaults[cli] = id;
     signins();
     return null;
@@ -4548,16 +4900,24 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // As send.rs move_to_account: between turns, onto another account of the task's own agent.
   switchAccount: (_ws, r) => {
     const s = sessions.get(r.session);
-    if (!s) throw new Error("No such session");
+    if (!s) {
+      throw new Error("No such session");
+    }
     const to = accounts.find((a) => a.id === r.signin && !a.pending);
-    if (!to) throw new Error(`No sign-in ${r.signin}`);
-    if (to.cli !== s.provider)
+    if (!to) {
+      throw new Error(`No sign-in ${r.signin}`);
+    }
+    if (to.cli !== s.provider) {
       throw new Error(
         `${to.label} is a ${to.cli} account: this task runs ${s.provider}`
       );
-    if (s.status === "working" || s.status === "waiting")
+    }
+    if (s.status === "working" || s.status === "waiting") {
       throw new Error("Claude Code is working; stop its turn first");
-    if (s.signin !== to.id) change(s, { type: "signedIn", signin: to.id });
+    }
+    if (s.signin !== to.id) {
+      change(s, { type: "signedIn", signin: to.id });
+    }
     return null;
   },
   // An account change a browser asked for through the relay, as account.rs `allowed` puts it in the inbox: answered only
@@ -4615,22 +4975,27 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   choose: (_ws, r) => {
     // The account's Allow (mock/account.ts), refused as any ask on this machine; taken, it answers the oldest open one.
     if (String(r.ask).startsWith("account-allow-")) {
-      if (!answerHere)
+      if (!answerHere) {
         throw new Error("Answer it in Zero's page on its own machine");
+      }
       return accountOps
         .accountAllow(_ws, { answer: r.option === 0 ? "allow" : "refuse" })
         .then(() => null);
     }
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.onThisMachine && !answerHere)
+    if (ask?.onThisMachine && !answerHere) {
       throw new Error("Answer it in Zero's page on its own machine");
-    if (ask?.mcp && !answerHere)
+    }
+    if (ask?.mcp && !answerHere) {
       throw new Error(
         "An MCP server is approved in Zero's page on its own machine"
       );
+    }
     const s = ask?.request && sessions.get(askTask(ask));
     const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
-    if (!approval) return answer(r.ask, ask?.options[r.option]);
+    if (!approval) {
+      return answer(r.ask, ask?.options[r.option]);
+    }
     settle(s, approval, approval.choices[r.option].id);
     return null;
   },
@@ -4640,20 +5005,25 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const at = asks.findIndex(
       (a) => a.id === r.ask && a.state !== "waiting" && a.state !== "running"
     );
-    if (at >= 0) asks.splice(at, 1), everyone({ event: "removed", ask: r.ask });
+    if (at >= 0) {
+      asks.splice(at, 1), everyone({ event: "removed", ask: r.ask });
+    }
     return null;
   },
   cancelRun: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask && a.state === "running");
-    if (ask) ask.stopped = true;
+    if (ask) {
+      ask.stopped = true;
+    }
     return null;
   },
   reply: (_ws, r) => answer(r.ask, r.text),
   // Esc after an answer: the card waits again (what the mock already told the task stays said).
   takeBack: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.state !== "answered")
+    if (ask?.state !== "answered") {
       throw new Error("That answer can't be taken back now");
+    }
     Object.assign(ask, { state: "waiting", answer: null, answeredAt: null });
     everyone({ event: "ask", ask });
     return null;
@@ -4703,9 +5073,12 @@ function settle(s: Session, approval: Json, choice: string) {
 
 function answer(id: string, said: string) {
   const ask = asks.find((a) => a.id === id);
-  if (!ask || ask.state !== "waiting")
+  if (!ask || ask.state !== "waiting") {
     throw new Error("That ask isn't waiting");
-  if (ask.kind === "run" && said === "Run") return void run(ask);
+  }
+  if (ask.kind === "run" && said === "Run") {
+    return void run(ask);
+  }
   ask.state = "answered";
   ask.answer = said;
   ask.answeredAt = iso(now());
@@ -4739,22 +5112,25 @@ async function run(ask: Json) {
   }
   const until =
     now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
-  while (now() < until && !ask.stopped) await sleep(100);
+  while (now() < until && !ask.stopped) {
+    await sleep(100);
+  }
   // Stopped by the user (cancelRun): answered, its output kept, no exit code.
-  if (ask.stopped)
+  if (ask.stopped) {
     Object.assign(ask, {
       state: "answered",
       answer: "Run",
       status: "stopped",
       answeredAt: iso(now()),
     });
-  else
+  } else {
     Object.assign(ask, {
       state: "answered",
       answer: "Run",
       answeredAt: iso(now()),
       exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0),
     });
+  }
   everyone({ event: "ask", ask });
   // zerod's word to the task on how it ended (inbox.rs `delivery`): the conversation's line for it.
   const printed = ask.output.trim()
@@ -4764,11 +5140,12 @@ async function run(ask: Json) {
     ? `The user stopped your command ${ask.id} (\`${ask.command}\`) while it ran. ${printed}`
     : `The user ran your command ${ask.id} (\`${ask.command}\`). ${ask.exitCode ? `It FAILED with exit ${ask.exitCode}.` : "It succeeded (exit 0)."} ${printed}`;
   const s = sessions.get(askTask(ask));
-  if (s)
+  if (s) {
     change(s, {
       type: "item",
       item: user(`g-${now()}`, `<!-- from: zero -->\n${told}`, now()),
     });
+  }
 }
 
 type Socket = {
@@ -4789,8 +5166,9 @@ async function proves(r: Json, data: Socket) {
     typeof r.key !== "string" ||
     typeof r.signature !== "string" ||
     !keys.has(r.key)
-  )
+  ) {
     return false;
+  }
   try {
     const key = await crypto.subtle.importKey(
       "raw",
@@ -4814,18 +5192,19 @@ async function proves(r: Json, data: Socket) {
 }
 
 // Imported (lib/mock.test.ts), it serves nothing.
-if (import.meta.main)
+if (import.meta.main) {
   Bun.serve<Socket>({
     port: Number(process.env.MOCK_PORT ?? 5198),
     hostname: "127.0.0.1",
     async fetch(req, server) {
       const path = new URL(req.url).pathname;
       // How to get a new code, as zerod answers it (web.rs `again`): never a code.
-      if (path === "/pair" && req.method === "GET")
+      if (path === "/pair" && req.method === "GET") {
         return Response.json({
           restart: 'echo \'{"op":"restart"}\' | nc -U ~/.zero/zerod.sock',
           code: "cat ~/.zero/code",
         });
+      }
       if (path === "/pair" && req.method === "POST") {
         const { code, key, name } = (await req.json()) as {
           code: string;
@@ -4844,12 +5223,13 @@ if (import.meta.main)
             () => true,
             () => false
           );
-        if (!valid)
+        if (!valid) {
           return Response.json(
             { error: "That isn't a P-256 public key." },
             { status: 400 }
           );
-        if (tries >= 5)
+        }
+        if (tries >= 5) {
           return Response.json(
             {
               error:
@@ -4857,6 +5237,7 @@ if (import.meta.main)
             },
             { status: 410 }
           );
+        }
         if (String(code).replace(/[\s-]/g, "") !== CODE) {
           tries++;
           return Response.json(
@@ -4866,12 +5247,15 @@ if (import.meta.main)
         }
         keys.add(key);
         pairedAt.set(key, now());
-        if (name) names.set(key, String(name).slice(0, 60));
+        if (name) {
+          names.set(key, String(name).slice(0, 60));
+        }
         told("added", names.get(key) ?? "Browser");
         return Response.json({ paired: true });
       }
-      if (path.startsWith("/api/auth/"))
+      if (path.startsWith("/api/auth/")) {
         return accountServer(req, path.slice("/api/auth".length));
+      }
       // The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
       // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
       if (path === "/version.json") {
@@ -4890,7 +5274,9 @@ if (import.meta.main)
       ).join("");
       // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
       // its own socket. Answered as that socket answers.
-      if (path === "/now") return Response.json({ now: now(), epoch });
+      if (path === "/now") {
+        return Response.json({ now: now(), epoch });
+      }
       if (path === "/op" && req.method === "POST") {
         const r = (await req.json()) as Json;
         try {
@@ -4900,15 +5286,17 @@ if (import.meta.main)
         }
       }
       const origin = req.headers.get("origin") ?? "";
-      if (path === "/ws" && linkDown)
+      if (path === "/ws" && linkDown) {
         return new Response("Zero isn't running", { status: 503 });
+      }
       if (
         path === "/ws" &&
         server.upgrade(req, {
           data: { proved: false, subscribed: false, origin, challenge },
         })
-      )
+      ) {
         return;
+      }
       // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
       const file = Bun.file(`${import.meta.dir}/../dist${path}`);
       return new Response(
@@ -4928,12 +5316,13 @@ if (import.meta.main)
       async message(ws, raw) {
         const r = JSON.parse(String(raw));
         if (!ws.data.proved) {
-          if (await proves(r, ws.data))
+          if (await proves(r, ws.data)) {
             return (
               (ws.data.proved = true),
               (ws.data.key = r.key),
               send(ws, { event: "authed" })
             );
+          }
           send(ws, { event: "refused", error: "This browser isn't paired." });
           return ws.close();
         }
@@ -4941,21 +5330,30 @@ if (import.meta.main)
           send(ws, { id: r.id, ok: true, result });
         const refuse = (error: string) =>
           send(ws, { id: r.id, ok: false, error });
-        if (silent.has(r.op)) return;
+        if (silent.has(r.op)) {
+          return;
+        }
         const op = ops[r.op];
         // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
-        if (!op) return refuse(`The mock has no ${r.op} (mock/server.ts)`);
-        if (old && newOps.includes(r.op)) return refuse(`Unknown op ${r.op}`);
+        if (!op) {
+          return refuse(`The mock has no ${r.op} (mock/server.ts)`);
+        }
+        if (old && newOps.includes(r.op)) {
+          return refuse(`Unknown op ${r.op}`);
+        }
         const away = awayFor(r);
-        if (away) return refuse(away);
+        if (away) {
+          return refuse(away);
+        }
         // Some ops answer later (the account's, which sign): each is answered once it has.
         (slow.ms
           ? new Promise((ready) => setTimeout(ready, slow.ms))
           : Promise.resolve()
         )
           .then(() => {
-            if (slow.fail.includes(r.op))
+            if (slow.fail.includes(r.op)) {
               throw new Error(`The mock refused ${r.op}`);
+            }
             return op(ws, r);
           })
           .then(reply, (e) =>
@@ -4964,7 +5362,9 @@ if (import.meta.main)
       },
     },
   });
-if (import.meta.main)
+}
+if (import.meta.main) {
   console.log(
     `Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`
   );
+}

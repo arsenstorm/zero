@@ -39,7 +39,9 @@
   const reload = (files) => {
     let gone = false;
     const go = () => {
-      if (gone) return;
+      if (gone) {
+        return;
+      }
       gone = true;
       location.reload();
     };
@@ -57,9 +59,13 @@
 
   let handled = false;
   function failed(files) {
-    if (handled) return;
+    if (handled) {
+      return;
+    }
     handled = true;
-    if (Date.now() - last() < AGAIN || !mark()) return plain(files);
+    if (Date.now() - last() < AGAIN || !mark()) {
+      return plain(files);
+    }
     reload(files);
   }
 
@@ -135,17 +141,23 @@
         tag && (tag.tagName === "SCRIPT" || tag.tagName === "LINK")
           ? asset(tag.src || tag.href)
           : null;
-      if (file) failed([file]);
+      if (file) {
+        failed([file]);
+      }
     },
     true
   );
   // A stylesheet that "loaded" with no rule in it: a missing one answered as HTML, which a browser takes without an
   // error where the answer doesn't forbid it.
   const hollow = (tag) => {
-    if (!tag || tag.tagName !== "LINK" || tag.rel !== "stylesheet") return;
+    if (!tag || tag.tagName !== "LINK" || tag.rel !== "stylesheet") {
+      return;
+    }
     const file = asset(tag.href);
     try {
-      if (file && tag.sheet && tag.sheet.cssRules.length === 0) failed([file]);
+      if (file && tag.sheet && tag.sheet.cssRules.length === 0) {
+        failed([file]);
+      }
     } catch {}
   };
   // On the document: a tag's load event never reaches the window.
@@ -160,7 +172,9 @@
   );
   addEventListener("unhandledrejection", (event) => {
     const message = event.reason && event.reason.message;
-    if (message && missing.test(message)) failed(named(message));
+    if (message && missing.test(message)) {
+      failed(named(message));
+    }
   });
   // For the app's own error screen: whether an error is a file gone, and the reload that reads past the cache.
   window.zeroGuard = {

@@ -37,10 +37,11 @@ const TaskItems = lazy(() => parts().then((m) => ({ default: m.TaskItems })));
 const TaskDialogs = lazy(() =>
   parts().then((m) => ({ default: m.TaskDialogs }))
 );
-if (typeof window !== "undefined")
+if (typeof window !== "undefined") {
   (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
     ahead
   );
+}
 
 export type Asking =
   | { kind: "archive" | "rename" | "restart" | "pair" }

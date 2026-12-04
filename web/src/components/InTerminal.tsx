@@ -31,14 +31,17 @@ export function ContinueRow({
   const conversation = useZero((s) => s.conversations[id]);
   const relayed = useZero((s) => s.relayed);
   const name = useTerminalName();
-  if (!here(conversation, relayed)) return null;
-  if (conversation?.terminal)
+  if (!here(conversation, relayed)) {
+    return null;
+  }
+  if (conversation?.terminal) {
     return (
       <DropdownMenuItem onClick={act("bring it back", "closeTerminal")}>
         <Icon name="terminal" />
         Back to Zero
       </DropdownMenuItem>
     );
+  }
   return conversation?.thread ? (
     <DropdownMenuItem onClick={act(`open it in ${name}`, "openTerminal")}>
       <Icon name="terminal" />

@@ -47,13 +47,24 @@ const what = (ask: Ask) =>
 
 // How an answered one ended, when not simply answered: as a pill beside it.
 function ended(ask: Ask) {
-  if (ask.state === "declined") return "Declined";
-  if (ask.state === "expired") return "Expired";
-  if (ask.kind === "run" && ask.status === "lost") return "Lost";
-  if (ask.kind === "run" && ask.status === "stopped") return "Stopped";
-  if (ask.kind === "run" && ask.status === "timeout") return "Timed out";
-  if (ask.kind === "run")
+  if (ask.state === "declined") {
+    return "Declined";
+  }
+  if (ask.state === "expired") {
+    return "Expired";
+  }
+  if (ask.kind === "run" && ask.status === "lost") {
+    return "Lost";
+  }
+  if (ask.kind === "run" && ask.status === "stopped") {
+    return "Stopped";
+  }
+  if (ask.kind === "run" && ask.status === "timeout") {
+    return "Timed out";
+  }
+  if (ask.kind === "run") {
     return ask.exitCode ? `Ran, exited ${ask.exitCode}` : "Ran";
+  }
   return null;
 }
 
@@ -217,12 +228,13 @@ function AskRow({
       Remove from Inbox
     </DropdownMenuItem>
   );
-  if (task)
+  if (task) {
     return (
       <TaskLinkMenu id={task} more={off}>
         {children}
       </TaskLinkMenu>
     );
+  }
   return off ? <RowMenu items={off}>{children}</RowMenu> : children;
 }
 

@@ -120,7 +120,9 @@ export function workspaceDigit(e: Pressed, typing = false): number | null {
 
 // The answer 1 to 9 picks (keys.pick), or null: no ⌘, Ctrl or Option held.
 export function pickedDigit(e: Pressed): number | null {
-  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  if (e.metaKey || e.ctrlKey || e.altKey) {
+    return null;
+  }
   const n = Number(e.key);
   return n >= 1 && n <= 9 ? n : null;
 }

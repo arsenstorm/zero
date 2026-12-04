@@ -44,8 +44,9 @@ let started = false;
 const listeners = new Set<() => void>();
 
 async function ask(why: "clock" | "front") {
-  if (document.visibilityState !== "visible" || !due(Date.now(), asked, why))
+  if (document.visibilityState !== "visible" || !due(Date.now(), asked, why)) {
     return;
+  }
   asked = Date.now();
   try {
     // A query of its own each time: past any cache between here and the file.
@@ -55,12 +56,17 @@ async function ask(why: "clock" | "front") {
     if (
       !answer.ok ||
       !(answer.headers.get("content-type") ?? "").includes("json")
-    )
+    ) {
       return;
+    }
     const build = liveOf(await answer.json());
-    if (!build || build === live) return;
+    if (!build || build === live) {
+      return;
+    }
     live = build;
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+      listener();
+    }
   } catch {
     // Offline, or no such file here: asked again later.
   }

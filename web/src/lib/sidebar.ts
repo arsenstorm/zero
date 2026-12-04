@@ -34,17 +34,27 @@ export function why(row: BoardRow, member?: Member): string {
   };
   if (own === "needsYou") {
     const mine = asks.find((a) => !workers.has(a.id));
-    if (mine) return `Ask: ${named(mine)}`;
+    if (mine) {
+      return `Ask: ${named(mine)}`;
+    }
     const issue = rows("you", "on you");
-    if (issue) return issue;
-    if (asks[0]) return `A worker's ask: ${named(asks[0])}`;
+    if (issue) {
+      return issue;
+    }
+    if (asks[0]) {
+      return `A worker's ask: ${named(asks[0])}`;
+    }
   }
   if (own === "handed") {
     const over =
       rows("over", "over to you") ?? (member ? member.needs : row.needs);
-    if (over) return over;
+    if (over) {
+      return over;
+    }
   }
-  if (own === "trouble" && !member && row.trouble) return row.trouble;
+  if (own === "trouble" && !member && row.trouble) {
+    return row.trouble;
+  }
   return stateTitle(member ? workerState(row, member) : shownState(row));
 }
 
@@ -57,12 +67,13 @@ export function workerState(
   member: Member | undefined,
   task?: Pick<Summary, "status">
 ): BoardState {
-  if (!member)
+  if (!member) {
     return task?.status === "working" || task?.status === "starting"
       ? "working"
       : task?.status === "offline"
         ? "offline"
         : "idle";
+  }
   return shownState({ ...lead, own: member.state });
 }
 
@@ -78,8 +89,11 @@ export function glidePlan(
   const move: [string, number][] = [];
   for (const [id, top] of now) {
     const from = before.get(id);
-    if (from === undefined) arrive.push(id);
-    else if (from !== top) move.push([id, from - top]);
+    if (from === undefined) {
+      arrive.push(id);
+    } else if (from !== top) {
+      move.push([id, from - top]);
+    }
   }
   return {
     arrive,

@@ -32,11 +32,12 @@ export default function Pierre({
       }) as const,
     [theme, split, snippet, selecting]
   );
-  if ("file" in shown)
+  if ("file" in shown) {
     return (
       <File file={shown.file} options={options} selectedLines={selected} />
     );
-  if ("patch" in shown)
+  }
+  if ("patch" in shown) {
     return (
       <PatchDiff
         patch={shown.patch}
@@ -44,6 +45,7 @@ export default function Pierre({
         selectedLines={selected}
       />
     );
+  }
   return (
     <MultiFileDiff
       oldFile={shown.old}

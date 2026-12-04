@@ -69,7 +69,9 @@ export function webkitIndexedDB() {
           },
         };
         r.result = db;
-        if (fresh) r.onupgradeneeded?.();
+        if (fresh) {
+          r.onupgradeneeded?.();
+        }
         r.onsuccess?.();
       });
       return r;
@@ -131,11 +133,15 @@ export function fakeSharedWorker(
       const { port1, port2 } = new MessageChannel();
       this.port = port1;
       port2.onmessage = (event: MessageEvent<{ type: string }>) => {
-        if (pong === null) return;
-        if (event.data.type === "ping")
+        if (pong === null) {
+          return;
+        }
+        if (event.data.type === "ping") {
           port2.postMessage({ type: "pong", paired: pong });
-        if (event.data.type === "open")
+        }
+        if (event.data.type === "open") {
           port2.postMessage({ type: "down", refused: refuse });
+        }
       };
       port2.start();
     }

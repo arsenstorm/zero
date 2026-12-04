@@ -87,7 +87,9 @@ export const manager = new MarkdownManager({
 const words = new Set(["paragraph", "heading"]);
 export function docOf(text: string): JSONContent {
   const flow = (node: JSONContent): JSONContent => {
-    if (node.type === "codeBlock") return node;
+    if (node.type === "codeBlock") {
+      return node;
+    }
     const content = node.content?.map((child) =>
       child.type === "image" && !words.has(node.type ?? "")
         ? { type: "paragraph", content: [child] }
@@ -109,7 +111,9 @@ type Chunk = { raw: string; nodes: number };
 let last: { text: string; chunks: Chunk[] } | undefined;
 export function chunksOf(text: string): Chunk[] {
   const m = manager;
-  if (last?.text === text) return last.chunks;
+  if (last?.text === text) {
+    return last.chunks;
+  }
   const chunks: Chunk[] = [{ raw: "", nodes: 0 }];
   for (const token of m.instance.lexer(text) as {
     raw: string;
@@ -119,8 +123,11 @@ export function chunksOf(text: string): Chunk[] {
       token.type === "space" || token.type === "def"
         ? 0
         : (m.parse(token.raw.replace(/^\n+|\n+$/g, "")).content?.length ?? 0);
-    if (nodes) chunks.push({ raw: token.raw, nodes });
-    else chunks[chunks.length - 1].raw += token.raw;
+    if (nodes) {
+      chunks.push({ raw: token.raw, nodes });
+    } else {
+      chunks[chunks.length - 1].raw += token.raw;
+    }
   }
   last = { text, chunks };
   return chunks;
@@ -148,8 +155,9 @@ export function textOf(
     head < chunks.length &&
     first + chunks[head].nodes <= most &&
     range(chunks[head].nodes).every((i) => same(first + i, first + i))
-  )
+  ) {
     first += chunks[head++].nodes;
+  }
   let foot = chunks.length;
   let end = 0;
   while (
@@ -159,8 +167,9 @@ export function textOf(
     range(chunks[foot - 1].nodes).every((i) =>
       same(was - 1 - end - i, now.length - 1 - end - i)
     )
-  )
+  ) {
     end += chunks[--foot].nodes;
+  }
   const kept = lined
     ? chunks
         .slice(0, head)

@@ -5,8 +5,11 @@ import { expect, test } from "bun:test";
 import { installPage } from "./fake-browser";
 
 const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(20))
-    if (Date.now() > end) throw new Error("Not in time");
+  for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) {
+    if (Date.now() > end) {
+      throw new Error("Not in time");
+    }
+  }
 };
 
 test("IndexedDB silent: offline, then lost; answering again: the next try goes on", async () => {

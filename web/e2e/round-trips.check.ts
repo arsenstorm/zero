@@ -18,15 +18,20 @@ async function pairingCode() {
   let out = "";
   while (!/Pairing code: (\d+)/.test(out)) {
     const { value, done } = await reader.read();
-    if (done) throw new Error(`The mock ended: ${out}`);
+    if (done) {
+      throw new Error(`The mock ended: ${out}`);
+    }
     out += new TextDecoder().decode(value);
   }
   reader.releaseLock();
   return out.match(/Pairing code: (\d+)/)![1];
 }
 const until = async (done: () => boolean, ms: number) => {
-  for (const end = Date.now() + ms; !done(); await Bun.sleep(20))
-    if (Date.now() > end) throw new Error("Not in time");
+  for (const end = Date.now() + ms; !done(); await Bun.sleep(20)) {
+    if (Date.now() > end) {
+      throw new Error("Not in time");
+    }
+  }
 };
 
 // Each op sent, with how many lines had come in by then: ops sent on the same count went out together, so the distinct
@@ -50,7 +55,7 @@ test("load: one round trip to the first screen, two to ready, the board once", a
     }
     send(data: string) {
       const { op } = JSON.parse(data);
-      if (op !== "auth")
+      if (op !== "auth") {
         sent.push({
           op,
           heard,
@@ -61,6 +66,7 @@ test("load: one round trip to the first screen, two to ready, the board once", a
                 ? "drawn"
                 : zero.state.status,
         });
+      }
       super.send(data);
     }
   } as typeof WebSocket;
@@ -127,7 +133,9 @@ test("outline, on a task its workers drive: read once, though the user's last me
   // Sixteen reports, each a turn with its final answer, before the page opens the task: its 40 latest items, as a page
   // coming back holds them, hold none of the user's messages.
   // Apart by a few ms: the mock names items by the time.
-  for (let n = 0; n < 16; n++) await report(n), await Bun.sleep(15);
+  for (let n = 0; n < 16; n++) {
+    await report(n), await Bun.sleep(15);
+  }
   const latest = async () =>
     ((await zero.call("recent", { session: "s-dark" })) as any).conversation
       .items as any[];
@@ -137,9 +145,12 @@ test("outline, on a task its workers drive: read once, though the user's last me
       !mine(items).length &&
       items.at(-1).kind.type === "agent" &&
       items.at(-1).status === "done"
-    )
+    ) {
       break;
-    if (Date.now() > end) throw new Error("The reports didn't end");
+    }
+    if (Date.now() > end) {
+      throw new Error("The reports didn't end");
+    }
   }
   await zero.recent("s-dark");
   expect(mine(zero.state.conversations["s-dark"]!.items)).toEqual([]);
@@ -185,13 +196,14 @@ test("outline after a gap: what came while the link was down is read again, once
   const phone = `From the phone ${Date.now()}`;
   await op({ op: "send", session: "s-readme", text: phone });
   await Bun.sleep(15);
-  for (let n = 0; n < 16; n++)
+  for (let n = 0; n < 16; n++) {
     await op({
       op: "send",
       session: "s-readme",
       text: `<!-- from: worker -->\naway ${n}`,
     }),
       await Bun.sleep(15);
+  }
   for (let end = Date.now() + 15_000; ; await Bun.sleep(100)) {
     const items = (await op({ op: "recent", session: "s-readme" })).result
       .conversation.items as any[];
@@ -199,9 +211,12 @@ test("outline after a gap: what came while the link was down is read again, once
       !items.some((i) => i.kind.text === phone) &&
       items.at(-1).kind.type === "agent" &&
       items.at(-1).status === "done"
-    )
+    ) {
       break;
-    if (Date.now() > end) throw new Error("The reports didn't end");
+    }
+    if (Date.now() > end) {
+      throw new Error("The reports didn't end");
+    }
   }
 
   await op({ op: "mockLink", down: false });

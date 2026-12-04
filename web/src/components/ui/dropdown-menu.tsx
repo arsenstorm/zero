@@ -106,7 +106,9 @@ function Drill({ children }: { children: ReactNode }) {
   };
   useEffect(() => {
     const popup = here.current?.parentElement;
-    if (popup) popup.style.width = width ? `${width}px` : "";
+    if (popup) {
+      popup.style.width = width ? `${width}px` : "";
+    }
   }, [width]);
   return (
     <Drilling.Provider value={{ open, into, slot }}>
@@ -124,12 +126,13 @@ function DropdownMenuSub({
 }: MenuPrimitive.SubmenuRoot.Props) {
   const id = useId();
   const [label, setLabel] = useState("");
-  if (!coarse())
+  if (!coarse()) {
     return (
       <MenuPrimitive.SubmenuRoot {...props}>
         {children}
       </MenuPrimitive.SubmenuRoot>
     );
+  }
   return (
     <Sub.Provider value={{ id, label, setLabel }}>{children}</Sub.Provider>
   );
@@ -148,7 +151,7 @@ function DropdownMenuSubTrigger({
     .trim();
   useEffect(() => sub?.setLabel(words), [sub, words]);
   const chevron = <Icon name="chevron-right" className="ml-auto size-3.5!" />;
-  if (sub && drill)
+  if (sub && drill) {
     return (
       <MenuPrimitive.Item
         closeOnClick={false}
@@ -159,6 +162,7 @@ function DropdownMenuSubTrigger({
         {chevron}
       </MenuPrimitive.Item>
     );
+  }
   return (
     <MenuPrimitive.SubmenuTrigger
       className={cn(row, "data-popup-open:bg-menu-hover", className)}
@@ -174,8 +178,12 @@ function DropdownMenuSubTrigger({
 function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
   const sub = useContext(Sub);
   const drill = useContext(Drilling);
-  if (!sub || !drill) return <MenuContent {...props} />;
-  if (drill.open !== sub.id || !drill.slot) return null;
+  if (!sub || !drill) {
+    return <MenuContent {...props} />;
+  }
+  if (drill.open !== sub.id || !drill.slot) {
+    return null;
+  }
   return createPortal(
     <>
       <MenuPrimitive.Item

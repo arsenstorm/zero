@@ -38,7 +38,9 @@ export function GitSection({
     change({ git: { ...git, ...given } });
   useEffect(() => {
     setKeyTitle(undefined);
-    if (!key || !git.enabled || !git.login) return;
+    if (!key || !git.enabled || !git.login) {
+      return;
+    }
     zero.gitCheck(git.login).then(setKeyTitle, () => setKeyTitle(undefined));
   }, [key, git.enabled, git.login]);
   // The lookup's refusal is the dialog's to say (it stays open on one); the save's, the page's.

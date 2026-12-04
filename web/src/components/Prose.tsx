@@ -33,7 +33,9 @@ type Node = { node?: Hast };
 // Where a link opens is Anchor's to say (lib/links): a pad or a page of Zero's here, another site in a new tab.
 // An attachment's token in a sent message ("[Image #2]", linked by `tokened`): a pill, as the composer showed it.
 function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
-  if (!rest.href?.startsWith(TOKEN)) return <Anchor {...rest} />;
+  if (!rest.href?.startsWith(TOKEN)) {
+    return <Anchor {...rest} />;
+  }
   return (
     <span className="inline-flex items-center gap-1 rounded-md bg-ink/10 px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
       <Icon
@@ -66,8 +68,9 @@ const heading = (Tag: ElementType) =>
       Tag === "h1" &&
       anchors?.fold &&
       rest.children === anchors.fold
-    )
+    ) {
       return null;
+    }
     return (
       <Tag
         id={line ? anchors?.slugs.get(line) : undefined}
@@ -102,8 +105,9 @@ function TaskBox({
   checked,
   ...rest
 }: ComponentProps<"input"> & Node) {
-  if (type !== "checkbox")
+  if (type !== "checkbox") {
     return <input type={type} checked={checked} {...rest} />;
+  }
   return <TickBox checked={!!checked} />;
 }
 // Sized and placed by `task-box` (styles.css). Its edge a ring inside it, not a border: a button's baseline is its
@@ -120,7 +124,7 @@ export function TickBox({
   const mark = checked && (
     <Icon name="check" className="absolute inset-0 m-auto size-3" />
   );
-  if (!tick)
+  if (!tick) {
     return (
       <span
         role="checkbox"
@@ -131,6 +135,7 @@ export function TickBox({
         {mark}
       </span>
     );
+  }
   return (
     <button
       type="button"
@@ -179,12 +184,13 @@ export function Picture({
   );
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (path && !shown)
+    if (path && !shown) {
       zero.image(path, PICTURE_SIDE).then(setShown, () => setFailed(true));
+    }
   }, [path]);
   // Each on a line of its own, one after another set apart as paragraphs are.
   const place = "[[data-picture]+&]:mt-[0.75em]";
-  if (shown)
+  if (shown) {
     return (
       <img
         data-picture
@@ -194,6 +200,7 @@ export function Picture({
         className={`${place} block h-auto max-w-full rounded-lg border border-stroke`}
       />
     );
+  }
   return (
     <span
       data-picture
@@ -226,7 +233,9 @@ function Mention({
   );
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
-    if (name && ready && !zero.state.loops) zero.loopsList().catch(() => {});
+    if (name && ready && !zero.state.loops) {
+      zero.loopsList().catch(() => {});
+    }
   }, [name, ready]);
   return (
     <span

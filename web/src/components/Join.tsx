@@ -36,7 +36,9 @@ export function Join({
     e.preventDefault();
     const typed = String(new FormData(e.currentTarget).get("key") ?? "");
     const wrong = keyProblem(typed);
-    if (wrong) return setError({ way: "key", said: wrong });
+    if (wrong) {
+      return setError({ way: "key", said: wrong });
+    }
     setBusy("key");
     setError(null);
     joinByKey(machine, typed).then(
@@ -53,7 +55,9 @@ export function Join({
   const keyField = useRef<HTMLInputElement>(null);
   const [refused, setRefused] = useState(0);
   useEffect(() => {
-    if (refused) keyField.current?.focus(), keyField.current?.select();
+    if (refused) {
+      keyField.current?.focus(), keyField.current?.select();
+    }
   }, [refused]);
 
   function ask() {
@@ -62,7 +66,9 @@ export function Join({
     setBusy("ask");
     setError(null);
     joinByAsk(machine, setCode, stop.signal).then(into, (e: Error) => {
-      if (!stop.signal.aborted) setError({ way: "ask", said: e.message });
+      if (!stop.signal.aborted) {
+        setError({ way: "ask", said: e.message });
+      }
       setCode(null);
       setBusy(null);
     });

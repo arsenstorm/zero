@@ -500,8 +500,9 @@ const keys = {
 const base64 = (buffer: ArrayBuffer) => {
   const bytes = new Uint8Array(buffer);
   let text = "";
-  for (let at = 0; at < bytes.length; at += 0x8000)
+  for (let at = 0; at < bytes.length; at += 0x8000) {
     text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
   return btoa(text);
 };
 
@@ -591,14 +592,18 @@ export function markWaits(
     ? undefined
     : rows.flatMap((r) => r.team ?? []).find((m) => m.session === id);
   const own = row ? (row.own ?? row.state) : member?.state;
-  if (own === "paused") return "Resume it first";
+  if (own === "paused") {
+    return "Resume it first";
+  }
   if (
     (own === "needsYou" || own === "trouble") &&
     (row ? row.asks : (member?.asks ?? [])).length
-  )
+  ) {
     return "Answer what it asks first";
-  if (mark === "done" && own === "working")
+  }
+  if (mark === "done" && own === "working") {
     return "Not while it works: stop it first";
+  }
   return null;
 }
 const marked = (state: State, id: string, mark: BoardState): Partial<State> =>
@@ -617,8 +622,11 @@ const rough = new Set([
 // A task gone from the board and the list (archived, saved for later), with its workers.
 const without = (state: State, id: string): Partial<State> => {
   const gone = new Set([id]);
-  for (const t of state.tasks)
-    if (t.parent && gone.has(t.parent)) gone.add(t.id);
+  for (const t of state.tasks) {
+    if (t.parent && gone.has(t.parent)) {
+      gone.add(t.id);
+    }
+  }
   return {
     rows: state.rows.filter((r) => !gone.has(r.session)),
     tasks: state.tasks.filter((t) => !gone.has(t.id)),
@@ -701,7 +709,9 @@ const guessed: Record<
       t.id === f.session ? { ...t, parent } : t
     );
     // Under a lead: off the board, onto the lead's team. Its own row when detached is zerod's to make.
-    if (!parent || !row) return { tasks };
+    if (!parent || !row) {
+      return { tasks };
+    }
     const member: Member = {
       session: row.session,
       state: row.own ?? row.state,
@@ -807,7 +817,9 @@ const guessed: Record<
       : {},
   stopLeft: (f) => (state) => {
     const left = state.left?.[f.session];
-    if (!left) return {};
+    if (!left) {
+      return {};
+    }
     const things = f.args?.things
       ? left.things.filter((t) => !f.args.things.includes(t.id))
       : [];
@@ -891,7 +903,7 @@ const guessed: Record<
   }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
   pad: (f) => {
-    if (f.tool === "create")
+    if (f.tool === "create") {
       return (state) =>
         !state.pads || state.pads.pads.some((p) => p.id === f.args.id)
           ? {}
@@ -901,8 +913,10 @@ const guessed: Record<
                 pads: [padOf(f.args), ...state.pads.pads],
               },
             };
-    if (f.tool === "delete" || f.tool === "restore")
+    }
+    if (f.tool === "delete" || f.tool === "restore") {
       return (state) => trashed(state, f.args.pad, f.tool === "delete");
+    }
     const change =
       f.tool === "rename"
         ? { title: f.args.title }
@@ -1009,7 +1023,9 @@ export function workspaceId(name: string, taken: string[]) {
       .replace(/^-+|-+$/g, "")
       .slice(0, 56) || shortId();
   let id = base;
-  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  for (let n = 2; taken.includes(id); n++) {
+    id = `${base}-${n}`;
+  }
   return id;
 }
 
@@ -1109,16 +1125,22 @@ function answered(
       .filter((a) => approval && a.request === approval)
       .map((a) => a.id)
   );
-  if (ask) ids.add(ask);
+  if (ask) {
+    ids.add(ask);
+  }
   const request = approval ?? state.asks.find((a) => a.id === ask)?.request;
-  if (request) ids.add(request);
+  if (request) {
+    ids.add(request);
+  }
   const moved = <T extends { asks?: Waiting[] }>(
     r: T,
     own: BoardState | undefined,
     set: (s: BoardState) => Partial<T>
   ): T => {
     const asks = r.asks?.filter((a) => !ids.has(a.id));
-    if (!asks || asks.length === r.asks?.length) return r;
+    if (!asks || asks.length === r.asks?.length) {
+      return r;
+    }
     return {
       ...r,
       asks,
@@ -1164,10 +1186,11 @@ const runAs = (
     (c.status === "working" ||
       c.status === "waiting" ||
       c.status === "starting");
-  if (c && !busy)
+  if (c && !busy) {
     return {
       conversations: { ...state.conversations, [id]: { ...c, ...change } },
     };
+  }
   const next = (n: BoardRow["next"]) => ({
     ...n,
     ...change,
@@ -1192,10 +1215,14 @@ const runAs = (
 };
 // A pad to the trash, or back from it.
 const trashed = (state: State, id: string, out: boolean): Partial<State> => {
-  if (!state.pads) return {};
+  if (!state.pads) {
+    return {};
+  }
   const from = out ? state.pads.pads : (state.padTrash ?? []);
   const pad = from.find((p) => p.id === id);
-  if (!pad) return {};
+  if (!pad) {
+    return {};
+  }
   const pads = out
     ? state.pads.pads.filter((p) => p.id !== id)
     : [pad, ...state.pads.pads];
@@ -1284,7 +1311,9 @@ class Zero {
       (state, g) => ({ ...state, ...g.change(state) }),
       this.truth
     );
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
 
   // A change shown at once while zerod makes it (rename, pause, archive…): undone if zerod refuses, the refusal passed
@@ -1304,17 +1333,23 @@ class Zero {
     this.guesses = [...this.guesses, guess];
     this.show();
     const drop = () => {
-      if (!this.guesses.includes(guess)) return;
+      if (!this.guesses.includes(guess)) {
+        return;
+      }
       this.guesses = this.guesses.filter((g) => g !== guess);
       this.show();
     };
     return run.then(
       (value) => {
-        if (exact && this.guesses.includes(guess))
+        if (exact && this.guesses.includes(guess)) {
           this.truth = { ...this.truth, ...change(this.truth) };
+        }
         guess.answered = true;
-        if (exact) drop();
-        else setTimeout(drop, 5000);
+        if (exact) {
+          drop();
+        } else {
+          setTimeout(drop, 5000);
+        }
         return value;
       },
       (e) => {
@@ -1343,7 +1378,9 @@ class Zero {
       document.addEventListener("visibilitychange", wake);
       window.addEventListener("online", wake);
     }
-    if (this.socket) return;
+    if (this.socket) {
+      return;
+    }
     // A secret from before keys: no longer proof of anything. That browser pairs again.
     localStorage.removeItem("zero.secret");
     // Bounded: a key IndexedDB never gives back (or fails to) is a try that failed, counted towards the lost line, never
@@ -1362,10 +1399,14 @@ class Zero {
     void Promise.race([read, late]).then(
       ([relay, key]) => {
         clearTimeout(timer);
-        if (this.socket) return;
+        if (this.socket) {
+          return;
+        }
         this.relay = relay;
         this.set({ relayed: relay || checksRelayed() });
-        if (!relay && !key) return this.set({ status: "pairing" });
+        if (!relay && !key) {
+          return this.set({ status: "pairing" });
+        }
         this.key = key;
         this.open().catch(() => {});
       },
@@ -1404,8 +1445,9 @@ class Zero {
     const body = (await response.json().catch(() => ({}))) as {
       error?: string;
     };
-    if (!response.ok)
+    if (!response.ok) {
       throw new Error(body.error ?? "Zero didn't take that code.");
+    }
     await keys.put(key);
     this.key = key;
     this.relay = false;
@@ -1423,8 +1465,9 @@ class Zero {
     this.close();
     this.proved = false;
     // A try after one that failed stays "offline": Reconnecting… holds between tries until the link is back or lost (C-6).
-    if (this.truth.status !== "pairing" && this.truth.status !== "offline")
+    if (this.truth.status !== "pairing" && this.truth.status !== "offline") {
       this.set({ status: "connecting" });
+    }
     const socket = this.relay
       ? (new RemoteSocket() as unknown as WebSocket)
       : new WebSocket(this.url());
@@ -1461,10 +1504,14 @@ class Zero {
         late,
       ]).catch(() => null);
       clearTimeout(timer);
-      if (done || this.socket !== socket) return;
+      if (done || this.socket !== socket) {
+        return;
+      }
       if (done === null || !again) {
         // Given up: said as lost at once (closed() counts this try), not after three more.
-        if (done === false) this.retries = Math.max(this.retries, 3);
+        if (done === false) {
+          this.retries = Math.max(this.retries, 3);
+        }
         // Over the relay, the link itself goes too (remote.ts drop), so Retry makes a new one.
         return socket instanceof RemoteSocket ? socket.drop() : socket.close();
       }
@@ -1525,24 +1572,29 @@ class Zero {
         if (
           this.truth.status !== "ready" ||
           this.truth.tasks.some((t) => t.id === id)
-        )
+        ) {
           return;
+        }
         const { [id]: _gone, ...rest } = this.truth.conversations;
         this.set({ conversations: rest });
       });
     }
-    if (this.truth.later) await this.laterList().catch(() => {});
+    if (this.truth.later) {
+      await this.laterList().catch(() => {});
+    }
     // Pads changed while away: the list again, and the open pad reads itself again.
-    if (this.truth.pads)
+    if (this.truth.pads) {
       await this.padsList().then(
         () => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }),
         () => {}
       );
-    if (this.truth.loops)
+    }
+    if (this.truth.loops) {
       await this.loopsList().then(
         () => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }),
         () => {}
       );
+    }
   }
 
   // The machine's workspaces as read, and the one shown if it is no longer among them (deleted from another device, or
@@ -1554,31 +1606,41 @@ class Zero {
     const shown = this.making.has(this.truth.workspace)
       ? this.truth.workspace
       : shownWorkspace(this.truth.workspace, workspaces);
-    if (shown === this.truth.workspace) return { workspaces };
+    if (shown === this.truth.workspace) {
+      return { workspaces };
+    }
     localStorage.setItem("zero.currentWorkspace", shown);
     return { workspaces, workspace: shown };
   }
 
   private closed(socket: WebSocket) {
-    if (this.socket !== socket) return;
+    if (this.socket !== socket) {
+      return;
+    }
     this.socket = null;
     this.settle();
     // On the Pair screen with no key, there is nothing to try again. With one (its code just taken, then the socket
     // or its load gone), it is a paired browser's lost link: tried again and said, never the form left with no word.
-    if (this.truth.status === "pairing" && !this.key) return;
+    if (this.truth.status === "pairing" && !this.key) {
+      return;
+    }
     this.tryLater();
   }
 
   // Can't reach's Retry: at once. Its tries go on counting, so a Retry while still down keeps the page saying so (and
   // the composer off) rather than flickering back to Reconnecting.
   retryNow() {
-    if (this.truth.status !== "offline") return;
+    if (this.truth.status !== "offline") {
+      return;
+    }
     this.close();
     this.connect();
   }
 
   private close() {
-    if (this.retry) clearTimeout(this.retry);
+    if (this.retry) {
+      clearTimeout(this.retry);
+    }
     const socket = this.socket;
     this.socket = null;
     // Its close comes after it's no longer this.socket, so closed() won't: what waits on it is settled here.
@@ -1590,8 +1652,9 @@ class Zero {
   private settle() {
     this.authed?.reject(new Error("Zero closed the connection"));
     this.authed = null;
-    for (const { reject } of this.waiting.values())
+    for (const { reject } of this.waiting.values()) {
       reject(new Error("Zero closed the connection"));
+    }
     this.waiting.clear();
   }
 
@@ -1617,7 +1680,9 @@ class Zero {
   // An op for zerod; one whose outcome is known (guessed) shows it at once. A shared read with no fields joins the one
   // in flight: the page's parts asking as they mount get one answer.
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
-    if (shared.has(op) && !Object.keys(fields).length) return this.read(op);
+    if (shared.has(op) && !Object.keys(fields).length) {
+      return this.read(op);
+    }
     const change = guessed[op]?.(fields);
     return change
       ? this.guess(change, this.request(op, fields), !rough.has(op))
@@ -1628,7 +1693,9 @@ class Zero {
   private reads = new Map<string, Promise<unknown>>();
   private read(op: string, fresh = false) {
     const going = this.reads.get(op);
-    if (going && !fresh) return going;
+    if (going && !fresh) {
+      return going;
+    }
     const read = this.request(op);
     this.reads.set(op, read);
     const done = () =>
@@ -1638,11 +1705,14 @@ class Zero {
   }
 
   request(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
-    if (!quiet.has(op)) this.reads.clear();
+    if (!quiet.has(op)) {
+      this.reads.clear();
+    }
     const socket = this.socket;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
-    if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved)
+    if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) {
       return Promise.reject(new Error("Not connected to Zero"));
+    }
     const id = ++this.next;
     socket.send(JSON.stringify({ ...fields, op, id }));
     return new Promise((resolve, reject) =>
@@ -1657,25 +1727,36 @@ class Zero {
     } catch {
       return;
     }
-    if (message.event === "challenge")
+    if (message.event === "challenge") {
       return void this.prove(message.challenge);
-    if (typeof message.event === "string") return this.event(message);
+    }
+    if (typeof message.event === "string") {
+      return this.event(message);
+    }
     const waiting = this.waiting.get(message.id);
-    if (!waiting) return;
+    if (!waiting) {
+      return;
+    }
     this.waiting.delete(message.id);
-    if (message.ok) waiting.resolve(message.result ?? null);
-    else waiting.reject(new Error(message.error ?? "Zero refused the request"));
+    if (message.ok) {
+      waiting.resolve(message.result ?? null);
+    } else {
+      waiting.reject(new Error(message.error ?? "Zero refused the request"));
+    }
   }
 
   private async prove(challenge: string) {
     const socket = this.socket;
     const key = this.key;
-    if (!socket || !key) return socket?.close();
+    if (!socket || !key) {
+      return socket?.close();
+    }
     const signature = await sign(key, String(challenge));
-    if (this.socket === socket)
+    if (this.socket === socket) {
       socket.send(
         JSON.stringify({ op: "auth", key: key.publicKey, signature })
       );
+    }
   }
 
   private event(message: Record<string, any>) {
@@ -1693,7 +1774,9 @@ class Zero {
         // joined one too, so its mark stays). Or a browser forgotten (remote-link.ts): its pairing went, said here, not
         // as a key lost.
         if (this.relay) {
-          if (message.error === FORGOTTEN) localStorage.removeItem(JOINED);
+          if (message.error === FORGOTTEN) {
+            localStorage.removeItem(JOINED);
+          }
           this.relay = false;
           this.set({ relayed: false });
           this.set({
@@ -1718,8 +1801,9 @@ class Zero {
       case "board": {
         const rows: BoardRow[] = message.rows ?? [];
         // The first, while load() waits for it: it sets the board with the list it asked beside it.
-        if (this.firstBoard)
+        if (this.firstBoard) {
           return void (this.firstBoard(rows), (this.firstBoard = null));
+        }
         this.set({ rows });
         // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
         // the list again, for names and leads.
@@ -1742,7 +1826,9 @@ class Zero {
         );
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
-        if (this.truth.tasks.some((t) => t.device)) this.relist();
+        if (this.truth.tasks.some((t) => t.device)) {
+          this.relist();
+        }
         return void (this.truth.devices && this.loadDevices().catch(() => {}));
       case "browsers":
         return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
@@ -1822,8 +1908,9 @@ class Zero {
   // zerod's newest page of a conversation. Held as a window (newer > 0), the window stays: only the rest is taken.
   private fresh(conversation: Conversation, earlier: number) {
     const held = this.truth.conversations[conversation.id];
-    if (!held || !this.truth.newer[conversation.id])
+    if (!held || !this.truth.newer[conversation.id]) {
       return this.keep(conversation, earlier);
+    }
     this.set({
       conversations: {
         ...this.truth.conversations,
@@ -1848,8 +1935,9 @@ class Zero {
     // Not going on from what was held (a gap while away, a rewind's cut): the kept outline may miss marks, so it's read
     // again. outline.ts extend takes the items held as unbroken since it was read.
     const newest = held?.items.at(-1)?.id;
-    if (!newest || !conversation.items.some((i) => i.id === newest))
+    if (!newest || !conversation.items.some((i) => i.id === newest)) {
       this.outlines.delete(conversation.id);
+    }
     const sent = new Set(
       conversation.items.map((i) =>
         i.kind.type === "user" ? i.kind.sent : undefined
@@ -1868,27 +1956,34 @@ class Zero {
   // One change to a conversation held here, in order; a gap fetches it again.
   private change(session: string, seq: number, change: Record<string, any>) {
     const held = this.truth.conversations[session];
-    if (!held) return;
+    if (!held) {
+      return;
+    }
     // Archived (here, from another device, or put away by Zero): it's no longer here to show.
     if (change.type === "archived") {
       const { [session]: _gone, ...rest } = this.truth.conversations;
       return this.set({ conversations: rest });
     }
-    if (seq <= held.seq) return;
-    if (seq !== held.seq + 1) return void this.recent(session);
+    if (seq <= held.seq) {
+      return;
+    }
+    if (seq !== held.seq + 1) {
+      return void this.recent(session);
+    }
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
     if (
       change.type === "unrewound" ||
       (change.type === "rewound" &&
         !held.items.some((i) => i.id === change.before))
-    )
+    ) {
       return void this.toLatest(session);
+    }
     // Held as a window: an item past it isn't drawn; it counts as one more below.
     if (
       this.truth.newer[session] &&
       change.type === "item" &&
       !held.items.some((i) => i.id === change.item.id)
-    )
+    ) {
       return this.set({
         conversations: {
           ...this.truth.conversations,
@@ -1899,8 +1994,10 @@ class Zero {
           [session]: this.truth.newer[session] + 1,
         },
       });
-    if (change.type === "rewound")
+    }
+    if (change.type === "rewound") {
       this.set({ newer: { ...this.truth.newer, [session]: 0 } });
+    }
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.truth.earlier[session] ?? 0);
   }
@@ -1917,8 +2014,9 @@ class Zero {
       this.truth.newer[session] ||
       this.told.get(session) === answer ||
       this.truth.status !== "ready"
-    )
+    ) {
       return;
+    }
     this.told.set(session, answer);
     // Refused (another Mac's task, as an older zerod answers), it isn't asked again for this answer.
     this.call("seen", { session, answer }).catch(() => {});
@@ -1927,13 +2025,16 @@ class Zero {
 
   // A task opened: its latest items, and how many came before.
   async recent(session: string) {
-    if (!(await this.ready(session))) return;
+    if (!(await this.ready(session))) {
+      return;
+    }
     const result = (await this.call("recent", { session })) as {
       conversation: Conversation;
       earlier?: number;
     };
-    if (result?.conversation)
+    if (result?.conversation) {
       this.fresh(result.conversation, result.earlier ?? 0);
+    }
   }
 
   // Back to the conversation's end from a window: its newest page in place of what's held.
@@ -1950,7 +2051,9 @@ class Zero {
       later: number;
     };
     const held = this.truth.conversations[session];
-    if (!held || !got?.items.length) return;
+    if (!held || !got?.items.length) {
+      return;
+    }
     this.set({
       conversations: {
         ...this.truth.conversations,
@@ -1965,14 +2068,18 @@ class Zero {
   async loadLater(session: string) {
     const last = this.truth.conversations[session]?.items.at(-1);
     const before = this.truth.newer[session];
-    if (!last || !before) return;
+    if (!last || !before) {
+      return;
+    }
     const got = (await this.call("window", {
       session,
       after: last.id,
       limit: 40,
     })) as { items: Item[]; later: number };
     const now = this.truth.conversations[session];
-    if (!now || now.items.at(-1)?.id !== last.id) return;
+    if (!now || now.items.at(-1)?.id !== last.id) {
+      return;
+    }
     const known = new Set(now.items.map((i) => i.id));
     this.set({
       conversations: {
@@ -1997,7 +2104,9 @@ class Zero {
   // Only items [from, to) kept: what's let go is counted as earlier and later, read again as the page scrolls to it.
   trim(session: string, from: number, to: number) {
     const held = this.truth.conversations[session];
-    if (!held || (from <= 0 && to >= held.items.length)) return;
+    if (!held || (from <= 0 && to >= held.items.length)) {
+      return;
+    }
     this.set({
       conversations: {
         ...this.truth.conversations,
@@ -2017,8 +2126,9 @@ class Zero {
   // A task's page left: it keeps its newest page, as when it was opened, and its rail is read again next time.
   leave(session: string) {
     this.outlines.delete(session);
-    if (this.truth.newer[session])
+    if (this.truth.newer[session]) {
       return void this.toLatest(session).catch(() => {});
+    }
     const items = this.truth.conversations[session]?.items.length ?? 0;
     this.trim(session, items - RECENT, items);
   }
@@ -2028,7 +2138,9 @@ class Zero {
   async loadEarlier(session: string, landing?: () => void, from?: string) {
     const held = this.truth.conversations[session];
     const first = held?.items[0];
-    if (!first || !this.truth.earlier[session]) return;
+    if (!first || !this.truth.earlier[session]) {
+      return;
+    }
     const page =
       ((await this.call("items", {
         session,
@@ -2037,7 +2149,9 @@ class Zero {
         limit: 40,
       })) as Item[]) ?? [];
     const now = this.truth.conversations[session];
-    if (!now || now.items[0]?.id !== first.id) return;
+    if (!now || now.items[0]?.id !== first.id) {
+      return;
+    }
     const known = new Set(now.items.map((i) => i.id));
     const older = page.filter((i) => !known.has(i.id));
     landing?.();
@@ -2132,8 +2246,9 @@ class Zero {
       () => true,
       () => false
     );
-    if (taken)
+    if (taken) {
       this.set({ queuing: this.truth.queuing.filter((q) => q.id !== item) });
+    }
     return taken;
   }
   // A queued message sent now, into the turn under way: out of the queue from the click, back in it if zerod has it
@@ -2144,7 +2259,9 @@ class Zero {
       this.set({
         steering: this.truth.steering.filter((id) => id !== item.id),
       });
-    if (!(await this.unqueue(session, item.id))) return done();
+    if (!(await this.unqueue(session, item.id))) {
+      return done();
+    }
     try {
       await this.send(session, item.text, item.images, [], item.id);
     } finally {
@@ -2192,7 +2309,9 @@ class Zero {
       )
       .then((result) => {
         const session = (result as { session?: string } | null)?.session;
-        if (!session) throw new Error("Zero started no task");
+        if (!session) {
+          throw new Error("Zero started no task");
+        }
         return session;
       });
     this.make(id, started, (session) => session);
@@ -2206,20 +2325,22 @@ class Zero {
     const bytes = async (from = 0, to = file.size) =>
       base64(await file.slice(from, to).arrayBuffer());
     const there = device ? { device } : {};
-    if (file.size <= 10_000_000)
+    if (file.size <= 10_000_000) {
       return (await this.call("upload", {
         name: file.name,
         data: await bytes(),
         ...there,
       })) as string;
+    }
     const upload = crypto.randomUUID();
-    for (let at = 0; at < file.size; at += PART)
+    for (let at = 0; at < file.size; at += PART) {
       await this.call("uploadPart", {
         upload,
         at,
         data: await bytes(at, at + PART),
         ...there,
       });
+    }
     return (await this.call("uploadDone", {
       upload,
       size: file.size,
@@ -2247,7 +2368,9 @@ class Zero {
       });
       got.catch(() => this.pictures.delete(key));
       this.pictures.set(key, got);
-    } else this.see(key, this.seen.get(key));
+    } else {
+      this.see(key, this.seen.get(key));
+    }
     return got;
   }
   private pictures = new Map<string, Promise<string>>();
@@ -2264,9 +2387,13 @@ class Zero {
         this.truth.tasks.map((t) => t.device).filter((k): k is string => !!k)
       ),
     ];
-    if (!keys.length) return;
-    if (!this.truth.devices) this.loadDevices().catch(() => {});
-    for (const key of keys.filter((k) => !this.truth.macSpaces?.[k]))
+    if (!keys.length) {
+      return;
+    }
+    if (!this.truth.devices) {
+      this.loadDevices().catch(() => {});
+    }
+    for (const key of keys.filter((k) => !this.truth.macSpaces?.[k])) {
       this.call("workspaces", { device: key }).then(
         (got) =>
           this.set({
@@ -2277,9 +2404,12 @@ class Zero {
           }),
         () => {}
       );
+    }
   }
   private relist() {
-    if (this.listing) return void (this.again = true);
+    if (this.listing) {
+      return void (this.again = true);
+    }
     this.listing = this.call("list", { macs: true })
       .then(
         (tasks) => (
@@ -2290,7 +2420,9 @@ class Zero {
       .finally(() => {
         this.listing = null;
         // Changed again while it was asked: the list may have missed it.
-        if (this.again) (this.again = false), this.relist();
+        if (this.again) {
+          (this.again = false), this.relist();
+        }
       });
   }
   // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
@@ -2302,9 +2434,12 @@ class Zero {
   }
   // Kept as the newest seen; past PICTURES bytes the least recently seen go, fetched again if shown again.
   private see(key: string, url: string | undefined) {
-    if (url === undefined) return;
-    for (const gone of seeAgain(this.seen, key, url, PICTURES))
+    if (url === undefined) {
+      return;
+    }
+    for (const gone of seeAgain(this.seen, key, url, PICTURES)) {
       this.pictures.delete(gone);
+    }
   }
   // Each image as this page already has it, by side and path: fetched, or the preview it was sent with. Drawn from
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
@@ -2317,17 +2452,23 @@ class Zero {
       picked?.kind === "run" &&
       (option === 0 ||
         picked.options[option] === "Run, and allow the same for this task")
-    )
+    ) {
       this.keepRun(ask);
+    }
     return this.answering(ask, this.call("choose", { ask, option }), true);
   };
   // An answer's card goes at once (zero.guess); refused, it comes back saying why.
   private answering<T>(id: string, run: Promise<T>, held = false) {
-    if (held) this.held = id;
-    if (this.truth.answerRefused?.[id])
+    if (held) {
+      this.held = id;
+    }
+    if (this.truth.answerRefused?.[id]) {
       this.set({ answerRefused: { ...this.truth.answerRefused, [id]: "" } });
+    }
     return run.catch((e) => {
-      if (this.held === id) this.held = null;
+      if (this.held === id) {
+        this.held = null;
+      }
       this.set({
         answerRefused: { ...this.truth.answerRefused, [id]: errorText(e) },
       });
@@ -2339,8 +2480,12 @@ class Zero {
   // Esc after an answer: false when there's none still held. A run's card isn't kept once it's back to waiting.
   takeBack = () => {
     const ask = this.held;
-    if (!ask || this.state.asks.find((a) => a.id === ask)?.state !== "pending")
+    if (
+      !ask ||
+      this.state.asks.find((a) => a.id === ask)?.state !== "pending"
+    ) {
       return false;
+    }
     this.held = null;
     this.putAway(ask);
     void this.call("takeBack", { ask }).catch(() => {});
@@ -2348,8 +2493,9 @@ class Zero {
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });
   private keepRun(ask: string) {
-    if (!this.truth.ran.includes(ask))
+    if (!this.truth.ran.includes(ask)) {
       this.set({ ran: [...this.truth.ran, ask] });
+    }
   }
   // A run's pick taken back: its card is the waiting one again.
   putAway = (ask: string) =>
@@ -2366,7 +2512,9 @@ class Zero {
   interrupt = (session: string) => this.call("interrupt", { session });
   // An agent's models, asked for once (again after a failure).
   models(provider: Provider) {
-    if (this.truth.models[provider]) return;
+    if (this.truth.models[provider]) {
+      return;
+    }
     this.set({ models: { ...this.truth.models, [provider]: asking } });
     const op =
       provider === "claude"
@@ -2668,7 +2816,9 @@ class Zero {
   loadSettings = async () => {
     const read = ++this.settingsRead;
     const settings = ((await this.call("settings")) as ZeroSettings) ?? {};
-    if (read === this.settingsRead) this.set({ settings });
+    if (read === this.settingsRead) {
+      this.set({ settings });
+    }
   };
   // Only what changed: zerod keeps every field not given. The write switches are kept apart by zerod, set the same way.
   configure = async (change: SettingsChange) => {
@@ -2882,15 +3032,19 @@ export function apply(
     }
     case "delta": {
       const items = c.items.map((i) => {
-        if (i.id !== change.item) return i;
+        if (i.id !== change.item) {
+          return i;
+        }
         const k = i.kind;
-        if (k.type === "command")
+        if (k.type === "command") {
           return { ...i, kind: { ...k, output: k.output + change.text } };
-        if ("text" in k)
+        }
+        if ("text" in k) {
           return {
             ...i,
             kind: { ...k, text: k.text + change.text } as ItemKind,
           };
+        }
         return i;
       });
       return { ...c, items };
@@ -2916,10 +3070,14 @@ export function seeAgain(
   seen.delete(key);
   seen.set(key, url);
   let size = 0;
-  for (const v of seen.values()) size += v.length;
+  for (const v of seen.values()) {
+    size += v.length;
+  }
   const gone: string[] = [];
   for (const [k, v] of seen) {
-    if (size <= cap || k === key) break;
+    if (size <= cap || k === key) {
+      break;
+    }
     seen.delete(k);
     size -= v.length;
     gone.push(k);
@@ -2950,7 +3108,9 @@ export const answersHere = (
   ask: Pick<Ask, "createdAt">,
   s: Pick<State, "relayed" | "pairedAt">
 ) => {
-  if (!s.relayed) return true;
+  if (!s.relayed) {
+    return true;
+  }
   const asked = Date.parse(ask.createdAt ?? "") / 1000;
   return s.pairedAt != null && s.pairedAt < Math.floor(asked);
 };
@@ -2976,8 +3136,9 @@ export const zero = new Zero();
 
 // A hot update would make a second Zero that nothing connects, and every page it re-imports would read that one:
 // skeletons for good, no line saying why. The page loads again instead. The server's own copy (SSR) has no page.
-if (import.meta.hot && typeof window !== "undefined")
+if (import.meta.hot && typeof window !== "undefined") {
   import.meta.hot.accept(() => location.reload());
+}
 // What a failed call says: zero.call rejects with zerod's error.
 export const errorText = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
@@ -3038,7 +3199,9 @@ export function placeOf(
     lead && steps < 50;
     lead = parent(lead), steps++
   ) {
-    if (!parent(lead)) return { lead, holder };
+    if (!parent(lead)) {
+      return { lead, holder };
+    }
     holder = lead;
   }
   return null;

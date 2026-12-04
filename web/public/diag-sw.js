@@ -4,6 +4,8 @@ let held = null;
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("message", (event) => {
   const port = event.ports[0];
-  if (event.data && "put" in event.data) held = event.data.put;
+  if (event.data && "put" in event.data) {
+    held = event.data.put;
+  }
   port.postMessage({ held });
 });

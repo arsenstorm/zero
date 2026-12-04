@@ -50,7 +50,9 @@ export function openTargets(
   wait = 300
 ): Promise<OpenTarget[]> {
   const kept = read.get(session);
-  if (kept) return kept;
+  if (kept) {
+    return kept;
+  }
   // An answer that doesn't come doesn't hold the menu: none this time, asked again the next.
   let answered = false;
   const late = new Promise<OpenTarget[]>((resolve) =>

@@ -35,7 +35,9 @@ export const moved = (ordered: Device[], key: string, by: -1 | 1) => {
   const keys = ordered.map((d) => d.key);
   const at = keys.indexOf(key);
   const to = at + by;
-  if (at < 0 || to < 0 || to >= keys.length) return keys;
+  if (at < 0 || to < 0 || to >= keys.length) {
+    return keys;
+  }
   [keys[at], keys[to]] = [keys[to], keys[at]];
   return keys;
 };

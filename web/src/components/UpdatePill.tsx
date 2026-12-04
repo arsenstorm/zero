@@ -9,7 +9,9 @@ const title = "A newer version of Zero is ready: load it";
 
 /** In the rail's foot, above the accounts' ring: its room is the rail's own, so nothing moves when it comes. */
 export function RailUpdate() {
-  if (!useUpdate()) return null;
+  if (!useUpdate()) {
+    return null;
+  }
   return (
     <SidebarMenuButton
       size="rail"
@@ -23,7 +25,9 @@ export function RailUpdate() {
 }
 
 export function UpdatePill({ className = "" }: { className?: string }) {
-  if (!useUpdate()) return null;
+  if (!useUpdate()) {
+    return null;
+  }
   return (
     <button
       type="button"

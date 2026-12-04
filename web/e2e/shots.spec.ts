@@ -83,7 +83,9 @@ test("screens", async ({ page }) => {
   if (test.info().project.name === "phone") {
     await expect(page.getByLabel("Search models")).not.toBeFocused();
     await page.getByLabel("Search models").click();
-  } else await expect(page.getByLabel("Search models")).toBeFocused();
+  } else {
+    await expect(page.getByLabel("Search models")).toBeFocused();
+  }
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(agent).toHaveText("Sonnet 5.5");
@@ -100,7 +102,9 @@ test("screens", async ({ page }) => {
   ).toBe("solid");
   await agent.click();
   await page.getByRole("option", { name: "Opus 5.5" }).click();
-  if (phone) await page.mouse.click(5, 5);
+  if (phone) {
+    await page.mouse.click(5, 5);
+  }
   await expect(list).toBeHidden();
   await expect(agent).toHaveText("Opus 5.5");
   // Permissions: each choice with what it means under it; Unrestricted shows orange on its button.
@@ -407,11 +411,12 @@ test("screens", async ({ page }) => {
 // The workspace a task is in, shown from the rail on a wider screen (its sidebar lists that workspace's tasks only); a
 // phone has no rail and lists them all.
 async function showWorkspace(page: Page, name: string) {
-  if (test.info().project.name !== "phone")
+  if (test.info().project.name !== "phone") {
     await page
       .getByRole("navigation", { name: "Places" })
       .getByRole("button", { name, exact: true })
       .click();
+  }
 }
 
 async function openTask(page: Page, name: RegExp, workspace: string) {
@@ -529,8 +534,9 @@ test("accounts", async ({ page }) => {
     const server = socket.connectToServer();
     server.onMessage((message) => {
       const parsed = JSON.parse(String(message));
-      if (parsed.result?.signins)
+      if (parsed.result?.signins) {
         parsed.result = { ...parsed.result, signins: [], defaults: {} };
+      }
       socket.send(JSON.stringify(parsed));
     });
   });
@@ -602,10 +608,11 @@ test("settings", async ({ page, isMobile }) => {
   if (isMobile) {
     await expect(page.getByRole("list", { name: "Settings" })).toBeVisible();
     await shot(page, "settings");
-  } else
+  } else {
     await expect(
       page.getByRole("navigation", { name: "Settings" })
     ).toBeVisible();
+  }
   const dialog = page.getByRole("dialog");
   for (const name of [
     "inbox",
@@ -623,10 +630,12 @@ test("settings", async ({ page, isMobile }) => {
       page.getByRole("main").getByRole("list").first()
     ).toBeVisible();
     // Inbox's Notifications don't wait on zerod: its Answers do.
-    if (name === "inbox")
+    if (name === "inbox") {
       await expect(page.getByText("Undo an answer")).toBeVisible();
-    if (name === "agents")
+    }
+    if (name === "agents") {
       await page.getByRole("button", { name: "Show" }).click();
+    }
     await shot(page, `settings-${name}`);
   }
   // Notifications in each of Chrome's answers (headless Chromium says "denied" whatever it's granted, so it's stood in
@@ -689,14 +698,16 @@ test("inbox-allow", async ({ page }) => {
   await page.getByRole("button", { name: "Pair" }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   const heading = inbox.getByRole("heading", { name: title });
-  if (!(await heading.isVisible().catch(() => false)))
+  if (!(await heading.isVisible().catch(() => false))) {
     await inbox.getByRole("button", { name: title }).last().click();
+  }
   await expect(heading).toBeVisible();
   await shot(page, "inbox-allow");
   await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
   await page.reload();
-  if (!(await heading.isVisible().catch(() => false)))
+  if (!(await heading.isVisible().catch(() => false))) {
     await inbox.getByRole("button", { name: title }).last().click();
+  }
   await expect(
     inbox.getByText("Answer this in Zero on the machine itself.")
   ).toBeVisible();
@@ -706,14 +717,16 @@ test("inbox-allow", async ({ page }) => {
   const now = (await (await fetch(`${mock}/now`)).json()).now;
   await page.clock.setFixedTime(now + 301_000);
   await page.reload();
-  if (!(await heading.isVisible().catch(() => false)))
+  if (!(await heading.isVisible().catch(() => false))) {
     await inbox.getByRole("button", { name: title }).last().click();
+  }
   await expect(inbox.getByRole("timer")).toHaveText("Ended");
   await shot(page, "inbox-allow-ended");
   await page.clock.setFixedTime(now);
   await page.reload();
-  if (!(await heading.isVisible().catch(() => false)))
+  if (!(await heading.isVisible().catch(() => false))) {
     await inbox.getByRole("button", { name: title }).last().click();
+  }
   await inbox.getByRole("button", { name: "Don't allow" }).click();
   await expect(heading).toHaveCount(0);
 });
@@ -731,7 +744,9 @@ test("pads", async ({ page, isMobile }) => {
   await expect(
     list.getByRole("link", { name: "Launch plan", exact: true })
   ).toBeVisible();
-  if (isMobile) await shot(page, "pads-list");
+  if (isMobile) {
+    await shot(page, "pads-list");
+  }
   await list.getByRole("link", { name: "Launch plan", exact: true }).click();
   const article = page.getByRole("main").locator("article");
   await expect(article.getByText("Who reviews the copy?")).toBeVisible();
@@ -741,7 +756,9 @@ test("pads", async ({ page, isMobile }) => {
   await shot(page, "pads-edit");
   await article.getByRole("button", { name: "Done" }).click();
   // Search with nothing found.
-  if (isMobile) await page.goto("/pads");
+  if (isMobile) {
+    await page.goto("/pads");
+  }
   await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
   await expect(list.getByText("No matches")).toBeVisible();
   await shot(page, "pads-search-none");
@@ -811,7 +828,9 @@ test("pads long", async ({ page, isMobile }) => {
   await expect(article.getByLabel("Markdown")).toBeFocused();
   await shot(page, "pads-long-edit");
   await article.getByRole("button", { name: "Done" }).click();
-  if (isMobile) return;
+  if (isMobile) {
+    return;
+  }
   const edge = page.getByRole("separator", { name: "Sidebar width" });
   await edge.press("Enter");
   await edge.blur();
@@ -835,10 +854,13 @@ async function answers(
         reply.result && typeof reply.result === "object"
           ? (reply.result as Record<string, unknown>)
           : null;
-      if (!result || !("pads" in result || "sections" in result))
+      if (!result || !("pads" in result || "sections" in result)) {
         return ws.send(message);
+      }
       const changed = change(result);
-      if (changed) ws.send(JSON.stringify({ ...reply, result: changed }));
+      if (changed) {
+        ws.send(JSON.stringify({ ...reply, result: changed }));
+      }
     });
   });
 }
@@ -870,12 +892,13 @@ test("pads empty", async ({ page, isMobile }) => {
   await shot(page, "pads-empty");
   trash = [trashed];
   await page.reload();
-  if (isMobile)
+  if (isMobile) {
     await expect(page.getByRole("button", { name: "Trash" })).toBeDisabled();
-  else
+  } else {
     await expect(
       page.getByRole("heading", { name: "No scratchpads", exact: true })
     ).toBeVisible();
+  }
   await shot(page, "pads-trash-only");
 });
 
@@ -960,7 +983,9 @@ test("network", async ({ page, isMobile }) => {
         ).json()
       ).result.conversation.queue?.map((q: { text: string }) => q.text);
     await expect.poll(queued).toContain("Ship it when the checks pass.");
-    if (isMobile) await page.goBack();
+    if (isMobile) {
+      await page.goBack();
+    }
     await tasks
       .getByRole("list", { name: "Studio", exact: true })
       .getByRole("link", { name: /Render the launch video/ })

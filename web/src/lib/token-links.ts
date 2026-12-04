@@ -11,11 +11,13 @@ const KINDS: [Kind, string][] = [
 ];
 export function tokened(text: string) {
   let out = text;
-  for (const n of namedIn(text))
-    for (const [kind, end] of KINDS)
+  for (const n of namedIn(text)) {
+    for (const [kind, end] of KINDS) {
       out = out.replaceAll(
         tokenOf(n, kind),
         `[${tokenOf(n, kind).slice(1, -1)}](${TOKEN}${n}${end})`
       );
+    }
+  }
   return out;
 }

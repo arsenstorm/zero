@@ -7,8 +7,9 @@ export function glide(el: HTMLElement | null | undefined): () => void {
     !el ||
     distance <= 0 ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
-  )
+  ) {
     return () => {};
+  }
   // text-indent moves the line under the element's own clip, with no wrapper to add; the ellipsis gives way to a fade.
   // Its start fades too once the name has left it (from a twentieth of the way).
   const end = "#000 calc(100% - 14px), transparent)";

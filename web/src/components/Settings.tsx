@@ -175,11 +175,12 @@ function useAccountLine() {
   const served = useAccountServed();
   const [line, setLine] = useState<string>();
   useEffect(() => {
-    if (served)
+    if (served) {
       session().then(
         (s) => setLine(s?.user.email ?? "Not signed in"),
         () => setLine("Zero account")
       );
+    }
   }, [served]);
   return served ? (line ?? accountPage.title) : null;
 }
@@ -243,16 +244,18 @@ function useSearch() {
       : pressed(e, keys.searchBefore.chord)
         ? -1
         : 0;
-    if (step)
+    if (step) {
       setAt(
         Math.max(
           0,
           Math.min(results.length - 1, results.indexOf(picked) + step)
         )
       );
-    else if (pressed(e, keys.searchOpen.chord) && picked)
+    } else if (pressed(e, keys.searchOpen.chord) && picked) {
       void navigate({ to: picked.page, hash: slug(picked.title) });
-    else return;
+    } else {
+      return;
+    }
     e.preventDefault();
   };
   return {
@@ -425,13 +428,16 @@ export function Said({
   error?: string | null;
   retry?: () => void;
 }) {
-  if (!error) return null;
-  if (!retry)
+  if (!error) {
+    return null;
+  }
+  if (!retry) {
     return (
       <p role="alert" className="text-sm text-red">
         {error}
       </p>
     );
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-red">
       <span role="alert" className="min-w-0 text-pretty">
@@ -500,8 +506,9 @@ function useLit(anchor: string | undefined, also?: string[]) {
   );
   const lit = !!anchor && (hash === anchor || !!also?.includes(hash));
   useEffect(() => {
-    if (lit)
+    if (lit) {
       document.getElementById(anchor!)?.scrollIntoView({ block: "center" });
+    }
   }, [lit, anchor]);
   return lit;
 }
@@ -632,9 +639,13 @@ export function InlineName({
   // Once: Return ends it, and the field's blur as it goes would end it again.
   const ended = useRef(false);
   const finish = (keep: boolean) => {
-    if (ended.current) return;
+    if (ended.current) {
+      return;
+    }
     ended.current = true;
-    if (keep && name.trim() && name.trim() !== value) save(name.trim());
+    if (keep && name.trim() && name.trim() !== value) {
+      save(name.trim());
+    }
     done();
   };
   return (
@@ -646,8 +657,11 @@ export function InlineName({
       onChange={(e) => setName(e.target.value)}
       onBlur={() => finish(true)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") finish(true);
-        else if (e.key === "Escape") e.preventDefault(), finish(false);
+        if (e.key === "Enter") {
+          finish(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault(), finish(false);
+        }
       }}
       ref={input}
       autoComplete="off"
@@ -746,7 +760,9 @@ export function TextSetting({
   // Refused, what was typed stays in the field (the guess undone would put the kept value back over it), to send again.
   const done = async () => {
     const typed = text.trim();
-    if (typed !== kept && !(await save(typed))) setText(typed);
+    if (typed !== kept && !(await save(typed))) {
+      setText(typed);
+    }
   };
   return (
     <input
@@ -773,7 +789,9 @@ export function useSettings() {
   const read = () =>
     void outcome(zero.loadSettings(), "read the settings", setError);
   useEffect(() => {
-    if (status === "ready") read();
+    if (status === "ready") {
+      read();
+    }
   }, [status]);
   /** Whether zerod took it: its refusal is the page's error. */
   const change = (given: SettingsChange) =>
@@ -850,7 +868,9 @@ function NotificationsSection() {
     unsupported: "This browser can't show notifications.",
   };
   const change = (on: boolean) => {
-    if (permission !== "ask") return turn(on);
+    if (permission !== "ask") {
+      return turn(on);
+    }
     setAsking(true);
     allow().finally(() => setAsking(false));
   };
@@ -901,7 +921,9 @@ function Agents({
   const [advanced, setAdvanced] = useState(false);
   const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
-    if (advancedRows.includes(hash)) setAdvanced(true);
+    if (advancedRows.includes(hash)) {
+      setAdvanced(true);
+    }
   }, [hash]);
   const [thresholds, setThresholds] = useState(false);
   const stuck = stuckOf(settings);
@@ -1046,14 +1068,18 @@ function CompactWindow({
   const [text, setText] = useState("");
   const typed = other || (kept > 0 && !compactSizes.includes(kept));
   useEffect(() => {
-    if (kept > 0 && !compactSizes.includes(kept)) setText(`${kept / 1000}k`);
+    if (kept > 0 && !compactSizes.includes(kept)) {
+      setText(`${kept / 1000}k`);
+    }
   }, [kept]);
   // Not a size: marked, with what one is, so it isn't taken for saved.
   const [wrong, setWrong] = useState(false);
   const done = () => {
     const size = tokens(text);
     setWrong(!!text.trim() && !size);
-    if (size && size !== kept) save(size);
+    if (size && size !== kept) {
+      save(size);
+    }
   };
   return (
     // With its field, under the row's name on a phone: beside it, the name is cut to a few letters.
@@ -1089,7 +1115,9 @@ function CompactWindow({
         ]}
         onChange={(chosen) => {
           setOther(chosen === -1);
-          if (chosen !== -1) save(chosen);
+          if (chosen !== -1) {
+            save(chosen);
+          }
         }}
       />
     </div>
@@ -1218,7 +1246,9 @@ export function WorkspacesSettings() {
   // The projects' read refused: said, and no list drawn (not "None yet", which it doesn't know).
   const [noProjects, setNoProjects] = useState(false);
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     setNoProjects(false);
     zero
       .projectFolders()
@@ -1367,7 +1397,9 @@ function useConnections() {
     );
   const read = () => void run("read the connections", zero.loadIntegrations());
   useEffect(() => {
-    if (status === "ready") read();
+    if (status === "ready") {
+      read();
+    }
   }, [status]);
   // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
   return {
@@ -1425,7 +1457,9 @@ function AgentWrites({
       (said) => said && zero.fail(said)
     );
   // The settings' read refused: said, with Try again, in place of a switch that can't say why it is off.
-  if (retry) return <Said error={error} retry={retry} />;
+  if (retry) {
+    return <Said error={error} retry={retry} />;
+  }
   return (
     <Section title="Agents">
       <Row title={title} detail="Each needs your approval.">
@@ -1518,7 +1552,9 @@ export function LinearSettings() {
   const [waiting, setWaiting] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
   useEffect(() => {
-    if (!waiting || integrations?.linear) return setWaiting(null);
+    if (!waiting || integrations?.linear) {
+      return setWaiting(null);
+    }
     const again = setInterval(
       () => zero.loadIntegrations().catch(() => {}),
       2000
@@ -1527,9 +1563,13 @@ export function LinearSettings() {
     return () => (clearInterval(again), clearTimeout(enough));
   }, [waiting, integrations?.linear]);
   async function connect() {
-    if (waiting) return openTab(waiting);
+    if (waiting) {
+      return openTab(waiting);
+    }
     const url = await run("connect Linear", zero.connectLinear());
-    if (!url) return;
+    if (!url) {
+      return;
+    }
     openTab(url);
     setWaiting(url);
   }

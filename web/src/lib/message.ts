@@ -16,7 +16,9 @@ export function sendButton(o: {
   queue: boolean;
   off?: string;
 }) {
-  if (o.off) return { disabled: true, label: o.off };
+  if (o.off) {
+    return { disabled: true, label: o.off };
+  }
   return {
     disabled: (!o.text.trim() && !o.files) || o.sending,
     label: o.queue ? "Queue" : "Send",
@@ -62,15 +64,17 @@ export function held(item: Step, items: Step[]): Held | null {
     delivery.received != null ||
     delivery.lost != null ||
     item.kind.text?.startsWith("<!-- from: ")
-  )
+  ) {
     return null;
+  }
   // An answer after it: the model has it, whether or not its CLI said so (zerod's fake agent never does).
   if (
     items
       .slice(items.findIndex((i) => i.id === item.id) + 1)
       .some((i) => i.kind.type === "agent")
-  )
+  ) {
     return null;
+  }
   const running = items.findLast(
     (i) => i.status === "running" && i.kind.type !== "user"
   );
@@ -124,8 +128,11 @@ export const taskDraft = (
   get: () => store?.getItem(draftKey(task)) ?? "",
   set: (text: string) => {
     try {
-      if (text) store?.setItem(draftKey(task), text);
-      else store?.removeItem(draftKey(task));
+      if (text) {
+        store?.setItem(draftKey(task), text);
+      } else {
+        store?.removeItem(draftKey(task));
+      }
     } catch {
       // Storage full or off (private mode): the box still holds the words while its page is open.
     }
@@ -145,9 +152,11 @@ export const taskDraft = (
   },
   setImages: (paths: string[]) => {
     try {
-      if (paths.length)
+      if (paths.length) {
         store?.setItem(`${draftKey(task)}.images`, JSON.stringify(paths));
-      else store?.removeItem(`${draftKey(task)}.images`);
+      } else {
+        store?.removeItem(`${draftKey(task)}.images`);
+      }
     } catch {
       // As above.
     }
@@ -165,8 +174,9 @@ export function delivered(items: Step[]): Record<string, Said[]> {
       item.kind.type === "user" && !item.kind.text?.startsWith("<!-- from: ")
         ? item.kind.delivery
         : undefined;
-    if (delivery?.lost != null)
+    if (delivery?.lost != null) {
       lines[item.id] = [{ text: "The model never got this message" }];
+    }
   }
   return lines;
 }

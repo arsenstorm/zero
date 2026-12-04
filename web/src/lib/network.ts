@@ -51,9 +51,11 @@ export function macNames(
   records: Mirrored[] = []
 ): Named[] {
   const named = new Map(devices.map((d) => [d.key, d.name]));
-  for (const r of records)
-    if (r.device && r.deviceName && !named.has(r.device))
+  for (const r of records) {
+    if (r.device && r.deviceName && !named.has(r.device)) {
       named.set(r.device, r.deviceName);
+    }
+  }
   return [...named].map(([key, name]) => ({ key, name }));
 }
 

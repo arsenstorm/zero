@@ -67,7 +67,9 @@ const talk = (request: unknown) =>
     let got = "";
     socket.on("data", (chunk) => {
       got += chunk;
-      if (got.endsWith("\n")) resolve(got), socket.end();
+      if (got.endsWith("\n")) {
+        resolve(got), socket.end();
+      }
     });
     socket.on("error", reject);
     socket.write(`${JSON.stringify(request)}\n`);

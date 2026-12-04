@@ -30,27 +30,40 @@ const routes = new Set([
 const pad = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/;
 
 export function linkOf(href: string | null | undefined, origin: string): Link {
-  if (!href) return null;
-  if (href.startsWith("#"))
+  if (!href) {
+    return null;
+  }
+  if (href.startsWith("#")) {
     return href.length > 1 ? { place: "anchor", href } : null;
+  }
   const own = pad.exec(href);
-  if (own)
+  if (own) {
     return {
       place: "page",
       to: `/pads/${own[1]}${own[2] ? `#${own[2]}` : ""}`,
     };
-  if (/^mailto:/i.test(href)) return { place: "tab", href };
-  if (!/^(https?:|\/)/i.test(href)) return null;
+  }
+  if (/^mailto:/i.test(href)) {
+    return { place: "tab", href };
+  }
+  if (!/^(https?:|\/)/i.test(href)) {
+    return null;
+  }
   let url: URL;
   try {
     url = new URL(href, origin);
   } catch {
     return null;
   }
-  if (!/^https?:$/.test(url.protocol)) return null;
-  if (url.origin !== origin) return { place: "tab", href: url.href };
-  if (routes.has(url.pathname.split("/")[1] ?? ""))
+  if (!/^https?:$/.test(url.protocol)) {
+    return null;
+  }
+  if (url.origin !== origin) {
+    return { place: "tab", href: url.href };
+  }
+  if (routes.has(url.pathname.split("/")[1] ?? "")) {
     return { place: "page", to: url.pathname + url.search + url.hash };
+  }
   // This origin's, but no page: a file Zero serves by its full address goes to a tab; a bare path is a file's on disk.
   return href.startsWith("/") ? null : { place: "tab", href: url.href };
 }

@@ -19,8 +19,22 @@ const at = (over: Partial<At> = {}): At => ({
 });
 
 test("a character typed with nothing editable focused goes to the composer", () => {
-  for (const k of ["a", "Z", "é", "/", "@", "?", "0", "7", "j", "k", "J", "K"])
+  for (const k of [
+    "a",
+    "Z",
+    "é",
+    "/",
+    "@",
+    "?",
+    "0",
+    "7",
+    "j",
+    "k",
+    "J",
+    "K",
+  ]) {
     expect(keyGoes(key(k), at())).toBe("composer");
+  }
   // With a button, a link or a card's heading focused too: a letter means nothing to them.
   expect(keyGoes(key("a"), at({ control: true }))).toBe("composer");
   // ⌥ with a letter types what the layout gives; a dead key and an input method's first key start in the composer.
@@ -48,8 +62,9 @@ test("keys that are not words are never taken", () => {
     "F5",
     "Shift",
     "Meta",
-  ])
+  ]) {
     expect(keyGoes(key(k), at())).toBe("nothing");
+  }
   expect(keyGoes(key("c", { meta: true }), at())).toBe("nothing");
   expect(keyGoes(key("a", { ctrl: true }), at())).toBe("nothing");
   expect(keyGoes(key(".", { meta: true }), at())).toBe("nothing");

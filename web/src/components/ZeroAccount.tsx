@@ -149,15 +149,18 @@ function useAllow() {
     work({ waiting, answered, signal: stop.signal }).then(
       (result) => current() && (setHeld(null), setPending(false), then(result)),
       (e: Error) => {
-        if (!current()) return;
+        if (!current()) {
+          return;
+        }
         setPending(false);
         const said = notAllowed(e.message);
-        if (said)
+        if (said) {
           return setHeld({
             said,
             again: () => run(work, then, fail, cancelled),
             dismiss: () => setHeld(null),
           });
+        }
         setHeld(null);
         fail(e);
       }
@@ -212,7 +215,9 @@ function AllowLine({ held }: { held: Held }) {
       )}
     </div>
   );
-  if (!("waiting" in held) || !held.refused) return line;
+  if (!("waiting" in held) || !held.refused) {
+    return line;
+  }
   return (
     <div className="flex min-w-0 flex-col max-md:w-full">
       {line}
@@ -312,13 +317,16 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   const hash = useRouterState({ select: (s) => s.location.hash });
   const navigate = useNavigate();
   useEffect(() => {
-    if (!served) return;
+    if (!served) {
+      return;
+    }
     const link = fromLink(hash);
-    if (!link)
+    if (!link) {
       return void (
         step ??
         refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined)
       );
+    }
     setStep(link);
     // Read once, then taken off the address.
     navigate({ to: ".", hash: "", replace: true });
@@ -329,13 +337,14 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   // anything answers at its address.
   const [unreached, setUnreached] = useState(false);
   useEffect(() => {
-    if (served === false)
+    if (served === false) {
       fetch("/api/auth/ok", { cache: "no-store" }).then(
         () => setUnreached(false),
         () => setUnreached(true)
       );
+    }
   }, [served]);
-  if (served === false)
+  if (served === false) {
     return (
       <Shell title={accountPage.title} back={back}>
         {unreached ? (
@@ -359,6 +368,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
         )}
       </Shell>
     );
+  }
   // After a sign-in the server took: the session read. None kept (cookies refused) is said, with the form usable again;
   // a read that fails goes back to the form's own error line.
   const signedIn = () =>
@@ -524,16 +534,21 @@ function SignedOut({
     const form = new FormData(e.currentTarget);
     const email = String(form.get("email"));
     const secret = String(form.get("password") ?? "");
-    if (mode === "up")
+    if (mode === "up") {
       return run(async () => (await signUp(email, secret), check(email, "up")));
-    if (mode === "in")
+    }
+    if (mode === "in") {
       return run(async () => (await signIn(email, secret), await signedIn()));
-    if (mode === "forgot")
+    }
+    if (mode === "forgot") {
       return run(async () => (await askReset(email), check(email, "reset")));
+    }
     // A Secret Key typed here never leaves the page (lib/join codeProblem).
     const typed = String(form.get("code"));
     const wrong = codeProblem(typed);
-    if (wrong) return setError(wrong);
+    if (wrong) {
+      return setError(wrong);
+    }
     run(async () => code((await backupSignIn(email, typed)).code, email));
   }
   return (
@@ -720,14 +735,15 @@ function Verify({
       (e: Error) => (setError(e.message), setBusy(false))
     );
   useEffect(() => {
-    if (changing)
+    if (changing) {
       run(
         confirmEmail(token),
         "Confirmed. If you changed your e-mail, open the link sent to the new address next."
       );
+    }
   }, []);
   // An e-mail change confirms at once: a line while it does, so the page isn't blank.
-  if (changing)
+  if (changing) {
     return error ? (
       <Alert said={error} />
     ) : (
@@ -735,6 +751,7 @@ function Verify({
         Confirming your e-mail…
       </p>
     );
+  }
   return (
     <form
       onSubmit={(e) => (
@@ -1040,7 +1057,9 @@ function useSensitive(setError: (said: string | null) => void) {
     setError(null);
     work().then(then, (e: Error) => {
       const mode = again(e);
-      if (mode) return setAsking({ mode, retry: () => run(work, then, fail) });
+      if (mode) {
+        return setAsking({ mode, retry: () => run(work, then, fail) });
+      }
       fail(e);
     });
   }
@@ -1204,7 +1223,9 @@ function SignedIn({
   }, []);
   // Asked once connected: before that every call is refused.
   useEffect(() => {
-    if (ready) keptHere().then(setHere);
+    if (ready) {
+      keptHere().then(setHere);
+    }
   }, [ready]);
   // From the click to the server's answer: Zero's own dialog says what goes on, under the browser's or the manager's.
   const [adding, setAdding] = useState<AbortController | null>(null);
@@ -1251,27 +1272,31 @@ function SignedIn({
           key: makeSecretKey(),
         };
         // The first machine makes the Secret Key: the Mac keeps its public half, so the key the user saves admits.
-        if (made.current.first)
+        if (made.current.first) {
           await keepSecretKey(
             symbolsOf(made.current.key)!,
             made.current.network,
             email,
             hold
           );
+        }
         return made.current;
       })();
     allow.run(
       work,
       (done) => {
-        if (done.first) return newKey(done.key, keysCount ? "in" : "passkey");
+        if (done.first) {
+          return newKey(done.key, keysCount ? "in" : "passkey");
+        }
         load();
         keptHere().then(
           (k) => (setHere(k), k && !k.secretKey && setAsk("set"))
         );
       },
       (e) => {
-        if (again(e))
+        if (again(e)) {
           return sensitive.setAsking({ mode: again(e)!, retry: attach });
+        }
         setError(
           otherAccount(e.message)
             ? "This machine is in another Zero account. Sign in to that account to add it."
@@ -1293,7 +1318,9 @@ function SignedIn({
   // The account's Secret Key, typed: E for this Mac's network. Through the relay a first one is kept at once.
   function set(typed: string) {
     const problem = keyProblem(typed);
-    if (problem) return setError(problem);
+    if (problem) {
+      return setError(problem);
+    }
     setActing("set");
     setError(null);
     allow.run(

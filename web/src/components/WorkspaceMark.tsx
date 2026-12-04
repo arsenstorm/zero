@@ -67,13 +67,16 @@ export function WorkspaceGlyph({
   fill: "outline" | "glyph";
   className: string;
 }) {
-  if (!glyph) return <Logo className={className} />;
-  if (emoji(glyph))
+  if (!glyph) {
+    return <Logo className={className} />;
+  }
+  if (emoji(glyph)) {
     return (
       <span aria-hidden className="text-[16px] leading-none">
         {glyph}
       </span>
     );
+  }
   return (
     <Icon
       name={isIcon(glyph) ? glyph : workspaceIcons[0]}

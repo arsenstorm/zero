@@ -81,15 +81,19 @@ async function inPage({ wasm, vectors, keep }) {
       !a.privateKey.extractable && !exported && agreed
         ? "non-extractable"
         : "extractable";
-    if (!keep) result.x25519 += ", IndexedDB not checked";
-    else
+    if (!keep) {
+      result.x25519 += ", IndexedDB not checked";
+    } else {
       result.x25519 += (await keptAgrees(a.privateKey, b.publicKey, ba))
         ? ", kept in IndexedDB"
         : ", NOT kept in IndexedDB";
+    }
   } catch (error) {
     result.x25519 = `none (${error.name}: ${error.message})`;
   }
-  if (!wasm) return result;
+  if (!wasm) {
+    return result;
+  }
   const bytes = Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0));
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const { memory, alloc, release, check } = instance.exports;
@@ -132,7 +136,9 @@ for (const kind of [chromium, firefox, webkit]) {
   const checks = result.vectors
     ? `noise-xx ${result.vectors[0] ? "ok" : "FAILED"}, mesh-vectors ${result.vectors[1] ? "ok" : "FAILED"}`
     : "no .wasm built";
-  if (result.vectors?.includes(false)) failed = true;
+  if (result.vectors?.includes(false)) {
+    failed = true;
+  }
   console.log(`${kind.name()} ${version}: X25519 ${result.x25519}; ${checks}`);
 }
 process.exit(failed ? 1 : 0);

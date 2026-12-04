@@ -33,7 +33,9 @@ export function NewNote({
   // Its page at once; refused, it goes from the list and the Rail says why.
   function create(e: React.FormEvent) {
     e.preventDefault();
-    if (!note.trim()) return;
+    if (!note.trim()) {
+      return;
+    }
     const { id, made } = zero.saveNote(note, artifact);
     // Refused: the words are back in the box for the next New note.
     const [said, details] = [note, artifact];
@@ -143,8 +145,9 @@ export function resume(
   const id = item.resume as string;
   zero.resumeLater(item.id, id).catch((e) => {
     zero.fail(`Zero couldn't resume it: ${errorText(e)}`);
-    if (location.pathname === `/t/${id}`)
+    if (location.pathname === `/t/${id}`) {
       navigate({ to: "/later/$id", params: { id: item.id }, replace: true });
+    }
   });
   navigate({ to: "/t/$id", params: { id } });
 }

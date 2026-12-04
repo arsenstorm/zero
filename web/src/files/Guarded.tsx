@@ -13,7 +13,9 @@ export function Guarded({
   children: ReactNode;
 }) {
   const [shown, setShown] = useState(false);
-  if (shown || !secretLooking(path)) return children;
+  if (shown || !secretLooking(path)) {
+    return children;
+  }
   return (
     <div
       className={`flex flex-col items-start gap-2 text-sm text-muted ${className}`}

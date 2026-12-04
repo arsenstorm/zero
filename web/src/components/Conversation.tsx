@@ -143,22 +143,25 @@ export function Conversation({
   const began = useRef(new Set<string>());
   const made = useMemo(() => {
     const all = blocks(conversation.items, working);
-    for (const b of all)
+    for (const b of all) {
       if (
         b.type === "work" &&
         b.live &&
         b.items.length === 1 &&
         b.items[0].kind.type === "agent"
-      )
+      ) {
         began.current.add(b.items[0].id);
+      }
+    }
     return all.flatMap((b, n): Block[] => {
       const asked = all[n - 1];
       if (
         b.type !== "answer" ||
         !began.current.has(b.item.id) ||
         asked?.type !== "user"
-      )
+      ) {
         return [b];
+      }
       return [
         {
           type: "work",
@@ -231,18 +234,23 @@ export function Conversation({
   const latest = mine.at(-1);
   const can = !!rewinds;
   useEffect(() => {
-    if (!can || rewinding) return;
+    if (!can || rewinding) {
+      return;
+    }
     let last = 0;
     const key = (e: KeyboardEvent) => {
       if (
         !pressed(e, keys.rewind.chord) ||
         document.querySelector("[data-popup-open]")
-      )
+      ) {
         return;
+      }
       if (Date.now() - last < 500 && latest) {
         last = 0;
         setPicked(latest);
-      } else last = Date.now();
+      } else {
+        last = Date.now();
+      }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -254,8 +262,9 @@ export function Conversation({
         !pressed(e, keys.takeBack.chord) ||
         document.querySelector("[data-popup-open]") ||
         !zero.takeBack()
-      )
+      ) {
         return;
+      }
       e.preventDefault();
       e.stopPropagation();
     };
@@ -281,7 +290,9 @@ export function Conversation({
     const row = [...(page.current?.children ?? [])].find(
       (r) => r !== top.current && r.getBoundingClientRect().bottom > view
     );
-    if (!row) return;
+    if (!row) {
+      return;
+    }
     kept.current = { row, top: row.getBoundingClientRect().top };
     requestAnimationFrame(() => (kept.current = null));
   };
@@ -290,11 +301,15 @@ export function Conversation({
   // reply streams, unless the user scrolled up to read.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (!el) return;
-    if (kept.current?.row.isConnected)
+    if (!el) {
+      return;
+    }
+    if (kept.current?.row.isConnected) {
       el.scrollTop +=
         kept.current.row.getBoundingClientRect().top - kept.current.top;
-    else if (pinned.current && !later) el.scrollTop = el.scrollHeight;
+    } else if (pinned.current && !later) {
+      el.scrollTop = el.scrollHeight;
+    }
   });
 
   // Past the window's turns: those far from the view let go (read again on the way back to them). Pinned at the end,
@@ -302,13 +317,19 @@ export function Conversation({
   const items = conversation.items;
   useEffect(() => {
     const el = scroller.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     const end =
       (pinned.current && !later) ||
       el.scrollTop + el.clientHeight / 2 > el.scrollHeight / 2;
     const keep = windowOf(items, end);
-    if (!keep) return;
-    if (end) hold();
+    if (!keep) {
+      return;
+    }
+    if (end) {
+      hold();
+    }
     zero.trim(conversation.id, ...keep);
   }, [items, later, conversation.id]);
   // A task's page left: it keeps only its newest page.
@@ -321,11 +342,15 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     const mark = foot.current;
-    if (!el || !mark || !later) return;
+    if (!el || !mark || !later) {
+      return;
+    }
     let loading = false;
     const watch = new IntersectionObserver(
       async ([entry]) => {
-        if (!entry.isIntersecting || loading) return;
+        if (!entry.isIntersecting || loading) {
+          return;
+        }
         loading = true;
         await zero
           .loadLater(conversation.id)
@@ -344,11 +369,15 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     const mark = top.current;
-    if (!el || !mark || !earlier || earlierError) return;
+    if (!el || !mark || !earlier || earlierError) {
+      return;
+    }
     let loading = false;
     const watch = new IntersectionObserver(
       async ([entry]) => {
-        if (!entry.isIntersecting || loading) return;
+        if (!entry.isIntersecting || loading) {
+          return;
+        }
         loading = true;
         setLoadingEarlier(true);
         let failed = false;
@@ -363,7 +392,9 @@ export function Conversation({
             loading = false;
             setLoadingEarlier(false);
             // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
-            if (!failed) watch.unobserve(mark), watch.observe(mark);
+            if (!failed) {
+              watch.unobserve(mark), watch.observe(mark);
+            }
           });
         }
       },
@@ -376,7 +407,9 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     pinned.current = true;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
     setEarlierError(null);
   }, [conversation.id]);
   // Gone to from an ask's About (#its item): those words in the middle of the view, lit a moment, once they're here.
@@ -401,11 +434,13 @@ export function Conversation({
         .jump(conversation.id, target)
         .catch((e) => setEarlierError(errorText(e)));
     }
-    if (!words) return;
+    if (!words) {
+      return;
+    }
     reached.current = target;
     pinned.current = false;
     words.scrollIntoView({ block: "center" });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       // Once the page is there: washed in over 0.2 s, held 1.4 s, gone over 0.6 s (the Mac's `lit`).
       words.animate(
         [
@@ -416,6 +451,7 @@ export function Conversation({
         ],
         { duration: 2200, delay: 300, easing: "ease-out" }
       );
+    }
   });
   // Read: shown in front at its end, or the user's hand on the page (as the Mac's seenIfAtEnd and its activity watch).
   const answer = conversation.items.findLast(
@@ -427,7 +463,9 @@ export function Conversation({
     atEnd();
     let at = 0;
     const touched = () => {
-      if (Date.now() - at < 1000) return;
+      if (Date.now() - at < 1000) {
+        return;
+      }
       at = Date.now();
       zero.markSeen(id);
     };
@@ -455,11 +493,15 @@ export function Conversation({
   const giveBack = () => {
     floor.current = 0;
     room.current = 0;
-    if (page.current) page.current.style.minHeight = "";
+    if (page.current) {
+      page.current.style.minHeight = "";
+    }
   };
   useEffect(() => {
     const el = scroller.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     let was = el.clientHeight;
     let win = innerHeight;
     const keep = new ResizeObserver(() => {
@@ -474,13 +516,17 @@ export function Conversation({
       // The foot growing again (the next ask's card) takes its room back first.
       else if (grew < 0 && room.current && page.current) {
         room.current += grew;
-        if (room.current <= 0) giveBack();
-        else
+        if (room.current <= 0) {
+          giveBack();
+        } else {
           page.current.style.minHeight = `${Number.parseFloat(page.current.style.minHeight) + grew}px`;
+        }
       }
       was = el.clientHeight;
       win = innerHeight;
-      if (pinned.current) el.scrollTop = el.scrollHeight;
+      if (pinned.current) {
+        el.scrollTop = el.scrollHeight;
+      }
       told.current?.(
         Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight)
       );
@@ -510,14 +556,17 @@ export function Conversation({
   useEffect(() => {
     const el = scroller.current;
     const at = page.current;
-    if (!el || !at) return;
+    if (!el || !at) {
+      return;
+    }
     const watch = new ResizeObserver(() => {
       // As a page comes in or goes, its own row is the one kept.
       const was =
         kept.current ??
         (pinned.current || lifting.current ? null : reading.current);
-      if (was?.row.isConnected)
+      if (was?.row.isConnected) {
         el.scrollTop += was.row.getBoundingClientRect().top - was.top;
+      }
       mark();
     });
     watch.observe(at);
@@ -528,14 +577,18 @@ export function Conversation({
   useLayoutEffect(() => {
     const el = scroller.current;
     const at = page.current;
-    if (!el || !at) return;
+    if (!el || !at) {
+      return;
+    }
     const next = liveFloor(
       floor.current,
       at.offsetHeight,
       working,
       pinned.current
     );
-    if (next === floor.current) return;
+    if (next === floor.current) {
+      return;
+    }
     floor.current = next;
     at.style.minHeight = `${next}px`;
     // Given back once scrolled away from the end, as held room is.
@@ -551,7 +604,9 @@ export function Conversation({
     const message = sent
       ? [...(el?.querySelectorAll<HTMLElement>("[data-sending]") ?? [])].at(-1)
       : null;
-    if (!el || !page.current || !message) return;
+    if (!el || !page.current || !message) {
+      return;
+    }
     // Under the pinned issue strip's closed row where the task has one (it lies over the page's top): the message's own row keeps 16 px over its bubble.
     const strip = document.querySelector(
       'section[aria-label="Issues"]'
@@ -594,7 +649,9 @@ export function Conversation({
     const was = hadRoom.current;
     hadRoom.current = endRoom;
     const el = scroller.current;
-    if (!page.current || !el || was === endRoom) return;
+    if (!page.current || !el || was === endRoom) {
+      return;
+    }
     const at = page.current;
     const min = Number.parseFloat(at.style.minHeight) || 0;
     at.style.minHeight = "";
@@ -602,7 +659,9 @@ export function Conversation({
     const held = heldHeight(min, natural, was, endRoom, pinned.current);
     at.style.minHeight = held ? `${held}px` : "";
     room.current = held ? held - natural : 0;
-    if (pinned.current) el.scrollTop = el.scrollHeight;
+    if (pinned.current) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [endRoom]);
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, a window from it in place of what's held (the
@@ -612,11 +671,15 @@ export function Conversation({
     const loaded = !!zero.state.conversations[conversation.id]?.items.some(
       (i) => i.id === id
     );
-    if (!loaded) await zero.jump(conversation.id, id);
+    if (!loaded) {
+      await zero.jump(conversation.id, id);
+    }
     requestAnimationFrame(() => {
       const el = scroller.current;
       const message = document.getElementById(id);
-      if (!el || !message) return;
+      if (!el || !message) {
+        return;
+      }
       const top =
         el.scrollTop +
         message.getBoundingClientRect().top -
@@ -643,9 +706,13 @@ export function Conversation({
           mark();
           onBelow?.(Math.max(0, below));
           // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
-          if (lifting.current) return;
+          if (lifting.current) {
+            return;
+          }
           setAway(below > 200 || later > 0);
-          if (room.current && below >= room.current) giveBack();
+          if (room.current && below >= room.current) {
+            giveBack();
+          }
         }}
         // Its top fades under the bar over 28 px: there's more above.
         className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
@@ -695,10 +762,11 @@ export function Conversation({
                     <Rewinding.Provider value={rewinds ? setPicked : null}>
                       <Folder value={conversation.cwd}>
                         {shown.map((row, at) => {
-                          if (row.type === "quiet")
+                          if (row.type === "quiet") {
                             return (
                               <Quiet key={row.id} row={row} target={target} />
                             );
+                          }
                           const block = row.block;
                           const next = shown[at + 1];
                           return (
@@ -732,7 +800,9 @@ export function Conversation({
                                       move={(step) => {
                                         const at =
                                           mine.indexOf(rewinding) + step;
-                                        if (mine[at]) setPicked(mine[at]);
+                                        if (mine[at]) {
+                                          setPicked(mine[at]);
+                                        }
                                       }}
                                       cancel={() => (
                                         setPicked(null), rewinds.cancelled()
@@ -779,10 +849,14 @@ export function Conversation({
           style={{ bottom: endRoom ? 58 : 12 }}
           onClick={async () => {
             const el = scroller.current;
-            if (!el) return;
+            if (!el) {
+              return;
+            }
             setLeft(fromAsk ?? null);
             // Held as a window: the newest page in its place, at its end at once.
-            if (later) await zero.toLatest(conversation.id);
+            if (later) {
+              await zero.toLatest(conversation.id);
+            }
             pinned.current = true;
             el.scrollTo({
               top: el.scrollHeight,
@@ -828,7 +902,9 @@ function ReplyChip({
     text: string;
   } | null>(null);
   useEffect(() => {
-    if (!quote || !matchMedia("(pointer: fine)").matches) return;
+    if (!quote || !matchMedia("(pointer: fine)").matches) {
+      return;
+    }
     const read = () => {
       const picked = getSelection();
       const el = scroller.current;
@@ -849,10 +925,13 @@ function ReplyChip({
         !text ||
         !within(picked!.anchorNode) ||
         !el.contains(picked!.focusNode)
-      )
+      ) {
         return setAt(null);
+      }
       const line = [...range.getClientRects()].find((r) => r.width > 1);
-      if (!line) return setAt(null);
+      if (!line) {
+        return setAt(null);
+      }
       const frame = box.getBoundingClientRect();
       setAt({
         left: line.right - frame.left,
@@ -876,7 +955,9 @@ function ReplyChip({
       el?.removeEventListener("scroll", gone);
     };
   }, [quote, scroller]);
-  if (!at || !quote) return null;
+  if (!at || !quote) {
+    return null;
+  }
   return (
     <button
       type="button"
@@ -914,7 +995,9 @@ function Quiet({
     );
   const [open, setOpen] = useState(holds);
   useEffect(() => {
-    if (holds) setOpen(true);
+    if (holds) {
+      setOpen(true);
+    }
   }, [holds]);
   const board = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
@@ -1016,7 +1099,9 @@ function Health({ conversation: c }: { conversation: Held }) {
   const said = health(c);
   // Only an agent this machine can really start: its CLI found and an account of it signed in.
   const can = useZero((s) => startable(s).join());
-  if (!said) return null;
+  if (!said) {
+    return null;
+  }
   const failed = (what: string) => (e: unknown) =>
     setError(`Zero couldn't ${what}: ${errorText(e)}`);
   const carryOn = (other: string) => {
@@ -1134,9 +1219,12 @@ function Mark({
 
 // A row redrawn only when what it shows changed: its block's items (the same objects while unchanged) or its place.
 const sameBlock = (a: Block, b: Block) => {
-  if (a.type !== b.type) return false;
-  if (a.type !== "work" || b.type !== "work")
+  if (a.type !== b.type) {
+    return false;
+  }
+  if (a.type !== "work" || b.type !== "work") {
     return (a as { item: Item }).item === (b as { item: Item }).item;
+  }
   return (
     a.id === b.id &&
     a.live === b.live &&
@@ -1165,7 +1253,9 @@ const Row = memo(
 function useSame<T>(value: T): T {
   const kept = useRef<{ text: string; value: T } | null>(null);
   const text = JSON.stringify(value);
-  if (kept.current?.text !== text) kept.current = { text, value };
+  if (kept.current?.text !== text) {
+    kept.current = { text, value };
+  }
   return kept.current.value;
 }
 
@@ -1209,7 +1299,9 @@ function BlockView({
 }
 
 function Given({ item }: { item: Item }) {
-  if (item.kind.type !== "user") return null;
+  if (item.kind.type !== "user") {
+    return null;
+  }
   const given = from(item.kind.text);
   // Zero's or another agent's message to the task: a line of the conversation, not the user's bubble.
   if (given) {
@@ -1607,7 +1699,9 @@ function Queued({
   const now = useNow(true);
   const [error, setError] = useState<string | null>(null);
   const seconds = (at: number) => Math.max(0, (now - at) / 1000);
-  if (now - waiting.written < HELD_SAYS && !error) return null;
+  if (now - waiting.written < HELD_SAYS && !error) {
+    return null;
+  }
   const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
   return (
     <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-muted max-md:w-full max-md:justify-end">
@@ -1647,7 +1741,9 @@ function Delivered({ said }: { said: Said[] }) {
             ? `#${part.item}`
             : null;
         // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
-        if (!href) return <Fragment key={n}>{part.text}</Fragment>;
+        if (!href) {
+          return <Fragment key={n}>{part.text}</Fragment>;
+        }
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
           <Anchor
@@ -1673,10 +1769,11 @@ function Picture({ path }: { path: string }) {
   const [failed, setFailed] = useState(false);
   // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
   useEffect(() => {
-    if (!shown?.startsWith("data:"))
+    if (!shown?.startsWith("data:")) {
       zero
         .image(path, MESSAGE_SIDE, device)
         .then(setShown, () => setFailed(true));
+    }
   }, [path]);
   const name = nameOf(path);
   return shown ? (
@@ -1859,8 +1956,9 @@ function Notice({ text, running }: { text: string; running?: boolean }) {
 
 function Step({ item }: { item: Item }) {
   const kind = item.kind;
-  if (kind.type === "table")
+  if (kind.type === "table") {
     return <Table title={kind.title} columns={kind.columns} rows={kind.rows} />;
+  }
   return kind.type === "notice" ? (
     <Notice text={kind.text} running={item.status === "running"} />
   ) : null;
@@ -1882,12 +1980,16 @@ function Work({
   const holds = !!target && block.items.some((i) => i.id === target);
   const [open, setOpen] = useState(holds);
   useEffect(() => {
-    if (holds) setOpen(true);
+    if (holds) {
+      setOpen(true);
+    }
   }, [holds]);
   // A message after it: the page moves for it anyway, so the turn folds (only the user's click opens it).
   const was = useRef(followed);
   useEffect(() => {
-    if (followed && !was.current && !block.live) setOpen(false);
+    if (followed && !was.current && !block.live) {
+      setOpen(false);
+    }
     was.current = followed;
   }, [followed, block.live]);
   const now = useNow(block.live);
@@ -2041,7 +2143,9 @@ function StepRow({
 // is about as a link that opens it; opened, each argument by its name with its whole value, in a box beneath it.
 function ToolStep({ item }: { item: Item }) {
   const [open, setOpen] = useState(false);
-  if (item.kind.type !== "tool") return null;
+  if (item.kind.type !== "tool") {
+    return null;
+  }
   const { name, detail } = item.kind;
   const link = toolLink(detail);
   const words = (
@@ -2088,7 +2192,9 @@ function ToolStep({ item }: { item: Item }) {
 function AdvisorStep({ item }: { item: Item }) {
   const [open, setOpen] = useState(false);
   const advisor = useAdvisor();
-  if (item.kind.type !== "tool") return null;
+  if (item.kind.type !== "tool") {
+    return null;
+  }
   const { name, detail } = item.kind;
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
@@ -2295,7 +2401,9 @@ function CommandStep({ item }: { item: Item }) {
   const [copied, setCopied] = useState(false);
   const running = item.status === "running";
   const now = useNow(running);
-  if (item.kind.type !== "command") return null;
+  if (item.kind.type !== "command") {
+    return null;
+  }
   const { command, output, exitCode, description = "" } = item.kind;
   const ran = running && item.at ? (now - item.at) / 1000 : null;
   const latest =
@@ -2428,7 +2536,9 @@ function CommandStep({ item }: { item: Item }) {
 function useNow(ticking: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!ticking) return;
+    if (!ticking) {
+      return;
+    }
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [ticking]);

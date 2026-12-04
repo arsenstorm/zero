@@ -72,7 +72,9 @@ export default function FilesPanel({
     : [];
   const showing = open?.tab === tab ? open.path : null;
   const send = () => {
-    if (!selection) return;
+    if (!selection) {
+      return;
+    }
     const text = textOf(selection.source, selection.range);
     onQuote(
       quote(
@@ -84,7 +86,9 @@ export default function FilesPanel({
     );
     setSelection(null);
     // On a phone the panel covers the composer: out of the way, so the quote is seen where it went.
-    if (matchMedia("(max-width: 767px)").matches) onClose();
+    if (matchMedia("(max-width: 767px)").matches) {
+      onClose();
+    }
   };
 
   return (
@@ -267,14 +271,17 @@ function ChangeList({
   base: Base;
   open: (path: string) => void;
 }) {
-  if (!changes) return <div aria-busy="true" className="h-40" />;
-  if (!changes.repo)
+  if (!changes) {
+    return <div aria-busy="true" className="h-40" />;
+  }
+  if (!changes.repo) {
     return (
       <p className="px-4 py-6 text-sm text-muted">
         This folder isn't a git repository: open Files to read it.
       </p>
     );
-  if (!rows.length)
+  }
+  if (!rows.length) {
     return (
       <p className="px-4 py-6 text-sm text-muted">
         {base === "head"
@@ -282,6 +289,7 @@ function ChangeList({
           : "No changes since the latest message."}
       </p>
     );
+  }
   return (
     <ul className="py-1">
       {rows.map((row) => {
@@ -350,21 +358,31 @@ function ChangeDiff({
   const [range, setRange] = useState<Range | null>(null);
   const seen = useRef(-1);
   useEffect(() => {
-    if (seen.current >= 0 && !touches(fresh, path)) return;
+    if (seen.current >= 0 && !touches(fresh, path)) {
+      return;
+    }
     seen.current = fresh.n;
     fileDiff(session, path, base).then(setDiff, (e: Error) =>
       setProblem(e.message)
     );
   }, [session, path, base, fresh]);
-  if (problem) return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
-  if (!diff) return <div aria-busy="true" className="h-40" />;
-  if (diff.binary)
+  if (problem) {
+    return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
+  }
+  if (!diff) {
+    return <div aria-busy="true" className="h-40" />;
+  }
+  if (diff.binary) {
     return (
       <p className="px-4 py-6 text-sm text-muted">
         A binary file: Zero shows no diff of it.
       </p>
     );
-  if (diff.tooLarge || (diff.patch === undefined && diff.newText === undefined))
+  }
+  if (
+    diff.tooLarge ||
+    (diff.patch === undefined && diff.newText === undefined)
+  ) {
     return (
       <div className="flex flex-col items-start gap-2 px-4 py-6 text-sm text-muted">
         <p>This diff is too large to show here.</p>
@@ -378,6 +396,7 @@ function ChangeDiff({
         )}
       </div>
     );
+  }
   const patch =
     diff.patch === undefined ? undefined : headed(diff.patch, diff.path);
   const source: Source =
@@ -430,20 +449,27 @@ function FileView({
     return got;
   }
   useEffect(() => {
-    if (seen.current >= 0 && !touches(fresh, path)) return;
+    if (seen.current >= 0 && !touches(fresh, path)) {
+      return;
+    }
     seen.current = fresh.n;
     read(text ? (text.more ?? text.size) : 0).then(setText, (e: Error) =>
       setProblem(e.message)
     );
   }, [session, path, fresh]);
-  if (problem) return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
-  if (!text) return <div aria-busy="true" className="h-40" />;
-  if (text.binary)
+  if (problem) {
+    return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
+  }
+  if (!text) {
+    return <div aria-busy="true" className="h-40" />;
+  }
+  if (text.binary) {
     return (
       <p className="px-4 py-6 text-sm text-muted">
         A binary file, {size(text.size)}.
       </p>
     );
+  }
   const contents = text.text ?? "";
   return (
     <>
@@ -498,23 +524,32 @@ function Tree({
       (e: Error) => setProblem(e.message)
     );
   useEffect(() => {
-    for (const path of expanded) void read(path);
+    for (const path of expanded) {
+      void read(path);
+    }
   }, [session, ignored]);
   const seen = useRef(0);
   useEffect(() => {
-    if (fresh.n === seen.current) return;
+    if (fresh.n === seen.current) {
+      return;
+    }
     seen.current = fresh.n;
-    for (const path of expanded)
+    for (const path of expanded) {
       if (
         !fresh.paths.length ||
         fresh.paths.some((p) => p.startsWith(path ? `${path}/` : ""))
-      )
+      ) {
         void read(path);
+      }
+    }
   }, [fresh]);
   const toggle = (path: string) => {
     const next = new Set(expanded);
-    if (next.has(path)) next.delete(path);
-    else next.add(path), folders[path] || void read(path);
+    if (next.has(path)) {
+      next.delete(path);
+    } else {
+      next.add(path), folders[path] || void read(path);
+    }
     setExpanded(next);
   };
   const rows = (path: string, depth: number): React.ReactNode =>
@@ -540,8 +575,12 @@ function Tree({
         </li>
       );
     });
-  if (problem) return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
-  if (!folders[""]) return <div aria-busy="true" className="h-40" />;
+  if (problem) {
+    return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
+  }
+  if (!folders[""]) {
+    return <div aria-busy="true" className="h-40" />;
+  }
   return (
     <>
       <ul className="py-1">{rows("", 0)}</ul>

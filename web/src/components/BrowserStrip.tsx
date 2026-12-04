@@ -47,7 +47,9 @@ export function BrowserStrip({
     );
   }, session);
   const driving = rows.find((b) => b.driving);
-  if (!driving) return null;
+  if (!driving) {
+    return null;
+  }
   function control(
     action: "stop" | "hold" | "release" | "resume",
     next: Partial<Row>

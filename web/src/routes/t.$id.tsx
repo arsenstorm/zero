@@ -177,7 +177,9 @@ function TaskPage() {
   // Its 6 s wait while the pointer or the focus is on it, and start again as they leave.
   const [holding, setHolding] = useState(false);
   useEffect(() => {
-    if (!undoable || holding) return;
+    if (!undoable || holding) {
+      return;
+    }
     const gone = setTimeout(() => setUndoable(null), 6000);
     return () => clearTimeout(gone);
   }, [undoable, holding]);
@@ -185,14 +187,19 @@ function TaskPage() {
   const rewinds: Rewinds = {
     rewound(back, choice) {
       const conversation = choice !== "files";
-      if (conversation) withImages(back);
-      else composer.current?.focus();
+      if (conversation) {
+        withImages(back);
+      } else {
+        composer.current?.focus();
+      }
       setUndoable({ undo: back.undo, conversation, text: back.text });
     },
     // The bar closed with the focus in it: the composer takes it, not the page.
     cancelled: () => composer.current?.focus(),
     branched(back) {
-      if (!back.session) return;
+      if (!back.session) {
+        return;
+      }
       branched.set(back.session, back);
       navigate({ to: "/t/$id", params: { id: back.session } });
     },
@@ -200,7 +207,9 @@ function TaskPage() {
   function undoRewind() {
     const done = undoable;
     setUndoable(null);
-    if (!done) return;
+    if (!done) {
+      return;
+    }
     zero
       .unrewind(id, done.undo, done.conversation)
       .then(
@@ -211,13 +220,17 @@ function TaskPage() {
   // A branch's message, waiting for its page: in the box to send there.
   useEffect(() => {
     const draft = branched.get(id);
-    if (!draft) return;
+    if (!draft) {
+      return;
+    }
     branched.delete(id);
     withImages(draft);
   }, [id]);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
-    if (await unqueue(item, "take it back")) await withImages(item);
+    if (await unqueue(item, "take it back")) {
+      await withImages(item);
+    }
   }
   // Off the queue; false when it isn't. Sent on already is no news (its message is on the page); any other
   // refusal (the link down) is said, as the row comes back.
@@ -227,10 +240,11 @@ function TaskPage() {
       await zero.call("unqueue", { session: id, item: item.id });
       return true;
     } catch (e) {
-      if (!sentOn(e))
+      if (!sentOn(e)) {
         setQueueError(
           `Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`
         );
+      }
       return false;
     }
   }
@@ -265,15 +279,18 @@ function TaskPage() {
   const missing = forTask(gone, id);
   useEffect(() => {
     setGone(null);
-    if (status === "ready")
+    if (status === "ready") {
       zero.recent(id).catch((e: Error) => setGone({ id, value: e.message }));
+    }
   }, [id, status]);
   // Archived while open (from the Mac, or another tab): its conversation leaves the store, and so does the page.
   const loaded = useRef<string | null>(null);
   useEffect(() => {
-    if (conversation) loaded.current = id;
-    else if (loaded.current === id && status === "ready")
+    if (conversation) {
+      loaded.current = id;
+    } else if (loaded.current === id && status === "ready") {
       setGone({ id, value: "it was archived." });
+    }
   }, [id, status, !conversation]);
 
   const own = tasks.find((t) => t.id === id);
@@ -313,8 +330,9 @@ function TaskPage() {
       away ||
       lost ||
       Date.now() - warmed.current < 60_000
-    )
+    ) {
       return;
+    }
     warmed.current = Date.now();
     zero.call("resume", { session: id }).catch(() => {});
   };
@@ -635,7 +653,11 @@ function RunAs({
   // Its own agent, and those of the take-over agents this machine can start (lib/agents.ts): none other, no other group.
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
-    if (ready) for (const p of takeOver) zero.models(p);
+    if (ready) {
+      for (const p of takeOver) {
+        zero.models(p);
+      }
+    }
   }, [ready]);
   const can = useZero((s) => startable(s).join());
   const offered = agents.filter(

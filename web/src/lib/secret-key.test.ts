@@ -19,9 +19,11 @@ test("bytes of 248 and over are drawn again, so every symbol is as likely", () =
   const key = makeSecretKey((bytes) => bytes.fill(call++ === 0 ? 255 : 247));
   expect(symbolsOf(key)).toBe("Z".repeat(26));
   const counts = new Map<string, number>();
-  for (let i = 0; i < 400; i++)
-    for (const s of symbolsOf(makeSecretKey()) ?? "")
+  for (let i = 0; i < 400; i++) {
+    for (const s of symbolsOf(makeSecretKey()) ?? "") {
       counts.set(s, (counts.get(s) ?? 0) + 1);
+    }
+  }
   expect(counts.size).toBe(31);
 });
 

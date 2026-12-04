@@ -41,7 +41,9 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
   const [weeks, setWeeks] = useState(26);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el) {
+      return;
+    }
     // Inside its 16 px padding.
     const fit = () => setWeeks(weeksIn(el.clientWidth - 32));
     fit();
@@ -91,8 +93,9 @@ function Graph({
   // A month's name over the column it starts in; the first column's only when it has room (its next two the same month).
   const month = (w: number) => {
     const m = cols[w][0].getMonth();
-    if (w === 0)
+    if (w === 0) {
       return cols[1][0].getMonth() === m && cols[2][0].getMonth() === m;
+    }
     return cols[w - 1][0].getMonth() !== m;
   };
   return (
@@ -174,8 +177,9 @@ export function AccountUsage({
   if (
     !usage ||
     !(usage.windows.length || limited(usage, now) || usage.noLimits)
-  )
+  ) {
     return <span aria-hidden className="size-8 shrink-0" />;
+  }
   const details = usageDetails(usage, now);
   return (
     <span title={details} className="flex shrink-0">
@@ -199,7 +203,7 @@ export function UsageTiles({
   const windows = ["5 hours", "7 days"].flatMap(
     (name) => usage?.windows.filter((w) => w.name === name).slice(0, 1) ?? []
   );
-  if (!windows.length)
+  if (!windows.length) {
     return (
       <p className="text-[13px] text-muted">
         {usage?.noLimits
@@ -209,6 +213,7 @@ export function UsageTiles({
             : "No usage figures yet. A Claude Code token's usage comes from its tasks as they run, so it shows once one has."}
       </p>
     );
+  }
   const old = usage ? (stale(usage, now) ?? undefined) : undefined;
   return (
     <div className="flex gap-2.5">

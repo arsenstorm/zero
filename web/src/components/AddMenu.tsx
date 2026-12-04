@@ -22,13 +22,17 @@ export default function AddMenu({
   const returned = useRef(false);
   const rows = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (page === "add" && returned.current)
+    if (page === "add" && returned.current) {
       rows.current?.querySelector("button")?.focus();
+    }
   }, [page]);
   const back = () => ((returned.current = true), setPage("add"));
-  if (page === "files" && session)
+  if (page === "files" && session) {
     return <Files session={session} back={back} insert={insert} />;
-  if (page === "pads") return <Pads back={back} insert={insert} />;
+  }
+  if (page === "pads") {
+    return <Pads back={back} insert={insert} />;
+  }
   return (
     <div ref={rows} className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
@@ -220,10 +224,11 @@ function Pads({
   // Why the list couldn't be read, in its place: never "Loading…" for good.
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    if (!list)
+    if (!list) {
       zero
         .padsList()
         .catch((e) => setProblem(`Zero couldn't list them: ${errorText(e)}`));
+    }
   }, []);
   const found = findPads(list?.pads ?? [], query);
   return (

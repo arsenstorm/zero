@@ -11,7 +11,7 @@ export function runningBy(
     tasks.map((t) => [t.id, t.provider])
   );
   const by = new Map<Provider, string[]>();
-  for (const row of rows)
+  for (const row of rows) {
     for (const { session, state } of [
       { session: row.session, state: row.own ?? row.state },
       ...(row.team ?? []),
@@ -19,9 +19,11 @@ export function runningBy(
       const cli =
         agent.get(session) ??
         (session === row.session ? row.provider : undefined);
-      if (state === "working" && cli)
+      if (state === "working" && cli) {
         by.set(cli, [...(by.get(cli) ?? []), session]);
+      }
     }
+  }
   return by;
 }
 

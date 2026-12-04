@@ -19,10 +19,15 @@ export const nameOf = (path: string) =>
   (path.split("/").pop() ?? "").replace(/^[0-9a-f]{8}-/, "") || "file";
 export function typeOf(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (["png", "jpeg", "gif", "webp", "heic", "heif", "tiff"].includes(ext))
+  if (["png", "jpeg", "gif", "webp", "heic", "heif", "tiff"].includes(ext)) {
     return `image/${ext}`;
-  if (ext === "jpg") return "image/jpeg";
-  if (ext === "tif") return "image/tiff";
+  }
+  if (ext === "jpg") {
+    return "image/jpeg";
+  }
+  if (ext === "tif") {
+    return "image/tiff";
+  }
   return ["mp4", "mov", "m4v", "webm"].includes(ext)
     ? "video/mp4"
     : "application/octet-stream";

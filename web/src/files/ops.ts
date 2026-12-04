@@ -90,13 +90,19 @@ export function useFiles(session: string, changed: (paths: string[]) => void) {
   );
   const busy = turn === "working" || turn === "starting";
   useEffect(() => {
-    if (theirs && status === "ready" && !busy) latest.current([]);
+    if (theirs && status === "ready" && !busy) {
+      latest.current([]);
+    }
   }, [session, status, busy]);
   useEffect(() => {
-    if (status !== "ready" || theirs) return;
+    if (status !== "ready" || theirs) {
+      return;
+    }
     const heard = (e: Event) => {
       const { session: of, paths } = (e as CustomEvent).detail;
-      if (of === session) latest.current(paths ?? []);
+      if (of === session) {
+        latest.current(paths ?? []);
+      }
     };
     zero.events.addEventListener("files", heard);
     zero.call("watchFiles", { session }).then(

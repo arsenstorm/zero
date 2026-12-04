@@ -82,14 +82,24 @@ export function ModelSelector({
     lists[provider] === asking ||
     (lists[provider] === undefined && !asked.current);
   useEffect(() => {
-    if (ready) asked.current = true;
-    if (ready) for (const p of providers) zero.models(p);
-    if (ready && !zero.state.settings) zero.loadSettings().catch(() => {});
+    if (ready) {
+      asked.current = true;
+    }
+    if (ready) {
+      for (const p of providers) {
+        zero.models(p);
+      }
+    }
+    if (ready && !zero.state.settings) {
+      zero.loadSettings().catch(() => {});
+    }
   }, [providers.join(), ready]);
   // The accounts, asked again each time it shows (one may have been added meanwhile).
   const accountable = !!account;
   useEffect(() => {
-    if (ready && accountable) zero.signIns().catch(() => {});
+    if (ready && accountable) {
+      zero.signIns().catch(() => {});
+    }
   }, [ready, accountable]);
 
   const groups: Group[] = providers.map((p) => {
@@ -134,13 +144,17 @@ export function ModelSelector({
   const [open, setOpen] = useState(false);
 
   const pickRow = (row: Row, level?: string) => {
-    if (row.key === current.key) return level && onEffort(level);
+    if (row.key === current.key) {
+      return level && onEffort(level);
+    }
     onModel(row.provider, row.id, level);
   };
   const pickAdvisor =
     onAdvisor &&
     ((row: Row, picked: string) => {
-      if (row.key !== current.key) onModel(row.provider, row.id);
+      if (row.key !== current.key) {
+        onModel(row.provider, row.id);
+      }
       onAdvisor(picked);
     });
   const advising = advisorOf(current, advisor);
@@ -184,7 +198,7 @@ export function ModelSelector({
   // Until the list's code is in (asked for once the first screen is drawn), the same button; a click before it opens
   // the list as it comes.
   const Picker = usePicker();
-  if (!Picker)
+  if (!Picker) {
     return (
       <button
         type="button"
@@ -194,6 +208,7 @@ export function ModelSelector({
         {face}
       </button>
     );
+  }
   return (
     <Picker
       groups={groups}
@@ -222,7 +237,9 @@ const loadPicker = () =>
 function usePicker() {
   const [, loaded] = useState(false);
   useEffect(() => {
-    if (!Picker) void loadPicker().then(() => loaded(true));
+    if (!Picker) {
+      void loadPicker().then(() => loaded(true));
+    }
   }, []);
   return Picker;
 }

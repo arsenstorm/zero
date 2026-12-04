@@ -31,8 +31,9 @@ const shot = (page: Page, name: string) =>
 
 // On a phone the files open from the task's ⋯ menu; wider, from the bar's button.
 async function filesButton(page: Page) {
-  if (!test.info().project.name.endsWith("phone"))
+  if (!test.info().project.name.endsWith("phone")) {
     return page.getByRole("button", { name: "The task's files" }).click();
+  }
   await page.locator("header").getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Changes and files" }).click();
 }
@@ -107,14 +108,20 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
 
   // Live: the agent edits store.ts mid-turn; the open diff reads it again in place, its scroll where the user left it.
   const scroller = panel.locator(".overflow-auto").first();
-  if (!phone) await scroller.evaluate((el) => (el.scrollTop = 600));
+  if (!phone) {
+    await scroller.evaluate((el) => (el.scrollTop = 600));
+  }
   await box.fill("Go on");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  if (phone) await filesButton(page);
+  if (phone) {
+    await filesButton(page);
+  }
   await expect(
     page.locator("diffs-container").getByText(/\(edit \d+\)/)
   ).toBeVisible({ timeout: 10_000 });
-  if (!phone) expect(await scroller.evaluate((el) => el.scrollTop)).toBe(600);
+  if (!phone) {
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(600);
+  }
 
   // A binary file and one too large to diff say so; the large one opens as a file.
   await panel.getByRole("button", { name: "All changes" }).click();
@@ -170,8 +177,9 @@ test("the folder: a tree, a file, ignored files on demand", async ({
   await page.waitForTimeout(300);
   // The turn is sent from the composer under the panel (on a phone, the panel closed and opened again around it).
   const phone = test.info().project.name.endsWith("phone");
-  if (phone)
+  if (phone) {
     await page.getByRole("button", { name: "Close the files" }).click();
+  }
   const box = page.getByRole("textbox", { name: "Message" });
   await box.fill("Go on");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -179,7 +187,9 @@ test("the folder: a tree, a file, ignored files on demand", async ({
   if (phone) {
     await filesButton(page);
     await expect(codeLines(page).first()).toBeVisible();
-  } else expect(await scroller.evaluate((el) => el.scrollTop)).toBe(3000);
+  } else {
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(3000);
+  }
   await scroller.evaluate((el) => (el.scrollTop = 0));
   await expect(
     page.locator("diffs-container").getByText("(edit")

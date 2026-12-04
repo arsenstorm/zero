@@ -26,7 +26,9 @@ const door: Plugin = {
   name: "zero-door",
   configureServer(server) {
     server.httpServer?.prependListener("upgrade", (req, socket) => {
-      if (!req.url?.startsWith("/ws") || fromPage(req.headers, port)) return;
+      if (!req.url?.startsWith("/ws") || fromPage(req.headers, port)) {
+        return;
+      }
       req.url = "/refused";
       socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
     });
@@ -35,8 +37,9 @@ const door: Plugin = {
         req.method !== "POST" ||
         !req.url?.startsWith("/pair") ||
         fromPage(req.headers, port)
-      )
+      ) {
         return next();
+      }
       res.statusCode = 403;
       res.end("Not this page's origin");
     });
@@ -54,16 +57,19 @@ const icons =
 const version: Plugin = {
   name: "zero-version",
   generateBundle(_options, bundle) {
-    if (this.environment?.name !== "client") return;
+    if (this.environment?.name !== "client") {
+      return;
+    }
     const entry = Object.values(bundle).find(
       (file) => file.type === "chunk" && file.isEntry
     );
-    if (entry)
+    if (entry) {
       this.emitFile({
         type: "asset",
         fileName: "version.json",
         source: JSON.stringify({ build: entry.fileName.split("/").pop() }),
       });
+    }
   },
 };
 
@@ -71,7 +77,9 @@ const nucleo: Plugin = {
   name: "nucleo",
   resolveId: (id) => (id.startsWith("virtual:nucleo/") ? `\0${id}` : undefined),
   load(id) {
-    if (!id.startsWith("\0virtual:nucleo/")) return;
+    if (!id.startsWith("\0virtual:nucleo/")) {
+      return;
+    }
     const file = `${icons}/${id.slice("\0virtual:nucleo/".length)}.svg`;
     const svg = existsSync(file)
       ? readFileSync(file, "utf8").replaceAll(
@@ -89,7 +97,9 @@ const lucide: Plugin = {
   name: "lucide",
   resolveId: (id) => (id === "virtual:lucide" ? "\0virtual:lucide" : undefined),
   load(id) {
-    if (id !== "\0virtual:lucide") return;
+    if (id !== "\0virtual:lucide") {
+      return;
+    }
     // Both tables: the first screen's (icon.tsx) and the rest (icons-later.ts).
     const table = ["icon.tsx", "icons-later.ts"]
       .map((file) =>

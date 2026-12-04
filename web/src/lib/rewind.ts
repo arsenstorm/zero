@@ -58,16 +58,19 @@ export function summary(
     ? `${n} message${n === 1 ? "" : "s"} go`
     : "The conversation stays";
   const changes = preview.snapshot ? (preview.changes ?? []) : [];
-  if (!preview.snapshot)
+  if (!preview.snapshot) {
     return {
       messages,
       files: "Zero didn't keep the files for this message",
       list: false,
     };
-  if (!goesBack.files(choice))
+  }
+  if (!goesBack.files(choice)) {
     return { messages, files: "Files stay", list: false };
-  if (!changes.length)
+  }
+  if (!changes.length) {
     return { messages, files: "No files changed since", list: false };
+  }
   const f = preview.files ?? changes.length;
   return {
     messages,

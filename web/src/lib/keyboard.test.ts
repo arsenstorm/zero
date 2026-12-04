@@ -16,13 +16,15 @@ test("a key on the page itself is the page's", () => {
 });
 
 test("a key typed into a field is the field's", () => {
-  for (const field of ["input", "textarea", "select", "[contenteditable]"])
+  for (const field of ["input", "textarea", "select", "[contenteditable]"]) {
     expect(pageKey(target([field]), page([]))).toBe(false);
+  }
 });
 
 test("a key under a dialog or a menu never acts on the page behind it", () => {
-  for (const cover of ["[role=dialog]", "[role=alertdialog]", "[role=menu]"])
+  for (const cover of ["[role=dialog]", "[role=alertdialog]", "[role=menu]"]) {
     expect(pageKey(target([]), page([cover]))).toBe(false);
+  }
 });
 
 test("the focus fell off the page when the body has it and nothing is open over the page", () => {

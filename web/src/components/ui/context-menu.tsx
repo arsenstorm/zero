@@ -56,8 +56,9 @@ function keyboard(e: KeyboardEvent<HTMLElement>) {
   if (
     (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) ||
     !e.currentTarget.contains(e.target as Node)
-  )
+  ) {
     return;
+  }
   e.preventDefault();
   const at = e.currentTarget.getBoundingClientRect();
   e.currentTarget.dispatchEvent(
@@ -103,8 +104,9 @@ export function RowMenu({
           // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's. A field's
           // is the page menu's.
           const { offer } = read(target);
-          if (!e.currentTarget.contains(target) || offer?.kind === "field")
+          if (!e.currentTarget.contains(target) || offer?.kind === "field") {
             return e.preventBaseUIHandler();
+          }
           const under =
             offer?.kind === "content"
               ? contentOf({
@@ -172,9 +174,13 @@ async function saveImage({ src, name }: { src: string; name: string }) {
           (b) => URL.createObjectURL(b),
           () => null
         );
-  if (!href) return openTab(src);
+  if (!href) {
+    return openTab(src);
+  }
   Object.assign(document.createElement("a"), { href, download: name }).click();
-  if (!own) setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  if (!own) {
+    setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  }
 }
 
 // What the click is on, the browser's own items for it.
@@ -281,17 +287,21 @@ function inField(field: Field, run: () => void) {
       element instanceof HTMLTextAreaElement) &&
     start !== null &&
     end !== null
-  )
+  ) {
     element.setSelectionRange(start, end);
+  }
   if (
     document.activeElement === element ||
     element.contains(document.activeElement)
-  )
+  ) {
     run();
+  }
 }
 
 const clipboardRead = async () => {
-  if (!navigator.clipboard?.readText) return false;
+  if (!navigator.clipboard?.readText) {
+    return false;
+  }
   try {
     return (
       (
@@ -317,8 +327,11 @@ export function PageMenu({ children }: { children: ReactNode }) {
     // link's preview). Everywhere else never the browser's, the portals (dialogs, open menus) too: ours, or none.
     const pass = (e: MouseEvent) => {
       const row = (e.target as Element).closest?.("[data-row-menu]");
-      if (e.shiftKey || (touched.current && !row)) e.stopPropagation();
-      else e.preventDefault();
+      if (e.shiftKey || (touched.current && !row)) {
+        e.stopPropagation();
+      } else {
+        e.preventDefault();
+      }
     };
     addEventListener("pointerdown", pointer, true);
     addEventListener("contextmenu", pass, true);
@@ -342,12 +355,15 @@ export function PageMenu({ children }: { children: ReactNode }) {
           (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented =
             false;
           const { offer, field } = read(e.target as Element);
-          if (!offer) return e.preventBaseUIHandler();
+          if (!offer) {
+            return e.preventBaseUIHandler();
+          }
           setOpened({ offer, field, paste: false });
-          if (offer.kind === "field" && offer.paste)
+          if (offer.kind === "field" && offer.paste) {
             clipboardRead().then((paste) =>
               setOpened((o) => o && { ...o, paste })
             );
+          }
         }}
       >
         {children}

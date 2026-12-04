@@ -67,13 +67,16 @@ export function Picker({
         if (
           details.reason === "input-change" ||
           details.reason === "input-clear"
-        )
+        ) {
           setQuery(value);
+        }
       }}
       open={open}
       onOpenChange={(next, details) => {
         // On a phone a model tapped stays open, its effort and account under the list: a second tap away closes it.
-        if (!next && coarse && details.reason === "item-press") return;
+        if (!next && coarse && details.reason === "item-press") {
+          return;
+        }
         if (next) {
           setQuery("");
           setShownKey(current.key);
@@ -81,12 +84,19 @@ export function Picker({
         setOpen(next);
       }}
       onItemHighlighted={(row: Row | undefined, details) => {
-        if (!row) return;
-        if (details.reason === "pointer") aim.defer(() => setShownKey(row.key));
-        else setShownKey(row.key);
+        if (!row) {
+          return;
+        }
+        if (details.reason === "pointer") {
+          aim.defer(() => setShownKey(row.key));
+        } else {
+          setShownKey(row.key);
+        }
       }}
       onValueChange={(row: Row | null, details) => {
-        if (!row || details.reason === "none") return;
+        if (!row || details.reason === "none") {
+          return;
+        }
         // On a phone, where nothing hovers, the details go to the model tapped.
         setShownKey(row.key);
         pickRow(row);
@@ -380,7 +390,9 @@ function useAim() {
       const box = pane.current?.getBoundingClientRect();
       const from = last.current;
       last.current = { x: e.clientX, y: e.clientY };
-      if (!box || !from) return void (heading.current = false);
+      if (!box || !from) {
+        return void (heading.current = false);
+      }
       // Inside the triangle from where it was to the pane's near edge: heading for it.
       heading.current =
         e.clientX > from.x &&
@@ -396,8 +408,11 @@ function useAim() {
     leave: () => clearTimeout(timer.current),
     defer(show: () => void) {
       clearTimeout(timer.current);
-      if (heading.current) timer.current = setTimeout(show, 160);
-      else show();
+      if (heading.current) {
+        timer.current = setTimeout(show, 160);
+      } else {
+        show();
+      }
     },
   };
 }

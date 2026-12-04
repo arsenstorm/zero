@@ -118,8 +118,9 @@ test("a backup code typed as the Secret Key, and the reverse: each says which se
   }
   expect(codeProblem(code)).toBeNull();
   expect(codeProblem("anything else")).toBeNull();
-  for (const typed of [key, "z1 23456a"])
+  for (const typed of [key, "z1 23456a"]) {
     expect(codeProblem(typed)).toStartWith("That is your Secret Key");
+  }
 });
 
 // The page left while the key was made: the ask never reaches the machine's inbox.

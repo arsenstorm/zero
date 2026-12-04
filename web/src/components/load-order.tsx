@@ -34,8 +34,12 @@ const modules: Record<string, string> = {
   Join: "./Join",
 };
 const first = process.argv[2];
-for (const name of [first, ...Object.keys(modules).filter((m) => m !== first)])
+for (const name of [
+  first,
+  ...Object.keys(modules).filter((m) => m !== first),
+]) {
   await import(modules[name]);
+}
 
 const { createElement: h } = await import("react");
 const { renderToString } = await import("react-dom/server");
@@ -53,6 +57,7 @@ const join = renderToString(
 const settings = renderToString(
   h(Section, { title: "A section", children: h(Row, { title: "A row" }) })
 );
-if (!join.includes("Join a machine") || !settings.includes("A row"))
+if (!join.includes("Join a machine") || !settings.includes("A row")) {
   throw new Error("rendered without its text");
+}
 console.log("rendered");

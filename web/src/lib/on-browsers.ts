@@ -10,7 +10,9 @@ export function useBrowsersRead(read: () => void, key = "") {
   const latest = useRef(read);
   latest.current = read;
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     const go = () => document.visibilityState === "visible" && latest.current();
     go();
     const ms = browsersEvery(seen);

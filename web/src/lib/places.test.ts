@@ -111,8 +111,11 @@ test("on a phone: a task in alpha, the list, beta, the list, alpha again opens t
   const kept: Record<string, string> = {};
   const visit = (workspace: string, path: string) => {
     const place = placeAt(path, true);
-    if (place === "new") delete kept[workspace];
-    else if (place) kept[workspace] = place.task;
+    if (place === "new") {
+      delete kept[workspace];
+    } else if (place) {
+      kept[workspace] = place.task;
+    }
   };
   visit("alpha", "/t/a1");
   visit("alpha", "/");

@@ -21,18 +21,23 @@ export function Splash() {
       const gone = setTimeout(() => setPhase("gone"), 250);
       return () => clearTimeout(gone);
     }
-    if (phase !== "on") return;
+    if (phase !== "on") {
+      return;
+    }
     // The account's page needs no zerod; pairing and offline have pages of their own.
     if (
       status !== "connecting" ||
       location.pathname === "/account" ||
       location.pathname === "/diag"
-    )
+    ) {
       return setPhase("leaving");
+    }
     const late = setTimeout(() => setPhase("leaving"), longest);
     return () => clearTimeout(late);
   }, [status, phase]);
-  if (phase === "gone") return null;
+  if (phase === "gone") {
+    return null;
+  }
   return (
     <div
       role="status"

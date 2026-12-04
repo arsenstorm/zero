@@ -250,7 +250,9 @@ let later: typeof more | null = null;
 const told = new Set<() => void>();
 export const laterIcons = import("./icons-later").then((m) => {
   later = m.icons;
-  for (const tell of told) tell();
+  for (const tell of told) {
+    tell();
+  }
 });
 const subscribe = (tell: () => void) => (
   told.add(tell), () => told.delete(tell)
@@ -298,7 +300,7 @@ export function Icon({
   const said = label
     ? { role: "img", "aria-label": label }
     : { "aria-hidden": true };
-  if (svg)
+  if (svg) {
     return (
       <span
         {...said}
@@ -306,14 +308,16 @@ export function Icon({
         dangerouslySetInnerHTML={{ __html: svg }}
       />
     );
+  }
   const Lucide = first?.[0] ?? rest?.[0];
   // Not here yet (a menu opened as the app starts): its place kept, drawn when it comes.
-  if (!Lucide)
+  if (!Lucide) {
     return (
       <span
         {...said}
         className={`inline-block shrink-0 ${size} ${className}`}
       />
     );
+  }
   return <Lucide {...said} className={`shrink-0 ${size} ${className}`} />;
 }

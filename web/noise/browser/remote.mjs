@@ -32,8 +32,9 @@ const wasm = readFileSync(
   join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")
 ).toString("base64");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod))
+if (!zerod || !existsSync(zerod)) {
   throw new Error("ZEROD: the zerod built with --features standalone");
+}
 const [relayPort, inspectorPort] = [48711, 48712];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
@@ -64,8 +65,9 @@ function start(command, args, options, heard) {
     );
     for (const stream of [child.stdout, child.stderr]) {
       createInterface({ input: stream }).on("line", (line) => {
-        if (process.env.VERBOSE)
+        if (process.env.VERBOSE) {
           console.error(`[${command.split("/").pop()}] ${line}`);
+        }
         const got = heard(line);
         if (got) {
           clearTimeout(timer);
@@ -141,7 +143,9 @@ async function onRelay({ relay, mac }) {
       ws.onopen = () => (ws.close(), resolve(true));
       ws.onerror = () => resolve(false);
     });
-    if (opened) return;
+    if (opened) {
+      return;
+    }
   }
   throw new Error("zerod never reached the relay");
 }
@@ -185,9 +189,12 @@ async function inPage({ wasm, invite, steps }) {
           (ws.onopen = () => resolve(true)), (ws.onerror = () => resolve(false))
         )
       );
-      if (opened) break;
-      if (Date.now() > until)
+      if (opened) {
+        break;
+      }
+      if (Date.now() > until) {
         throw new Error("The relay never let this page through");
+      }
       await new Promise((r) => setTimeout(r, 250));
     }
     ws.binaryType = "arraybuffer";
@@ -204,8 +211,9 @@ async function inPage({ wasm, invite, steps }) {
     };
     const frame = async (ms = 8000) => {
       const until = Date.now() + ms;
-      while (!frames.length && !closed && Date.now() < until)
+      while (!frames.length && !closed && Date.now() < until) {
         await new Promise((r) => ((wake = r), setTimeout(r, 100)));
+      }
       return frames.shift() ?? null;
     };
     const [p] = put(publicKey);
@@ -213,7 +221,9 @@ async function inPage({ wasm, invite, steps }) {
     const [k] = put(pinned);
     ws.send(out(x.noise_start(p, e, k)));
     const second = await frame();
-    if (!second) return { refused: "no second message" };
+    if (!second) {
+      return { refused: "no second message" };
+    }
     const re = out(x.noise_second(...put(second)));
     if (!re) {
       ws.close();
@@ -257,14 +267,24 @@ async function inPage({ wasm, invite, steps }) {
       }
     };
     const line = async () => {
-      if (lines.length) return lines.shift();
+      if (lines.length) {
+        return lines.shift();
+      }
       for (;;) {
         const got = await frame();
-        if (!got) return null;
-        if (!got.length) continue;
+        if (!got) {
+          return null;
+        }
+        if (!got.length) {
+          continue;
+        }
         const n = x.noise_open(...put(got));
-        if (n === -2) continue;
-        if (n < 0) return null;
+        if (n === -2) {
+          continue;
+        }
+        if (n < 0) {
+          return null;
+        }
         return JSON.parse(new TextDecoder().decode(out(n)));
       }
     };
@@ -274,7 +294,9 @@ async function inPage({ wasm, invite, steps }) {
       const kept = [];
       for (;;) {
         const got = await line();
-        if (!got) return { ok: false, error: "closed" };
+        if (!got) {
+          return { ok: false, error: "closed" };
+        }
         if (got.id === id) {
           lines.push(...kept);
           return got;
@@ -285,8 +307,12 @@ async function inPage({ wasm, invite, steps }) {
     const until = async (check) => {
       for (;;) {
         const got = await line();
-        if (!got) return null;
-        if (check(got)) return got;
+        if (!got) {
+          return null;
+        }
+        if (check(got)) {
+          return got;
+        }
       }
     };
     return { call, until, close: () => ws.close() };
@@ -316,7 +342,9 @@ async function inPage({ wasm, invite, steps }) {
   }
   const listed = await link.call("list");
   step("lists tasks", listed.ok, listed.error);
-  if (!listed.ok) return result;
+  if (!listed.ok) {
+    return result;
+  }
   await link.call("subscribe", { lazy: true });
   await link.call("inbox");
   const said = (text) => (m) => JSON.stringify(m).includes(text);
@@ -403,7 +431,9 @@ for (const kind of [chromium, firefox, webkit]) {
   first = false;
   await browser.close();
   for (const s of result.steps) {
-    if (!s.ok) failed = true;
+    if (!s.ok) {
+      failed = true;
+    }
     console.log(
       `${kind.name()} ${browser.version()}: ${s.ok ? "ok" : "FAILED"} ${s.name}${s.ok || !s.detail ? "" : ` (${JSON.stringify(s.detail)})`}`
     );
@@ -420,7 +450,9 @@ async function freshInvite() {
     ...children.filter((child) => !before.includes(child))
   );
   for (const child of before) {
-    if (child.exitCode !== null || child.signalCode !== null) continue;
+    if (child.exitCode !== null || child.signalCode !== null) {
+      continue;
+    }
     const gone = new Promise((resolve) => child.once("exit", resolve));
     try {
       process.kill(-child.pid, "SIGTERM");

@@ -16,8 +16,9 @@ export function makeSecretKey(
   let symbols = "";
   while (symbols.length < SYMBOLS) {
     for (const byte of random(new Uint8Array(32))) {
-      if (byte < 248 && symbols.length < SYMBOLS)
+      if (byte < 248 && symbols.length < SYMBOLS) {
         symbols += ALPHABET[byte % 31];
+      }
     }
   }
   return show(symbols);
@@ -34,7 +35,9 @@ export function show(symbols: string): string {
 /** The 26 symbols of a key as typed (any case, with or without dashes and spaces), or null if it isn't one. */
 export function symbolsOf(typed: string): string | null {
   const plain = typed.toUpperCase().replace(/[\s-]/g, "");
-  if (!plain.startsWith("Z1")) return null;
+  if (!plain.startsWith("Z1")) {
+    return null;
+  }
   const symbols = plain.slice(2);
   return symbols.length === SYMBOLS &&
     [...symbols].every((s) => ALPHABET.includes(s))

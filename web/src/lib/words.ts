@@ -19,21 +19,31 @@ export function stamp(at: number, now = Date.now(), locale?: string) {
     hour: "numeric",
     minute: "2-digit",
   });
-  if (day.toDateString() === today.toDateString()) return time;
+  if (day.toDateString() === today.toDateString()) {
+    return time;
+  }
   const options: Intl.DateTimeFormatOptions = {
     month: "short",
     day: "numeric",
   };
-  if (day.getFullYear() !== today.getFullYear()) options.year = "numeric";
+  if (day.getFullYear() !== today.getFullYear()) {
+    options.year = "numeric";
+  }
   return `${day.toLocaleDateString(locale, options)} at ${time}`;
 }
 
 // A tool as people say it (the Mac's ToolNames.name): "mcp__linear-server__list_comments" is "Linear · list comments".
 export function toolName(raw: string) {
-  if (raw === "Agent" || raw === "Task") return "Subagent";
-  if (!raw.startsWith("mcp__")) return raw;
+  if (raw === "Agent" || raw === "Task") {
+    return "Subagent";
+  }
+  if (!raw.startsWith("mcp__")) {
+    return raw;
+  }
   const parts = raw.slice(5).split("__");
-  if (parts.length < 2) return raw;
+  if (parts.length < 2) {
+    return raw;
+  }
   const server =
     parts[0].replace("-server", "").split(/[_-]/).filter(Boolean).pop() ??
     parts[0];
@@ -49,10 +59,15 @@ export function parts(first: string, text: string): Part[] {
   ];
   let fenced = false;
   for (const line of text.split("\n")) {
-    if (line.startsWith("```")) fenced = !fenced;
+    if (line.startsWith("```")) {
+      fenced = !fenced;
+    }
     const sender = fenced ? null : /^<!-- from: (.+?) -->/.exec(line);
-    if (sender) pieces.push({ from: sender[1], lines: [] });
-    else pieces[pieces.length - 1].lines.push(line);
+    if (sender) {
+      pieces.push({ from: sender[1], lines: [] });
+    } else {
+      pieces[pieces.length - 1].lines.push(line);
+    }
   }
   const kept = pieces
     .map((p) => ({ from: p.from, text: p.lines.join("\n").trim() }))

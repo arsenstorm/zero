@@ -21,18 +21,25 @@ export type Permission = "on" | "off" | "ask" | "blocked" | "unsupported";
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((l) => l());
 function permission(): Permission {
-  if (!supported()) return "unsupported";
-  if (Notification.permission === "denied") return "blocked";
-  if (Notification.permission === "default") return "ask";
+  if (!supported()) {
+    return "unsupported";
+  }
+  if (Notification.permission === "denied") {
+    return "blocked";
+  }
+  if (Notification.permission === "default") {
+    return "ask";
+  }
   return localStorage.getItem(KEY) === "off" ? "off" : "on";
 }
 // Allowed or blocked in the browser's site settings while the page is open: heard where the browser says it, so the
 // switch follows.
-if (typeof navigator !== "undefined")
+if (typeof navigator !== "undefined") {
   navigator.permissions?.query({ name: "notifications" }).then(
     (status) => status.addEventListener("change", changed),
     () => {}
   );
+}
 export const usePermission = () =>
   useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
@@ -40,13 +47,18 @@ export const usePermission = () =>
     () => "unsupported" as Permission
   );
 export async function allow() {
-  if (supported()) await Notification.requestPermission();
+  if (supported()) {
+    await Notification.requestPermission();
+  }
   localStorage.removeItem(KEY);
   changed();
 }
 export function turn(on: boolean) {
-  if (on) localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, "off");
+  if (on) {
+    localStorage.removeItem(KEY);
+  } else {
+    localStorage.setItem(KEY, "off");
+  }
   changed();
 }
 
@@ -70,7 +82,9 @@ export function useNotifications() {
   const told = useRef<Set<string> | null>(null);
 
   function show(alert: Alert, to: string) {
-    if (permission() !== "on" || looking()) return;
+    if (permission() !== "on" || looking()) {
+      return;
+    }
     close(alert.session);
     let note: Notification;
     // Chrome on Android shows them only through a service worker: its constructor throws there.
@@ -93,7 +107,9 @@ export function useNotifications() {
   }
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     // The first board is what stood when the page opened: none of it is news.
     if (!last.current) {
       said.current = announced(rows);
@@ -115,25 +131,30 @@ export function useNotifications() {
   }, [rows, ready]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     const known = new Set([
       ...zero.state.tasks.map((t) => t.id),
       ...rows.map((r) => r.session),
     ]);
     const open = asks.filter((a) => ownAsk(a, (id) => known.has(id)));
     // Asks waiting when the page opened were there before: told only those that come after.
-    if (!told.current)
+    if (!told.current) {
       return void (told.current = new Set(open.map((a) => a.id)));
-    for (const ask of open)
+    }
+    for (const ask of open) {
       if (!told.current.has(ask.id)) {
         told.current.add(ask.id);
         show(askAlert(ask), "/inbox");
       }
-    for (const id of told.current)
+    }
+    for (const id of told.current) {
       if (!open.some((a) => a.id === id)) {
         told.current.delete(id);
         close(ASK + id);
       }
+    }
   }, [asks, ready, rows]);
 
   // Seen: the task's page open (its own notification closes), or the inbox (the asks' close).
@@ -146,10 +167,17 @@ export function useNotifications() {
       const lead = zero.state.rows.find((r) =>
         r.team?.some((m) => m.session === id)
       );
-      if (lead) close(lead.session);
+      if (lead) {
+        close(lead.session);
+      }
     }
-    if (path.startsWith("/inbox"))
-      for (const tag of shown.keys()) if (tag.startsWith(ASK)) close(tag);
+    if (path.startsWith("/inbox")) {
+      for (const tag of shown.keys()) {
+        if (tag.startsWith(ASK)) {
+          close(tag);
+        }
+      }
+    }
   }, [path]);
   useEffect(() => {
     const seen = (e: Event) => close((e as CustomEvent<string>).detail);

@@ -22,7 +22,9 @@ const oneLine = (text: string) => text.trim().split(/\r?\n/)[0] ?? "";
 // A message under its heading: the user's, or from whoever gave it, each part of a joined one under its own.
 function message(text: string) {
   const given = from(text);
-  if (!given) return `### You\n\n${text}`;
+  if (!given) {
+    return `### You\n\n${text}`;
+  }
   return parts(given.from, given.text)
     .map((p) => `### From ${p.from === "zero" ? "Zero" : p.from}\n\n${p.text}`)
     .join("\n\n");
@@ -34,7 +36,9 @@ export function markdown(title: string, items: Item[]): string {
   const blocks = [`# ${title}`];
   let steps: string[] = [];
   const flush = () => {
-    if (steps.length) blocks.push(steps.join("\n"));
+    if (steps.length) {
+      blocks.push(steps.join("\n"));
+    }
     steps = [];
   };
   for (const item of items) {
@@ -45,7 +49,9 @@ export function markdown(title: string, items: Item[]): string {
     } else if (k.type === "agent") {
       flush();
       const words = spoken(k.text);
-      if (words) blocks.push(`### Agent\n\n${words}`);
+      if (words) {
+        blocks.push(`### Agent\n\n${words}`);
+      }
     } else if (k.type === "notice") {
       flush();
       // Held for a paused task: shown as the message it will be, so copied as one.
@@ -54,18 +60,21 @@ export function markdown(title: string, items: Item[]): string {
           ? message(k.text)
           : `> ${oneLine(k.text)}`
       );
-    } else if (k.type === "plan") steps.push("- Planned");
-    else if (k.type === "command")
+    } else if (k.type === "plan") {
+      steps.push("- Planned");
+    } else if (k.type === "command") {
       steps.push(
         `- ${k.description ? oneLine(k.description) : `\`${oneLine(k.command)}\``}`
       );
-    else if (k.type === "fileChange")
+    } else if (k.type === "fileChange") {
       steps.push(
         `- Edited ${k.changes.map((c) => c.path.split("/").pop()).join(", ")}`
       );
-    else if (k.type === "tool")
+    } else if (k.type === "tool") {
       steps.push(`- ${k.name}${k.detail ? `: ${oneLine(k.detail)}` : ""}`);
-    else if (k.type === "table") steps.push(`- Table: ${k.title}`);
+    } else if (k.type === "table") {
+      steps.push(`- Table: ${k.title}`);
+    }
   }
   flush();
   return blocks.join("\n\n");
@@ -131,7 +140,9 @@ export async function whole(session: string): Promise<Conversation> {
         limit: 200,
       })) as Item[]) ?? []
     ).filter((i) => !known.has(i.id));
-    if (!older.length) break;
+    if (!older.length) {
+      break;
+    }
     items = [...older, ...items];
     left -= older.length;
   }

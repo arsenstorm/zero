@@ -44,7 +44,9 @@ import { button, primary } from "../components/ui/look";
 // The editor, asked for as this page is: there by the time the pad is read.
 const editorFile = () => import("../components/PadEditor");
 const PadEditor = lazy(editorFile);
-if (typeof window !== "undefined") editorFile();
+if (typeof window !== "undefined") {
+  editorFile();
+}
 
 export const Route = createFileRoute("/pads/$id")({ component: PadPage });
 
@@ -124,7 +126,9 @@ function PadView({ id }: { id: string }) {
     );
 
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     read().then(
       // Not over a write since, nor over what's typed on the hover's copy.
       (got) =>
@@ -138,7 +142,9 @@ function PadView({ id }: { id: string }) {
       )
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
-    if (revision.current && typed.current !== saved.current) write();
+    if (revision.current && typed.current !== saved.current) {
+      write();
+    }
   }, [status]);
 
   // Changed elsewhere (a `pads` event, or a file changed outside Zero, read every 30 s while the page is shown, as the
@@ -152,14 +158,22 @@ function PadView({ id }: { id: string }) {
     return () => clearInterval(again);
   }, []);
   useEffect(() => {
-    if ((!seen && !polled) || !revision.current || writing.current) return;
+    if ((!seen && !polled) || !revision.current || writing.current) {
+      return;
+    }
     read().then(
       (got) => {
-        if (got.revision === revision.current || got.content === typed.current)
+        if (
+          got.revision === revision.current ||
+          got.content === typed.current
+        ) {
           return void ((revision.current = got.revision),
           (saved.current = got.content),
           setPad(got));
-        if (typed.current !== saved.current) return setTheirs(got);
+        }
+        if (typed.current !== saved.current) {
+          return setTheirs(got);
+        }
         took(got);
       },
       // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
@@ -175,8 +189,9 @@ function PadView({ id }: { id: string }) {
       writing.current ||
       (held.current && !force) ||
       typed.current === saved.current
-    )
+    ) {
       return;
+    }
     writing.current = true;
     const content = typed.current;
     let failed = false;
@@ -196,14 +211,18 @@ function PadView({ id }: { id: string }) {
       // Refused: a conflict when it is at another revision now; anything else is said, and the text kept.
       failed = true;
       const now = await read().catch(() => null);
-      if (now && now.revision !== revision.current && now.content !== content)
+      if (now && now.revision !== revision.current && now.content !== content) {
         setTheirs(now);
-      else setProblem((e as Error).message);
+      } else {
+        setProblem((e as Error).message);
+      }
     } finally {
       writing.current = false;
     }
     // Typed while it was out: written next, with the revision it answered.
-    if (!failed && typed.current !== saved.current) write();
+    if (!failed && typed.current !== saved.current) {
+      write();
+    }
   }
 
   const change = (value: string) => {
@@ -219,8 +238,13 @@ function PadView({ id }: { id: string }) {
   // Leaving it (another pad, another page, the tab closed) writes what waits at once.
   useEffect(() => {
     const flush = () => {
-      if (typed.current === saved.current || held.current || !revision.current)
+      if (
+        typed.current === saved.current ||
+        held.current ||
+        !revision.current
+      ) {
         return;
+      }
       clearTimeout(timer.current);
       // Refused (changed elsewhere, the link down): the page is gone, so the Rail says the text wasn't saved.
       zero
@@ -237,7 +261,9 @@ function PadView({ id }: { id: string }) {
       saved.current = typed.current;
       // The next visit draws what was just written, not the text before it.
       const kept = readAhead.get(id);
-      if (kept) readAhead.set(id, { ...kept, content: typed.current });
+      if (kept) {
+        readAhead.set(id, { ...kept, content: typed.current });
+      }
     };
     addEventListener("pagehide", flush);
     return () => (removeEventListener("pagehide", flush), flush());
@@ -246,14 +272,18 @@ function PadView({ id }: { id: string }) {
   // Another workspace picked while a pad is open: its list, as the Mac goes back to its Scratchpads.
   const shownIn = useRef(workspace);
   useEffect(() => {
-    if (shownIn.current !== workspace) navigate({ to: "/pads" });
+    if (shownIn.current !== workspace) {
+      navigate({ to: "/pads" });
+    }
   }, [workspace, navigate]);
 
   // A section's link: its heading at the top once the text is drawn, flashed, as the Mac's. Once per link (not again
   // on a write).
   const jumped = useRef("");
   useEffect(() => {
-    if (!hash || !pad || jumped.current === hash) return;
+    if (!hash || !pad || jumped.current === hash) {
+      return;
+    }
     jumped.current = hash;
     const heading = document.getElementById(decodeURIComponent(hash));
     heading?.scrollIntoView({ block: "start" });
@@ -298,7 +328,7 @@ function PadView({ id }: { id: string }) {
       Scratchpads
     </CrumbLink>,
   ];
-  if (missing && !pad)
+  if (missing && !pad) {
     return (
       <div className="flex h-full flex-col">
         <PhoneBar
@@ -335,6 +365,7 @@ function PadView({ id }: { id: string }) {
         )}
       </div>
     );
+  }
   const page = (p: Pad) => (
     <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
       <header className="flex flex-col gap-1.5">
@@ -588,10 +619,13 @@ function Toolbar({
   // the link's own words. Empty, the link is taken off.
   const link = (href: string) => {
     setLinking(false);
-    if (!editor) return;
+    if (!editor) {
+      return;
+    }
     const chain = editor.chain().focus().extendMarkRange("link");
-    if (!href) chain.unsetLink().run();
-    else if (editor.state.selection.empty && !editor.isActive("link"))
+    if (!href) {
+      chain.unsetLink().run();
+    } else if (editor.state.selection.empty && !editor.isActive("link")) {
       chain
         .insertContent({
           type: "text",
@@ -599,7 +633,9 @@ function Toolbar({
           marks: [{ type: "link", attrs: { href } }],
         })
         .run();
-    else chain.setLink({ href }).run();
+    } else {
+      chain.setLink({ href }).run();
+    }
   };
   return (
     // Held at the top while the text scrolls under it, as the Mac's sits over its own scroll view; as wide as the
@@ -615,8 +651,12 @@ function Toolbar({
           autoFocus
           onBlur={() => setLinking(false)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") link(e.currentTarget.value.trim());
-            if (e.key === "Escape") setLinking(false), editor?.commands.focus();
+            if (e.key === "Enter") {
+              link(e.currentTarget.value.trim());
+            }
+            if (e.key === "Escape") {
+              setLinking(false), editor?.commands.focus();
+            }
           }}
           className="block h-11 w-full bg-transparent text-[15px] outline-none pointer-coarse:text-base placeholder:text-faint md:h-9"
         />
@@ -683,7 +723,9 @@ function Title({
   const done = () => {
     const title = draft?.replace(/\s+/g, " ").trim();
     setDraft(null);
-    if (!title || title === pad.title) return;
+    if (!title || title === pad.title) {
+      return;
+    }
     // Shown at once, here and in the list (zero.guess); refused, the title it had, and why.
     renamed({ ...pad, title });
     (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then(
@@ -692,10 +734,14 @@ function Title({
     );
   };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter") e.preventDefault(), done();
-    if (e.key === "Escape") setDraft(null);
+    if (e.key === "Enter") {
+      e.preventDefault(), done();
+    }
+    if (e.key === "Escape") {
+      setDraft(null);
+    }
   };
-  if (draft !== null)
+  if (draft !== null) {
     return (
       // As tall as the title it stands in for (up to two lines), so a click doesn't move the page; a newline is a space.
       <textarea
@@ -711,6 +757,7 @@ function Title({
         className="field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none placeholder:text-faint"
       />
     );
+  }
   return (
     <h1
       className="line-clamp-2 min-w-0 flex-1 cursor-text text-[28px] leading-tight font-semibold"

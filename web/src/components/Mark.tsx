@@ -10,7 +10,7 @@ export function Mark({
   provider: Provider;
   className?: string;
 }) {
-  if (provider === "claude")
+  if (provider === "claude") {
     return (
       <img
         src={claudeMark}
@@ -19,7 +19,8 @@ export function Mark({
         className={`${className} shrink-0`}
       />
     );
-  if (provider === "codex")
+  }
+  if (provider === "codex") {
     return (
       <span
         aria-hidden
@@ -27,7 +28,8 @@ export function Mark({
         style={{ maskImage: `url(${openaiMark})` }}
       />
     );
-  if (provider === "opencode")
+  }
+  if (provider === "opencode") {
     return (
       <svg
         aria-hidden
@@ -39,5 +41,6 @@ export function Mark({
         <path d="M16 32h32v32H16z" opacity={0.4} />
       </svg>
     );
+  }
   return null;
 }

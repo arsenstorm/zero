@@ -82,7 +82,9 @@ export function McpSettings() {
     void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
   useEffect(() => {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
-    if (status === "ready") read();
+    if (status === "ready") {
+      read();
+    }
   }, [status]);
   // Refused, with nothing read before: no bones for what isn't coming, and Try again reads again.
   const retry = error && !servers ? read : undefined;
@@ -602,8 +604,9 @@ function ServerMark({
   let site: string | null = null;
   try {
     const at = server.url ? new URL(server.url) : null;
-    if (asked && at?.protocol === "https:")
+    if (asked && at?.protocol === "https:") {
       site = at.hostname.replace(/^(mcp|api)\./, "");
+    }
   } catch {}
   return (
     <span

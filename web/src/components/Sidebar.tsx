@@ -78,10 +78,11 @@ import {
 // pointer has rested 450 ms on a row.
 const peekCard = () => import("./Peek");
 const Peek = lazy(peekCard);
-if (typeof window !== "undefined")
+if (typeof window !== "undefined") {
   (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(
     () => void peekCard()
   );
+}
 
 // Until the board comes, Skullet draws four rows' bars in its shape, in the workspace shown (others' rows are hidden).
 const sampleIn = (workspace: string, count: number): BoardRow[] =>
@@ -98,10 +99,13 @@ function calling(lead: BoardRow) {
   if (
     lead.state === lead.own ||
     !(lead.state === "needsYou" || lead.state === "trouble")
-  )
+  ) {
     return null;
+  }
   const count = (lead.team ?? []).filter((m) => m.state === lead.state).length;
-  if (!count) return null;
+  if (!count) {
+    return null;
+  }
   const what =
     lead.state === "needsYou"
       ? count === 1
@@ -114,7 +118,7 @@ function calling(lead: BoardRow) {
 // A row's card: a lead's, or a worker's from its lead's team.
 function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
   for (const lead of rows) {
-    if (lead.session === id)
+    if (lead.session === id) {
       return {
         title: lead.task,
         state: shownState(lead),
@@ -126,6 +130,7 @@ function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
         held: lead.held,
         wakes: lead.wakes,
       };
+    }
     const member = lead.team?.find((m) => m.session === id);
     if (member) {
       const task = tasks.find((t) => t.id === id);
@@ -234,15 +239,20 @@ export function Sidebar() {
   const gliding = useRef(() => {});
   const hover = {
     enter: (e: PointerEvent<HTMLElement>, id: string) => {
-      if (e.pointerType !== "mouse") return;
+      if (e.pointerType !== "mouse") {
+        return;
+      }
       gliding.current();
       gliding.current = glide(
         e.currentTarget.querySelector<HTMLElement>("[data-name]")
       );
       clearTimeout(timer.current);
       const top = e.currentTarget.getBoundingClientRect().top;
-      if (peek) setPeek({ id, top });
-      else timer.current = setTimeout(() => setPeek({ id, top }), 450);
+      if (peek) {
+        setPeek({ id, top });
+      } else {
+        timer.current = setTimeout(() => setPeek({ id, top }), 450);
+      }
     },
     leave: () => {
       gliding.current();
@@ -255,7 +265,9 @@ export function Sidebar() {
       setPeek(null);
     },
     focus: (e: FocusEvent<HTMLElement>, id: string) => {
-      if (!(e.target as HTMLElement).matches(":focus-visible")) return;
+      if (!(e.target as HTMLElement).matches(":focus-visible")) {
+        return;
+      }
       clearTimeout(timer.current);
       setPeek({ id, top: e.currentTarget.getBoundingClientRect().top });
     },
@@ -264,12 +276,13 @@ export function Sidebar() {
   // further than needed and clear of the list's soft ends (the rows' scroll margins). A worker's worker has no row: the worker that holds it.
   const openRow = at?.holder ?? open;
   useEffect(() => {
-    if (openRow)
+    if (openRow) {
       document
         .querySelector(
           `nav[aria-label="Tasks"] a[href="/t/${CSS.escape(openRow)}"]`
         )
         ?.scrollIntoView({ block: "nearest" });
+    }
   }, [openRow, current, read]);
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
@@ -657,7 +670,9 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
       )
       .join();
     const before = was.current;
-    if (before?.space === space && before.key === key) return;
+    if (before?.space === space && before.key === key) {
+      return;
+    }
     const rows = all.filter((r) => r.offsetParent);
     const tops = new Map(rows.map((r) => [r.dataset.lead!, r.offsetTop]));
     const order = [...tops.keys()].join();
@@ -676,13 +691,16 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
       before.space !== space ||
       before.order === order ||
       ![...tops.keys()].some((id) => before.tops.has(id))
-    )
+    ) {
       return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
     const glide = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
     const plan = glidePlan(before.tops, tops);
     const row = (id: string) => was.current!.rows.get(id)!;
-    for (const id of plan.arrive)
+    for (const id of plan.arrive) {
       row(id).animate(
         [
           { opacity: 0, transform: "translateY(-12px)" },
@@ -690,14 +708,18 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
         ],
         glide
       );
-    for (const [id, by] of plan.move)
+    }
+    for (const [id, by] of plan.move) {
       row(id).animate(
         [{ transform: `translateY(${by}px)` }, { transform: "none" }],
         glide
       );
+    }
     for (const id of plan.leave) {
       const gone = before.rows.get(id);
-      if (!gone) continue;
+      if (!gone) {
+        continue;
+      }
       const ghost = gone.cloneNode(true) as HTMLElement;
       ghost.removeAttribute("data-lead");
       ghost.className = "";
@@ -728,12 +750,13 @@ export function LinkLine() {
   const join = useZero(joinAgain);
   // The relay's daily limit: its own words in Can't reach's place, cut to the line, whole on hover.
   const limited = useZero((s) => s.limited?.text);
-  if (!lost)
+  if (!lost) {
     return status === "offline" ? (
       <span className="ml-auto shrink-0 text-[13px] whitespace-nowrap text-muted icons:hidden">
         Reconnecting…
       </span>
     ) : null;
+  }
   return (
     <span
       role="status"
@@ -820,8 +843,9 @@ function Lead({
         e.button === 0 &&
         !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) &&
         (e.target as HTMLElement).closest("a")
-      )
+      ) {
         navigate({ to: "/t/$id", params: { id } });
+      }
     },
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
     onBlur: hover.leave,
@@ -950,13 +974,17 @@ function MemoryNotice() {
   const ready = useZero((s) => s.status === "ready");
   const [short, setShort] = useState<MemoryShortage | null>(null);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     let timer: ReturnType<typeof setTimeout>;
     let gone = false;
     const read = () =>
       zero.call("memory").then(
         (answer) => {
-          if (gone) return;
+          if (gone) {
+            return;
+          }
           setShort(answer as MemoryShortage | null);
           timer = setTimeout(read, answer ? 10_000 : 30_000);
         },
@@ -966,7 +994,9 @@ function MemoryNotice() {
     read();
     return () => ((gone = true), clearTimeout(timer));
   }, [ready]);
-  if (!short) return null;
+  if (!short) {
+    return null;
+  }
   return (
     <section
       aria-label="Memory is short"

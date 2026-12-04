@@ -5,7 +5,9 @@ let held: unknown = null;
 ) => {
   const port = event.ports[0];
   port.onmessage = (message) => {
-    if (message.data && "put" in message.data) held = message.data.put;
+    if (message.data && "put" in message.data) {
+      held = message.data.put;
+    }
     port.postMessage({ held });
   };
 };

@@ -23,10 +23,12 @@ function standing(
   row: BoardRow
 ): { kind: AlertKind; state: BoardState; worker: boolean } | null {
   const own = row.own ?? row.state;
-  if (own === "needsYou")
+  if (own === "needsYou") {
     return { kind: "needsYou", state: own, worker: false };
-  if (row.state === "needsYou")
+  }
+  if (row.state === "needsYou") {
     return { kind: "needsYou", state: "needsYou", worker: true };
+  }
   switch (own) {
     case "trouble":
     case "blocked":
@@ -54,7 +56,9 @@ const issuesLine = (row: BoardRow) =>
 
 // What a task was announced as: its state, and when it needs the user, what it asks.
 function announcement(row: BoardRow, state: BoardState) {
-  if (state !== "needsYou") return state;
+  if (state !== "needsYou") {
+    return state;
+  }
   const issues = issuesLine(row);
   const asked = row.asks.length
     ? row.asks.map((a) => `${a.id} ${a.title}`).join("|")
@@ -69,7 +73,9 @@ export function announced(rows: BoardRow[]): Map<string, string> {
   const said = new Map<string, string>();
   for (const row of rows) {
     const now = standing(row);
-    if (now && !now.worker) said.set(row.session, announcement(row, now.state));
+    if (now && !now.worker) {
+      said.set(row.session, announcement(row, now.state));
+    }
   }
   return said;
 }
@@ -84,8 +90,9 @@ const NAMES: Partial<Record<BoardState, string>> = {
 };
 
 function body(row: BoardRow, state: BoardState, worker: boolean) {
-  if (worker)
+  if (worker) {
     return `A worker needs you${row.asks[0] ? `: ${row.asks[0].title}` : ""}`;
+  }
   const detail =
     state === "needsYou"
       ? (row.asks[0]?.title ?? row.now)
@@ -94,7 +101,9 @@ function body(row: BoardRow, state: BoardState, worker: boolean) {
         : state === "trouble"
           ? (row.trouble ?? row.now)
           : row.now;
-  if (state === "needsYou" && detail) return detail;
+  if (state === "needsYou" && detail) {
+    return detail;
+  }
   return (NAMES[state] ?? "Done") + (detail ? `: ${detail}` : "");
 }
 
@@ -119,17 +128,23 @@ export function changes(
       now?.state === before?.state &&
       now?.worker === before?.worker &&
       !fresh.length
-    )
+    ) {
       continue;
-    if (before) cleared.push(row.session);
-    if (!now) continue;
+    }
+    if (before) {
+      cleared.push(row.session);
+    }
+    if (!now) {
+      continue;
+    }
     const words = announcement(row, now.state);
     if (
       !now.worker &&
       (SETTLED.includes(now.state) || now.state === "needsYou") &&
       said.get(row.session) === words
-    )
+    ) {
       continue;
+    }
     // Its issues alone again, all announced already: nothing new.
     const issues = issuesLine(row);
     if (
@@ -139,8 +154,9 @@ export function changes(
       issues &&
       !fresh.length &&
       said.get(row.session)?.endsWith(`#${issues}`)
-    )
+    ) {
       continue;
+    }
     said.set(row.session, words);
     const issue = fresh[0] ?? onYou(row)[0];
     const news =
@@ -154,9 +170,11 @@ export function changes(
       body: brief(news ?? body(row, now.state, now.worker)),
     });
   }
-  for (const row of old)
-    if (!rows.some((r) => r.session === row.session) && standing(row))
+  for (const row of old) {
+    if (!rows.some((r) => r.session === row.session) && standing(row)) {
       cleared.push(row.session);
+    }
+  }
   return { alerts, cleared };
 }
 
@@ -164,8 +182,13 @@ export function changes(
 // is told with its task (its row's needsYou), and notes and messages only tell. A task's ask names it by `agent.ref`,
 // else its agent's name `zerod-<id>`.
 export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
-  if (ask.state !== "waiting" || ask.kind === "note" || ask.kind === "message")
+  if (
+    ask.state !== "waiting" ||
+    ask.kind === "note" ||
+    ask.kind === "message"
+  ) {
     return false;
+  }
   const task =
     ask.agent.ref ??
     (ask.agent.name.startsWith("zerod-") ? ask.agent.name.slice(6) : null);

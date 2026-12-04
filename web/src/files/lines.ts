@@ -19,14 +19,17 @@ function sides(patch: string) {
     b = 0;
   for (const line of patch.split("\n")) {
     const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (hunk) [a, b] = [Number(hunk[1]), Number(hunk[2])];
-    else if (!a && !b) continue;
-    else if (line.startsWith("+") && !line.startsWith("+++"))
+    if (hunk) {
+      [a, b] = [Number(hunk[1]), Number(hunk[2])];
+    } else if (!a && !b) {
+      continue;
+    } else if (line.startsWith("+") && !line.startsWith("+++")) {
       now.set(b++, line.slice(1));
-    else if (line.startsWith("-") && !line.startsWith("---"))
+    } else if (line.startsWith("-") && !line.startsWith("---")) {
       old.set(a++, line.slice(1));
-    else if (line.startsWith(" "))
+    } else if (line.startsWith(" ")) {
       old.set(a++, line.slice(1)), now.set(b++, line.slice(1));
+    }
   }
   return { old, now };
 }
@@ -50,7 +53,9 @@ export function selected(source: Source, range: Range): string {
   const out: string[] = [];
   for (let n = from; n <= to; n++) {
     const line = at(n);
-    if (line !== undefined) out.push(line);
+    if (line !== undefined) {
+      out.push(line);
+    }
   }
   return out.join("\n");
 }

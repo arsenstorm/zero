@@ -99,39 +99,54 @@ async function api<T>(
     );
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok)
+  if (!response.ok) {
     throw new AccountError(
       words(response.status, body?.message, body?.code),
       body?.code
     );
+  }
   return body as T;
 }
 
 // The server's refusals, in the page's words.
 function words(status: number, said?: string, code?: string) {
-  if (code === "SESSION_NOT_FRESH")
+  if (code === "SESSION_NOT_FRESH") {
     return "Sign in again first: you signed in more than 10 minutes ago.";
-  if (code === "PASSKEY_NEEDED")
+  }
+  if (code === "PASSKEY_NEEDED") {
     return "Sign in with your passkey or backup code first.";
-  if (code === "EMAIL_NOT_VERIFIED")
+  }
+  if (code === "EMAIL_NOT_VERIFIED") {
     return "Confirm your e-mail first: open the link we sent you.";
-  if (status === 429) return "Too many tries. Wait a minute, then try again.";
-  if (status === 503) return "The account server isn't set up yet.";
+  }
+  if (status === 429) {
+    return "Too many tries. Wait a minute, then try again.";
+  }
+  if (status === 503) {
+    return "The account server isn't set up yet.";
+  }
   if (
     code === "INVALID_EMAIL_OR_PASSWORD" ||
     said === "Invalid email or password"
-  )
+  ) {
     return "That e-mail and password don't match an account.";
-  if (code === "INVALID_PASSWORD") return "That isn't your current password.";
-  if (code === "PASSWORD_NEEDED")
+  }
+  if (code === "INVALID_PASSWORD") {
+    return "That isn't your current password.";
+  }
+  if (code === "PASSWORD_NEEDED") {
     return "That isn't the password you signed up with.";
-  if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED")
+  }
+  if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED") {
     return "That link has expired or was used. Ask for a new one.";
+  }
   // One account per Mac on each account server (its device table): zerod's Allow doesn't change that.
-  if (said === "that machine is on an account already")
+  if (said === "that machine is on an account already") {
     return "This machine is in another Zero account already.";
-  if (said?.toLowerCase().includes("password too short"))
+  }
+  if (said?.toLowerCase().includes("password too short")) {
     return "Use 12 characters or more for the password.";
+  }
   return said
     ? `${said.replace(/\.?$/, ".")}`
     : `The account server said no (${status}).`;
@@ -178,7 +193,9 @@ async function mac<T>(
     hold &&
     zero.subscribe(() => {
       const ask = opened();
-      if (!ask) return;
+      if (!ask) {
+        return;
+      }
       unwatch?.();
       hold.waiting(
         cancellable,
@@ -189,7 +206,9 @@ async function mac<T>(
     const answer = (await zero.call(op, fields)) as T;
     hold?.answered();
     // A keep isn't dropped: the Mac kept it, so the page goes on to show the key.
-    if (cancellable) hold?.signal.throwIfAborted();
+    if (cancellable) {
+      hold?.signal.throwIfAborted();
+    }
     return answer;
   } finally {
     unwatch?.();
@@ -198,11 +217,15 @@ async function mac<T>(
 
 /** zerod's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
 export function notAllowed(said: string): string | null {
-  if (otherAccount(said)) return null;
-  if (said.endsWith(": no one allowed it on this Mac within 5 minutes"))
+  if (otherAccount(said)) {
+    return null;
+  }
+  if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) {
     return "No one allowed it on the machine within 5 minutes.";
-  if (said.endsWith(": not allowed on this Mac"))
+  }
+  if (said.endsWith(": not allowed on this Mac")) {
     return "It wasn't allowed on the machine.";
+  }
   return null;
 }
 
@@ -425,7 +448,9 @@ export async function addPasskey(
         ? new Error("No passkey was made.")
         : e;
     })) as JsonCredential | null;
-  if (!credential) throw new Error("No passkey was made.");
+  if (!credential) {
+    throw new Error("No passkey was made.");
+  }
   return api("/passkey/verify-registration", {
     body: { response: credential.toJSON() },
   });
@@ -436,7 +461,9 @@ export async function signInWithPasskey() {
   const credential = (await navigator.credentials.get({
     publicKey: Credential().parseRequestOptionsFromJSON(options),
   })) as JsonCredential | null;
-  if (!credential) throw new Error("No passkey was used.");
+  if (!credential) {
+    throw new Error("No passkey was used.");
+  }
   await api("/passkey/verify-authentication", {
     body: { response: credential.toJSON() },
   });

@@ -21,13 +21,21 @@ export function wordAt(
   caret: number,
   caretEnd = caret
 ): Word | null {
-  if (caretEnd !== caret) return null;
+  if (caretEnd !== caret) {
+    return null;
+  }
   let start = caret;
-  while (start > 0 && !/\s/.test(text[start - 1])) start--;
+  while (start > 0 && !/\s/.test(text[start - 1])) {
+    start--;
+  }
   const symbol = text[start];
-  if (start === caret || (symbol !== "/" && symbol !== "@")) return null;
+  if (start === caret || (symbol !== "/" && symbol !== "@")) {
+    return null;
+  }
   let end = caret;
-  while (end < text.length && !/\s/.test(text[end])) end++;
+  while (end < text.length && !/\s/.test(text[end])) {
+    end++;
+  }
   return { symbol, query: text.slice(start + 1, caret), start, end };
 }
 
@@ -68,7 +76,7 @@ export function suggestions(
   commands = COMMANDS
 ): Suggestion[] {
   const q = word.query.toLowerCase();
-  if (word.symbol === "@")
+  if (word.symbol === "@") {
     return loops
       .filter(
         (l) =>
@@ -81,6 +89,7 @@ export function suggestions(
         insert: `@${l.name}`,
         detail: l.description || "Loop",
       }));
+  }
   const name = (s: Suggestion) => s.insert.slice(1).toLowerCase();
   return [
     ...commands.filter((s) => name(s).startsWith(q)),

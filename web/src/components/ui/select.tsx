@@ -102,7 +102,9 @@ function SelectSeparator({
 const picked =
   (pick: (value: string) => void) =>
   (value: string | null, details: { reason: string }) => {
-    if (value !== null && details.reason !== "none") pick(value);
+    if (value !== null && details.reason !== "none") {
+      pick(value);
+    }
   };
 
 export {

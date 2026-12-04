@@ -49,7 +49,9 @@ export function ProjectPick({
   const trigger = useRef<HTMLButtonElement>(null);
   // An older zerod has no project folders: the pick then offers a new folder, and Add folder… says why it can't.
   useEffect(() => {
-    if (ready) zero.projectFolders().catch(() => {});
+    if (ready) {
+      zero.projectFolders().catch(() => {});
+    }
   }, [ready]);
   const chosen = projects.find((p) => p.path === value);
   const items = {
@@ -125,7 +127,9 @@ function AddFolder({
   const list = useRef<HTMLUListElement>(null);
   const moved = useRef(false);
   useEffect(() => {
-    if (!moved.current || !at) return;
+    if (!moved.current || !at) {
+      return;
+    }
     moved.current = false;
     (list.current?.querySelector("button") ?? list.current)?.focus();
   }, [at]);
@@ -135,7 +139,9 @@ function AddFolder({
     setError(null);
     zero.browseFolders(path).then(
       (got) => {
-        if (wanted.current !== path) return;
+        if (wanted.current !== path) {
+          return;
+        }
         setHome((h) => h ?? got.path);
         setAt(got);
       },
@@ -145,7 +151,9 @@ function AddFolder({
     );
   };
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     setAt(null);
     setHome(null);
     go();
@@ -157,7 +165,9 @@ function AddFolder({
   const shown =
     at && home && (at.path === home ? "~" : `~${at.path.slice(home.length)}`);
   async function add() {
-    if (!at) return;
+    if (!at) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

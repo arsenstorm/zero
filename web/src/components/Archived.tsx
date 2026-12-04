@@ -21,11 +21,12 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
   const [search, setSearch] = useState("");
   useEffect(() => {
     // Read again each time the link is back: an error from before goes once the list lands.
-    if (status === "ready")
+    if (status === "ready") {
       zero.loadArchived().then(
         () => setError(null),
         (e: Error) => setError(e.message)
       );
+    }
   }, [status]);
   const ops: Ops = {
     unarchive: (id) => {
@@ -128,12 +129,13 @@ function List({
   const shown = foundIn(archived, search);
   const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
-  if (!shown.length)
+  if (!shown.length) {
     return (
       <p className="pt-6 text-center text-sm text-faint">
         {archived.length ? "No archived task matches" : "Nothing archived"}
       </p>
     );
+  }
   return (
     <ul
       aria-label="Archived tasks"

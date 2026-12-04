@@ -198,14 +198,19 @@ function App() {
     closed.observe(document.body, { childList: true });
     return () => (clearTimeout(timer), closed.disconnect());
   }, [path]);
-  if (!mounted) return null;
-  if (account) return <Outlet />;
-  if (status === "pairing")
+  if (!mounted) {
+    return null;
+  }
+  if (account) {
+    return <Outlet />;
+  }
+  if (status === "pairing") {
     return (
       <Suspense fallback={null}>
         <Pairing />
       </Suspense>
     );
+  }
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
   return (
     <TooltipProvider>

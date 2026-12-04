@@ -47,7 +47,9 @@ test.beforeAll(async ({ browser }) => {
     mac.onMessage((frame) => {
       const reply = parse(frame);
       const answered = typeof reply?.id === "string" && answers.get(reply.id);
-      if (answered) return answered(reply);
+      if (answered) {
+        return answered(reply);
+      }
       ws.send(frame);
     });
     ws.onMessage((frame) => {

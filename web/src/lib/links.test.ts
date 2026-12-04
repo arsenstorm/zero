@@ -64,8 +64,9 @@ test("a file's path and any other scheme are words, not links", () => {
     "xmpp:a@b",
     "zero://task/1",
     "vscode://file/x",
-  ])
+  ]) {
     expect(at(href)).toBeNull();
+  }
   expect(linkOf(undefined, origin)).toBeNull();
 });
 

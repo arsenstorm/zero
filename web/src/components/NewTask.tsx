@@ -123,7 +123,9 @@ export function NewTask({ home }: { home?: boolean }) {
   const ready = providers.filter((p) => !off(p));
   // The agent kept from last time has none now: the first that has one.
   useEffect(() => {
-    if (!off(provider) || !ready.length) return;
+    if (!off(provider) || !ready.length) {
+      return;
+    }
     const p = ready[0];
     setProvider(p);
     setModel(kept(`model.${p}`));
@@ -230,7 +232,9 @@ export function NewTask({ home }: { home?: boolean }) {
                     zero.fail(`Zero couldn't start it: ${errorText(e)}`);
                     // The words back in New task's box, wherever the user is now; its page only if the task's still shows.
                     startFrom(text);
-                    if (shown()) navigate({ to: "/new", replace: true });
+                    if (shown()) {
+                      navigate({ to: "/new", replace: true });
+                    }
                   }
                 );
               }}
@@ -263,7 +267,9 @@ export function NewTask({ home }: { home?: boolean }) {
                   const level =
                     e ?? (p !== provider ? kept(`effort.${p}`) : effort);
                   setEffort(level);
-                  if (e) keep(`effort.${p}`, e);
+                  if (e) {
+                    keep(`effort.${p}`, e);
+                  }
                 }}
                 onEffort={(e) => {
                   setEffort(e);
@@ -334,7 +340,9 @@ function Pick({ label, value, options, onChange }: Choice) {
 
 // On a phone, the row's least changed choices in one ⋯: each a row with its value, opening its options.
 function Folded({ picks }: { picks: Choice[] }) {
-  if (!picks.length) return null;
+  if (!picks.length) {
+    return null;
+  }
   const options = (p: Choice) =>
     p.options.map(([v, name]) => (
       <DropdownMenuItem key={v} onClick={() => p.onChange(v)}>

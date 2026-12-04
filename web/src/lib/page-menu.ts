@@ -55,7 +55,9 @@ export function pageMenu(under: Under): PageMenu {
 
 /** A file name for Save image: its alt when it names a file, else the address's last part, else "image". */
 export function imageName(alt: string, src: string) {
-  if (/\.\w{2,5}$/.test(alt)) return alt;
+  if (/\.\w{2,5}$/.test(alt)) {
+    return alt;
+  }
   const last =
     src.startsWith("data:") || src.startsWith("blob:")
       ? ""

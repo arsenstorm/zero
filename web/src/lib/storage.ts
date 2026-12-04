@@ -106,7 +106,8 @@ export function byProject(
   list: Worktree[]
 ): [project: string, rows: Worktree[]][] {
   const projects = new Map<string, Worktree[]>();
-  for (const w of list)
+  for (const w of list) {
     projects.set(w.project, [...(projects.get(w.project) ?? []), w]);
+  }
   return [...projects];
 }

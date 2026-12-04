@@ -56,7 +56,9 @@ export function MessageRail({
     () => false
   );
   useEffect(() => {
-    if (!shown) return;
+    if (!shown) {
+      return;
+    }
     let live = true;
     zero.outline(session).then(
       (got) => live && setMarks(got),
@@ -66,7 +68,9 @@ export function MessageRail({
   }, [session, version, shown]);
 
   useEffect(() => {
-    if (!box) return;
+    if (!box) {
+      return;
+    }
     const watch = new ResizeObserver(() => setHeight(box.clientHeight));
     watch.observe(box);
     return () => watch.disconnect();
@@ -75,7 +79,9 @@ export function MessageRail({
   // On screen: each turn, from a message of the user's to the next, that reaches into the view.
   useEffect(() => {
     const el = scroller.current;
-    if (!el || marks.length < 2) return;
+    if (!el || marks.length < 2) {
+      return;
+    }
     let frame = 0;
     const read = () => {
       frame = 0;
@@ -111,7 +117,9 @@ export function MessageRail({
 
   // Only in the column's left margin, with 8 px to its words (they start 36 px into it): no tick covers them.
   const words = (page - Math.min(832, page)) / 2 + 36;
-  if (!shown || marks.length < 2 || words < inset + lengths[0] + 8) return null;
+  if (!shown || marks.length < 2 || words < inset + lengths[0] + 8) {
+    return null;
+  }
   const placed = layout(marks.length, height);
   const mark = at && marks[at.mark];
   // In the margin left of the conversation's column where there's room, so it covers none of its words.

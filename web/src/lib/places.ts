@@ -21,7 +21,9 @@ type Lists = { tasks: Summary[]; rows: BoardRow[] };
 export function spaceOf(id: string, { tasks, rows }: Lists): string | null {
   const lead = placeOf(tasks, id)?.lead ?? id;
   const row = rows.find((r) => r.session === lead);
-  if (!row || row.device || lead.includes("@")) return null;
+  if (!row || row.device || lead.includes("@")) {
+    return null;
+  }
   return row.workspace ?? "zero";
 }
 
@@ -54,8 +56,9 @@ export function whereTo(
   if (
     picked === here.workspace &&
     (fresh(here.path) || (open && spaceOf(open, lists) === picked))
-  )
+  ) {
     return null;
+  }
   const last = kept[picked];
   return last && spaceOf(last, lists) === picked ? { task: last } : "new";
 }
@@ -70,11 +73,12 @@ export const kept = (): Kept => {
 };
 function keep(workspace: string, id: string | null) {
   const { [workspace]: was, ...rest } = kept();
-  if ((was ?? null) !== id)
+  if ((was ?? null) !== id) {
     localStorage.setItem(
       KEY,
       JSON.stringify(id ? { ...rest, [workspace]: id } : rest)
     );
+  }
 }
 
 // A workspace picked (the rail, a phone's selector): one history entry, to its kept place. The workspace shown changes
@@ -89,10 +93,14 @@ export function usePick() {
       kept(),
       zero.state
     );
-    if (!to) return;
-    if (to === "new") navigate({ to: "/", state: { workspace } });
-    else
+    if (!to) {
+      return;
+    }
+    if (to === "new") {
+      navigate({ to: "/", state: { workspace } });
+    } else {
       navigate({ to: "/t/$id", params: { id: to.task }, state: { workspace } });
+    }
   };
 }
 
@@ -115,16 +123,21 @@ export function Places() {
     const arrived = seen.current !== entry;
     seen.current = entry;
     const shown = own ?? (arrived && !open ? marked : undefined);
-    if (shown && shown !== current) return zero.showWorkspace(shown);
+    if (shown && shown !== current) {
+      return zero.showWorkspace(shown);
+    }
     if (open) {
-      if (own) keep(own, open);
+      if (own) {
+        keep(own, open);
+      }
     } else if (fresh(at.pathname)) {
       if (
         placeAt(at.pathname, matchMedia("(max-width: 767px)").matches) === "new"
-      )
+      ) {
         keep(current, null);
+      }
       // Not while another page is on its way: the mark is this entry's, not the next one's.
-      if (marked !== current && router.state.location.href === at.href)
+      if (marked !== current && router.state.location.href === at.href) {
         router.navigate({
           to: at.pathname as "/",
           replace: true,
@@ -133,6 +146,7 @@ export function Places() {
           resetScroll: false,
           state: (s) => ({ ...s, workspace: current }),
         });
+      }
     }
   }, [entry, own, current, open, marked]);
   return null;

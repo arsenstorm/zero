@@ -263,8 +263,9 @@ test("a pairing kept the old way still reads, its key as it was", async () => {
 test("the relay key's private half is never exported: only public halves, as raw bytes", () => {
   for (const file of ["remote-link.ts", "remote.ts", "join.ts"]) {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-    for (const call of source.match(/exportKey\([^)]*\)/g) ?? [])
+    for (const call of source.match(/exportKey\([^)]*\)/g) ?? []) {
       expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/);
+    }
   }
 });
 

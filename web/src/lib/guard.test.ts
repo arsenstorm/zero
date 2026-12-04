@@ -41,11 +41,15 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
   };
   const sessionStorage = {
     getItem: (key: string) => {
-      if (!kept) throw new Error("no storage");
+      if (!kept) {
+        throw new Error("no storage");
+      }
       return kept[key] ?? null;
     },
     setItem: (key: string, value: string) => {
-      if (!kept) throw new Error("no storage");
+      if (!kept) {
+        throw new Error("no storage");
+      }
       kept[key] = value;
     },
   };

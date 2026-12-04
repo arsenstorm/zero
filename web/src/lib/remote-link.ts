@@ -52,7 +52,9 @@ export function relayLimit(
   said: string,
   now = Date.now()
 ): { text: string; until: number } | null {
-  if (!/through the relay are used: .* after 00:00 UTC/.test(said)) return null;
+  if (!/through the relay are used: .* after 00:00 UTC/.test(said)) {
+    return null;
+  }
   const until = new Date(now);
   until.setUTCHours(24, 0, 0, 0);
   return { text: said, until: until.getTime() };
@@ -174,12 +176,13 @@ export async function newKey(
   const publicKey = base64(
     await crypto.subtle.exportKey("raw", made.publicKey)
   );
-  if (!wrapping)
+  if (!wrapping) {
     return {
       publicKey,
       privateKey: made.privateKey,
       kept: { privateKey: made.privateKey },
     };
+  }
   const aes = await crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
     false,
@@ -210,8 +213,12 @@ const unwrapped = ({ aes, iv, wrapped }: Wrapped) =>
 
 /** The pairing's private key, not extractable: as kept, or unwrapped. */
 export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
-  if (kept.wrap) return unwrapped(kept.wrap);
-  if (kept.privateKey instanceof CryptoKey) return kept.privateKey;
+  if (kept.wrap) {
+    return unwrapped(kept.wrap);
+  }
+  if (kept.privateKey instanceof CryptoKey) {
+    return kept.privateKey;
+  }
   throw new Error("This browser's pairing has no key");
 }
 
@@ -329,8 +336,9 @@ export async function keep(
     if (
       back?.publicKey === value.publicKey &&
       (await usable(back).catch(() => false))
-    )
+    ) {
       return null;
+    }
     return `${KEEP}: its storage gave it back ${back ? "changed" : "empty"}`;
   } catch (error) {
     return `${KEEP}: ${error instanceof Error ? error.message : String(error)}`;
@@ -418,7 +426,9 @@ class Link {
   }
 
   private out(len: number) {
-    if (len < 0) return null;
+    if (len < 0) {
+      return null;
+    }
     return new Uint8Array(
       this.x!.memory.buffer,
       this.x!.noise_out(),
@@ -429,17 +439,21 @@ class Link {
   // `bare`: the hello without the code, by the key alone (a second try, below).
   async open(bare = false) {
     const kept = await pairing.read().catch((error: Error) => error);
-    if (kept instanceof Error)
+    if (kept instanceof Error) {
       return this.down(
         `This browser couldn't read its pairing: ${kept.message}. ${again(location.hostname)}`
       );
-    if (!kept) return this.down("This browser has no relay pairing");
+    }
+    if (!kept) {
+      return this.down("This browser has no relay pairing");
+    }
     // Final, said on the Pair screen: a key that won't unwrap won't later either.
     const key = await privateKeyOf(kept).catch((error: Error) => error);
-    if (key instanceof Error)
+    if (key instanceof Error) {
       return this.down(
         `This browser couldn't use the key it paired with: ${key.message}. ${again(location.hostname)}`
       );
+    }
     try {
       this.x = await session();
     } catch (error) {
@@ -472,11 +486,12 @@ class Link {
       if (step === 0) {
         step = 1;
         const re = this.out(this.x!.noise_second(...this.put(frame)));
-        if (!re)
+        if (!re) {
           return this.down(
             "That isn't the Zero this browser paired with",
             kept
           );
+        }
         const theirs = await crypto.subtle.importKey(
           "raw",
           re,
@@ -498,11 +513,17 @@ class Link {
         step = 2;
         return this.say({ id: 0, op: "hello" });
       }
-      if (!frame.length) return;
+      if (!frame.length) {
+        return;
+      }
       const n = this.x!.noise_open(...this.put(frame));
-      if (n === -2) return;
+      if (n === -2) {
+        return;
+      }
       const line = this.out(n);
-      if (!line) return socket.close();
+      if (!line) {
+        return socket.close();
+      }
       this.heard(new TextDecoder().decode(line), kept);
     };
     // Closed once up: the link just ended (the relay's idle close, sleep, zerod stopping), and comes back by the
@@ -511,11 +532,16 @@ class Link {
     // A bare close keeps the pairing whatever its moment (a restart, the relay, a phone's sleep): only zerod's word,
     // `forgotten` (heard), drops it. With a code offered, one more try by the key alone tells a code not taken.
     socket.onclose = (event) => {
-      if (this.ended || this.socket !== socket) return;
-      if (event.code === 1008 && relayLimit(event.reason))
+      if (this.ended || this.socket !== socket) {
+        return;
+      }
+      if (event.code === 1008 && relayLimit(event.reason)) {
         return this.limit(event.reason);
+      }
       const pairing = !this.up && step === 2 && !!kept.code;
-      if (pairing && !bare) return void this.open(true);
+      if (pairing && !bare) {
+        return void this.open(true);
+      }
       this.down(
         pairing
           ? "Zero didn't take that pair link: it was used, or has expired"
@@ -535,16 +561,19 @@ class Link {
     // zerod's word, sealed after the handshake, for a key it doesn't know: a pair link's code not taken, or this
     // browser removed (in Devices, or a join never seen again).
     if (message.forgotten === true && !this.up) {
-      if (kept.code)
+      if (kept.code) {
         return this.down(
           "Zero didn't take that pair link: it was used, or has expired",
           kept
         );
+      }
       return this.forgotten(kept);
     }
     if (message.id === 0 && !this.up) {
       this.up = true;
-      if (kept.code) await settled(kept);
+      if (kept.code) {
+        await settled(kept);
+      }
       return this.tell({ type: "up" });
     }
     const asked =
@@ -556,8 +585,12 @@ class Link {
         asked.port
       );
     }
-    if (message.event === "board") this.board = text;
-    if (typeof message.event === "string") this.tell({ type: "line", text });
+    if (message.event === "board") {
+      this.board = text;
+    }
+    if (typeof message.event === "string") {
+      this.tell({ type: "line", text });
+    }
   }
   // zerod sends a link's board once, as its first subscriber subscribes (connection.rs feed): a tab subscribing later on
   // the same link is given the last one here, as its load waits for it.
@@ -569,7 +602,9 @@ class Link {
         ...this.put(new TextEncoder().encode(JSON.stringify(request)))
       )
     );
-    if (!all) return this.socket?.close();
+    if (!all) {
+      return this.socket?.close();
+    }
     const view = new DataView(all.buffer);
     for (let at = 0; at < all.length; ) {
       const n = view.getUint32(at);
@@ -586,9 +621,12 @@ class Link {
     } catch {
       return;
     }
-    if (!this.up) return;
-    if (request.op === "subscribe" && this.board)
+    if (!this.up) {
+      return;
+    }
+    if (request.op === "subscribe" && this.board) {
       port.postMessage({ type: "line", text: this.board } satisfies FromLink);
+    }
     const id = ++this.next;
     this.asked.set(id, { port, id: request.id });
     this.say({ ...request, id });
@@ -604,7 +642,9 @@ class Link {
   // Forgotten by zerod's word: ended at once (its close, just after, says nothing more), then this browser's
   // pairing goes (if still this one), and every tab is told why.
   private forgotten(kept: Pairing) {
-    if (this.ended) return;
+    if (this.ended) {
+      return;
+    }
     this.ended = true;
     this.socket?.close();
     void pairing
@@ -617,7 +657,9 @@ class Link {
 
   // Refused by the relay for the day: every tab told its words; the pairing holds.
   private limit(said: string) {
-    if (this.ended) return;
+    if (this.ended) {
+      return;
+    }
     this.ended = true;
     this.socket?.close();
     this.tell({ type: "down", limited: said });
@@ -626,34 +668,42 @@ class Link {
   // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
   // comes back later. A refused code takes back only that code's pairing, giving back the one before it (refused).
   private down(refused?: string, kept?: Pairing) {
-    if (this.ended) return;
+    if (this.ended) {
+      return;
+    }
     this.ended = true;
     const final = !!refused && !this.up && (!kept || !!kept.code);
     this.socket?.close();
     const told = () =>
       this.tell({ type: "down", refused: final ? refused : undefined });
-    if (final && kept) void refusedCode(kept).finally(told);
-    else told();
+    if (final && kept) {
+      void refusedCode(kept).finally(told);
+    } else {
+      told();
+    }
   }
 }
 
 // The code taken: the pairing kept without it (and without the one before), if it is still this one.
 async function settled(kept: Pairing) {
   const now = await pairing.get();
-  if (now?.publicKey === kept.publicKey && now.code)
+  if (now?.publicKey === kept.publicKey && now.code) {
     await pairing.put({
       ...now,
       code: undefined,
       pairedBy: now.code,
       previous: undefined,
     });
+  }
 }
 
 // The code refused: its pairing goes, and the one that worked before it comes back. A pairing already settled (by
 // another tab's link, say) stays.
 async function refusedCode(kept: Pairing) {
   const now = await pairing.get();
-  if (now?.publicKey !== kept.publicKey || !now.code) return;
+  if (now?.publicKey !== kept.publicKey || !now.code) {
+    return;
+  }
   await (now.previous ? pairing.put(now.previous) : pairing.remove());
 }
 
@@ -661,8 +711,12 @@ const ports = new Set<MessagePort>();
 let link: Link | null = null;
 
 const tell = (message: FromLink, to?: MessagePort) => {
-  if (message.type === "down") link = null;
-  for (const port of to ? [to] : ports) port.postMessage(message);
+  if (message.type === "down") {
+    link = null;
+  }
+  for (const port of to ? [to] : ports) {
+    port.postMessage(message);
+  }
 };
 
 // A tab's port: it asks to open (the link, if it isn't up already), sends lines, and closes.
@@ -671,8 +725,12 @@ export function serve(port: MessagePort) {
   ports.add(port);
   port.onmessage = (event: MessageEvent<ToLink>) => {
     const message = event.data;
-    if (message.type === "close") return void ports.delete(port);
-    if (message.type === "drop") return void link?.drop();
+    if (message.type === "close") {
+      return void ports.delete(port);
+    }
+    if (message.type === "drop") {
+      return void link?.drop();
+    }
     if (message.type === "ping") {
       const pong = (paired: boolean) =>
         port.postMessage({ type: "pong", paired } satisfies FromLink);
@@ -681,8 +739,12 @@ export function serve(port: MessagePort) {
         () => pong(false)
       );
     }
-    if (message.type === "line") return link?.ask(port, message.text);
-    if (link?.up) return port.postMessage({ type: "up" } satisfies FromLink);
+    if (message.type === "line") {
+      return link?.ask(port, message.text);
+    }
+    if (link?.up) {
+      return port.postMessage({ type: "up" } satisfies FromLink);
+    }
     if (!link) {
       link = new Link(tell);
       void link.open();

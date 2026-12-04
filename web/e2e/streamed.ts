@@ -15,7 +15,9 @@ export function streamed(page: Page, start: string, end: string, skip = 0) {
           const links = [...(reply?.querySelectorAll("a, img") ?? [])].map(
             (el) => ` <${el.getAttribute("href") ?? el.getAttribute("src")}>`
           );
-          if (text) frames.push(text + links.join(""));
+          if (text) {
+            frames.push(text + links.join(""));
+          }
           text?.endsWith(end) ? done(frames) : requestAnimationFrame(look);
         };
         look();

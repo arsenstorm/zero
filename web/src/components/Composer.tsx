@@ -148,7 +148,9 @@ export function Composer({
   // ponytail: this machine's only, and no picture for a video; another machine's task shows the empty tile.
   useEffect(() => {
     for (const a of files) {
-      if (a.preview || !a.path || kindOf(a.file.type) !== "Image") continue;
+      if (a.preview || !a.path || kindOf(a.file.type) !== "Image") {
+        continue;
+      }
       zero.image(a.path, MESSAGE_SIDE).then(
         (preview) =>
           setFiles((all) =>
@@ -175,10 +177,14 @@ export function Composer({
     const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
     setWord(next);
     // Another word starts at the first row; the same word keeps its pick.
-    if (next?.start !== word?.start) setSelected(0);
+    if (next?.start !== word?.start) {
+      setSelected(0);
+    }
   }
   function pick(i: number) {
-    if (!word || !offered[i]) return;
+    if (!word || !offered[i]) {
+      return;
+    }
     const put = take(text, word, offered[i].insert);
     setText(put.text);
     setWord(null);
@@ -197,20 +203,26 @@ export function Composer({
   // As the row or what's in it changes size (a longer model name, a turned phone).
   useEffect(() => {
     const row = picks.current;
-    if (!row) return;
+    if (!row) {
+      return;
+    }
     const measure = () => setCut(cutOf(row));
     const watch = new ResizeObserver(measure);
     watch.observe(row);
-    for (const pick of row.children) watch.observe(pick);
+    for (const pick of row.children) {
+      watch.observe(pick);
+    }
     return () => watch.disconnect();
   }, [children]);
 
   // Whether any files were taken; one too large or not a kind taken is left, and said so.
   function attach(list: Iterable<File>) {
     const all = [...list];
-    if (!upload) return false;
+    if (!upload) {
+      return false;
+    }
     const large = all.find((file) => file.size > LARGEST);
-    if (all.length)
+    if (all.length) {
       setRefused(
         all.some((file) => !takes(file.type))
           ? ONLY
@@ -218,10 +230,13 @@ export function Composer({
             ? tooLarge(large.name)
             : null
       );
+    }
     const taken = all.filter(
       (file) => file.size <= LARGEST && takes(file.type)
     );
-    if (!taken.length) return false;
+    if (!taken.length) {
+      return false;
+    }
     const added = taken.map((file) => {
       const id = crypto.randomUUID();
       const kept = upload(file);
@@ -251,10 +266,14 @@ export function Composer({
   }
   function remove(id: string) {
     const gone = files.find((a) => a.id === id);
-    if (gone?.preview) URL.revokeObjectURL(gone.preview);
+    if (gone?.preview) {
+      URL.revokeObjectURL(gone.preview);
+    }
     setFiles((all) => all.filter((a) => a.id !== id));
     const at = files.findIndex((a) => a.id === id);
-    if (at >= 0) setText(removed(text, at + 1));
+    if (at >= 0) {
+      setText(removed(text, at + 1));
+    }
   }
   // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
   const named = namedIn(text);
@@ -272,8 +291,9 @@ export function Composer({
 
   useLayoutEffect(() => {
     const el = box.current;
-    if (el && autoFocus && !touch && el.value)
+    if (el && autoFocus && !touch && el.value) {
       el.setSelectionRange(el.value.length, el.value.length);
+    }
   }, []);
 
   // The Mac's height while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
@@ -282,7 +302,9 @@ export function Composer({
   useLayoutEffect(() => {
     const el = box.current;
     const holder = el?.parentElement;
-    if (!el || !holder) return;
+    if (!el || !holder) {
+      return;
+    }
     holder.style.minHeight = `${holder.offsetHeight}px`;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
@@ -302,7 +324,9 @@ export function Composer({
   stopRef.current = stop;
   const stoppable = !!onStop;
   useEffect(() => {
-    if (!stoppable) return;
+    if (!stoppable) {
+      return;
+    }
     const key = (e: KeyboardEvent) => {
       if (pressed(e, keys.stop.chord)) {
         e.preventDefault();
@@ -318,11 +342,15 @@ export function Composer({
   // Typing with nothing focused goes into the box, as on the Mac: the box takes the focus in keydown, its caret at
   // the end, and the key's own default types it (lib/typing.ts decides; build-dev/web/mac-typing.md has the Mac's rule).
   useEffect(() => {
-    if (disabled) return;
+    if (disabled) {
+      return;
+    }
     const key = (e: KeyboardEvent) => {
       const el = box.current;
       const active = document.activeElement;
-      if (e.defaultPrevented || !el || el.readOnly) return;
+      if (e.defaultPrevented || !el || el.readOnly) {
+        return;
+      }
       const goes = keyGoes(
         {
           key: e.key,
@@ -348,9 +376,12 @@ export function Composer({
         !el.value &&
         !document.querySelector(COVERS) &&
         !(e.target as HTMLElement).closest?.(FIELDS)
-      )
+      ) {
         return void e.preventDefault();
-      if (goes !== "composer") return;
+      }
+      if (goes !== "composer") {
+        return;
+      }
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
     };
@@ -380,7 +411,9 @@ export function Composer({
     },
     focus: () => box.current?.focus(),
     take(words) {
-      if (text !== words && text !== given.current) return;
+      if (text !== words && text !== given.current) {
+        return;
+      }
       setText("");
       setFiles([]);
     },
@@ -399,8 +432,12 @@ export function Composer({
     const go = onQueue && !now ? onQueue : onSend;
     // As sent: the attachments the words still name, numbered from 1; one whose token was deleted stays behind.
     const { text: words, kept } = compact(text.trim(), files.length);
-    if ((!words && !kept.length) || sending || disabled || offline) return;
-    if (confirm && !(await confirm())) return void box.current?.focus();
+    if ((!words && !kept.length) || sending || disabled || offline) {
+      return;
+    }
+    if (confirm && !(await confirm())) {
+      return void box.current?.focus();
+    }
     setSending(true);
     setError(null);
     setRefused(null);
@@ -459,7 +496,9 @@ export function Composer({
       onDragLeave={() => setDropping((n) => Math.max(0, n - 1))}
       onDrop={(e) => {
         setDropping(0);
-        if (!upload || !e.dataTransfer.types.includes("Files")) return;
+        if (!upload || !e.dataTransfer.types.includes("Files")) {
+          return;
+        }
         e.preventDefault();
         attach(e.dataTransfer.files);
       }}
@@ -539,9 +578,12 @@ export function Composer({
           // words, as a spreadsheet's cells copy, pastes the words.
           const pasted = [...e.clipboardData.files];
           const words = e.clipboardData.getData("text/plain");
-          if (words && !pasted.every((file) => words.includes(file.name)))
+          if (words && !pasted.every((file) => words.includes(file.name))) {
             return;
-          if (attach(pasted)) e.preventDefault();
+          }
+          if (attach(pasted)) {
+            e.preventDefault();
+          }
         }}
         onKeyDown={(e) => {
           // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.

@@ -50,16 +50,18 @@ const head = new Map<string, string | Uint8Array>([
   ["crates/zerod/src/main.rs", `fn main() {\n    println!("zerod");\n}\n`],
   ["crates/zerod/Cargo.toml", `[package]\nname = "zerod"\nversion = "0.1.0"\n`],
 ]);
-for (let i = 0; i < 48; i++)
+for (let i = 0; i < 48; i++) {
   head.set(
     `src/components/Widget${String(i).padStart(2, "0")}.tsx`,
     `export function Widget${i}() {\n  return <div>${i}</div>;\n}\n`
   );
-for (let i = 0; i < 12; i++)
+}
+for (let i = 0; i < 12; i++) {
   head.set(
     `docs/guide/page-${i}.md`,
     `# Page ${i}\n\n${"Some words. ".repeat(40)}\n`
   );
+}
 
 const work = new Map(head);
 work.set(
@@ -116,15 +118,22 @@ const size = (v: string | Uint8Array) =>
   isBinary(v) ? v.length : new TextEncoder().encode(v).length;
 
 function status(path: string) {
-  if (renamed.has(path)) return "renamed";
-  if (!head.has(path)) return "added";
-  if (!work.has(path)) return "deleted";
+  if (renamed.has(path)) {
+    return "renamed";
+  }
+  if (!head.has(path)) {
+    return "added";
+  }
+  if (!work.has(path)) {
+    return "deleted";
+  }
   const a = head.get(path),
     b = work.get(path);
-  if (isBinary(a) || isBinary(b))
+  if (isBinary(a) || isBinary(b)) {
     return isBinary(a) && isBinary(b) && a.length === b.length
       ? null
       : "modified";
+  }
   return a === b ? null : "modified";
 }
 
@@ -133,8 +142,9 @@ function row(path: string): Json {
   const from = renamed.get(path);
   const a = head.get(from ?? path),
     b = work.get(path);
-  if (isBinary(a) || isBinary(b))
+  if (isBinary(a) || isBinary(b)) {
     return { path, status: s, insertions: 0, deletions: 0, binary: true };
+  }
   if (huge(a, b)) {
     // ponytail: jsdiff is quadratic on a file this changed; line by line is enough for the mock's counts.
     const [x, y] = [(a as string).split("\n"), (b as string).split("\n")];
@@ -152,9 +162,11 @@ function row(path: string): Json {
   ).hunks;
   let insertions = 0,
     deletions = 0;
-  for (const h of hunks)
-    for (const l of h.lines)
+  for (const h of hunks) {
+    for (const l of h.lines) {
       l[0] === "+" ? insertions++ : l[0] === "-" && deletions++;
+    }
+  }
   return {
     path,
     status: s,
@@ -179,8 +191,9 @@ function inside(path: unknown): string {
     p
       .split("/")
       .some((part) => part === ".." || part === ".git" || part === ".ssh")
-  )
+  ) {
     throw new Error(REFUSED);
+  }
   return p.replace(/\/$/, "");
 }
 
@@ -202,17 +215,24 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
   fileDiff: (_ws, r) => {
     const path = inside(r.path);
     const s = status(path);
-    if (!s) throw new Error("That file has no change.");
+    if (!s) {
+      throw new Error("That file has no change.");
+    }
     const from = renamed.get(path);
     const a = head.get(from ?? path),
       b = work.get(path);
     const base = { path, ...(from && { from }), status: s };
-    if (isBinary(a) || isBinary(b)) return { ...base, binary: true };
+    if (isBinary(a) || isBinary(b)) {
+      return { ...base, binary: true };
+    }
     const oldText = (a as string) ?? "",
       newText = (b as string) ?? "";
-    if (size(oldText) <= TEXT_CAP && size(newText) <= TEXT_CAP)
+    if (size(oldText) <= TEXT_CAP && size(newText) <= TEXT_CAP) {
       return { ...base, oldText, newText };
-    if (huge(oldText, newText)) return { ...base, tooLarge: true };
+    }
+    if (huge(oldText, newText)) {
+      return { ...base, tooLarge: true };
+    }
     const patch = createTwoFilesPatch(
       `a/${from ?? path}`,
       `b/${path}`,
@@ -231,7 +251,9 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
     const prefix = path ? `${path}/` : "";
     const all = new Map<string, Json>();
     const add = (file: string, value: string | Uint8Array, hidden: boolean) => {
-      if (!file.startsWith(prefix)) return;
+      if (!file.startsWith(prefix)) {
+        return;
+      }
       const [name, ...rest] = file.slice(prefix.length).split("/");
       const kind = rest.length ? "dir" : "file";
       const entry = all.get(name) ?? {
@@ -241,13 +263,22 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
         ...(hidden && { ignored: true }),
       };
       entry.size += kind === "file" ? size(value) : 0;
-      if (kind === "file" && status(file)) entry.status = status(file);
+      if (kind === "file" && status(file)) {
+        entry.status = status(file);
+      }
       all.set(name, entry);
     };
-    for (const [file, value] of work) add(file, value, false);
-    if (r.ignored) for (const [file, value] of ignored) add(file, value, true);
-    if (path && !all.size && !work.has(path))
+    for (const [file, value] of work) {
+      add(file, value, false);
+    }
+    if (r.ignored) {
+      for (const [file, value] of ignored) {
+        add(file, value, true);
+      }
+    }
+    if (path && !all.size && !work.has(path)) {
       throw new Error("No such folder.");
+    }
     const entries = [...all.values()].sort((x, y) =>
       x.kind === y.kind
         ? x.name.localeCompare(y.name, undefined, { sensitivity: "base" })
@@ -265,13 +296,18 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
   file: (_ws, r) => {
     const path = inside(r.path);
     const value = work.get(path) ?? ignored.get(path);
-    if (value === undefined) throw new Error("No such file.");
-    if (isBinary(value))
+    if (value === undefined) {
+      throw new Error("No such file.");
+    }
+    if (isBinary(value)) {
       return { path, size: value.length, at: 0, binary: true };
+    }
     const bytes = new TextEncoder().encode(value);
     const at = Number(r.at ?? 0);
     let to = Math.min(bytes.length, at + CHUNK);
-    if (to < bytes.length) to = bytes.lastIndexOf(10, to - 1) + 1 || to;
+    if (to < bytes.length) {
+      to = bytes.lastIndexOf(10, to - 1) + 1 || to;
+    }
     return {
       path,
       size: bytes.length,
@@ -307,9 +343,11 @@ export function edit(session: string, send: (ws: any, message: Json) => void) {
   sinceTurn.add("src/lib/store.ts");
   const paths = ["src/lib/store.ts", "src/files/Panel.tsx"];
   for (const [ws, sessions] of watchers) {
-    if (ws.readyState !== 1) watchers.delete(ws);
-    else if (sessions.has(session))
+    if (ws.readyState !== 1) {
+      watchers.delete(ws);
+    } else if (sessions.has(session)) {
       send(ws, { event: "files", session, paths });
+    }
   }
 }
 

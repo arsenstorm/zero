@@ -55,8 +55,10 @@ const claudeLevels = ["low", "medium", "high", "xhigh", "max"];
 // Claude Code's /model list (`claudeModels`), Codex's and OpenCode's (`agentModels`), as one shape. A Claude model
 // that gives no effort levels takes Claude's five (PROTOCOL.md).
 export function catalogue(provider: Provider, list: unknown): Model[] {
-  if (!Array.isArray(list)) return [];
-  if (provider === "claude")
+  if (!Array.isArray(list)) {
+    return [];
+  }
+  if (provider === "claude") {
     return (list as ClaudeListed[]).map((m) => {
       return defined({
         id: m.value,
@@ -74,6 +76,7 @@ export function catalogue(provider: Provider, list: unknown): Model[] {
           : undefined,
       });
     });
+  }
   return (list as (CodexListed & Partial<OpenCodeListed>)[]).map((m) =>
     defined({
       id: m.id,
@@ -95,7 +98,9 @@ const defined = (model: Model): Model =>
 // The row a task's model is, by its id; a Claude model reported by its full id ("claude-opus-5-5") is the row of the
 // same name. None picked, the agent's first.
 export function rowOf(models: Model[], model?: string | null) {
-  if (!model) return models[0];
+  if (!model) {
+    return models[0];
+  }
   return (
     models.find((m) => m.id === model) ??
     models.find(
@@ -151,14 +156,17 @@ export function withAdded(
 export function readable(id: string) {
   let rest = id.slice(id.lastIndexOf("/") + 1);
   const long = rest.endsWith("[1m]");
-  if (long) rest = rest.slice(0, -4);
+  if (long) {
+    rest = rest.slice(0, -4);
+  }
   const parts = rest.split("-");
   if (
     parts[0] !== "claude" ||
     parts.length < 3 ||
     Number.isNaN(Number(parts[2]))
-  )
+  ) {
     return rest;
+  }
   const version =
     parts.length > 3 && !Number.isNaN(Number(parts[3]))
       ? `${parts[2]}.${parts[3]}`
@@ -170,7 +178,9 @@ export function readable(id: string) {
 export function guessName(id: string) {
   const rest = id.slice(id.lastIndexOf("/") + 1);
   const said = readable(id);
-  if (said !== rest) return said;
+  if (said !== rest) {
+    return said;
+  }
   return rest
     .split(/[-_\s]+/)
     .filter(Boolean)
@@ -208,7 +218,9 @@ export function advisorsFor(model?: string | null): Level[] {
   const rank = Object.entries(ranks).find(([family]) =>
     lower.includes(family)
   )?.[1];
-  if (rank === undefined) return [];
+  if (rank === undefined) {
+    return [];
+  }
   return ["fable", "opus", "sonnet"]
     .filter((a) => ranks[a] <= rank)
     .map((id) => ({ id, name: capital(id) }));
@@ -221,7 +233,9 @@ export const capital = (word: string) =>
 // (none picked is the default, so that row reads as picked).
 export function listed(models: Model[]) {
   const fallback = models.find((m) => m.id === "default");
-  if (!fallback || models.length < 2) return models;
+  if (!fallback || models.length < 2) {
+    return models;
+  }
   const rest = models.filter((m) => m !== fallback);
   const runs = rest.findIndex(
     (m) => m.resolved && m.resolved === fallback.resolved
@@ -236,7 +250,9 @@ export function startAdvisor(
   model: string | null | undefined,
   advisor: string
 ) {
-  if (provider !== "claude" || !advisor) return undefined;
+  if (provider !== "claude" || !advisor) {
+    return undefined;
+  }
   const shown = rowOf(listed(models), model === "default" ? null : model);
   return advisorsFor(shown?.resolved ?? shown?.id ?? model).some(
     (a) => a.id === advisor

@@ -47,8 +47,12 @@ function Item({ id }: { id: string }) {
   const [missing, setMissing] = useState<string | null>(null);
   const navigate = useNavigate();
   useEffect(() => {
-    if (status !== "ready") return;
-    if (!listed) zero.laterList().catch(() => {});
+    if (status !== "ready") {
+      return;
+    }
+    if (!listed) {
+      zero.laterList().catch(() => {});
+    }
     zero.laterItem(id).then(
       (got) => {
         setItem(got);

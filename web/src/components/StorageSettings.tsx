@@ -29,21 +29,31 @@ function useWalk<T extends { walking: boolean }>(op: string) {
   // Not before Zero is ready: a read sent then is refused, and said in red until the next one.
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      return;
+    }
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = () =>
       zero.call(op).then(
         (answer) => {
-          if (!live) return;
+          if (!live) {
+            return;
+          }
           const d = answer as T;
           setError(null);
-          if (!d.walking) over.current = null;
+          if (!d.walking) {
+            over.current = null;
+          }
           setData(over.current ? over.current(d) : d);
-          if (d.walking) timer = setTimeout(read, 750);
+          if (d.walking) {
+            timer = setTimeout(read, 750);
+          }
         },
         (e) => {
-          if (!live) return;
+          if (!live) {
+            return;
+          }
           setError(`Zero couldn't read it: ${errorText(e)}`);
           timer = setTimeout(read, 3000);
         }

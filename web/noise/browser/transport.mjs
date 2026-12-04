@@ -17,8 +17,9 @@ import { chromium } from "playwright";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod))
+if (!zerod || !existsSync(zerod)) {
   throw new Error("ZEROD: the zerod built with --features standalone");
+}
 const [relayPort, inspectorPort, vitePort] = [48711, 48712, 48720];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
@@ -47,8 +48,9 @@ function start(command, args, options, heard) {
     );
     for (const stream of [child.stdout, child.stderr]) {
       createInterface({ input: stream }).on("line", (line) => {
-        if (process.env.VERBOSE)
+        if (process.env.VERBOSE) {
           console.error(`[${command.split("/").pop()}] ${line}`);
+        }
         const got = heard(line);
         if (got) {
           clearTimeout(timer);
@@ -140,7 +142,9 @@ async function socket() {
       await new Promise((r) => setTimeout(r, 50))
     ) {
       const found = lines.find(test);
-      if (found) return found;
+      if (found) {
+        return found;
+      }
     }
     return null;
   };

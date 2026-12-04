@@ -108,10 +108,15 @@ export const ttlOf = (settings: ZeroSettings) =>
 export const ttlChoices = (kept: number) =>
   [...new Set([15, 60, 240, 1440, NEVER, kept])].sort((a, b) => a - b);
 export function duration(minutes: number) {
-  if (minutes >= NEVER) return "Never";
-  if (minutes % 1440 === 0)
+  if (minutes >= NEVER) {
+    return "Never";
+  }
+  if (minutes % 1440 === 0) {
     return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
-  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  }
+  if (minutes % 60 === 0) {
+    return `${minutes / 60} h`;
+  }
   return `${minutes} min`;
 }
 

@@ -17,7 +17,9 @@ const SAMPLE = /\.(example|sample|template|dist|defaults?)$/i;
 
 export function secretLooking(path: string): boolean {
   const name = (path.split("/").pop() ?? "").toLowerCase();
-  if (SAMPLE.test(name)) return false;
+  if (SAMPLE.test(name)) {
+    return false;
+  }
   return (
     name === ".env" ||
     name.startsWith(".env.") ||

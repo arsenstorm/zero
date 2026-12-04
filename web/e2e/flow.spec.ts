@@ -31,10 +31,11 @@ const held = new Promise<void>((done) => (release = done));
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   // On the mock, the page's clock is the mock's.
-  if (!process.env.ZERO_URL)
+  if (!process.env.ZERO_URL) {
     await page.clock.install({
       time: (await (await fetch(`${mock}/now`)).json()).now,
     });
+  }
   await page.route(
     /\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/,
     async (route) => {
@@ -70,8 +71,9 @@ async function pairWithCode(tasks: Locator) {
   // ZERO_FROM: the page asked for on another name (http://127.0.0.1:<port>), sent on to its one name, ZERO_URL's.
   const from = process.env.ZERO_FROM;
   await page.goto(from ?? "/");
-  if (from)
+  if (from) {
     await expect(page).toHaveURL(new URL("/", process.env.ZERO_URL).href);
+  }
   const field = page.getByLabel("Pairing code");
   // How to get a new code, as zerod says it (GET /pair, from job 23's zerod on): both commands, each to copy.
   const again = await page.request
@@ -79,14 +81,17 @@ async function pairWithCode(tasks: Locator) {
     .then((r) =>
       r.ok() && r.headers()["content-type"]?.includes("json") ? r.json() : null
     );
-  if (from) expect(again?.restart).toBeTruthy();
+  if (from) {
+    expect(again?.restart).toBeTruthy();
+  }
   if (again) {
     await expect(page.getByText(again.restart, { exact: true })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Copy the restart command" })
     ).toBeVisible();
-    if (again.code)
+    if (again.code) {
       await expect(page.getByText(again.code, { exact: true })).toBeVisible();
+    }
     expect(JSON.stringify(again)).not.toContain(code);
   }
   await field.fill("000000");
@@ -108,13 +113,14 @@ async function pairWithCode(tasks: Locator) {
       request.onsuccess = () => resolve(request.result);
     });
     const exports = [];
-    for (const format of ["pkcs8", "jwk"] as const)
+    for (const format of ["pkcs8", "jwk"] as const) {
       exports.push(
         await crypto.subtle.exportKey(format, key.privateKey).then(
           () => "exported",
           (e: Error) => e.name
         )
       );
+    }
     return {
       extractable: key.privateKey.extractable,
       exports,
@@ -134,7 +140,9 @@ test("pair, start, list, open, send, answer", async () => {
     await page.goto(`/#${link.split("?")[1]}`);
     await expect(tasks).toBeVisible();
     expect(await page.evaluate(() => location.hash)).toBe("");
-  } else await pairWithCode(tasks);
+  } else {
+    await pairWithCode(tasks);
+  }
 
   // Start: a first message in New task opens the task, and the agent answers it.
   await start("Say hello to the web");
@@ -159,8 +167,12 @@ test("pair, start, list, open, send, answer", async () => {
     new MutationObserver(() => {
       const text =
         [...document.querySelectorAll(".prose-zero")].pop()?.textContent ?? "";
-      if (text.startsWith("Fake reply to: How") && seen.at(-1) !== text.length)
+      if (
+        text.startsWith("Fake reply to: How") &&
+        seen.at(-1) !== text.length
+      ) {
         seen.push(text.length);
+      }
     }).observe(document.body, {
       subtree: true,
       childList: true,
@@ -311,7 +323,9 @@ async function openAsk(inbox: Locator, title: string | RegExp) {
   const heading = inbox.getByRole("heading", { name: title });
   const row = inbox.getByRole("button", { name: title }).last();
   await expect(heading.or(row).first()).toBeVisible();
-  if (!(await heading.count())) await row.click();
+  if (!(await heading.count())) {
+    await row.click();
+  }
   await expect(heading).toBeVisible();
 }
 
@@ -354,13 +368,17 @@ test("images sent with a message", async () => {
       const said = [...document.querySelectorAll("[data-user]")].some((el) =>
         el.textContent?.includes("What do you see")
       );
-      if (!said && !box?.value.includes("What do you see")) w.lost = true;
-      if (document.querySelector("[data-user] span[role=img]"))
+      if (!said && !box?.value.includes("What do you see")) {
+        w.lost = true;
+      }
+      if (document.querySelector("[data-user] span[role=img]")) {
         w.placeheld = true;
+      }
       if (
         !document.body.textContent?.includes("Fake reply to: What do you see")
-      )
+      ) {
         requestAnimationFrame(look);
+      }
     };
     requestAnimationFrame(look);
   });
@@ -562,7 +580,9 @@ async function op(request: Record<string, unknown>): Promise<unknown> {
           })
         ).json()
   ) as { ok: boolean; result?: unknown; error?: string };
-  if (!answer.ok) throw new Error(answer.error ?? JSON.stringify(answer));
+  if (!answer.ok) {
+    throw new Error(answer.error ?? JSON.stringify(answer));
+  }
   return answer.result;
 }
 
@@ -591,12 +611,16 @@ async function create(session: string, fields: Record<string, unknown>) {
     createdAt: iso(at),
     expiresAt: iso(at + 3_600_000),
   };
-  if (!process.env.ZERO_URL) return op({ op: "create", ask });
+  if (!process.env.ZERO_URL) {
+    return op({ op: "create", ask });
+  }
   const reply = (await talk(
     process.env.ZERO_CLI_SOCKET ?? "../build-beta/e2e/zero.sock",
     { op: "create", ask, wait: false }
   )) as { op: string };
-  if (reply.op !== "created") throw new Error(JSON.stringify(reply));
+  if (reply.op !== "created") {
+    throw new Error(JSON.stringify(reply));
+  }
 }
 
 // One request on a socket of zerod's, its one-line answer.
@@ -606,7 +630,9 @@ function talk(path: string, request: unknown): Promise<unknown> {
     let got = "";
     socket.on("data", (chunk) => {
       got += chunk;
-      if (got.endsWith("\n")) resolve(JSON.parse(got)), socket.end();
+      if (got.endsWith("\n")) {
+        resolve(JSON.parse(got)), socket.end();
+      }
     });
     socket.on("error", reject);
     socket.write(`${JSON.stringify(request)}\n`);
@@ -630,7 +656,9 @@ async function give(how: "paste" | "drop", name: string, words = "") {
       );
       const data = new DataTransfer();
       data.items.add(new File([blob], name, { type: "image/png" }));
-      if (words) data.setData("text/plain", words);
+      if (words) {
+        data.setData("text/plain", words);
+      }
       const box = document.querySelector<HTMLTextAreaElement>(
         "textarea[aria-label=Message]"
       )!;
@@ -640,9 +668,10 @@ async function give(how: "paste" | "drop", name: string, words = "") {
         cancelable: true,
       });
       Object.defineProperty(paste, "clipboardData", { value: data });
-      if (how === "paste") box.dispatchEvent(paste);
-      else
-        for (const type of ["dragover", "drop"])
+      if (how === "paste") {
+        box.dispatchEvent(paste);
+      } else {
+        for (const type of ["dragover", "drop"]) {
           box.form!.dispatchEvent(
             new DragEvent(type, {
               dataTransfer: data,
@@ -650,6 +679,8 @@ async function give(how: "paste" | "drop", name: string, words = "") {
               cancelable: true,
             })
           );
+        }
+      }
     },
     { how, name, words }
   );
@@ -914,9 +945,11 @@ test("queue while it works: delete, edit, steer", async () => {
   for (const words of ["First in line", "Second in line", "Third in line"]) {
     await box.fill(words);
     await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
-    if (words.startsWith("Second"))
+    if (words.startsWith("Second")) {
       await page.getByRole("button", { name: "Queue" }).click();
-    else await box.press("Enter");
+    } else {
+      await box.press("Enter");
+    }
     await expect(
       strip.getByRole("listitem").filter({ hasText: words })
     ).toBeVisible();
@@ -1072,7 +1105,9 @@ test("a command to run shows its output", async () => {
   const heading = inbox.getByRole("heading", { name: "Try the broken one" });
   const row = inbox.getByRole("button", { name: /printf 'oops/ });
   await expect(heading.or(row).first()).toBeVisible();
-  if (!(await heading.count())) await row.click();
+  if (!(await heading.count())) {
+    await row.click();
+  }
   const item = inbox
     .getByRole("listitem")
     .filter({ hasText: "Try the broken one" });
@@ -1149,7 +1184,9 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await expect(permissions).toHaveText("Unrestricted");
   await effortIs("High");
   // zerod's fake agent reports a model of its own ("fake") as it starts: the one picked shows on the mock only.
-  if (!process.env.ZERO_URL) await expect(modelPick).toHaveText(model);
+  if (!process.env.ZERO_URL) {
+    await expect(modelPick).toHaveText(model);
+  }
   await shot(page, "run-as");
 
   // Between turns: at once (the first row: the third is Haiku, which has no effort).
@@ -1193,8 +1230,9 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   for (const [pick, value] of [
     [permissions, "Auto"],
     [modelPick, model],
-  ] as const)
+  ] as const) {
     await expect(pick).toHaveText(value);
+  }
   await effortIs("Medium");
   // New task's picks, kept in this browser, back to none for the tests after this one.
   await page.evaluate(() =>
@@ -1467,7 +1505,7 @@ test("a task's account, between turns only", async () => {
                   signature: btoa(String.fromCharCode(...signature)),
                 })
               );
-            } else if (message.event === "authed")
+            } else if (message.event === "authed") {
               labels.forEach((label, id) =>
                 socket.send(
                   JSON.stringify({
@@ -1482,11 +1520,12 @@ test("a task's account, between turns only", async () => {
                   })
                 )
               );
-            else if (
+            } else if (
               "id" in message &&
               answers.push(message.ok || message.error) === labels.length
-            )
+            ) {
               resolve(answers), socket.close();
+            }
           };
         });
       },
@@ -1649,7 +1688,9 @@ test("a task started in a project folder", async () => {
     )
     .toBe(path);
   await page.evaluate(() => localStorage.removeItem("zero.project"));
-  if (made) rmSync(made, { recursive: true, force: true });
+  if (made) {
+    rmSync(made, { recursive: true, force: true });
+  }
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
@@ -1706,9 +1747,12 @@ test("a long conversation's earlier messages load above, without a jump", async 
           document.querySelectorAll("main .rounded-2xl.bg-bubble").length >
             count &&
           seen.length > 10
-        )
+        ) {
           return done();
-        if (seen.length > 600) return done();
+        }
+        if (seen.length > 600) {
+          return done();
+        }
         requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
@@ -2087,8 +2131,12 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
       .getByRole("button", { name: "Add account" })
       .click();
     await page.getByRole("menuitem", { name: way }).click();
-    if (way !== "Use a long-lived token…") return;
-    if (name) await dialog.getByLabel("Name").fill(name);
+    if (way !== "Use a long-lived token…") {
+      return;
+    }
+    if (name) {
+      await dialog.getByLabel("Name").fill(name);
+    }
     await dialog.getByRole("button", { name: "Continue" }).click();
   };
 
@@ -2182,7 +2230,9 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
   await expect(dialog.getByText("Waiting for you to sign in…")).toBeVisible();
   await shot(page, "sign-in-codex");
-  if (!process.env.ZERO_URL) await op({ op: "finishCodex" });
+  if (!process.env.ZERO_URL) {
+    await op({ op: "finishCodex" });
+  }
   await expect(dialog.getByRole("status")).toHaveText(
     "Signed in. New Codex tasks can run as it.",
     { timeout: 15_000 }
@@ -2224,14 +2274,16 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
     const before = await accountsIn(list).count();
     await row.getByRole("button", { name: /^More for / }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
-    if (name)
+    if (name) {
       await expect(dialog.getByRole("heading")).toHaveText(`Remove ${name}?`);
+    }
     await dialog.getByRole("button", { name: "Remove" }).click();
     await expect(dialog).toBeHidden();
     await expect(accountsIn(list)).toHaveCount(before - 1);
   }
-  if (!process.env.ZERO_URL)
+  if (!process.env.ZERO_URL) {
     await op({ op: "defaultSignIn", signin: { cli: "claude", id: "c-work" } });
+  }
 
   // The token the stand-in made reached no frame and no page.
   expect(frames.length).toBeGreaterThan(0);
@@ -2410,10 +2462,11 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await expect(own).toHaveAttribute("aria-checked", String(!was));
     await again();
     await expect(own).toHaveAttribute("aria-checked", String(!was));
-    if (!was)
+    if (!was) {
       await expect(git).toContainText(
         "None yet: until Zero has one, agents commit as you."
       );
+    }
     await own.click();
     await expect(own).toHaveAttribute("aria-checked", String(was));
   } else {
@@ -2563,10 +2616,14 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await project.getByRole("button", { name: /^More for / }).click();
   await page.getByRole("menuitem", { name: "Remove from Zero" }).click();
   await expect(project).toHaveCount(0);
-  if (process.env.ZERO_URL) rmSync(dir, { recursive: true, force: true });
+  if (process.env.ZERO_URL) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 
   // Connections ask GitHub, Linear and Slack themselves: the mock's only.
-  if (process.env.ZERO_URL) return;
+  if (process.env.ZERO_URL) {
+    return;
+  }
   await nav.getByRole("link", { name: "GitHub" }).click();
   await expect(page.getByText("Connected as you")).toBeVisible();
 
@@ -2831,7 +2888,9 @@ test("Settings › Accounts: activity and usage", async () => {
 // Here (loopback) it has Allow and Don't allow and its 5 minutes; an answer zerod refuses says why in the card. As a
 // page through the relay (the checks' switch, dev builds only), it is read-only, and so are the other relay gates.
 test("the Inbox: an account change allowed only on this machine", async () => {
-  if (process.env.ZERO_URL) return;
+  if (process.env.ZERO_URL) {
+    return;
+  }
   const title = "Allow changing your Zero account's password?";
   await op({ op: "mockAllowAsk" });
   await page.goto("/inbox");
@@ -2944,13 +3003,15 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await page.getByRole("link", { name: "Scratchpads" }).click();
   await expect(page).toHaveURL(/\/pads/);
   const list = page.getByRole("list", { name: "Scratchpads" });
-  if (!process.env.ZERO_URL)
+  if (!process.env.ZERO_URL) {
     await expect(list).not.toContainText("Billing ideas");
+  }
   // Opened unless open already (the first pad shown opens its folders).
   const unfold = async (name: string, inside = list) => {
     const folder = inside.getByRole("button", { name, exact: true });
-    if ((await folder.getAttribute("aria-expanded")) !== "true")
+    if ((await folder.getAttribute("aria-expanded")) !== "true") {
       await folder.click();
+    }
   };
   await unfold(checks);
   const ours = list

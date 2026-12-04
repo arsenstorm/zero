@@ -155,7 +155,8 @@ export function gist(item: Queued) {
   const count = item.images?.length ?? 0;
   const pictures =
     count === 0 ? "" : count === 1 ? "an image" : `${count} images`;
-  if (!line)
+  if (!line) {
     return pictures ? pictures[0].toUpperCase() + pictures.slice(1) : item.text;
+  }
   return pictures ? `${line} · ${pictures}` : line;
 }

@@ -30,8 +30,9 @@ test.beforeAll(async ({ browser }) => {
   const own = (url: string) =>
     browser.newContext({ baseURL: url.replace("127.0.0.1", "zero.localhost") });
   contexts = [await own(process.env.MAC_A!), await own(process.env.MAC_B!)];
-  for (const c of contexts)
+  for (const c of contexts) {
     await c.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
   a = await paired(contexts[0], process.env.MAC_A!, "a");
   b = await paired(contexts[1], process.env.MAC_B!, "b");
 });
@@ -206,7 +207,9 @@ test("a link copied, then another level picked: the first is withdrawn, and B is
     "The other Mac refused the code",
     { timeout: 20_000 }
   );
-  for (const page of [a, b]) await page.keyboard.press("Escape");
+  for (const page of [a, b]) {
+    await page.keyboard.press("Escape");
+  }
 });
 
 test("B links A at Watch: A reads B's task; its message is refused with zerod's words", async () => {

@@ -33,5 +33,7 @@ test("a browser's name is its browser and system, nothing more", () => {
     ],
     ["curl/8.0", "Browser"],
   ];
-  for (const [agent, name] of cases) expect(browserName(agent)).toBe(name);
+  for (const [agent, name] of cases) {
+    expect(browserName(agent)).toBe(name);
+  }
 });

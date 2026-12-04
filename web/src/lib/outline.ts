@@ -23,10 +23,13 @@ export function extend(
 ): Outline | null {
   const last = kept.marks.at(-1);
   const at = last ? items.findIndex((i) => i.id === last.id) : -1;
-  if (at >= 0)
+  if (at >= 0) {
     return walk(kept.marks.slice(0, -1), false, items.slice(at), read);
+  }
   const known = new Set(kept.marks.map((m) => m.id));
-  if (items.some((i) => known.has(i.id))) return null;
+  if (items.some((i) => known.has(i.id))) {
+    return null;
+  }
   const open =
     !last || last.answer != null
       ? false
@@ -48,14 +51,19 @@ function walk(
   for (const { id, kind } of items) {
     if (kind.type === "user") {
       open = !from(kind.text);
-      if (open) out.push({ id, text: cut(kind.text, 300), answer: null });
+      if (open) {
+        out.push({ id, text: cut(kind.text, 300), answer: null });
+      }
     } else if (kind.type === "agent" && kind.finalAnswer && open !== false) {
-      if (open === undefined && !read) return null;
-      if (open)
+      if (open === undefined && !read) {
+        return null;
+      }
+      if (open) {
         out[out.length - 1] = {
           ...out[out.length - 1],
           answer: cut(kind.text, 400),
         };
+      }
       open = false;
     }
   }
@@ -68,8 +76,9 @@ export function layout(count: number, height: number) {
   const room = height * 0.8;
   const stride = Math.max(1, Math.ceil((count * 7) / Math.max(room, 1)));
   const groups: [number, number][] = [];
-  for (let start = 0; start < count; start += stride)
+  for (let start = 0; start < count; start += stride) {
     groups.push([start, Math.min(start + stride, count)]);
+  }
   const pitch = Math.max(7, Math.min(10, room / Math.max(groups.length, 1)));
   const top = (height - pitch * groups.length) / 2;
   return { groups, pitch, top };
@@ -84,8 +93,9 @@ export function pointAt(
     !groups.length ||
     y < top - pitch ||
     y > top + pitch * (groups.length + 1)
-  )
+  ) {
     return null;
+  }
   const tick = Math.min(
     Math.max(Math.floor((y - top) / pitch), 0),
     groups.length - 1

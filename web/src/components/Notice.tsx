@@ -54,11 +54,15 @@ export function SavedForLater({ className }: { className: string }) {
   const [, expire] = useState(0);
   const left = saved ? saved.at + 6000 - Date.now() : 0;
   useEffect(() => {
-    if (left <= 0) return;
+    if (left <= 0) {
+      return;
+    }
     const gone = setTimeout(() => expire((n) => n + 1), left);
     return () => clearTimeout(gone);
   }, [saved?.at]);
-  if (!saved || left <= 0) return null;
+  if (!saved || left <= 0) {
+    return null;
+  }
   return (
     <Notice
       text="Saved to Later"

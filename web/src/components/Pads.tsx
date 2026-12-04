@@ -60,11 +60,12 @@ export function usePads() {
   // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    if (status === "ready" && !zero.state.pads)
+    if (status === "ready" && !zero.state.pads) {
       zero.padsList().then(
         () => setFailed(null),
         (e) => setFailed(errorText(e))
       );
+    }
   }, [status]);
   // A file changed outside Zero raises no event: read again every 30 s while the page is shown, as the Mac does.
   useEffect(() => {
@@ -319,7 +320,7 @@ export function PadsPage({
                   !!folder &&
                   !list.folders.some((f) => within(f, folder)) &&
                   !list.pads.some((p) => within(p.folder, folder));
-                if (!folders.length && !pads.length)
+                if (!folders.length && !pads.length) {
                   return (
                     <p className="pt-6 text-center text-sm text-faint">
                       {words
@@ -331,6 +332,7 @@ export function PadsPage({
                             : "No scratchpads here"}
                     </p>
                   );
+                }
                 return (
                   <ul aria-label="Scratchpads" className={look.list}>
                     {folders.map((f) => {
@@ -540,7 +542,9 @@ function usePadMenu(
     tried(
       fail,
       zero.pad("delete", { pad: pad.id }).then(() => {
-        if (path === `/pads/${pad.id}`) navigate({ to: "/pads" });
+        if (path === `/pads/${pad.id}`) {
+          navigate({ to: "/pads" });
+        }
       })
     );
   const items = (
@@ -749,7 +753,9 @@ export const readAhead = new Map<string, Pad>();
 // Whether this pad was just made here, so it opens to be written in (once).
 export const takeWriteNext = (id: string) => {
   const yes = writeNext === id;
-  if (yes) writeNext = null;
+  if (yes) {
+    writeNext = null;
+  }
   return yes;
 };
 

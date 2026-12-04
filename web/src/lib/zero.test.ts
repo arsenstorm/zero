@@ -278,8 +278,9 @@ test("a status shows at once unless zerod keeps it back, and then it says why", 
   ];
   truth({ rows });
   answers();
-  for (const id of ["h", "a", "e", "p"])
+  for (const id of ["h", "a", "e", "p"]) {
     void zero.call("setStatus", { session: id, state: "done" });
+  }
   void zero.call("setStatus", { session: "w", state: "waiting" });
   void zero.call("setStatus", { session: "m", state: "blocked" });
   expect(zero.state.rows.map((r) => r.own)).toEqual([
@@ -617,8 +618,9 @@ test("the page's ids are the shapes zerod takes", () => {
   expect(sessionId(at)).toMatch(
     new RegExp(`^${at.toString(16).padStart(12, "0")}[0-9a-f]{4}$`)
   );
-  for (let n = 0; n < 50; n++)
+  for (let n = 0; n < 50; n++) {
     expect(shortId()).toMatch(/^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/);
+  }
   expect(workspaceId("Café Work!", [])).toBe("cafe-work");
   expect(workspaceId("Café Work!", ["cafe-work", "cafe-work-2"])).toBe(
     "cafe-work-3"
@@ -753,7 +755,9 @@ test("a new note, workspace and loop are listed at once; refused, each goes", as
   expect(zero.state.loops?.map((l) => [l.name, l.workspace])).toEqual([
     ["nightly", "zero"],
   ]);
-  for (const s of sent) s.reject(new Error("That id is taken"));
+  for (const s of sent) {
+    s.reject(new Error("That id is taken"));
+  }
   await Promise.allSettled([note.made, space.made, loop]);
   expect(zero.state.later).toEqual([]);
   expect(zero.state.workspaces.map((w) => w.id)).toEqual(["zero"]);
@@ -880,8 +884,9 @@ test("a run that ended leaves the dock and the inbox at once, however it ended",
     ({ id: "r1", kind: "run", state, status, options: [] }) as never;
   expect(showsRun(run("running"), [])).toBe(true);
   expect(showsRun(run("pending"), ["r1"])).toBe(true);
-  for (const status of [undefined, "stopped", "timeout", "lost"])
+  for (const status of [undefined, "stopped", "timeout", "lost"]) {
     expect(inInbox(run("answered", status), ["r1"])).toBe(false);
+  }
   expect(inInbox(run("declined"), ["r1"])).toBe(false);
 });
 

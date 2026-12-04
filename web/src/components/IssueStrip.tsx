@@ -23,8 +23,11 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
   const now = useMinute();
   const strip = useRef<HTMLButtonElement>(null);
   const toggle = () => {
-    if (!opened) setOrder(sorted(issues).map((i) => i.ticket));
-    else setExpanded(null);
+    if (!opened) {
+      setOrder(sorted(issues).map((i) => i.ticket));
+    } else {
+      setExpanded(null);
+    }
     setOpened(!opened);
   };
   const expand = (ticket: string) =>
@@ -40,7 +43,9 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
         aria-label="Issues"
         onKeyDown={(e) => {
           // Closed from the keyboard, the focus goes back to the strip: the row it was on goes with the board.
-          if (e.key !== "Escape" || !opened) return;
+          if (e.key !== "Escape" || !opened) {
+            return;
+          }
           toggle();
           strip.current?.focus();
         }}
@@ -375,7 +380,7 @@ function Field({ value }: { value?: string }) {
   const risk = { low: "text-green", medium: "text-orange", high: "text-red" }[
     value?.toLowerCase() ?? ""
   ];
-  if (risk)
+  if (risk) {
     return (
       <span
         className={`inline-flex h-5 items-center rounded-full bg-current/12 px-2 text-[12px] font-medium ${risk}`}
@@ -383,6 +388,7 @@ function Field({ value }: { value?: string }) {
         <span className="text-ink">{value}</span>
       </span>
     );
+  }
   return value ? <span className="line-clamp-3">{value}</span> : <None />;
 }
 

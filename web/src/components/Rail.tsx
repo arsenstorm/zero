@@ -84,7 +84,9 @@ export function Rail() {
   const showRef = useRef(show);
   showRef.current = show;
   useEffect(() => {
-    if (!mac) return;
+    if (!mac) {
+      return;
+    }
     const key = (e: KeyboardEvent) => {
       const at = workspaceDigit(
         e,
@@ -94,7 +96,9 @@ export function Rail() {
       );
       const to = at === null ? null : zero.state.workspaces[at];
       // A place with no workspace: the key is not the rail's.
-      if (!to) return;
+      if (!to) {
+        return;
+      }
       e.preventDefault();
       showRef.current(to.id);
     };
@@ -121,27 +125,35 @@ export function Rail() {
   const dragged = useRef(false);
   const dragOn = (id: string, from: number) => ({
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      if (e.pointerType !== "mouse" || e.button !== 0) {
+        return;
+      }
       press.current = { id, y: e.clientY };
       // The pointer is the tile's from the press: a move that leaves its 32 px before it counts is still its own.
       e.currentTarget.setPointerCapture(e.pointerId);
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const at = press.current;
-      if (!at || at.id !== id) return;
+      if (!at || at.id !== id) {
+        return;
+      }
       const dy = e.clientY - at.y;
-      if (!moved.current && Math.abs(dy) < 4) return;
+      if (!moved.current && Math.abs(dy) < 4) {
+        return;
+      }
       setDrag((moved.current = { id, from, dy }));
     },
     onPointerUp: () => {
       const drag = moved.current;
       press.current = moved.current = null;
-      if (!drag) return;
+      if (!drag) {
+        return;
+      }
       const to = dropAt(drag.from, drag.dy, workspaces.length);
       dragged.current = true;
       setTimeout(() => (dragged.current = false), 300);
       setDrag(null);
-      if (to !== drag.from)
+      if (to !== drag.from) {
         zero
           .reorderWorkspaces(
             movedTo(
@@ -151,6 +163,7 @@ export function Rail() {
             )
           )
           .catch((e) => setFailed(`Zero couldn't move it: ${errorText(e)}`));
+      }
     },
     onPointerCancel: () => {
       press.current = moved.current = null;
@@ -348,7 +361,9 @@ function useBar(
       const at = rail.current?.querySelector<HTMLElement>(
         `[data-mark="${CSS.escape(marked)}"]`
       );
-      if (!rail.current || !at) return setBar(null);
+      if (!rail.current || !at) {
+        return setBar(null);
+      }
       const box = at.getBoundingClientRect();
       const mid = box.top + box.height / 2;
       const column = list.current?.getBoundingClientRect();
@@ -356,8 +371,9 @@ function useBar(
         column &&
         list.current?.contains(at) &&
         (mid < column.top || mid > column.bottom)
-      )
+      ) {
         return setBar(null);
+      }
       const y = mid - rail.current.getBoundingClientRect().top;
       setBar((was) => ({ y, marked, animate: animate && !!was }));
     },
@@ -402,16 +418,22 @@ function RailUsage() {
   const [open, setOpen] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (status === "ready") zero.signIns().catch(() => {});
+    if (status === "ready") {
+      zero.signIns().catch(() => {});
+    }
   }, [status]);
   const rows = accounts ? shown(accounts, now) : [];
   const hover = (on: boolean) => {
     clearTimeout(closing.current);
-    if (on) setOpen(true);
-    else closing.current = setTimeout(() => setOpen(false), 120);
+    if (on) {
+      setOpen(true);
+    } else {
+      closing.current = setTimeout(() => setOpen(false), 120);
+    }
   };
-  if (!rows.length)
+  if (!rows.length) {
     return <span aria-hidden data-mark="agents" className="size-8 shrink-0" />;
+  }
   const first = rows[0];
   return (
     <div

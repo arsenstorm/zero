@@ -6,8 +6,9 @@ import { firstPage, SettingsList } from "../components/Settings";
 function SettingsIndex() {
   const navigate = useNavigate();
   useEffect(() => {
-    if (matchMedia("(min-width: 768px)").matches)
+    if (matchMedia("(min-width: 768px)").matches) {
       navigate({ to: firstPage, replace: true });
+    }
   }, [navigate]);
   return <SettingsList />;
 }

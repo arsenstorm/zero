@@ -12,13 +12,16 @@ export type DiffInput =
 
 export function diffInput({ path, kind, diff }: Change): DiffInput {
   const lines = diff.replace(/\n$/, "").split("\n");
-  if (lines.some((l) => l.startsWith("@@")))
+  if (lines.some((l) => l.startsWith("@@"))) {
     return { patch: headed(diff, path) };
+  }
   const file = (contents: string) => ({ name: path, contents });
-  if (kind === "add" || kind === "create")
+  if (kind === "add" || kind === "create") {
     return { old: file(""), new: file(diff), snippet: false };
-  if (kind === "delete")
+  }
+  if (kind === "delete") {
     return { old: file(diff), new: file(""), snippet: false };
+  }
   if (diff && lines.every((l) => l.startsWith("-") || l.startsWith("+"))) {
     const side = (mark: string) =>
       lines
@@ -34,22 +37,30 @@ export function diffInput({ path, kind, diff }: Change): DiffInput {
 // `diff --git` line says they're prefixes.
 export function headed(patch: string, path: string): string {
   const text = patch.endsWith("\n") ? patch : `${patch}\n`;
-  if (/^diff --git /m.test(text)) return text;
-  if (/^--- a\//m.test(text) && /^\+\+\+ b\//m.test(text))
+  if (/^diff --git /m.test(text)) {
+    return text;
+  }
+  if (/^--- a\//m.test(text) && /^\+\+\+ b\//m.test(text)) {
     return `diff --git a/${path} b/${path}\n${text}`;
-  if (/^--- /m.test(text) && /^\+\+\+ /m.test(text)) return text;
+  }
+  if (/^--- /m.test(text) && /^\+\+\+ /m.test(text)) {
+    return text;
+  }
   return `--- ${path}\n+++ ${path}\n${text}`;
 }
 
 // The lines a change adds and removes, for its row: a patch's own marks; a file added whole, every line.
 export function counts({ kind, diff }: Change) {
-  if (!diff) return { added: 0, removed: 0 };
+  if (!diff) {
+    return { added: 0, removed: 0 };
+  }
   const lines = diff.replace(/\n$/, "").split("\n");
   const marked = (mark: RegExp) => lines.filter((l) => mark.test(l)).length;
   if (
     (kind === "add" || kind === "create") &&
     !lines.some((l) => l.startsWith("@@"))
-  )
+  ) {
     return { added: lines.length, removed: 0 };
+  }
   return { added: marked(/^\+(?!\+\+ )/), removed: marked(/^-(?!-- )/) };
 }

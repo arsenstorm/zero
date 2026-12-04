@@ -8,9 +8,11 @@ export function png(width: number, height: number, noise = false) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const at = y * stride + 1 + x * 3;
-      if (noise) rows.writeUIntBE(Math.floor(Math.random() * 0xffffff), at, 3);
-      else
+      if (noise) {
+        rows.writeUIntBE(Math.floor(Math.random() * 0xffffff), at, 3);
+      } else {
         rows.set([120 + (x * 100) / width, 150 + (y * 80) / height, 200], at);
+      }
     }
   }
   const chunk = (type: string, data: Buffer) => {

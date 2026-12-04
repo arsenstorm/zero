@@ -7,7 +7,9 @@ let draft: Draft = null;
 const told = new Set<() => void>();
 export function setDraft(next: Draft) {
   draft = next;
-  for (const tell of told) tell();
+  for (const tell of told) {
+    tell();
+  }
 }
 export const useDraft = () =>
   useSyncExternalStore(

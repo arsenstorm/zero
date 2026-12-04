@@ -113,7 +113,9 @@ export function TaskSteps({ id }: { id: string }) {
   const order = walked(walk, live, id);
   const at = order.indexOf(id);
   const go = (to: number) => {
-    if (to < 0 || to >= order.length) return;
+    if (to < 0 || to >= order.length) {
+      return;
+    }
     walk = { order, at: order[to] };
     navigate({ to: "/t/$id", params: { id: order[to] } });
   };
@@ -121,23 +123,31 @@ export function TaskSteps({ id }: { id: string }) {
   goRef.current = go;
   const shown = at >= 0 && order.length > 1;
   useEffect(() => {
-    if (!shown) return;
+    if (!shown) {
+      return;
+    }
     const key = (e: KeyboardEvent) => {
       // Not while typing, nor over a menu or dialog.
-      if (!pageKey(e.target as HTMLElement, document)) return;
+      if (!pageKey(e.target as HTMLElement, document)) {
+        return;
+      }
       const step = pressed(e, keys.nextTask.chord)
         ? 1
         : pressed(e, keys.previousTask.chord)
           ? -1
           : 0;
-      if (!step) return;
+      if (!step) {
+        return;
+      }
       e.preventDefault();
       goRef.current(order.indexOf(id) + step);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [shown, id, order.join()]);
-  if (!shown) return null;
+  if (!shown) {
+    return null;
+  }
   return (
     <>
       <span className="mr-1.5 text-[13px] text-muted tabular-nums">

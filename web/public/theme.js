@@ -15,9 +15,13 @@
           : "light";
     const html = document.documentElement;
     // Only when it differs: the observer below hears every write.
-    if (html.dataset.theme !== theme) html.dataset.theme = theme;
+    if (html.dataset.theme !== theme) {
+      html.dataset.theme = theme;
+    }
     // The page's own canvas too: until the stylesheet is in, it is the system's (the meta), dark under a light theme.
-    if (html.style.colorScheme !== theme) html.style.colorScheme = theme;
+    if (html.style.colorScheme !== theme) {
+      html.style.colorScheme = theme;
+    }
   };
   apply();
   // React redraws <html> without them after an error screen: put back, or the page turns light.

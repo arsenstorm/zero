@@ -50,10 +50,11 @@ function stored(): Shape {
 
 // Where a drag to `raw` px leaves it: held at 200 down to 120, then its icons; from its icons, out past 150.
 function dragged(raw: number, collapsed: boolean): Shape {
-  if (collapsed)
+  if (collapsed) {
     return raw > 150
       ? { width: clamp(raw), collapsed: false }
       : { width: MIN, collapsed: true };
+  }
   return raw < 120
     ? { width: MIN, collapsed: true }
     : { width: clamp(raw), collapsed: false };
@@ -69,8 +70,9 @@ const SidebarContext = createContext<{
 
 function useSidebar() {
   const context = useContext(SidebarContext);
-  if (!context)
+  if (!context) {
     throw new Error("useSidebar must be used within a SidebarProvider.");
+  }
   return context;
 }
 
@@ -93,7 +95,9 @@ function SidebarProvider({
   );
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (!pressed(e, keys.sidebar.chord)) return;
+      if (!pressed(e, keys.sidebar.chord)) {
+        return;
+      }
       e.preventDefault();
       toggleSidebar();
     };
@@ -140,7 +144,9 @@ function Sidebar({
     render,
     state: { slot: "sidebar" },
   });
-  if (collapsible === "none") return sidebar;
+  if (collapsible === "none") {
+    return sidebar;
+  }
   return (
     <div
       data-slot="sidebar-gap"
@@ -160,13 +166,17 @@ function SidebarRail() {
   const drag = useRef<{ x: number; from: number; shape: Shape } | null>(null);
   const live = (shape: Shape) => {
     const el = wrapper.current;
-    if (!(el && drag.current)) return;
-    if (shape.collapsed !== drag.current.shape.collapsed) set(shape);
-    else
+    if (!(el && drag.current)) {
+      return;
+    }
+    if (shape.collapsed !== drag.current.shape.collapsed) {
+      set(shape);
+    } else {
       el.style.setProperty(
         "--sidebar-width",
         `${shape.collapsed ? ICONS : shape.width}px`
       );
+    }
     drag.current.shape = shape;
   };
   const end = () => {
@@ -175,7 +185,9 @@ function SidebarRail() {
   };
   const step = (by: number) => {
     if (collapsed) {
-      if (by > 0) set({ width, collapsed: false });
+      if (by > 0) {
+        set({ width, collapsed: false });
+      }
       return;
     }
     set(
@@ -195,7 +207,9 @@ function SidebarRail() {
       tabIndex={0}
       data-slot="sidebar-rail"
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0) {
+          return;
+        }
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = {
           x: e.clientX,
@@ -214,7 +228,9 @@ function SidebarRail() {
         )
       }
       onLostPointerCapture={() => {
-        if (drag.current) set(drag.current.shape);
+        if (drag.current) {
+          set(drag.current.shape);
+        }
         end();
       }}
       onDoubleClick={() => set({ width: WIDTH, collapsed: false })}
@@ -222,7 +238,9 @@ function SidebarRail() {
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
           step(e.key === "ArrowLeft" ? -20 : 20);
-        } else if (e.key === "Enter") toggleSidebar();
+        } else if (e.key === "Enter") {
+          toggleSidebar();
+        }
       }}
       className="absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 hover:after:bg-stroke focus-visible:after:bg-muted max-md:hidden group-data-resizing/sidebar-wrapper:after:bg-muted"
     />
@@ -386,7 +404,9 @@ function SidebarMenuButton({
     render: tooltip ? <TooltipTrigger render={render} /> : render,
     state: { slot: "sidebar-menu-button", size, active: isActive },
   });
-  if (!tooltip) return comp;
+  if (!tooltip) {
+    return comp;
+  }
   // A row's name shows beside it only while the sidebar shows its icons; the rail's always.
   return (
     <Tooltip disabled={size !== "rail" && !collapsed}>

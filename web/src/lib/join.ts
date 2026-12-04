@@ -44,7 +44,9 @@ async function mock<T>(
       body: JSON.stringify({ op, ...fields }),
     })
   ).json();
-  if (!answer.ok) throw new Error(String(answer.error).replace(/^Error: /, ""));
+  if (!answer.ok) {
+    throw new Error(String(answer.error).replace(/^Error: /, ""));
+  }
   return answer.result as T;
 }
 
@@ -54,7 +56,9 @@ export async function joinByKey(
   typed: string
 ): Promise<void> {
   const symbols = symbolsOf(typed);
-  if (!symbols) throw new Error(keyProblem(typed)!);
+  if (!symbols) {
+    throw new Error(keyProblem(typed)!);
+  }
   if (checks()) {
     const { code } = await mock<{ code: string }>("mockJoin", {
       way: "key",
@@ -93,9 +97,12 @@ export async function joinByAsk(
         "mockJoinState",
         { ask }
       );
-      if (state.state === "admitted") return zero.pair(state.code!);
-      if (state.state === "refused")
+      if (state.state === "admitted") {
+        return zero.pair(state.code!);
+      }
+      if (state.state === "refused") {
         throw new Error("The machine refused this browser");
+      }
       await new Promise((done) => setTimeout(done, 500));
     }
     await mock("mockJoinState", { ask, cancel: true });
@@ -157,7 +164,9 @@ async function dial(
   const notListed = () =>
     new Error("That machine isn't the one your account lists");
   // Given up while the key was made (the page left): nothing is dialled, so no ask reaches the machine.
-  if (then.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+  if (then.signal?.aborted) {
+    throw new DOMException("Cancelled", "AbortError");
+  }
   return new Promise<void>((resolve, reject) => {
     const socket = new WebSocket(`${relay}/phone/${machine.mac}`);
     socket.binaryType = "arraybuffer";
@@ -177,7 +186,9 @@ async function dial(
     const silent =
       "That machine didn't answer in time: it may be busy, or its link stalled. Try again";
     const end = (error?: Error) => {
-      if (ended) return;
+      if (ended) {
+        return;
+      }
       ended = true;
       clearTimeout(quiet);
       socket.close();
@@ -188,7 +199,9 @@ async function dial(
       const all = out(
         x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request))))
       );
-      if (!all) return;
+      if (!all) {
+        return;
+      }
       const view = new DataView(all.buffer);
       for (let at = 0; at < all.length; ) {
         const n = view.getUint32(at);
@@ -217,7 +230,9 @@ async function dial(
       const first = out(
         x.noise_join_start(mine, ephemeral, pinned, network, way)
       );
-      if (!first) return end(notListed());
+      if (!first) {
+        return end(notListed());
+      }
       step = 1;
       socket.send(first);
       waitFor(WAIT.answer, silent);
@@ -228,7 +243,9 @@ async function dial(
         if (step === 1) {
           step = 2;
           const re = out(x.noise_join_second(...put(frame)));
-          if (!re) return end(notListed());
+          if (!re) {
+            return end(notListed());
+          }
           const theirs = await crypto.subtle.importKey(
             "raw",
             re,
@@ -252,42 +269,55 @@ async function dial(
               ...put(new TextEncoder().encode(symbols))
             )
           );
-          if (!third) return end(new Error(then.refused));
+          if (!third) {
+            return end(new Error(then.refused));
+          }
           socket.send(third);
           step = 3;
           waitFor(
             then.shown ? WAIT.ask : WAIT.answer,
             then.shown ? then.refused : silent
           );
-          if (then.shown)
+          if (then.shown) {
             then.shown(new TextDecoder().decode(out(x.noise_join_code())!));
+          }
           return;
         }
-        if (!frame.length) return;
+        if (!frame.length) {
+          return;
+        }
         const n = x.noise_open(...put(frame));
-        if (n === -2) return;
+        if (n === -2) {
+          return;
+        }
         const line = out(n);
-        if (!line) return end(new Error(then.refused));
+        if (!line) {
+          return end(new Error(then.refused));
+        }
         const said = JSON.parse(new TextDecoder().decode(line)) as {
           joined?: { endorsement?: unknown };
           id?: unknown;
           ok?: boolean;
         };
         // Past the first line: only the answer to forgetting this browser counts (events may come first).
-        if (step === 4)
+        if (step === 4) {
           return void (leaving && said.id === 1 && end(unkept(!!said.ok)));
+        }
         const joined = said.joined;
-        if (!joined) return end(new Error(then.refused));
+        if (!joined) {
+          return end(new Error(then.refused));
+        }
         if (way === 0) {
           const endorsed =
             typeof joined.endorsement === "string" &&
             x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0;
-          if (!endorsed)
+          if (!endorsed) {
             return end(
               new Error(
                 "That machine isn't in the network your Secret Key opens"
               )
             );
+          }
         }
         // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
         // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
@@ -299,8 +329,9 @@ async function dial(
           publicKey,
           ...kept,
         });
-        if (!leaving)
+        if (!leaving) {
           return void (localStorage.setItem(JOINED, publicKey), end());
+        }
         say({ op: "removeDevice", key: publicKey, id: 1 });
         setTimeout(() => end(unkept(false)), 5000);
       } catch (error) {
@@ -312,7 +343,9 @@ async function dial(
     let refused = false;
     socket.onerror = () => {
       // Once open, the close that follows says which step it ended at.
-      if (step > 0) return;
+      if (step > 0) {
+        return;
+      }
       refused = true;
       void fetch(`${relay.replace(/^ws/, "http")}/status`, {
         mode: "no-cors",

@@ -75,15 +75,20 @@ export function linkGroups(
   const taken = new Set<Followed>();
   for (const { ticket, done } of issues) {
     const own = follows.filter((f) => !taken.has(f) && about(f, ticket));
-    if (!own.length) continue;
+    if (!own.length) {
+      continue;
+    }
     own.forEach((f) => taken.add(f));
     const changes: Change[] = [];
     for (const f of own.filter((f) => source(f) === "github")) {
       const name = shorn(f.name || f.summary, ticket);
       const state = f.state ?? "";
       const same = changes.find((c) => c.name === name && c.state === state);
-      if (same) same.follows.push(f);
-      else changes.push({ name, state, closed: !!f.closed, follows: [f] });
+      if (same) {
+        same.follows.push(f);
+      } else {
+        changes.push({ name, state, closed: !!f.closed, follows: [f] });
+      }
     }
     groups.push({
       ticket,
@@ -104,7 +109,9 @@ export function linkGroups(
 
 // A pull request's name without the ticket it starts with ("ENG-1: Fix" → "Fix"): its issue's line says it.
 function shorn(name: string, ticket: string) {
-  if (!name.startsWith(ticket)) return name;
+  if (!name.startsWith(ticket)) {
+    return name;
+  }
   const rest = name.slice(ticket.length).replace(/^[: ]+/, "");
   return rest || name;
 }
@@ -112,15 +119,21 @@ function shorn(name: string, ticket: string) {
 // The issue itself (linear/<ticket>), or a pull request whose name has the ticket as a word.
 function about(f: Followed, ticket: string) {
   const parts = f.topic.split("/");
-  if (source(f) === "linear") return parts[1] === ticket;
-  if (source(f) !== "github") return false;
+  if (source(f) === "linear") {
+    return parts[1] === ticket;
+  }
+  if (source(f) !== "github") {
+    return false;
+  }
   return (f.name || f.summary).split(/[^\p{L}\p{N}-]+/u).includes(ticket);
 }
 
 // A GitHub pull request as "repo#123", another link without its scheme, words as they are.
 export function shown(value: string) {
   const pr = value.match(/github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/);
-  if (pr) return `${pr[1]}#${pr[2]}`;
+  if (pr) {
+    return `${pr[1]}#${pr[2]}`;
+  }
   return /^https?:\/\//.test(value)
     ? value.replace(/^https?:\/\//, "").replace(/\/+$/, "")
     : value;
@@ -140,23 +153,29 @@ export function ownLinks(
   const entries = Object.entries(attributes).sort(([a], [b]) =>
     a < b ? -1 : 1
   );
-  if (mentioned && !entries.some(([name]) => name.toUpperCase() === "PR"))
+  if (mentioned && !entries.some(([name]) => name.toUpperCase() === "PR")) {
     entries.unshift(["PR", mentioned]);
+  }
   const followed = (url: string) => follows.some((f) => followUrl(f) === url);
   const links: { title: string; url: string }[] = [];
   const facts: { label: string; value: string }[] = [];
   for (const [name, value] of entries) {
-    if (!isLink(value)) facts.push({ label: name, value });
-    else if (!followed(value)) links.push({ title: shown(value), url: value });
+    if (!isLink(value)) {
+      facts.push({ label: name, value });
+    } else if (!followed(value)) {
+      links.push({ title: shown(value), url: value });
+    }
   }
   if (ticket && !follows.some((f) => f.topic.endsWith(ticket))) {
     const space = teams[ticket.split("-")[0]];
-    if (space)
+    if (space) {
       links.push({
         title: ticket,
         url: `https://linear.app/${space}/issue/${ticket}`,
       });
-    else facts.push({ label: "Ticket", value: ticket });
+    } else {
+      facts.push({ label: "Ticket", value: ticket });
+    }
   }
   return { links, facts };
 }
@@ -167,7 +186,9 @@ export function mentionedPR(texts: (string | null | undefined)[]) {
     const found = text?.match(
       /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/
     );
-    if (found) return found[0];
+    if (found) {
+      return found[0];
+    }
   }
   return null;
 }
@@ -176,8 +197,12 @@ export function mentionedPR(texts: (string | null | undefined)[]) {
 // its state is issues.ts `age`, shorter: "40m").
 export function ranFor(since: number, now: number) {
   const minutes = Math.floor(Math.max(0, now - since) / 60_000);
-  if (minutes < 60) return `${Math.max(1, minutes)} min`;
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h`;
+  if (minutes < 60) {
+    return `${Math.max(1, minutes)} min`;
+  }
+  if (minutes < 48 * 60) {
+    return `${Math.floor(minutes / 60)} h`;
+  }
   return `${Math.floor(minutes / (24 * 60))} d`;
 }
 
@@ -186,7 +211,9 @@ export function bytes(count: number) {
   const units = ["bytes", "KB", "MB", "GB", "TB"];
   let n = count;
   let unit = 0;
-  while (n >= 1024 && unit < units.length - 1) (n /= 1024), unit++;
+  while (n >= 1024 && unit < units.length - 1) {
+    (n /= 1024), unit++;
+  }
   return unit < 3
     ? `${Math.round(n)} ${units[unit]}`
     : `${n.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;

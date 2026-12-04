@@ -43,11 +43,12 @@ export function useLoops() {
   // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    if (status === "ready" && !zero.state.loops)
+    if (status === "ready" && !zero.state.loops) {
       zero.loopsList().then(
         () => setFailed(null),
         (e) => setFailed(errorText(e))
       );
+    }
   }, [status]);
   return {
     all,
@@ -267,7 +268,9 @@ export function NewLoop({
   // Open at once; refused (made elsewhere meanwhile), it goes from the list and the Rail says why.
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!name || refused) return;
+    if (!name || refused) {
+      return;
+    }
     zero
       .makeLoop(name, workspace)
       .catch((err) =>

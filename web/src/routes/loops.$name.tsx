@@ -58,8 +58,9 @@ function LoopView({ name }: { name: string }) {
   };
   // Opened from another workspace (a link), the rail goes to the loop's, so the list beside it and New task follow.
   useEffect(() => {
-    if (loop?.workspace && loop.workspace !== zero.state.workspace)
+    if (loop?.workspace && loop.workspace !== zero.state.workspace) {
       zero.showWorkspace(loop.workspace);
+    }
   }, [loop?.name, loop?.workspace]);
 
   // Read on the first "ready", again on each `loops` event and after a reconnect. Its fields are taken only when
@@ -71,27 +72,37 @@ function LoopView({ name }: { name: string }) {
         const same =
           got.description === typed.current.description.trim() &&
           got.body === typed.current.text;
-        if (!loaded.current || !(unsaved() || writing.current || same))
+        if (!loaded.current || !(unsaved() || writing.current || same)) {
           took(got);
-        else setLoop(got);
+        } else {
+          setLoop(got);
+        }
         loaded.current = true;
       },
       (e) => setMissing(errorText(e))
     );
   const loaded = useRef(false);
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     read();
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
-    if (loaded.current && unsaved()) write();
+    if (loaded.current && unsaved()) {
+      write();
+    }
   }, [status]);
   useEffect(() => {
-    if (seen && loaded.current) read();
+    if (seen && loaded.current) {
+      read();
+    }
   }, [seen]);
 
   async function write() {
     clearTimeout(timer.current);
-    if (writing.current || !unsaved()) return;
+    if (writing.current || !unsaved()) {
+      return;
+    }
     writing.current = true;
     const now = { ...typed.current };
     try {
@@ -104,7 +115,9 @@ function LoopView({ name }: { name: string }) {
       writing.current = false;
     }
     // Typed while it was out: written next.
-    if (saved.current === now && unsaved()) write();
+    if (saved.current === now && unsaved()) {
+      write();
+    }
   }
   const change = (part: "description" | "text", value: string) => {
     typed.current = { ...typed.current, [part]: value };
@@ -116,7 +129,9 @@ function LoopView({ name }: { name: string }) {
   // Leaving it (another loop, another page, the tab closed) writes what waits at once.
   useEffect(() => {
     const flush = () => {
-      if (!unsaved() || writing.current) return;
+      if (!unsaved() || writing.current) {
+        return;
+      }
       clearTimeout(timer.current);
       // Refused (the link down): the page is gone, so the Rail says the text wasn't saved.
       zero
@@ -132,7 +147,7 @@ function LoopView({ name }: { name: string }) {
     return () => (removeEventListener("pagehide", flush), flush());
   }, [name]);
 
-  if (missing && !loop)
+  if (missing && !loop) {
     return (
       <div className="flex h-full flex-col">
         <PhoneBar title="Loop" back={{ to: "/loops", label: "Loops" }} />
@@ -152,6 +167,7 @@ function LoopView({ name }: { name: string }) {
         </p>
       </div>
     );
+  }
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title={`@${name}`} back={{ to: "/loops", label: "Loops" }} />

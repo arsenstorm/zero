@@ -17,8 +17,9 @@ test("secret-looking files are told by name, wherever they are", () => {
     "secrets.yml",
     "prod.tfvars",
     "store.p12",
-  ])
+  ]) {
     expect(secretLooking(path), path).toBe(true);
+  }
 });
 
 test("their samples, public keys and ordinary files show", () => {
@@ -35,6 +36,7 @@ test("their samples, public keys and ordinary files show", () => {
     "monkey.txt",
     "package.json",
     "secret-key.ts",
-  ])
+  ]) {
     expect(secretLooking(path), path).toBe(false);
+  }
 });

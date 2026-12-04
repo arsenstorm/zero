@@ -30,13 +30,16 @@ export function AccountCard() {
     () => localStorage.getItem(later) === "hidden"
   );
   useEffect(() => {
-    if (served && !hidden)
+    if (served && !hidden) {
       session().then(
         (who) => setOut(!who),
         () => {}
       );
+    }
   }, [served, hidden]);
-  if (!signedOut || !agent || hidden) return null;
+  if (!signedOut || !agent || hidden) {
+    return null;
+  }
   return (
     <div className="flex items-center gap-3 rounded-[14px] border border-menu-stroke bg-menu py-2.5 pr-2.5 pl-4 text-menu-text shadow-float">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">

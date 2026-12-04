@@ -90,12 +90,16 @@ export function DevicesSettings() {
   const [oldOpen, setOldOpen] = useState(false);
   const [removingOld, setRemovingOld] = useState<Device[] | null>(null);
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== "ready") {
+      return;
+    }
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
     void outcome(zero.loadDevices(), "list the devices", setError);
     // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
     // the Mac's page does. Only zerod's page on its own machine links Macs.
-    if (zero.state.relayed) return;
+    if (zero.state.relayed) {
+      return;
+    }
     const read = () => zero.loadMacPairings().catch(() => {});
     read();
     const every = setInterval(read, 3000);
@@ -277,10 +281,11 @@ export function DevicesSettings() {
               removingOld.map((d) => zero.removeDevice(d.key))
             ).then((ends) => {
               const refused = ends.filter((e) => e.status === "rejected");
-              if (refused.length)
+              if (refused.length) {
                 zero.fail(
                   `Zero couldn't remove ${refused.length} of ${ends.length}: ${errorText(refused[0].reason)}`
                 );
+              }
             })
           }
         />
@@ -418,9 +423,12 @@ function DeviceItems({
 
 // What a row says under its name: this browser, or whether it's connected now (and when it last was).
 function detail(d: Device) {
-  if (d.you) return "This browser";
-  if (d.state === "online")
+  if (d.you) {
+    return "This browser";
+  }
+  if (d.state === "online") {
     return d.via === "relay" ? "Connected through the relay" : "Connected";
+  }
   // zerod names every browser "Browser": when it was added tells them apart.
   return d.lastSeen
     ? `Not connected · seen ${ago(d.lastSeen)}`
@@ -429,9 +437,15 @@ function detail(d: Device) {
 
 function ago(seconds: number) {
   const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${minutes} min ago`;
+  }
+  if (minutes < 1440) {
+    return `${Math.round(minutes / 60)} h ago`;
+  }
   const days = Math.round(minutes / 1440);
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
@@ -460,10 +474,11 @@ function AddDevice({
   // The other Mac took this one's link (its pairing, in `tunnel`): its code to check.
   const pairings = useZero((s) => s.macPairings);
   useEffect(() => {
-    if (macs && !checking && pairings?.length)
+    if (macs && !checking && pairings?.length) {
       setChecking({ ...pairings[0], listed: true });
+    }
   }, [pairings?.length]);
-  if (checking)
+  if (checking) {
     return (
       <CheckCode
         pairing={checking}
@@ -471,6 +486,7 @@ function AddDevice({
         again={() => setChecking(null)}
       />
     );
+  }
   return (
     <Offer
       onClose={onClose}
@@ -514,10 +530,14 @@ function Offer({
   // One link as the dialog opens, though React runs an effect twice in development.
   const asked = useRef(false);
   useEffect(() => {
-    if (!asked.current && !why) (asked.current = true), make();
+    if (!asked.current && !why) {
+      (asked.current = true), make();
+    }
   });
   useEffect(() => {
-    if (!pair) return;
+    if (!pair) {
+      return;
+    }
     const tick = () =>
       setLeft(Math.max(0, Math.round(pair.until - Date.now() / 1000)));
     tick();
@@ -728,7 +748,9 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
   async function pick(next: MacLevel) {
     setLevel(next);
     setCopied(false);
-    if (!link) return;
+    if (!link) {
+      return;
+    }
     setMaking(true);
     try {
       setLink({ ...(await zero.macLink(next)), level: next });
@@ -742,7 +764,9 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
   const takes = /^zero:\/\/pair\?\S+/.test(pasted.trim());
   async function take(e: FormEvent) {
     e.preventDefault();
-    if (!takes) return;
+    if (!takes) {
+      return;
+    }
     setTaking(true);
     setError(null);
     try {
@@ -774,8 +798,9 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
                 !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
                   e.key
                 )
-              )
+              ) {
                 return;
+              }
               e.preventDefault();
               const next = level === "work" ? "watch" : "work";
               pick(next);
@@ -880,7 +905,9 @@ function CheckCode({
   const [listed, setListed] = useState(!!pairing.listed);
   const there = pairings?.some((p) => p.id === pairing.id) ?? false;
   useEffect(() => {
-    if (there) setListed(true);
+    if (there) {
+      setListed(true);
+    }
   }, [there]);
   const gone = !adding && listed && !there;
   async function add() {
@@ -895,7 +922,9 @@ function CheckCode({
     }
   }
   const cancel = () => {
-    if (!gone) zero.confirmMac(pairing.id, false).catch(() => {});
+    if (!gone) {
+      zero.confirmMac(pairing.id, false).catch(() => {});
+    }
     onClose();
   };
   return (
@@ -963,7 +992,9 @@ function QrCode({ text }: { text: string }) {
   let path = "";
   data.forEach((row, y) =>
     row.forEach((dark, x) => {
-      if (dark) path += `M${x} ${y}h1v1h-1z`;
+      if (dark) {
+        path += `M${x} ${y}h1v1h-1z`;
+      }
     })
   );
   return (
@@ -985,11 +1016,15 @@ function Lately() {
   const [now, setNow] = useState(() => Date.now() / 1000);
   const shown = notices.filter((n) => now - n.at < 60).reverse();
   useEffect(() => {
-    if (!shown.length) return;
+    if (!shown.length) {
+      return;
+    }
     const tick = setTimeout(() => setNow(Date.now() / 1000), 1000);
     return () => clearTimeout(tick);
   });
-  if (!shown.length) return null;
+  if (!shown.length) {
+    return null;
+  }
   return (
     <div role="status" className="flex flex-col gap-1 text-sm text-muted">
       {shown.map((n) => (

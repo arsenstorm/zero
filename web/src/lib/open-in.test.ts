@@ -32,8 +32,12 @@ test("a task's targets are read once; a zerod without the op, or with no answer 
   let calls = 0;
   zero.call = async (op, fields = {}) => {
     calls++;
-    if (fields.session === "old") throw new Error("Unknown op openTargets");
-    if (fields.session === "silent") return new Promise(() => {});
+    if (fields.session === "old") {
+      throw new Error("Unknown op openTargets");
+    }
+    if (fields.session === "silent") {
+      return new Promise(() => {});
+    }
     return [finder, zed];
   };
   expect(names(await openTargets("s1", 5))).toBe("Finder,Zed");

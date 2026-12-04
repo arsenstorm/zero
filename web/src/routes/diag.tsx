@@ -35,7 +35,9 @@ function Diag() {
   const [prf, setPrf] = useState<Line[] | "asking" | null>(null);
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return;
+    if (started.current) {
+      return;
+    }
     started.current = true;
     void (async () => {
       const all: Line[] = [

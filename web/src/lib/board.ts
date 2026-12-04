@@ -14,8 +14,9 @@ export function shownState(row: BoardRow): BoardState {
 // What a task waits on the user for: an open ask first, then what the agent handed over.
 export function needsOf(row: BoardRow) {
   const [first, ...more] = row.asks;
-  if (first)
+  if (first) {
     return first.title + (more.length ? ` (+${more.length} more)` : "");
+  }
   return row.needs ?? null;
 }
 

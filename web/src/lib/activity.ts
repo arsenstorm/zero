@@ -36,7 +36,9 @@ export function activityOf(
       answer?.accounts[id]?.label ??
       (cliTitles[id] ? `${cliTitles[id]}'s own sign-in` : id);
     for (const [hour, turns] of Object.entries(hours)) {
-      if (!Number.isFinite(Number(hour))) continue;
+      if (!Number.isFinite(Number(hour))) {
+        continue;
+      }
       const day = dayKey(new Date(Number(hour) * 3_600_000));
       const byAccount = days.get(day) ?? new Map<string, number>();
       byAccount.set(id, (byAccount.get(id) ?? 0) + turns);

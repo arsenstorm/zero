@@ -15,16 +15,19 @@ for (const line of readFileSync(join(dist, "_headers"), "utf8")
   .split("\n")
   .slice(1)) {
   const header = line.match(/^\s+([\w-]+):\s*(.*)$/);
-  if (header) headers[header[1]] = header[2];
+  if (header) {
+    headers[header[1]] = header[2];
+  }
 }
 // RELAY_URL: a relay on this machine (e2e/join.sh), allowed beside withzero.dev's in the CSP, as a deploy names its own.
-if (process.env.RELAY_URL)
+if (process.env.RELAY_URL) {
   headers["Content-Security-Policy"] = headers[
     "Content-Security-Policy"
   ].replace(
     "connect-src 'self'",
     `connect-src 'self' ${process.env.RELAY_URL}`
   );
+}
 
 type Pipe = { origin: string; upstream?: WebSocket; held: string[] };
 Bun.serve<Pipe, never>({
@@ -33,10 +36,11 @@ Bun.serve<Pipe, never>({
   async fetch(req, server) {
     const url = new URL(req.url);
     const origin = req.headers.get("origin") ?? "";
-    if (url.pathname === "/ws")
+    if (url.pathname === "/ws") {
       return server.upgrade(req, { data: { origin, held: [] } })
         ? undefined
         : new Response("no", { status: 400 });
+    }
     // The account server (apps/account under wrangler dev), as the console's own Worker serves it at /api.
     if (account && url.pathname.startsWith("/api/")) {
       const headers = new Headers(req.headers);
@@ -55,19 +59,21 @@ Bun.serve<Pipe, never>({
         headers: back,
       });
     }
-    if (url.pathname === "/pair")
+    if (url.pathname === "/pair") {
       return fetch(`http://${mock}/pair`, {
         method: req.method,
         headers: { "content-type": "application/json", origin },
         body: await req.text(),
       });
+    }
     let file = join(dist, decodeURIComponent(url.pathname));
     if (
       !file.startsWith(dist) ||
       !existsSync(file) ||
       statSync(file).isDirectory()
-    )
+    ) {
       file = join(dist, "index.html");
+    }
     return new Response(Bun.file(file), { headers });
   },
   websocket: {
@@ -83,9 +89,11 @@ Bun.serve<Pipe, never>({
     },
     message(ws, message) {
       const upstream = ws.data.upstream!;
-      if (upstream.readyState === WebSocket.OPEN)
+      if (upstream.readyState === WebSocket.OPEN) {
         upstream.send(String(message));
-      else ws.data.held.push(String(message));
+      } else {
+        ws.data.held.push(String(message));
+      }
     },
     close(ws) {
       ws.data.upstream?.close();

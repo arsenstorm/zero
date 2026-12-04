@@ -23,7 +23,9 @@ export function blocks(items: Item[], working: boolean): Block[] {
   let work: Item[] = [];
   let start: number | undefined;
   const flush = (end: number | undefined, live: boolean) => {
-    if (!work.length) return;
+    if (!work.length) {
+      return;
+    }
     out.push({
       type: "work",
       id: `work-${work[0].id}`,
@@ -45,7 +47,9 @@ export function blocks(items: Item[], working: boolean): Block[] {
     let item = original;
     const words = heldWords(item);
     if (words) {
-      if (given.some((g) => g.at > index && g.text.includes(words))) continue;
+      if (given.some((g) => g.at > index && g.text.includes(words))) {
+        continue;
+      }
       // Held events in a row are one message, as zerod joins them: one turn, a row per part.
       const last = out.at(-1);
       if (
@@ -79,7 +83,9 @@ export function blocks(items: Item[], working: boolean): Block[] {
           ? work.pop()
           : undefined;
       flush(at(item), false);
-      if (before) out.push({ type: "answer", item: before });
+      if (before) {
+        out.push({ type: "answer", item: before });
+      }
       out.push({ type: "answer", item });
     } else if (kind.type === "notice" && !kind.error) {
       flush(at(item), false);
@@ -94,8 +100,9 @@ export function blocks(items: Item[], working: boolean): Block[] {
     }
   }
   // Working with nothing to show yet: the live line anyway, so it never looks stuck.
-  if (working && !work.length && out.length)
+  if (working && !work.length && out.length) {
     out.push({ type: "work", id: "work-live", items: [], start, live: true });
+  }
   flush(undefined, working);
   return out;
 }
@@ -150,8 +157,9 @@ export function stepWords(item: Item): {
 export function toolDetail(raw: string) {
   try {
     const object = JSON.parse(raw);
-    if (!object || typeof object !== "object" || Array.isArray(object))
+    if (!object || typeof object !== "object" || Array.isArray(object)) {
       return raw;
+    }
     const values = Object.values(object).flatMap((v) =>
       typeof v === "string"
         ? [v]
@@ -179,8 +187,12 @@ export function lasted(seconds: number) {
 
 // "Worked for 2m 37s"; finished, a zero tail is dropped ("8m"); live, both parts kept so the width holds.
 export function took(verb: string, seconds: number | undefined, live = false) {
-  if (seconds === undefined) return verb;
-  if (seconds < 1) return `${verb} for a moment`;
+  if (seconds === undefined) {
+    return verb;
+  }
+  if (seconds < 1) {
+    return `${verb} for a moment`;
+  }
   const said = lasted(seconds);
   return `${verb} for ${live ? said : said.replace(/ 0[sm]$/, "")}`;
 }
@@ -193,13 +205,20 @@ export function taskName(c: {
   provider: string;
   cwd: string;
 }) {
-  if (c.label) return c.label;
-  if (c.title) return c.title;
-  for (const item of c.items)
+  if (c.label) {
+    return c.label;
+  }
+  if (c.title) {
+    return c.title;
+  }
+  for (const item of c.items) {
     if (item.kind.type === "user") {
       const gist = gistOf(item.kind.text);
-      if (gist) return gist;
+      if (gist) {
+        return gist;
+      }
     }
+  }
   return `${c.provider} in ${c.cwd.split("/").pop()}`;
 }
 
@@ -208,7 +227,9 @@ function gistOf(prompt: string) {
     .split(" ")
     .map((w) => w.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, ""))
     .filter(Boolean);
-  if (words.length < 3) return null;
+  if (words.length < 3) {
+    return null;
+  }
   const kept = words.slice(0, 5).join(" ");
   return kept[0].toUpperCase() + kept.slice(1) + (words.length > 5 ? "…" : "");
 }
@@ -234,13 +255,20 @@ const opens = (line: string) =>
 // Two delivered as one message (the agent busy when both came), one each: split at a line that starts one, never
 // inside a fence (a command's output).
 export function notices(text: string): string[] {
-  if (!opens(text)) return [text];
+  if (!opens(text)) {
+    return [text];
+  }
   const groups: string[][] = [];
   let fenced = false;
   for (const line of text.split("\n")) {
-    if (line.startsWith("```")) fenced = !fenced;
-    if (!groups.length || (!fenced && opens(line))) groups.push([line]);
-    else groups[groups.length - 1].push(line);
+    if (line.startsWith("```")) {
+      fenced = !fenced;
+    }
+    if (!groups.length || (!fenced && opens(line))) {
+      groups.push([line]);
+    } else {
+      groups[groups.length - 1].push(line);
+    }
   }
   return groups.map((g) => g.join("\n").trim()).filter(Boolean);
 }
@@ -260,7 +288,9 @@ export function askNotice(notice: string): AskNotice | null {
   const quoted = (open: string, close: string) => {
     const start = notice.indexOf(open);
     const end = start < 0 ? -1 : notice.indexOf(close, start + open.length);
-    if (end < 0) return null;
+    if (end < 0) {
+      return null;
+    }
     return {
       id: notice.slice(0, start).split(" ").at(-1) ?? "",
       words: notice.slice(start + open.length, end),
@@ -277,7 +307,9 @@ export function askNotice(notice: string): AskNotice | null {
     notice.startsWith("The user rejected your command ")
   ) {
     const q = quoted(" (`", "`)");
-    if (!q) return null;
+    if (!q) {
+      return null;
+    }
     const fence = /```\n([\s\S]*?)\n?```\s*$/.exec(q.rest);
     const lost = q.rest.includes("Zero lost track of it");
     const failed = /It FAILED with exit (-?\d+)/.exec(q.rest)?.[1];
@@ -311,7 +343,9 @@ export function askNotice(notice: string): AskNotice | null {
     };
   }
   const q = quoted(' ("', '")');
-  if (!q) return null;
+  if (!q) {
+    return null;
+  }
   const name = q.words || "Ask";
   if (notice.startsWith("The user answered your ask ")) {
     const [first, ...more] = q.rest.replace(/^: /, "").split("\n");
@@ -323,7 +357,7 @@ export function askNotice(notice: string): AskNotice | null {
       output: more.join("\n").trim() || null,
     };
   }
-  if (notice.startsWith("The user declined your ask "))
+  if (notice.startsWith("The user declined your ask ")) {
     return {
       id: q.id,
       name,
@@ -331,11 +365,13 @@ export function askNotice(notice: string): AskNotice | null {
       outcome: "declined",
       output: q.rest.replace(/^[\s:,.]+/, "").trim() || null,
     };
+  }
   if (
     notice.startsWith("Your ask ") &&
     notice.includes(" expired without an answer")
-  )
+  ) {
     return { id: q.id, name, command: false, outcome: "expired", output: null };
+  }
   return null;
 }
 
@@ -347,13 +383,16 @@ export function askOf(item: Item, own: Ask[]): Ask | null {
   if (
     kind.type !== "command" ||
     !/\bzero (run|ask|approve)\b/.test(kind.command)
-  )
+  ) {
     return null;
+  }
   const id = /ask ([a-z0-9]{6})/.exec(kind.output)?.[1];
   const named = id
     ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`))
     : undefined;
-  if (named) return named;
+  if (named) {
+    return named;
+  }
   const since = (item.at ?? 0) - 5000;
   const made = own.filter(
     (a) =>
@@ -369,21 +408,32 @@ export function askOf(item: Item, own: Ask[]): Ask | null {
 
 // What became of an ask, after " · " on its step's line: the Mac's words (AgentAskCard.answered), and "timed out".
 export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
-  if (ask.state === "waiting" || ask.state === "pending")
+  if (ask.state === "waiting" || ask.state === "pending") {
     return { words: "waiting on you" };
-  if (ask.state === "running") return { words: "running" };
-  if (ask.state === "declined" || ask.state === "expired")
+  }
+  if (ask.state === "running") {
+    return { words: "running" };
+  }
+  if (ask.state === "declined" || ask.state === "expired") {
     return { words: ask.state };
-  if (ask.kind !== "run")
+  }
+  if (ask.kind !== "run") {
     return {
       words:
         (ask.choice != null ? ask.options[ask.choice] : null) ??
         ask.answer ??
         "answered",
     };
-  if (ask.status === "lost") return { words: "lost", tone: "orange" };
-  if (ask.status === "stopped") return { words: "stopped" };
-  if (ask.status === "timeout") return { words: "timed out" };
+  }
+  if (ask.status === "lost") {
+    return { words: "lost", tone: "orange" };
+  }
+  if (ask.status === "stopped") {
+    return { words: "stopped" };
+  }
+  if (ask.status === "timeout") {
+    return { words: "timed out" };
+  }
   return ask.exitCode
     ? { words: `ran, exited ${ask.exitCode}`, tone: "red" }
     : { words: "ran" };
@@ -398,9 +448,13 @@ export function commandLine(command: string) {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
-  if (!lines.length) return "";
+  if (!lines.length) {
+    return "";
+  }
   const first = lines[0].replace(/^cd\s+\S+\s*&&\s*/, "");
-  if (!heredoc.test(first)) return first;
+  if (!heredoc.test(first)) {
+    return first;
+  }
   const head = first.replace(heredoc, "");
   return lines.length > 1 ? `${head} · ${lines[1]}` : head;
 }
@@ -427,7 +481,9 @@ const states = [
   " stopped without an answer",
 ];
 export function worker(text: string): { name: string; says: string } | null {
-  if (!text.startsWith("Worker ")) return null;
+  if (!text.startsWith("Worker ")) {
+    return null;
+  }
   const line = text.split("\n")[0];
   const at = Math.min(
     ...states.map((s) => line.indexOf(s)).filter((i) => i >= 0)
@@ -449,11 +505,14 @@ export function moved(
       : { says, name: task.slice(0, open), id: task.slice(open + 2) };
   };
   const took = text.indexOf(") took this task on: you're its worker now");
-  if (took >= 0) return named("Moved under", text.slice(0, took));
+  if (took >= 0) {
+    return named("Moved under", text.slice(0, took));
+  }
   const under = text.indexOf(" moved this task under ");
   const end = text.indexOf("): you're its worker now");
-  if (under >= 0 && end > under)
+  if (under >= 0 && end > under) {
     return named("Moved under", text.slice(under + 23, end));
+  }
   const gave = text.indexOf(" gave you a worker: ");
   const from =
     gave < 0
@@ -482,7 +541,9 @@ const changes =
 // A turn a worker's report or an event started that asked the user nothing and set no issue row.
 function quiet(turn: Block[]) {
   const given = turn[0] && givenOf(turn[0]);
-  if (!given) return false;
+  if (!given) {
+    return false;
+  }
   const own = givenRows(given.from, given.text);
   // The user's own answer to an ask, passed on by Zero, and a worker taken on: theirs to see, bare.
   if (
@@ -491,9 +552,12 @@ function quiet(turn: Block[]) {
         r.from === "zero" &&
         (askNotice(r.text) || r.text.includes(" gave you a worker: "))
     )
-  )
+  ) {
     return false;
-  if (turn.some((b) => b.type === "work" && b.live)) return false;
+  }
+  if (turn.some((b) => b.type === "work" && b.live)) {
+    return false;
+  }
   const items = turn
     .slice(1)
     .flatMap((b) => (b.type === "work" ? b.items : [b.item]));
@@ -519,7 +583,9 @@ function quiet(turn: Block[]) {
 export function rows(blocks: Block[]): Row[] {
   const turns: Block[][] = [[]];
   for (const b of blocks) {
-    if (b.type === "user" && turns[turns.length - 1].length) turns.push([]);
+    if (b.type === "user" && turns[turns.length - 1].length) {
+      turns.push([]);
+    }
     turns[turns.length - 1].push(b);
   }
   const out: Row[] = [];
@@ -536,22 +602,26 @@ export function rows(blocks: Block[]): Row[] {
     const count = folded.reduce((n, t) => n + shown(t), 0);
     const last = folded.at(-1)?.[0];
     // One turn, one notice alone: shown bare.
-    if (count === 1 && folded.length === 1 && folded[0].length === 1)
+    if (count === 1 && folded.length === 1 && folded[0].length === 1) {
       out.push({ type: "block", block: folded[0][0] });
+    }
     // Named by its last turn: older pages coming in above add turns at its start, and it stays the same row.
-    else if (last)
+    else if (last) {
       out.push({
         type: "quiet",
         id: `quiet-${idOf(last)}`,
         blocks: folded.flat(),
         turns: count,
       });
+    }
     folded = [];
   };
   turns.forEach((turn, index) => {
     if (index < turns.length - 1 && quiet(turn)) {
       const words = turn.findIndex(says);
-      if (words < 0) return void folded.push(turn);
+      if (words < 0) {
+        return void folded.push(turn);
+      }
       folded.push(turn.slice(0, words));
       fold();
       out.push(
@@ -570,11 +640,15 @@ export function rows(blocks: Block[]): Row[] {
 // sender's name ("Zero" for zero, "A task" for one unknown), in order.
 export function quietWords(names: string[], turns: number, zeroOnly: boolean) {
   const each = [...new Set(names)];
-  if (!each.length) return turns === 1 ? "An update" : `${turns} updates`;
-  if (each.length === 1 && zeroOnly)
+  if (!each.length) {
+    return turns === 1 ? "An update" : `${turns} updates`;
+  }
+  if (each.length === 1 && zeroOnly) {
     return turns === 1 ? "A note from Zero" : `${turns} notes from Zero`;
-  if (each.length === 1)
+  }
+  if (each.length === 1) {
     return `${each[0]} reported back${turns === 1 ? "" : ` ${turns} times`}`;
+  }
   return `${turns} updates from ${each[0]} and ${each.length === 2 ? each[1] : "others"}`;
 }
 
@@ -588,9 +662,15 @@ type Troubled = {
   items: Item[];
 };
 export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
-  if (c.approvals?.length) return null;
-  if (c.usage?.limited || c.failure?.kind === "limit") return "limited";
-  if (c.stalled != null) return "stuck";
+  if (c.approvals?.length) {
+    return null;
+  }
+  if (c.usage?.limited || c.failure?.kind === "limit") {
+    return "limited";
+  }
+  if (c.stalled != null) {
+    return "stuck";
+  }
   return c.failure ? "failed" : null;
 }
 
@@ -601,17 +681,24 @@ export function unanswered(
   time: (at: number) => string = (at) => stamp(at)
 ): { id: string; what: string; again?: string } | null {
   const why = trouble(c);
-  if (why !== "failed" && why !== "limited") return null;
+  if (why !== "failed" && why !== "limited") {
+    return null;
+  }
   for (const item of c.items.toReversed()) {
     const k = item.kind;
-    if (k.type === "agent" && k.finalAnswer) return null;
-    if (k.type !== "user" || from(k.text)) continue;
-    if (why === "failed")
+    if (k.type === "agent" && k.finalAnswer) {
+      return null;
+    }
+    if (k.type !== "user" || from(k.text)) {
+      continue;
+    }
+    if (why === "failed") {
       return {
         id: item.id,
         what: c.failure?.message ?? "the turn failed",
         again: c.failure?.again,
       };
+    }
     // At a limit: when it resets, Zero carries it on a minute later (zerod's after_reset).
     const reset = c.usage?.resetsAt;
     return {
@@ -631,12 +718,15 @@ export function health(
   time: (at: number) => string = (at) => stamp(at)
 ): { label: string; text: string } | null {
   const why = trouble(c);
-  if (why === "stuck")
+  if (why === "stuck") {
     return {
       label: "Stuck",
       text: c.stalled || "It has stopped making progress.",
     };
-  if (why !== "limited") return null;
+  }
+  if (why !== "limited") {
+    return null;
+  }
   const reset = c.usage?.resetsAt;
   return {
     label: "Usage limit",
@@ -652,8 +742,9 @@ export function labelled(text: string): [string, string] {
     colon <= 24 &&
     !text.slice(0, colon).includes("\n") &&
     text[colon + 1] === " "
-  )
+  ) {
     return [text.slice(0, colon), text.slice(colon + 1).trim()];
+  }
   return ["Error", text];
 }
 
@@ -679,11 +770,15 @@ export function advised(items: Item[]): Item[] {
     }
     if (k.type === "agent") {
       // Words not yet come, or none left once the line was taken away: nothing to show.
-      if (!k.text) continue;
+      if (!k.text) {
+        continue;
+      }
       if (waiting !== null) {
         const words = k.text.trimStart();
         // Its first words still arriving: not shown as words, then taken away.
-        if (words.length < MARK.length && MARK.startsWith(words)) continue;
+        if (words.length < MARK.length && MARK.startsWith(words)) {
+          continue;
+        }
         if (words.startsWith(MARK)) {
           const line = words.split("\n")[0];
           const step = out[waiting];
@@ -697,7 +792,9 @@ export function advised(items: Item[]): Item[] {
           };
           waiting = null;
           const rest = words.slice(line.length).trim();
-          if (!rest) continue;
+          if (!rest) {
+            continue;
+          }
           item = { ...item, kind: { ...k, text: rest } };
         }
       }
@@ -717,15 +814,25 @@ export function shellWords(line: string) {
   let escaped = false;
   let started = false;
   for (const c of line.trim()) {
-    if (escaped) (word += c), (escaped = false);
-    else if (c === "\\" && quote !== "'") (escaped = true), (started = true);
-    else if (quote) c === quote ? (quote = "") : (word += c);
-    else if (c === '"' || c === "'") (quote = c), (started = true);
-    else if (c === " " || c === "\t" || c === "\n") {
-      if (started) words.push(word), (word = ""), (started = false);
-    } else (word += c), (started = true);
+    if (escaped) {
+      (word += c), (escaped = false);
+    } else if (c === "\\" && quote !== "'") {
+      (escaped = true), (started = true);
+    } else if (quote) {
+      c === quote ? (quote = "") : (word += c);
+    } else if (c === '"' || c === "'") {
+      (quote = c), (started = true);
+    } else if (c === " " || c === "\t" || c === "\n") {
+      if (started) {
+        words.push(word), (word = ""), (started = false);
+      }
+    } else {
+      (word += c), (started = true);
+    }
   }
-  if (started) words.push(word);
+  if (started) {
+    words.push(word);
+  }
   return words;
 }
 
@@ -747,19 +854,24 @@ export type ZeroStep = {
 };
 export function zeroStep(command: string): ZeroStep | null {
   const words = shellWords(command);
-  if (words.length < 2 || words[0] !== "zero") return null;
+  if (words.length < 2 || words[0] !== "zero") {
+    return null;
+  }
   const args = words.slice(2);
   const positional: string[] = [];
   const flags: Record<string, string> = {};
   for (let i = 0; i < args.length && args[i] !== "--"; i++) {
-    if (!args[i].startsWith("--")) positional.push(args[i]);
-    else {
+    if (!args[i].startsWith("--")) {
+      positional.push(args[i]);
+    } else {
       const next =
         i + 1 < args.length && !args[i + 1].startsWith("--")
           ? args[i + 1]
           : undefined;
       flags[args[i].slice(2)] = next ?? "";
-      if (next !== undefined) i++;
+      if (next !== undefined) {
+        i++;
+      }
     }
   }
   const first = positional[0] ?? "";
@@ -802,12 +914,13 @@ export function zeroStep(command: string): ZeroStep | null {
         : null;
     case "watch": {
       const dash = args.indexOf("--");
-      if (dash >= 0)
+      if (dash >= 0) {
         return {
           did: "watch",
           words: "Watching",
           detail: args.slice(dash + 1).join(" "),
         };
+      }
       return flags.file !== undefined
         ? { did: "watch", words: "Watching", detail: flags.file }
         : null;
@@ -828,7 +941,7 @@ export function zeroStep(command: string): ZeroStep | null {
 export function toolArgs(raw: string): { key: string; value: string }[] {
   try {
     const object = JSON.parse(raw);
-    if (object && typeof object === "object" && !Array.isArray(object))
+    if (object && typeof object === "object" && !Array.isArray(object)) {
       return Object.entries(object).map(([key, v]) => ({
         key,
         value:
@@ -838,6 +951,7 @@ export function toolArgs(raw: string): { key: string; value: string }[] {
               ? String(v)
               : JSON.stringify(v),
       }));
+    }
   } catch {}
   return raw ? [{ key: "", value: raw }] : [];
 }
@@ -876,20 +990,24 @@ export function tableCell(text: string, column: string): Cell {
   if (/risk/i.test(column)) {
     let rest = text.trim();
     const colon = rest.indexOf(":");
-    if (colon >= 0 && /risk/i.test(rest.slice(0, colon)))
+    if (colon >= 0 && /risk/i.test(rest.slice(0, colon))) {
       rest = rest.slice(colon + 1).trim();
+    }
     const level = (["low", "medium", "high"] as const).find((l) =>
       rest.toLowerCase().startsWith(l)
     );
-    if (level && !/^\p{L}/u.test(rest.slice(level.length)))
+    if (level && !/^\p{L}/u.test(rest.slice(level.length))) {
       return {
         type: "risk",
         level,
         gaps: rest.slice(level.length).replace(/^[.,;:—– ]+|[.,;:—– ]+$/g, ""),
       };
+    }
   }
   const state = named[text.trim().toLowerCase()];
-  if (state) return { type: "state", state };
+  if (state) {
+    return { type: "state", state };
+  }
   return ["", "-", "—", "–"].includes(text)
     ? { type: "empty" }
     : { type: "text", text };
@@ -908,17 +1026,26 @@ export type Followed = {
 const ECHO = " (you: possibly your own action echoing back)";
 export function followed(text: string): Followed[] {
   const [head, ...lines] = text.split("\n");
-  if (!head.includes(" on what you follow")) return [];
+  if (!head.includes(" on what you follow")) {
+    return [];
+  }
   const groups: Followed[] = [];
   for (const line of lines) {
     const words = line.trim();
     const group = groups.at(-1);
     const event = group?.events.at(-1);
-    if (!words) continue;
+    if (!words) {
+      continue;
+    }
     if (line.startsWith("    ")) {
-      if (!event) continue;
-      if (words.startsWith("http") && !words.includes(" ")) event.url = words;
-      else event.body += (event.body ? "\n" : "") + words;
+      if (!event) {
+        continue;
+      }
+      if (words.startsWith("http") && !words.includes(" ")) {
+        event.url = words;
+      } else {
+        event.body += (event.body ? "\n" : "") + words;
+      }
     } else if (line.startsWith("  ")) {
       const mine = words.endsWith(ECHO);
       group?.events.push({
@@ -926,9 +1053,9 @@ export function followed(text: string): Followed[] {
         body: "",
         mine,
       });
-    } else if (group && !group.events.length && words.startsWith("http"))
+    } else if (group && !group.events.length && words.startsWith("http")) {
       group.url = words;
-    else {
+    } else {
       const [topic, ...title] = words.split("  —  ");
       const parts = topic.split("/");
       // What it is, short: a pull request as `repo#123`, anything else by its last part.
@@ -990,6 +1117,8 @@ export function kept(
   const starts = items.flatMap((item, n) =>
     item.kind.type === "user" ? [n] : []
   );
-  if (starts.length <= most) return null;
+  if (starts.length <= most) {
+    return null;
+  }
   return end ? [starts[starts.length - keep], items.length] : [0, starts[keep]];
 }

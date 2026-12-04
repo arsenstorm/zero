@@ -366,7 +366,9 @@ const words = (text: string) =>
 // page or keywords (1); or of those or its line (2). Null when it doesn't. The Mac's SettingsEntry.rank.
 export function rank(entry: SettingsEntry, query: string): number | null {
   const typed = words(query);
-  if (!typed.length) return null;
+  if (!typed.length) {
+    return null;
+  }
   const named = [
     entry.title,
     entry.section,

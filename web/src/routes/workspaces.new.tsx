@@ -50,7 +50,9 @@ function NewWorkspace() {
   // Shown at once; refused, the workspace shown before comes back and the Rail says why.
   function create(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      return;
+    }
     const shown = zero.state.workspace;
     const { id, made } = zero.makeWorkspace({
       name: name.trim(),
@@ -61,12 +63,15 @@ function NewWorkspace() {
     navigate({ to: "/", state: { workspace: id } });
     const picked = { name: name.trim(), glyph, color };
     made.catch((e) => {
-      if (zero.state.workspace === id) zero.showWorkspace(shown);
+      if (zero.state.workspace === id) {
+        zero.showWorkspace(shown);
+      }
       zero.fail(`Zero couldn't make ${picked.name}: ${errorText(e)}`);
       // Its name and picks back in the form: there at once if the user is still where making it left them.
       refused = picked;
-      if (router.state.location.pathname === "/")
+      if (router.state.location.pathname === "/") {
         navigate({ to: "/workspaces/new", replace: true });
+      }
     });
   }
 

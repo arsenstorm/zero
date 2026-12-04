@@ -28,10 +28,11 @@ test.skipIf(!existsSync(icons))(
       ),
     ];
     let bytes = 0;
-    for (const file of files)
+    for (const file of files) {
       bytes += gzipSync(await Bun.file(`${web}/dist${file}`).bytes(), {
         level: 9,
       }).length;
+    }
     const kib = bytes / 1024;
     console.log(
       `first load: ${kib.toFixed(1)} KiB gzip, ${files.length} files`
