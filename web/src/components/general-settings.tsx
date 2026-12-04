@@ -8,6 +8,7 @@ import {
 import { mac, shortcutKeys } from "../lib/keys";
 import { restartRefused } from "../lib/settings";
 import { setting, shortcutGroups } from "../lib/settings-index";
+import { setSuggestsFiles, suggestsFiles } from "../lib/suggest";
 import { withKeys } from "../lib/with-keys";
 import { zero } from "../lib/zero";
 import {
@@ -15,6 +16,7 @@ import {
   Frame,
   Row,
   Section,
+  Switch,
   TextSetting,
   useSettings,
 } from "./settings";
@@ -29,6 +31,11 @@ const freshPage = () =>
 export function GeneralSettings() {
   const { settings, error, change, retry } = useSettings();
   const [appearance, setChosen] = useState<Appearance>(appearanceOf);
+  const [files, setFiles] = useState(suggestsFiles);
+  const suggestFiles = useCallback((on: boolean) => {
+    setSuggestsFiles(on);
+    setFiles(on);
+  }, []);
   const [restarting, setRestarting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const choose = useCallback((a: Appearance) => {
@@ -73,6 +80,13 @@ export function GeneralSettings() {
                   label={setting("terminalApp").title}
                   placeholder={loaded.terminalApp}
                   save={saveTerminal}
+                />
+              </Row>
+              <Row setting="suggestFiles">
+                <Switch
+                  label={setting("suggestFiles").title}
+                  on={files}
+                  onChange={suggestFiles}
                 />
               </Row>
             </Section>

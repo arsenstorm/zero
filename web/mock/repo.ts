@@ -6,6 +6,7 @@
 import type { ServerWebSocket } from "bun";
 import { createTwoFilesPatch, structuredPatch } from "diff";
 import { must } from "../src/lib/must";
+import { COMMANDS } from "../src/lib/suggest";
 import { type Json, textOf } from "./json";
 import type { Socket } from "./server";
 
@@ -218,10 +219,58 @@ function inside(path: unknown): string {
 
 const watchers = new Map<ServerWebSocket<Socket>, Set<string>>();
 
+// What "/" offers past the built-ins (zerod's files.rs `commands`): one of each source, a long description cut to its
+// first sentence, and a project skill linking out of the folder, which comes by name alone.
+const commands = [
+  ...COMMANDS.map((c) => ({
+    name: c.insert.slice(1),
+    description: c.detail,
+    source: "builtin",
+  })),
+  {
+    name: "commit",
+    description: "Write a one-line commit message",
+    source: "user",
+  },
+  {
+    name: "review-pr",
+    description:
+      "Review a pull request for correctness bugs, broken project rules and the cleanups the diff invites",
+    source: "user",
+  },
+  {
+    name: "deploy",
+    description: "Ship the console to production",
+    source: "project",
+  },
+  { name: "linked-skill", source: "project" },
+  {
+    name: "ponytail:ponytail",
+    description: "Build the least that works",
+    source: "plugin",
+  },
+];
+// `mockFiles` (count): that many more paths after "@", deep folders and long names among them; 0 for the folder's own.
+let manyFiles: string[] = [];
+const manyAt = (i: number) =>
+  i % 50 === 0
+    ? `packages/very/deep/folder/that/goes/on/and/on/module-${i}/src/components/a-file-with-a-rather-long-name-${i}.tsx`
+    : `packages/pkg-${i % 97}/src/${["lib", "components", "routes", "tests"][i % 4]}/file-${i}.ts`;
+
 export const fileOps: Record<
   string,
   (ws: ServerWebSocket<Socket>, r: Json) => unknown
 > = {
+  commands: () => commands,
+  // git's view: tracked and new, none ignored, 20,000 at most.
+  files: () => [...work.keys(), ...manyFiles].slice(0, 20_000),
+  // curl -d '{"op":"mockFiles","count":20000}' 127.0.0.1:<mock port>/op; reload the page (the page reads once a task).
+  mockFiles: (_ws, r) => {
+    manyFiles = Array.from({ length: Number(r.count ?? 20_000) }, (_, i) =>
+      manyAt(i)
+    );
+    return manyFiles.length;
+  },
   taskChanges: () => ({
     repo: true,
     folder: FOLDER,

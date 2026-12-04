@@ -66,6 +66,13 @@ const settings = {
     "Where a task and a running command's output open, on Zero's machine.",
     ["iterm", "ghostty", "warp"],
   ],
+  suggestFiles: [
+    "/settings/general",
+    "Tasks",
+    "Suggest files after @",
+    "Files from the task's folder as you type. Kept in this browser.",
+    ["mention", "autocomplete"],
+  ],
   restart: [
     "/settings/general",
     "Health",

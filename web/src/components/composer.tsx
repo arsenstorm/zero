@@ -16,13 +16,23 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { insertAt } from "../lib/add";
 import { keys, pressed } from "../lib/keys";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
-import { suggestions, take, type Word, wordAt } from "../lib/suggest";
+import {
+  COMMANDS,
+  sourcesReader,
+  suggestions,
+  suggestsFiles,
+  take,
+  type Word,
+  wordAt,
+} from "../lib/suggest";
 import {
   compact,
   FILES,
@@ -195,7 +205,7 @@ export function Composer({
     listId,
     activeOption,
     look,
-  } = useSuggest();
+  } = useSuggest(session);
   const fieldId = useId();
   const pick = useCallback(
     (i: number) => {
@@ -570,12 +580,13 @@ export function Composer({
     },
     [setText, look]
   );
-  // The list is read ahead, so it draws whole as "@" is typed.
+  // The lists are read ahead, so they draw whole as "/" or "@" is typed.
   const focus = useCallback(() => {
     if (!zero.state.loops) {
       zero.loopsList().catch(() => undefined);
     }
-  }, []);
+    sources.ahead(session, suggestsFiles());
+  }, [session]);
   const keyDown = useCallback(
     (e: KeyEvent<HTMLTextAreaElement>) => {
       // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.
@@ -758,12 +769,47 @@ export function Composer({
   );
 }
 
+// What "/" and "@" offer from zerod, per task (lib/suggest.ts), and the composers drawing them.
+let sourcesSeen = 0;
+const sourcesWatchers = new Set<() => void>();
+const sources = sourcesReader(
+  {
+    commands: (session) => zero.call("commands", { session }),
+    files: (session) => zero.call("files", { session }),
+  },
+  () => {
+    sourcesSeen += 1;
+    for (const watcher of sourcesWatchers) {
+      watcher();
+    }
+  }
+);
+const watchSources = (watcher: () => void) => {
+  sourcesWatchers.add(watcher);
+  return () => sourcesWatchers.delete(watcher);
+};
+const seenSources = () => sourcesSeen;
+
 // The word at the caret and what it offers: the row picked, and the list's id for the box's aria.
-function useSuggest() {
+function useSuggest(session: string | undefined) {
   const [word, setWord] = useState<Word | null>(null);
   const [selected, setSelected] = useState(0);
   const loops = useZero((s) => s.loops);
-  const offered = word ? suggestions(word, loops ?? []) : [];
+  useSyncExternalStore(watchSources, seenSources, seenSources);
+  const held = sources.get(session);
+  // Hovering a row draws again: the 20,000 paths are matched only when the word or a list changed.
+  const offered = useMemo(
+    () =>
+      word
+        ? suggestions(
+            word,
+            loops ?? [],
+            held?.commands ?? COMMANDS,
+            suggestsFiles() ? held?.files : null
+          )
+        : [],
+    [word, loops, held]
+  );
   const loadingLoops = word?.symbol === "@" && !loops;
   const suggesting = !!word && (offered.length > 0 || loadingLoops);
   const at = Math.max(0, Math.min(selected, offered.length - 1));

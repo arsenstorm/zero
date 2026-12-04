@@ -8,7 +8,7 @@ function keepFocus(e: MouseEvent) {
 }
 
 // The "/" and "@" list over the composer, as the Mac's MentionList: drawn in place 6 px above the box, 32 px rows (an
-// icon, the name, what it does), eight showing at most, then it scrolls. The box keeps the focus and the keys
+// icon, the name, what it does; a file's name and its folder), eight showing at most, then it scrolls. The box keeps the focus and the keys
 // (composer.tsx); a row's press never takes the focus from it. `data-popup-open`: the page's Escape keys (take back,
 // rewind) leave this Escape to the list.
 export function Suggestions({
@@ -59,7 +59,7 @@ export function Suggestions({
               i={i}
               id={id}
               item={item}
-              key={item.insert}
+              key={`${item.kind} ${item.insert}`}
               pick={pick}
               selected={selected}
             />
@@ -102,14 +102,39 @@ function SuggestionRow({
     >
       <Icon
         className="text-menu-icon size-[13px] shrink-0"
-        name={item.kind === "loop" ? "repeat" : "command"}
+        name={icons[item.kind]}
       />
-      <span className="shrink-0">{item.insert}</span>
-      {item.detail ? (
-        <span className="text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]">
-          {item.detail}
+      {item.kind === "file" ? (
+        <FileName path={item.insert.slice(1)} />
+      ) : (
+        <>
+          <span className="shrink-0">{item.insert}</span>
+          {item.detail ? <span className={detail}>{item.detail}</span> : null}
+        </>
+      )}
+    </button>
+  );
+}
+
+const icons = {
+  command: "command",
+  file: "file-content",
+  loop: "repeat",
+} as const;
+const detail =
+  "text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]";
+
+// "@name", then its folder cut from the start, as the Mac's (the end of a path tells it apart).
+function FileName({ path }: { path: string }) {
+  const cut = path.lastIndexOf("/");
+  return (
+    <>
+      <span className="min-w-0 shrink truncate">@{path.slice(cut + 1)}</span>
+      {cut > 0 ? (
+        <span className={`${detail} shrink-[2]`} dir="rtl">
+          <bdi dir="ltr">{path.slice(0, cut)}</bdi>
         </span>
       ) : null}
-    </button>
+    </>
   );
 }

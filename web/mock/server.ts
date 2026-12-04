@@ -3164,7 +3164,7 @@ const browserDriving = new Map<
   { browser: string; held: boolean; stopped: boolean }
 >();
 // A zerod from before c2a09bef (`mockOld`, on: true): no `browsers` event, no `found` in signIns, and branchNow,
-// openTargets and openIn refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
+// openTargets, openIn, commands and files refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
 let old = false;
 // A zerod from before 20703991 (`mockSummaries`, on: false): no `summary` event, `summaries` and `leave` unknown, so a
 // subscriber hears every change. curl -d '{"op":"mockSummaries","on":false}' 127.0.0.1:5198/op
@@ -3182,7 +3182,7 @@ const found: Record<string, boolean> = {
   codex: true,
   opencode: true,
 };
-const newOps = ["branchNow", "openTargets", "openIn"];
+const newOps = ["branchNow", "openTargets", "openIn", "commands", "files"];
 // zerod's notice that what `browsers` answers changed (browser.rs on_change).
 const browsersChanged = () => old || everyone({ event: "browsers" });
 // A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
