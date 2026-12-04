@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { held, padTitle, quoted, sendButton, givenBack, keptWith } from "./message";
+import { held, padTitle, quoted, sendButton, afterRefusal, givenBack, keptWith } from "./message";
 
 test("a quote puts each line after > and leaves room for the reply", () => {
   expect(quoted("One\n\nTwo")).toBe("> One\n> \n> Two\n\n");
@@ -45,4 +45,10 @@ test("a refused send's files go back beside those attached since, none twice", (
   expect(keptWith(["a"], [])).toEqual(["a"]);
   expect(keptWith(["a"], ["b"])).toEqual(["a", "b"]);
   expect(keptWith(["a"], ["a", "b"])).toEqual(["a", "b"]);
+});
+
+test("a send that fails before the box is emptied (an image not kept) leaves the box as it is", () => {
+  expect(afterRefusal("words", "words", false)).toBe("words");
+  expect(afterRefusal("words", "", true)).toBe("words");
+  expect(afterRefusal("words", "more", true)).toBe("words\n\nmore");
 });

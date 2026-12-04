@@ -46,3 +46,6 @@ export function held(item: Step, items: Step[]): Held | null {
 export const givenBack = (words: string, typed: string) => (typed ? `${words}\n\n${typed}` : words);
 // Their files with them: before those attached since, none twice.
 export const keptWith = <T>(back: T[], now: T[]) => [...back, ...now.filter((a) => !back.includes(a))];
+
+// What the box holds after a send that failed: `emptied`, whether the box had let the words go before it failed.
+export const afterRefusal = (words: string, typed: string, emptied: boolean) => (emptied ? givenBack(words, typed) : typed);

@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
-import { givenBack, keptWith, sendButton } from "../lib/message";
+import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -169,17 +169,22 @@ export function Composer({
     setSending(true);
     setError(null);
     const sent = files;
+    let emptied = false;
     try {
       // The words and images stay in the box until every image is kept on the Mac, so they go together.
       const paths = await Promise.all(sent.map((a) => a.kept));
+      emptied = true;
       setText("");
       setFiles([]);
       // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
       await go(words, paths, sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
     } catch (e) {
-      // Before what was typed and attached while it was out, never over it.
-      setText(givenBack(words, box.current?.value ?? ""));
-      setFiles((now) => keptWith(sent, now));
+      // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
+      // image not kept), the box is as it was.
+      if (emptied) {
+        setText(afterRefusal(words, box.current?.value ?? "", emptied));
+        setFiles((now) => keptWith(sent, now));
+      }
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
