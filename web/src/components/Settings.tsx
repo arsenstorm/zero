@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -224,6 +225,11 @@ function SearchField({
   );
 }
 
+// The picked result, in view as it's picked (a ref given to that row alone: called as another row takes it).
+const inView = (el: HTMLElement | null) => {
+  el?.scrollIntoView({ block: "nearest" });
+};
+
 // The search and what it finds, one result picked (the first, at first): ↑↓ move the pick, Return opens it.
 function useSearch() {
   const navigate = useNavigate();
@@ -232,11 +238,6 @@ function useSearch() {
   const found = search(query);
   const results = found.flatMap((f) => f.entries);
   const choice = results[Math.min(at, results.length - 1)];
-  useEffect(() => {
-    document
-      .querySelector("[data-picked]")
-      ?.scrollIntoView({ block: "nearest" });
-  }, [choice]);
   const onKeyDown = (e: KeyboardEvent) => {
     let step = 0;
     if (pressed(e, keys.searchAfter.chord)) {
@@ -294,7 +295,7 @@ export function SettingsSidebar() {
         <SidebarGroupLabel>{pageTitles[pageName]}</SidebarGroupLabel>
         <SidebarMenu>
           {entries.map((e) => (
-            <SidebarMenuItem data-picked={e === choice || undefined} key={e.id}>
+            <SidebarMenuItem key={e.id} ref={e === choice ? inView : undefined}>
               <SidebarMenuButton
                 isActive={e === choice}
                 render={<Link hash={slug(e.title)} to={e.page} />}
@@ -366,7 +367,7 @@ export function SettingsList() {
     hash?: string,
     on = false
   ) => (
-    <li data-picked={on || undefined} key={key}>
+    <li key={key} ref={on ? inView : undefined}>
       <Link
         className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "bg-selected -mx-3 rounded-lg px-3" : ""}`}
         hash={hash}
@@ -787,14 +788,14 @@ export function useSettings() {
   const settings = useZero((s) => s.settings);
   const [error, setError] = useState<string | null>(null);
   // A read that lands clears the line: a refusal before the link was back isn't said for good.
-  const read = () => {
+  const read = useCallback(() => {
     outcome(zero.loadSettings(), "read the settings", setError);
-  };
+  }, []);
   useEffect(() => {
     if (status === "ready") {
       read();
     }
-  }, [status]);
+  }, [status, read]);
   /** Whether zerod took it: its refusal is the page's error. */
   const change = (given: SettingsChange) =>
     outcome(zero.configure(given), "save it", setError);
@@ -1391,24 +1392,27 @@ function useConnections() {
   const status = useZero((s) => s.status);
   const integrations = useZero((s) => s.integrations);
   const [error, setError] = useState<string | null>(null);
-  const run = <T,>(what: string, work: Promise<T>) =>
-    work.then(
-      (v) => {
-        setError(null);
-        return v;
-      },
-      (e: Error) => {
-        setError(`Zero couldn't ${what}: ${e.message}`);
-      }
-    );
-  const read = () => {
+  const run = useCallback(
+    <T,>(what: string, work: Promise<T>) =>
+      work.then(
+        (v) => {
+          setError(null);
+          return v;
+        },
+        (e: Error) => {
+          setError(`Zero couldn't ${what}: ${e.message}`);
+        }
+      ),
+    []
+  );
+  const read = useCallback(() => {
     run("read the connections", zero.loadIntegrations());
-  };
+  }, [run]);
   useEffect(() => {
     if (status === "ready") {
       read();
     }
-  }, [status]);
+  }, [status, read]);
   // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
   return {
     integrations,

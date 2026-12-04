@@ -1,6 +1,7 @@
 import {
   type FormEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -78,15 +79,15 @@ export function McpSettings() {
       );
       add.current?.focus();
     });
-  const read = () => {
+  const read = useCallback(() => {
     outcome(zero.loadMcpServers(), "read its MCP servers", setError);
-  };
+  }, []);
   useEffect(() => {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
     if (status === "ready") {
       read();
     }
-  }, [status]);
+  }, [status, read]);
   // Refused, with nothing read before: no bones for what isn't coming, and Try again reads again.
   const retry = error && !servers ? read : undefined;
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.

@@ -24,9 +24,11 @@ import { Skeleton } from "./ui/skeleton";
 function useWalk<T extends { walking: boolean }>(op: string) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string | null>(null);
-  const [asked, setAsked] = useState(0);
   const over = useRef<((d: T) => T) | null>(null);
-  const changing = useRef<Promise<unknown>>(Promise.resolve());
+  // The last change sent: read again once it lands.
+  const [changing, setChanging] = useState<Promise<unknown>>(() =>
+    Promise.resolve()
+  );
   // Not before Zero is ready: a read sent then is refused, and said in red until the next one.
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
@@ -59,12 +61,12 @@ function useWalk<T extends { walking: boolean }>(op: string) {
           timer = setTimeout(read, 3000);
         }
       );
-    changing.current.finally(read);
+    changing.finally(read);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [op, asked, ready]);
+  }, [op, changing, ready]);
   const change = (
     guess: (d: T) => T,
     run: Promise<unknown>,
@@ -74,11 +76,12 @@ function useWalk<T extends { walking: boolean }>(op: string) {
     const before = over.current;
     over.current = before ? (d) => guess(before(d)) : guess;
     setData((d) => d && guess(d));
-    changing.current = run.catch((e) => {
-      over.current = null;
-      zero.fail(`${failed}: ${errorText(e)}`);
-    });
-    setAsked((n) => n + 1);
+    setChanging(
+      run.catch((e) => {
+        over.current = null;
+        zero.fail(`${failed}: ${errorText(e)}`);
+      })
+    );
   };
   return { data, error, change };
 }

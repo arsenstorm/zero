@@ -2,7 +2,9 @@ import {
   type FormEvent,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -555,14 +557,14 @@ export function Models() {
   // Where focus goes once a model is removed: its own ⋯ went with it.
   const add = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = () => {
+  const read = useCallback(() => {
     outcome(zero.loadSettings(), "read your models", setError);
-  };
+  }, []);
   useEffect(() => {
     if (status === "ready") {
       read();
     }
-  }, [status]);
+  }, [status, read]);
   const retry = error && !settings ? read : undefined;
   return (
     <>
@@ -1141,6 +1143,8 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       closed.current = true;
     };
   }, []);
+  // The name as typed when an attempt starts: typing it isn't a new attempt.
+  const named = useEffectEvent(() => label.trim() || undefined);
   useEffect(() => {
     // Attempt 0 is the name, asked before anything starts.
     if (begun.current === attempt) {
@@ -1153,7 +1157,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     setSent(false);
     setRefused(null);
     const stale = () => closed.current || begun.current !== attempt;
-    const name = label.trim() || undefined;
+    const name = named();
     const begin = () => {
       if (flow === "login") {
         return zero.claudeSignIn(name);
@@ -1175,9 +1179,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         setStarted(answer);
         if (!answer.page) {
           setProblem(
-            claude
-              ? "Claude Code didn't show its sign-in page."
-              : "Codex didn't show its sign-in page and code."
+            flow === "codex"
+              ? "Codex didn't show its sign-in page and code."
+              : "Claude Code didn't show its sign-in page."
           );
         }
       })

@@ -2,7 +2,9 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -329,20 +331,23 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   // From the router's location, so a link opened in a tab already on this page (only its fragment changes) counts too.
   const hash = useRouterState({ select: (s) => s.location.hash });
   const navigate = useNavigate();
-  useEffect(() => {
-    if (!served) {
-      return;
-    }
-    const link = fromLink(hash);
+  // What the address says, with the step this page is at then.
+  const arrived = useEffectEvent((at: string) => {
+    const link = fromLink(at);
     if (!link) {
       if (step === null || step === undefined) {
-        refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined);
+        refresh(undefined, at === "in" || at === "#in" ? "in" : undefined);
       }
       return;
     }
     setStep(link);
     // Read once, then taken off the address.
     navigate({ to: ".", hash: "", replace: true });
+  });
+  useEffect(() => {
+    if (served) {
+      arrived(hash);
+    }
   }, [served, hash]);
   const back = standalone ? { to: "/", label: "Zero" } : undefined;
   const Shell = standalone ? Alone : Frame;
@@ -768,14 +773,17 @@ function Verify({
         return setBusy(false);
       }
     );
+  const confirm = useEffectEvent((link: string) =>
+    run(
+      confirmEmail(link),
+      "Confirmed. If you changed your e-mail, open the link sent to the new address next."
+    )
+  );
   useEffect(() => {
     if (changing) {
-      run(
-        confirmEmail(token),
-        "Confirmed. If you changed your e-mail, open the link sent to the new address next."
-      );
+      confirm(token);
     }
-  }, []);
+  }, [changing, token]);
   // An e-mail change confirms at once: a line while it does, so the page isn't blank.
   if (changing) {
     return error ? (
@@ -1266,11 +1274,14 @@ function SignedIn({
   const held = (what: string) =>
     acting === what && allow.held ? <AllowLine held={allow.held} /> : null;
   const { email } = who.user;
-  const load = () =>
-    Promise.all([machines(), passkeys()]).then(
-      ([m, keys]) => setListed({ machines: m, keys }),
-      (e: Error) => setError(e.message)
-    );
+  const load = useCallback(
+    () =>
+      Promise.all([machines(), passkeys()]).then(
+        ([m, keys]) => setListed({ machines: m, keys }),
+        (e: Error) => setError(e.message)
+      ),
+    []
+  );
   useEffect(() => {
     load();
     // The Mac this browser is paired with through the relay: the one it has joined.
@@ -1278,7 +1289,7 @@ function SignedIn({
       setMac(p?.mac ?? null);
       return setKept(!!p);
     });
-  }, []);
+  }, [load]);
   // Asked once connected: before that every call is refused.
   useEffect(() => {
     if (ready) {

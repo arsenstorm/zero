@@ -2,6 +2,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -114,7 +115,7 @@ export function DevicesSettings() {
     outcome(zero.loadDevices(), "list the devices", setError);
     // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
     // the Mac's page does. Only zerod's page on its own machine links Macs.
-    if (zero.state.relayed) {
+    if (relayed) {
       return;
     }
     const read = () => zero.loadMacPairings().catch(() => undefined);
@@ -477,11 +478,19 @@ function AddDevice({
 }) {
   // The other Mac took this one's link (its pairing, in `tunnel`): its code to check.
   const pairings = useZero((s) => s.macPairings);
-  useEffect(() => {
-    if (macs && !checking && pairings?.length) {
-      setChecking({ ...pairings[0], listed: true });
+  // Checked as one comes; none opened over the check under way.
+  const came = useEffectEvent(() => {
+    const first = pairings?.[0];
+    if (macs && !checking && first) {
+      setChecking({ ...first, listed: true });
     }
-  }, [pairings?.length]);
+  });
+  const count = pairings?.length ?? 0;
+  useEffect(() => {
+    if (count) {
+      came();
+    }
+  }, [count]);
   if (checking) {
     return (
       <CheckCode
