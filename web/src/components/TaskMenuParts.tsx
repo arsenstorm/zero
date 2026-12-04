@@ -66,6 +66,11 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
     if (movable && !projects) zero.projectFolders().catch(() => {});
   }, [movable, projects]);
 
+  // The branch its folder is on now, read as the menu opens (the Copy menu is a step further in): offered once zerod
+  // names one, never for a folder off a repository or a zerod without the op.
+  const [branch, setBranch] = useState<string | null>(null);
+  useEffect(() => void zero.branchNow(id).then(setBranch), [id]);
+
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
   const act = (what: string, op: string, fields: Record<string, unknown> = {}) => () =>
     zero.call(op, { session: id, ...fields }).catch((e) => fail(`Zero couldn't ${what}: ${errorText(e)}`));
@@ -206,8 +211,7 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
           <Icon name="copy" />
           Copy
         </DropdownMenuSubTrigger>
-        {/* As the Mac's (TaskCopyMenu), in its order. Its "Copy branch name" is left out: zerod has no op for the branch
-            a task's folder is on now. */}
+        {/* As the Mac's (TaskCopyMenu), in its order. */}
         <DropdownMenuContent side="right" align="start" sideOffset={4}>
           <DropdownMenuItem onClick={() => copy(id)}>
             <Icon name="hashtag" />
@@ -237,6 +241,12 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
             <DropdownMenuItem onClick={() => copy(ticket)}>
               <Icon name="ticket" />
               Copy ticket
+            </DropdownMenuItem>
+          )}
+          {branch && (
+            <DropdownMenuItem onClick={() => copy(branch)}>
+              <Icon name="code-branch" />
+              Copy branch name
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.taskPrompt(id, title, row ?? lead?.team?.find((m) => m.session === id), row?.issues)), "")}>

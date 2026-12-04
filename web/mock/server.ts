@@ -1373,6 +1373,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     browsersChanged();
     return null;
   },
+  // As zerod's branchNow: the branch the task's folder is on now (here the one it began on, moved on by an agent for
+  // the lead); null off a repository.
+  branchNow: (_ws, r) => {
+    const s = sessions.get(String(r.session));
+    if (!s) throw new Error("No such task");
+    return { branch: s.id === "s-lead" ? "web-slice-2" : ((s as { branch?: string }).branch ?? null) };
+  },
   mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
   // A CLI gone from the machine, or back: curl -d '{"op":"mockFound","cli":"codex","on":false}' 127.0.0.1:5198/op
   mockFound: (_ws, r) => ((found[String(r.cli)] = r.on !== false), signins(), null),

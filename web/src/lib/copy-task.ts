@@ -52,11 +52,11 @@ export function markdown(title: string, items: Item[]): string {
 
 /** What a prompt to carry the work on elsewhere is made of. `now`: where it stands, its agent's last note. `follows`:
  *  what it follows, a line each. `pending`: open asks, what it needs from the user, messages queued, issues not done. */
-export type Brief = { title: string; folder: string; ticket?: string | null; now?: string | null; answer?: string | null; follows?: string[]; pending?: string[] };
+export type Brief = { title: string; folder: string; ticket?: string | null; branch?: string | null; now?: string | null; answer?: string | null; follows?: string[]; pending?: string[] };
 
 /** A prompt that stands on its own: another agent, given only this, can carry on the work. */
 export function prompt(brief: Brief): string {
-  const facts = [...(brief.ticket ? [`- Ticket: ${brief.ticket}`] : []), `- Folder: ${brief.folder}`];
+  const facts = [...(brief.ticket ? [`- Ticket: ${brief.ticket}`] : []), `- Folder: ${brief.folder}`, ...(brief.branch ? [`- Branch: ${brief.branch}`] : [])];
   const list = (lines: string[]) => lines.map((l) => `- ${l}`).join("\n");
   return [
     "Carry on with a task another agent started. What it is and where it got to are below; read the folder's current state before changing anything.",
@@ -88,11 +88,12 @@ export async function whole(session: string): Promise<Conversation> {
 
 /** A task as a prompt: its conversation and what it follows read now; `on`: its row, or a worker's on its lead's. */
 export async function taskPrompt(session: string, title: string, on: BoardRow | Member | undefined, issues: BoardRow["issues"]): Promise<string> {
-  const [conversation, follows] = await Promise.all([whole(session), zero.call("following", { session }) as Promise<Followed[] | null>]);
+  const [conversation, follows, branch] = await Promise.all([whole(session), zero.call("following", { session }) as Promise<Followed[] | null>, zero.branchNow(session)]);
   return prompt({
     title,
     folder: conversation.cwd,
     ticket: conversation.ticket,
+    branch,
     now: on?.now,
     answer: lastAnswer(conversation.items),
     follows: (follows ?? []).map((f) => `${f.summary} (${f.topic})`),

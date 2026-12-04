@@ -61,4 +61,7 @@ test("a prompt to carry on elsewhere: only the parts there are", () => {
   );
   const full = prompt({ title: "T", folder: "/x", ticket: "U-1", now: "Testing", answer: "Fixed.", follows: ["PR 4 (github/x#4)"], pending: ["Ask: Merge?", "Needs: a review"] });
   expect(full.split("\n\n").slice(1)).toEqual(["# T", "- Ticket: U-1\n- Folder: /x", "## Where it stands", "Testing", "## Pending", "- Ask: Merge?\n- Needs: a review", "## Followed", "- PR 4 (github/x#4)", "## The last answer", "Fixed."]);
+  // The branch its folder is on now, when zerod said one.
+  expect(prompt({ title: "T", folder: "/x", ticket: "U-1", branch: "fix/cart" }).split("\n\n")[2]).toBe("- Ticket: U-1\n- Folder: /x\n- Branch: fix/cart");
+  expect(prompt({ title: "T", folder: "/x", branch: null })).not.toContain("Branch");
 });

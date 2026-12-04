@@ -1416,6 +1416,9 @@ class Zero {
     this.call("unrewind", { session, undo: undo ?? undefined, conversation });
   branch = async (session: string, message: string) => (await this.call("branch", { session, message })) as Rewound;
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
+  // The branch a task's folder is on now, which may not be the one it began on (zerod's branchNow, c2a09bef). Null off a
+  // repository or on no branch, and from a zerod without the op or one that refuses: nothing to offer, nothing said.
+  branchNow = (session: string) => this.call("branchNow", { session }).then((a) => (a as { branch?: string | null } | null)?.branch || null, () => null);
   signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });
   // Signing an account in by its CLI's own flow, run by zerod: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
