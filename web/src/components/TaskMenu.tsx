@@ -6,7 +6,10 @@ import { goesWith } from "../lib/board";
 import { capital } from "../lib/models";
 import { type BoardState, errorText, markWaits, nameOf, placeOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
-import { copy, copyLater, lastAnswer, markdown, taskPrompt, titleLink, whole } from "../lib/copy";
+import { copy, copyLater, titleLink } from "../lib/copy";
+
+// The texts that read the conversation, loaded on the click (copyLater waits for them).
+const texts = () => import("../lib/copy-task");
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
 import { RowMenu } from "./ui/context-menu";
@@ -260,11 +263,11 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
             <Icon name="file-link" />
             Copy title as link
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copyLater(whole(id).then((c) => lastAnswer(c.items)), "It has no answer yet to copy.")}>
+          <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.whole(id).then((c) => t.lastAnswer(c.items))), "It has no answer yet to copy.")}>
             <Icon name="quote" />
             Copy last answer
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copyLater(whole(id).then((c) => markdown(title, c.items)), "")}>
+          <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.whole(id).then((c) => t.markdown(title, c.items))), "")}>
             <Icon name="file-content" />
             Copy conversation as Markdown
           </DropdownMenuItem>
@@ -274,7 +277,7 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
               Copy ticket
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => copyLater(taskPrompt(id, title, row ?? lead?.team?.find((m) => m.session === id), row?.issues), "")}>
+          <DropdownMenuItem onClick={() => copyLater(texts().then((t) => t.taskPrompt(id, title, row ?? lead?.team?.find((m) => m.session === id), row?.issues)), "")}>
             <Icon name="wand-sparkle" />
             Copy as prompt
           </DropdownMenuItem>

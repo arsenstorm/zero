@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { copyWith, lastAnswer, markdown, prompt, titleLink } from "./copy";
+import { copyWith, titleLink } from "./copy";
+import { lastAnswer, markdown, prompt } from "./copy-task";
 import type { Item, ItemKind } from "./zero";
 
 test("a copy goes to the clipboard and says nothing", async () => {

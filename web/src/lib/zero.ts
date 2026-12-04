@@ -10,7 +10,7 @@ import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { Loop } from "./loops";
 import { extend, type Mark, type Outline } from "./outline";
-import { spoken } from "./timeline";
+import { spoken } from "./words";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";

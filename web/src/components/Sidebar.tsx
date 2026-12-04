@@ -3,7 +3,7 @@ import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, useMacNames } from "../lib/network";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
 import { type BoardRow, joinAgain, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";

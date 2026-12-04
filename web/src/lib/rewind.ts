@@ -1,4 +1,4 @@
-import { from } from "./timeline";
+import { from } from "./words";
 import type { Item } from "./zero";
 
 // Going back to a message of yours (zerod rewind.rs, the Mac's Rewind.swift): what goes, how far, and the way back.

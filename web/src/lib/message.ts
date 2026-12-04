@@ -1,4 +1,4 @@
-import { stamp, toolName } from "./timeline";
+import { stamp, toolName } from "./words";
 
 // A message as a quote, as the Mac's DraftBox.quote: each line after "> ", room after it for the reply.
 export const quoted = (text: string) => `${text.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;

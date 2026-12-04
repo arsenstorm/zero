@@ -1,7 +1,7 @@
 // What the outer rail shows, worked out from zerod's state: each account's usage (ZeroCore's UsageShown, the same rules
 // as the Mac's rings and Accounts' bars), whether a workspace has a task that needs the user (the rail's dot), and the
 // Inbox's answered asks. Pure functions; times in Unix seconds unless said.
-import { stamp } from "./timeline";
+import { stamp } from "./words";
 import type { Ask, BoardRow, SignIn } from "./zero";
 
 // A share of one of an account's windows (zerod's model.rs UsageWindow), as its CLI last said it.

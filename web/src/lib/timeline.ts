@@ -1,6 +1,9 @@
 // A conversation read as the Mac shows it (ZeroCore's TimelineBlock): your messages, then each turn's work folded
 // under one line with only its answer in full.
 import type { Ask, Item } from "./zero";
+import { from, type Part, parts, spoken, stamp, toolName } from "./words";
+
+export { from, type Part, parts, spoken, stamp, toolName } from "./words";
 
 export type Block =
   | { type: "user"; item: Item }
@@ -119,15 +122,6 @@ export function took(verb: string, seconds: number | undefined, live = false) {
   return `${verb} for ${live ? said : said.replace(/ 0[sm]$/, "")}`;
 }
 
-// A message an agent or Zero gave the task ("<!-- from: zero -->\n…"): who from, and its words.
-export function from(text: string): { from: string; text: string } | null {
-  const match = /^<!-- from: (.+?) -->\n?/.exec(text);
-  return match ? { from: match[1], text: text.slice(match[0].length) } : null;
-}
-
-// An answer without the ending line the agent gives Zero ("[zero: done]").
-export const spoken = (text: string) => text.replace(/\n*\[zero: [^\]]*\]\s*$/, "").trimEnd();
-
 // A task's name as the Mac gives it: its label, its title, its first message's first five words, else where it runs.
 export function taskName(c: { label?: string | null; title?: string | null; items: Item[]; provider: string; cwd: string }) {
   if (c.label) return c.label;
@@ -144,18 +138,6 @@ function gistOf(prompt: string) {
   if (words.length < 3) return null;
   const kept = words.slice(0, 5).join(" ");
   return kept[0].toUpperCase() + kept.slice(1) + (words.length > 5 ? "…" : "");
-}
-
-// When something happened, as the Mac's `When.stamp` says it: the time today, the day too before ("Oct 7 at 5:39 PM"), the year once it
-// isn't this one; in the user's own clock and words.
-export function stamp(at: number, now = Date.now(), locale?: string) {
-  const day = new Date(at);
-  const today = new Date(now);
-  const time = day.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-  if (day.toDateString() === today.toDateString()) return time;
-  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
-  if (day.getFullYear() !== today.getFullYear()) options.year = "numeric";
-  return `${day.toLocaleDateString(locale, options)} at ${time}`;
 }
 
 // Zero's words to a task about one of its asks (inbox.rs `delivery`), read as the Mac's NoticeText does: written for
@@ -256,32 +238,6 @@ export function commandLine(command: string) {
   if (!heredoc.test(first)) return first;
   const head = first.replace(heredoc, "");
   return lines.length > 1 ? `${head} · ${lines[1]}` : head;
-}
-
-// A tool as people say it (the Mac's ToolNames.name): "mcp__linear-server__list_comments" is "Linear · list comments".
-export function toolName(raw: string) {
-  if (raw === "Agent" || raw === "Task") return "Subagent";
-  if (!raw.startsWith("mcp__")) return raw;
-  const parts = raw.slice(5).split("__");
-  if (parts.length < 2) return raw;
-  const server = parts[0].replace("-server", "").split(/[_-]/).filter(Boolean).pop() ?? parts[0];
-  return `${server[0].toUpperCase()}${server.slice(1).toLowerCase()} · ${parts.slice(1).join(" ").replaceAll("_", " ")}`;
-}
-
-// A given message in its parts (the Mac's ConversationItem.parts): zerod joins the reports that waited, each with its
-// own from-line; split at every such line outside a fence, each part keeping its sender.
-export type Part = { from: string; text: string };
-export function parts(first: string, text: string): Part[] {
-  const pieces: { from: string; lines: string[] }[] = [{ from: first, lines: [] }];
-  let fenced = false;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("```")) fenced = !fenced;
-    const sender = fenced ? null : /^<!-- from: (.+?) -->/.exec(line);
-    if (sender) pieces.push({ from: sender[1], lines: [] });
-    else pieces[pieces.length - 1].lines.push(line);
-  }
-  const kept = pieces.map((p) => ({ from: p.from, text: p.lines.join("\n").trim() })).filter((p) => p.text);
-  return kept.length ? kept : [{ from: first, text }];
 }
 
 // A given message as the conversation shows it, a row each: its parts, Zero's own split into its notices.

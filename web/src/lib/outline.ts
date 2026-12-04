@@ -1,6 +1,6 @@
 // The conversation's outline (the Mac's MessageRail): a tick for each message of the user's, from zerod's `outline`.
 
-import { from } from "./timeline";
+import { from } from "./words";
 import type { Item } from "./zero";
 
 export type Mark = { id: string; text: string; answer?: string | null };
