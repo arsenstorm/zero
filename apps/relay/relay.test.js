@@ -313,70 +313,58 @@ test("a frame over the most closes its socket, unpassed", async () => {
   assert.equal(other.sent.length, 0);
 });
 
-test("a day's bytes both ways, then nothing passed until the next UTC day", async (t) => {
+test("nothing is refused for bytes or frames: what passes is counted, a UTC day at a time", async (t) => {
   t.mock.timers.enable({
     apis: ["Date"],
     now: Date.parse("2026-11-10T12:00:00Z"),
   });
-  const { env, mac } = relay();
+  const points = [];
+  const { env, mac } = relay({
+    ...secrets,
+    USAGE: { writeDataPoint: (point) => points.push(point) },
+  });
+  // Far past the old 2 GB a day: nothing refused.
   await mac.ctx.storage.put("relayed", {
     day: "2026-11-10",
-    bytes: limits.daily - 2000,
+    toMac: 3 * 1024 ** 3,
   });
   const macSocket = await connect(env, "mac");
   const phone = await connect(env, "phone");
-  await fromPhone(mac, phone, 1000);
-  await toPhone(mac, macSocket, phone, 1000);
-  assert.equal(macSocket.sent.length, 2);
-  assert.equal(phone.sent.length, 1);
-
-  // Spent: the frame isn't passed, the Mac is told why and its phones are closed with it.
-  await fromPhone(mac, phone, 1000);
-  assert.equal(macSocket.sent.length, 3);
-  const { limit } = JSON.parse(macSocket.sent[2]);
-  assert.match(limit, /Today/);
-  assert.deepEqual(phone.closed, { code: 1008, reason: limit });
-  assert.equal(macSocket.closed, null);
-  const refused = await connect(env, "phone");
-  assert.deepEqual(refused.closed, { code: 1008, reason: limit });
-  // Said again to a Mac that connects, and kept through the object's eviction.
-  const again = await connect(env, "mac");
-  assert.deepEqual(JSON.parse(again.sent[0]), { limit });
-  await new Mac(mac.ctx, env).webSocketMessage(
-    phone,
-    new Uint8Array(10).buffer
-  );
-  assert.deepEqual(JSON.parse(again.sent[1]), { limit });
-
-  t.mock.timers.tick(12 * 3600_000);
-  const tomorrow = await connect(env, "phone");
-  assert.equal(tomorrow.closed, null);
-  await fromPhone(mac, tomorrow, 1000);
-  assert.equal(JSON.parse(again.sent.at(-1)).data.length, 1336);
-});
-
-test("a burst passes, a flood is cut off", async (t) => {
-  t.mock.timers.enable({
-    apis: ["Date"],
-    now: Date.parse("2026-11-10T12:00:00Z"),
-  });
-  const { env, mac } = relay();
-  const macSocket = await connect(env, "mac");
-  const phone = await connect(env, "phone");
-  for (let i = 0; i < limits.burst; i++) await fromPhone(mac, phone, 100);
   assert.equal(phone.closed, null);
-  assert.equal(macSocket.sent.length, 1 + limits.burst);
-  await fromPhone(mac, phone, 100);
-  assert.equal(phone.closed?.code, 1008);
-  assert.match(phone.closed.reason, /frames/);
-  assert.equal(macSocket.sent.length, 1 + limits.burst);
+  // Faster than the old 100 a second: nothing cut off either.
+  for (let i = 0; i < 2000; i++) await fromPhone(mac, phone, 100);
+  await toPhone(mac, macSocket, phone, 1000);
+  assert.equal(phone.closed, null);
+  assert.equal(macSocket.closed, null);
+  assert.equal(macSocket.sent.length, 1 + 2000); // the phone's open, then its frames
+  assert.equal(phone.sent.length, 1);
+  assert.ok(!macSocket.sent.some((m) => m.includes("limit")));
 
-  // Refilled at the rate: a second on, that many more.
-  t.mock.timers.tick(1000);
-  const next = await connect(env, "phone");
-  for (let i = 0; i < limits.rate; i++)
-    await toPhone(mac, macSocket, next, 100);
-  assert.equal(next.sent.length, limits.rate);
-  await toPhone(mac, macSocket, next, 100);
-  assert.equal(macSocket.closed?.code, 1008);
+  // Counted as they really are (no 1 KB floor), each direction, kept and sent each MB crossed.
+  const used = await mac.today();
+  assert.equal(used.toMac, 3 * 1024 ** 3 + 2000 * 100);
+  assert.equal(used.toPhones, 1000);
+  assert.equal(used.frames, 2001);
+  // Frames are 128 KB at most: ten of 100 KB cross the next MB.
+  for (let i = 0; i < 10; i++) await fromPhone(mac, phone, 100 * 1024);
+  assert.equal(phone.closed, null);
+  assert.ok(points.length >= 1);
+  // Sent at the MB crossed; what came after waits for the next point (here: a flush, as a socket's close does).
+  await mac.flush();
+  const toMac = points.filter((p) => p.blobs[1] === "toMac");
+  const sum = (i) => toMac.reduce((n, p) => n + p.doubles[i], 0);
+  assert.equal(sum(1), 2010); // frames: 2000 small, 10 large
+  assert.equal(sum(0), 2000 * 100 + 10 * 100 * 1024);
+  assert.equal(toMac[0].indexes[0], toMac[0].blobs[0]);
+  // The next UTC day starts from nothing, after what was left of the day before is sent.
+  await fromPhone(mac, phone, 10);
+  const sentBefore = points.length;
+  t.mock.timers.tick(12 * 3600_000);
+  await toPhone(mac, macSocket, phone, 10);
+  assert.ok(points.length > sentBefore);
+  assert.deepEqual(await mac.today(), {
+    day: "2026-11-11",
+    toPhones: 10,
+    frames: 1,
+  });
 });

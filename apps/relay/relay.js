@@ -20,9 +20,10 @@
 // It needs an APNs key in its secrets (README); without one /push answers 501 and the Mac sends with its own key.
 // Kept short of a free push service: phones the Mac registered (up to 10), 30 a minute and 1000 a day per Mac, 4 KB.
 //
-// The tunnel, kept short of a free pipe (per Mac, `limits` below, README): 10 phones at once, frames of 128 KB at most,
-// 100 frames a second after a burst of 1000, 2 GB a UTC day. Past a limit the socket that broke it is closed with the
-// reason; past the day's, the Mac is told {"limit": why} (on connecting too) and phones are closed until the next day.
+// The tunnel (per Mac, `limits` below, README): 10 phones at once, frames of 128 KB at most. No limit on the bytes or
+// the frames a Mac's tunnel passes: what each Mac passes is counted instead (`count`), a UTC day at a time, in the
+// object's storage and, where the Worker has the USAGE binding, as Analytics Engine points (one a MB a direction), so
+// what the relay is used for can be measured before it is priced or limited again.
 
 import { DurableObject } from "cloudflare:workers";
 
@@ -77,14 +78,8 @@ export const limits = {
   payload: 4096,
   // The tunnel. A frame as it arrives: Noise's are 64 KB at most, 87 KB as the Mac's base64 of one.
   frame: 128 * 1024,
-  // Bytes a UTC day, both ways, each frame counted as 1 KB at least so a flood of small ones counts too.
-  daily: 2 * 1024 ** 3,
-  // Frames a second, both ways, after a burst of `burst` (a page of a conversation, a photo shared).
-  rate: 100,
-  burst: 1000,
 };
 const MB = 1024 * 1024;
-const spent = `Today's ${+(limits.daily / 1024 ** 3).toFixed(1)} GB through the relay are used: phones reach this Mac again after 00:00 UTC.`;
 
 // The provider token Apple takes for an hour: made again after fifty minutes.
 let made;
@@ -122,10 +117,13 @@ async function providerToken(env) {
 }
 
 export class Mac extends DurableObject {
-  // In memory, so not a write a frame: the bucket starts full again after the object sleeps, which takes quiet anyway.
-  bucket = { frames: limits.burst, at: Date.now() };
-  /** Today's bytes, as {day, bytes}: loaded from storage once awake (`relayed`), kept there each MB. */
+  /** Today's use, as {day, toMac, toPhones, frames}: loaded from storage once awake (`relayed`), kept there each MB. */
   used;
+  /** What passed since the last Analytics Engine point, by direction: {bytes, frames}. */
+  pending = {
+    toMac: { bytes: 0, frames: 0 },
+    toPhones: { bytes: 0, frames: 0 },
+  };
 
   async fetch(request) {
     // What threw, in the answer: the relay keeps no logs of its own.
@@ -143,7 +141,11 @@ export class Mac extends DurableObject {
   async open(request) {
     const side = new URL(request.url).pathname.split("/")[1];
     const [client, server] = Object.values(new WebSocketPair());
-    const over = (await this.today()).bytes >= limits.daily;
+    const name = new URL(request.url).pathname.split("/")[2];
+    if (name && this.name !== name) {
+      this.name = name;
+      await this.ctx.storage.put("name", name);
+    }
     if (side === "mac") {
       const refused = await this.refused(request, true);
       if (refused) return refused;
@@ -159,16 +161,14 @@ export class Mac extends DurableObject {
       // Phones connected meanwhile start again with it.
       for (const phone of this.ctx.getWebSockets("phone"))
         phone.close(1012, "Mac reconnected");
-      if (over) server.send(JSON.stringify({ limit: spent }));
     } else {
       const mac = this.mac();
       if (!mac) return new Response("The Mac isn't connected", { status: 503 });
       const phones = this.ctx
         .getWebSockets("phone")
         .filter((ws) => ws.readyState === 1).length;
-      const refusal = over
-        ? spent
-        : phones >= limits.phones
+      const refusal =
+        phones >= limits.phones
           ? `${limits.phones} phones at once at most`
           : null;
       if (refusal) {
@@ -291,46 +291,48 @@ export class Mac extends DurableObject {
     return newest;
   }
 
-  /** Whether one more frame is over the rate: a bucket of `burst` frames, filled at `rate` a second. */
-  flooding() {
-    const now = Date.now();
-    this.bucket.frames = Math.min(
-      limits.burst,
-      this.bucket.frames + ((now - this.bucket.at) / 1000) * limits.rate
-    );
-    this.bucket.at = now;
-    if (this.bucket.frames < 1) return true;
-    this.bucket.frames--;
-    return false;
-  }
-
   async today() {
     const day = new Date().toISOString().slice(0, 10);
-    this.used ??= (await this.ctx.storage.get("relayed")) ?? { day, bytes: 0 };
-    if (this.used.day !== day) this.used = { day, bytes: 0 };
+    this.used ??= (await this.ctx.storage.get("relayed")) ?? { day };
+    if (this.used.day !== day) {
+      await this.flush();
+      this.used = { day };
+    }
     return this.used;
   }
 
-  /** Counts a frame's bytes against today's; false, with the Mac told and its phones closed, once they're spent.
-   * ponytail: kept each MB crossed, not each frame (a write costs): an eviction forgets under 1 MB of it. */
-  async spend(bytes) {
+  /** Counts a frame passed `to` the Mac or its phones. Nothing is refused: this only measures.
+   * ponytail: kept in storage and sent to Analytics Engine each MB crossed, not each frame (a write costs): an
+   * eviction forgets under 1 MB of it. */
+  async count(to, bytes) {
     const used = await this.today();
-    if (used.bytes >= limits.daily) {
-      this.mac()?.send(JSON.stringify({ limit: spent }));
-      for (const phone of this.ctx.getWebSockets("phone"))
-        phone.close(1008, spent);
-      return false;
-    }
-    const before = used.bytes;
-    used.bytes += Math.max(bytes, 1024);
-    if (Math.floor(used.bytes / MB) > Math.floor(before / MB))
+    const before = (used.toMac ?? 0) + (used.toPhones ?? 0);
+    used[to] = (used[to] ?? 0) + bytes;
+    used.frames = (used.frames ?? 0) + 1;
+    this.pending[to].bytes += bytes;
+    this.pending[to].frames += 1;
+    if (Math.floor((before + bytes) / MB) > Math.floor(before / MB)) {
       await this.ctx.storage.put("relayed", used);
-    return true;
+      await this.flush();
+    }
+  }
+
+  /** What passed since the last point, to Analytics Engine: blobs [mac, direction], doubles [bytes, frames]. */
+  async flush() {
+    const usage = this.env?.USAGE;
+    this.name ??= await this.ctx.storage.get("name");
+    for (const [to, sent] of Object.entries(this.pending)) {
+      if (!sent.frames) continue;
+      usage?.writeDataPoint({
+        indexes: [this.name ?? "unknown"],
+        blobs: [this.name ?? "unknown", to],
+        doubles: [sent.bytes, sent.frames],
+      });
+      this.pending[to] = { bytes: 0, frames: 0 };
+    }
   }
 
   async webSocketMessage(ws, message) {
-    if (this.flooding())
-      return ws.close(1008, `Too many frames: ${limits.rate} a second at most`);
     const size = message.byteLength ?? message.length;
     if (size > limits.frame)
       return ws.close(1009, `Frames are ${limits.frame / 1024} KB at most`);
@@ -340,7 +342,7 @@ export class Mac extends DurableObject {
       if (typeof message === "string") return;
       const mac = this.mac();
       if (!mac) return ws.close(1013, "The Mac went away");
-      if (!(await this.spend(size))) return;
+      await this.count("toMac", size);
       mac.send(
         JSON.stringify({
           conn: from.conn,
@@ -371,11 +373,13 @@ export class Mac extends DurableObject {
     if (frame.close) return phone.close(1000, "Closed by the Mac");
     if (frame.data) {
       const bytes = Uint8Array.from(atob(frame.data), (c) => c.charCodeAt(0));
-      if (await this.spend(bytes.length)) phone.send(bytes);
+      await this.count("toPhones", bytes.length);
+      phone.send(bytes);
     }
   }
 
   async webSocketClose(ws) {
+    await this.flush();
     const from = ws.deserializeAttachment();
     if (from?.conn) {
       this.mac()?.send(JSON.stringify({ conn: from.conn, close: true }));

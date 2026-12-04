@@ -18,3 +18,9 @@ class_name = "Mac"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Mac"]
+
+# What each Mac's tunnel passes, a point a MB a direction (relay.js `count`): blobs [mac id, toMac|toPhones], doubles
+# [bytes, frames]. Read with the SQL API: SELECT blob1, blob2, SUM(double1) FROM zero_relay_usage GROUP BY blob1, blob2.
+[[analytics_engine_datasets]]
+binding = "USAGE"
+dataset = "zero_relay_usage"

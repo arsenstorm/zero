@@ -17,8 +17,10 @@ So the hosted relay isn't a free pipe, each Mac gets:
 | Mac connections | 1 | A new one replaces the old (a restart, a network change). |
 | Phone connections | 10 at once | Refused: closed with 1008 and the reason. |
 | Frame size | 128 KB | The socket that sent it is closed with 1009. Noise's frames are 64 KB at most (87 KB as the Mac's base64). |
-| Frames | 100 a second, after a burst of 1000 | The socket that sent it is closed with 1008. A page of a conversation or a shared photo fits in the burst. |
-| Data | 2 GB a UTC day, both ways | Nothing passed until 00:00 UTC: phones are closed (1008) and refused with the reason, and the Mac is told `{"limit": reason}`, which Settings › Devices shows. Each frame counts as 1 KB at least. |
+
+No limit on the frames a second or the bytes a day: they are counted instead, per Mac and UTC day, in the Mac's object
+(`relayed`) and, where the Worker has the `USAGE` binding, as Analytics Engine points in the dataset
+`zero_relay_usage` (a point a MB a direction: blobs mac id and `toMac`/`toPhones`, doubles bytes and frames).
 
 Running your own, change them in `limits` in `relay.js`.
 
