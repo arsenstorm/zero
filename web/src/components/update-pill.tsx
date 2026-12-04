@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { dismiss, update, useUpdate } from "../lib/version";
 import { Icon } from "./ui/icon";
 
@@ -5,11 +6,22 @@ import { Icon } from "./ui/icon";
 // Never over a page's composer: the way down, "Rewound · Undo" and a docked card are there. A callout at the foot of
 // the left sidebar on a wide screen (the user, 2026-12-04: not in the outer rail); on a phone a pill at the list's
 // foot, placed by the caller.
+// The update under way: the new build's files are read, then the page reloads (lib/version update).
+function useUpdating() {
+  const [busy, setBusy] = useState(false);
+  const go = useCallback(() => {
+    setBusy(true);
+    update();
+  }, []);
+  return { busy, go };
+}
+
 const title = "A newer version of Zero is ready: load it";
 
 /** At the sidebar's foot, under the task list: the list ends above it, so no row moves when it comes. Drawn as the
  * dialogs are (the page's surface, the float shadow, 16 px corners), with Zero's green for the one way on; no icon, as a dialog has none. */
 export function UpdateCard() {
+  const { busy, go } = useUpdating();
   if (!useUpdate()) {
     return null;
   }
@@ -37,29 +49,32 @@ export function UpdateCard() {
       </div>
       <button
         className="bg-green text-page relative h-8 rounded-lg text-[13px] font-medium transition-[scale,opacity] duration-150 hover:opacity-90 active:scale-[0.96]"
-        onClick={update}
+        disabled={busy}
+        onClick={go}
         title={title}
         type="button"
       >
-        Update
+        {busy ? "Updating…" : "Update"}
       </button>
     </section>
   );
 }
 
 export function UpdatePill({ className = "" }: { className?: string }) {
+  const { busy, go } = useUpdating();
   if (!useUpdate()) {
     return null;
   }
   return (
     <button
       className={`border-line bg-composer text-green shadow-card z-30 flex h-7 items-center gap-1 rounded-full border pr-3 pl-2 text-[13px] font-medium transition-colors duration-150 after:absolute after:-inset-x-3 after:-inset-y-2 ${className}`}
-      onClick={update}
+      disabled={busy}
+      onClick={go}
       title={title}
       type="button"
     >
       <Icon className="size-3.5 rotate-180" name="arrow-up" />
-      Update
+      {busy ? "Updating…" : "Update"}
     </button>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildOf, due, liveOf, newer, offered } from "./version";
+import { buildOf, due, filesOf, liveOf, newer, offered } from "./version";
 
 test("the update is offered only when the live build is known and differs from the one loaded", () => {
   expect(newer("index-a.js", "index-b.js")).toBe(true);
@@ -40,4 +40,16 @@ test("a build put away isn't offered again; a newer one is", () => {
   expect(offered("index-a.js", "index-b.js", "index-b.js")).toBe(false);
   expect(offered("index-a.js", "index-c.js", "index-b.js")).toBe(true);
   expect(offered("index-a.js", "index-a.js", null)).toBe(false);
+});
+
+test("the new build's files are read from its page: scripts, preloads and stylesheets, once each", () => {
+  const html =
+    '<link rel="stylesheet" href="/assets/styles-a.css"><link rel="modulepreload" href="/assets/rail-b.js">' +
+    '<script type="module" src="/assets/index-c.js"></script><script src="/guard.js"></script>' +
+    '<link rel="modulepreload" href="/assets/rail-b.js"><img src="/assets/logo.png">';
+  expect(filesOf(html)).toEqual([
+    "/assets/styles-a.css",
+    "/assets/rail-b.js",
+    "/assets/index-c.js",
+  ]);
 });

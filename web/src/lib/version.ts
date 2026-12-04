@@ -134,6 +134,34 @@ export function dismiss() {
   }
 }
 
-/** To the new build: past the cache, as the guard reads it (public/guard.js). */
-export const update = () =>
-  window.zeroGuard ? window.zeroGuard.reload() : location.reload();
+/** The new build's own files, as its page names them: the entry script, its preloads and its stylesheets, each an
+ *  absolute path under /assets/. Read from the new index.html, so the reload finds them in the cache. */
+export function filesOf(html: string): string[] {
+  const files = new Set<string>();
+  for (const match of html.matchAll(ASSET)) {
+    if (match.groups?.file) {
+      files.add(match.groups.file);
+    }
+  }
+  return [...files];
+}
+const ASSET = /(?:src|href)="(?<file>\/assets\/[^"]+\.(?:js|css))"/gu;
+// At most this long warming: a slow link never holds the update.
+const WARM = 3000;
+
+/** To the new build, warm: the new page's files read first (the unchanged ones are in the cache already, the new
+ *  ones are fetched once), then a plain reload. index.html is never cached, so the reload gets the new build. Never
+ *  /refresh here: that drops the whole site's cache (the guard's, for a file really gone). */
+export async function update() {
+  try {
+    const page = await fetch("/", { cache: "no-store" });
+    const files = page.ok ? filesOf(await page.text()) : [];
+    await Promise.race([
+      Promise.all(files.map((file) => fetch(file).catch(() => undefined))),
+      new Promise((done) => setTimeout(done, WARM)),
+    ]);
+  } catch {
+    // Offline or refused: the reload says so itself.
+  }
+  location.reload();
+}
