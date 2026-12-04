@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+  type ComponentProps,
   lazy,
   type ReactNode,
   Suspense,
@@ -40,6 +41,7 @@ import {
   type BoardState,
   inInbox,
   linkLost,
+  type Member,
   MESSAGE_SIDE,
   nameOf,
   placeOf,
@@ -321,21 +323,11 @@ function TaskPage() {
   // The relay's daily limit, in its words.
   const limited = useZero((s) => s.limited?.text);
   const since = own?.since ? stamp(own.since * 1000) : null;
-  const unnamed = own ? nameOf(own) : "";
-  const name = row?.task ?? (conversation ? taskName(conversation) : unnamed);
-  // In both bars: held while it loads, said when Zero can't open it.
-  const title = name || (missing ? "No such task" : null);
+  const name = taskTitle(row, conversation, own);
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
-  let state: BoardState | undefined;
-  if (row) {
-    state = shownState(row);
-  } else if (lead && member) {
-    state = workerState(lead, member);
-  }
-  const working =
-    conversation?.status === "working" || conversation?.status === "starting";
-  const busy = working || conversation?.status === "waiting";
+  const state = taskState(row, lead, member);
+  const busy = BUSY.has(conversation?.status ?? "");
   // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.
   const paused = state === "paused";
   typed.current = (text) => {
@@ -389,90 +381,21 @@ function TaskPage() {
   const menu = conversation && (
     <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />
   );
-  // Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
-  const workspaces = useZero((s) => s.workspaces);
-  const place = row?.workspace ?? own?.workspace ?? "zero";
-  let crumbs: Crumb[] = [
-    <CrumbLink key="space" to="/">
-      {workspaces.find((w) => w.id === place)?.name ?? "Zero"}
-    </CrumbLink>,
-  ];
-  if (lead) {
-    crumbs = [
-      <CrumbLink key="lead" params={{ id: lead.session }} to="/t/$id">
-        {lead.task}
-      </CrumbLink>,
-    ];
-  } else if (macName) {
-    crumbs = [macName];
-  }
-  const shows = conversation
-    ? !(away && !conversation.items.length)
-    : !(away || missing);
-  // In the conversation's place: its machine offline, or why Zero can't open it.
-  let unopened: ReactNode = null;
-  if (away) {
-    unopened = (
-      <EmptyState
-        detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
-        fill
-        ghost={false}
-        title={`${macName} is offline`}
-      />
-    );
-  } else if (missing) {
-    unopened = (
-      <p
-        className="text-muted flex-1 px-6 pt-10 text-center text-[15px]"
-        role="alert"
-      >
-        {taskGone(missing) ? (
-          <>
-            This task isn't here any more. It may be in{" "}
-            <Link className={goneLink} to="/archived">
-              Archived tasks
-            </Link>{" "}
-            or in{" "}
-            <Link className={goneLink} to="/later">
-              Later
-            </Link>
-            .
-          </>
-        ) : (
-          <>Zero can't open this task: {missing}</>
-        )}
-      </p>
-    );
-  }
-  const cardOver = queued.length > 0 || held || paused ? "narrow card" : "card";
-  let placeholder = "Reply";
-  if (away) {
-    placeholder = `${macName} is offline${since ? ` since ${since}` : ""}`;
-  } else if (paused) {
-    placeholder = "Send to resume it, or queue your message";
-  } else if (busy) {
-    placeholder =
-      conversation?.provider === "opencode"
-        ? "OpenCode answers one message at a time"
-        : "Steer it while it works";
-  }
+  const shows = showsConversation(conversation, away, !!missing);
+  // A strip of queued messages, held ones or Resume over the box: the ask card narrows above it.
+  const stripped = queued.length > 0 || held || paused;
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        <PhoneBar
-          actions={menu}
-          lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
-          title={title}
-        >
-          {state ? <StateIcon state={state} /> : null}
-        </PhoneBar>
-        <TopBar
-          crumbs={crumbs}
-          heading
-          icon={state && <StateIcon state={state} />}
+        <TaskBars
+          id={id}
+          lead={lead}
+          macName={macName}
           menu={menu}
-          title={title}
-          trail={<TaskSteps id={id} />}
+          missing={!!missing}
+          name={name}
+          place={row?.workspace ?? own?.workspace ?? "zero"}
+          state={state}
         />
         {shows ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
@@ -503,7 +426,13 @@ function TaskPage() {
             ) : null}
           </div>
         ) : (
-          unopened
+          // In the conversation's place: its machine offline, or why Zero can't open it.
+          <Unopened
+            away={away}
+            macName={macName}
+            missing={missing}
+            since={since}
+          />
         )}
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
@@ -516,7 +445,7 @@ function TaskPage() {
             {conversation && !away && !conversation.device && (
               <BrowserStrip
                 fail={failed("pass that to the browser for")}
-                over={open.length || approvals.length ? cardOver : "composer"}
+                over={dockedOver(open.length + approvals.length, stripped)}
                 session={id}
               />
             )}
@@ -528,7 +457,7 @@ function TaskPage() {
                 conversation?.items.findLast((i) => i.kind.type === "agent")?.id
               }
               session={id}
-              strip={queued.length > 0 || held || paused}
+              strip={stripped}
             />
             {/* Over the docked card, whose foot runs behind the strip and the composer. */}
             <div className="relative z-10">
@@ -537,7 +466,7 @@ function TaskPage() {
                   {queueError}
                 </p>
               )}
-              {(queued.length > 0 || held || paused) && (
+              {stripped && (
                 <QueueStrip
                   edit={edit}
                   held={held}
@@ -557,74 +486,27 @@ function TaskPage() {
                 />
               )}
               {undoable ? (
-                <div
-                  className="relative"
-                  onBlur={() => setHolding(false)}
-                  onFocus={() => setHolding(true)}
-                  onPointerEnter={() => setHolding(true)}
-                  onPointerLeave={() => setHolding(false)}
-                >
-                  <Notice
-                    action="Undo"
-                    className="absolute -top-10 left-1/2 -translate-x-1/2"
-                    onAction={undoRewind}
-                    text="Rewound"
-                  />
-                </div>
+                <Rewound hold={setHolding} undo={undoRewind} />
               ) : null}
-              {conversation?.terminal ? (
-                <InTerminal conversation={conversation} machine={macName} />
-              ) : (
-                <Composer
-                  confirm={paused ? askResume : undefined}
-                  disabled={away}
-                  draft={draft}
-                  key={id}
-                  label="Message"
-                  offline={
-                    lost && !away
-                      ? `${limited ?? "Can't reach your machine."} What you type stays here`
-                      : undefined
-                  }
-                  onQueue={busy && !away && !paused ? queue : undefined}
-                  onSend={
-                    paused
-                      ? sendPaused
-                      : (text, images, previews) =>
-                          zero.send(id, text, images, previews)
-                  }
-                  onStop={busy && !away ? () => zero.interrupt(id) : undefined}
-                  placeholder={placeholder}
-                  ref={composer}
-                  session={away || !conversation ? undefined : id}
-                  stopTip={
-                    waiting
-                      ? "Stop. Your waiting message starts the next turn"
-                      : undefined
-                  }
-                  tight
-                  upload={
-                    away
-                      ? undefined
-                      : (file) => zero.upload(file, conversation?.device)
-                  }
-                >
-                  {conversation && !away && (
-                    <RunAs
-                      busy={busy}
-                      conversation={conversation}
-                      failed={setQueueError}
-                      next={busy ? (row ?? member)?.next : undefined}
-                    />
-                  )}
-                  {!(conversation || away) && (
-                    <ChipsSkeleton
-                      label="Loading the task's model"
-                      sample={["A model", "Auto"]}
-                    />
-                  )}
-                </Composer>
-              )}
+              <TaskComposer
+                away={away}
+                busy={busy}
+                composer={composer}
+                confirm={askResume}
+                conversation={conversation}
+                draft={draft}
+                failed={setQueueError}
+                id={id}
+                macName={macName}
+                next={(row ?? member)?.next}
+                limited={limited}
+                lost={lost}
+                paused={paused}
+                queue={queue}
+                send={sendPaused}
+                since={since}
+                waiting={waiting}
+              />
               {asking ? (
                 <Suspense>
                   <ResumeDialog
@@ -638,6 +520,328 @@ function TaskPage() {
         )}
       </div>
     </div>
+  );
+}
+
+const BUSY = new Set(["working", "starting", "waiting"]);
+
+// The task's name: its row's, else its conversation's, else its task's own.
+function taskTitle(
+  row: BoardRow | undefined,
+  conversation: TaskConversation | undefined,
+  own: Parameters<typeof nameOf>[0] | undefined
+) {
+  if (row) {
+    return row.task;
+  }
+  if (conversation) {
+    return taskName(conversation);
+  }
+  return own ? nameOf(own) : "";
+}
+
+// The conversation drawn, or its place taken by why it can't be: its machine away with nothing of it here, or gone.
+const showsConversation = (
+  conversation: TaskConversation | undefined,
+  away: boolean,
+  missing: boolean
+) =>
+  conversation ? !(away && !conversation.items.length) : !(away || missing);
+
+// What the browser's strip sits over: the docked card (narrowed over a strip of the queue), else the box.
+function dockedOver(cards: number, stripped: boolean) {
+  if (!cards) {
+    return "composer";
+  }
+  return stripped ? "narrow card" : "card";
+}
+
+// A worker: its own state on its lead's row; a lead: its row's.
+function taskState(
+  row: BoardRow | undefined,
+  lead: BoardRow | undefined,
+  member: Member | undefined
+): BoardState | undefined {
+  if (row) {
+    return shownState(row);
+  }
+  return lead && member ? workerState(lead, member) : undefined;
+}
+
+// The phone's bar and the wide one: the task's name (held while it loads, said when Zero can't open it), its state
+// and menu, and where it sits (`place`: its workspace).
+function TaskBars({
+  id,
+  name,
+  missing,
+  state,
+  menu,
+  lead,
+  macName,
+  place,
+}: {
+  id: string;
+  name: string;
+  missing: boolean;
+  state: BoardState | undefined;
+  menu: ReactNode;
+  lead: BoardRow | undefined;
+  macName: string | null;
+  place: string;
+}) {
+  const workspaces = useZero((s) => s.workspaces);
+  const title = name || (missing ? "No such task" : null);
+  const icon = state ? <StateIcon state={state} /> : null;
+  return (
+    <>
+      <PhoneBar
+        actions={menu}
+        lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
+        title={title}
+      >
+        {icon}
+      </PhoneBar>
+      <TopBar
+        crumbs={crumbsFor(
+          lead,
+          macName,
+          workspaces.find((w) => w.id === place)?.name ?? "Zero"
+        )}
+        heading
+        icon={icon}
+        menu={menu}
+        title={title}
+        trail={<TaskSteps id={id} />}
+      />
+    </>
+  );
+}
+
+// Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
+function crumbsFor(
+  lead: BoardRow | undefined,
+  macName: string | null,
+  space: string
+): Crumb[] {
+  if (lead) {
+    return [
+      <CrumbLink key="lead" params={{ id: lead.session }} to="/t/$id">
+        {lead.task}
+      </CrumbLink>,
+    ];
+  }
+  if (macName) {
+    return [macName];
+  }
+  return [
+    <CrumbLink key="space" to="/">
+      {space}
+    </CrumbLink>,
+  ];
+}
+
+// In the conversation's place: its machine offline, or why Zero can't open it.
+function Unopened({
+  away,
+  missing,
+  macName,
+  since,
+}: {
+  away: boolean;
+  missing: string | null;
+  macName: string | null;
+  since: string | null;
+}) {
+  if (away) {
+    return (
+      <EmptyState
+        detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
+        fill
+        ghost={false}
+        title={`${macName} is offline`}
+      />
+    );
+  }
+  if (!missing) {
+    return null;
+  }
+  return (
+    <p
+      className="text-muted flex-1 px-6 pt-10 text-center text-[15px]"
+      role="alert"
+    >
+      {taskGone(missing) ? (
+        <>
+          This task isn't here any more. It may be in{" "}
+          <Link className={goneLink} to="/archived">
+            Archived tasks
+          </Link>{" "}
+          or in{" "}
+          <Link className={goneLink} to="/later">
+            Later
+          </Link>
+          .
+        </>
+      ) : (
+        <>Zero can't open this task: {missing}</>
+      )}
+    </p>
+  );
+}
+
+// A rewind just done: Undo, its wait held while the pointer or the focus is on it.
+function Rewound({
+  hold,
+  undo,
+}: {
+  hold: (holding: boolean) => void;
+  undo: () => void;
+}) {
+  return (
+    <div
+      className="relative"
+      onBlur={() => hold(false)}
+      onFocus={() => hold(true)}
+      onPointerEnter={() => hold(true)}
+      onPointerLeave={() => hold(false)}
+    >
+      <Notice
+        action="Undo"
+        className="absolute -top-10 left-1/2 -translate-x-1/2"
+        onAction={undo}
+        text="Rewound"
+      />
+    </div>
+  );
+}
+
+// What the box says while empty: the machine away, the task paused, or working (steered, or queued for OpenCode).
+function placeholderFor(
+  conversation: TaskConversation | undefined,
+  {
+    away,
+    paused,
+    busy,
+    macName,
+    since,
+  }: {
+    away: boolean;
+    paused: boolean;
+    busy: boolean;
+    macName: string | null;
+    since: string | null;
+  }
+) {
+  if (away) {
+    return `${macName} is offline${since ? ` since ${since}` : ""}`;
+  }
+  if (paused) {
+    return "Send to resume it, or queue your message";
+  }
+  if (!busy) {
+    return "Reply";
+  }
+  return conversation?.provider === "opencode"
+    ? "OpenCode answers one message at a time"
+    : "Steer it while it works";
+}
+
+type ComposerProps = ComponentProps<typeof Composer>;
+
+// The task's box: a terminal's task says it is there instead. Away, nothing goes to it; paused, a send asks first
+// (`confirm`) and goes by `send`; working, a message queues or steers. `limited`: the relay's daily limit, in its words.
+function TaskComposer({
+  id,
+  conversation,
+  composer,
+  draft,
+  confirm,
+  away,
+  busy,
+  paused,
+  waiting,
+  macName,
+  since,
+  lost,
+  limited,
+  next,
+  queue,
+  send,
+  failed,
+}: {
+  id: string;
+  conversation: TaskConversation | undefined;
+  composer: ComposerProps["ref"];
+  draft: ComposerProps["draft"];
+  confirm: ComposerProps["confirm"];
+  away: boolean;
+  busy: boolean;
+  paused: boolean;
+  waiting: boolean;
+  macName: string | null;
+  since: string | null;
+  lost: boolean;
+  limited: string | undefined;
+  next: ComponentProps<typeof RunAs>["next"];
+  queue: NonNullable<ComposerProps["onQueue"]>;
+  send: NonNullable<ComposerProps["onSend"]>;
+  failed: (text: string | null) => void;
+}) {
+  if (conversation?.terminal) {
+    return <InTerminal conversation={conversation} machine={macName} />;
+  }
+  const working = busy && !away;
+  return (
+    <Composer
+      confirm={paused ? confirm : undefined}
+      disabled={away}
+      draft={draft}
+      key={id}
+      label="Message"
+      offline={
+        lost && !away
+          ? `${limited ?? "Can't reach your machine."} What you type stays here`
+          : undefined
+      }
+      onQueue={working && !paused ? queue : undefined}
+      onSend={
+        paused
+          ? send
+          : (text, images, previews) => zero.send(id, text, images, previews)
+      }
+      onStop={working ? () => zero.interrupt(id) : undefined}
+      placeholder={placeholderFor(conversation, {
+        away,
+        paused,
+        busy,
+        macName,
+        since,
+      })}
+      ref={composer}
+      session={away || !conversation ? undefined : id}
+      stopTip={
+        waiting ? "Stop. Your waiting message starts the next turn" : undefined
+      }
+      tight
+      upload={
+        away ? undefined : (file) => zero.upload(file, conversation?.device)
+      }
+    >
+      {conversation && !away ? (
+        <RunAs
+          busy={busy}
+          conversation={conversation}
+          failed={failed}
+          next={busy ? next : undefined}
+        />
+      ) : null}
+      {conversation || away ? null : (
+        <ChipsSkeleton
+          label="Loading the task's model"
+          sample={["A model", "Auto"]}
+        />
+      )}
+    </Composer>
   );
 }
 

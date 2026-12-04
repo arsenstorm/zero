@@ -106,111 +106,150 @@ function Item({ id }: { id: string }) {
             // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
             <Skeleton data={item} label="Loading the note" sample={sample}>
               {(shown) => (
-                <article
-                  aria-label={shown.note}
-                  className="flex flex-col gap-4"
-                >
-                  <div className="flex flex-col gap-2">
-                    <h1
-                      className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
-                    >
-                      {shown.note}
-                    </h1>
-                    <p className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                      {shown.from && shown.task && !waiting && (
-                        <>
-                          <Link
-                            className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
-                            params={{ id: shown.from }}
-                            title="Open the task it came from"
-                            to="/t/$id"
-                          >
-                            {/* A resumed task's name is the title: the link says what became of it (C-3). */}
-                            {shown.resume ? "Resumed" : shown.task}
-                          </Link>
-                          <span aria-hidden>·</span>
-                        </>
-                      )}
-                      <time
-                        className="tabular-nums"
-                        dateTime={new Date(shown.created * 1000).toISOString()}
-                      >
-                        {suggested && !done ? "Suggested" : "Saved"}{" "}
-                        {stamp(shown.created * 1000)}
-                      </time>
-                      {done && !shown.resume && (
-                        <span className={pill}>Done</span>
-                      )}
-                      {waiting ? <span className={pill}>Task</span> : null}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {waiting ? (
-                      <button
-                        className={primary}
-                        onClick={() => resume(shown, navigate)}
-                        type="button"
-                      >
-                        Resume task
-                      </button>
-                    ) : (
-                      <button
-                        className={primary}
-                        onClick={() => {
-                          startFrom(pickUp(shown));
-                          navigate({ to: "/new" });
-                        }}
-                        type="button"
-                      >
-                        Start a task from this
-                      </button>
-                    )}
-                  </div>
-                  {shown.links.length > 0 && (
-                    <ul
-                      aria-label="Links"
-                      className="flex flex-col gap-0.5 text-sm"
-                    >
-                      {shown.links.map((link) => (
-                        // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
-                        <li className="truncate pb-1" key={link}>
-                          {HTTPS.test(link) ? (
-                            <Anchor
-                              className="decoration-faint font-medium underline decoration-dashed underline-offset-4"
-                              href={link}
-                            >
-                              {link}
-                            </Anchor>
-                          ) : (
-                            link
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {shown.files.length > 0 && (
-                    <ul
-                      aria-label="Files"
-                      className="text-muted flex flex-col gap-1 text-sm"
-                    >
-                      {shown.files.map((file) => (
-                        <li className="truncate" key={file}>
-                          {file.slice(file.lastIndexOf("/") + 1)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {shown.artifact?.trim() && (
-                    <div className="prose-zero border-stroke border-t pt-4 text-[15px]">
-                      <Prose text={shown.artifact} />
-                    </div>
-                  )}
-                </article>
+                <Note
+                  done={!!done}
+                  navigate={navigate}
+                  shown={shown}
+                  suggested={!!suggested}
+                  waiting={waiting}
+                />
               )}
             </Skeleton>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+interface Shown {
+  shown: LaterItem;
+  done: boolean;
+  suggested: boolean;
+  waiting: boolean;
+}
+
+// The item in full: its note and where it came from, its one main action, its links, its files, what's behind it.
+function Note({
+  shown,
+  done,
+  suggested,
+  waiting,
+  navigate,
+}: Shown & { navigate: ReturnType<typeof useNavigate> }) {
+  return (
+    <article aria-label={shown.note} className="flex flex-col gap-4">
+      <NoteHead
+        done={done}
+        shown={shown}
+        suggested={suggested}
+        waiting={waiting}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {waiting ? (
+          <button
+            className={primary}
+            onClick={() => resume(shown, navigate)}
+            type="button"
+          >
+            Resume task
+          </button>
+        ) : (
+          <button
+            className={primary}
+            onClick={() => {
+              startFrom(pickUp(shown));
+              navigate({ to: "/new" });
+            }}
+            type="button"
+          >
+            Start a task from this
+          </button>
+        )}
+      </div>
+      <NoteLinks links={shown.links} />
+      {shown.files.length > 0 && (
+        <ul
+          aria-label="Files"
+          className="text-muted flex flex-col gap-1 text-sm"
+        >
+          {shown.files.map((file) => (
+            <li className="truncate" key={file}>
+              {file.slice(file.lastIndexOf("/") + 1)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown.artifact?.trim() && (
+        <div className="prose-zero border-stroke border-t pt-4 text-[15px]">
+          <Prose text={shown.artifact} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+// Its note, struck once done, over the task it came from (not for a task saved whole: Resume is its action), when it
+// was saved or suggested, and its pills.
+function NoteHead({ shown, done, suggested, waiting }: Shown) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h1
+        className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
+      >
+        {shown.note}
+      </h1>
+      <p className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+        {shown.from && shown.task && !waiting && (
+          <>
+            <Link
+              className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
+              params={{ id: shown.from }}
+              title="Open the task it came from"
+              to="/t/$id"
+            >
+              {/* A resumed task's name is the title: the link says what became of it (C-3). */}
+              {shown.resume ? "Resumed" : shown.task}
+            </Link>
+            <span aria-hidden>·</span>
+          </>
+        )}
+        <time
+          className="tabular-nums"
+          dateTime={new Date(shown.created * 1000).toISOString()}
+        >
+          {suggested && !done ? "Suggested" : "Saved"}{" "}
+          {stamp(shown.created * 1000)}
+        </time>
+        {done && !shown.resume && <span className={pill}>Done</span>}
+        {waiting ? <span className={pill}>Task</span> : null}
+      </p>
+    </div>
+  );
+}
+
+// Its links, a web one as a link.
+function NoteLinks({ links }: { links: string[] }) {
+  if (!links.length) {
+    return null;
+  }
+  return (
+    <ul aria-label="Links" className="flex flex-col gap-0.5 text-sm">
+      {links.map((link) => (
+        // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
+        <li className="truncate pb-1" key={link}>
+          {HTTPS.test(link) ? (
+            <Anchor
+              className="decoration-faint font-medium underline decoration-dashed underline-offset-4"
+              href={link}
+            >
+              {link}
+            </Anchor>
+          ) : (
+            link
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

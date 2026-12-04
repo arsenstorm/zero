@@ -17,7 +17,7 @@ import { fades } from "../components/fades";
 import { PadMenu, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
-import { CrumbLink, TopBar } from "../components/TopBar";
+import { type Crumb, CrumbLink, TopBar } from "../components/TopBar";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
@@ -349,40 +349,13 @@ function PadView({ id }: { id: string }) {
   ];
   if (missing && !pad) {
     return (
-      <div className="flex h-full flex-col">
-        <PhoneBar
-          back={{ to: "/pads", label: "Scratchpads" }}
-          title="Scratchpad"
-        />
-        <TopBar crumbs={padCrumbs} title="Scratchpad" />
-        {inTrash ? (
-          <p
-            className="text-muted flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px]"
-            role="status"
-          >
-            This scratchpad is in the Trash.
-            <button
-              className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
-              onClick={putBack}
-              type="button"
-            >
-              Put back
-            </button>
-          </p>
-        ) : (
-          <p
-            className="text-muted flex flex-1 items-center justify-center px-6 text-center text-[15px]"
-            role="alert"
-          >
-            Zero can't open this scratchpad: {missing}
-          </p>
-        )}
-        {problem ? (
-          <p className="text-red px-6 pb-6 text-center text-sm" role="alert">
-            {problem}
-          </p>
-        ) : null}
-      </div>
+      <PadMissing
+        crumbs={padCrumbs}
+        inTrash={inTrash}
+        missing={missing}
+        problem={problem}
+        putBack={putBack}
+      />
     );
   }
   const page = (p: Pad) => (
@@ -839,5 +812,57 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
     >
       <div>{children}</div>
     </RowMenu>
+  );
+}
+
+// Not there: in the Trash (with Put back), or why Zero can't open it.
+function PadMissing({
+  crumbs,
+  inTrash,
+  missing,
+  problem,
+  putBack,
+}: {
+  crumbs: Crumb[];
+  inTrash: boolean;
+  missing: string;
+  problem: string | null;
+  putBack: () => void;
+}) {
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar
+        back={{ to: "/pads", label: "Scratchpads" }}
+        title="Scratchpad"
+      />
+      <TopBar crumbs={crumbs} title="Scratchpad" />
+      {inTrash ? (
+        <p
+          className="text-muted flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px]"
+          role="status"
+        >
+          This scratchpad is in the Trash.
+          <button
+            className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
+            onClick={putBack}
+            type="button"
+          >
+            Put back
+          </button>
+        </p>
+      ) : (
+        <p
+          className="text-muted flex flex-1 items-center justify-center px-6 text-center text-[15px]"
+          role="alert"
+        >
+          Zero can't open this scratchpad: {missing}
+        </p>
+      )}
+      {problem ? (
+        <p className="text-red px-6 pb-6 text-center text-sm" role="alert">
+          {problem}
+        </p>
+      ) : null}
+    </div>
   );
 }
