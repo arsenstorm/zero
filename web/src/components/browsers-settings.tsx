@@ -62,35 +62,43 @@ const sample: Device = {
 const readOnly =
   "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
 
+const extension = (d: Device) => d.kind === "extension";
+const connected = (a: Attached) => a.connected !== false;
+
 export function BrowsersSettings() {
   const relayed = useZero((s) => fenced(s.relayed));
-  const [kept, setKept] = useState<Kept | null>(null);
-  const [extensions, setExtensions] = useState<Device[] | null>(null);
-  const [attached, setAttached] = useState<Attached[]>([]);
+  // What the page read the last time it was open, drawn at once while it reads again.
+  const [kept, setKept] = useState<Kept | null>(
+    () => zero.answered<Kept>("browserSettings") ?? null
+  );
+  const [extensions, setExtensions] = useState<Device[] | null>(
+    () => zero.answered<Device[]>("devices")?.filter(extension) ?? null
+  );
+  const [attached, setAttached] = useState<Attached[]>(
+    () => zero.answered<Attached[]>("browsers")?.filter(connected) ?? []
+  );
   const [error, setError] = useState<string | null>(null);
   // A read refused is said and asked again with the others, so the page's bones are never there for good.
   const unread = useRef<boolean>(true);
   // Which extensions are connected now: read again when zerod says its browsers changed.
   useBrowsersRead(() => {
     if (unread.current) {
-      zero.call("browserSettings").then(
+      zero.readKept<Kept>("browserSettings").then(
         (k) => {
           unread.current = false;
-          setKept(k as Kept);
+          setKept(k);
           return setError(null);
         },
         (e) =>
           setError(`Zero couldn't read the browser settings: ${errorText(e)}`)
       );
     }
-    zero.call("devices").then(
-      (d) =>
-        setExtensions((d as Device[]).filter((x) => x.kind === "extension")),
+    zero.readKept<Device[]>("devices").then(
+      (d) => setExtensions(d.filter(extension)),
       () => setExtensions([])
     );
-    zero.call("browsers").then(
-      (b) =>
-        setAttached((b as Attached[]).filter((a) => a.connected !== false)),
+    zero.readKept<Attached[]>("browsers").then(
+      (b) => setAttached(b.filter(connected)),
       () => undefined
     );
   });

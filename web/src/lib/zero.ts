@@ -733,6 +733,10 @@ const quiet = new Set([
   "devices",
   "memory",
   "seen",
+  "storage",
+  "worktrees",
+  "browserSettings",
+  "extensionZip",
 ]);
 
 // On zerod's own page a try costs nothing, so at most 5 s apart (C-7); through the relay, up to a minute.
@@ -1857,9 +1861,22 @@ class Zero {
     return read;
   }
 
+  // The last answer to a page's own read (Storage, Worktrees, Browsers), by op: opened again, the page draws it at once
+  // and reads again. An op that may change something forgets them, so none is drawn from before a change made here.
+  private readonly answers = new Map<string, unknown>();
+  async readKept<T>(op: string) {
+    const answer = (await this.call(op)) as T;
+    this.answers.set(op, answer);
+    return answer;
+  }
+  answered<T>(op: string) {
+    return this.answers.get(op) as T | undefined;
+  }
+
   request(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     if (!quiet.has(op)) {
       this.reads.clear();
+      this.answers.clear();
     }
     const { socket } = this;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.

@@ -1323,3 +1323,20 @@ test("the tasks left lately keep their newest page, 8 of them", () => {
   expect(zero.state.conversations.k2).toBeUndefined();
   expect(zero.state.conversations.k1.items.length).toBe(40);
 });
+
+// A Settings page's own read: its last answer is drawn at once when it opens again, until a change is sent.
+test("a page's last read is kept until an op that may change something", async () => {
+  const sent = made();
+  expect(zero.answered("storage")).toBeUndefined();
+  const read = zero.readKept<{ walking: boolean }>("storage");
+  await tick();
+  sent[0].resolve({ walking: false });
+  await read;
+  expect(zero.answered("storage")).toEqual({ walking: false });
+  zero.request = Object.getPrototypeOf(zero).request;
+  // Quiet: kept. A change (sent or not): forgotten.
+  await zero.request("devices").catch(() => undefined);
+  expect(zero.answered("storage")).toEqual({ walking: false });
+  await zero.request("clearStorage").catch(() => undefined);
+  expect(zero.answered("storage")).toBeUndefined();
+});
