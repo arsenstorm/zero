@@ -4,7 +4,7 @@ import { useShape } from "../lib/shape";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
-import type { CustomModel } from "../lib/settings";
+import { type CustomModel, withModel } from "../lib/settings";
 import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./Mark";
 import { EmptyState } from "./EmptyState";
@@ -339,7 +339,8 @@ export function Models() {
   const status = useZero((s) => s.status);
   const settings = useZero((s) => s.settings);
   const accounts = useZero((s) => s.accounts);
-  const added = settings?.models ?? [];
+  // Undefined until zerod's settings are read: not an empty list.
+  const added = settings ? (settings.models ?? []) : undefined;
   const opener = useRef<HTMLElement | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CustomModel | null>(null);
@@ -374,7 +375,7 @@ export function Models() {
         }}
       </Skeleton>
       {adding && <AddModel added={added} finalFocus={opener} onClose={() => setAdding(false)} />}
-      {removing && <RemoveModel model={removing} added={added} finalFocus={opener} onClose={() => setRemoving(null)} />}
+      {removing && <RemoveModel model={removing} added={added ?? []} finalFocus={opener} onClose={() => setRemoving(null)} />}
     </>
   );
 }
@@ -426,7 +427,7 @@ const titles = Object.fromEntries(agents.map((a) => [a.cli, a.title])) as Record
 
 // A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
 // device, listed in the pickers after the CLI's own. The same id again replaces it.
-function AddModel({ added, finalFocus, onClose }: { added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undefined; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   const [cli, setCli] = useState<Provider>("claude");
   const [id, setId] = useState("");
   // The name follows the id (guessName) until the user types one.
@@ -437,10 +438,12 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[]; finalF
   async function save(e: FormEvent) {
     e.preventDefault();
     const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
+    const list = withModel(added, model);
+    if (!list) return setError("Zero hasn't read your models yet. Wait for the list, then add it again.");
     setBusy(true);
     setError(null);
     try {
-      await zero.setModels([...added.filter((m) => !(m.cli === cli && m.id === model.id)), model]);
+      await zero.setModels(list);
       onClose();
     } catch (e) {
       setError(`Zero couldn't add it: ${errorText(e)}`);

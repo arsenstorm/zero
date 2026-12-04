@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, outcome, restartRefused, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
+import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, outcome, restartRefused, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf, withModel } from "./settings";
 
 test("unset, each setting is zerod's default", () => {
   expect(ttlOf({})).toBe(60);
@@ -62,4 +62,13 @@ test("a call's outcome: its refusal in words and false, cleared and true once on
 test("a restart refused is said; the connection it closes is the restart, not an error", () => {
   expect(restartRefused(new Error("Zero closed the connection"))).toBeNull();
   expect(restartRefused(new Error("restart is the owner's"))).toBe("Zero couldn't restart: restart is the owner's");
+});
+
+test("a model added joins the list read from zerod; with no list read, nothing is sent", () => {
+  const a = { cli: "claude" as const, id: "a", name: "A" };
+  const b = { cli: "claude" as const, id: "b", name: "B" };
+  expect(withModel([a], b)).toEqual([a, b]);
+  expect(withModel([a, b], { ...a, name: "A again" })).toEqual([b, { ...a, name: "A again" }]);
+  expect(withModel([], b)).toEqual([b]);
+  expect(withModel(undefined, b)).toBeNull();
 });

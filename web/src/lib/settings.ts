@@ -10,6 +10,10 @@ export const stuckDefaults: Stuck = { when: "tell", hungMinutes: 3, times: 3, fl
 
 // A model the user added for an agent: the pickers list it after the CLI's own.
 export type CustomModel = { cli: Provider; id: string; name: string };
+// The list `configure` gets when one is added (it replaces the whole list; the same id again replaces that model): null
+// while zerod's list was never read, as a list made from nothing would drop every model kept.
+export const withModel = (kept: CustomModel[] | undefined, model: CustomModel) =>
+  kept ? [...kept.filter((m) => !(m.cli === model.cli && m.id === model.id)), model] : null;
 
 // `settings`' answer: each unset field is zerod's default (below). Times in seconds.
 export type ZeroSettings = {
