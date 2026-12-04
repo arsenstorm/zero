@@ -20,3 +20,10 @@ test("found by name or description, numbers in order", () => {
   expect(findLoops(all, "").map((l) => l.name)).toEqual(["loop-2", "loop-10", "ship"]);
   expect(findLoops(all, "pr").map((l) => l.name)).toEqual(["loop-2"]);
 });
+
+test("a loop is found as its card names it, and by its words", () => {
+  const all = [loop("ship-it"), loop("review")];
+  expect(findLoops(all, "@ship").map((l) => l.name)).toEqual(["ship-it"]);
+  expect(findLoops(all, "Ship it").map((l) => l.name)).toEqual(["ship-it"]);
+  expect(findLoops(all, "@").map((l) => l.name)).toEqual(["review", "ship-it"]);
+});

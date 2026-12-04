@@ -23,10 +23,12 @@ export function refusal(typed: string, loops: Loop[]) {
   return null;
 }
 
-// By name, numbers read as numbers (loop-2 before loop-10); a search finds by name or description.
+// By name, numbers read as numbers (loop-2 before loop-10); a search finds by name or description. A name is found as
+// its card shows it ("@ship-it") and as its words ("ship it") too.
 export function findLoops(loops: Loop[], query: string) {
-  const q = query.trim().toLowerCase();
+  const q = query.trim().toLowerCase().replace(/^@/, "");
+  const name = slug(q);
   return loops
-    .filter((l) => !q || l.name.includes(q) || l.description.toLowerCase().includes(q))
+    .filter((l) => !q || l.name.includes(q) || (!!name && l.name.includes(name)) || l.description.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
