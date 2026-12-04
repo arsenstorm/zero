@@ -619,7 +619,6 @@ function ServerMark({
   server: McpServer;
   site: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
   let site: string | null = null;
   try {
     const at = server.url ? new URL(server.url) : null;
@@ -629,20 +628,39 @@ function ServerMark({
   } catch {
     // Not a URL yet (still being typed): no site to show.
   }
+  const icon = site ? `https://${site}/favicon.ico` : null;
+  // Drawn once it has loaded: until then, and if it never comes, the plug.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  useEffect(() => {
+    if (!icon) {
+      return;
+    }
+    let live = true;
+    const probe = new Image();
+    probe.referrerPolicy = "no-referrer";
+    probe.onload = () => {
+      if (live) {
+        setLoaded(icon);
+      }
+    };
+    probe.src = icon;
+    return () => {
+      live = false;
+      probe.onload = null;
+    };
+  }, [icon]);
   return (
     <span
       aria-hidden
       className="bg-well text-muted flex size-7 shrink-0 items-center justify-center rounded-md"
     >
-      {site && !failed ? (
+      {icon && loaded === icon ? (
         <img
           alt=""
           className="size-4 rounded-[3px]"
           height={16}
-          loading="lazy"
-          onError={() => setFailed(true)}
           referrerPolicy="no-referrer"
-          src={`https://${site}/favicon.ico`}
+          src={icon}
           width={16}
         />
       ) : (

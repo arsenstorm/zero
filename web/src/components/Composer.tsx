@@ -171,6 +171,7 @@ export function Composer({
   const suggesting = !!word && (offered.length > 0 || loadingLoops);
   const at = Math.max(0, Math.min(selected, offered.length - 1));
   const listId = useId();
+  const fieldId = useId();
   function look(el: HTMLTextAreaElement) {
     const next = wordAt(el.value, el.selectionStart, el.selectionEnd);
     setWord(next);
@@ -476,13 +477,7 @@ export function Composer({
 
   return (
     <form
-      className="bg-composer shadow-card relative flex flex-col gap-3 rounded-[26px] p-3.5"
-      // The whole card focuses the words, as the Mac's: its buttons, fields and tiles keep their own clicks.
-      onClick={(e) =>
-        !(e.target as HTMLElement).closest(
-          "button, a, input, textarea, li, [role=combobox]"
-        ) && box.current?.focus()
-      }
+      className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
       // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
       onDragEnter={(e) =>
         upload &&
@@ -503,6 +498,14 @@ export function Composer({
       }}
       onSubmit={submit}
     >
+      {/* The card's empty area, under all it holds: a click there focuses the words, as the Mac's. Its buttons, fields and tiles sit above it and keep their own clicks. */}
+      <label
+        aria-hidden
+        className="absolute inset-0 -z-10 rounded-[26px]"
+        htmlFor={fieldId}
+      >
+        <span className="sr-only">{label}</span>
+      </label>
       {shown.length > 0 && (
         <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
           {shown.map((a) => (
@@ -537,6 +540,7 @@ export function Composer({
         </ul>
       )}
       <textarea
+        id={fieldId}
         aria-activedescendant={
           suggesting && offered.length ? `${listId}-${at}` : undefined
         }
