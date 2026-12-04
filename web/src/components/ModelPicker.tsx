@@ -1,5 +1,13 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { levelsOf, providerName } from "../lib/models";
 import { type SignIn, useZero } from "../lib/zero";
 import { Mark } from "./Mark";
@@ -50,55 +58,67 @@ export function Picker({
   const coarse =
     typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
   const aim = useAim();
+  const type = useCallback(
+    (value: string, details: Combobox.Root.ChangeEventDetails) => {
+      if (
+        details.reason === "input-change" ||
+        details.reason === "input-clear"
+      ) {
+        setQuery(value);
+      }
+    },
+    []
+  );
+  const highlight = useCallback(
+    (row: Row | undefined, details: Combobox.Root.HighlightEventDetails) => {
+      if (!row) {
+        return;
+      }
+      if (details.reason === "pointer") {
+        aim.defer(() => setShownKey(row.key));
+      } else {
+        setShownKey(row.key);
+      }
+    },
+    [aim]
+  );
+  const openChange = useCallback(
+    (next: boolean, details: Combobox.Root.OpenChangeEventDetails) => {
+      // On a phone a model tapped stays open, its effort and account under the list: a second tap away closes it.
+      if (!next && coarse && details.reason === "item-press") {
+        return;
+      }
+      if (next) {
+        setQuery("");
+        setShownKey(current.key);
+      }
+      setOpen(next);
+    },
+    [coarse, current.key, setOpen]
+  );
+  const choose = useCallback(
+    (row: Row | null, details: Combobox.Root.ChangeEventDetails) => {
+      if (!row || details.reason === "none") {
+        return;
+      }
+      // On a phone, where nothing hovers, the details go to the model tapped.
+      setShownKey(row.key);
+      pickRow(row);
+    },
+    [pickRow]
+  );
 
   return (
     <Combobox.Root
-      filter={(row: Row, q: string) =>
-        `${row.name} ${providerName[row.provider] ?? row.provider}`
-          .toLowerCase()
-          .includes(q.trim().toLowerCase())
-      }
+      filter={matches}
       inputValue={query}
-      isItemEqualToValue={(a: Row, b: Row) => a.key === b.key}
+      isItemEqualToValue={sameRow}
       items={groups}
-      itemToStringLabel={(row: Row) => row.name}
-      onInputValueChange={(value, details) => {
-        if (
-          details.reason === "input-change" ||
-          details.reason === "input-clear"
-        ) {
-          setQuery(value);
-        }
-      }}
-      onItemHighlighted={(row: Row | undefined, details) => {
-        if (!row) {
-          return;
-        }
-        if (details.reason === "pointer") {
-          aim.defer(() => setShownKey(row.key));
-        } else {
-          setShownKey(row.key);
-        }
-      }}
-      onOpenChange={(next, details) => {
-        // On a phone a model tapped stays open, its effort and account under the list: a second tap away closes it.
-        if (!next && coarse && details.reason === "item-press") {
-          return;
-        }
-        if (next) {
-          setQuery("");
-          setShownKey(current.key);
-        }
-        setOpen(next);
-      }}
-      onValueChange={(row: Row | null, details) => {
-        if (!row || details.reason === "none") {
-          return;
-        }
-        // On a phone, where nothing hovers, the details go to the model tapped.
-        setShownKey(row.key);
-        pickRow(row);
-      }}
+      itemToStringLabel={rowName}
+      onInputValueChange={type}
+      onItemHighlighted={highlight}
+      onOpenChange={openChange}
+      onValueChange={choose}
       open={open}
       value={current}
     >
@@ -187,6 +207,13 @@ export function Picker({
   );
 }
 
+const matches = (row: Row, q: string) =>
+  `${row.name} ${providerName[row.provider] ?? row.provider}`
+    .toLowerCase()
+    .includes(q.trim().toLowerCase());
+const sameRow = (a: Row, b: Row) => a.key === b.key;
+const rowName = (row: Row) => row.name;
+
 // The highlighted model: its name, agent, what its list says of it, then its configuration. Always the same height, so
 // nothing moves as the highlight does.
 function Details({
@@ -215,6 +242,11 @@ function Details({
     : levelsOf(row.provider, models, row.id);
   const isCurrent = row.key === current.key;
   const id = useId();
+  const pickLevel = useCallback((l: string) => pick(row, l), [pick, row]);
+  const pickAdvised = useCallback(
+    (a: string) => pickAdvisor?.(row, a),
+    [pickAdvisor, row]
+  );
   // Its effort: the one in use on the current model, else the model's own default.
   // Claude Code names no default level; it runs at high (the Mac's choices say so too).
   const level =
@@ -253,7 +285,7 @@ function Details({
           level={level}
           levels={levels}
           name={`${id}-effort`}
-          pick={(l) => pick(row, l)}
+          pick={pickLevel}
         />
       )}
       {advisors.length > 0 && (
@@ -261,7 +293,7 @@ function Details({
           advised={advised}
           advisors={advisors}
           name={`${id}-advisor`}
-          pick={(a) => pickAdvisor?.(row, a)}
+          pick={pickAdvised}
         />
       )}
       {showAccounts ? (
@@ -332,24 +364,46 @@ function EffortPick({
         role="radiogroup"
       >
         {levels.map((l) => (
-          <label
-            className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+          <EffortOption
             key={l.id}
-            title={l.detail}
-          >
-            <input
-              aria-label={effortName(l.id, l.name)}
-              checked={l.id === level}
-              className="sr-only"
-              name={name}
-              onChange={() => pick(l.id)}
-              type="radio"
-            />
-            {l.id === "xhigh" ? "XHigh" : l.name}
-          </label>
+            l={l}
+            level={level}
+            name={name}
+            pick={pick}
+          />
         ))}
       </div>
     </div>
+  );
+}
+
+function EffortOption({
+  l,
+  level,
+  name,
+  pick,
+}: {
+  l: ReturnType<typeof levelsOf>[number];
+  level?: string | null;
+  name: string;
+  pick: (level: string) => void;
+}) {
+  const change = useCallback(() => pick(l.id), [pick, l.id]);
+  return (
+    <label
+      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+      title={l.detail}
+    >
+      <input
+        aria-label={effortName(l.id, l.name)}
+        checked={l.id === level}
+        className="sr-only"
+        name={name}
+        onChange={change}
+        type="radio"
+      />
+      {l.id === "xhigh" ? "XHigh" : l.name}
+    </label>
   );
 }
 
@@ -377,22 +431,47 @@ function AdvisorPick({
         title="A stronger model it consults mid-turn"
       >
         {[{ id: "", name: "None" }, ...advisors].map((a) => (
-          <label
-            className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+          <AdvisorOption
+            advised={advised}
+            id={a.id}
             key={a.id}
-          >
-            <input
-              checked={a.id === advised}
-              className="sr-only"
-              name={name}
-              onChange={() => pick(a.id)}
-              type="radio"
-            />
-            {a.name}
-          </label>
+            label={a.name}
+            name={name}
+            pick={pick}
+          />
         ))}
       </div>
     </div>
+  );
+}
+
+function AdvisorOption({
+  id,
+  label,
+  advised,
+  name,
+  pick,
+}: {
+  id: string;
+  label: string;
+  advised: string;
+  name: string;
+  pick: (advisor: string) => void;
+}) {
+  const change = useCallback(() => pick(id), [pick, id]);
+  return (
+    <label
+      className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+    >
+      <input
+        checked={id === advised}
+        className="sr-only"
+        name={name}
+        onChange={change}
+        type="radio"
+      />
+      {label}
+    </label>
   );
 }
 
@@ -425,31 +504,62 @@ function AccountsPick({
         title={account.busy ? "Stop its turn to change the account" : undefined}
       >
         {mine.map((a) => (
-          <label
-            className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+          <AccountOption
+            a={a}
+            busy={account.busy}
             key={a.id}
-          >
-            <input
-              checked={a.id === signin}
-              className="sr-only"
-              disabled={account.busy}
-              name={name}
-              onChange={() => account.onChange(a.id, provider)}
-              type="radio"
-            />
-            <span className="min-w-0 flex-1 truncate">
-              {a.label}
-              {a.plan ? (
-                <span className="text-muted capitalize"> · {a.plan}</span>
-              ) : null}
-            </span>
-            {a.id === signin && (
-              <Icon className="text-menu-icon size-3.5" name="check" />
-            )}
-          </label>
+            name={name}
+            onChange={account.onChange}
+            provider={provider}
+            signin={signin}
+          />
         ))}
       </div>
     </div>
+  );
+}
+
+function AccountOption({
+  a,
+  signin,
+  busy,
+  name,
+  provider,
+  onChange,
+}: {
+  a: SignIn;
+  signin: string | null;
+  busy: AccountPick["busy"];
+  name: string;
+  provider: Row["provider"];
+  onChange: AccountPick["onChange"];
+}) {
+  const change = useCallback(
+    () => onChange(a.id, provider),
+    [onChange, a.id, provider]
+  );
+  return (
+    <label
+      className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
+    >
+      <input
+        checked={a.id === signin}
+        className="sr-only"
+        disabled={busy}
+        name={name}
+        onChange={change}
+        type="radio"
+      />
+      <span className="min-w-0 flex-1 truncate">
+        {a.label}
+        {a.plan ? (
+          <span className="text-muted capitalize"> · {a.plan}</span>
+        ) : null}
+      </span>
+      {a.id === signin && (
+        <Icon className="text-menu-icon size-3.5" name="check" />
+      )}
+    </label>
   );
 }
 
@@ -466,38 +576,42 @@ function useAim() {
   const heading = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  return {
-    pane,
-    move(e: React.PointerEvent) {
-      const box = pane.current?.getBoundingClientRect();
-      const from = last.current;
-      last.current = { x: e.clientX, y: e.clientY };
-      if (!(box && from)) {
-        heading.current = false;
-        return;
-      }
-      // Inside the triangle from where it was to the pane's near edge: heading for it.
-      heading.current =
-        e.clientX > from.x &&
-        inside(
-          e.clientX,
-          e.clientY,
-          from,
-          { x: box.left, y: box.top },
-          { x: box.left, y: box.bottom }
-        );
-    },
-    // Left the list (for the pane, most often): a highlight still waiting never shows.
-    leave: () => clearTimeout(timer.current),
-    defer(show: () => void) {
-      clearTimeout(timer.current);
-      if (heading.current) {
-        timer.current = setTimeout(show, 160);
-      } else {
-        show();
-      }
-    },
-  };
+  // Only refs inside: one object for the picker's life, so the handlers made over it keep theirs.
+  return useMemo(
+    () => ({
+      pane,
+      move(e: React.PointerEvent) {
+        const box = pane.current?.getBoundingClientRect();
+        const from = last.current;
+        last.current = { x: e.clientX, y: e.clientY };
+        if (!(box && from)) {
+          heading.current = false;
+          return;
+        }
+        // Inside the triangle from where it was to the pane's near edge: heading for it.
+        heading.current =
+          e.clientX > from.x &&
+          inside(
+            e.clientX,
+            e.clientY,
+            from,
+            { x: box.left, y: box.top },
+            { x: box.left, y: box.bottom }
+          );
+      },
+      // Left the list (for the pane, most often): a highlight still waiting never shows.
+      leave: () => clearTimeout(timer.current),
+      defer(show: () => void) {
+        clearTimeout(timer.current);
+        if (heading.current) {
+          timer.current = setTimeout(show, 160);
+        } else {
+          show();
+        }
+      },
+    }),
+    []
+  );
 }
 
 interface Point {

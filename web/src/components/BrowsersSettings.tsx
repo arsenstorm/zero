@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   defaultBrowser,
   firstOf,
@@ -86,17 +94,33 @@ export function BrowsersSettings() {
     );
   });
 
-  async function save(next: Kept) {
-    const before = kept;
-    setKept(next);
-    try {
-      await zero.call("saveBrowserSettings", { browser: next });
-      setError(null);
-    } catch (e) {
-      setKept(before);
-      setError(`Zero couldn't save it: ${errorText(e)}`);
-    }
-  }
+  // Over what was read: the page's rows are drawn from it once loaded, never from the bones.
+  const save = useCallback(
+    async (given: Partial<Kept>) => {
+      if (!kept) {
+        return;
+      }
+      const next = { ...kept, ...given };
+      setKept(next);
+      try {
+        await zero.call("saveBrowserSettings", { browser: next });
+        setError(null);
+      } catch (e) {
+        setKept(kept);
+        setError(`Zero couldn't save it: ${errorText(e)}`);
+      }
+    },
+    [kept]
+  );
+  const saveOrder = useCallback((order: string[]) => save({ order }), [save]);
+  const saveDialogs = useCallback(
+    (dialogs: boolean) => save({ dialogs }),
+    [save]
+  );
+  const saveBlocked = useCallback(
+    (blocked: string[]) => save({ blocked }),
+    [save]
+  );
 
   // Unread, nothing to change: saving a list never read would clear the blocked sites.
   const loaded = kept && extensions ? { kept, extensions } : null;
@@ -148,7 +172,7 @@ export function BrowsersSettings() {
                       )?.key === d.key
                     }
                     key={d.key}
-                    order={(keys) => save({ ...k, order: keys })}
+                    order={saveOrder}
                     ordered={ordered}
                     relayed={relayed}
                   />
@@ -172,14 +196,14 @@ export function BrowsersSettings() {
                   disabled={relayed}
                   label="Replace pages' dialogs in agents' tabs"
                   on={k.dialogs}
-                  onChange={(dialogs) => save({ ...k, dialogs })}
+                  onChange={saveDialogs}
                   title={relayed ? readOnly : undefined}
                 />
               </Row>
             </Section>
             <BlockedSites
               relayed={!!relayed}
-              save={(blocked) => save({ ...k, blocked })}
+              save={saveBlocked}
               sites={k.blocked}
             />
           </div>
@@ -208,12 +232,24 @@ function BrowserRow({
   order: (keys: string[]) => void;
 }) {
   const on = attached.find((a) => a.id === d.key);
+  const makeDefault = useCallback(
+    () => order(firstOf(ordered, d.key)),
+    [order, ordered, d.key]
+  );
+  const moveUp = useCallback(
+    () => order(moved(ordered, d.key, -1)),
+    [order, ordered, d.key]
+  );
+  const moveDown = useCallback(
+    () => order(moved(ordered, d.key, 1)),
+    [order, ordered, d.key]
+  );
   const items = (
     <>
       {!isDefault && (
         <DropdownMenuItem
           disabled={relayed}
-          onClick={() => order(firstOf(ordered, d.key))}
+          onClick={makeDefault}
           title={relayed ? readOnly : undefined}
         >
           <Icon name="circle-check" />
@@ -222,7 +258,7 @@ function BrowserRow({
       )}
       <DropdownMenuItem
         disabled={relayed || at === 0}
-        onClick={() => order(moved(ordered, d.key, -1))}
+        onClick={moveUp}
         title={relayed ? readOnly : undefined}
       >
         <Icon name="arrow-up" />
@@ -230,7 +266,7 @@ function BrowserRow({
       </DropdownMenuItem>
       <DropdownMenuItem
         disabled={relayed || at === ordered.length - 1}
-        onClick={() => order(moved(ordered, d.key, 1))}
+        onClick={moveDown}
         title={relayed ? readOnly : undefined}
       >
         <Icon className="rotate-180" name="arrow-up" />
@@ -289,35 +325,40 @@ function BlockedSites({
 }) {
   const [adding, setAdding] = useState("");
   const [wrong, setWrong] = useState(false);
-  function add(e: FormEvent) {
-    e.preventDefault();
-    // Its host, as zerod matches it: "https://bank.com/login" and "bank.com" are one site. What is no host stays in
-    // the field, marked.
-    const site = siteOf(adding);
-    if (!site) {
-      return setWrong(!!adding.trim());
-    }
-    setAdding("");
-    if (!sites.includes(site)) {
-      save([...sites, site]);
-    }
-  }
+  const add = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      // Its host, as zerod matches it: "https://bank.com/login" and "bank.com" are one site. What is no host stays
+      // in the field, marked.
+      const site = siteOf(adding);
+      if (!site) {
+        return setWrong(!!adding.trim());
+      }
+      setAdding("");
+      if (!sites.includes(site)) {
+        save([...sites, site]);
+      }
+    },
+    [adding, sites, save]
+  );
+  const unblock = useCallback(
+    (site: string) => save(sites.filter((s) => s !== site)),
+    [sites, save]
+  );
+  const type = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setAdding(e.target.value);
+    setWrong(false);
+  }, []);
   const wrongTip = wrong ? "A site's name, such as bank.com" : undefined;
   return (
     <Section title="Blocked sites">
       {sites.map((site) => (
-        <Row key={site} title={site}>
-          <button
-            aria-label={`Unblock ${site}`}
-            className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40 md:size-8"
-            disabled={relayed}
-            onClick={() => save(sites.filter((s) => s !== site))}
-            title={relayed ? readOnly : "Unblock it"}
-            type="button"
-          >
-            <Icon className="size-4" name="xmark" />
-          </button>
-        </Row>
+        <BlockedRow
+          key={site}
+          relayed={relayed}
+          site={site}
+          unblock={unblock}
+        />
       ))}
       <li className="flex min-h-[60px] items-center px-2 md:min-h-[52px]">
         <form className="flex-1" onSubmit={add}>
@@ -328,10 +369,7 @@ function BlockedSites({
             className={`${field} aria-[invalid=true]:border-red w-full`}
             data-1p-ignore
             disabled={relayed}
-            onChange={(e) => {
-              setAdding(e.target.value);
-              setWrong(false);
-            }}
+            onChange={type}
             placeholder="Add a site, such as bank.com"
             spellCheck={false}
             title={relayed ? readOnly : wrongTip}
@@ -342,6 +380,33 @@ function BlockedSites({
     </Section>
   );
 }
+
+function BlockedLine({
+  site,
+  relayed,
+  unblock,
+}: {
+  site: string;
+  relayed: boolean;
+  unblock: (site: string) => void;
+}) {
+  const click = useCallback(() => unblock(site), [unblock, site]);
+  return (
+    <Row title={site}>
+      <button
+        aria-label={`Unblock ${site}`}
+        className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40 md:size-8"
+        disabled={relayed}
+        onClick={click}
+        title={relayed ? readOnly : "Unblock it"}
+        type="button"
+      >
+        <Icon className="size-4" name="xmark" />
+      </button>
+    </Row>
+  );
+}
+const BlockedRow = memo(BlockedLine);
 
 // zerod's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
 // steps to load and pair it. The extension's popup sends the user here when zerod has a newer one.
@@ -369,7 +434,7 @@ function ChromeExtension() {
       setOff(errorText(e));
     });
   }, [status]);
-  function download() {
+  const download = useCallback(() => {
     if (!zip) {
       return;
     }
@@ -382,7 +447,7 @@ function ChromeExtension() {
     link.click();
     // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-  }
+  }, [zip]);
   const code = "rounded bg-well px-1 font-mono text-[12px] text-ink";
   // A non-breaking space until it's read: the row keeps its height.
   const offTitle = off ? "Not in this Zero" : "\u00a0";
