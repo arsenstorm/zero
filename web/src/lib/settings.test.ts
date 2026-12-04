@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { archiveOf, blankServer, duration, NEVER, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
+import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
 
 test("unset, each setting is zerod's default", () => {
   expect(ttlOf({})).toBe(60);
@@ -40,4 +40,12 @@ test("Slack's app page carries chat:write only when agents may post", () => {
   const scopes = (posts: boolean) => JSON.parse(decodeURIComponent(slackAppUrl(posts).split("manifest_json=")[1])).oauth_config.scopes.user as string[];
   expect(scopes(false)).not.toContain("chat:write");
   expect(scopes(true)).toContain("chat:write");
+});
+
+test("an MCP server's arguments keep one with a space in it, there and back", () => {
+  expect(argsOf("-y @acme/mcp")).toEqual(["-y", "@acme/mcp"]);
+  expect(argsOf(`--name "my server"  --dir '/Users/a b/c'`)).toEqual(["--name", "my server", "--dir", "/Users/a b/c"]);
+  const kept = ["--name", "my server", "-y", `say "hi" now`, ""];
+  expect(argsOf(argsLine(kept))).toEqual(kept);
+  expect(argsLine(["-y", "@acme/mcp"])).toBe("-y @acme/mcp");
 });

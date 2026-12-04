@@ -1,6 +1,6 @@
 import { Anchor } from "./ui/anchor";
 import { type FormEvent, useEffect, useState } from "react";
-import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
+import { argsLine, argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
@@ -147,7 +147,7 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
   const workspaces = useZero((s) => s.workspaces);
   const [server, setServer] = useState(kept);
   const [remote, setRemote] = useState(!!kept.url);
-  const [args, setArgs] = useState(kept.args.join(" "));
+  const [args, setArgs] = useState(argsLine(kept.args));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const values = remote ? server.headers : server.env;

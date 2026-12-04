@@ -116,8 +116,10 @@ export type McpServer = {
 export const blankServer = (): McpServer => ({ id: "", name: "", command: "", args: [], url: null, env: [], headers: [], workspaces: [], enabled: true, lazy: false });
 // What runs it, as its row says it.
 export const invoked = (server: McpServer) => server.url || [server.command ?? "", ...server.args].join(" ").trim();
-// Arguments typed as one line, split on spaces.
-export const argsOf = (line: string) => line.split(/\s+/).filter(Boolean);
+// Arguments typed as one line, split on spaces; one with a space in it (or none in it) in quotes.
+export const argsOf = (line: string) => [...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+// The line for arguments as kept: argsOf gives them back as they were.
+export const argsLine = (args: string[]) => args.map((a) => (a && !/[\s"']/.test(a) ? a : a.includes('"') ? `'${a}'` : `"${a}"`)).join(" ");
 // What a save sends: a URL's or a command's fields only, and no value kept in the Keychain unless it was there already
 // (zerod drops a Keychain value it's given; only the Mac writes the Keychain).
 export function toSave(server: McpServer, remote: boolean): McpServer {
