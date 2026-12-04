@@ -1,10 +1,11 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, use, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
 import { goesWith } from "../lib/board";
 import { copy, copyLater, titleLink } from "../lib/copy";
 import { capital } from "../lib/models";
 import { bytes } from "../lib/details";
+import { lastOpenIn, none, openIcon, openIn, openOrder, openTargets } from "../lib/open-in";
 import { type BoardState, errorText, markWaits, nameOf, placeOf, teamOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
 import { NameDialog } from "./NameDialog";
@@ -70,6 +71,12 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
   // names one, never for a folder off a repository or a zerod without the op.
   const [branch, setBranch] = useState<string | null>(null);
   useEffect(() => void zero.branchNow(id).then(setBranch), [id]);
+
+  // "Open in": the apps on zerod's machine its folder opens in. A window opens there, so only zerod's own page offers
+  // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts).
+  const relayed = useZero((s) => s.relayed);
+  const places = openOrder(use(!relayed && !row?.device ? openTargets(id) : none), lastOpenIn());
+  const path = conversation?.cwd ?? own?.cwd;
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
   const act = (what: string, op: string, fields: Record<string, unknown> = {}) => () =>
@@ -255,6 +262,28 @@ export function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail 
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenuSub>
+      {places.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon name="folder" />
+            Open in
+          </DropdownMenuSubTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+            {places.map((t) => (
+              <DropdownMenuItem key={t.id} onClick={() => openIn(id, t).catch((e) => fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`))}>
+                <Icon name={openIcon[t.kind]} />
+                {t.name}
+              </DropdownMenuItem>
+            ))}
+            {path && (
+              <DropdownMenuItem onClick={() => copy(path)}>
+                <Icon name="copy" />
+                Copy path
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenuSub>
+      )}
       <ContinueRow id={id} act={act} />
       <DropdownMenuSeparator />
       {!worker && (

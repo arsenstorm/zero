@@ -1007,6 +1007,14 @@ const browserDriving = new Map<string, { browser: string; held: boolean; stopped
 // A zerod from before c2a09bef (`mockOld`, on: true): no `browsers` event, no `found` in signIns, and branchNow,
 // openTargets and openIn refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
 let old = false;
+const openTargets = [
+  { id: "finder", name: "Finder", kind: "finder" },
+  { id: "com.todesktop.230313mzl4w4u92", name: "Cursor", kind: "editor" },
+  { id: "dev.zed.Zed", name: "Zed", kind: "editor" },
+  { id: "com.apple.dt.Xcode", name: "Xcode", kind: "xcode" },
+  { id: "terminal", name: "Terminal", kind: "terminal" },
+];
+let opened: { session: string; name: string } | null = null;
 const found: Record<string, boolean> = { claude: true, codex: true, opencode: true };
 const newOps = ["branchNow", "openTargets", "openIn"];
 // zerod's notice that what `browsers` answers changed (browser.rs on_change).
@@ -1380,6 +1388,18 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!s) throw new Error("No such task");
     return { branch: s.id === "s-lead" ? "web-slice-2" : ((s as { branch?: string }).branch ?? null) };
   },
+  // As zerod's openTargets and openIn (open_in.rs): Finder, the editors found, Xcode for a folder it opens, the
+  // terminal app. Nothing opens here: `mockOpened` says what the last openIn asked for.
+  openTargets: (_ws, r) => {
+    if (!sessions.get(String(r.session))) throw new Error("No such task");
+    return openTargets;
+  },
+  openIn: (_ws, r) => {
+    if (!openTargets.some((t) => t.id === r.name)) throw new Error(`Zero doesn't open folders in ${r.name} here`);
+    opened = { session: String(r.session), name: String(r.name) };
+    return null;
+  },
+  mockOpened: () => opened,
   mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
   // A CLI gone from the machine, or back: curl -d '{"op":"mockFound","cli":"codex","on":false}' 127.0.0.1:5198/op
   mockFound: (_ws, r) => ((found[String(r.cli)] = r.on !== false), signins(), null),
