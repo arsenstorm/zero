@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useDraft } from "../lib/draft";
 import { usePick } from "../lib/places";
 import { mac, workspaceDigit } from "../lib/keys";
+import { RailUpdate } from "./UpdatePill";
 import { byCli, dropAt, limited, level, makesWay, middle, movedTo, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { errorText, type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
@@ -172,6 +173,7 @@ export function Rail() {
       </SidebarMenuButton>
       <span className="flex-1" />
       <SidebarFooter className="items-center gap-1.5">
+        <RailUpdate />
         <RailUsage />
         <SidebarMenuButton size="rail" tooltip="Settings" render={<Link to="/settings" data-mark="settings" aria-label="Settings" />}>
           <Icon name="gear" fill={marked === "settings" ? "glyph" : "outline"} className={`size-[17px] ${marked === "settings" ? "text-ink" : "text-muted"}`} />
