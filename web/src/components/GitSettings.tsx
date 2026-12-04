@@ -12,7 +12,6 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
   const git = gitOf(settings);
   const key = settings.gitPublicKey;
   const [choosing, setChoosing] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   // The key's title among the account's signing keys on GitHub: null when it isn't one, undefined until checked.
   const [keyTitle, setKeyTitle] = useState<string | null | undefined>(undefined);
   // configure replaces git whole: the fields this page doesn't show go back as they were read.
@@ -22,14 +21,10 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
     if (!key || !git.enabled || !git.login) return;
     zero.gitCheck(git.login).then(setKeyTitle, () => setKeyTitle(undefined));
   }, [key, git.enabled, git.login]);
+  // The lookup's refusal is the dialog's to say (it stays open on one); the save's, the page's.
   async function use(login: string) {
-    try {
-      const found = await zero.gitAccount(login);
-      setProblem(null);
-      await save({ login: found.login, name: found.name ?? "", email: found.email ?? "" });
-    } catch (e) {
-      setProblem((e as Error).message);
-    }
+    const found = await zero.gitAccount(login);
+    await save({ login: found.login, name: found.name ?? "", email: found.email ?? "" });
   }
   return (
     <Section title="Git" hides={git.enabled ? undefined : ["Signing key"]}>
@@ -37,7 +32,7 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
         <Switch label="Agents commit as their own account" on={git.enabled} onChange={(enabled) => save({ enabled })} />
       </Row>
       {git.enabled && (
-        <Row title={git.login || "Account"} detail={problem ?? (git.email ? `${git.name} · ${git.email}` : "The GitHub account that commits and signs.")}>
+        <Row title={git.login || "Account"} detail={git.email ? `${git.name} · ${git.email}` : "The GitHub account that commits and signs."}>
           <button type="button" onClick={() => setChoosing(true)} className={control}>
             {git.login ? "Change" : "Choose"}
           </button>
@@ -68,13 +63,22 @@ const short = (key: string) => {
 
 function Account({ kept, use, onClose }: { kept: string; use: (login: string) => Promise<void>; onClose: () => void }) {
   const [login, setLogin] = useState(kept);
-  function submit(e: FormEvent) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    use(login.trim());
-    onClose();
+    setBusy(true);
+    setError(null);
+    try {
+      await use(login.trim());
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't find it: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(false);
+    }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -82,12 +86,16 @@ function Account({ kept, use, onClose }: { kept: string; use: (login: string) =>
             <DialogDescription>Its name and noreply e-mail, as GitHub has them, become the committer's.</DialogDescription>
           </div>
           <input data-1p-ignore aria-label="GitHub account" value={login} onChange={(e) => setLogin(e.target.value)} placeholder="login" autoComplete="off" spellCheck={false} className={field} />
+          {/* Its line kept: the buttons don't move when it shows. */}
+          <p role="alert" className="-my-2 min-h-5 text-sm text-pretty text-red">
+            {error}
+          </p>
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
+            <DialogClose type="button" disabled={busy} className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={!login.trim()} className={primary}>
-              Use
+            <button type="submit" disabled={busy || !login.trim()} className={primary}>
+              {busy ? "Looking it up…" : "Use"}
             </button>
           </div>
         </form>
