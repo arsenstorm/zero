@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { findLoops, type Loop, refusal, slug } from "../lib/loops";
+import { copy } from "../lib/copy";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./Settings";
@@ -17,7 +18,7 @@ import { button, field, primary } from "./ui/look";
 // Loops, as the Mac's page (LoopsView): the workspace's loops by name, a search over names and descriptions, New loop,
 // and each row's ⋯ (Copy name, Delete…). Every change is a `saveLoop` or `deleteLoop` (notes.rs).
 
-export const copyName = (name: string) => navigator.clipboard?.writeText(`@${name}`).catch(() => {});
+export const copyName = (name: string) => copy(`@${name}`);
 
 // Asks the list once Zero is there; its `loops` events keep it current after. `all`: every workspace's, as a name is
 // one across them.

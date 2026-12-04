@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, useState } from "react";
+import { copy } from "../lib/copy";
 import { errorText, type LaterItem, zero } from "../lib/zero";
 import { startFrom } from "./NewTask";
 import { Failed } from "./TaskMenu";
@@ -152,7 +153,7 @@ function useLaterMenu(item: LaterItem, gone?: () => void): { items: ReactNode; d
       )}
       {item.suggested && <DropdownMenuItem onClick={edit("keep it", { keep: true })}><Icon name="bookmark" />Keep</DropdownMenuItem>}
       {!waiting && !item.suggested && <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}><Icon name="circle-check" />{item.done ? "Not done" : "Done"}</DropdownMenuItem>}
-      <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(`${location.origin}/later/${item.id}`).catch(() => {})}><Icon name="link" />Copy link</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => copy(`${location.origin}/later/${item.id}`)}><Icon name="link" />Copy link</DropdownMenuItem>
       <DropdownMenuSeparator />
       {item.suggested ? (
         <DropdownMenuItem onClick={remove("dismiss it")}><Icon name="xmark" />Dismiss</DropdownMenuItem>
