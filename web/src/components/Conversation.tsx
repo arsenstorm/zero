@@ -515,21 +515,24 @@ export function Conversation({
     let win = innerHeight;
     const keep = new ResizeObserver(() => {
       const grew = el.clientHeight - was;
-      // ponytail: the window's own height unchanged means the foot shrank; a foot that shrinks as the window resizes
-      // is missed (the words then move with it, as before).
-      if (grew > 0 && pinned.current && win === innerHeight && page.current) {
-        // Added to room still held (a run ended, then the next ask answered); filled since, it only counts for more.
-        room.current += grew;
-        page.current.style.minHeight = `${page.current.offsetHeight + grew}px`;
-      }
-      // The foot growing again (the next ask's card) takes its room back first.
-      else if (grew < 0 && room.current && page.current) {
-        room.current += grew;
-        if (room.current <= 0) {
-          giveBack();
-        } else {
-          page.current.style.minHeight = `${Number.parseFloat(page.current.style.minHeight) + grew}px`;
-        }
+      const at = page.current;
+      // What's docked under the page (the composer, an ask card) grew or shrank, the window's height the same: the
+      // words keep their place. The page holds room under its last row for that: it takes the room as the foot
+      // shrinks, and gives it back as the foot grows; past the room it holds, the words go up from the bottom. The
+      // room is what's really under the last row (held less natural), so nothing drifts over many lines.
+      // ponytail: a foot that changes as the window resizes moves the words with it, as before.
+      if (
+        at &&
+        grew &&
+        win === innerHeight &&
+        (pinned.current || (grew < 0 && room.current))
+      ) {
+        const held = Number.parseFloat(at.style.minHeight) || 0;
+        at.style.minHeight = "";
+        const natural = at.offsetHeight;
+        const next = Math.max(held, natural) + grew;
+        at.style.minHeight = next > natural ? `${next}px` : "";
+        room.current = Math.max(0, next - natural);
       }
       was = el.clientHeight;
       win = innerHeight;
