@@ -9,12 +9,8 @@
     } catch {
       // Storage refused (a private window, a policy): the system's appearance.
     }
-    const theme =
-      kept === "light" || kept === "dark"
-        ? kept
-        : dark.matches
-          ? "dark"
-          : "light";
+    const system = dark.matches ? "dark" : "light";
+    const theme = kept === "light" || kept === "dark" ? kept : system;
     const html = document.documentElement;
     // Only when it differs: the observer below hears every write.
     if (html.dataset.theme !== theme) {

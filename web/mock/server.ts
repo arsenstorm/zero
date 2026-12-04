@@ -1117,20 +1117,25 @@ function own(s: Session) {
     s.mark && !(s.mark === "done" && s.status === "working")
       ? s.mark
       : undefined;
-  const state = s.paused
-    ? "paused"
-    : waiting.length || s.approvals.length
-      ? "needsYou"
-      : (marked ??
-        (note?.needs
-          ? "handed"
-          : s.terminal
-            ? "inTerminal"
-            : s.status === "working"
-              ? "working"
-              : s.done
-                ? "done"
-                : replied));
+  // With nothing marked: handed over, in a terminal, at work, done, else answered or read.
+  const ownState = () => {
+    if (note?.needs) {
+      return "handed";
+    }
+    if (s.terminal) {
+      return "inTerminal";
+    }
+    if (s.status === "working") {
+      return "working";
+    }
+    return s.done ? "done" : replied;
+  };
+  let state = marked ?? ownState();
+  if (s.paused) {
+    state = "paused";
+  } else if (waiting.length || s.approvals.length) {
+    state = "needsYou";
+  }
   const open = waiting.map((a) => ({
     id: a.id,
     title: a.title,
@@ -2484,7 +2489,11 @@ const activity: Record<string, Record<number, number>> = {
     if (turns <= 0) {
       continue;
     }
-    const id = d > 110 ? "codex" : day % 3 ? "c-work" : "c-home";
+    // The oldest weeks Codex's; then the work and home accounts by turns.
+    let id = day % 3 ? "c-work" : "c-home";
+    if (d > 110) {
+      id = "codex";
+    }
     activity[id][day * 24 + 10] = turns;
     if (weekday && turns > 8) {
       activity["c-work"][day * 24 + 15] = turns - 6;
@@ -3538,12 +3547,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       return null;
     }
     const seeded = seededDevices.findIndex((d) => d.key === key);
-    const gone =
-      seeded >= 0
-        ? seededDevices.splice(seeded, 1)[0]
-        : keys.delete(key)
-          ? { name: names.get(key) ?? "Browser", kind: "browser" }
-          : null;
+    const removed = () => {
+      if (seeded >= 0) {
+        return seededDevices.splice(seeded, 1)[0];
+      }
+      return keys.delete(key)
+        ? { name: names.get(key) ?? "Browser", kind: "browser" }
+        : null;
+    };
+    const gone = removed();
     if (!gone) {
       throw new Error("No device with that key");
     }
@@ -3829,13 +3841,15 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const count = Number(r.count ?? 250);
     const long =
       "Move the whole of the billing service, its invoices, its webhooks and every report that reads them, to the new schema without a minute of downtime";
+    // One name too long for any row, every tenth a sentence, the rest short.
+    const nameAt = (n: number) => {
+      if (n === 5) {
+        return "Supercalifragilisticexpialidocious".repeat(4);
+      }
+      return n % 10 === 0 ? `${long} (${n})` : `Task number ${n}`;
+    };
     for (let n = 0; n < count; n += 1) {
-      const name =
-        n === 5
-          ? "Supercalifragilisticexpialidocious".repeat(4)
-          : n % 10 === 0
-            ? `${long} (${n})`
-            : `Task number ${n}`;
+      const name = nameAt(n);
       session(`many-${n}`, name, "idle", [
         user(`many-${n}-u`, `Do task ${n}.`, minutes(n + 5)),
         agent(`many-${n}-a`, `Task ${n} is done.`, minutes(n + 4)),
@@ -3990,19 +4004,22 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     }
     const kept = mcpServers.find((s) => s.id === server.id);
     for (const field of ["env", "headers"]) {
-      server[field] = (server[field] ?? []).map((v: Json) =>
-        v.from === "file"
-          ? v.value
-            ? v
-            : {
-                ...v,
-                value:
-                  kept?.[field].find(
-                    (o: Json) => o.name === v.name && o.from === "file"
-                  )?.value ?? null,
-              }
-          : { ...v, value: null }
-      );
+      // A value read from a file keeps the one kept when none is given; any other is never kept.
+      server[field] = (server[field] ?? []).map((v: Json) => {
+        if (v.from !== "file") {
+          return { ...v, value: null };
+        }
+        if (v.value) {
+          return v;
+        }
+        return {
+          ...v,
+          value:
+            kept?.[field].find(
+              (o: Json) => o.name === v.name && o.from === "file"
+            )?.value ?? null,
+        };
+      });
     }
     if (!server.id) {
       const base =
@@ -4757,42 +4774,45 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       supportedEffortLevels: [],
     },
   ],
-  agentModels: (_ws, r) =>
-    setUp(r.provider)
-      ? r.provider === "codex"
+  agentModels: (_ws, r) => {
+    if (!setUp(r.provider)) {
+      return [];
+    }
+    if (r.provider === "codex") {
+      return [
+        {
+          id: "gpt-6.1",
+          name: "GPT-6.1",
+          levels: ["low", "medium", "high"].map((id) => ({
+            id,
+            name: id[0].toUpperCase() + id.slice(1),
+          })),
+          defaultLevel: "medium",
+        },
+      ];
+    }
+    return [
+      {
+        id: "opencode-go/glm-5.3",
+        name: "glm-5.3",
+        provider: "opencode-go",
+      },
+      ...(stress
         ? [
             {
-              id: "gpt-6.1",
-              name: "GPT-6.1",
-              levels: ["low", "medium", "high"].map((id) => ({
-                id,
-                name: id[0].toUpperCase() + id.slice(1),
-              })),
-              defaultLevel: "medium",
+              id: "openrouter/an-unusually-long-model-name-from-a-provider-preview-2026-11-30",
+              name: "an-unusually-long-model-name-from-a-provider-preview-2026-11-30",
+              provider: "openrouter",
             },
+            ...Array.from({ length: 22 }, (_, n) => ({
+              id: `openrouter/model-${n + 1}`,
+              name: `model-${n + 1}`,
+              provider: "openrouter",
+            })),
           ]
-        : [
-            {
-              id: "opencode-go/glm-5.3",
-              name: "glm-5.3",
-              provider: "opencode-go",
-            },
-            ...(stress
-              ? [
-                  {
-                    id: "openrouter/an-unusually-long-model-name-from-a-provider-preview-2026-11-30",
-                    name: "an-unusually-long-model-name-from-a-provider-preview-2026-11-30",
-                    provider: "openrouter",
-                  },
-                  ...Array.from({ length: 22 }, (_, n) => ({
-                    id: `openrouter/model-${n + 1}`,
-                    name: `model-${n + 1}`,
-                    provider: "openrouter",
-                  })),
-                ]
-              : []),
-          ]
-      : [],
+        : []),
+    ];
+  },
   // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
   switch: (_ws, r) => {
     const s = sessions.get(r.session);
@@ -4951,15 +4971,13 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const reason = login
       ? "Claude Code didn't sign in"
       : "Claude Code's sign-in ended without a token";
-    setTimeout(
-      () =>
-        endSignIn(
-          id,
-          typed === "good-code" ? (login && a ? loggedIn(a) : {}) : undefined,
-          reason
-        ),
-      400
-    );
+    setTimeout(() => {
+      let signedIn: Partial<Account> | undefined;
+      if (typed === "good-code") {
+        signedIn = login && a ? loggedIn(a) : {};
+      }
+      endSignIn(id, signedIn, reason);
+    }, 400);
     return null;
   },
   codexSignIn: (_ws, r) => {

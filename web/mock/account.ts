@@ -55,13 +55,13 @@ const allowed = (ws: Socket, what: string) =>
     open.push({
       what,
       answer: (choice) => {
-        tell(
-          choice === "allow"
-            ? "answered"
-            : choice === "expire"
-              ? "expired"
-              : "declined"
-        );
+        let state = "declined";
+        if (choice === "allow") {
+          state = "answered";
+        } else if (choice === "expire") {
+          state = "expired";
+        }
+        tell(state);
         if (choice === "allow") {
           return yes();
         }

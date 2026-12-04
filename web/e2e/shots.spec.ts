@@ -932,13 +932,12 @@ test("pads empty", async ({ page, isMobile }) => {
     link: "zero://pad/t1",
   };
   let trash: unknown[] = [];
-  await answers(page, (r) =>
-    "folders" in r
-      ? { pads: [], folders: [] }
-      : "pads" in r
-        ? { pads: trash }
-        : r
-  );
+  await answers(page, (r) => {
+    if ("folders" in r) {
+      return { pads: [], folders: [] };
+    }
+    return "pads" in r ? { pads: trash } : r;
+  });
   await page.goto("/pads");
   await page.getByLabel("Pairing code").fill(code);
   await page.getByRole("button", { name: "Pair" }).click();

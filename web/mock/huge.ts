@@ -15,13 +15,20 @@ const asked = [
 ];
 const line = (n: number, t: number) =>
   `ok ${n + 1} - src/lib/case-${(n * 7 + t) % 97}.test.ts > keeps what it should and drops the rest (${(n * 37 + t) % 900} ms)`;
+// A line kept, else added or removed by turns.
+const diffMark = (n: number) => {
+  if (n % 3) {
+    return " ";
+  }
+  return n % 2 ? "+" : "-";
+};
 const diff = (t: number) =>
   [
     "@@ -10,7 +10,9 @@",
     ...Array.from(
       { length: 24 },
       (_, n) =>
-        `${n % 3 ? " " : n % 2 ? "+" : "-"} const value${n} = compute(${t}, ${n}); // the line as it reads`
+        `${diffMark(n)} const value${n} = compute(${t}, ${n}); // the line as it reads`
     ),
   ].join("\n");
 const code = (t: number) =>

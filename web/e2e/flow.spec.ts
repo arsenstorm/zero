@@ -3202,15 +3202,16 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   // Typed into: what was typed, after its title line if it has one, never blank lines before it.
   const blank = (await tool("read", { pad: made })).content;
   await main.getByLabel("Markdown").fill("First words.\n");
+  // The words after what the new pad held, a blank line between.
+  let written = "First words.\n";
+  if (blank) {
+    written = blank.endsWith("\n")
+      ? `${blank}First words.\n`
+      : `${blank}\n\nFirst words.\n`;
+  }
   await expect
     .poll(async () => (await tool("read", { pad: made })).content)
-    .toBe(
-      blank
-        ? blank.endsWith("\n")
-          ? `${blank}First words.\n`
-          : `${blank}\n\nFirst words.\n`
-        : "First words.\n"
-    );
+    .toBe(written);
   await list
     .getByRole("button", { name: `More for ${untitled}`, exact: true })
     .click();

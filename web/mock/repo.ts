@@ -20,13 +20,12 @@ const binary = (bytes: number) =>
 const lines = (n: number, line: (i: number) => string) =>
   `${Array.from({ length: n }, (_, i) => line(i)).join("\n")}\n`;
 
-const store = lines(1400, (i) =>
-  i % 7 === 0
-    ? `export function step${i}(state: State, input: string): State {`
-    : i % 7 === 6
-      ? "}"
-      : `  state = reduce(state, "${i}", input); // ${i}`
-);
+const store = lines(1400, (i) => {
+  if (i % 7 === 0) {
+    return `export function step${i}(state: State, input: string): State {`;
+  }
+  return i % 7 === 6 ? "}" : `  state = reduce(state, "${i}", input); // ${i}`;
+});
 const fixtures = JSON.stringify(
   Array.from({ length: 30_000 }, (_, i) => ({
     id: i,
@@ -288,13 +287,13 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
     if (path && !all.size && !work.has(path)) {
       throw new Error("No such folder.");
     }
-    const entries = [...all.values()].sort((x, y) =>
-      x.kind === y.kind
-        ? x.name.localeCompare(y.name, undefined, { sensitivity: "base" })
-        : x.kind === "dir"
-          ? -1
-          : 1
-    );
+    // Folders first, then by name.
+    const entries = [...all.values()].sort((x, y) => {
+      if (x.kind === y.kind) {
+        return x.name.localeCompare(y.name, undefined, { sensitivity: "base" });
+      }
+      return x.kind === "dir" ? -1 : 1;
+    });
     const at = Number(r.at ?? 0);
     return {
       path,

@@ -49,16 +49,14 @@ test("load: one round trip to the first screen, two to ready, the board once", a
     send(data: string) {
       const { op } = JSON.parse(data);
       if (op !== "auth") {
-        sent.push({
-          op,
-          heard,
-          at:
-            zero.state.status === "ready"
-              ? "ready"
-              : zero.state.rows.length
-                ? "drawn"
-                : zero.state.status,
-        });
+        // Where the page stood: ready, the board drawn from what was kept, else its link's state.
+        let at: string = zero.state.status;
+        if (zero.state.status === "ready") {
+          at = "ready";
+        } else if (zero.state.rows.length) {
+          at = "drawn";
+        }
+        sent.push({ op, heard, at });
       }
       super.send(data);
     }
