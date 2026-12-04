@@ -18,6 +18,13 @@ function permission(): Permission {
   if (Notification.permission === "default") return "ask";
   return localStorage.getItem(KEY) === "off" ? "off" : "on";
 }
+// Allowed or blocked in the browser's site settings while the page is open: heard where the browser says it, so the
+// switch follows.
+if (typeof navigator !== "undefined")
+  navigator.permissions?.query({ name: "notifications" }).then(
+    (status) => status.addEventListener("change", changed),
+    () => {},
+  );
 export const usePermission = () =>
   useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
