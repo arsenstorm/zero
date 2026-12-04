@@ -171,8 +171,11 @@ function Day({ className, title }: { className: string; title: string }) {
 }
 Day.Skeleton = () => <SkeletonBox height={12} radius={3} width={12} />;
 
-// An account's usage in its row, left of •••: its rings (the rail's), its figures in words on hover. Nothing for an
-// account with nothing to show yet, in a slot that keeps its place.
+// An account's usage in its row, left of •••: its rings (the rail's), its figures in words on hover. An account with
+// no figures yet shows its empty ring (its agent's mark on a bare track), so every row's ring is in the same place.
+// No figures: an empty ring.
+const NONE: Usage = { limited: false, windows: [] };
+
 export function AccountUsage({
   cli,
   usage,
@@ -185,7 +188,11 @@ export function AccountUsage({
   if (
     !(usage && (usage.windows.length || limited(usage, now) || usage.noLimits))
   ) {
-    return <span aria-hidden className="size-8 shrink-0" />;
+    return (
+      <span className="flex shrink-0" title={noWindows(usage, now)}>
+        <UsageRing cli={cli} now={now} usage={NONE} />
+      </span>
+    );
   }
   const details = usageDetails(usage, now);
   return (
