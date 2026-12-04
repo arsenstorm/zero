@@ -4,7 +4,7 @@ import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, type ReactNode, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, from, givenRows, health, labelled, lasted, moved, notices, quietWords, type Row, rows, spoken, stamp, took, unanswered, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
 import { delivered, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
 import { providerName } from "../lib/models";
@@ -26,13 +26,35 @@ const Turn = createContext<Held | null>(null);
 const Rewinding = createContext<((id: string) => void) | null>(null);
 // What its CLI said of each message of the user's the model has, or never got (lib/message `delivered`).
 const Deliveries = createContext<Record<string, Said[]>>({});
+// The conversation's last message, the user's or an answer: its time always shows, the others' on hover.
+const Last = createContext<string | undefined>(undefined);
 const RewindBar = lazy(() => import("./Rewind"));
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
 export type Rewinds = { rewound: (back: Rewound, choice: Choice) => void; branched: (back: Rewound) => void; cancelled: () => void };
 
 export function Conversation({ conversation, sending, rewinds }: { conversation: Held; sending: Sending[]; rewinds?: Rewinds }) {
-  const working = conversation.status === "working" || conversation.status === "starting";
-  const shown = useMemo(() => rows(blocks(conversation.items, working)), [conversation.items, working]);
+  // A turn stopped on an approval is still its turn.
+  const working = conversation.status === "working" || conversation.status === "waiting";
+  // Its agent still getting ready, or woken by a message just sent: said so, rather than an empty page.
+  const starting = conversation.status === "starting" || (conversation.status === "offline" && sending.length > 0);
+  // Answers whose words began under their turn's heading, alone in its live work: they keep that heading ("Thought
+  // for…") as the turn ends (gone, the answer moved up by its height).
+  const began = useRef(new Set<string>());
+  const made = useMemo(() => {
+    const all = blocks(conversation.items, working);
+    for (const b of all) if (b.type === "work" && b.live && b.items.length === 1 && b.items[0].kind.type === "agent") began.current.add(b.items[0].id);
+    return all.flatMap((b, n): Block[] => {
+      const asked = all[n - 1];
+      if (b.type !== "answer" || !began.current.has(b.item.id) || asked?.type !== "user") return [b];
+      return [{ type: "work", id: `work-${b.item.id}`, items: [], start: asked.item.at ?? undefined, end: b.item.at ?? undefined, live: false }, b];
+    });
+  }, [conversation.items, working]);
+  const shown = useMemo(() => rows(made), [made]);
+  const lastMessage = made.findLast((b) => (b.type === "answer" && b.item.kind.type === "agent" && !!spoken(b.item.kind.text)) || (b.type === "user" && b.item.kind.type === "user" && !from(b.item.kind.text)));
+  const lastId = sending.length ? undefined : lastMessage?.type === "work" ? undefined : lastMessage?.item.id;
+  // The last message of anyone's: the turns before it fold.
+  const lastUser = shown.findLastIndex((r) => r.type === "block" && r.block.type === "user");
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const deliveries = useMemo(() => delivered(conversation.items), [conversation.items]);
   // Well above the end: a way back down.
   const [away, setAway] = useState(false);
@@ -95,6 +117,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
       async ([entry]) => {
         if (!entry.isIntersecting || loading) return;
         loading = true;
+        setLoadingEarlier(true);
         let failed = false;
         try {
           await zero.loadEarlier(conversation.id, () => {
@@ -108,6 +131,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
           requestAnimationFrame(() => {
             anchor.current = null;
             loading = false;
+            setLoadingEarlier(false);
             // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
             if (!failed) (watch.unobserve(mark), watch.observe(mark));
           });
@@ -139,7 +163,11 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     pinned.current = false;
     words.scrollIntoView({ block: "center" });
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      words.animate([{ backgroundColor: "var(--selected)" }, { backgroundColor: "transparent" }], { duration: 2000, easing: "ease-out" });
+      // Once the page is there: washed in over 0.2 s, held 1.4 s, gone over 0.6 s (the Mac's `lit`).
+      words.animate(
+        [{ backgroundColor: "transparent" }, { backgroundColor: "var(--selected)", offset: 0.09 }, { backgroundColor: "var(--selected)", offset: 0.73 }, { backgroundColor: "transparent" }],
+        { duration: 2200, delay: 300, easing: "ease-out" },
+      );
   });
   // Read: shown in front at its end, or the user's hand on the page (as the Mac's seenIfAtEnd and its activity watch).
   const answer = conversation.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
@@ -230,10 +258,11 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
         setAway(below > 200);
         if (room.current && below >= room.current) giveBack();
       }}
-      className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
+      // Its top fades under the bar over 28 px: there's more above.
+      className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
     >
       {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
-      <div ref={page} className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-40`}>
+      <div ref={page} className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-work]+[data-answer]]:-mt-3.5 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30`}>
         {earlier > 0 && earlierError ? (
           // One height with the spinner: nothing under it moves.
           <p role="alert" className="flex h-6 items-center justify-center gap-2 text-sm text-muted">
@@ -243,13 +272,20 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
             </button>
           </p>
         ) : earlier > 0 ? (
-          <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
-            <Icon name="loader" className="size-4 animate-spin text-faint" />
+          // Nothing while idle, said only while a page comes in: one height either way.
+          <div ref={top} className="flex h-6 items-center justify-center gap-2 text-[12px] text-muted">
+            {loadingEarlier && (
+              <>
+                <Icon name="loader" className="size-3 animate-spin" />
+                Loading earlier…
+              </>
+            )}
           </div>
         ) : null}
         <Machine.Provider value={conversation.device}>
         <Turn.Provider value={conversation}>
         <Deliveries.Provider value={deliveries}>
+        <Last.Provider value={lastId}>
         <Rewinding.Provider value={rewinds ? setPicked : null}>
         <Folder value={conversation.cwd}>
           {shown.map((row, at) => {
@@ -258,7 +294,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
             const next = shown[at + 1];
             return (
             <Fragment key={block.type === "work" ? block.id : block.item.id}>
-              <BlockView block={block} target={target} answered={next?.type === "block" && next.block.type === "answer"} />
+              <BlockView block={block} target={target} answered={next?.type === "block" && next.block.type === "answer"} followed={at < lastUser} />
               {rewinds && block.type === "user" && rewinding === block.item.id && (
                 <Suspense fallback={null}>
                   <RewindBar
@@ -282,12 +318,14 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
           })}
         </Folder>
         </Rewinding.Provider>
+        </Last.Provider>
         </Deliveries.Provider>
         </Turn.Provider>
         </Machine.Provider>
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
         ))}
+        {starting && <Thinking text={`Starting ${providerName[conversation.provider] ?? "the agent"}…`} />}
         <Health conversation={conversation} />
       </div>
     </div>
@@ -420,7 +458,29 @@ function Chevron({ open, className = "" }: { open: boolean; className?: string }
   return <Icon name="chevron-down" className={`size-2.5 shrink-0 ${open ? "" : "-rotate-90"} ${className}`} />;
 }
 
-function BlockView({ block, target, answered }: { block: Block; target: string; answered?: boolean }) {
+// "Thinking…", breathing, while the agent works with nothing new to show: never mistaken for stuck.
+function Thinking({ text = "Thinking…", hidden }: { text?: string; hidden?: boolean }) {
+  return <p className={`text-sm leading-5 text-muted motion-safe:animate-[pulse_1.8s_ease-in-out_infinite] ${hidden ? "invisible" : ""}`}>{text}</p>;
+}
+
+// A step's state, one size whatever the state, on its first line (the Mac's StatusIcon): done needs no colour.
+function Mark({ status, icon }: { status: Item["status"]; icon?: "brain" | "graduation-cap" }) {
+  return (
+    <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+      {status === "running" ? (
+        <Icon name="loader" label="Running" className="size-3 animate-spin" />
+      ) : status === "failed" ? (
+        <Icon name="circle-xmark" label="Failed" className="size-3.5 text-red" />
+      ) : status === "declined" ? (
+        <Icon name="ban" label="Declined" className="size-3.5 text-orange" />
+      ) : (
+        <Icon name={icon ?? "check"} className={icon ? "size-3.5" : "size-[13px] text-faint"} />
+      )}
+    </span>
+  );
+}
+
+function BlockView({ block, target, answered, followed }: { block: Block; target: string; answered?: boolean; followed?: boolean }) {
   switch (block.type) {
     case "user":
       return <Given item={block.item} />;
@@ -430,7 +490,7 @@ function BlockView({ block, target, answered }: { block: Block; target: string; 
     case "step":
       return <Step item={block.item} />;
     case "work":
-      return <Work block={block} target={target} answered={!!answered} />;
+      return <Work block={block} target={target} answered={!!answered} followed={!!followed} />;
   }
 }
 
@@ -556,6 +616,7 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   const rewinding = useContext(Rewinding);
   const waiting = item && turn ? held(item, turn.items) : null;
   const said = useContext(Deliveries)[item?.id ?? ""];
+  const last = useContext(Last);
   // Its turn failed: said where the user sent it, with what Zero does next, unless the model never had it (said on
   // its row instead): one or the other, never both.
   const failed = item && turn && !item.kind.type.startsWith("agent") ? unanswered(turn) : null;
@@ -564,13 +625,16 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
     <MessageRowMenu text={text} link={item && turn ? messageLink(turn.id, item.id) : undefined} rewind={rewind}>
-      <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[85%] flex-col items-end gap-2 self-end`}>
-        {pictures?.length ? <div className="flex flex-wrap justify-end gap-2">{pictures}</div> : null}
-        {text && <div className="rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
+      <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}>
+        {pictures?.length ? <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div> : null}
+        {text && <div className="rounded-2xl bg-bubble px-3.5 py-[9px] text-[14.5px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
         {text && (
-          <div className="-mt-1 flex h-7 max-w-full items-center justify-end gap-1.5 md:h-5">
-            {waiting && turn ? <Queued waiting={waiting} session={turn.id} provider={turn.provider} /> : said ? <Delivered said={said} /> : null}
+          // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent and what its CLI said of it.
+          // On a phone what its CLI said takes a line of its own under them.
+          <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
             <MessageActions text={text} rewind={rewind} />
+            {item?.at != null && <Sent at={item.at} last={last === item.id} className="pl-1" dot={!!(waiting || said)} />}
+            {waiting && turn ? <Queued waiting={waiting} session={turn.id} provider={turn.provider} /> : said ? <Delivered said={said} /> : null}
           </div>
         )}
         {notAnswered && (
@@ -587,6 +651,18 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   );
 }
 
+// When a message was sent, on its row: shown with its actions (on hover, on focus, always under a finger), the
+// conversation's last message's always. Its room is kept, so nothing moves as the pointer passes.
+function Sent({ at, last, className = "", dot }: { at: number; last: boolean; className?: string; dot?: boolean }) {
+  const shown = last ? "" : "opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
+  return (
+    <time dateTime={new Date(at).toISOString()} className={`shrink-0 text-[11.5px] text-muted tabular-nums ${shown} ${className}`}>
+      {stamp(at)}
+      {dot && <span className="whitespace-pre max-md:hidden"> · </span>}
+    </time>
+  );
+}
+
 // A message's own address: its task's page, which goes to it and lights it (#its item).
 const messageLink = (task: string, item: string) => `${location.origin}/t/${task}#${item}`;
 
@@ -598,7 +674,7 @@ function Queued({ waiting, session, provider }: { waiting: Waiting; session: str
   const seconds = (at: number) => Math.max(0, (now - at) / 1000);
   const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
   return (
-    <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+    <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-muted max-md:w-full max-md:justify-end">
       <span className="truncate tabular-nums" title={error ?? words}>
         {error ?? words}
       </span>
@@ -619,7 +695,7 @@ function Queued({ waiting, session, provider }: { waiting: Waiting; session: str
 // Once the model has it, or never got it: one line, each count of what the task wrote through Zero opening it.
 function Delivered({ said }: { said: Said[] }) {
   return (
-    <span className="min-w-0 truncate text-[11.5px] text-muted tabular-nums" title={said.map((p) => p.text).join("")}>
+    <span className="min-w-0 truncate text-[11.5px] text-muted tabular-nums max-md:w-full max-md:text-right" title={said.map((p) => p.text).join("")}>
       {said.map((part, n) => {
         const href = part.pad ? padHref(part.pad) : part.item ? `#${part.item}` : null;
         // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
@@ -660,22 +736,34 @@ const streaming = (text: string) => remend(text, { linkMode: "text-only" }).repl
 // Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
 function Answer({ id, text, running, at }: { id?: string; text: string; running: boolean; at?: number | null }) {
   const turn = useContext(Turn);
+  const last = useContext(Last);
+  // Its row at the right under an answer that runs right to left, whose words start there.
+  const atEnd = rightToLeft(text);
   return (
     <MessageRowMenu text={text} link={id && turn ? messageLink(turn.id, id) : undefined}>
       <div id={id} data-answer className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2">
-        <div className="prose-zero text-[15px]">
+        <div className="prose-zero text-[14.5px] [&_a]:decoration-solid">
           <Prose text={running ? streaming(text) : text} />
         </div>
         {at != null && (
-          <div className="flex h-7 min-w-0 items-center gap-1.5 md:h-5">
-            <time dateTime={new Date(at).toISOString()} className="text-[13px] text-muted tabular-nums">
-              {running ? null : stamp(at)}
-            </time>
+          // Kept while it streams, so nothing moves when the time comes.
+          <div className={`mt-[3px] flex h-7 min-w-0 items-center md:h-4 ${atEnd ? "flex-row-reverse" : ""}`}>
+            {!running && <Sent at={at} last={last === id} className={atEnd ? "pl-1" : "pr-1"} />}
             {!running && <MessageActions text={text} />}
           </div>
         )}
       </div>
     </MessageRowMenu>
+  );
+}
+
+// A note zerod wrote ("Following …", "Interrupted"): its mark on the first line, however many lines it runs to.
+function Notice({ text, running }: { text: string; running?: boolean }) {
+  return (
+    <p data-given className="flex items-start gap-1.5 text-[12px] leading-4 wrap-anywhere text-muted">
+      <Icon name={running ? "loader" : "circle-info"} className={`mt-px size-3.5 shrink-0 ${running ? "animate-spin" : ""}`} />
+      <span className="min-w-0"><Linked text={text} /></span>
+    </p>
   );
 }
 
@@ -698,58 +786,112 @@ function Step({ item }: { item: Item }) {
       </div>
     );
   }
-  return kind.type === "notice" ? <p className="text-sm wrap-anywhere text-muted"><Linked text={kind.text} /></p> : null;
+  return kind.type === "notice" ? <Notice text={kind.text} running={item.status === "running"} /> : null;
 }
 
 // A turn's work under one line: "Worked for 8m", opened for its steps; while live, its latest words and step show.
 // Opened by itself when the words gone to are among its steps.
-function Work({ block, target, answered }: { block: Extract<Block, { type: "work" }>; target: string; answered: boolean }) {
+function Work({ block, target, answered, followed }: { block: Extract<Block, { type: "work" }>; target: string; answered: boolean; followed: boolean }) {
   const holds = !!target && block.items.some((i) => i.id === target);
   const [open, setOpen] = useState(holds);
   useEffect(() => {
     if (holds) setOpen(true);
   }, [holds]);
+  // A message after it: the page moves for it anyway, so the turn folds (only the user's click opens it).
+  const was = useRef(followed);
+  useEffect(() => {
+    if (followed && !was.current && !block.live) setOpen(false);
+    was.current = followed;
+  }, [followed, block.live]);
   const now = useNow(block.live);
-  const seconds = block.start ? ((block.live ? now : (block.end ?? now)) - block.start) / 1000 : undefined;
-  const label = took(block.live ? "Working" : "Worked", seconds, block.live);
   const steps = block.items;
-  // Folded, what it has said shows (and a failure, as said), not its steps: while it works, until its answer comes;
-  // over, when it ended with no answer to stand in for them (the Mac's showsNotes). Live, the step running now too.
   const last = steps[steps.length - 1];
+  // Steps of substance: reading, running, editing. Thought alone isn't work, nor its words.
+  const worked = steps.some((i) => i.kind.type !== "reasoning" && i.kind.type !== "agent");
+  // Answering with no steps, its words streaming in: the heading it ends with already.
+  const speaking = block.live && !worked && last?.kind.type === "agent";
+  const since = (end?: number | null) => (block.start && end ? (end - block.start) / 1000 : undefined);
+  const label = speaking ? took("Thought", since(last?.at)) : block.live ? (worked ? took("Working", since(now), true) : null) : took(worked ? "Worked" : "Thought", since(block.end));
+  // Folded, what it has said shows (and a failure, as said), not its steps: while it works, until its answer comes;
+  // over, when it ended with no answer to stand in for them (the Mac's showsNotes).
   const notes = open || (!block.live && answered) ? [] : steps.filter((i) => (i.kind.type === "agent" && spoken(i.kind.text)) || (i.kind.type === "notice" && i.kind.error));
-  const live = block.live && !open && last && !notes.includes(last) ? [last] : [];
+  // Where it is: its latest step on one line of fixed height whatever its kind; under it "Thinking…", its place
+  // always kept and shown only between steps. A step starting or ending changes words, never the height.
+  const writing = block.live && last?.kind.type === "agent" && !!spoken(last.kind.text);
+  const latest = block.live && !open && !writing && last && !(last.kind.type === "notice" && last.kind.error) ? last : null;
 
   return (
-    <div data-work className="flex flex-col gap-1">
+    <div data-work className="flex flex-col gap-2.5">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         disabled={!steps.length}
-        className="relative flex h-7 items-center gap-1 self-start rounded-md before:absolute before:-inset-x-2 before:-inset-y-2 text-sm text-muted tabular-nums transition-colors duration-150 hover:text-ink disabled:hover:text-muted"
+        title={steps.length ? (open ? "Hide the steps" : "Show every step") : undefined}
+        className="relative flex h-5 items-center gap-1.5 self-start rounded-md before:absolute before:-inset-x-2 before:-inset-y-2 text-sm text-muted tabular-nums transition-colors duration-150 enabled:hover:text-ink"
       >
-        {label}
-        {steps.length > 0 && (
-          <Icon name="chevron-right" className={`size-4 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`} />
-        )}
+        {label ?? <Thinking />}
+        {steps.length > 0 && <Chevron open={open} />}
       </button>
-      {open && (
-        <ol className="flex flex-col gap-2.5 border-l border-line pl-4">
-          {steps.map((item) => (
+      {open && steps.length > 0 && (
+        <ol className="flex flex-col gap-3 pt-1">
+          {steps.map((item, n) => (
             <li key={item.id} id={item.id} className="-mx-2 rounded-lg px-2">
-              <StepLine item={item} />
+              <StepLine item={item} until={steps[n + 1]?.at ?? (block.live ? undefined : block.end)} />
             </li>
           ))}
         </ol>
       )}
-      {[...notes, ...live].map((item) => (
-        <StepLine key={item.id} item={item} />
+      {notes.map((item, n) => (
+        <div key={item.id} className={n ? "" : "pt-1"}>
+          <StepLine item={item} />
+        </div>
       ))}
+      {latest && (
+        <div className="flex h-[22px] items-center">
+          <OneLine item={latest} />
+        </div>
+      )}
+      {block.live && !open && !writing && worked && <Thinking hidden={last?.status === "running"} />}
     </div>
   );
 }
 
-function StepLine({ item }: { item: Item }) {
+// A step as one line, for the live turn's latest: its state's mark and what it is, cut to the line.
+function OneLine({ item }: { item: Item }) {
+  const words = stepWords(item);
+  return (
+    <p className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted">
+      <Mark status={item.status} icon={item.kind.type === "reasoning" ? "brain" : undefined} />
+      <span className={`min-w-0 truncate ${words.mono ? "font-mono" : ""}`}>
+        {words.strong && <span className="font-medium">{words.strong}  </span>}
+        <span className={words.strong ? "text-faint" : ""}>{words.text}</span>
+      </span>
+    </p>
+  );
+}
+
+// A thought as a step's row (the Mac's ReasoningRow): "Thought for 4s" and its first line; opened, all of it under.
+// The latest of a turn still going counts on.
+function Thought({ text, at, until }: { text: string; at?: number | null; until?: number }) {
+  const [open, setOpen] = useState(false);
+  const counting = at != null && until === undefined;
+  const now = useNow(counting);
+  const label = took("Thought", at == null ? undefined : ((until ?? now) - at) / 1000, counting);
+  return (
+    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="group/step relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:text-ink">
+        <Mark status="done" icon="brain" />
+        <span className="shrink-0 font-medium tabular-nums">{label}</span>
+        {!open && <span className="min-w-0 truncate text-faint">{text.split("\n").find((l) => l.trim()) ?? ""}</span>}
+        <Chevron open={open} className={`mt-[3px] ${open ? "" : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"}`} />
+      </button>
+      {open && <p className="pl-[22px] wrap-anywhere whitespace-pre-wrap">{text}</p>}
+    </div>
+  );
+}
+
+function StepLine({ item, until }: { item: Item; until?: number }) {
   const kind = item.kind;
   const turn = useContext(Turn);
   // Read only by a step that could have asked: the others never redraw with the asks.
@@ -761,18 +903,19 @@ function StepLine({ item }: { item: Item }) {
     case "agent":
       return <Answer text={spoken(kind.text)} running={running} />;
     case "reasoning":
+      return <Thought text={kind.text} at={item.at} until={until} />;
     case "plan":
-      return <p className="line-clamp-3 text-sm text-muted whitespace-pre-wrap">{kind.text}</p>;
+      return <pre className="rounded-xl border border-stroke bg-card p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap text-ink">{kind.text}</pre>;
     case "command":
       if (asked) {
         // The agent asking the user through Zero: that ask in the step's place, as the Mac's ("Asked to run … · ran").
         const state = askState(asked);
         const what = asked.kind === "run" ? (asked.command ?? asked.title) : asked.title;
         return (
-          <p className="flex items-center gap-2 text-sm text-muted">
+          <p className="flex items-center gap-2 text-[12px] leading-4 text-muted">
             <Icon name={asked.kind === "run" ? "terminal" : "circle-question"} className="size-3.5 shrink-0" />
             <span className="shrink-0 font-medium">{asked.kind === "run" ? "Asked to run" : "Asked"}</span>
-            <span className={`min-w-0 truncate ${asked.kind === "run" && asked.command ? "font-mono text-[13px]" : ""}`} title={what}>
+            <span className={`min-w-0 truncate ${asked.kind === "run" && asked.command ? "font-mono" : ""}`} title={what}>
               {what.split("\n")[0]}
             </span>
             <span className={`shrink-0 ${state.tone === "red" ? "text-red" : state.tone === "orange" ? "text-orange" : ""}`}>· {state.words}</span>
@@ -782,16 +925,16 @@ function StepLine({ item }: { item: Item }) {
       return <CommandStep item={item} />;
     case "tool":
       return (
-        <p className="flex items-center gap-2 truncate text-sm text-muted">
-          {running && <Icon name="loader" label="Running" className="size-3.5 shrink-0 animate-spin" />}
-          {kind.name}
-          {kind.detail && <span className="truncate text-faint"> · {kind.detail}</span>}
+        <p className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted">
+          <Mark status={item.status} />
+          <span className="shrink-0 font-medium">{toolName(kind.name)}</span>
+          {kind.detail && <span className="min-w-0 truncate text-faint">{toolDetail(kind.detail)}</span>}
         </p>
       );
     case "fileChange":
-      return <ChangeStep changes={kind.changes} running={running} />;
+      return <ChangeStep changes={kind.changes} status={item.status} />;
     case "notice":
-      return kind.error ? <Callout text={kind.text} /> : <p className="text-sm wrap-anywhere text-muted"><Linked text={kind.text} /></p>;
+      return kind.error ? <Callout text={kind.text} /> : <Notice text={kind.text} running={running} />;
     default:
       return null;
   }
@@ -818,7 +961,7 @@ function CommandStep({ item }: { item: Item }) {
       () => {},
     );
   return (
-    <div className="flex flex-col gap-2 text-sm text-muted">
+    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
       <button
         type="button"
         disabled={!opens}
@@ -826,9 +969,9 @@ function CommandStep({ item }: { item: Item }) {
         onClick={() => setOpen(!open)}
         className="group/step relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 enabled:hover:text-ink"
       >
-        {running && <Icon name="loader" label="Running" className="size-3.5 shrink-0 animate-spin" />}
+        <Mark status={item.status} />
         {description && <span className="max-w-[60%] shrink-0 truncate">{description}</span>}
-        <span className={`min-w-0 truncate font-mono text-[12px] ${description || latest ? "text-faint" : ""}`} title={command}>
+        <span className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`} title={command}>
           {description || latest ? (latest ?? commandLine(command)) : <><span className="text-faint">$ </span>{commandLine(command)}</>}
         </span>
         {opens && <Chevron open={open} className={open ? "" : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"} />}
@@ -837,7 +980,7 @@ function CommandStep({ item }: { item: Item }) {
         {ran != null && <span className="shrink-0 text-xs text-faint tabular-nums">{lasted(ran)}</span>}
       </button>
       {open && opens && (
-        <div className="overflow-hidden rounded-[10px] border border-stroke bg-sunk">
+        <div className="ml-[22px] overflow-hidden rounded-[10px] border border-stroke bg-sunk">
           <div className="flex items-start gap-2 py-1.5 pr-1.5 pl-3">
             <pre className="min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap text-ink">
               <span className="text-faint">$ </span>
