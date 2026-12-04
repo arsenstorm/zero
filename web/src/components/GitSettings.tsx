@@ -32,7 +32,7 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
     }
   }
   return (
-    <Section title="Git">
+    <Section title="Git" hides={git.enabled ? undefined : ["Signing key"]}>
       <Row title="Agents commit as their own account" detail="Agents sign commits with their own key, not yours.">
         <Switch label="Agents commit as their own account" on={git.enabled} onChange={(enabled) => save({ enabled })} />
       </Row>

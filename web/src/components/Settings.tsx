@@ -278,23 +278,25 @@ export const headingText = "text-sm font-semibold";
 
 // Whether the page's address points at this anchor (a search result opened): lit for a moment, scrolled to. Rows
 // render outside a router too (a test's string), where nothing is lit.
-function useLit(anchor: string | undefined) {
+// `also`: the anchors of rows this one stands in for while they aren't drawn (a section, for a row a switch hides).
+function useLit(anchor: string | undefined, also?: string[]) {
   const router = useRouter({ warn: false });
   const hash = useSyncExternalStore(
     (changed) => router?.subscribe("onResolved", changed) ?? (() => {}),
     () => router?.state.location.hash ?? "",
     () => "",
   );
-  const lit = !!anchor && hash === anchor;
+  const lit = !!anchor && (hash === anchor || !!also?.includes(hash));
   useEffect(() => {
     if (lit) document.getElementById(anchor!)?.scrollIntoView({ block: "center" });
   }, [lit, anchor]);
   return lit;
 }
 
-export function Section({ title, accessory, children }: { title: string; accessory?: ReactNode; children: ReactNode }) {
+// `hides`: the titles of rows it has only sometimes: a search result for one not drawn now lands on the section.
+export function Section({ title, accessory, hides, children }: { title: string; accessory?: ReactNode; hides?: string[]; children: ReactNode }) {
   const anchor = slug(title);
-  const lit = useLit(anchor);
+  const lit = useLit(anchor, hides?.map(slug));
   return (
     <section id={anchor} aria-label={title} className="flex scroll-mt-6 flex-col gap-2">
       <div className={`${heading} ${lit ? "lit" : ""}`}>
@@ -542,7 +544,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
   return (
     <div className="flex flex-col gap-8">
-      <Section title="Tasks">
+      <Section title="Tasks" hides={stuck.when === "never" ? [setting("stuckThresholds").title] : undefined}>
         <Row setting="archiveDone">
           <Choice label="Archive done tasks" value={archiveOf(settings)} choices={archiveChoices} onChange={(archiveCompleted) => change({ archiveCompleted })} />
         </Row>
