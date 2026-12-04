@@ -254,6 +254,8 @@ impl Session {
         let echo = (message["isReplay"] == true).then(|| json!({"type": message["type"], "isReplay": true, "uuid": message["uuid"]}));
         // The pieces of a message wait for its finished one, which makes them needless. A turn that ends without it
         // (the user stopped the reply) keeps them after all: they are all there is of its words.
+        // Every one held: Claude Code sends a block's finished message before the next block's first piece (and before
+        // that block's own stop event, so no index of a stop says whose it is).
         if message["type"] == "assistant" {
             inner.pieces.clear()
         } else if message["type"] == "result" {
@@ -657,6 +659,10 @@ impl Inner {
     pub(super) fn send(&mut self, message: Value) -> Result<(), String> {
         let out = self.out.clone().ok_or_else(|| format!("{} isn't running", self.core().conversation().provider.title()))?;
         let at = now_ms();
+        // A turn that ended with neither its finished message nor a result: its words are kept before the next begins.
+        if message["type"] == "user" {
+            self.keep_pieces()
+        }
         self.record(json!({"out": crate::mcp_servers::redacted(&message).as_ref().unwrap_or(&message), "at": at}));
         self.core().at(at);
         let changes = self.core().sent(&message);

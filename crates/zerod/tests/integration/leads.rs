@@ -836,6 +836,21 @@ async fn a_session_read_back_keeps_its_messages_ids_and_a_stopped_replys_words()
     until(&w.daemon, &lead, |c| c.attention() != Attention::Working).await;
     w.daemon.send(&lead, zerod::session::Message::text("a third"), zerod::session::ModelChoice::default()).await.unwrap();
     seen.said("user", 3).await;
+    // A third reply: its first block finished, the next one begun, and then no end at all before the user writes
+    // again (the process lives on). Those words are all there is of it.
+    let at = |index: u64, kind: &str, more: serde_json::Value| {
+        let mut event = json!({"type": kind, "index": index});
+        event.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+        json!({"type": "stream_event", "api_message_id": "m3", "event": event})
+    };
+    seen.say(at(0, "content_block_start", json!({"content_block": {"type": "text", "text": ""}})));
+    seen.say(at(0, "content_block_delta", json!({"delta": {"type": "text_delta", "text": "First."}})));
+    seen.say(json!({"type": "assistant", "message": {"id": "m3", "role": "assistant", "content": [{"type": "text", "text": "First."}]}}));
+    seen.say(at(0, "content_block_stop", json!({})));
+    seen.say(at(1, "content_block_start", json!({"content_block": {"type": "text", "text": ""}})));
+    seen.say(at(1, "content_block_delta", json!({"delta": {"type": "text_delta", "text": "Second, cut"}})));
+    w.daemon.send(&lead, zerod::session::Message::text("a fourth"), zerod::session::ModelChoice::default()).await.unwrap();
+    seen.said("user", 4).await;
     let shape = |c: &Conversation| -> Vec<(String, String)> {
         c.items
             .iter()
@@ -847,7 +862,8 @@ async fn a_session_read_back_keeps_its_messages_ids_and_a_stopped_replys_words()
             .collect()
     };
     let live = shape(&w.daemon.get(&lead).unwrap());
-    assert_eq!(live.iter().filter(|(id, _)| id.starts_with("user-")).count(), 3, "{live:?}");
+    assert_eq!(live.iter().filter(|(id, _)| id.starts_with("user-")).count(), 4, "{live:?}");
+    assert!(live.iter().any(|(_, text)| text == "Second, cut"), "{live:?}");
     assert!(live.iter().any(|(_, text)| text == "A slow reply: word1 word2"), "{live:?}");
 
     let again = Daemon::open(&w.home, runtime(w.claude.clone())).unwrap();
