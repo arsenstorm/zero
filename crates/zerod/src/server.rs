@@ -71,6 +71,9 @@ struct Request {
     /// Seconds.
     timeout: Option<u64>,
     command: Option<String>,
+    /// Made by a task for itself, on the agents' socket (connection.rs `as_agent`): never read from the request.
+    #[serde(skip)]
+    task: bool,
     minutes: Option<u64>,
     force: Option<bool>,
     /// What kind of storage `storageClear` clears; any value, so another op's `kind` never fails to parse.

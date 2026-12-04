@@ -680,3 +680,28 @@ fn write_profile() {
     };
     std::fs::write(out, profile(&places, permissions)).unwrap();
 }
+
+/// A command zerod runs on a task's word (`zero watch <command>`) is under the task's profile, as the task's own
+/// commands are: it reads nothing of Zero's, and what it prints is all the task is told. An Unrestricted task's has
+/// Unrestricted's limits, not none: it writes where the user can, and Zero's folder stays refused.
+#[test]
+fn a_tasks_watch_runs_under_the_tasks_profile() {
+    for (name, permissions) in [("wa", Permissions::Auto), ("wu", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let run = |command: &str| {
+            let argv = zerod::process::shell_command(command, Some(&w.file));
+            let mut started = Command::new(&argv[0]);
+            started.args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).env("CLAUDE_CONFIG_DIR", &w.own);
+            started.env_remove("CLAUDE_CODE_OAUTH_TOKEN").env_remove("ANTHROPIC_API_KEY");
+            started.output().unwrap()
+        };
+        let code = run(&format!("cat '{}'", w.beside.join("code").display()));
+        let printed = String::from_utf8_lossy(&code.stdout).to_string() + &String::from_utf8_lossy(&code.stderr);
+        assert!(!code.status.success() && !printed.contains("123456"), "{name}: a watch read the pairing code: {printed}");
+        assert!(printed.contains("Operation not permitted"), "{name}: and it says it was refused: {printed}");
+        assert!(run("echo fine > in-the-task.txt && cat in-the-task.txt").status.success(), "{name}: its own folder is its own");
+        let outside = w.home.join(".config/tool/state");
+        let wrote = run(&format!("mkdir -p '{0}' && echo x > '{0}/file'", outside.display())).status.success();
+        assert_eq!(wrote, permissions == Permissions::Unrestricted, "{name}: a write outside the task's folder");
+    }
+}

@@ -126,3 +126,32 @@ fn two_daemons_started_at_once_on_one_home_leave_one_running() {
     assert!(other.try_wait().unwrap().is_none(), "the other keeps running");
     other.kill().unwrap();
 }
+
+/// What zerod runs on a task's word (`zero watch <command>`, a browser review) runs as the task's agent does: under
+/// the task's own profile, by its permissions. zerod is under none, so run plainly the command reads what the
+/// profile refuses the task (Zero's folder, its pairing code) and tells the task what it printed. A watch the user
+/// starts from their own terminal is theirs, and runs as before; so does one for a task with no profile.
+#[test]
+fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
+    use zerod::model::{Conversation, Permissions, Provider};
+    let task = |provider, permissions| Conversation { permissions, ..Conversation::new("s1", provider, "/work/project") };
+    let limits = zerod::process::limits_of;
+    assert_eq!(limits(&task(Provider::Claude, Permissions::Auto), true), Some(Permissions::Auto));
+    assert_eq!(
+        limits(&task(Provider::Claude, Permissions::Unrestricted), true),
+        Some(Permissions::Unrestricted),
+        "its own limits, not none"
+    );
+    assert_eq!(limits(&task(Provider::Claude, Permissions::Auto), false), None, "the user's own watch, from their terminal");
+    assert_eq!(limits(&task(Provider::Codex, Permissions::Auto), true), None, "a task that has no profile");
+
+    // Under a profile, the command is started by sandbox-exec with that profile's file, after the user's shell set-up.
+    let profile = std::path::Path::new("/tmp/zero test/agent.sb");
+    let wrapped = zerod::process::shell_command("cat ~/.zero/code", Some(profile));
+    assert!(wrapped.iter().any(|part| part.contains("exec /usr/bin/sandbox-exec")), "{wrapped:?}");
+    assert!(wrapped.iter().any(|part| part == "/tmp/zero test/agent.sb"), "{wrapped:?}");
+    assert_eq!(wrapped.last().map(String::as_str), Some("cat ~/.zero/code"), "the command whole, as one argument");
+    let plain = zerod::process::shell_command("cat ~/.zero/code", None);
+    assert!(!plain.iter().any(|part| part.contains("sandbox-exec")), "{plain:?}");
+    assert_eq!(plain.last().map(String::as_str), Some("cat ~/.zero/code"));
+}

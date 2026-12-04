@@ -117,7 +117,7 @@ async fn a_leads_word_reaches_its_working_worker_mid_turn() {
 async fn a_watched_command_wakes_its_session_with_how_it_ended() {
     let w = world("events-watch");
     let (id, seen) = idle_claude(&w).await;
-    w.daemon.watch(&id, "echo checks done; echo all green; exit 3").unwrap();
+    w.daemon.watch(&id, "echo checks done; echo all green; exit 3", false).unwrap();
     let words = seen.said("user", 2).await[1]["message"]["content"].as_str().unwrap().to_string();
     assert!(
         words.starts_with("<!-- from: zero -->\n`echo checks done; echo all green; exit 3` finished with exit 3"),
@@ -130,7 +130,7 @@ async fn a_watched_command_wakes_its_session_with_how_it_ended() {
 async fn a_watched_command_runs_in_the_sessions_folder() {
     let w = world("events-watch-cwd");
     let (id, seen) = idle_claude(&w).await;
-    w.daemon.watch(&id, "pwd -P").unwrap();
+    w.daemon.watch(&id, "pwd -P", true).unwrap();
     let words = seen.said("user", 2).await[1]["message"]["content"].as_str().unwrap().to_string();
     assert!(words.contains(w.project.canonicalize().unwrap().to_str().unwrap()), "{words}");
 }

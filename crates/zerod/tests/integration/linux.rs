@@ -55,7 +55,7 @@ fn agents_and_commands_start_in_the_accounts_own_login_shell() {
 #[tokio::test]
 async fn a_command_run_for_a_task_gives_its_own_output_and_exit_code_only() {
     let dir = temp_dir("linux-run");
-    assert_eq!(zerod::process::run("echo hi; exit 3", &dir, "s1").await, (Some(3), "hi".to_string()));
+    assert_eq!(zerod::process::run("echo hi; exit 3", &dir, "s1", None).await, (Some(3), "hi".to_string()));
 }
 
 #[cfg(target_os = "macos")]

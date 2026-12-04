@@ -7,7 +7,9 @@ use super::{Request, Zerod, unknown};
 pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     match request.op.as_str() {
-        "watch" => daemon.watch(&request.session()?, request.command.as_deref().ok_or("Watch which command?")?).map(|_| Value::Null),
+        "watch" => {
+            daemon.watch(&request.session()?, request.command.as_deref().ok_or("Watch which command?")?, request.task).map(|_| Value::Null)
+        }
         "watchFile" => watch_file(zerod, &request),
         "watches" => Ok(json!(daemon.watches(request.session.as_deref()))),
         "unwatch" => daemon.unwatch(request.watch.as_ref().and_then(Value::as_str).ok_or("Which watch?")?).map(|_| Value::Null),

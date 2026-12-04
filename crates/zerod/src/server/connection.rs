@@ -119,6 +119,8 @@ const AGENT_OPS: &[&str] = &[
 /// itself.
 fn as_agent(daemon: &Daemon, task: &str, request: &mut super::Request) -> Result<(), String> {
     let outside = || "An agent acts on its own task and the workers under it only".to_string();
+    // What it has zerod run (a watch's command) runs within its own limits (process::limits_of).
+    request.task = true;
     match request.op.as_str() {
         op if !AGENT_OPS.contains(&op) => return Err(format!("{op} isn't one of the agents' ops: ask the user (zero ask)")),
         "notify" => {

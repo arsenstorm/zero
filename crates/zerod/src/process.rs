@@ -50,13 +50,33 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
     env
 }
 
-/// Runs `command` to its end through the same login shell and environment as the session's agent, in `cwd`: its exit
-/// code (None if it was killed) and the end of what it printed, stdout and stderr together.
-pub async fn run(command: &str, cwd: &Path, id: &str) -> (Option<i32>, String) {
+/// The limits a command run for `conversation` has: its own profile's (by its permissions) when a task asked for
+/// it (`from_task`: the agents' socket, a tool of the task's), as its agent has; none for the user's own (a watch
+/// from their terminal), nor for a task whose agent runs under no profile (only Claude's do, seatbelt.rs).
+pub fn limits_of(conversation: &crate::model::Conversation, from_task: bool) -> Option<crate::model::Permissions> {
+    (from_task && conversation.provider == crate::model::Provider::Claude).then_some(conversation.permissions)
+}
+
+/// The command line for `command`: through the user's login shell, and under `profile` (a task's, seatbelt.rs) when
+/// there is one, as that task's agent is started.
+pub fn shell_command(command: &str, profile: Option<&Path>) -> Vec<String> {
     let (program, flags) = crate::adapter::shell();
-    let mut shell = Command::new(program);
+    match profile {
+        Some(file) => crate::seatbelt::wrapped(file, &[program, "-c", command]),
+        None => [program, flags, command].map(String::from).to_vec(),
+    }
+}
+
+/// Runs `command` to its end through the same login shell and environment as the session's agent, in `cwd`: its exit
+/// code (None if it was killed) and the end of what it printed, stdout and stderr together. With `limits`
+/// (`limits_of`), under that task's profile where this zerod has profiles: zerod itself is under none, and a command
+/// a task names would otherwise read and do what the task may not.
+pub async fn run(command: &str, cwd: &Path, id: &str, limits: Option<crate::model::Permissions>) -> (Option<i32>, String) {
+    let profile = limits.and_then(crate::seatbelt::profile_for);
+    let argv = shell_command(command, profile.as_deref());
+    let mut shell = Command::new(&argv[0]);
     shell
-        .args([flags, command])
+        .args(&argv[1..])
         .current_dir(cwd)
         .env_clear()
         .envs(environment(std::env::vars(), id))

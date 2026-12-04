@@ -168,6 +168,8 @@ async fn review(zerod: &Zerod, conversation: &crate::model::Conversation, tool: 
         &crate::browser::review_command(conversation.provider, &prompt),
         std::path::Path::new(&conversation.cwd),
         &conversation.id,
+        // Asked for by the task (its browser tool), in the task's folder: within the task's limits.
+        crate::process::limits_of(conversation, true),
     )
     .await;
     match crate::browser::verdict(&printed) {

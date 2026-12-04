@@ -17,12 +17,14 @@ impl Daemon {
     }
 
     /// Runs `command` in the session's folder and, when it ends, tells the session how: "wake me when CI finishes"
-    /// without a polling loop.
-    pub fn watch(&self, id: &str, command: &str) -> Result<(), String> {
-        let cwd = PathBuf::from(self.get(id).ok_or_else(|| format!("No session {id}"))?.cwd);
+    /// without a polling loop. Asked by the task itself (`from_task`), it runs under the task's own profile, as
+    /// anything else the task runs (process::limits_of); the user's own watch for it runs as theirs.
+    pub fn watch(&self, id: &str, command: &str, from_task: bool) -> Result<(), String> {
+        let conversation = self.get(id).ok_or_else(|| format!("No session {id}"))?;
+        let (cwd, limits) = (PathBuf::from(&conversation.cwd), process::limits_of(&conversation, from_task));
         let (me, id, command) = (self.me.clone(), id.to_string(), command.to_string());
         tokio::spawn(async move {
-            let (code, printed) = process::run(&command, &cwd, &id).await;
+            let (code, printed) = process::run(&command, &cwd, &id, limits).await;
             let how = code.map(|c| format!("with exit {c}")).unwrap_or_else(|| "when it was stopped".into());
             let words = if printed.is_empty() {
                 format!("`{command}` finished {how} and printed nothing.")

@@ -279,6 +279,11 @@ pub fn on() -> bool {
     crate::own::STANDALONE && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
 }
 
+/// The profile's file for a task with `permissions`, written fresh; none where this zerod starts no agent under one.
+pub fn profile_for(permissions: Permissions) -> Option<PathBuf> {
+    standalone_profile(permissions)
+}
+
 fn standalone_profile(permissions: Permissions) -> Option<PathBuf> {
     if !on() {
         return None;
