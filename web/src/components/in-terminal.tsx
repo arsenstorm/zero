@@ -49,6 +49,7 @@ export function ContinueRow({
     <DropdownMenuItem onClick={act(`open it in ${name}`, "openTerminal")}>
       <Icon name="terminal" />
       Continue in {name}
+      {relayed ? " on Zero's machine" : ""}
     </DropdownMenuItem>
   ) : null;
 }

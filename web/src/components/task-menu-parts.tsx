@@ -136,8 +136,10 @@ export function TaskItems({
   }, [id]);
 
   // "Open in": the apps on zerod's machine its folder opens in. A window opens there, so only zerod's own page offers
-  // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts).
-  const relayed = useZero((s) => fenced(s.relayed));
+  // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts). With
+  // parity the console offers it too, saying where it opens.
+  const away = useZero((s) => s.relayed) ?? false;
+  const relayed = fenced(away);
   const places = openOrder(
     use(relayed || row?.device ? none : openTargets(id)),
     lastOpenIn()
@@ -406,7 +408,13 @@ export function TaskItems({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenuSub>
-      <OpenInItems fail={fail} id={id} path={path} places={places} />
+      <OpenInItems
+        away={away}
+        fail={fail}
+        id={id}
+        path={path}
+        places={places}
+      />
       <ContinueRow act={act} id={id} />
       <DropdownMenuSeparator />
       {!worker && (
@@ -599,7 +607,9 @@ function OpenInItems({
   places,
   path,
   fail,
+  away,
 }: {
+  away: boolean;
   id: string;
   places: OpenTarget[];
   path?: string;
@@ -613,7 +623,7 @@ function OpenInItems({
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
         <Icon name="folder" />
-        Open in
+        {away ? "Open on Zero's machine" : "Open in"}
       </DropdownMenuSubTrigger>
       <DropdownMenuContent align="start" side="right" sideOffset={4}>
         {places.map((t) => (
