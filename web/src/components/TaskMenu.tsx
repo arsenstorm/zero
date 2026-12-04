@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, type ReactElement, type ReactNode, type RefObject, Suspense, useRef, useState } from "react";
+import { cloneElement, lazy, type ReactElement, type ReactNode, type RefObject, Suspense, useRef, useState } from "react";
 import { copy } from "../lib/copy";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
@@ -7,12 +7,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Icon } from "./ui/icon";
 import { primary } from "./ui/look";
 
-// The items and their dialogs (TaskMenuParts.tsx) come when a menu first opens, read ahead once the page is idle so
-// the first open draws them at once.
+// The items and their dialogs (TaskMenuParts.tsx) are out of the first load, and read before a menu can open, so its
+// first open draws them with its surface: once the page is idle after its first paint, and as the pointer or the
+// focus comes to a row or its ⋯, or a button goes down on one (`ahead`).
 const parts = () => import("./TaskMenuParts");
+const ahead = () => void parts();
+const reads = { onPointerOverCapture: ahead, onFocusCapture: ahead, onPointerDownCapture: ahead };
 const TaskItems = lazy(() => parts().then((m) => ({ default: m.TaskItems })));
 const TaskDialogs = lazy(() => parts().then((m) => ({ default: m.TaskDialogs })));
-if (typeof window !== "undefined") setTimeout(parts, 3000);
+if (typeof window !== "undefined") (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1)))(ahead);
 
 export type Asking = { kind: "archive" | "rename" | "restart" | "pair" } | { kind: "move"; to: { path: string; name: string; files: number } };
 export type Ask = (asking: Asking) => void;
@@ -30,6 +33,7 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
           ref={more}
           aria-label="More"
           title="More"
+          {...reads}
           className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
         >
           <Icon name="dots" className="size-[18px] md:size-[15px]" />
@@ -48,7 +52,7 @@ export function TaskRowMenu({ id, name, workers = 0, children }: { id: string; n
   const dialogs = useTaskDialogs(id, name, workers);
   return (
     <>
-      <RowMenu items={dialogs.items}>{children}</RowMenu>
+      <RowMenu items={dialogs.items}>{cloneElement(children, reads)}</RowMenu>
       {dialogs.shown}
     </>
   );
