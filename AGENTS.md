@@ -36,8 +36,8 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
 - Zero's browser_ tools work in the one Chrome the user has open: browser_tabs first, reuse the task's tab, open a tab
   only if it has none, close the tabs it opened; never a new window, another Chrome instance or profile.
 - Before installing: `cargo test -p zerod`, `cargo clippy -p zerod --all-targets` (clean), `swift test --package-path apps/macos`.
-- Where the cut was made (`scripts/switch-to-beta.sh`: `~/.zero-old` exists), Zero is the daemon `make beta` builds:
-  `sh scripts/install-beta.sh build-beta`, then `echo '{"op":"restart"}' | nc -U ~/.zero/zerod.sock`. `make install`
+- Where the cut was made (`scripts/switch-to-beta.sh`: `~/.zero-old` exists), Zero is the daemon `make standalone` builds:
+  `sh scripts/install-zerod.sh build-beta`, then `echo '{"op":"restart"}' | nc -U ~/.zero/zerod.sock`. `make install`
   refuses there: the Mac app is retired, and its zerod would start on the new Zero's folder. The rest of this item is
   for a Mac that still runs the app.
 - `make install` builds, installs `/Applications/Zero.app` and reopens it where the user was (their drafts are kept).

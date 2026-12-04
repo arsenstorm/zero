@@ -1,5 +1,5 @@
 // The link build's pair links (job 4): a relay is taken only as wss:// with a relay id, and loopback comes first.
-// Run: bun test apps/chrome-beta
+// Run: bun test apps/chrome-link
 
 import { expect, test } from "bun:test";
 import { addresses, parseLink } from "./pairing.js";

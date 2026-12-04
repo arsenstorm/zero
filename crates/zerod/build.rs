@@ -14,11 +14,13 @@ fn main() {
     // Only a standalone build watches web/dist: any other never rebuilds for the UI.
     if std::env::var_os("CARGO_FEATURE_STANDALONE").is_some() {
         println!("cargo:rerun-if-changed={}", dist.display());
-        // A standalone with no pages serves nothing: one built for running (release, `make beta`) is refused. A
+        // A standalone with no pages serves nothing: one built for running (release, `make standalone`) is refused. A
         // check's (debug) is told, as its tests and `--web DIR` runs don't need them.
         if !dist.join("index.html").is_file() {
-            let said =
-                format!("{} has no index.html: build the web UI first (`cd web && bun run build`), or run `make beta`", dist.display());
+            let said = format!(
+                "{} has no index.html: build the web UI first (`cd web && bun run build`), or run `make standalone`",
+                dist.display()
+            );
             if std::env::var("PROFILE").as_deref() == Ok("release") {
                 panic!("zerod: {said}");
             }
@@ -39,11 +41,11 @@ fn main() {
     extension();
 }
 
-/// Zero for Chrome's link build, zipped by apps/chrome-beta/build.sh (`make beta` runs it): built into a standalone zerod,
+/// Zero for Chrome's link build, zipped by apps/chrome-link/build.sh (`make standalone` runs it): built into a standalone zerod,
 /// which hands it to a paired page (browser.rs, `extensionZip`). Its version is the link manifest's, in every build.
 fn extension() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
-    let manifest = root.join("apps/chrome-beta/manifest.json");
+    let manifest = root.join("apps/chrome-link/manifest.json");
     println!("cargo:rerun-if-changed={}", manifest.display());
     let text = std::fs::read_to_string(&manifest).unwrap_or_default();
     let version = text.split("\"version\"").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or_default();

@@ -602,7 +602,7 @@ says (case doesn't matter):
 ## Starting it for the checks
 
 ```sh
-make beta        # builds build-beta/zero-beta, with web/dist built in (run bun run build in web/ first)
+make standalone        # builds build-beta/zero-beta, with web/dist built in (run bun run build in web/ first)
 build-beta/zero-beta serve --fake-agent --port 47301 --web web/dist \
   --home build-beta/e2e/zerod --socket build-beta/e2e/zerod.sock --cli-socket build-beta/e2e/zero.sock \
   --code-file build-beta/e2e/code

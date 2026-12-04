@@ -91,7 +91,7 @@ fn without_one_a_beta_codex_or_opencode_agent_reaches_no_zero() {
     assert!(!ran && !said.contains("installed"), "refused, never the installed one: {said}");
 }
 
-/// scripts/install-beta.sh in a HOME of its own: the builds go into ~/.local/share/zero as `zerod` and `bin/zero`,
+/// scripts/install-zerod.sh in a HOME of its own: the builds go into ~/.local/share/zero as `zerod` and `bin/zero`,
 /// with `zerod` linked from ~/.local/bin. Another Zero's `zero` there stays (the cut moves it); a free one, or the
 /// link an install before made, is linked. A build from before the rename (it names ~/.zero-beta) is refused.
 #[test]
@@ -101,7 +101,7 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     program(&built.join("zero-beta"), "daemon");
     program(&built.join("bin/zero"), "source");
     program(&home.join(".local/bin/zero"), "installed");
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-beta.sh");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-zerod.sh");
     let install = || {
         let output = std::process::Command::new("/bin/sh")
             .arg(&script)
@@ -134,7 +134,7 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     assert!(!ok && said.contains("before the rename") && run(&share.join("zerod")) == "daemon", "{said}");
 }
 
-/// scripts/publish-beta-web.sh puts a built web/dist beside zero-beta (web::published): its assets kept for the two
+/// scripts/publish-web.sh puts a built web/dist beside zerod (web::published): its assets kept for the two
 /// publishes before, older ones pruned; a folder with no index.html refused. Installing a new zero-beta removes it, so
 /// an older page never shadows the one built in.
 #[test]
@@ -165,7 +165,7 @@ fn a_published_page_keeps_two_publishes_of_assets_and_an_install_removes_it() {
         dist
     };
     for name in ["aaa", "bbb", "ccc", "ddd"] {
-        let (ok, said) = run("publish-beta-web.sh", &build(name));
+        let (ok, said) = run("publish-web.sh", &build(name));
         assert!(ok, "{said}");
         assert!(said.contains(&format!("assets/index-{name}.js")), "it says the page's asset: {said}");
         assert!(std::fs::read_to_string(web.join("index.html")).unwrap().contains(name));
@@ -185,14 +185,14 @@ fn a_published_page_keeps_two_publishes_of_assets_and_an_install_removes_it() {
 
     let unbuilt = home.join("dist-unbuilt");
     std::fs::create_dir_all(unbuilt.join("assets")).unwrap();
-    let (ok, said) = run("publish-beta-web.sh", &unbuilt);
+    let (ok, said) = run("publish-web.sh", &unbuilt);
     assert!(!ok && said.contains("index.html"), "{said}");
     assert!(std::fs::read_to_string(web.join("index.html")).unwrap().contains("ddd"), "a refusal changes nothing");
 
     let built = home.join("build-beta");
     program(&built.join("zero-beta"), "beta");
     program(&built.join("bin/zero"), "source");
-    let (ok, said) = run("install-beta.sh", &built);
+    let (ok, said) = run("install-zerod.sh", &built);
     assert!(ok, "{said}");
     assert!(!web.exists(), "a new zerod serves its own page: {said}");
 }

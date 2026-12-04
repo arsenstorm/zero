@@ -1,6 +1,6 @@
 //! A browser through the relay (build-dev/web/remote.md): the standalone's tunnel on a relay of its own, a browser paired
 //! with a code made for one, Noise_XX from the browser's side, and what stays refused on that path. Run in both builds
-//! (`make beta-test` runs these too): in the standalone the tunnel starts only through `start_remote`.
+//! (`make standalone-test` runs these too): in the standalone the tunnel starts only through `start_remote`.
 
 use std::time::Duration;
 

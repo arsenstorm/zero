@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs Zero's daemon (`zerod`) and the Rust `zero` from a folder of builds. Not published; fetches nothing.
 #
-#   sh scripts/install-beta.sh DIR    DIR holds zero-<os>-<cpu> and zero-beta-<os>-<cpu> (os: linux|macos, cpu:
-#                                     arm64|x86_64), or is `make beta`'s build-beta (zero-beta, bin/zero)
+#   sh scripts/install-zerod.sh DIR    DIR holds zero-<os>-<cpu> and zero-beta-<os>-<cpu> (os: linux|macos, cpu:
+#                                     arm64|x86_64), or is `make standalone`'s build-beta (zero-beta, bin/zero)
 #
 # Puts them in ~/.local/share/zero (zerod, and bin/zero beside it, where zerod gives its agents their `zero`) and
 # links ~/.local/bin/zerod. It links ~/.local/bin/zero too, unless another Zero's `zero` is there (a Mac with the
@@ -11,7 +11,7 @@
 # For a test: BIN, SHARE, UNIT_DIR and SYSTEMCTL override where it writes and what it runs.
 set -eu
 
-from=${1:?usage: sh scripts/install-beta.sh DIR}
+from=${1:?usage: sh scripts/install-zerod.sh DIR}
 port=${ZERO_PORT:-47300}
 bin=${BIN:-$HOME/.local/bin}
 share=${SHARE:-$HOME/.local/share/zero}
@@ -19,39 +19,39 @@ share=${SHARE:-$HOME/.local/share/zero}
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=macos ;;
-  *) echo "install-beta.sh: $(uname -s) isn't supported (Linux and macOS are)" >&2; exit 1 ;;
+  *) echo "install-zerod.sh: $(uname -s) isn't supported (Linux and macOS are)" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   aarch64 | arm64) cpu=arm64 ;;
   x86_64 | amd64) cpu=x86_64 ;;
-  *) echo "install-beta.sh: $(uname -m) isn't supported (arm64 and x86_64 are)" >&2; exit 1 ;;
+  *) echo "install-zerod.sh: $(uname -m) isn't supported (arm64 and x86_64 are)" >&2; exit 1 ;;
 esac
-[ "$os-$cpu" = macos-x86_64 ] && { echo "install-beta.sh: no Intel Mac build yet" >&2; exit 1; }
+[ "$os-$cpu" = macos-x86_64 ] && { echo "install-zerod.sh: no Intel Mac build yet" >&2; exit 1; }
 
 if [ -f "$from/zero-beta" ] && [ -f "$from/bin/zero" ]; then
-  beta="$from/zero-beta" zero="$from/bin/zero"
+  zerod="$from/zero-beta" zero="$from/bin/zero"
 else
-  beta="$from/zero-beta-$os-$cpu" zero="$from/zero-$os-$cpu"
+  zerod="$from/zero-beta-$os-$cpu" zero="$from/zero-$os-$cpu"
 fi
-for file in "$beta" "$zero"; do
-  [ -f "$file" ] || { echo "install-beta.sh: $file is missing" >&2; exit 1; }
+for file in "$zerod" "$zero"; do
+  [ -f "$file" ] || { echo "install-zerod.sh: $file is missing" >&2; exit 1; }
 done
 
 mkdir -p "$bin" "$share/bin"
-# Through a temporary name, so a running zero-beta keeps its file until the rename.
+# Through a temporary name, so a running zerod keeps its file until the rename.
 put() {
   cp "$1" "$2.new"
   chmod 755 "$2.new"
   mv -f "$2.new" "$2"
 }
 # A build from before the rename keeps its data in another folder: installed under these names it would start empty.
-if grep -a -q '\.zero-beta' "$beta"; then
-  echo "install-beta.sh: $beta is a build from before the rename (it names ~/.zero-beta): build again" >&2
+if grep -a -q '\.zero-beta' "$zerod"; then
+  echo "install-zerod.sh: $zerod is a build from before the rename (it names ~/.zero-beta): build again" >&2
   exit 1
 fi
-put "$beta" "$share/zerod"
+put "$zerod" "$share/zerod"
 put "$zero" "$share/bin/zero"
-# A page published for an older build (publish-beta-web.sh) would shadow this one's own.
+# A page published for an older build (publish-web.sh) would shadow this one's own.
 rm -rf "$share/web"
 ln -sf "$share/zerod" "$bin/zerod"
 echo "Installed zerod and its zero in $share; $bin/zerod links to it"

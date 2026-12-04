@@ -47,7 +47,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         // The link extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
         "extensionZip" => {
-            let zip = crate::browser::EXTENSION_ZIP.ok_or("This Zero was built without its extension: build it with make beta")?;
+            let zip = crate::browser::EXTENSION_ZIP.ok_or("This Zero was built without its extension: build it with make standalone")?;
             let version = crate::browser::EXTENSION_VERSION;
             Ok(json!({
                 "name": format!("zero-chrome-{version}.zip"),

@@ -839,7 +839,7 @@ fn turns_from_before_counting_began_are_counted_from_the_transcripts_once() {
     assert_eq!(SignIns::open(&home).activity()["claude"], [(1_000, 2)].into(), "once: kept, and not counted again");
 }
 
-/// A standalone build's sign-ins (`make beta-test`).
+/// A standalone build's sign-ins (`make standalone-test`).
 #[cfg(feature = "standalone")]
 mod standalone {
     use super::*;

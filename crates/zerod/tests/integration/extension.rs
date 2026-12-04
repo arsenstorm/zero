@@ -615,7 +615,7 @@ async fn the_standalone_gives_its_extension_over_a_paired_link_and_tells_the_ext
             assert_eq!((&got["id"], &got["version"]), (&json!(zerod::browser::LINK_EXTENSION), &json!(zerod::browser::EXTENSION_VERSION)));
             assert_eq!(zerod::images::unbase64(got["data"].as_str().unwrap()).unwrap(), zip);
         }
-        None => assert!(got.as_ref().is_err_and(|e| e.contains("make beta")), "{got:?}"),
+        None => assert!(got.as_ref().is_err_and(|e| e.contains("make standalone")), "{got:?}"),
     }
     assert!(!zerod::browser::EXTENSION_VERSION.is_empty(), "the version comes from the link manifest");
 

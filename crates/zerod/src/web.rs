@@ -92,7 +92,7 @@ fn inside(folder: &Path, path: &str) -> Option<Vec<u8>> {
     file.starts_with(&root).then(|| std::fs::read(file).ok()).flatten()
 }
 
-/// Where a page is published for the standalone (scripts/publish-beta-web.sh): `web` beside its own binary, found from that
+/// Where a page is published for the standalone (scripts/publish-web.sh): `web` beside its own binary, found from that
 /// alone, so nothing a task or a request says points it elsewhere.
 pub fn published() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.join("web"))

@@ -96,7 +96,7 @@ run: install
 
 # Zero Dev (apps/macos/scripts/dev.sh): Zero built for testing beside the user's own, in build-dev/, with its own
 # zerod, state (~/.zero-dev) and Zero Browser; started in the background, never taking focus.
-# The web UI alone, with hot reload and no cargo: against the mock (web), or the installed zero-beta (web-live).
+# The web UI alone, with hot reload and no cargo: against the mock (web), or the installed zerod (web-live).
 web:
 	@web/dev.sh
 
@@ -119,24 +119,24 @@ e2e:
 gallery:
 	@mkdir -p build-dev && lockf -k build-dev/e2e.lock $(MACOS)/scripts/gallery.sh
 
-# zero-beta (build-dev/web/DIRECTION.md): the zerod that is Zero after the cut (scripts/switch-to-beta.sh), on ~/.zero,
+# The standalone (build-dev/web/DIRECTION.md): the zerod that is Zero since the cut (scripts/switch-to-beta.sh), on ~/.zero,
 # serving the web UI built into it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
-BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
+STANDALONE_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
 # Its agents' `zero`, built from source into build-beta/bin (own::agent_env): the installed one writes into ~/.zero.
-# The Rust one (crates/zero), so it builds wherever zero-beta does.
-# The web UI first: a release zero-beta without web/dist/index.html is refused (crates/zerod/build.rs). Then the beta
-# extension and its zip, which zero-beta builds in (build.rs) for its page to hand out.
-beta:
+# The Rust one (crates/zero), so it builds wherever zerod does.
+# The web UI first: a release standalone without web/dist/index.html is refused (crates/zerod/build.rs). Then the link
+# extension and its zip, which zerod builds in (build.rs) for its page to hand out.
+standalone:
 	cd web && bun run build
-	bash apps/chrome-beta/build.sh
-	$(BETA_CARGO) build --release -p zerod -p zero --features zerod/standalone
+	bash apps/chrome-link/build.sh
+	$(STANDALONE_CARGO) build --release -p zerod -p zero --features zerod/standalone
 	cp build-beta/cargo/release/zerod build-beta/zero-beta
 	mkdir -p build-beta/bin
 	cp build-beta/cargo/release/zero build-beta/bin/
 
 # A terminal's default of 256 open files is too few for the suite's daemons (each test starts one).
-beta-test:
-	ulimit -n 10240 2>/dev/null; $(BETA_CARGO) test -p zerod --features standalone
+standalone-test:
+	ulimit -n 10240 2>/dev/null; $(STANDALONE_CARGO) test -p zerod --features standalone
 
 # The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*.
 extension-test:
@@ -166,4 +166,4 @@ lint:
 	swift format lint --strict --recursive --parallel $(SWIFT_SOURCES)
 	bun run format:check
 
-.PHONY: web web-live build zerod bundle dmg slim install release run dev dev-stop e2e gallery beta beta-test extension-test test setup format lint
+.PHONY: web web-live build zerod bundle dmg slim install release run dev dev-stop e2e gallery standalone standalone-test extension-test test setup format lint

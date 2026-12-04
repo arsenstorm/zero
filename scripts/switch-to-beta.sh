@@ -11,7 +11,7 @@
 #   sh scripts/switch-to-beta.sh --back                                 everything back as before the cut
 #   sh scripts/switch-to-beta.sh --back --dry-run                       what --back would do
 #
-# --from: the builds to install (`make beta`'s build-beta, the default, or a folder install-beta.sh takes).
+# --from: the builds to install (`make standalone`'s build-beta, the default, or a folder install-zerod.sh takes).
 # --lead: a live lead of the retired Zero to carry into the new one with its history (copy-to-beta.py), beside the
 # pads, Later, loops and the git signing key. Refuses while either Zero has a turn running.
 # For a test: BIN, SHARE, OLD_SHARE, PLUGINS, BETA, WORK, OLD, AGENTS, APP, HOSTS, PORT, RELAY, LAUNCHCTL, OSASCRIPT,
@@ -279,7 +279,7 @@ fi
 [ -e "$old" ] && fail "$old is there already: a cut was made here, or its name is taken"
 [ -d "$work/zerod" ] || fail "$work isn't a Zero folder: nothing to retire"
 [ -d "$beta/zerod" ] || fail "$beta isn't zero-beta's folder: nothing to make Zero"
-[ -f "$from/zero-beta" ] && [ -f "$from/bin/zero" ] || fail "$from doesn't hold zero-beta and bin/zero: build with make beta, or name the folder with --from"
+[ -f "$from/zero-beta" ] && [ -f "$from/bin/zero" ] || fail "$from doesn't hold zero-beta and bin/zero: build with make standalone, or name the folder with --from"
 grep -a -q '\.zero-beta' "$from/zero-beta" && fail "$from/zero-beta is a build from before the rename (it names ~/.zero-beta): build again"
 for lead in $leads; do
   [ -f "$work/zerod/sessions/$lead/meta.json" ] || fail "$lead isn't a live task of the retired Zero"
@@ -476,7 +476,7 @@ if [ -L "$bin/zero-beta" ]; then keep "$bin/zero-beta"; rm -f "$bin/zero-beta"; 
 writes "$bin/zerod"
 writes "$share/zerod"
 writes "$share/bin/zero"
-BIN="$bin" SHARE="$share" sh "$here/install-beta.sh" "$from" >/dev/null || fail "the install from $from failed: run --back"
+BIN="$bin" SHARE="$share" sh "$here/install-zerod.sh" "$from" >/dev/null || fail "the install from $from failed: run --back"
 [ "$(readlink "$zero")" = "$share/bin/zero" ] || fail "$zero isn't the new zero: run --back"
 if [ -f "$agents/$beta_label.plist" ]; then keep "$agents/$beta_label.plist"; rm -f "$agents/$beta_label.plist"; fi
 mkdir -p "$agents"

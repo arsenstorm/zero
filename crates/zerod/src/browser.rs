@@ -17,9 +17,9 @@ use tokio::sync::{mpsc, oneshot};
 pub const HOST: &str = "dev.zero.browser";
 /// Zero for Chrome's id: fixed by the key in its manifest, so the host manifest can name it.
 pub const EXTENSION: &str = "giejnhcegjmbeifdjmgonopallmoahje";
-/// Zero for Chrome's link build's id (apps/chrome-beta/manifest.json's key): the one origin the standalone's `/link` takes.
+/// Zero for Chrome's link build's id (apps/chrome-link/manifest.json's key): the one origin the standalone's `/link` takes.
 pub const LINK_EXTENSION: &str = "jodbblimebolpomichflhefciboopife";
-/// The link extension's version (its manifest's), and its zip when the standalone was built with one (`make beta`).
+/// The link extension's version (its manifest's), and its zip when the standalone was built with one (`make standalone`).
 pub const EXTENSION_VERSION: &str = env!("ZERO_EXTENSION_VERSION");
 pub const EXTENSION_ZIP: Option<&[u8]> = include!(concat!(env!("OUT_DIR"), "/extension_zip.rs"));
 /// How long a call may take: a page that loads slowly, a wait of ten seconds, a batch of several.

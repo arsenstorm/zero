@@ -1,5 +1,5 @@
 //! The standalone (own.rs, web.rs, fake_agent.rs): the web bridge's pairing and its refusals, and the fake agent, in every
-//! build; the isolation itself only in a standalone build (`make beta-test`).
+//! build; the isolation itself only in a standalone build (`make standalone-test`).
 
 use std::sync::Arc;
 use std::time::Duration;

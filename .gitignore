@@ -23,5 +23,5 @@ apps/ios/Zero/Icons.xcassets/
 
 # Zero Dev's build and its runs (make dev, make e2e)
 build-dev/
-# zero-beta's build (make beta)
+# The standalone's build (make standalone)
 build-beta/
