@@ -96,3 +96,27 @@ test("a failed or limited turn's last message is not answered; stuck and limited
   expect(labelled("Blocked: no token")).toEqual(["Blocked", "no token"]);
   expect(labelled("The turn failed after a long while: see the log")).toEqual(["Error", "The turn failed after a long while: see the log"]);
 });
+
+test("a day before today is joined to its time with at; words before an ask stay out of the fold; a held event reads as given", async () => {
+  const { blocks, rightToLeft, stepWords, toolDetail } = await import("./timeline");
+  const now = new Date(2026, 11, 1, 23, 0).getTime();
+  expect(stamp(new Date(2026, 9, 7, 17, 39).getTime(), now, "en-US")).toBe("Oct 7 at 5:39 PM");
+  const item = (id: string, kind: object) => ({ id, kind, status: "done" }) as never;
+  const asked = blocks([
+    item("1", { type: "user", text: "Ship it" }), item("2", { type: "command", command: "ls", cwd: "/", output: "" }),
+    item("3", { type: "agent", text: "Two ways to do it.", finalAnswer: false }), item("4", { type: "agent", text: "[zero: asked ab12cd]", finalAnswer: true }),
+  ], false);
+  expect(asked.map((b) => (b.type === "work" ? `work:${b.items.length}` : `${b.type}:${b.item.id}`))).toEqual(["user:1", "work:1", "answer:3", "answer:4"]);
+  const held = blocks([
+    item("held-1", { type: "notice", text: "<!-- from: w1 -->\nWorker A finished: one", error: false }),
+    item("held-2", { type: "notice", text: "<!-- from: w2 -->\nWorker B finished: two", error: false }),
+    item("held-3", { type: "notice", text: "<!-- from: w3 -->\nWorker C finished: three", error: false }),
+    item("9", { type: "user", text: "<!-- from: w3 -->\nWorker C finished: three" }),
+  ], false);
+  expect(held.map((b) => b.type)).toEqual(["user", "user"]);
+  expect(held[0].type === "user" && held[0].item.kind.type === "user" && held[0].item.kind.text).toBe("<!-- from: w1 -->\nWorker A finished: one\n\n<!-- from: w2 -->\nWorker B finished: two");
+  expect(rightToLeft("- مرحبا")).toBe(true);
+  expect(rightToLeft("Hello مرحبا")).toBe(false);
+  expect(toolDetail('{"query":"a long question here","limit":5,"id":"ENG-9"}')).toBe("5 · ENG-9 · a long question here");
+  expect(stepWords(item("t", { type: "tool", name: "mcp__linear-server__get_issue", detail: '{"id":"ENG-9"}' }))).toEqual({ strong: "Linear · get issue", text: "ENG-9" });
+});

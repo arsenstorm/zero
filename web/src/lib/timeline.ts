@@ -17,14 +17,32 @@ export function blocks(items: Item[], working: boolean): Block[] {
     out.push({ type: "work", id: `work-${work[0].id}`, items: work, start: start ?? at(work[0]), end: end ?? at(work[work.length - 1]), live });
     work = [];
   };
-  for (const item of items) {
+  // The messages given to the agent: a held event (a paused task's) gives way to the later one it went in.
+  const given = items.flatMap((item, at) => (item.kind.type === "user" && from(item.kind.text) ? [{ at, text: item.kind.text }] : []));
+  for (const [index, original] of items.entries()) {
+    let item = original;
+    const words = heldWords(item);
+    if (words) {
+      if (given.some((g) => g.at > index && g.text.includes(words))) continue;
+      // Held events in a row are one message, as zerod joins them: one turn, a row per part.
+      const last = out.at(-1);
+      if (!work.length && last?.type === "user" && last.item.id.startsWith("held-") && last.item.kind.type === "user") {
+        out[out.length - 1] = { type: "user", item: { ...last.item, kind: { type: "user", text: `${last.item.kind.text}\n\n${words}` } } };
+        continue;
+      }
+      item = { ...item, kind: { type: "user", text: words } };
+    }
     const kind = item.kind;
     if (kind.type === "user") {
       flush(undefined, false);
       out.push({ type: "user", item });
       start = at(item);
     } else if (kind.type === "agent" && kind.finalAnswer) {
+      // Ending on an ask: the words just before it are the reasoning behind the question, shown in full above it
+      // rather than folded with the commands. Only words that are the work's last.
+      const before = /\[zero: asked[^\]]*\]\s*$/.test(kind.text) && work.at(-1)?.kind.type === "agent" ? work.pop() : undefined;
       flush(at(item), false);
+      if (before) out.push({ type: "answer", item: before });
       out.push({ type: "answer", item });
     } else if (kind.type === "notice" && !kind.error) {
       flush(at(item), false);
@@ -45,6 +63,47 @@ export function blocks(items: Item[], working: boolean): Block[] {
 }
 
 const at = (item: Item) => item.at ?? undefined;
+
+// An event zerod held for a paused task (send.rs `tell_as`): its words whole, as they'll be delivered, so it reads as
+// a given message does. A held notice without a from-line stays a notice.
+const heldWords = (item: Item) => (item.id.startsWith("held-") && item.kind.type === "notice" && !item.kind.error && from(item.kind.text) ? item.kind.text : null);
+
+// Whether words run right to left, by their first strong letter (the Mac's Bidi.rightToLeft).
+export const rightToLeft = (text: string) => /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u.test(text);
+
+// A step as one line, for the live turn's latest (the Mac's StepLine): what it is, on one line whatever its kind.
+// `strong`: its first words, drawn medium (a tool's name).
+export function stepWords(item: Item): { strong?: string; text: string; mono?: boolean } {
+  const k = item.kind;
+  const first = (text: string) => text.split("\n").find((l) => l.trim()) ?? "";
+  switch (k.type) {
+    case "command":
+      return k.description ? { text: k.description } : { text: `$ ${commandLine(k.command)}`, mono: true };
+    case "tool":
+      return { strong: toolName(k.name), text: toolDetail(k.detail) };
+    case "fileChange":
+      return { text: `Edited ${k.changes.map((c) => c.path.split("/").pop()).join(", ")}` };
+    case "table":
+      return { text: k.title || `A table of ${k.rows.length}` };
+    case "user":
+      return { text: first(from(k.text)?.text ?? k.text) };
+    default:
+      return { text: first(k.text) };
+  }
+}
+
+// A tool's arguments as words (the Mac's ToolNames.detail): a JSON object's values, shortest first (what it's about
+// before what it says); anything else as it is.
+export function toolDetail(raw: string) {
+  try {
+    const object = JSON.parse(raw);
+    if (!object || typeof object !== "object" || Array.isArray(object)) return raw;
+    const values = Object.values(object).flatMap((v) => (typeof v === "string" ? [v] : typeof v === "number" ? [String(v)] : Array.isArray(v) ? [v.join(", ")] : []));
+    return values.sort((a, b) => [...a].length - [...b].length).join(" · ");
+  } catch {
+    return raw;
+  }
+}
 
 // "2m 37s", "45s", "1h 3m" (the Mac's Took.length).
 export function lasted(seconds: number) {
@@ -87,18 +146,16 @@ function gistOf(prompt: string) {
   return kept[0].toUpperCase() + kept.slice(1) + (words.length > 5 ? "…" : "");
 }
 
-// When something happened, as the Mac's `When.stamp` says it: the time today, the day too before, the year once it
+// When something happened, as the Mac's `When.stamp` says it: the time today, the day too before ("Oct 7 at 5:39 PM"), the year once it
 // isn't this one; in the user's own clock and words.
 export function stamp(at: number, now = Date.now(), locale?: string) {
   const day = new Date(at);
   const today = new Date(now);
-  const options: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
-  if (day.toDateString() !== today.toDateString()) {
-    options.month = "short";
-    options.day = "numeric";
-    if (day.getFullYear() !== today.getFullYear()) options.year = "numeric";
-  }
-  return day.toLocaleString(locale, options);
+  const time = day.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  if (day.toDateString() === today.toDateString()) return time;
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  if (day.getFullYear() !== today.getFullYear()) options.year = "numeric";
+  return `${day.toLocaleDateString(locale, options)} at ${time}`;
 }
 
 // Zero's words to a task about one of its asks (inbox.rs `delivery`), read as the Mac's NoticeText does: written for
