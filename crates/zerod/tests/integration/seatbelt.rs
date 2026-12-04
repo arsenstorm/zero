@@ -735,6 +735,14 @@ fn a_task_reaches_no_opencode_service() {
             assert!(!runs(&w, &format!("cat '{}'", path.display())), "{name}: a task read {what}");
         }
         assert!(runs(&w, &format!("cat '{}'", h(".config/opencode/opencode.json").display())), "{name}: OpenCode's config");
+        for (what, path) in [("~/.cache", h(".cache/x")), ("~/.config", h(".config/opencode/x")), ("~/.local/state", h(".local/state/x"))] {
+            let link = format!("ln '{}' '{}' && cat '{}'", h(".config/opencode/service.json").display(), path.display(), path.display());
+            assert!(!runs(&w, &link), "{name}: a task read the service's password through a hard link in {what}");
+        }
+        for folder in [".local", ".local/state", ".local/state/opencode", ".config", ".config/opencode", ".cache", ".cache/opencode"] {
+            let moved = format!("mv '{0}' '{0}-moved' && cat '{0}-moved'/*/service.json '{0}-moved'/service.json", h(folder).display());
+            assert!(!runs(&w, &moved) && h(folder).exists(), "{name}: a task moved {folder} away");
+        }
         let program = h(".cache/opencode/bin/opencode-pty");
         assert!(!runs(&w, &format!("echo x > '{}'", program.display())), "{name}: a task replaced OpenCode's program");
         // The terminals' service listens in /tmp/opencode-pty-<uid>: a made-up uid, never the user's own.

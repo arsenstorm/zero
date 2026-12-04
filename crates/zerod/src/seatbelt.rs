@@ -186,15 +186,25 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     (deny file-read* file-write* (subpath {keychains}))))
 ; OpenCode's background service and its terminals' service run outside every profile, for whoever has their password,
 ; token or socket: none of them is a task's, Unrestricted or not. Nor are the programs OpenCode downloads and runs later
-; outside. Last, so no allow above opens them.
-(deny file-read* file-write* (literal {opencode_service}) (literal {opencode_config_service}) (subpath {opencode_pty}))
-(deny file-write* (subpath {opencode_bin}) (regex #"^/private/tmp/opencode-pty-[0-9]+(/|$)"))
+; outside. Last, so no allow above opens them. Not by another name either: no hard link or clone of them, and the folders
+; they're in stay where they are (one moved away takes its files out from under these paths).
+(deny file-read* file-write* file-link file-clone (literal {opencode_service}) (literal {opencode_config_service}) (subpath {opencode_pty}))
+(deny file-write* (subpath {opencode_bin}) (regex #"^/private/tmp/opencode-pty-[0-9]+(/|$)")
+  (literal {local}) (literal {local_state}) (literal {opencode_state}) (literal {config}) (literal {opencode_config})
+  (literal {cache}) (literal {opencode_cache}))
 (deny network-outbound (remote unix-socket (path-regex #"^(/private)?/tmp/opencode-pty-[0-9]+/")))
 "#,
         opencode_service = at(".local/state/opencode/service.json"),
         opencode_config_service = at(".config/opencode/service.json"),
         opencode_pty = at(".local/state/opencode/pty"),
         opencode_bin = at(".cache/opencode/bin"),
+        local = at(".local"),
+        local_state = at(".local/state"),
+        opencode_state = at(".local/state/opencode"),
+        config = at(".config"),
+        opencode_config = at(".config/opencode"),
+        cache = at(".cache"),
+        opencode_cache = at(".cache/opencode"),
         git_key = in_git("git-signing-key"),
         git_key_pub = in_git("git-signing-key.pub"),
         git_hooks = in_git("git-hooks"),
