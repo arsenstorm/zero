@@ -535,9 +535,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             known.lock().unwrap().clear();
             opened.lock().unwrap().clear();
-            let lazy = request.lazy.unwrap_or(false);
             // A page that asks for it follows only the tasks it opened; the rest it hears of as a Mac's link does.
             let quiet = (request.summaries == Some(true)).then(|| opened.clone());
+            // Which makes it lazy too: with every task's snapshot up front each would be known, and followed anyway.
+            let lazy = request.lazy.unwrap_or(false) || quiet.is_some();
             let events = zerod.daemon.subscribe();
             subscription = Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone(), quiet)));
             let macs = request.macs == Some(true);

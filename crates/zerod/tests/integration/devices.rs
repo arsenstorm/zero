@@ -606,7 +606,9 @@ async fn a_page_follows_the_tasks_it_opened_and_hears_only_a_summary_of_the_rest
     let (socket, _, _, daemon) = serve_at(temp_dir("devices-summaries")).await;
     add(&socket, "cGFnZQ==", "work").await;
     let mut page = Client::device(&socket, "cGFnZQ==").await;
-    page.call(json!({"op": "subscribe", "lazy": true, "summaries": true})).await.unwrap();
+    // `summaries` alone: it is lazy by that (no snapshot of every task up front, which would make each one followed).
+    page.call(json!({"op": "subscribe", "summaries": true})).await.unwrap();
+    assert!(!page.seen.iter().any(|line| line.contains("\"event\":\"session\"")), "no snapshot up front: {:?}", page.seen);
     let cwd = socket.parent().unwrap().to_str().unwrap().to_string();
     let id = daemon.start(zerod::model::Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(cwd), ..Default::default() }).unwrap();
     let session = daemon.session(&id).unwrap();
