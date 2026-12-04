@@ -266,7 +266,8 @@ function PadCard({ pad, folders, withFolder, look }: { pad: PadSummary; folders:
           params={{ id: pad.id }}
           aria-label={name}
           // Only while the pointer's on it: the page shows it in its first frame.
-          onMouseEnter={() => (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => readAhead.set(pad.id, got), () => {})}
+          // Once a card: its page reads it again as it opens, so a pass of the pointer over the grid is a read each, not one a pass.
+          onMouseEnter={() => readAhead.has(pad.id) || (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => readAhead.set(pad.id, got), () => {})}
           // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
           onDragStart={(e) => {
             e.dataTransfer.clearData();
