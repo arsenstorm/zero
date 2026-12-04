@@ -48,6 +48,12 @@ export const Route = createRootRoute({
         content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
       { name: "color-scheme", content: "light dark" },
+      // iOS underlines what it takes for an e-mail, a phone number, an address or a date in plain text (the account
+      // page's "Signed in" and its e-mail): none of it is a link here.
+      {
+        name: "format-detection",
+        content: "telephone=no, email=no, address=no, date=no",
+      },
       { title: "Zero" },
     ],
     links: [{ rel: "stylesheet", href: css }],
