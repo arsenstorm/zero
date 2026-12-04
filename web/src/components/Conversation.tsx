@@ -348,7 +348,7 @@ export function Conversation({
     }
     const idle =
       window.requestIdleCallback ??
-      ((idle: () => void) => setTimeout(idle, 2000));
+      ((run: () => void) => setTimeout(run, 2000));
     idle(readAhead);
   }, [edits]);
   // A task's page left: it keeps only its newest page.
