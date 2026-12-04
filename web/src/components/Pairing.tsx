@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
+  type ChangeEvent,
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -201,7 +203,7 @@ function JoinWords({ email, none }: { email?: string; none?: boolean }) {
 
 function PasteLink({ cant }: { cant: boolean }) {
   const [wrong, setWrong] = useState(false);
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const submit = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = String(new FormData(event.currentTarget).get("link") ?? "")
       .trim()
@@ -211,7 +213,8 @@ function PasteLink({ cant }: { cant: boolean }) {
     }
     location.hash = query;
     location.reload();
-  }
+  }, []);
+  const typed = useCallback(() => setWrong(false), []);
   return (
     <form className="flex flex-col gap-2" onSubmit={submit}>
       <div className="flex gap-2">
@@ -223,7 +226,7 @@ function PasteLink({ cant }: { cant: boolean }) {
           className={`${field} min-w-0 flex-1 font-mono`}
           disabled={cant}
           name="link"
-          onChange={() => setWrong(false)}
+          onChange={typed}
           placeholder="zero://pair?relay=…"
           required
           spellCheck={false}
@@ -269,23 +272,30 @@ function WithCode() {
       .then(setAgain, () => undefined);
   }, []);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!code.trim() || pairing) {
-      return;
-    }
-    setPairing(true);
-    setError(null);
-    try {
-      await zero.pair(code);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      // The wrong code selected: the next one typed takes its place.
-      input.current?.select();
-    } finally {
-      setPairing(false);
-    }
-  }
+  const submit = useCallback(
+    async (event: FormEvent) => {
+      event.preventDefault();
+      if (!code.trim() || pairing) {
+        return;
+      }
+      setPairing(true);
+      setError(null);
+      try {
+        await zero.pair(code);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        // The wrong code selected: the next one typed takes its place.
+        input.current?.select();
+      } finally {
+        setPairing(false);
+      }
+    },
+    [code, pairing]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setCode(e.target.value),
+    []
+  );
 
   return (
     <main className="bg-page flex min-h-dvh items-center justify-center px-6">
@@ -314,7 +324,7 @@ function WithCode() {
             id="code"
             inputMode="numeric"
             name="code"
-            onChange={(e) => setCode(e.target.value)}
+            onChange={type}
             placeholder="000 000"
             ref={input}
             spellCheck={false}
@@ -362,6 +372,17 @@ function WithCode() {
 
 function Command({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
+  const copyIt = useCallback(
+    () =>
+      navigator.clipboard
+        ?.writeText(text)
+        .then(() => {
+          setCopied(true);
+          return setTimeout(() => setCopied(false), 1500);
+        })
+        .catch(() => undefined),
+    [text]
+  );
   return (
     <div className="bg-raised ring-line flex items-center gap-1 rounded-lg py-1 pr-1 pl-3 ring-1">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
@@ -371,15 +392,7 @@ function Command({ text, label }: { text: string; label: string }) {
       <button
         aria-label={label}
         className="text-muted hover:bg-hover hover:text-ink relative flex size-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-1.5 md:after:hidden"
-        onClick={() =>
-          navigator.clipboard
-            ?.writeText(text)
-            .then(() => {
-              setCopied(true);
-              return setTimeout(() => setCopied(false), 1500);
-            })
-            .catch(() => undefined)
-        }
+        onClick={copyIt}
         title={copied ? "Copied" : "Copy"}
         type="button"
       >

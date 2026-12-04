@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type ChangeEvent, type FormEvent, useCallback, useState } from "react";
 import { useZero, type Workspace, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
@@ -18,71 +18,108 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
   const workspaces = useZero((s) => s.workspaces);
   const [editing, setEditing] = useState<Workspace | null>(null);
   const [deleting, setDeleting] = useState<Workspace | null>(null);
-  const run = (what: string, work: Promise<unknown>) =>
-    work.then(
-      () => fail(null),
-      (e: Error) => fail(`Zero couldn't ${what}: ${e.message}`)
-    );
-  const move = (at: number, by: number) => {
-    const order = workspaces.map((w) => w.id);
-    [order[at], order[at + by]] = [order[at + by], order[at]];
-    run("move it", zero.reorderWorkspaces(order));
-  };
-  const items = (w: Workspace) => {
-    const at = workspaces.findIndex((o) => o.id === w.id);
-    return (
-      <>
-        <DropdownMenuItem onClick={() => setEditing(w)}>
-          <Icon name="pen" />
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={at <= 0} onClick={() => move(at, -1)}>
-          <Icon name="arrow-up" />
-          Move up
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={at < 0 || at === workspaces.length - 1}
-          onClick={() => move(at, 1)}
-        >
-          <Icon className="rotate-180" name="arrow-up" />
-          Move down
-        </DropdownMenuItem>
-        {w.id !== "zero" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setDeleting(w)}>
-              <Icon name="trash" />
-              Delete
-            </DropdownMenuItem>
-          </>
-        )}
-      </>
-    );
-  };
+  const run = useCallback(
+    (what: string, work: Promise<unknown>) =>
+      work.then(
+        () => fail(null),
+        (e: Error) => fail(`Zero couldn't ${what}: ${e.message}`)
+      ),
+    [fail]
+  );
+  const move = useCallback(
+    (at: number, by: number) => {
+      const order = workspaces.map((w) => w.id);
+      [order[at], order[at + by]] = [order[at + by], order[at]];
+      run("move it", zero.reorderWorkspaces(order));
+    },
+    [workspaces, run]
+  );
+  const items = (w: Workspace) => (
+    <WorkspaceItems
+      at={workspaces.findIndex((o) => o.id === w.id)}
+      count={workspaces.length}
+      edit={setEditing}
+      move={move}
+      remove={setDeleting}
+      workspace={w}
+    />
+  );
+  const stopEditing = useCallback(() => setEditing(null), []);
+  const save = useCallback(
+    (w: Workspace) => run("save it", zero.saveWorkspace(w)),
+    [run]
+  );
+  const stopDeleting = useCallback(() => setDeleting(null), []);
+  const deletingId = deleting?.id;
+  // Closes at once: the workspace goes from the lists (zero.guess); refused, it comes back and `fail` says why.
+  const remove = useCallback(() => {
+    if (deletingId) {
+      run("delete it", zero.deleteWorkspace(deletingId));
+    }
+  }, [deletingId, run]);
   const dialogs = (
     <>
       {editing ? (
-        <EditWorkspace
-          onClose={() => setEditing(null)}
-          save={(w) => run("save it", zero.saveWorkspace(w))}
-          workspace={editing}
-        />
+        <EditWorkspace onClose={stopEditing} save={save} workspace={editing} />
       ) : null}
       {deleting ? (
         <Confirm
           action="Delete"
           detail="Its tasks are Zero's again."
-          onClose={() => setDeleting(null)}
-          // Closes at once: the workspace goes from the lists (zero.guess); refused, it comes back and `fail` says why.
-          run={() => {
-            run("delete it", zero.deleteWorkspace(deleting.id));
-          }}
+          onClose={stopDeleting}
+          run={remove}
           title={`Delete ${deleting.name}?`}
         />
       ) : null}
     </>
   );
   return { items, edit: setEditing, dialogs };
+}
+
+function WorkspaceItems({
+  workspace: w,
+  at,
+  count,
+  edit,
+  move,
+  remove,
+}: {
+  workspace: Workspace;
+  at: number;
+  count: number;
+  edit: (w: Workspace) => void;
+  move: (at: number, by: number) => void;
+  remove: (w: Workspace) => void;
+}) {
+  const editIt = useCallback(() => edit(w), [edit, w]);
+  const up = useCallback(() => move(at, -1), [move, at]);
+  const down = useCallback(() => move(at, 1), [move, at]);
+  const removeIt = useCallback(() => remove(w), [remove, w]);
+  return (
+    <>
+      <DropdownMenuItem onClick={editIt}>
+        <Icon name="pen" />
+        Edit
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={at <= 0} onClick={up}>
+        <Icon name="arrow-up" />
+        Move up
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={at < 0 || at === count - 1} onClick={down}>
+        <Icon className="rotate-180" name="arrow-up" />
+        Move down
+      </DropdownMenuItem>
+      {w.id !== "zero" && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={removeIt}>
+            <Icon name="trash" />
+            Delete
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
 }
 
 // A workspace's name, icon and colour, as New workspace picks them: shown at once, a refusal in the page's error line.
@@ -98,15 +135,24 @@ function EditWorkspace({
   const [name, setName] = useState(workspace.name);
   const [glyph, setGlyph] = useState(workspace.glyph);
   const [color, setColor] = useState(workspace.color);
-  const cell =
-    "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
-  function save(e: FormEvent) {
-    e.preventDefault();
-    saved({ ...workspace, name: name.trim(), glyph, color });
-    onClose();
-  }
+  const save = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      saved({ ...workspace, name: name.trim(), glyph, color });
+      onClose();
+    },
+    [saved, workspace, name, glyph, color, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value),
+    []
+  );
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={save}>
           <DialogTitle className="line-clamp-2 wrap-anywhere">
@@ -119,7 +165,7 @@ function EditWorkspace({
               className={field}
               data-1p-ignore
               disabled={workspace.id === "zero"}
-              onChange={(e) => setName(e.target.value)}
+              onChange={type}
               value={name}
             />
           </label>
@@ -130,20 +176,12 @@ function EditWorkspace({
                 className="bg-well flex min-w-0 flex-wrap gap-1 rounded-xl p-1.5"
               >
                 {workspaceIcons.map((icon) => (
-                  <button
-                    aria-label={icon}
-                    aria-pressed={glyph === icon}
-                    className={cell}
+                  <GlyphCell
+                    chosen={glyph === icon}
+                    icon={icon}
                     key={icon}
-                    onClick={() => setGlyph(icon)}
-                    type="button"
-                  >
-                    <WorkspaceGlyph
-                      className="size-4"
-                      fill="outline"
-                      glyph={icon}
-                    />
-                  </button>
+                    pick={setGlyph}
+                  />
                 ))}
               </fieldset>
               <fieldset
@@ -151,19 +189,12 @@ function EditWorkspace({
                 className="bg-well flex min-w-0 flex-wrap gap-1 rounded-xl p-1.5"
               >
                 {["", ...Object.keys(workspaceColors)].map((c) => (
-                  <button
-                    aria-label={c || "No colour"}
-                    aria-pressed={color === c}
-                    className={cell}
+                  <ColorCell
+                    chosen={color === c}
+                    color={c}
                     key={c || "none"}
-                    onClick={() => setColor(c)}
-                    type="button"
-                  >
-                    <span
-                      className="border-stroke size-4 rounded-full border"
-                      style={{ background: workspaceColors[c] }}
-                    />
-                  </button>
+                    pick={setColor}
+                  />
                 ))}
               </fieldset>
             </>
@@ -180,5 +211,57 @@ function EditWorkspace({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const cell =
+  "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
+
+function GlyphCell({
+  icon,
+  chosen,
+  pick,
+}: {
+  icon: string;
+  chosen: boolean;
+  pick: (icon: string) => void;
+}) {
+  const click = useCallback(() => pick(icon), [pick, icon]);
+  return (
+    <button
+      aria-label={icon}
+      aria-pressed={chosen}
+      className={cell}
+      onClick={click}
+      type="button"
+    >
+      <WorkspaceGlyph className="size-4" fill="outline" glyph={icon} />
+    </button>
+  );
+}
+
+function ColorCell({
+  color,
+  chosen,
+  pick,
+}: {
+  color: string;
+  chosen: boolean;
+  pick: (color: string) => void;
+}) {
+  const click = useCallback(() => pick(color), [pick, color]);
+  return (
+    <button
+      aria-label={color || "No colour"}
+      aria-pressed={chosen}
+      className={cell}
+      onClick={click}
+      type="button"
+    >
+      <span
+        className="border-stroke size-4 rounded-full border"
+        style={{ background: workspaceColors[color] }}
+      />
+    </button>
   );
 }

@@ -1,5 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { takesPicks } from "../lib/browsers";
 import { givenBack } from "../lib/message";
 import {
@@ -69,6 +69,11 @@ export const startFrom = (text: string) => {
   first = first.includes(text) ? first : givenBack(text, first);
 };
 
+// The first message's files, uploaded to zerod's machine.
+function upload(file: File) {
+  return zero.upload(file);
+}
+
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
   const workspaces = useZero((s) => s.workspaces);
@@ -119,10 +124,13 @@ export function NewTask({ home }: { home?: boolean }) {
   const pickedBrowser =
     offered && shownBrowser !== usual ? shownBrowser : undefined;
   // An agent none of whose accounts is signed in can't start a task: offered off, with why. Unknown until listed.
-  const off = (p: Provider) =>
-    accounts && !accounts.signins.some((s) => s.cli === p && !s.pending)
-      ? `No ${providerName[p] ?? p} account yet: add one in Agents`
-      : null;
+  const off = useCallback(
+    (p: Provider) =>
+      accounts && !accounts.signins.some((s) => s.cli === p && !s.pending)
+        ? `No ${providerName[p] ?? p} account yet: add one in Agents`
+        : null,
+    [accounts]
+  );
   const ready = providers.filter((p) => !off(p));
   // The agent kept from last time has none now: the first that has one.
   const instead = off(provider) ? ready[0] : undefined;
@@ -143,10 +151,10 @@ export function NewTask({ home }: { home?: boolean }) {
     options: workspaces.map((w) => [w.id, w.name]),
     onChange: zero.showWorkspace,
   };
-  const pickProject = (path: string | null) => {
+  const pickProject = useCallback((path: string | null) => {
     setProject(path);
     keep("project", path);
-  };
+  }, []);
   const browserPick: Choice = {
     label: "Browser",
     icon: "globe",
@@ -154,6 +162,104 @@ export function NewTask({ home }: { home?: boolean }) {
     options: connected.map((b): [string, string] => [b.id, b.name]),
     onChange: setBrowser,
   };
+  const chosenId = chosen?.id ?? null;
+  const send = useCallback(
+    (text: string, images: string[], previews: string[]) => {
+      // A folder no longer listed is none: the task gets a new one in ~/Zero.
+      const cwd = startFolder(project, projects);
+      // An account no longer listed is none: the agent's default.
+      const account =
+        signin &&
+        accounts?.signins.some(
+          (a) => a.id === signin && a.cli === provider && !a.pending
+        )
+          ? signin
+          : undefined;
+      const as = {
+        cwd,
+        ...startOptions(provider, models, model, effort, advisor),
+        permissions,
+        signin: account,
+        browser: pickedBrowser,
+      };
+      // Its page at once; zerod's id if it made another (a clock far from zerod's). Refused, back here with
+      // the words, and the Rail says why. Either only while its page still shows.
+      const { id, started } = zero.startTask(
+        text,
+        chosenId,
+        provider,
+        as,
+        images,
+        previews
+      );
+      navigate({ to: "/t/$id", params: { id } });
+      const shown = () => router.state.location.pathname === `/t/${id}`;
+      started.then(
+        (made) => {
+          if (made !== id && shown()) {
+            navigate({
+              to: "/t/$id",
+              params: { id: made },
+              replace: true,
+            });
+          }
+        },
+        (e) => {
+          zero.fail(`Zero couldn't start it: ${errorText(e)}`);
+          // The words back in New task's box, wherever the user is now; its page only if the task's still shows.
+          startFrom(text);
+          if (shown()) {
+            navigate({ to: "/new", replace: true });
+          }
+        }
+      );
+    },
+    [
+      project,
+      projects,
+      signin,
+      accounts,
+      provider,
+      models,
+      model,
+      effort,
+      advisor,
+      permissions,
+      pickedBrowser,
+      chosenId,
+      navigate,
+      router,
+    ]
+  );
+  const pickAdvisor = useCallback((a: string) => {
+    setAdvisor(a);
+    keep("advisor", a);
+  }, []);
+  const pickEffort = useCallback(
+    (e: string) => {
+      setEffort(e);
+      keep(`effort.${provider}`, e);
+    },
+    [provider]
+  );
+  const pickModel = useCallback(
+    (p: Provider, m: string | null, e?: string) => {
+      setProvider(p);
+      setModel(m);
+      keep("provider", p);
+      keep(`model.${p}`, m);
+      const level = e ?? (p === provider ? effort : kept(`effort.${p}`));
+      setEffort(level);
+      if (e) {
+        keep(`effort.${p}`, e);
+      }
+    },
+    [provider, effort]
+  );
+  const pickPermissions = useCallback((p: Permissions) => {
+    setPermissions(p);
+    keep("permissions", p);
+  }, []);
 
   return (
     <div
@@ -187,59 +293,9 @@ export function NewTask({ home }: { home?: boolean }) {
               autoFocus
               draft={draft}
               label="First message"
-              onSend={(text, images, previews) => {
-                // A folder no longer listed is none: the task gets a new one in ~/Zero.
-                const cwd = startFolder(project, projects);
-                // An account no longer listed is none: the agent's default.
-                const account =
-                  signin &&
-                  accounts?.signins.some(
-                    (a) => a.id === signin && a.cli === provider && !a.pending
-                  )
-                    ? signin
-                    : undefined;
-                const as = {
-                  cwd,
-                  ...startOptions(provider, models, model, effort, advisor),
-                  permissions,
-                  signin: account,
-                  browser: pickedBrowser,
-                };
-                // Its page at once; zerod's id if it made another (a clock far from zerod's). Refused, back here with
-                // the words, and the Rail says why. Either only while its page still shows.
-                const { id, started } = zero.startTask(
-                  text,
-                  chosen?.id ?? null,
-                  provider,
-                  as,
-                  images,
-                  previews
-                );
-                navigate({ to: "/t/$id", params: { id } });
-                const shown = () =>
-                  router.state.location.pathname === `/t/${id}`;
-                started.then(
-                  (made) => {
-                    if (made !== id && shown()) {
-                      navigate({
-                        to: "/t/$id",
-                        params: { id: made },
-                        replace: true,
-                      });
-                    }
-                  },
-                  (e) => {
-                    zero.fail(`Zero couldn't start it: ${errorText(e)}`);
-                    // The words back in New task's box, wherever the user is now; its page only if the task's still shows.
-                    startFrom(text);
-                    if (shown()) {
-                      navigate({ to: "/new", replace: true });
-                    }
-                  }
-                );
-              }}
+              onSend={send}
               placeholder="Do anything"
-              upload={(file) => zero.upload(file)}
+              upload={upload}
             >
               <ProjectPick
                 className="max-md:hidden"
@@ -260,34 +316,14 @@ export function NewTask({ home }: { home?: boolean }) {
                 effort={effort}
                 model={model}
                 off={off}
-                onAdvisor={(a) => {
-                  setAdvisor(a);
-                  keep("advisor", a);
-                }}
-                onEffort={(e) => {
-                  setEffort(e);
-                  keep(`effort.${provider}`, e);
-                }}
-                onModel={(p, m, e) => {
-                  setProvider(p);
-                  setModel(m);
-                  keep("provider", p);
-                  keep(`model.${p}`, m);
-                  const level =
-                    e ?? (p === provider ? effort : kept(`effort.${p}`));
-                  setEffort(level);
-                  if (e) {
-                    keep(`effort.${p}`, e);
-                  }
-                }}
+                onAdvisor={pickAdvisor}
+                onEffort={pickEffort}
+                onModel={pickModel}
                 provider={provider}
                 providers={providers}
               />
               <PermissionsPick
-                onChange={(p) => {
-                  setPermissions(p);
-                  keep("permissions", p);
-                }}
+                onChange={pickPermissions}
                 provider={provider}
                 value={permissions}
               />
@@ -347,10 +383,13 @@ function Folded({ picks }: { picks: Choice[] }) {
   }
   const options = (p: Choice) =>
     p.options.map(([v, name]) => (
-      <DropdownMenuItem key={v} onClick={() => p.onChange(v)}>
-        <span className="min-w-0 truncate">{name}</span>
-        {v === p.value && <Icon className="ml-auto shrink-0" name="check" />}
-      </DropdownMenuItem>
+      <FoldedOption
+        chosen={v === p.value}
+        key={v}
+        name={name}
+        onChange={p.onChange}
+        value={v}
+      />
     ));
   return (
     <DropdownMenu>
@@ -398,5 +437,25 @@ function Folded({ picks }: { picks: Choice[] }) {
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function FoldedOption({
+  value,
+  name,
+  chosen,
+  onChange,
+}: {
+  value: string;
+  name: string;
+  chosen: boolean;
+  onChange: (v: string) => void;
+}) {
+  const pick = useCallback(() => onChange(value), [onChange, value]);
+  return (
+    <DropdownMenuItem onClick={pick}>
+      <span className="min-w-0 truncate">{name}</span>
+      {chosen ? <Icon className="ml-auto shrink-0" name="check" /> : null}
+    </DropdownMenuItem>
   );
 }
