@@ -1540,6 +1540,8 @@ let account = {
   pending: null as string | null,
   passkeys: [] as Json[],
   machines: [] as Json[],
+  // Each passkey's sealed Secret Keys by machine (apps/account's wrap table): passkey id → signing → blob.
+  wraps: {} as Record<string, Record<string, string>>,
 };
 const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
 const accountRefusal = (status: number, message: string) =>
@@ -1609,6 +1611,37 @@ const accountRoutes = new Map<string, AccountRoute>([
   ["/zero/devices", () => Response.json(account.machines)],
   ["/passkey/list-user-passkeys", () => Response.json(account.passkeys)],
   ["/zero/backup/new", () => Response.json({ code: BACKUP })],
+  // The passkey's sealed keys: the mock's sessions are never a passkey's, so a keep is refused as the server does.
+  [
+    "/zero/wrap",
+    () =>
+      Response.json(
+        {
+          code: "PASSKEY_NEEDED",
+          message: "Sign in with that passkey to keep your Secret Key with it.",
+        },
+        { status: 403 }
+      ),
+  ],
+  [
+    "/zero/wrap/drop",
+    (body) => {
+      for (const kept of Object.values(account.wraps)) {
+        delete kept[String(body.signing)];
+      }
+      return Response.json({ dropped: true });
+    },
+  ],
+  [
+    "/passkey/delete-passkey",
+    (body) => {
+      const id = String(body.id);
+      account.passkeys = account.passkeys.filter((k) => k.id !== id);
+      const hadKeysFor = Object.keys(account.wraps[id] ?? {});
+      delete account.wraps[id];
+      return Response.json({ status: true, hadKeysFor });
+    },
+  ],
   ["/zero/challenge", () => Response.json({ challenge: "0".repeat(64) })],
   [
     "/zero/devices/attach",
@@ -3589,7 +3622,8 @@ export const ops: Record<
   // (signed out); "new" (signed up and confirmed: no machine, no passkey); "passkey" (a passkey, no machine: New
   // backup code shows the code's screen); "machine" (this machine in the account, its Secret Key kept); "second" (as
   // "machine", and this machine keeps no Secret Key yet); "other" (the account lists another machine, and this one is
-  // paired but not in it: adding it makes no Secret Key). The forms work too: any password signs in, and
+  // paired but not in it: adding it makes no Secret Key); "kept" (as "second", and the passkey keeps both machines'
+  // Secret Keys: removing it names them). The forms work too: any password signs in, and
   // /account#verify=mock confirms a sign-up. No passkey is made here (WebAuthn needs the real server).
   // A newer build published: the page's Update pill shows the next time it comes back in front (or within 5 minutes).
   // curl -d '{"op":"mockVersion","build":"next"}' 127.0.0.1:5198/op; "build":"" puts the page's own back.
@@ -3600,7 +3634,7 @@ export const ops: Record<
   mockAccount: (_ws, r) => {
     const step = String(r.step ?? "new");
     const on = step !== "off";
-    const mine = step === "machine" || step === "second";
+    const mine = step === "machine" || step === "second" || step === "kept";
     account = {
       on,
       email: on && step !== "out" ? "you@example.com" : null,
@@ -3618,7 +3652,7 @@ export const ops: Record<
           : [],
       machines: [
         ...(mine ? [{ ...THIS_MACHINE }] : []),
-        ...(step === "second" || step === "other"
+        ...(step === "second" || step === "other" || step === "kept"
           ? [
               {
                 signing: "c2lnbi1vdGhlcg==",
@@ -3629,7 +3663,13 @@ export const ops: Record<
             ]
           : []),
       ],
+      wraps: {},
     };
+    if (step === "kept") {
+      account.wraps["pk-1"] = Object.fromEntries(
+        account.machines.map((m) => [String(m.signing), "sealed"])
+      );
+    }
     keepAccount(mine ? "you@example.com" : null, step === "machine");
     return { step };
   },
