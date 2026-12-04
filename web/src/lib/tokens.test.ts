@@ -66,10 +66,10 @@ test("an image is one of the four types the agent takes as one; any other file i
 });
 
 test("files that aren't media are taken only with the switch on", () => {
-  expect(FILES).toBe(false);
+  expect(FILES).toBe(true);
   expect(takes("image/png")).toBe(true);
   expect(takes("video/mp4")).toBe(true);
-  expect(takes("application/pdf")).toBe(false);
+  expect(takes("application/pdf", false)).toBe(false);
   expect(takes("application/pdf", true)).toBe(true);
   expect(takes("", true)).toBe(true);
 });
