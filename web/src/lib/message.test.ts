@@ -61,6 +61,10 @@ test("a task's unsent words are kept by task, and nothing once the box is empty"
   expect(taskDraft("b", store).get()).toBe("");
   taskDraft("a", store).set("");
   expect(taskDraft("a", store).get()).toBe("");
+  taskDraft("a", store).setImages(["/tmp/one.png"]);
+  expect(taskDraft("a", store).images()).toEqual(["/tmp/one.png"]);
+  expect(taskDraft("b", store).images()).toEqual([]);
+  taskDraft("a", store).setImages([]);
   expect(kept.size).toBe(0);
 });
 

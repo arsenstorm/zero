@@ -64,4 +64,21 @@ export const taskDraft = (task: string, store: Store | undefined = typeof localS
       // Storage full or off (private mode): the box still holds the words while its page is open.
     }
   },
+  // Its images attached and not yet sent, as the Mac keeps them: by the paths zerod kept them under.
+  images: () => {
+    try {
+      const kept: unknown = JSON.parse(store?.getItem(`${draftKey(task)}.images`) ?? "[]");
+      return Array.isArray(kept) ? kept.filter((p): p is string => typeof p === "string") : [];
+    } catch {
+      return [];
+    }
+  },
+  setImages: (paths: string[]) => {
+    try {
+      if (paths.length) store?.setItem(`${draftKey(task)}.images`, JSON.stringify(paths));
+      else store?.removeItem(`${draftKey(task)}.images`);
+    } catch {
+      // As above.
+    }
+  },
 });

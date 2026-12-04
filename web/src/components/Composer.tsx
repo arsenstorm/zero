@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
+import { MESSAGE_SIDE, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -38,7 +39,7 @@ export function Composer({
   children?: ReactNode;
   label: string;
   // Where the words are kept beyond this box: a box that replaces it starts from them, the caret at their end.
-  draft?: { get: () => string; set: (text: string) => void };
+  draft?: { get: () => string; set: (text: string) => void; images?: () => string[]; setImages?: (paths: string[]) => void };
   // Where given, images and videos come in by paste, drop or the attach button, each kept on the Mac at once.
   upload?: (file: File) => Promise<string>;
   // A task's box: its folder's files and folders can go in by path (the + menu).
@@ -65,7 +66,18 @@ export function Composer({
       box.current?.setSelectionRange(put.caret, put.caret);
     });
   }
-  const [files, setFiles] = useState<Attached[]>([]);
+  const [files, setFiles] = useState<Attached[]>(() => (draft?.images?.() ?? []).map((path) => byPath(path)));
+  // The draft's images, by the paths they're kept under (one still uploading isn't kept yet).
+  const paths = files.flatMap((a) => (a.path ? [a.path] : [])).join("\n");
+  useEffect(() => draft?.setImages?.(paths ? paths.split("\n") : []), [paths]);
+  // One come back by its path alone (a draft's after a reload): its picture from the machine.
+  // ponytail: this machine's only, and no picture for a video; another machine's task shows the empty tile.
+  useEffect(() => {
+    for (const a of files) {
+      if (a.preview || !a.path || a.file.type.startsWith("video/")) continue;
+      zero.image(a.path, MESSAGE_SIDE).then((preview) => setFiles((all) => all.map((b) => (b.id === a.id && !b.preview ? { ...b, preview } : b))), () => {});
+    }
+  }, [paths]);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const picks = useRef<HTMLDivElement>(null);
@@ -144,10 +156,7 @@ export function Composer({
   useImperativeHandle(ref, () => ({
     put(words, images) {
       setText(givenBack(words, text));
-      const back = images.map(({ path, preview }) => {
-        const name = path.split("/").pop() ?? "image";
-        return { id: crypto.randomUUID(), file: new File([], name, { type: "image/png" }), preview: preview ?? "", kept: Promise.resolve(path), path };
-      });
+      const back = images.map(({ path, preview }) => byPath(path, preview));
       setFiles((all) => [...back, ...all]);
       box.current?.focus();
     },
@@ -211,7 +220,8 @@ export function Composer({
               {a.file.type.startsWith("video/") ? (
                 <video src={a.preview} muted playsInline preload="metadata" className="size-full rounded-[10px] border border-stroke object-cover" />
               ) : (
-                <img src={a.preview} alt={a.file.name} className="size-full rounded-[10px] border border-stroke object-cover" />
+                // Not come yet (a draft's, by its path): its place kept, no broken image.
+                a.preview ? <img src={a.preview} alt={a.file.name} className="size-full rounded-[10px] border border-stroke object-cover" /> : <span role="img" aria-label={a.file.name} className="block size-full rounded-[10px] border border-stroke bg-selected" />
               )}
               {!a.path && !a.error && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
@@ -333,6 +343,11 @@ export function Composer({
 
 // An image or video taken for the message: its preview at once, its path once kept on the Mac.
 type Attached = { id: string; file: File; preview: string; kept: Promise<string>; path?: string; error?: string };
+// One already kept on the machine, known by its path: given back to the box, or a draft's.
+const byPath = (path: string, preview?: string): Attached => {
+  const name = path.split("/").pop() ?? "image";
+  return { id: crypto.randomUUID(), file: new File([], name, { type: /\.(mp4|mov|m4v|webm)$/i.test(name) ? "video/mp4" : "image/png" }), preview: preview ?? "", kept: Promise.resolve(path), path };
+};
 
 // Which ends of the picks row hide a pick: those fade.
 type Cut = "none" | "start" | "end" | "both";
