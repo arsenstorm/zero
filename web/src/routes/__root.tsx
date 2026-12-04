@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { createRootRoute, HeadContent, Outlet, Scripts, useRouter, useRouterState } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { InboxSidebar } from "../components/InboxSidebar";
 import { SavedForLater } from "../components/Notice";
 import { Rail } from "../components/Rail";
@@ -9,6 +9,7 @@ import { Splash } from "../components/Splash";
 import { PageMenu } from "../components/ui/context-menu";
 import { Sidebar as Frame, SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
+import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
 import { useZero, zero } from "../lib/zero";
@@ -74,6 +75,14 @@ function SidebarFrame({ title }: { title: string }) {
   );
 }
 
+// Tab starts from the page: its start set at the page, the focus left on the body as it was (keys that act on the
+// page from the body, as Return in a rewind, go on working).
+function toPage() {
+  const page = document.getElementById("page");
+  page?.focus({ preventScroll: true });
+  page?.blur();
+}
+
 function App() {
   const status = useZero((s) => s.status);
   // Drawn only once mounted: hydrating the shell prerendered at "/", the router's hooks kept that path on a deep link.
@@ -99,6 +108,23 @@ function App() {
     addEventListener("resize", set);
     return () => removeEventListener("resize", set);
   }, []);
+  // The focus fallen off the page (the button that opened a dialog went with its page, a row was deleted): Tab goes on
+  // from the page, not from the rail again. As a page comes, and as a dialog or a menu is taken out of the document.
+  const path = useRouterState({ select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname });
+  // Only once something on the page has had the focus: a page just loaded starts at its first stop, the skip link.
+  const held = useRef(false);
+  useEffect(() => {
+    const had = () => void (held.current = true);
+    document.addEventListener("focusin", had);
+    return () => document.removeEventListener("focusin", had);
+  }, []);
+  useEffect(() => {
+    const land = () => setTimeout(() => held.current && focusFell(document) && toPage(), 100);
+    const timer = land();
+    const closed = new MutationObserver((changes) => changes.some((c) => c.removedNodes.length) && land());
+    closed.observe(document.body, { childList: true });
+    return () => (clearTimeout(timer), closed.disconnect());
+  }, [path]);
   if (!mounted) return null;
   if (account) return <Outlet />;
   if (status === "pairing")
@@ -114,6 +140,14 @@ function App() {
           window's edges. The Inbox and Settings have sidebars of their own. */}
       {/* A phone on its side: clear of the notch and the corners at either end. */}
       <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
+        {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
+        <button
+          type="button"
+          onClick={toPage}
+          className="sr-only rounded-lg bg-knob text-sm font-medium text-on-knob shadow-float focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
+        >
+          Skip to the page
+        </button>
         <Rail />
         <Places />
         <div className="flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border md:border-stroke">
@@ -126,7 +160,7 @@ function App() {
           ) : (
             <Sidebar />
           )}
-          <main className="min-w-0 flex-1 bg-page max-md:group-has-[[data-home]]/app:hidden">
+          <main id="page" tabIndex={-1} className="min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden">
             <Outlet />
           </main>
         </div>
