@@ -95,3 +95,64 @@ export function stamp(at: number, now = Date.now(), locale?: string) {
   }
   return day.toLocaleString(locale, options);
 }
+
+// Zero's words to a task about one of its asks (inbox.rs `delivery`), read as the Mac's NoticeText does: written for
+// the agent ("The user ran your command ID (`…`). It FAILED with exit 1. Last of its output: …"), drawn for the user
+// as one line: the ask's name and what came of it.
+const openings = [
+  "The user ran your command ", "The user stopped your command ", "Zero stopped your command ", "The user rejected your command ",
+  "The user answered your ask ", "The user declined your ask ", "The user approved your ask ", "Your ask ",
+];
+const opens = (line: string) => openings.some((o) => line.startsWith(o)) && (!line.startsWith("Your ask ") || line.includes(" expired without an answer"));
+
+// Two delivered as one message (the agent busy when both came), one each: split at a line that starts one, never
+// inside a fence (a command's output).
+export function notices(text: string): string[] {
+  if (!opens(text)) return [text];
+  const groups: string[][] = [];
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("```")) fenced = !fenced;
+    if (!groups.length || (!fenced && opens(line))) groups.push([line]);
+    else groups[groups.length - 1].push(line);
+  }
+  return groups.map((g) => g.join("\n").trim()).filter(Boolean);
+}
+
+// `name`: the command's first line, or the ask's title. `outcome`: the Mac's words (Ask.runEnd, an option's own
+// words), and "timed out", which the Mac lacked. `tone`: a failed run red, a lost one orange. `output`: what the run
+// printed, or the words that came with the answer; null when there is nothing to open.
+export type AskNotice = { id: string; name: string; command: boolean; outcome: string; tone?: "red" | "orange"; output: string | null };
+export function askNotice(notice: string): AskNotice | null {
+  const quoted = (open: string, close: string) => {
+    const start = notice.indexOf(open);
+    const end = start < 0 ? -1 : notice.indexOf(close, start + open.length);
+    if (end < 0) return null;
+    return { id: notice.slice(0, start).split(" ").at(-1) ?? "", words: notice.slice(start + open.length, end), rest: notice.slice(end + close.length) };
+  };
+  const ran = notice.startsWith("The user ran your command ");
+  const stopped = notice.startsWith("The user stopped your command ");
+  const timedOut = notice.startsWith("Zero stopped your command ");
+  if (ran || stopped || timedOut || notice.startsWith("The user rejected your command ")) {
+    const q = quoted(" (`", "`)");
+    if (!q) return null;
+    const fence = /```\n([\s\S]*?)\n?```\s*$/.exec(q.rest);
+    const lost = q.rest.includes("Zero lost track of it");
+    const failed = /It FAILED with exit (-?\d+)/.exec(q.rest)?.[1];
+    const outcome = lost ? "lost" : stopped ? "stopped" : timedOut ? "timed out" : !ran ? "declined" : failed ? `ran, exited ${failed}` : "ran";
+    // A lost run's line says what to do; a rejection's, the user's reason.
+    const said = q.rest.replace(/^[\s:,.]+/, "").trim();
+    const output = fence ? fence[1] : lost ? "Check what it did before running it again." : !ran && !stopped && !timedOut && said ? said : null;
+    return { id: q.id, name: q.words.split("\n")[0], command: true, outcome, tone: lost ? "orange" : failed ? "red" : undefined, output };
+  }
+  const q = quoted(' ("', '")');
+  if (!q) return null;
+  const name = q.words || "Ask";
+  if (notice.startsWith("The user answered your ask ")) {
+    const [first, ...more] = q.rest.replace(/^: /, "").split("\n");
+    return { id: q.id, name, command: false, outcome: first, output: more.join("\n").trim() || null };
+  }
+  if (notice.startsWith("The user declined your ask ")) return { id: q.id, name, command: false, outcome: "declined", output: q.rest.replace(/^[\s:,.]+/, "").trim() || null };
+  if (notice.startsWith("Your ask ") && notice.includes(" expired without an answer")) return { id: q.id, name, command: false, outcome: "expired", output: null };
+  return null;
+}

@@ -2,7 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
+import { type AskNotice, askNotice, type Block, blocks, from, notices, spoken, stamp, took } from "../lib/timeline";
 import { type Held as Waiting, held } from "../lib/message";
 import { providerName } from "../lib/models";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
@@ -270,6 +270,18 @@ function Given({ item }: { item: Item }) {
   const given = from(item.kind.text);
   // Zero's or another agent's message to the task: a line of the conversation, not the user's bubble.
   if (given) {
+    // Zero's word about an ask (how a run ended, what was answered): a line each, as the Mac's rows.
+    const about = given.from === "zero" ? notices(given.text).map((text) => ({ text, notice: askNotice(text) })) : [];
+    if (about.some((a) => a.notice)) {
+      return (
+        <div id={item.id} className="flex flex-col gap-1">
+          {about.map((a, n) =>
+            // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a message that never changes
+            a.notice ? <AskLine key={n} notice={a.notice} at={item.at} /> : <p key={n} className="line-clamp-2 text-sm text-muted">{a.text}</p>,
+          )}
+        </div>
+      );
+    }
     return (
       <p className="line-clamp-2 text-sm text-muted" title={given.text}>
         <span className="font-medium">{given.from === "zero" ? "Zero" : given.from}:</span> {given.text}
@@ -277,6 +289,40 @@ function Given({ item }: { item: Item }) {
     );
   }
   return <Bubble text={item.kind.text} images={item.kind.images} item={item} />;
+}
+
+// What came of an ask, where its card was until it ended: its kind's icon, the command's first line (monospaced) or
+// the question, what came of it and when, on one line of one height. A click opens what the run printed (the whole of
+// it while Zero still holds the ask, else the last of it, as its agent got it).
+function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
+  const [open, setOpen] = useState(false);
+  const whole = useZero((s) => (notice.command ? s.asks.find((a) => a.id === notice.id)?.output : undefined));
+  const output = whole?.trim() ? whole.replace(/\n+$/, "") : notice.output;
+  return (
+    <div className="flex flex-col gap-1.5 text-sm text-muted">
+      <button
+        type="button"
+        disabled={!output}
+        aria-expanded={output ? open : undefined}
+        onClick={() => setOpen(!open)}
+        className="relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1 enabled:hover:text-ink"
+      >
+        <Icon name={notice.command ? "terminal" : "circle-question"} className="size-3.5 shrink-0" />
+        <span className={`min-w-0 truncate ${notice.command ? "font-mono text-[13px]" : ""}`} title={notice.name}>
+          {notice.name}
+        </span>
+        <span className={`${notice.command ? "shrink-0" : "max-w-[50%] truncate"} ${notice.tone === "red" ? "text-red" : notice.tone === "orange" ? "text-orange" : ""}`}>· {notice.outcome}</span>
+        {at ? <time dateTime={new Date(at).toISOString()} className="shrink-0 text-faint tabular-nums">{stamp(at)}</time> : null}
+        {output && <Icon name="chevron-right" className={`size-4 shrink-0 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`} />}
+      </button>
+      {open && output && (
+        // Focusable, so a keyboard scrolls it too.
+        <pre aria-label={notice.command ? "Output" : undefined} tabIndex={0} className={`max-h-64 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 py-2 text-[13px] leading-normal text-ink ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}>
+          {output}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 // The user's message: its images above its words, as on the Mac. While it is sent, `previews` are its images as this
