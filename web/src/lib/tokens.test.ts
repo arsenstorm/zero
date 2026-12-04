@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { compact, namedIn, naming, removed, shifted, tokenOf } from "./tokens";
+import { attachable, compact, namedIn, naming, removed, shifted, tokenOf } from "./tokens";
 
 test("an attachment's token names it by number", () => {
   expect(tokenOf(2)).toBe("[Image #2]");
@@ -24,4 +24,11 @@ test("words given back keep their images: tokens moved up, unnamed ones named", 
 
 test("an attachment removed takes its token and closes the numbers", () => {
   expect(removed("a [Image #1] b [Image #2] c [Image #3]", 2)).toBe("a [Image #1] b c [Image #2]");
+});
+
+test("only images and videos are attached", () => {
+  expect(attachable("image/png")).toBe(true);
+  expect(attachable("video/mp4")).toBe(true);
+  expect(attachable("text/plain")).toBe(false);
+  expect(attachable("")).toBe(false);
 });

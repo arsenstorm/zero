@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // The + menu, loaded as it first opens: not on the first screen.
 const AddMenu = lazy(() => import("./AddMenu"));
-import { compact, namedIn, naming, removed, shifted, tokenOf } from "../lib/tokens";
+import { attachable, compact, namedIn, naming, removed, shifted, tokenOf } from "../lib/tokens";
 import { keys, pressed } from "../lib/keys";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
 
@@ -111,10 +111,13 @@ export function Composer({
     return () => watch.disconnect();
   }, [children]);
 
-  // Whether any were images or videos to take.
+  // Whether any were images or videos to take; any other file is left, and said so.
   function attach(list: Iterable<File>) {
-    const taken = [...list].filter((file) => /^(image|video)\//.test(file.type));
-    if (!upload || !taken.length) return false;
+    const all = [...list];
+    const taken = all.filter((file) => attachable(file.type));
+    if (!upload) return false;
+    if (all.length) setError((was) => (taken.length < all.length ? ONLY : was === ONLY ? null : was));
+    if (!taken.length) return false;
     const added = taken.map((file) => {
       const id = crypto.randomUUID();
       const kept = upload(file);
@@ -439,6 +442,8 @@ function VideoTile({ src }: { src: string }) {
     </>
   );
 }
+
+const ONLY = "Only images and videos";
 
 // An image or video taken for the message: its preview at once, its path once kept on the Mac.
 type Attached = { id: string; file: File; preview: string; kept: Promise<string>; path?: string; error?: string };

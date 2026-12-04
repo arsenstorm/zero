@@ -3,6 +3,9 @@
 // reads "[Video #n]", which zerod leaves as words.
 const token = /\[(Image|Video) #(\d+)\]/g;
 
+// What can be attached, by its file's type: an image or a video; any other file isn't taken.
+export const attachable = (type: string) => /^(image|video)\//.test(type);
+
 export const tokenOf = (n: number, video = false) => `[${video ? "Video" : "Image"} #${n}]`;
 
 // The attachments the words name, by number.
