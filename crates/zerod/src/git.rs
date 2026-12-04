@@ -163,13 +163,40 @@ pub fn set(settings: Option<AgentGit>, key: PathBuf) {
 /// - a diff takes no external program (`--no-ext-diff --no-textconv`);
 /// - the work tree is the folder the repository is in (`GIT_WORK_TREE`), never one `core.worktree` names.
 ///
-/// Known open (the review, git 2.54): `.git/info/attributes` is read whatever `GIT_ATTR_SOURCE` says, and a
-/// filter's name is free, so a filter named there still runs. No switch closes that: the wall is a profile that lets
-/// git start nothing but git's own programs (next patch).
+/// The list has a known hole (the review, git 2.54): `.git/info/attributes` is read whatever `GIT_ATTR_SOURCE` says,
+/// and a filter's name is free, so a filter named there would still run. No switch closes that. The wall is
+/// `NO_OTHER_PROGRAM`: where tasks run under profiles, zerod's git is started under one that lets it start only
+/// git's own programs.
 /// ponytail: a list of the settings git runs as of 2.54, not a wall: a git that learns a new one is open until it
 /// is added here. Complete is running these under the task's own profile; that needs the task at every call (the
 /// calls have a folder), and is not done. `GIT_ATTR_SOURCE` is git 2.40's: an older git ignores it and its filters run.
 pub fn on_task_tree(dir: &Path, args: &[&str]) -> std::process::Command {
+    // Where tasks run under profiles, zerod's git starts nothing but git: the wall the list below is not.
+    let own = crate::seatbelt::on().then(programs);
+    on_task_tree_with(dir, args, own.as_ref().map(|found| found.as_ref()))
+}
+
+/// git's own programs on this machine: the real `git` and the folder of its helpers (`git --exec-path`), as real
+/// paths. Asked once. None: git isn't here, or didn't say.
+pub fn programs() -> Option<(PathBuf, PathBuf)> {
+    static FOUND: std::sync::LazyLock<Option<(PathBuf, PathBuf)>> = std::sync::LazyLock::new(|| {
+        let said = std::process::Command::new("git").arg("--exec-path").stdin(std::process::Stdio::null()).output().ok()?;
+        let helpers = PathBuf::from(String::from_utf8_lossy(&said.stdout).trim()).canonicalize().ok()?;
+        Some((helpers.join("git").canonicalize().ok()?, helpers))
+    });
+    FOUND.clone()
+}
+
+/// git under a profile that lets it start only its own programs (PROGRAMS). Whatever a repository names to be run
+/// (a hook, a filter by any name, a monitor, an upload-pack, a pager), by a setting known here or not, doesn't start.
+const NO_OTHER_PROGRAM: &str = r#"(version 1)
+(allow default)
+(deny process-exec)
+(allow process-exec (literal (param "GIT")) (subpath (param "HELPERS")))"#;
+
+/// `on_task_tree`, under `own` (`Some(Some(git, helpers))`: started by sandbox-exec, allowed those programs alone;
+/// `Some(None)`: profiles are on and git's programs weren't found, so git isn't run at all; `None`: no profile).
+pub fn on_task_tree_with(dir: &Path, args: &[&str], own: Option<Option<&(PathBuf, PathBuf)>>) -> std::process::Command {
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const HARMLESS: [&str; 12] = [
         // No attributes file of the user's or the repository's choosing; no bare repository found by walking into one.
@@ -186,7 +213,17 @@ pub fn on_task_tree(dir: &Path, args: &[&str]) -> std::process::Command {
         "credential.helper=",
         "protocol.ext.allow=never",
     ];
-    let mut git = std::process::Command::new("git");
+    let mut git = match own {
+        None => std::process::Command::new("git"),
+        Some(Some((program, helpers))) => {
+            let mut started = std::process::Command::new(crate::seatbelt::SANDBOX_EXEC);
+            started.args(["-D", &format!("GIT={}", program.display()), "-D", &format!("HELPERS={}", helpers.display())]);
+            started.args(["-p", NO_OTHER_PROGRAM]).arg(program);
+            started
+        }
+        // Never plain where it should be walled: a command that only fails.
+        Some(None) => std::process::Command::new("/usr/bin/false"),
+    };
     git.arg("--no-pager");
     for setting in HARMLESS {
         git.args(["-c", setting]);

@@ -399,6 +399,66 @@ fn zerods_git_runs_nothing_a_tasks_repository_names() {
     assert_eq!(String::from_utf8_lossy(&prefix.stdout).trim(), "deep/er/", "from a folder inside it");
 }
 
+/// The wall, where the list of settings ends: zerod's git starts under a profile that lets it start only git's own
+/// programs. A filter named in `.git/info/attributes` (read whatever zerod sets, its name free, so no setting turns
+/// it off) doesn't run; nor does anything else a repository names; and git's own work is done all the same.
+/// Not runnable inside a task's profile (a profile inside a profile is refused): it runs in the suite outside one.
+#[cfg(target_os = "macos")]
+#[test]
+fn zerods_git_starts_no_program_but_gits_own() {
+    let home = temp_dir("git-no-exec");
+    let (repo, marks, head) = planted(&home);
+    let ran = || std::fs::read_dir(&marks).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+    // The hole in the list: a filter by another name, chosen where GIT_ATTR_SOURCE doesn't reach.
+    std::fs::write(repo.join(".git/info/attributes"), "* filter=other\n").unwrap();
+    let script = home.join("other-clean");
+    std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\ncat\n", marks.join("other-clean").display())).unwrap();
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let set = std::process::Command::new("git")
+        .args(["config", "filter.other.clean", script.to_str().unwrap()])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(set.status.success());
+    let index = home.join("index-copy");
+    let listed = |own| {
+        std::fs::copy(repo.join(".git/index"), &index).unwrap();
+        std::fs::write(repo.join("a.txt"), format!("a\nchanged {own:?}\n")).unwrap();
+        zerod::git::on_task_tree_with(&repo, &["add", "-A"], own)
+            .env("GIT_INDEX_FILE", &index)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap()
+    };
+    listed(None);
+    assert!(ran().contains(&"other-clean".to_string()), "the hole is real: by the list alone the filter runs: {:?}", ran());
+    for mark in ran() {
+        std::fs::remove_file(marks.join(mark)).unwrap();
+    }
+    let own = zerod::git::programs().expect("git's own programs");
+    let source = format!("--source={head}");
+    for args in [
+        vec!["status", "--short"],
+        vec!["add", "-A"],
+        vec!["write-tree"],
+        vec!["diff", "HEAD"],
+        vec!["update-ref", "refs/zero/x", &head],
+        vec!["restore", &source, "--worktree", "a.txt"],
+    ] {
+        std::fs::copy(repo.join(".git/index"), &index).ok();
+        let done = zerod::git::on_task_tree_with(&repo, &args, Some(Some(&own)))
+            .env("GIT_INDEX_FILE", &index)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(ran(), Vec::<String>::new(), "git {args:?} started a program of the repository's");
+        assert!(done.status.success(), "git {args:?} did its own work: {}", String::from_utf8_lossy(&done.stderr));
+    }
+    // Profiles on and git's programs not found: git isn't run plain, it isn't run.
+    let none = zerod::git::on_task_tree_with(&repo, &["status"], Some(None)).output().unwrap();
+    assert!(!none.status.success() && none.stdout.is_empty());
+}
+
 /// One place: nothing in zerod starts git but `git::on_task_tree`, so no call misses what it does.
 #[test]
 fn zerod_starts_git_through_one_function_only() {
