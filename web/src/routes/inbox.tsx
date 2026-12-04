@@ -97,7 +97,7 @@ function InboxPage() {
   const asks = all.filter((a) => inInbox(a, ran) && (!search.agent || askTask(a) === search.agent));
   const open = asks.find((a) => a.id === picked) ?? asks[0];
   return (
-    <Page title={search.agent ? plain(name(search.agent)) : "Waiting on you"} sub={search.agent ? plain(name(search.agent)) : undefined}>
+    <Page title={search.agent ? plain(name(search.agent)) || "A task" : "Waiting on you"} sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}>
       {asks.length ? (
         <Table label="Waiting on you" header={asks.length > 1}>
           {asks.map((ask) =>
