@@ -721,10 +721,12 @@ export function WorkspacesSettings() {
   const projects = useZero((s) => s.projects);
   const [error, setError] = useState<string | null>(null);
   const menu = useWorkspaceMenu(setError);
-  // An older zerod keeps no project folders: then none, not a placeholder for good.
+  // The projects' read refused: said, and no list drawn (not "None yet", which it doesn't know).
   const [noProjects, setNoProjects] = useState(false);
   useEffect(() => {
-    if (status === "ready") zero.projectFolders().catch(() => setNoProjects(true));
+    if (status !== "ready") return;
+    setNoProjects(false);
+    zero.projectFolders().catch((e: Error) => (setNoProjects(true), setError(`Zero couldn't list the projects: ${e.message}`)));
   }, [status]);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
@@ -766,7 +768,7 @@ export function WorkspacesSettings() {
       </Section>
       )}
       </Skeleton>
-      <Skeleton data={projects ?? (noProjects ? [] : null)} sample={sampleProjects} label="Loading the projects">
+      {!(noProjects && !projects) && <Skeleton data={projects} sample={sampleProjects} label="Loading the projects">
       {(projects) => (
       <Section title="Projects">
         {projects.map((p) => {
@@ -798,7 +800,7 @@ export function WorkspacesSettings() {
         {!projects.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
       </Section>
       )}
-      </Skeleton>
+      </Skeleton>}
       {menu.dialogs}
     </Frame>
   );
