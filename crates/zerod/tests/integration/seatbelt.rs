@@ -975,7 +975,7 @@ fn a_codex_task_writes_its_threads_never_what_codex_loads() {
         std::os::unix::fs::symlink("../a/auth.json", free.join("auth.json")).unwrap();
         let (home, own) = match permissions {
             Permissions::Auto => (auto.clone(), auto.clone()),
-            Permissions::Unrestricted => (free.clone(), account.clone()),
+            _ => (free.clone(), account.clone()),
         };
         std::os::unix::fs::symlink(w.home.join(".codex/config.toml"), home.join("config.toml")).unwrap();
         let run = |command: &str| {

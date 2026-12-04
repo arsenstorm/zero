@@ -149,8 +149,21 @@ fn a_codex_account_has_a_home_per_mode_and_one_sign_in() {
         assert_eq!(std::fs::read_link(free.join(name)).unwrap(), std::path::PathBuf::from("../a").join(name), "{name}");
     }
     assert_eq!(std::fs::read_to_string(free.join("config.toml")).unwrap(), "model = \"gpt\"", "the user's config there too");
+    // Full access runs with no profile: never in a folder a profiled task writes, its own out of their reach, on the
+    // account's one sign-in.
+    let (full, full_own) = store.codex_home(&account, Permissions::Full).unwrap();
+    assert!(!full.starts_with(home.join("codex-homes")), "{full:?}");
+    assert_eq!(full_own, full);
+    for name in ["auth.json", "auth.json.lock", "auth.lock"] {
+        assert_eq!(std::fs::read_link(full.join(name)).unwrap(), auto.join(name), "{name}");
+    }
+    assert_eq!(std::fs::read_to_string(full.join("config.toml")).unwrap(), "model = \"gpt\"");
+    store.delete(&account.id).unwrap();
+    assert!(!full.exists() && !folder.exists(), "removed with the account");
+    let account = store.save(signin(Provider::Codex, Kind::CodexHome, "d@example.com")).unwrap();
+    let (auto, _) = store.codex_home(&account, Permissions::Auto).unwrap();
     // An Auto task that makes its sign-in a link (to a file the Unrestricted one would then write): refused.
-    std::fs::remove_file(auto.join("auth.json")).unwrap();
+    let _ = std::fs::remove_file(auto.join("auth.json"));
     std::os::unix::fs::symlink(home.join("elsewhere"), auto.join("auth.json")).unwrap();
     assert!(store.codex_home(&account, Permissions::Unrestricted).is_err());
 }

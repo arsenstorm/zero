@@ -124,6 +124,8 @@ pub struct SignIns {
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
 pub const CODEX_AUTO: &str = "a";
 pub const CODEX_UNRESTRICTED: &str = "u";
+/// Full access tasks' Codex homes, by account, beside the accounts' folders (outside every profiled task's reach).
+const CODEX_FULL: &str = "codex-full";
 
 /// What Codex loads from its home and runs: shared from the user's own, and written by no task (seatbelt.rs).
 /// ponytail: by name; a newer Codex that loads another file from its home runs that one from the account's own folder.
@@ -463,7 +465,7 @@ impl SignIns {
         {
             let _ = store(&claude_keychain(Some(&self.home.join("claude-homes").join(id))), &claude_user(), None);
         }
-        for folder in ["codex", "claude"].map(|cli| self.home.join(format!("{cli}-homes")).join(id)) {
+        for folder in ["codex-homes", "claude-homes", CODEX_FULL].map(|folder| self.home.join(folder).join(id)) {
             if left != Some(folder.as_path()) {
                 let _ = std::fs::remove_dir_all(folder);
             }
@@ -738,7 +740,15 @@ impl SignIns {
         if ["auth.json", "auth.json.lock", "auth.lock"].iter().any(|n| auto.join(n).symlink_metadata().is_ok_and(|m| !m.is_file())) {
             return Err(format!("{}'s sign-in was changed by a task: sign in again", signin.label));
         }
-        let free = account.join(CODEX_UNRESTRICTED);
+        // Full access runs with no profile: in a folder of its own no profiled task reaches (an Unrestricted task's own
+        // is its account's whole folder), linked to the sign-in by its path.
+        let full = permissions == crate::model::Permissions::Full;
+        let (free, own, to_auth) = if full {
+            let folder = self.home.join(CODEX_FULL).join(&signin.id);
+            (folder.clone(), folder, auto.clone())
+        } else {
+            (account.join(CODEX_UNRESTRICTED), account.clone(), Path::new("..").join(CODEX_AUTO))
+        };
         std::fs::create_dir_all(&free).map_err(|e| e.to_string())?;
         let shared = self.codex.lock().unwrap().clone();
         self.share(Provider::Codex, &shared, "auth.json", &free)?;
@@ -746,10 +756,10 @@ impl SignIns {
         for name in ["auth.json", "auth.json.lock", "auth.lock"] {
             if free.join(name).symlink_metadata().is_err() {
                 #[cfg(unix)]
-                std::os::unix::fs::symlink(Path::new("..").join(CODEX_AUTO).join(name), free.join(name)).map_err(|e| e.to_string())?;
+                std::os::unix::fs::symlink(to_auth.join(name), free.join(name)).map_err(|e| e.to_string())?;
             }
         }
-        Ok((free, account))
+        Ok((free, own))
     }
 
     /// Codex thread `thread`'s record, from home `from` (of the account or mode the task leaves) into home `to`, where
