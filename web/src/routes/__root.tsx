@@ -25,6 +25,7 @@ import { Rail } from "../components/rail";
 import { SideColumn } from "../components/side-column";
 import { Sidebar } from "../components/sidebar";
 import { Splash } from "../components/splash";
+import { TapReason } from "../components/tap-reason";
 import { PageMenu } from "../components/ui/context-menu";
 import { laterIcons } from "../components/ui/icon";
 import { primary } from "../components/ui/look";
@@ -270,6 +271,7 @@ function App() {
       <SavedForLater
         className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
       />
+      <TapReason />
     </TooltipProvider>
   );
 }
