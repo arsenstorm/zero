@@ -518,6 +518,7 @@ async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_onl
         addresses: vec!["10.0.0.9".into()],
         trusted: false,
         theirs: None,
+        joined: false,
     };
     zerod.integrations.save_device(device("mac-key", "Other Mac", zerod::devices::Kind::Mac)).unwrap();
     zerod.integrations.save_device(device("phone-key", "iPhone", zerod::devices::Kind::Phone)).unwrap();

@@ -116,16 +116,18 @@ fn notice(zerod: &Zerod, text: String) {
 
 /// How long the user has to allow a change asked over the relay.
 pub const ALLOW_WITHIN: i64 = 5 * 60;
-const ANSWER_HERE: &str = "Answer it in Zero's page on its own machine";
+/// Said to a device that may not answer such an ask (connection.rs).
+pub const ANSWER_HERE: &str = "Answer it in Zero's page on its own machine, or in a browser paired with it before this was asked";
 
-/// What a device through the relay asks for, allowed only by the user on this machine (`Ask::on_this_machine`): an
-/// ask in the inbox, `title` and what the device `asks`, open 5 minutes. Ok once the user picks Allow; a refusal or the
-/// time running out is the op's error.
+/// What a device through the relay asks for, allowed only by the user: in the page on this machine, or in a browser
+/// paired with it before the ask (`Ask::on_this_machine`, `Devices::paired_before`). An ask in the inbox, `title` and
+/// what the device `asks`, open 5 minutes. Ok once the user picks Allow; a refusal or the time running out is the
+/// op's error.
 pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Result<(), String> {
     let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == device).map_or("A device".into(), |d| d.name);
     let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
     let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, title, agent, ALLOW_WITHIN);
-    ask.body = format!("{name}, through the relay, {asks} Allow it only if you did this yourself. {ANSWER_HERE}.");
+    ask.body = format!("{name}, through the relay, {asks} Allow it only if you did this yourself.");
     ask.options = vec!["Allow".into(), "Don't allow".into()];
     let mut events = zerod.inbox.subscribe();
     let id = zerod.inbox.create_on_this_machine(ask).id;

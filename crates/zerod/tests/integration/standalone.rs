@@ -1182,6 +1182,7 @@ async fn a_typed_value_is_refused_off_the_loopback_bridge() {
         addresses: vec![],
         trusted: false,
         theirs: None,
+        joined: false,
     };
     zerod.integrations.save_device(browser).unwrap();
     let socket = zerod.daemon.home().parent().unwrap().join("d.sock");
@@ -2106,6 +2107,7 @@ pub(crate) mod isolated {
             addresses: vec![],
             trusted: false,
             theirs: None,
+            joined: false,
         };
         // A Mac paired first: `devices` lists a Mac to the page on this machine alone, so only it hears of it.
         let mac = zerod::devices::Device { key: "mac-key".into(), name: "Studio".into(), kind: zerod::devices::Kind::Mac, ..phone.clone() };
@@ -2640,6 +2642,7 @@ pub(crate) mod isolated {
             addresses: vec![],
             trusted: false,
             theirs: None,
+            joined: false,
         };
         zerod.integrations.save_device(studio).unwrap();
         let answer = local.call("renameDevice", json!({"key": "mac-key", "name": "Mine"})).await;
@@ -2747,18 +2750,95 @@ pub(crate) mod isolated {
         assert_eq!(zerod.integrations.devices.list().len(), 2, "nothing added or removed");
     }
 
-    /// An agent's proposed MCP server (`zero mcp add`): the standalone has no Zero.app, so a browser at Work approves it in
-    /// The standalone's page on its own machine (sealed), as it pairs a browser there. Through the relay it's refused, and
-    /// an agent on the standalone's socket answers no ask at all (APP_ONLY).
+    /// A browser that joined through the account (the Secret Key, 3a), linked: one for asking and one more link of the
+    /// same browser.
+    async fn joined_by_the_secret_key(
+        local: &mut Socket, relay: &crate::tunnel::Relay, mac: &str, theirs: [u8; 32], network: [u8; 32], name: &str,
+    ) -> (crate::tunnel::Phone, crate::tunnel::Phone) {
+        let admit = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        keep_secret_key(local, network, &admit).await;
+        let key = zerod::noise::Key::random();
+        let (mut link, _) =
+            join(relay, mac, theirs, network, &key, KEY_WAY, |hash| proof(&admit, network, hash, &key, name)).await.unwrap();
+        assert_eq!(link.line().await.expect("joined")["joined"]["level"], "work");
+        let again = crate::tunnel::phone(relay, mac, theirs, &key, json!({"name": name, "kind": "browser"})).await.unwrap();
+        (link, again)
+    }
+
+    fn level_of(zerod: &zerod::server::Zerod, name: &str, level: zerod::devices::Level) {
+        let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.name == name).unwrap();
+        device.level = level;
+        zerod.integrations.save_device(device).unwrap();
+    }
+
+    /// What waits for the user's Allow when asked through the relay (this Mac into another account, a new Secret Key)
+    /// is answered in the page on this machine, or by a browser paired with it, by a code made on it, before the ask,
+    /// at Work. Never by a browser that joined through the account (a sign-in and the Secret Key: the one asking), one
+    /// paired after the ask, one at Watch, nor a task.
     #[tokio::test]
-    async fn a_proposed_mcp_server_is_approved_only_in_the_page_on_this_machine() {
+    async fn an_allow_asked_through_the_relay_is_answered_by_a_browser_paired_before_it_and_no_other() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = served_with("web-allow-paired", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut paired_before = through_relay(&mut local, &relay, &mac, theirs, "Paired").await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let (mut asker, mut same) = joined_by_the_secret_key(&mut local, &relay, &mac, theirs, network, "Joined").await;
+        let socket = zerod.daemon.home().join("zerod.sock");
+        tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+        // A pairing is before an ask by the clock's second.
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        let statement = json!({"op": "accountStatement", "origin": ACCOUNT_ORIGIN, "email": "other@example.com", "challenge": CHALLENGE});
+        let waiting = |id: &str| zerod.inbox.ask(id).unwrap().state == zerod::ask::AskState::Waiting;
+
+        let refusals = async {
+            let ask = asked_here(&zerod).await;
+            assert!(!ask.body.contains("on its own machine"), "its words name no place it must be answered in: {}", ask.body);
+            let answers = |op: &str| json!({"op": op, "ask": ask.id, "option": 0, "text": ""});
+            for op in ["choose", "answerAsk", "reply", "deliver", "takeBack"] {
+                let answer = same.call(answers(op)).await;
+                assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "joined, {op}: {answer:?}");
+                assert!(waiting(&ask.id), "a browser that joined through the account answered it ({op})");
+            }
+            let mut late = through_relay(&mut local, &relay, &mac, theirs, "Late").await;
+            let answer = late.call(answers("choose")).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "paired after the ask: {answer:?}");
+            level_of(&zerod, "Paired", zerod::devices::Level::Watch);
+            let answer = paired_before.call(answers("choose")).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "at Watch: {answer:?}");
+            level_of(&zerod, "Paired", zerod::devices::Level::Work);
+            let answer = crate::tunnel::call(&socket, answers("choose")).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "a task: {answer:?}");
+            assert!(waiting(&ask.id), "none of them answered it");
+            paired_before.call(json!({"op": "choose", "ask": ask.id, "option": 1})).await.expect("Don't allow, by the paired browser");
+        };
+        let (answer, _) = tokio::join!(asker.call(statement.clone()), refusals);
+        assert_eq!(answer, Err("This Mac is in another Zero account: not allowed on this Mac".into()));
+
+        let allow = async {
+            let ask = asked_here(&zerod).await;
+            paired_before.call(json!({"op": "choose", "ask": ask.id, "option": 0})).await.expect("Allow, by the paired browser");
+        };
+        let (answer, _) = tokio::join!(asker.call(statement), allow);
+        assert!(answer.is_ok_and(|s| s["signature"].is_string()), "allowed through the relay by a browser paired before");
+    }
+
+    /// An agent's proposed MCP server (`zero mcp add`): the standalone has no Zero.app, so a browser at Work approves it:
+    /// the page on its own machine (sealed), or through the relay a browser paired with it before the proposal. Never
+    /// one that joined through the account, one at Watch, nor an agent on the standalone's socket (APP_ONLY).
+    #[tokio::test]
+    async fn a_proposed_mcp_server_is_approved_by_this_machines_page_or_a_browser_paired_before() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-mcp-approve", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let (_link, mut joined) = joined_by_the_secret_key(&mut local, &relay, &mac, theirs, network, "Joined").await;
         let socket = zerod.daemon.home().join("zerod.sock");
         tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+        // A pairing is before a proposal by the clock's second.
+        tokio::time::sleep(Duration::from_millis(1100)).await;
         let propose = || {
             let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
             let mut proposal = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Add docs?", agent, 3600);
@@ -2775,12 +2855,21 @@ pub(crate) mod isolated {
         }));
         let id = propose();
         let waiting = |id: &str| zerod.inbox.ask(id).unwrap().state == zerod::ask::AskState::Waiting;
-        // Refusals first: through the relay, by any answer, and an agent on the socket.
+        // Refusals first: a browser that joined through the account, by any answer; one paired after the proposal; one
+        // at Watch; and an agent on the socket.
         for op in ["choose", "answerAsk", "reply", "deliver"] {
-            let answer = elsewhere.call(json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains("Zero's page on its own machine")), "{op}: {answer:?}");
-            assert!(waiting(&id), "{op} through the relay left it open");
+            let answer = joined.call(json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "joined, {op}: {answer:?}");
+            assert!(waiting(&id), "{op} by a browser that joined through the account left it open");
         }
+        let mut late = through_relay(&mut local, &relay, &mac, theirs, "Late").await;
+        let answer = late.call(json!({"op": "choose", "ask": id, "option": 0})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "paired after the proposal: {answer:?}");
+        level_of(&zerod, "Elsewhere", zerod::devices::Level::Watch);
+        let answer = elsewhere.call(json!({"op": "choose", "ask": id, "option": 0})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "through the relay at Watch: {answer:?}");
+        level_of(&zerod, "Elsewhere", zerod::devices::Level::Work);
+        assert!(waiting(&id), "none of them answered it");
         for _ in 0..200 {
             if socket.exists() {
                 break;
@@ -2801,6 +2890,16 @@ pub(crate) mod isolated {
         assert!(waiting(&id), "at Watch it stays open");
         page.level = zerod::devices::Level::Work;
         zerod.integrations.save_device(page).unwrap();
+        // Through the relay, a browser paired before the proposal, at Work, approves one.
+        let relayed = propose();
+        elsewhere.call(json!({"op": "choose", "ask": relayed, "option": 0})).await.expect("approved through the relay");
+        for _ in 0..200 {
+            if zerod.inbox.ask(&relayed).unwrap().state == zerod::ask::AskState::Answered {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        assert_eq!(added.lock().unwrap().as_slice(), ["docs"], "added once, by the paired browser's approval");
         // The page on this machine, at Work, approves it, and declines another.
         assert_eq!(local.call("choose", json!({"ask": id, "option": 0})).await["ok"], true);
         assert!(!waiting(&id), "approved on this machine");
@@ -2815,7 +2914,7 @@ pub(crate) mod isolated {
             }
             assert_eq!(zerod.inbox.ask(id).unwrap().state, state);
         }
-        assert_eq!(*added.lock().unwrap(), ["docs"], "the approved one added, nothing refused or declined");
+        assert_eq!(*added.lock().unwrap(), ["docs", "docs"], "the two approved added, nothing refused or declined");
     }
 
     /// A task's run (`zero run`) is approved by the user from any of their devices that may answer: a paired
@@ -3068,6 +3167,7 @@ pub(crate) mod isolated {
             addresses: vec![],
             trusted: false,
             theirs: None,
+            joined: false,
         };
         kept().save_device(phone).unwrap();
         let mut serving = start();

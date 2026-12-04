@@ -1149,6 +1149,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         addresses: hello.addresses.clone(),
         trusted: false,
         theirs: None,
+        joined: false,
     };
     // A Mac's zerod: saved only once both users say Pair. A phone pairs at once.
     if kind == Kind::Mac {
@@ -1760,6 +1761,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         addresses,
         trusted: false,
         theirs: None,
+        joined: false,
     };
     let check = check(hash);
     let (id, _) = pending(zerod, reader, writer, name.clone(), check.clone(), device);

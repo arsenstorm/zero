@@ -363,7 +363,11 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             // The standalone tells its page from the start whether it's on a relay and whether this is the loopback bridge.
             if request.op == "hello" && crate::own::isolated() {
                 let relay = zerod.integrations.tunnel.keys().is_some();
-                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed});
+                // And when this browser was paired by a code made here (none: it joined through the account): with it
+                // the page knows which Allows are its own to answer (Devices::paired_before).
+                let paired = zerod.integrations.devices.list().into_iter().find(|d| d.key == *key && !d.joined).map(|d| d.added_at);
+                let said =
+                    json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "pairedAt": paired});
                 let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
                 continue;
             }
@@ -382,13 +386,14 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
                 continue;
             }
-            // An ask answered only on this machine isn't answered through the relay (account.rs allowed).
+            // An ask answered only on this machine (account.rs allowed) is answered through the relay by a browser
+            // paired with it before the ask, and no other device.
+            let paired_before = |ask: &crate::ask::Ask| zerod.integrations.devices.paired_before(key, ask.created_at.0);
             if !sealed
                 && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver" | "takeBack")
-                && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.on_this_machine)
+                && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.on_this_machine && !paired_before(&a))
             {
-                let error = "Answer it in Zero's page on its own machine";
-                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": crate::account::ANSWER_HERE}));
                 continue;
             }
             // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
@@ -448,13 +453,19 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if !crate::devices::grants(kind, level, "setPermissions") {
                 request.permissions = None;
             }
-            // The standalone has no Zero.app: a browser approves one in the page on this machine, as it pairs a browser.
+            // The standalone has no Zero.app: a browser approves one in the page on this machine, as it pairs a browser,
+            // or through the relay when it was paired with this machine before the proposal.
             let page_here = kind == crate::devices::Kind::Browser && crate::own::isolated();
-            if level < crate::devices::Level::Owner && !(page_here && sealed) {
+            if level < crate::devices::Level::Owner {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
-                if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
+                let proposed = request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).filter(|a| answering && a.mcp.is_some());
+                if let Some(proposed) = proposed
+                    && !(page_here && (sealed || paired_before(&proposed)))
+                {
                     let error = match page_here {
-                        true => "An MCP server is approved in Zero's page on its own machine",
+                        true => {
+                            "An MCP server is approved in Zero's page on its own machine, or in a browser paired with it before it was proposed"
+                        }
                         false => "An MCP server is the owner's to add: this device's level is lower, set on this Mac",
                     };
                     let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));

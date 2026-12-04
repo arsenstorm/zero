@@ -757,6 +757,7 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         addresses: vec![],
         trusted: false,
         theirs: None,
+        joined: false,
     };
     zerod.integrations.save_device(device).unwrap();
     key

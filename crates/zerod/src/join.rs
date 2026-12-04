@@ -209,6 +209,7 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         addresses: vec![],
         trusted: false,
         theirs: None,
+        joined: true,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;
     {

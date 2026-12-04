@@ -62,6 +62,11 @@ pub struct Device {
     /// A Mac: its own level for this one and its own switch, as its last `peerHello` said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<Peer>,
+    /// A browser that joined through the relay (join.rs: by the account's Secret Key, or a member's approval), not by
+    /// a code made on this machine. Set when it joins and never changed after: such a one answers no ask that the
+    /// user's own machine or a browser paired with it answers (`Devices::paired_before`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joined: bool,
 }
 
 /// One Mac's view of another: the level it gives it and whether it trusts it.
@@ -120,6 +125,14 @@ impl Devices {
 
     /// A device's level, by its key; none for a key that isn't one, or one at `never`. A phone's is Work at most (the
     /// user, 2026-11-30: a phone orchestrates, it never changes settings or sign-ins), whatever was saved for it.
+    /// Whether `key` is a browser paired with this machine before `at` (seconds since 1970), by a code made on it:
+    /// who, with the page on the machine itself, answers what waits for the user's own Allow (an account change asked
+    /// through the relay, an agent's MCP server). Never one that joined through the account, however long ago: a
+    /// sign-in and the Secret Key are what such an Allow guards against. Its level is the caller's to check.
+    pub fn paired_before(&self, key: &str, at: i64) -> bool {
+        self.list.lock().unwrap().iter().any(|d| d.key == key && d.kind == Kind::Browser && !d.joined && d.added_at < at)
+    }
+
     pub fn level(&self, key: &str) -> Option<Level> {
         let list = self.list.lock().unwrap();
         let Some(device) = list.iter().find(|d| d.key == key) else {
@@ -162,6 +175,7 @@ impl Devices {
                 Some(kept) => {
                     // The app sets a name and a level: where the device is reached stays as the tunnel learnt it.
                     device.added_at = kept.added_at;
+                    device.joined = kept.joined;
                     device.relay = device.relay.or(kept.relay.take());
                     device.mac = device.mac.or(kept.mac.take());
                     device.push = device.push.or(kept.push.take());

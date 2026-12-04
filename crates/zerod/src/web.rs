@@ -300,6 +300,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
                 addresses: vec![],
                 trusted: false,
                 theirs: None,
+                joined: false,
             };
             match web.zerod.integrations.save_device(device) {
                 Ok(_) => respond(stream, "200 OK", "application/json", json!({"paired": true}).to_string().as_bytes()).await,
