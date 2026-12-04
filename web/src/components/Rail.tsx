@@ -415,6 +415,8 @@ const RailTile = memo(function WorkspaceTile({
         <SidebarMenuButton
           aria-current={marking ? "page" : undefined}
           aria-label={w.name}
+          // Every tile its own fill: the pointer's would sit behind it.
+          className="scroll-my-4 hover:bg-transparent"
           data-mark={`workspace:${id}`}
           onClick={show}
           onPointerCancel={cancel}
@@ -423,8 +425,6 @@ const RailTile = memo(function WorkspaceTile({
           onPointerUp={drop}
           size="rail"
           tooltip={mac && index < 9 ? `${w.name}  ⌥${index + 1}` : w.name}
-          // Every tile its own fill: the pointer's would sit behind it.
-          className="scroll-my-4 hover:bg-transparent"
         >
           <WorkspaceMark selected={marking} workspace={w} />
           {needsYou ? <Dot /> : null}

@@ -2,8 +2,9 @@
 // (taskChanges, fileDiff, folder, file, watchFiles, unwatchFiles; PROTOCOL.md) and their `files` event. It holds what
 // the views must draw: many files, a long diff, a binary, a renamed file, a huge file, ignored folders. `edit` is the
 // fake agent changing a file mid-turn.
-import { createTwoFilesPatch, structuredPatch } from "diff";
+
 import type { ServerWebSocket } from "bun";
+import { createTwoFilesPatch, structuredPatch } from "diff";
 import { must } from "../src/lib/must";
 import { type Json, textOf } from "./json";
 import type { Socket } from "./server";
@@ -13,10 +14,10 @@ const INPUT_EDIT = /input\); \/\/ 1(?<edit> \(edit \d+\))?\n/u;
 
 // A folder's entry, as zerod lists it.
 interface Entry {
-  name: string;
-  kind: "dir" | "file";
-  size: number;
   ignored?: boolean;
+  kind: "dir" | "file";
+  name: string;
+  size: number;
   status?: string | null;
 }
 const FOLDER = "/Users/you/Zero";

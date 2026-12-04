@@ -17,20 +17,20 @@ const THIS_MAC_MACHINE_IS =
 const API = "/api/auth";
 
 export interface Machine {
-  signing: string;
+  mac: string;
   noise: string;
   relay: string;
-  mac: string;
+  signing: string;
 }
 export interface Session {
-  user: { id: string; email: string };
   session: { expiresAt: string; method?: string | null };
+  user: { id: string; email: string };
 }
 export interface Passkey {
-  id: string;
+  backedUp: boolean;
   createdAt: string;
   deviceType: string;
-  backedUp: boolean;
+  id: string;
 }
 
 let served: Promise<boolean> | null = null;
@@ -170,9 +170,9 @@ function words(status: number, said?: string, code?: string) {
  *  step, zero.ts `answersHere`), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops
  *  before anything reaches the account server. */
 export interface Hold {
-  waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void;
   answered: () => void;
   signal: AbortSignal;
+  waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void;
 }
 
 /** The Allow given from this browser: null once zerod takes it, else its refusal's words, for the held line (B-46). */
@@ -364,8 +364,8 @@ export async function keepSecretKey(
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
  *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. */
 export interface Kept {
-  mac: string | null;
   email: string | null;
+  mac: string | null;
   secretKey: boolean;
 }
 export const keptHere = () =>
@@ -389,16 +389,16 @@ export const thisMachine = (
  *  in the account, the Secret Key, this browser joined. `paired`: with a machine at all (null: not known yet);
  *  `mine`: that machine is in the account; `keeps`: whether it keeps a Secret Key (null: it doesn't say). */
 export interface Standing {
+  detail: string;
   name: string;
   ok: boolean;
-  detail: string;
 }
 interface At {
   email: string;
-  machines: number;
-  paired: boolean | null;
-  mine: boolean;
   keeps: boolean | null;
+  machines: number;
+  mine: boolean;
+  paired: boolean | null;
 }
 const machinesDetail = (at: At) => {
   if (at.machines > 0) {

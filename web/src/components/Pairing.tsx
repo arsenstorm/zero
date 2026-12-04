@@ -33,8 +33,8 @@ export function Pairing() {
 // How to get a new code, as zerod says it (`GET /pair`): the command that restarts it, and the one that reads the
 // code it then makes (null: the code is in its output). A code is made only as zerod starts.
 interface Again {
-  restart: string;
   code: string | null;
+  restart: string;
 }
 
 function WithLink() {

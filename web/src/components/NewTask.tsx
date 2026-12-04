@@ -347,11 +347,11 @@ export function NewTask({ home }: { home?: boolean }) {
 }
 
 interface Choice {
-  label: string;
   icon: IconName;
-  value: string;
-  options: [string, string][];
+  label: string;
   onChange: (v: string) => void;
+  options: [string, string][];
+  value: string;
 }
 
 // A choice in the composer's row: a quiet label that opens Zero's selector. On a phone, it's in Folded's ⋯.

@@ -5,14 +5,14 @@ const HUNK_HEADER = /^@@ -(?<old>\d+)(?:,\d+)? \+(?<now>\d+)(?:,\d+)? @@/u;
 // the data drawn, never from the page: the rows are virtualized inside a shadow root.
 export type Side = "additions" | "deletions";
 export interface Range {
-  start: number;
   end: number;
-  side?: Side;
   endSide?: Side;
+  side?: Side;
+  start: number;
 }
 export interface Source {
-  old?: string;
   new?: string;
+  old?: string;
   patch?: string;
   text?: string;
 }

@@ -8,18 +8,18 @@ const ZERO_PAD = /^zero:\/\/pad\/(?<pad>[^#/?\s]+)(?:#(?<section>.+))?$/u;
 // the `pad` op's tools (PROTOCOL.md).
 
 export interface PadSummary {
-  id: string;
-  title: string;
   folder: string;
+  id: string;
   link: string;
+  title: string;
   updated: number;
   workspace: string;
 }
 export interface PadSection {
-  slug: string;
-  title: string;
   level: number;
   line: number;
+  slug: string;
+  title: string;
 }
 export type Pad = PadSummary & {
   content: string;
@@ -28,14 +28,14 @@ export type Pad = PadSummary & {
 };
 export interface PadMatch {
   id: string;
-  title: string;
-  section?: string;
   line: number;
+  section?: string;
   text: string;
+  title: string;
 }
 export interface PadList {
-  pads: PadSummary[];
   folders: string[];
+  pads: PadSummary[];
 }
 
 // A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
@@ -88,10 +88,10 @@ export function padHref(href: string) {
 // A bare zero://pad/… address in Markdown's tree made a link, as GFM makes a bare https:// one (its trailing
 // punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
 interface MdNode {
-  type: string;
-  value?: string;
-  url?: string;
   children?: MdNode[];
+  type: string;
+  url?: string;
+  value?: string;
 }
 export const address =
   /(?<address>zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;

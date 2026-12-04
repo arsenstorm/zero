@@ -28,10 +28,10 @@ const HTTPS = /(?<link>\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
 const MARKDOWN_LINK = /^\[(?<text>.+)\]\((?<url>.+)\)$/u;
 
 interface Hast {
-  tagName?: string;
-  properties?: Record<string, unknown>;
   children?: Hast[];
   position?: { start: { line: number } };
+  properties?: Record<string, unknown>;
+  tagName?: string;
 }
 interface Node {
   node?: Hast;

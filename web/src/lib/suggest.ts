@@ -4,18 +4,18 @@ const SPACE = /\s/u;
 // is being completed, what it offers, and the words once one is taken.
 
 export interface Suggestion {
-  kind: "command" | "loop";
-  insert: string;
   detail?: string;
+  insert: string;
+  kind: "command" | "loop";
 }
 
 // The word at the caret when it starts with "/" or "@": `query` is what is typed before the caret, which the list
 // matches; `start` and `end` hold the whole word, past the caret too, as a pick replaces all of it.
 export interface Word {
-  symbol: "/" | "@";
+  end: number;
   query: string;
   start: number;
-  end: number;
+  symbol: "/" | "@";
 }
 
 export function wordAt(

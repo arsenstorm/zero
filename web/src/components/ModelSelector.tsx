@@ -36,26 +36,26 @@ function chipTail(
 }
 
 export interface Row {
-  key: string;
-  provider: Provider;
   id: string | null;
-  name: string;
+  key: string;
   model?: Model;
+  name: string;
+  provider: Provider;
 }
 export interface Group {
-  value: string;
-  provider: Provider;
   items: Row[];
+  provider: Provider;
+  value: string;
 }
 
 export interface AccountPick {
-  signin?: string | null;
   // During a turn: shown, but off (zerod takes another account between turns only).
   busy?: boolean;
-  // New task's: the account kept for another agent than the current one.
-  others?: (provider: Provider) => string | null;
   // With the agent it is an account of: the highlighted model's.
   onChange: (id: string, provider: Provider) => void;
+  // New task's: the account kept for another agent than the current one.
+  others?: (provider: Provider) => string | null;
+  signin?: string | null;
 }
 
 export function ModelSelector({

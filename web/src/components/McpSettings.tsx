@@ -1,8 +1,8 @@
 import {
   type ChangeEvent,
   type FormEvent,
-  type ReactNode,
   memo,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -660,8 +660,8 @@ function Values({
       {values.map((v, at) => (
         <ValueRow
           at={at}
-          key={ids.current[at]}
           kept={kept.includes(v.name)}
+          key={ids.current[at]}
           remove={remove}
           set={set}
           v={v}

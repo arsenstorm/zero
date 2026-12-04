@@ -3,18 +3,18 @@ import type { Item } from "./zero";
 
 // Going back to a message of yours (zerod rewind.rs, the Mac's Rewind.swift): what goes, how far, and the way back.
 export interface RewindPreview {
-  messages?: number;
-  snapshot: boolean;
+  changes?: { path: string; insertions: number; deletions: number }[];
+  deletions?: number;
   files?: number;
   insertions?: number;
-  deletions?: number;
-  changes?: { path: string; insertions: number; deletions: number }[];
+  messages?: number;
+  snapshot: boolean;
 }
 // A message gone back to: its words and images; branched, the new task; with the folder restored, `undo`.
 export interface Rewound {
-  text: string;
   images: string[];
   session?: string;
+  text: string;
   undo?: string | null;
 }
 

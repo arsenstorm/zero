@@ -5,10 +5,10 @@ import type { Ask, BoardRow, BoardState, Issue } from "./zero";
 // closed once it's out of date. Pure: lib/notify.ts shows them.
 type AlertKind = "needsYou" | "trouble" | "finished";
 export interface Alert {
-  session: string;
-  kind: AlertKind;
-  title: string;
   body: string;
+  kind: AlertKind;
+  session: string;
+  title: string;
 }
 
 // An agent's ask that isn't a Zero task's (a terminal's `zero ask`): its notification's tag starts so.

@@ -6,14 +6,14 @@ import type { DiffInput } from "./patch";
 
 export type Shown = DiffInput | { file: { name: string; contents: string } };
 export interface ViewProps {
-  shown: Shown;
-  split?: boolean;
+  // In a conversation: a short placeholder while its code loads.
+  compact?: boolean;
   // Selecting lines (a diff's or a file's), for "Send to the task"; null when cleared.
   onSelect?: (range: Range | null) => void;
   // The lines to keep selected, as drawn after a reload of the same file.
   selected?: Range | null;
-  // In a conversation: a short placeholder while its code loads.
-  compact?: boolean;
+  shown: Shown;
+  split?: boolean;
 }
 
 const load = () => import("./pierre");

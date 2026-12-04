@@ -506,8 +506,8 @@ function Dots({
 
 type Look = (typeof views)[View];
 interface Tree {
-  pads: PadSummary[];
   folders: string[];
+  pads: PadSummary[];
 }
 const samplePad = (n: number): PadSummary => ({
   id: `s${n}`,

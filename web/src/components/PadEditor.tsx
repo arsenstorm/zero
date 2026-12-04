@@ -139,19 +139,19 @@ function shown(doc: DocNode, { folded, loops }: Beside) {
 }
 
 export interface PadEditorProps {
-  /** The pad's Markdown, without its folded title line. */
-  text: string;
+  change: (text: string) => void;
+  fail: (said: string) => void;
+  focused: (on: boolean) => void;
   /** The title folded away, if one is: its anchor is taken. */
   folded: string;
   /** A new pad: the caret is in it at once. */
   fresh: boolean;
-  change: (text: string) => void;
-  fail: (said: string) => void;
-  /** The editor once it is there, and null as it goes. */
-  ready: (editor: Editor | null) => void;
-  focused: (on: boolean) => void;
   /** ⌘K: the page asks for the link's address. */
   link: () => void;
+  /** The editor once it is there, and null as it goes. */
+  ready: (editor: Editor | null) => void;
+  /** The pad's Markdown, without its folded title line. */
+  text: string;
 }
 
 export default function PadEditor(props: PadEditorProps) {

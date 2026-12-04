@@ -12,12 +12,12 @@ export type Status =
   | "copied"
   | "typechange";
 export interface ChangeRow {
-  path: string;
-  status: Status;
+  binary: boolean;
+  deletions: number;
   from?: string;
   insertions: number;
-  deletions: number;
-  binary: boolean;
+  path: string;
+  status: Status;
 }
 export type Changes =
   | {
@@ -31,34 +31,34 @@ export type Changes =
   | { repo: false; folder: string };
 export type Base = "head" | "turn";
 export interface FileDiff {
-  path: string;
-  from?: string;
-  status: Status;
-  oldText?: string;
-  newText?: string;
-  patch?: string;
   binary?: true;
+  from?: string;
+  newText?: string;
+  oldText?: string;
+  patch?: string;
+  path: string;
+  status: Status;
   tooLarge?: true;
 }
 export interface Entry {
-  name: string;
-  kind: "dir" | "file" | "link";
-  size: number;
   ignored?: true;
+  kind: "dir" | "file" | "link";
+  name: string;
+  size: number;
   status?: Status;
 }
 export interface Folder {
-  path: string;
   entries: Entry[];
   more?: number;
+  path: string;
 }
 export interface FileText {
+  at: number;
+  binary?: true;
+  more?: number;
   path: string;
   size: number;
-  at: number;
   text?: string;
-  more?: number;
-  binary?: true;
 }
 
 export const taskChanges = (session: string) =>

@@ -22,28 +22,28 @@ export const clearable = (row: StorageKind): row is Clearable =>
   row.clear !== null;
 export interface Storage {
   kinds: StorageKind[];
-  walkedAt?: number;
   partial?: boolean;
+  walkedAt?: number;
   walking: boolean;
 }
 export interface Worktree {
+  branch: string | null;
+  dirty: boolean;
+  force: boolean;
   path: string;
   project: string;
-  branch: string | null;
-  tasks: { id: string; state: "live" | "archived" }[];
+  removable: boolean;
   size: number | null;
-  dirty: boolean;
+  tasks: { id: string; state: "live" | "archived" }[];
   // Null when git couldn't count them: removed only with force, as zerod says in `why`.
   unpushed: number | null;
-  removable: boolean;
-  force: boolean;
   why: string | null;
 }
 export interface Worktrees {
-  worktrees: Worktree[];
-  walkedAt?: number;
   partial?: boolean;
+  walkedAt?: number;
   walking: boolean;
+  worktrees: Worktree[];
 }
 
 // Each kind's name, and what one of it is called, as zerod lists them.

@@ -30,8 +30,8 @@ import {
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
 interface Search {
-  show?: "answered";
   agent?: string;
+  show?: "answered";
 }
 
 export const Route = createFileRoute("/inbox")({

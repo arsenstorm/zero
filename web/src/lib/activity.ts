@@ -5,15 +5,15 @@
 // accountActivity's answer: turns by account id, then by hour; the accounts by id (removed ones too). An id that's a
 // CLI's name counted turns from before accounts were.
 export interface ActivityAnswer {
-  hours: Record<string, Record<string, number>>;
   accounts: Record<string, { label?: string } | undefined>;
+  hours: Record<string, Record<string, number>>;
 }
 
 export interface Activity {
   // Turns by local day ("2026-12-1"), each day's by account id.
   days: Map<string, Map<string, number>>;
-  totals: Map<string, number>;
   names: Record<string, string>;
+  totals: Map<string, number>;
 }
 
 const cliTitles: Record<string, string> = {

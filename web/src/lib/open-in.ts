@@ -5,8 +5,8 @@ import { zero } from "./zero";
 // Mac's menu (OpenIn.swift). zerod lists them in the Mac's order; the page keeps which one was used last.
 export interface OpenTarget {
   id: string;
-  name: string;
   kind: "finder" | "editor" | "xcode" | "terminal";
+  name: string;
 }
 
 export const openIcon: Record<OpenTarget["kind"], IconName> = {

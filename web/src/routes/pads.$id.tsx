@@ -529,8 +529,8 @@ const mac =
 // while writing, so the text doesn't move as it comes and goes; a button keeps the field's focus and selection.
 interface Tool {
   icon: IconName;
-  name: string;
   keys?: string;
+  name: string;
   run?: (editor: Editor) => unknown;
 }
 const tools: (Tool | null)[] = [

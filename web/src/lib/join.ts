@@ -140,11 +140,11 @@ const UNREACHED =
 export const WAIT = { answer: 20_000, ask: 6 * 60_000 };
 
 interface Way {
-  // 3b: the six digits, once message 3 is sent.
-  shown?: (code: string) => void;
-  refused: string;
   // Closed after message 1, with no message 2: the machine is off, or won't take this way now.
   early: string;
+  refused: string;
+  // 3b: the six digits, once message 3 is sent.
+  shown?: (code: string) => void;
   signal?: AbortSignal;
 }
 

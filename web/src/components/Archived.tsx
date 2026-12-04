@@ -128,8 +128,8 @@ const sample: Archived[] = [1, 2, 3].map((n) => ({
 
 // Unarchive goes at once (zero.guess); refused, the row comes back saying why.
 interface Ops {
-  unarchive: (id: string) => void;
   refused: (id: string) => string | undefined;
+  unarchive: (id: string) => void;
 }
 
 function List({

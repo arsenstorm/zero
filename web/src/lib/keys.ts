@@ -8,15 +8,15 @@ const DIGIT_KEY = /^(?<kind>Digit|Key)/u;
 
 // shift "any": the key is the same with Shift or without (a "." that needs Shift on some layouts).
 export interface Chord {
-  key?: string;
+  alt?: true;
   code?: string;
+  key?: string;
   mod?: true;
   shift?: true | "any";
-  alt?: true;
 }
 export interface Shortcut {
-  does: string;
   chord?: Chord;
+  does: string;
   label?: string;
 }
 
@@ -25,12 +25,12 @@ export const mac =
   /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
 interface Pressed {
-  key: string;
-  code: string;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  shiftKey: boolean;
   altKey: boolean;
+  code: string;
+  ctrlKey: boolean;
+  key: string;
+  metaKey: boolean;
+  shiftKey: boolean;
 }
 
 // `code` for a digit with Shift or Option held: its key is then another character ("&", "¡").

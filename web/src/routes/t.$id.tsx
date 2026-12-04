@@ -32,8 +32,8 @@ import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
 import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
-import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import type { Permissions } from "../lib/models";
+import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { branched } from "../lib/rewind";
 import { workerState } from "../lib/sidebar";
 import { taskName } from "../lib/timeline";
@@ -44,11 +44,11 @@ import {
   type BoardState,
   inInbox,
   linkLost,
-  type Member,
   MESSAGE_SIDE,
+  type Member,
   nameOf,
-  placeOf,
   type Provider,
+  placeOf,
   type Queued,
   queueOf,
   type Conversation as TaskConversation,
@@ -536,10 +536,10 @@ function TaskPage() {
                 draft={draft}
                 failed={setQueueError}
                 id={id}
-                macName={macName}
-                next={(row ?? member)?.next}
                 limited={limited}
                 lost={lost}
+                macName={macName}
+                next={(row ?? member)?.next}
                 paused={paused}
                 queue={queue}
                 send={sendPaused}

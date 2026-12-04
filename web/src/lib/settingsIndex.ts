@@ -9,12 +9,12 @@ const NOT_WORD_CHARS = /[^\p{L}\p{N}]+/u;
 // A list (devices, servers) is found by its section: its entry's title is the section's.
 
 export interface SettingsEntry {
+  detail: string;
   id: string;
+  keywords: string[];
   page: string;
   section: string;
   title: string;
-  detail: string;
-  keywords: string[];
 }
 
 // The pages, by route: their titles as the sidebar shows them.

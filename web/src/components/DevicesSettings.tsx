@@ -859,8 +859,8 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
               <LevelOption
                 key={l.id}
                 l={l}
-                picked={l.id === level}
                 pick={pick}
+                picked={l.id === level}
               />
             ))}
           </div>

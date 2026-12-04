@@ -1148,9 +1148,9 @@ function RemoveAccount({
 
 // A sign-in under way: zerod's answer (the page, and Codex's code), then the code sent (Claude), then its end.
 interface Started {
+  code?: string | null;
   id: string;
   page: string | null;
-  code?: string | null;
 }
 
 function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {

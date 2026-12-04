@@ -39,14 +39,13 @@ export function padTitle(text: string) {
 // A message of the user's own that its CLI holds, written but not yet read by the model (zerod's `delivery`), and
 // what it waits behind: the step running now, a command's item to stop (Delivery.swift `waiting`).
 interface Delivery {
-  written: number;
-  received?: number;
   lost?: number;
+  received?: number;
+  written: number;
 }
 interface Step {
-  id: string;
-  status: string;
   at?: number | null;
+  id: string;
   kind: {
     type: string;
     command?: string;
@@ -55,12 +54,13 @@ interface Step {
     detail?: string;
     delivery?: Delivery;
   };
+  status: string;
 }
 export interface Held {
-  written: number;
   behind: string;
   command?: string;
   since?: number;
+  written: number;
 }
 
 export function held(item: Step, items: Step[]): Held | null {
@@ -173,9 +173,9 @@ export const taskDraft = (
 // 2026-12-04: "i only want to see timestamp + the three button choices"; no "Received", no "since then"). The fault
 // kept: the model never got it.
 export interface Said {
-  text: string;
   item?: string;
   pad?: string;
+  text: string;
 }
 export function delivered(items: Step[]): Record<string, Said[]> {
   const lines: Record<string, Said[]> = {};

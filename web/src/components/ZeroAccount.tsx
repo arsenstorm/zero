@@ -1596,9 +1596,9 @@ function SignedIn({
         email={email}
         keyButton={held("key")}
         keys={keysCount}
+        leave={leave}
         network={network}
         pending={allow.pending}
-        leave={leave}
         strongIn={strongIn}
       />
       {/* Until both lists land, Skullet draws one row of each. */}

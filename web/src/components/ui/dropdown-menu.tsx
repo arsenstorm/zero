@@ -81,8 +81,8 @@ const coarse = () =>
 
 // The menu's drill state, inside its popup, so it goes when the menu closes: the open submenu, and where it shows.
 interface Drilled {
-  open: string | null;
   into: (id: string | null) => void;
+  open: string | null;
   slot: HTMLElement | null;
 }
 const Drilling = createContext<Drilled | null>(null);

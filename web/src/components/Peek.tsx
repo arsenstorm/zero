@@ -8,16 +8,16 @@ import { Icon, type IconName } from "./ui/icon";
 
 // What a sidebar row's card shows: the task's name and state, where it is, what it handed the user, its open asks.
 export interface Seen {
-  title: string;
-  state: BoardState;
+  asks: Waiting[];
   // What its workers call for beyond its own state: "1 worker needs you".
   calling?: string | null;
-  now?: string | null;
+  held?: boolean;
   needs?: string | null;
-  asks: Waiting[];
+  now?: string | null;
   // Its messages waiting for after its turn (held, since the user stopped it), and when it next wakes itself (seconds).
   queued?: number;
-  held?: boolean;
+  state: BoardState;
+  title: string;
   wakes?: number | null;
 }
 

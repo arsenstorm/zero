@@ -747,15 +747,15 @@ function Asked({ ask, docked }: { ask: Ask; docked?: boolean }) {
 }
 
 interface FootProps {
+  act: Act;
   ask: Ask;
   docked?: boolean;
-  here: boolean;
-  typing: number | null;
-  picked: number | null;
-  act: Act;
-  pick: (index: number) => void;
-  keyed: boolean;
   ended: boolean;
+  here: boolean;
+  keyed: boolean;
+  pick: (index: number) => void;
+  picked: number | null;
+  typing: number | null;
 }
 
 // How a waiting ask is answered: its options or a reply box, or where to answer it when not here.

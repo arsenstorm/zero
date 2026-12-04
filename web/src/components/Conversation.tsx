@@ -41,6 +41,7 @@ import {
   askState,
   type Block,
   blocks,
+  type Cell,
   carryOns,
   commandLine,
   followed as followedEvents,
@@ -58,7 +59,6 @@ import {
   rightToLeft,
   rows,
   stepWords,
-  type Cell,
   tableCell,
   took,
   toolArgs,
@@ -109,8 +109,8 @@ const Turn = createContext<Task | null>(null);
 // The user's messages that wait in the CLI's queue (Queued), and the one whose turn failed: few, and the same object
 // while they stay.
 interface Waits {
-  waiting: Record<string, Waiting>;
   failed: ReturnType<typeof unanswered>;
+  waiting: Record<string, Waiting>;
 }
 const Waits = createContext<Waits>({ waiting: {}, failed: null });
 // Going back to a message of yours: the one picked (its bar under it) and how to pick one.
@@ -122,9 +122,9 @@ const Last = createContext<string | undefined>(undefined);
 const RewindBar = lazy(() => import("./Rewind"));
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
 export interface Rewinds {
-  rewound: (back: Rewound, choice: Choice) => void;
   branched: (back: Rewound) => void;
   cancelled: () => void;
+  rewound: (back: Rewound, choice: Choice) => void;
 }
 
 // `endRoom`: room kept under the last row, for what's docked over the page's end. `onBelow`: told how far the view's
@@ -1381,10 +1381,10 @@ const sameBlock = (a: Block, b: Block) => {
   );
 };
 interface RowProps {
-  block: Block;
-  target: string;
   answered?: boolean;
+  block: Block;
   followed?: boolean;
+  target: string;
 }
 const BlockRow = memo(
   BlockView,

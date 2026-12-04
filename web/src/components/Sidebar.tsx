@@ -1,5 +1,4 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { UpdateCard } from "./UpdatePill";
 import {
   type ComponentProps,
   type FocusEvent,
@@ -58,6 +57,7 @@ import type { Seen } from "./Peek";
 import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
 import { TasksMenu } from "./TasksMenu";
+import { UpdateCard } from "./UpdatePill";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -706,9 +706,9 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
 }
 
 interface Placed {
-  tops: Map<string, number>;
-  rows: Map<string, HTMLElement>;
   left: number;
+  rows: Map<string, HTMLElement>;
+  tops: Map<string, number>;
   width: number;
 }
 
@@ -825,9 +825,9 @@ const afloat =
 // worker's worker open (it has no row of its own).
 interface Hover {
   enter: (e: PointerEvent<HTMLElement>, id: string) => void;
+  focus: (e: FocusEvent<HTMLElement>, id: string) => void;
   leave: () => void;
   press: () => void;
-  focus: (e: FocusEvent<HTMLElement>, id: string) => void;
 }
 
 // Memoized: the list's rows draw again only when their own props change (not as a card comes and goes).

@@ -8,9 +8,9 @@ import { type BoardRow, type Summary, useZero, type Workspace } from "./zero";
 export interface Mirrored {
   device?: string | null;
   deviceName?: string | null;
-  status?: string | null;
-  since?: number | null;
   limitedUntil?: number | null;
+  since?: number | null;
+  status?: string | null;
 }
 
 /**
@@ -25,18 +25,18 @@ export const mirrored = (id: string) => id.includes("@");
 
 // A workspace of that Mac's, named by it; `name` null for its tasks before it names them (or one it doesn't list).
 export interface Place {
-  workspace: string;
+  leads: BoardRow[];
   name: string | null;
   space?: Workspace;
-  leads: BoardRow[];
+  workspace: string;
 }
 export interface Machine {
-  key: string;
-  name: string;
   away: boolean;
-  since: number | null;
+  key: string;
   limitedUntil: number | null;
+  name: string;
   places: Place[];
+  since: number | null;
 }
 
 // A Mac's key and name: a device listed, or one a mirrored record names.
@@ -155,11 +155,11 @@ export function machines(
 // pairings waiting for the user to check their code, then the browsers and phones, this browser first, the rest by
 // when each was last seen; those not seen for 30 days apart (notSeenLately).
 export interface DeviceRow {
-  id: string;
-  name: string;
-  kind: Device["kind"];
   detail?: string;
   device?: Device;
+  id: string;
+  kind: Device["kind"];
+  name: string;
   pairing?: MacPairing;
 }
 

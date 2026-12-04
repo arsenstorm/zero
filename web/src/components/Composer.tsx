@@ -7,8 +7,8 @@ import {
   lazy,
   type ReactNode,
   type Ref,
-  type SyntheticEvent,
   Suspense,
+  type SyntheticEvent,
   type UIEvent,
   useCallback,
   useEffect,
@@ -648,7 +648,6 @@ export function Composer({
       </label>
       <Attachments remove={remove} shown={shown} />
       <textarea
-        id={fieldId}
         aria-activedescendant={activeOption}
         aria-autocomplete="list"
         aria-controls={suggesting ? listId : undefined}
@@ -658,6 +657,7 @@ export function Composer({
         // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
         className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
         disabled={disabled}
+        id={fieldId}
         onBlur={blur}
         onChange={typed}
         onFocus={focus}
@@ -970,12 +970,12 @@ const tooLarge = (name: string) =>
 
 // A file taken for the message: an image's or video's preview at once, its path once kept on the Mac.
 interface Attached {
-  id: string;
+  error?: string;
   file: File;
-  preview: string;
+  id: string;
   kept: Promise<string>;
   path?: string;
-  error?: string;
+  preview: string;
 }
 const kindOfPath = (path: string) => kindOf(typeOf(nameOf(path)));
 // One already kept on the machine, known by its path: given back to the box, or a draft's.

@@ -73,19 +73,20 @@ export type ItemKind =
 // A message of the user's on its way to the model (model.rs Delivery), each in ms: written to the CLI; received, when
 // the CLI said the model has it; lost, when the process ended first.
 export interface Delivery {
-  written: number;
-  received?: number;
   lost?: number;
+  received?: number;
+  written: number;
 }
 // The current error, by kind, and what Zero does next (model.rs Failure).
 export interface Failure {
+  again?: string;
   kind: "limit" | "signIn" | "network" | "model" | "other";
   message: string;
-  again?: string;
 }
 // The limits the CLI last reported for the task's account (model.rs Usage; Unix seconds).
 export interface TaskUsage {
   limited: boolean;
+  noLimits?: boolean;
   resetsAt?: number | null;
   windows: {
     name: string;
@@ -94,54 +95,53 @@ export interface TaskUsage {
     readAt?: number;
     model?: string;
   }[];
-  noLimits?: boolean;
 }
 
 export interface Item {
+  at?: number | null;
   id: string;
-  turn?: string | null;
   kind: ItemKind;
   status: "running" | "done" | "failed" | "declined";
-  at?: number | null;
+  turn?: string | null;
 }
 
 export interface Conversation {
-  id: string;
-  // Another Mac's task: that Mac's key; its pictures and uploads are made there (lib/network.ts).
-  device?: string | null;
-  provider: Provider;
-  cwd: string;
-  label?: string | null;
-  title?: string | null;
-  workspace?: string | null;
-  // What it runs as: its model and effort (the agent's own default when none), what it may do without asking.
-  model?: string | null;
-  effort?: string | null;
-  permissions?: Permissions;
-  // The account its agent runs as (a sign-in's id); none, the agent's default.
-  signin?: string | null;
   // The model Claude Code consults mid-turn (`--advisor`); none, no advisor.
   advisor?: string | null;
-  status: SessionStatus;
-  items: Item[];
   approvals: Approval[];
-  // Its account's limits, the current error, why it looks stuck and the running command that has it so (its item).
-  usage?: TaskUsage | null;
+  attributes?: Record<string, string>;
+  branch?: string | null;
+  cwd: string;
+  // Another Mac's task: that Mac's key; its pictures and uploads are made there (lib/network.ts).
+  device?: string | null;
+  effort?: string | null;
   failure?: Failure | null;
-  stalled?: string | null;
-  stuck?: string | null;
+  id: string;
   // The issues it drives, a row each, as its agent keeps them (`zero issue`).
   issues?: Issue[];
-  // Its ticket, where it runs by name, the branch its folder was on at start, what its agent says of it (`zero attr`).
-  ticket?: string | null;
+  items: Item[];
+  label?: string | null;
+  // What it runs as: its model and effort (the agent's own default when none), what it may do without asking.
+  model?: string | null;
+  permissions?: Permissions;
   place?: string | null;
-  branch?: string | null;
-  attributes?: Record<string, string>;
-  // Its agent's own id for the conversation, once there is one: what continuing in the terminal resumes.
-  thread?: string | null;
+  provider: Provider;
+  seq: number;
+  // The account its agent runs as (a sign-in's id); none, the agent's default.
+  signin?: string | null;
+  stalled?: string | null;
+  status: SessionStatus;
+  stuck?: string | null;
   // While it's open in the terminal on zerod's machine (model.rs Opened): the CLI's process there.
   terminal?: { id: string; mark: number } | null;
-  seq: number;
+  // Its agent's own id for the conversation, once there is one: what continuing in the terminal resumes.
+  thread?: string | null;
+  // Its ticket, where it runs by name, the branch its folder was on at start, what its agent says of it (`zero attr`).
+  ticket?: string | null;
+  title?: string | null;
+  // Its account's limits, the current error, why it looks stuck and the running command that has it so (its item).
+  usage?: TaskUsage | null;
+  workspace?: string | null;
 }
 
 // One issue a lead drives (model.rs Issue): who has it, where it stands in the lead's words, since when (ms).
@@ -153,32 +153,32 @@ export type IssueState =
   | "parked"
   | "done";
 export interface Issue {
-  ticket: string;
-  state: IssueState;
-  text: string;
-  since: number;
+  // The lead's own columns (`--field "Merge risk=Medium"`).
+  fields?: { name: string; value: string }[];
   // The states it went through, oldest first.
   history?: { state: IssueState; text: string; at: number }[];
   needs?: string | null;
   pr?: string | null;
-  // The lead's own columns (`--field "Merge risk=Medium"`).
-  fields?: { name: string; value: string }[];
+  since: number;
+  state: IssueState;
+  text: string;
+  ticket: string;
 }
 
 // A provider's request to run something, in the conversation: answered with one of its choices (`decide`).
 export interface Approval {
-  id: string;
-  kind: "command" | "fileChange" | "tool";
-  title: string;
-  command?: string | null;
-  cwd?: string | null;
-  reason?: string | null;
   changes: { path: string; kind: string; diff: string }[];
   choices: {
     id: string;
     label: string;
     kind: "allow" | "allowSession" | "allowAlways" | "deny" | "stop";
   }[];
+  command?: string | null;
+  cwd?: string | null;
+  id: string;
+  kind: "command" | "fileChange" | "tool";
+  reason?: string | null;
+  title: string;
 }
 
 export type BoardState =
@@ -197,29 +197,14 @@ export type BoardState =
   | "offline";
 
 export interface BoardRow {
-  session: string;
+  asks: Waiting[];
+  at?: number | null;
   // Another Mac's row: that Mac's key (federation.rs).
   device?: string | null;
-  task: string;
-  workspace?: string;
-  provider?: Provider;
-  at?: number | null;
-  state: BoardState;
-  own?: BoardState | null;
-  // Whether its agent runs; and how many workers it has.
-  online?: boolean;
-  workers?: number;
-  asks: Waiting[];
-  // Where the agent is (its latest note, else its last answer's first line), what it handed the user, and why the
-  // lead itself is in trouble.
-  now?: string | null;
-  needs?: string | null;
-  trouble?: string | null;
-  // Each of its workers (theirs too) as it is itself.
-  team?: Member[];
-  // The user's messages waiting for after its turn, in order; `held`, since the user stopped it, until they say.
-  queued?: Queued[];
   held?: boolean;
+  // The issues it drives, those on the user first (`zero issue`).
+  issues?: Issue[];
+  needs?: string | null;
   // Picked while a turn ran, for the turns after it (model.rs Next).
   next?: {
     provider?: Provider;
@@ -228,40 +213,55 @@ export interface BoardRow {
     advisor?: string;
     permissions?: Permissions;
   };
-  // Its last turn was Zero's (an event, a worker's report): a reply to it is shown, not announced.
-  quiet?: boolean;
-  // The issues it drives, those on the user first (`zero issue`).
-  issues?: Issue[];
+  // Where the agent is (its latest note, else its last answer's first line), what it handed the user, and why the
+  // lead itself is in trouble.
+  now?: string | null;
+  // Whether its agent runs; and how many workers it has.
+  online?: boolean;
+  own?: BoardState | null;
+  path?: string | null;
   // Where it runs by name and on disk, and when it next wakes itself (`zero schedule`, seconds).
   place?: string;
-  path?: string | null;
+  provider?: Provider;
+  // The user's messages waiting for after its turn, in order; `held`, since the user stopped it, until they say.
+  queued?: Queued[];
+  // Its last turn was Zero's (an event, a worker's report): a reply to it is shown, not announced.
+  quiet?: boolean;
+  session: string;
+  state: BoardState;
+  task: string;
+  // Each of its workers (theirs too) as it is itself.
+  team?: Member[];
+  trouble?: string | null;
   wakes?: number | null;
+  workers?: number;
+  workspace?: string;
 }
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
 export interface Member {
+  asks?: Waiting[];
+  held?: boolean;
+  needs?: string | null;
+  next?: BoardRow["next"];
+  now?: string | null;
+  place?: string;
+  queued?: Queued[];
   session: string;
   state: BoardState;
-  place?: string;
-  now?: string | null;
-  needs?: string | null;
-  asks?: Waiting[];
-  queued?: Queued[];
-  held?: boolean;
-  next?: BoardRow["next"];
 }
 // A message of the user's queued for after the current turn (model.rs Queued): sent on, its item keeps the id.
 export interface Queued {
   id: string;
-  text: string;
   images?: string[];
+  text: string;
 }
 // An open ask on a row: a run named by its command.
 export interface Waiting {
-  id: string;
-  title: string;
-  kind?: string;
   command?: string | null;
+  id: string;
+  kind?: string;
+  title: string;
 }
 
 // A task as `list` gives it, without its items: `parent` is its lead, for a worker.
@@ -284,26 +284,8 @@ export type AskState =
   | "declined"
   | "expired";
 export interface Ask {
-  id: string;
-  // Another Mac's ask: that Mac's key (lib/network.ts).
-  device?: string | null;
-  kind: string;
-  title: string;
-  body: string;
-  options: string[];
-  state: AskState;
-  answer?: string | null;
-  choice?: number | null;
-  consequences?: (string | null)[] | null;
-  why?: string | null;
-  // Set on the inbox's copy of an approval or a provider question: the id of the original in its conversation.
-  request?: string | null;
-  // What a `run` ask runs, or the command (or files) a `permission` ask's approval would; a run's output as it comes.
-  command?: string | null;
-  output?: string;
-  // A run's end: its exit code, and `status` "lost" when Zero lost track of it (as across a restart).
-  exitCode?: number | null;
-  status?: string | null;
+  // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
+  about?: { item: string; title: string } | null;
   // `ref`: the Zero task that asked, when one did.
   agent: {
     name: string;
@@ -311,166 +293,184 @@ export interface Ask {
     session?: string | null;
     ref?: string | null;
   };
-  createdAt?: string;
+  answer?: string | null;
   // When the user answered it (ISO 8601, to the second), on an answered one.
   answeredAt?: string | null;
-  // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
-  about?: { item: string; title: string } | null;
+  body: string;
+  choice?: number | null;
+  // What a `run` ask runs, or the command (or files) a `permission` ask's approval would; a run's output as it comes.
+  command?: string | null;
+  consequences?: (string | null)[] | null;
+  createdAt?: string;
+  // Another Mac's ask: that Mac's key (lib/network.ts).
+  device?: string | null;
+  // A run's end: its exit code, and `status` "lost" when Zero lost track of it (as across a restart).
+  exitCode?: number | null;
   // When it closes unanswered (ISO 8601).
   expiresAt?: string;
-  // Answered only on zerod's own machine (an account change asked for through the relay): read-only over a relay.
-  onThisMachine?: boolean;
-  // A run's terms, in zerod's own words: where it runs and where its output goes.
-  terms?: string | null;
+  id: string;
+  kind: string;
   // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values: approved only
   // on zerod's own page, as zerod refuses it through the relay (connection.rs).
   mcp?: { name: string } | null;
+  // Answered only on zerod's own machine (an account change asked for through the relay): read-only over a relay.
+  onThisMachine?: boolean;
+  options: string[];
+  output?: string;
+  // Set on the inbox's copy of an approval or a provider question: the id of the original in its conversation.
+  request?: string | null;
+  state: AskState;
+  status?: string | null;
+  // A run's terms, in zerod's own words: where it runs and where its output goes.
+  terms?: string | null;
+  title: string;
+  why?: string | null;
 }
 
 // An archived task (archive.rs): when it went, its workers that went with it, its lead for a worker archived on its
 // own, and what it last heard while archived.
 export interface Archived {
-  id: string;
-  task: string;
   at: number;
-  workspace?: string | null;
-  workers: number;
+  id: string;
   parent?: string | null;
   quiet?: string | null;
   quietAt?: number | null;
+  task: string;
+  workers: number;
+  workspace?: string | null;
 }
 
 // A workspace (workspaces.rs): its glyph a Nucleo icon's name or an emoji, its colour a name ("teal") or "" for none.
 // `plainAnswers`: its tasks' agents follow the answer rules; unset, as Settings say. "zero" is always there.
 export interface Workspace {
+  color?: string;
+  glyph?: string;
   id: string;
   name: string;
-  glyph?: string;
-  color?: string;
   plainAnswers?: boolean;
 }
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
 // `images`: its attachments' paths; an image's preview (its object URL) is drawn from `seen` until zerod's copy comes.
 export interface Sending {
+  at: number;
   id: string;
+  images: string[];
   session: string;
   text: string;
-  at: number;
-  images: string[];
 }
 
 export type Status = "pairing" | "connecting" | "ready" | "offline";
 
 interface State {
-  status: Status;
-  rows: BoardRow[];
-  tasks: Summary[];
-  conversations: Record<string, Conversation>;
-  earlier: Record<string, number>;
-  // Items after the window held (a far jump, or the newest let go while reading up): above 0, the page doesn't hold
-  // the conversation's end.
-  newer: Record<string, number>;
-  asks: Ask[];
-  workspaces: Workspace[];
-  sending: Sending[];
-  // Queued from here, shown until the board has them; and those being steered in, out of the queue from the click.
-  queuing: (Queued & { session: string })[];
-  steering: string[];
-  // Runs picked here: their card stays, a small terminal, until the user puts it away.
-  ran: string[];
-  // Why the last pair link wasn't taken, for the console's pairing page.
-  refused?: string;
-  // Tries since the link went (offline): past a few, the page says it can't reach zerod, with a Retry.
-  tries?: number;
-  // The relay refusing this Mac's link for the day, in its words: said in place of Can't reach, no try until `until`.
-  limited?: { text: string; until: number } | null;
-  // Reached through a relay, not zerod's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
-  relayed?: boolean;
-  // When this browser was paired with the machine by a code made on it, in seconds (hello's `pairedAt`); none for one
-  // that joined through the account, or a zerod that doesn't say.
-  pairedAt?: number | null;
-  // Whether zerod is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
-  onRelay?: boolean;
-  // Each agent's models, once asked for.
-  models: Partial<Record<Provider, Model[]>>;
   // The agents' accounts (never their values), each agent's default, each account's usage, the models its provider
   // refused it and when a turn last ended on it; once asked for, then again on each `signins` event.
   accounts?: Accounts;
-  // The workspace shown (the rail's pick, the Mac's `currentWorkspace`), kept in this browser.
-  workspace: string;
-  // New task's project folders, once asked for.
-  projects?: Project[];
-  // Settings' pages, once asked for: zerod's settings, its MCP servers (again on each `mcp` event), its connections.
-  settings?: ZeroSettings;
-  mcpServers?: McpServer[];
-  integrations?: Integrations;
+  // Why zerod refused an answer, by ask or approval id: its card went at once and came back, so it says why there.
+  answerRefused?: Record<string, string>;
+  // Archived tasks, once the archived page asks.
+  archived?: Archived[];
+  asks: Ask[];
+  // `browsers` events counted: zerod's word that its browsers changed (one comes or goes, a task drives one, a tab is
+  // taken over). A list of them reads itself again on each; unset, this zerod has sent none (lib/browsers.ts).
+  browsersSeen?: number;
+  conversations: Record<string, Conversation>;
+  // The devices paired or removed lately (`device` events), the newest last.
+  deviceNotices?: DeviceNotice[];
   // The browsers and phones paired with zerod (again on each `devices` event), once Settings › Devices asks.
   devices?: Device[];
-  // Pairings with another Mac waiting on this page's user (`tunnel`), read while Settings › Devices shows.
-  macPairings?: MacPairing[];
-  // Each other Mac's workspaces as it said them (`workspaces` made there), by its key: its tasks' groups.
-  macSpaces?: Record<string, Workspace[]>;
-  // Scratchpads' list and folders, once the page asks (again on each `pads` event); `padsSeen` counts those events, so an
-  // open pad reads itself again.
-  pads?: PadList;
-  padTrash?: PadSummary[];
-  padsSeen?: number;
+  earlier: Record<string, number>;
+  // A refusal whose control went with the guess (an archived task's menu, the page Save for later left): the Rail says it.
+  failure?: string | null;
+  followingSeen?: number;
+  follows?: Record<string, Followed[]>;
+  integrations?: Integrations;
+  // Later's items, once asked for: newest first, open before done, no artifacts.
+  later?: LaterItem[];
+  left?: Record<string, Left>;
+  // The relay refusing this Mac's link for the day, in its words: said in place of Can't reach, no try until `until`.
+  limited?: { text: string; until: number } | null;
   // Loops, every workspace's (a name is one across them), once the page asks; again on each `loops` event, which
   // `loopsSeen` counts so an open loop reads itself again.
   loops?: Loop[];
   loopsSeen?: number;
-  // `browsers` events counted: zerod's word that its browsers changed (one comes or goes, a task drives one, a tab is
-  // taken over). A list of them reads itself again on each; unset, this zerod has sent none (lib/browsers.ts).
-  browsersSeen?: number;
+  // Pairings with another Mac waiting on this page's user (`tunnel`), read while Settings › Devices shows.
+  macPairings?: MacPairing[];
+  // Each other Mac's workspaces as it said them (`workspaces` made there), by its key: its tasks' groups.
+  macSpaces?: Record<string, Workspace[]>;
+  mcpServers?: McpServer[];
+  // Each agent's models, once asked for.
+  models: Partial<Record<Provider, Model[]>>;
+  // Items after the window held (a far jump, or the newest let go while reading up): above 0, the page doesn't hold
+  // the conversation's end.
+  newer: Record<string, number>;
+  // Whether zerod is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
+  onRelay?: boolean;
+  // Scratchpads' list and folders, once the page asks (again on each `pads` event); `padsSeen` counts those events, so an
+  // open pad reads itself again.
+  pads?: PadList;
+  padsSeen?: number;
+  padTrash?: PadSummary[];
+  // When this browser was paired with the machine by a code made on it, in seconds (hello's `pairedAt`); none for one
+  // that joined through the account, or a zerod that doesn't say.
+  pairedAt?: number | null;
+  // New task's project folders, once asked for.
+  projects?: Project[];
+  // Queued from here, shown until the board has them; and those being steered in, out of the queue from the click.
+  queuing: (Queued & { session: string })[];
+  // Runs picked here: their card stays, a small terminal, until the user puts it away.
+  ran: string[];
+  // Why the last pair link wasn't taken, for the console's pairing page.
+  refused?: string;
+  // Reached through a relay, not zerod's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
+  relayed?: boolean;
+  rows: BoardRow[];
+  sending: Sending[];
+  // Settings' pages, once asked for: zerod's settings, its MCP servers (again on each `mcp` event), its connections.
+  settings?: ZeroSettings;
+  status: Status;
+  steering: string[];
+  tasks: Summary[];
+  // Tries since the link went (offline): past a few, the page says it can't reach zerod, with a Retry.
+  tries?: number;
   // What each task's processes use and what each left running (uses.rs, left.rs), as zerod pushes them; `followingSeen`
   // counts `following` events, so a list of follows reads itself again. `follows`: each task's, as last read, so its
   // details pane opened again draws its Links at once.
   uses?: Record<string, Uses>;
-  left?: Record<string, Left>;
-  followingSeen?: number;
-  follows?: Record<string, Followed[]>;
-  // The devices paired or removed lately (`device` events), the newest last.
-  deviceNotices?: DeviceNotice[];
-  // Later's items, once asked for: newest first, open before done, no artifacts.
-  later?: LaterItem[];
-  // Archived tasks, once the archived page asks.
-  archived?: Archived[];
-  // Why zerod refused an answer, by ask or approval id: its card went at once and came back, so it says why there.
-  answerRefused?: Record<string, string>;
-  // A refusal whose control went with the guess (an archived task's menu, the page Save for later left): the Rail says it.
-  failure?: string | null;
+  // The workspace shown (the rail's pick, the Mac's `currentWorkspace`), kept in this browser.
+  workspace: string;
+  workspaces: Workspace[];
 }
 
 // Something saved for later (later.rs Item): a note, or a task saved whole (`resume`, its session). Times in seconds.
 export interface LaterItem {
-  id: string;
-  note: string;
   artifact?: string;
-  from?: string | null;
-  task?: string | null;
-  links: string[];
-  files: string[];
   created: number;
   done: boolean;
-  suggested: boolean;
+  files: string[];
+  from?: string | null;
+  id: string;
   link: string;
+  links: string[];
+  note: string;
   resume?: string;
+  suggested: boolean;
+  task?: string | null;
 }
 
 export interface Project {
-  path: string;
   name: string;
+  path: string;
 }
 // An account an agent can run as (signins.rs SignIn); `pending` while it's still signing in.
 export interface SignIn {
-  id: string;
   cli: Provider;
+  id: string;
   kind: string;
   label: string;
+  pending?: boolean;
   plan?: string;
   variable?: string;
-  pending?: boolean;
 }
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
@@ -571,9 +571,9 @@ const states: Record<BoardState, string> = {
 export const stateTitle = (state: BoardState) => states[state] ?? state;
 
 interface Guess {
+  answered: boolean;
   change: (state: State) => Partial<State>;
   keys: string[];
-  answered: boolean;
 }
 // An op's guess from the fields its callers send it.
 type Guesser<F> = (f: F) => ((state: State) => Partial<State>) | undefined;
@@ -585,9 +585,9 @@ interface Answer {
 }
 // The pad tools and Later tools guessed, with the args the page sends them (pads.rs, later.rs).
 interface PadMade {
+  folder?: string;
   id: string;
   title?: string;
-  folder?: string;
   workspace?: string;
 }
 type PadCall =
@@ -602,17 +602,17 @@ type LaterCall =
   | { tool: "delete"; args: { item: string } };
 // A task started (Zero.start): its pickers' picks, and the id made here when there is one.
 interface Starting {
-  provider: Provider;
-  prompt: string;
-  workspace?: string;
-  cwd?: string;
-  model?: string;
-  effort?: string;
   advisor?: string;
-  permissions: Permissions;
-  signin?: string;
+  cwd?: string;
+  effort?: string;
   images?: string[];
+  model?: string;
   newSession?: string;
+  permissions: Permissions;
+  prompt: string;
+  provider: Provider;
+  signin?: string;
+  workspace?: string;
 }
 
 // A task's own state, on its row and as a worker on its lead's; a lead's shown state stays raised while a worker needs
@@ -3140,11 +3140,11 @@ type Message =
   | { event: "files"; session: string; paths?: string[] }
   | { event: "output"; ask: string; chunk: string };
 interface Reply {
+  error?: string;
   event?: undefined;
   id: number;
   ok: boolean;
   result?: unknown;
-  error?: string;
 }
 // One change to a conversation (model.rs Change), as apply takes it.
 export type Change =

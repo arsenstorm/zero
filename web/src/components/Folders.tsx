@@ -111,8 +111,8 @@ export function ProjectPick({
 }
 
 interface Listing {
-  path: string;
   folders: string[];
+  path: string;
 }
 
 // Finder's panel, as a phone can have it: the folders under the user's home, a level at a time, the one open added.

@@ -43,10 +43,10 @@ interface Kept {
   order?: string[];
 }
 interface Attached {
+  connected?: boolean;
   id: string;
   name: string;
   version: string;
-  connected?: boolean;
 }
 
 const sample: Device = {
@@ -411,10 +411,10 @@ const BlockedRow = memo(BlockedLine);
 // zerod's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
 // steps to load and pair it. The extension's popup sends the user here when zerod has a newer one.
 interface Zip {
-  name: string;
-  id: string;
-  version: string;
   data: string;
+  id: string;
+  name: string;
+  version: string;
 }
 // Read once a page load: the file is large, and Skullet draws the section twice (its sample, then the page).
 let zipOnce: Promise<Zip> | null = null;

@@ -1397,9 +1397,9 @@ test("Add: a file or folder of the task's by its path, a scratchpad by its link"
 
 test("Loops: the workspace's list, a new one, its words saved, its names and runs, Delete", async () => {
   interface Loop {
-    name: string;
-    description: string;
     body: string;
+    description: string;
+    name: string;
   }
   await page.goto("/");
   await page
@@ -3660,12 +3660,12 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
     page.getByRole("menuitem", { name, exact: true });
   const list = page.getByRole("list", { name: "Tasks" });
   interface Row {
-    session: string;
-    task: string;
-    workspace?: string;
     device?: string;
     own?: string;
+    session: string;
     state: string;
+    task: string;
+    workspace?: string;
   }
   const shown = async () =>
     ((await op({ op: "board" })) as Row[]).filter(

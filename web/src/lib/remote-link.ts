@@ -17,16 +17,16 @@ const WSS_BETA_RELAY_WITHZERO = /^wss:\/\/beta-relay\.withzero\.dev\b/u;
 // zerod has taken it. While a new link pairs, the pairing that worked before it is kept as
 // `previous`: a code refused gives it back, never drops it.
 export interface Pairing {
-  relay: string;
+  code?: string;
   mac: string;
   macKey: string;
-  wrap?: Wrapped;
-  privateKey?: CryptoKey;
-  publicKey: string;
-  code?: string;
   // The code it was paired by, once taken: that link opened again is this pairing, not a new one.
   pairedBy?: string;
   previous?: Pairing;
+  privateKey?: CryptoKey;
+  publicKey: string;
+  relay: string;
+  wrap?: Wrapped;
 }
 
 // The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
@@ -393,14 +393,11 @@ const module = askedOnce(() =>
 );
 
 export interface Exports {
-  memory: WebAssembly.Memory;
   alloc: (len: number) => number;
-  noise_out: () => number;
-  noise_start: (publicKey: number, ephemeral: number, pinned: number) => number;
-  noise_second: (at: number, len: number) => number;
-  noise_third: (se: number, at: number, len: number) => number;
-  noise_seal: (at: number, len: number) => number;
-  noise_open: (at: number, len: number) => number;
+  memory: WebAssembly.Memory;
+  noise_join_code: () => number;
+  noise_join_endorsed: (at: number, len: number) => number;
+  noise_join_second: (at: number, len: number) => number;
   // A join (join.ts): the admit key, P and the code stay inside the wasm.
   noise_join_start: (
     publicKey: number,
@@ -409,7 +406,6 @@ export interface Exports {
     network: number,
     way: number
   ) => number;
-  noise_join_second: (at: number, len: number) => number;
   noise_join_third: (
     se: number,
     name: number,
@@ -417,8 +413,12 @@ export interface Exports {
     symbols: number,
     symbolsLen: number
   ) => number;
-  noise_join_code: () => number;
-  noise_join_endorsed: (at: number, len: number) => number;
+  noise_open: (at: number, len: number) => number;
+  noise_out: () => number;
+  noise_seal: (at: number, len: number) => number;
+  noise_second: (at: number, len: number) => number;
+  noise_start: (publicKey: number, ephemeral: number, pinned: number) => number;
+  noise_third: (se: number, at: number, len: number) => number;
 }
 
 export async function session(): Promise<Exports> {

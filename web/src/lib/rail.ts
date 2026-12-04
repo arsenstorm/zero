@@ -6,46 +6,46 @@ import type { Ask, BoardRow, SignIn } from "./zero";
 
 // A share of one of an account's windows (zerod's model.rs UsageWindow), as its CLI last said it.
 export interface UsageWindow {
-  // "5 hours" or "7 days".
-  name: string;
-  // 0 to 1.
-  used: number;
-  resetsAt?: number | null;
-  // When its CLI said this figure.
-  readAt?: number;
   // The model family it limits ("fable"), when the provider limits that model on its own; none, the whole account.
   model?: string;
+  // "5 hours" or "7 days".
+  name: string;
+  // When its CLI said this figure.
+  readAt?: number;
+  resetsAt?: number | null;
+  // 0 to 1.
+  used: number;
 }
 
 // An account's usage (model.rs Usage): `limited` until `resetsAt`; `noLimits` for a plan without windows (an API key's).
 export interface Usage {
   limited: boolean;
+  noLimits?: boolean;
   resetsAt?: number | null;
   windows: UsageWindow[];
-  noLimits?: boolean;
 }
 
 // signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, when a
 // turn last ended on it, and why one that went without signing in failed (kept ten minutes; `at` in seconds).
 export interface Accounts {
-  signins: SignIn[];
   defaults: Partial<Record<string, string>>;
-  usage: Record<string, Usage>;
-  refused: Record<string, string[]>;
-  lastTurn: Record<string, number>;
   failed: Record<string, { cli: string; reason: string; at: number }>;
+  /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
+  found?: Partial<Record<string, boolean>>;
   /** zerod with its sandbox on: the Claude accounts whose sign-in is in the Keychain, so their tasks can read it,
    *  each with why and what to do; `fallback` when Claude has no account and its tasks run on the user's own. */
   keychainOpen?: {
     signins?: Record<string, KeychainNote>;
     fallback?: KeychainNote;
   };
-  /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
-  found?: Partial<Record<string, boolean>>;
+  lastTurn: Record<string, number>;
+  refused: Record<string, string[]>;
+  signins: SignIn[];
+  usage: Record<string, Usage>;
 }
 export interface KeychainNote {
-  reason: string;
   cure: string;
+  reason: string;
 }
 
 // signIns' answer with what an older zerod leaves out filled in empty.

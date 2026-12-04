@@ -7,11 +7,11 @@ import {
   type ServerWebSocket,
   serve,
 } from "bun";
+import type { Left, Uses } from "../src/lib/details";
 import { inTurn } from "../src/lib/in-turn";
+import type { Permissions } from "../src/lib/models";
 import { must } from "../src/lib/must";
 import { sectionsOf } from "../src/lib/pads";
-import type { Left, Uses } from "../src/lib/details";
-import type { Permissions } from "../src/lib/models";
 import type { Integrations } from "../src/lib/settings";
 import type {
   Approval,
@@ -35,8 +35,6 @@ import {
   thisMachine as THIS_MACHINE,
 } from "./account";
 import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
-import { png } from "./png";
-import { edit, fileOps, sampleChanges } from "./repo";
 import {
   fieldsOf,
   type Json,
@@ -46,6 +44,8 @@ import {
   textOf,
   textsOf,
 } from "./json";
+import { png } from "./png";
+import { edit, fileOps, sampleChanges } from "./repo";
 
 const FRACTION_Z = /\.\d+Z$/u;
 const AFTER_SPACE = /(?<= )/u;
@@ -98,8 +98,8 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(FRACTION_Z, "Z");
 // A message queued for a task's next turn (board.rs `queued`).
 interface Queued {
   id: string;
-  text: string;
   images?: string[];
+  text: string;
 }
 // A task as the mock keeps it: its conversation as zerod sends it, and what zerod's board and queue keep beside it.
 type CommandKind = Extract<ItemKind, { type: "command" }>;
@@ -112,11 +112,9 @@ const ranWith = (item: Item, more: Partial<Omit<CommandKind, "type">>): Item =>
 type MockApproval = Approval & { item?: string | null };
 interface Session extends Omit<Conversation, "approvals"> {
   approvals: MockApproval[];
-  questions: Json[];
-  queue?: Queued[];
+  done?: boolean;
   held?: boolean;
-  turns?: number;
-  parent?: string | null;
+  mark?: string;
   next?: {
     provider?: string;
     model?: string | null;
@@ -124,13 +122,15 @@ interface Session extends Omit<Conversation, "approvals"> {
     permissions?: Permissions;
     advisor?: string;
   };
-  mark?: string;
-  done?: boolean;
-  seen?: string;
-  savedForLater?: boolean;
+  parent?: string | null;
   paused?: boolean;
-  wakes?: number;
+  questions: Json[];
+  queue?: Queued[];
   rewound?: Item[];
+  savedForLater?: boolean;
+  seen?: string;
+  turns?: number;
+  wakes?: number;
 }
 const sessions = new Map<string, Session>();
 // zerod's ask, its agent's host as asks.rs keeps it.
@@ -2122,10 +2122,10 @@ let laterId = 0;
 // Scratchpads, as pads.rs keeps them: by id, in folders ("Work/2026"; "" at the top), a revision the hash of the text,
 // deleted ones in a trash. Every change tells subscribers `pads`.
 interface MockPad {
+  content: string;
+  folder: string;
   id: string;
   title: string;
-  folder: string;
-  content: string;
   updated: number;
   workspace: string;
 }
@@ -2201,11 +2201,11 @@ const trashed: MockPad[] = [];
 const revisionOf = (text: string) =>
   bunHash(text).toString(16).padStart(12, "0").slice(0, 12);
 interface MockLoop {
-  name: string;
-  description: string;
   body: string;
-  workspace: string;
+  description: string;
+  name: string;
   uses: { session: string; role: string; at: number }[];
+  workspace: string;
 }
 const mockLoops: MockLoop[] = [
   {
@@ -2556,13 +2556,13 @@ const projects = [
 ];
 
 interface Account {
-  id: string;
   cli: string;
+  id: string;
   kind: string;
   label: string;
+  pending?: boolean;
   plan?: string;
   variable?: string;
-  pending?: boolean;
 }
 // MOCK_AGENTS=claude: a machine with only those agents set up (their CLI found, an account); unset, all three.
 const setUp = (cli: string) =>
@@ -3299,9 +3299,9 @@ const macDevices = () =>
 // (`pairCode`), the other's link taken (`pairWith`), the pairing waiting in `tunnel` on both sides, then each page's
 // `pairConfirm`. Here the other page says Pair at once; "MacBook Air" joins.
 interface MockPairing {
+  check: string;
   id: string;
   name: string;
-  check: string;
 }
 let pairings: MockPairing[] = [];
 const joined: {
@@ -5525,12 +5525,12 @@ async function run(ask: MockAsk) {
 }
 
 export interface Socket {
-  proved: boolean;
-  subscribed: boolean;
-  macs?: boolean;
-  origin: string;
   challenge: string;
   key?: string;
+  macs?: boolean;
+  origin: string;
+  proved: boolean;
+  subscribed: boolean;
 }
 
 const bytes = (base64: string) =>

@@ -6,26 +6,26 @@ const FILE_EXTENSION = /\.\w{2,5}$/u;
 // menu either.
 
 export interface Image {
-  src: string;
   name: string;
+  src: string;
 }
 
 /** What was under the pointer, as plain facts. */
 export interface Under {
   /** A text field or editable text: its kind, "password" for a password field (nothing of it to copy). */
   field: "text" | "password" | null;
+  href: string | null;
+  image: Image | null;
   readOnly: boolean;
   /** The words selected on the page, when the click is on them. */
   selected: string;
-  href: string | null;
-  image: Image | null;
 }
 
 /** Selected words, a link, an image: any of them, or none (then null). */
 export interface Content {
-  text: string | null;
   href: string | null;
   image: Image | null;
+  text: string | null;
 }
 
 export type PageMenu =

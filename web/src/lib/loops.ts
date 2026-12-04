@@ -3,17 +3,17 @@ const LEADING_AT = /^@/u;
 // Loops, as zerod keeps them (loops.rs): named instructions an agent follows when a message names one as @name.
 
 export interface LoopUse {
-  session: string;
-  role: string;
   at: number;
+  role: string;
+  session: string;
 }
 export interface Loop {
-  name: string;
-  description: string;
   body: string;
-  workspace: string;
   children: string[];
+  description: string;
+  name: string;
   uses: LoopUse[];
+  workspace: string;
 }
 
 // The longest name, as the Mac's LoopName.most.

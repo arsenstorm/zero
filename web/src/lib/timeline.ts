@@ -322,12 +322,12 @@ export function notices(text: string): string[] {
 // words), and "timed out", which the Mac lacked. `tone`: a failed run red, a lost one orange. `output`: what the run
 // printed, or the words that came with the answer; null when there is nothing to open.
 export interface AskNotice {
+  command: boolean;
   id: string;
   name: string;
-  command: boolean;
   outcome: string;
-  tone?: "red" | "orange";
   output: string | null;
+  tone?: "red" | "orange";
 }
 export function askNotice(notice: string): AskNotice | null {
   const quoted = (open: string, close: string) => {
@@ -717,10 +717,10 @@ export function quietWords(names: string[], turns: number, zeroOnly: boolean) {
 // waiting on the user comes first, then a usage limit, a stall, a failure.
 interface Troubled {
   approvals?: unknown[];
-  usage?: { limited: boolean; resetsAt?: number | null } | null;
   failure?: { kind: string; message: string; again?: string } | null;
-  stalled?: string | null;
   items: Item[];
+  stalled?: string | null;
+  usage?: { limited: boolean; resetsAt?: number | null } | null;
 }
 export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
   if (c.approvals?.length) {
@@ -925,6 +925,7 @@ const BLANKS = new Set([" ", "\t", "\n"]);
 // A `zero` command the agent ran, named for what it did (the Mac's AgentIcons.step); null for the rest (asks have
 // their own line, lookups stay commands). Shown so only once it succeeded.
 export interface ZeroStep {
+  detail: string;
   did:
     | "spawn"
     | "send"
@@ -936,7 +937,6 @@ export interface ZeroStep {
     | "done"
     | "blocked";
   words: string;
-  detail: string;
 }
 // A command's arguments up to `--`: the words, and each `--flag` with the word after it ("" for none).
 function parsedArgs(args: string[]) {
@@ -1104,11 +1104,11 @@ export function tableCell(text: string, column: string): Cell {
 // Mac's FollowEvents): each thing followed, under its line (`topic  —  title`, its link on the next), and its events,
 // two spaces in, their words and link four.
 export interface Followed {
-  topic: string;
+  events: { summary: string; body: string; url?: string; mine: boolean }[];
   name: string;
   title: string;
+  topic: string;
   url?: string;
-  events: { summary: string; body: string; url?: string; mine: boolean }[];
 }
 const ECHO = " (you: possibly your own action echoing back)";
 export function followed(text: string): Followed[] {

@@ -6,10 +6,10 @@ import { Icon } from "./ui/icon";
 
 // zerod's rows for a task (11745751): held is the tab the user took over; no tab title while it drives.
 interface Row {
-  id: string;
-  name: string;
   driving?: boolean;
   held?: { tab: number; title: string } | null;
+  id: string;
+  name: string;
   stopped?: boolean;
 }
 // A step in from what it sits on, as the queue's tab from the composer: the composer, or an ask card (itself

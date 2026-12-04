@@ -32,8 +32,8 @@ const WIDTH = 250;
 const KEY = "zero.sidebar";
 
 interface Shape {
-  width: number;
   collapsed: boolean;
+  width: number;
 }
 const clamp = (width: number) => Math.min(MAX, Math.max(MIN, width));
 

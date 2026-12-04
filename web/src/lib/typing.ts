@@ -3,21 +3,21 @@
 // letter: every letter types). "composer": the composer takes the focus in keydown, and the key's own default types it there (so
 // layouts, dead keys and input methods hold). "nothing": the key is whoever's it was.
 export interface Key {
-  key: string;
-  meta: boolean;
-  ctrl: boolean;
   alt: boolean;
   composing: boolean;
+  ctrl: boolean;
+  key: string;
+  meta: boolean;
 }
 // `field`: something editable has the focus. `control`: something Space means something to has it (a button, a
 // link, anything in an ask card); the page itself focused by a click (`main`) is nothing focused.
 // `cover`: a dialog, a menu or a list is open over the page. `draft`: the composer holds words.
 // `picks`: how many numbered answers the docked card offers (none for a run: no key approves one).
 export interface At {
-  field: boolean;
   control: boolean;
   cover: boolean;
   draft: boolean;
+  field: boolean;
   picks: number;
 }
 

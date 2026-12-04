@@ -11,9 +11,9 @@ const REMOVED_LINE = /^-(?!-- )/u;
 // Codex a unified diff's hunks (`@@ …`) for an update and the whole text for an add or a delete; Claude and ACP agents
 // the text taken out and put in, as `-` and `+` lines with no hunk header.
 export interface Change {
-  path: string;
-  kind: string;
   diff: string;
+  kind: string;
+  path: string;
 }
 export type DiffInput =
   | { patch: string }

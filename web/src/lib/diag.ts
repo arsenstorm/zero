@@ -89,9 +89,9 @@ const keyKinds = KINDS.flatMap((kind) =>
 );
 // What is kept: the key, and for X25519 its public half's bytes to use it with.
 interface Kept {
+  at: number;
   key: CryptoKey;
   pub?: ArrayBuffer;
-  at: number;
 }
 
 async function made(kind: Kind, extractable: boolean): Promise<Kept> {

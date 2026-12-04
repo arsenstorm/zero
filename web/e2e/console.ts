@@ -31,9 +31,9 @@ if (process.env.RELAY_URL) {
 }
 
 interface Pipe {
+  held: string[];
   origin: string;
   upstream?: WebSocket;
-  held: string[];
 }
 serve<Pipe, never>({
   port: Number(port),

@@ -17,10 +17,10 @@ import { capital } from "../lib/models";
 import {
   lastOpenIn,
   none,
+  type OpenTarget,
   openIcon,
   openIn,
   openOrder,
-  type OpenTarget,
   openTargets,
 } from "../lib/open-in";
 import {
@@ -29,8 +29,8 @@ import {
   errorText,
   markWaits,
   nameOf,
-  placeOf,
   type Project,
+  placeOf,
   teamOf,
   useZero,
   zero,

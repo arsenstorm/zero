@@ -13,43 +13,43 @@ const TRAILING_POINT_ZERO = /\.0$/u;
 
 // One follow as zerod lists it (following.rs Followed): name and state are "" for a thread or a channel.
 export interface Followed {
-  session: string;
-  topic: string;
-  mine?: boolean;
   about?: string[];
   at: number;
-  summary: string;
-  name?: string;
-  state?: string;
   closed?: boolean;
   error?: string | null;
   lastPoll: number;
+  mine?: boolean;
+  name?: string;
+  session: string;
+  state?: string;
+  summary: string;
+  topic: string;
 }
 
 // What a task left running (left.rs): `since` in ms, `memory` in bytes; a process's name is "" for a Watch device.
 export interface LeftThing {
+  cpu: number;
   id: string;
   kind: "process" | "simulator" | "container";
+  memory: number;
   name: string;
   since: number;
-  memory: number;
-  cpu: number;
 }
 export interface Left {
-  task: string;
   archived: boolean;
   settled: boolean;
+  task: string;
   things: LeftThing[];
 }
 // What a task's processes use now (uses.rs): bytes, percent of one core.
 export interface Part {
-  memory: number;
   cpu: number;
+  memory: number;
 }
 export interface Uses {
   cli: Part;
-  mcp: Part;
   commands: Part;
+  mcp: Part;
 }
 
 export const source = (f: Followed) => f.topic.split("/")[0];
@@ -65,21 +65,21 @@ export const followUrl = (f: Followed) =>
   f.summary.split(" ").findLast((w) => w.startsWith("http")) ?? "";
 
 export interface Change {
-  name: string;
-  state: string;
   closed: boolean;
   follows: Followed[];
+  name: string;
+  state: string;
 }
 export interface IssueLinks {
-  ticket: string;
-  issue?: Followed;
   changes: Change[];
   folded: boolean;
+  issue?: Followed;
+  ticket: string;
 }
 export interface Groups {
+  channels: Followed[];
   issues: IssueLinks[];
   other: Followed[];
-  channels: Followed[];
 }
 
 // By issue: its Linear issue and pull requests (the same change in several repositories as one), done ones folded;
@@ -239,11 +239,11 @@ export function bytes(count: number) {
 
 /** zerod's `memory` while memory is short (null while fine): what holds it, by app, heaviest first. */
 export interface MemoryShortage {
-  critical: boolean;
   compressed: number;
-  swapUsed: number;
-  swapTotal: number;
+  critical: boolean;
   groups: { name: string; memory: number; processes: number; tasks: boolean }[];
+  swapTotal: number;
+  swapUsed: number;
 }
 
 /** The notice's lines, as the Mac's MemoryNotice: the four heaviest, and Zero's tasks among them even when lighter. */

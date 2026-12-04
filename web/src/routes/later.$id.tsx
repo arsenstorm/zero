@@ -123,8 +123,8 @@ function Item({ id }: { id: string }) {
 }
 
 interface Shown {
-  shown: LaterItem;
   done: boolean;
+  shown: LaterItem;
   suggested: boolean;
   waiting: boolean;
 }

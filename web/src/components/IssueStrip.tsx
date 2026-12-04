@@ -217,7 +217,7 @@ function Row({
   expand: (ticket: string) => void;
   solo?: boolean;
 }) {
-  const ticket = issue.ticket;
+  const { ticket } = issue;
   const toggle = useCallback(() => expand(ticket), [expand, ticket]);
   const quiet = (issue.state === "done" || issue.state === "parked") && !open;
   const fields = solo

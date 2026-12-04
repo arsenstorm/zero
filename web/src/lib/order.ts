@@ -128,9 +128,9 @@ export function taskOrder(o: {
 
 // The view itself: one copy for the page, read from this browser once, written back on each change.
 export interface View {
-  sort: Sort;
-  opened: Set<string>;
   folded: Set<string>;
+  opened: Set<string>;
+  sort: Sort;
 }
 const SORT = "zero.sort";
 // Leads whose workers the user opened; the rest stay folded, new ones included.

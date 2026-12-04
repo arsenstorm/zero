@@ -112,8 +112,8 @@ export function docOf(text: string): JSONContent {
 // A block of the text as it was read: its own letters (and the empty lines after it), and how many of the document's
 // top nodes it makes. One that makes none (a link's definition, empty lines) stays with the block before it.
 interface Chunk {
-  raw: string;
   nodes: number;
+  raw: string;
 }
 // The last text's, kept: the same text is asked for at every key.
 let last: { text: string; chunks: Chunk[] } | undefined;

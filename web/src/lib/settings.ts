@@ -8,11 +8,11 @@ const NEEDS_QUOTES = /[\s"']/u;
 // What Zero does about a command that looks stuck (stuck.rs Settings), sent whole: zerod fills a field left out with its
 // default, so a change sent alone would reset the rest.
 export interface Stuck {
-  when: "tell" | "stop" | "never";
-  hungMinutes: number;
-  times: number;
   floorMinutes: number;
+  hungMinutes: number;
   never: string[];
+  times: number;
+  when: "tell" | "stop" | "never";
 }
 export const stuckDefaults: Stuck = {
   when: "tell",
@@ -43,40 +43,40 @@ export const withModel = (
 
 // `settings`' answer: each unset field is zerod's default (below). Times in seconds.
 export interface ZeroSettings {
-  // An answer can be taken back this long (2 s unset).
-  takeBack?: number;
-  // An ask without its own expiry waits this long (an hour unset).
-  ttl?: number;
-  // A command printing where tasks run by ticket.
-  places?: string;
   // A done task stays this long before it's archived: 0 never, -1 once the user has read it (a day unset).
   archiveCompleted?: number;
-  subagents?: boolean;
-  models?: CustomModel[];
-  // Tokens agents compact at; 0 or unset, the CLIs' own.
-  compactWindow?: number;
   buildCache?: boolean;
   // What the shared build cache needs, and whether this machine has it.
   buildCacheTools?: { tool: string; for: string; found: boolean }[];
-  stuck?: Partial<Stuck>;
-  // The terminal app a task opens in; `terminalApp`, the one it opens in now.
-  terminal?: string;
-  terminalApp?: string;
-  plainAnswers?: boolean;
-  // Whether agents may post to Slack, change Linear (each still approved by the user).
-  slackPosts?: boolean;
-  linearChanges?: boolean;
+  // Tokens agents compact at; 0 or unset, the CLIs' own.
+  compactWindow?: number;
   // Who agents commit as (git.rs AgentGit): sent whole to `configure`, so every field read is sent back.
   git?: AgentGit;
   // The agents' signing key, chosen on zerod's machine only (gitKey isn't open to a browser).
   gitPublicKey?: string;
+  linearChanges?: boolean;
+  models?: CustomModel[];
+  // A command printing where tasks run by ticket.
+  places?: string;
+  plainAnswers?: boolean;
+  // Whether agents may post to Slack, change Linear (each still approved by the user).
+  slackPosts?: boolean;
+  stuck?: Partial<Stuck>;
+  subagents?: boolean;
+  // An answer can be taken back this long (2 s unset).
+  takeBack?: number;
+  // The terminal app a task opens in; `terminalApp`, the one it opens in now.
+  terminal?: string;
+  terminalApp?: string;
+  // An ask without its own expiry waits this long (an hour unset).
+  ttl?: number;
 }
 
 export interface AgentGit {
+  email: string;
   enabled: boolean;
   login: string;
   name: string;
-  email: string;
   [kept: string]: unknown;
 }
 export const gitOf = (settings: ZeroSettings): AgentGit => ({
@@ -158,27 +158,27 @@ export const stuckWhen: [string, Stuck["when"]][] = [
 // An MCP server (mcp_servers.rs McpServer). A value is kept in the Keychain (the Mac's: a browser can't set one), in
 // Zero's file, or fetched by the server's own command. Listed to a browser without any value (devices.rs hide_values).
 export interface McpValue {
+  from?: "keychain" | "command" | "file";
   name: string;
   value?: string | null;
-  from?: "keychain" | "command" | "file";
 }
 export interface McpServer {
-  id: string;
-  name: string;
-  command?: string | null;
   args: string[];
-  url?: string | null;
+  command?: string | null;
+  enabled: boolean;
   env: McpValue[];
   headers: McpValue[];
-  // None: every workspace.
-  workspaces: string[];
-  enabled: boolean;
+  id: string;
   lazy?: boolean;
+  name: string;
+  notNow?: boolean;
   // A server at a URL with no Authorization of its own (mcp_servers.rs): whether Zero holds its sign-in, knows it
   // wants one, or was told Not now. All false: Zero knows nothing, and it may need none. Never sent back.
   signedIn?: boolean;
+  url?: string | null;
   waiting?: boolean;
-  notNow?: boolean;
+  // None: every workspace.
+  workspaces: string[];
 }
 export const blankServer = (): McpServer => ({
   id: "",
@@ -242,8 +242,8 @@ export function toSave(server: McpServer, remote: boolean): McpServer {
 
 // Connections (server/integrations.rs `state_of`): who each is connected as; never a token.
 export interface SlackTeam {
-  team: { id: string; name: string; domain: string };
   channels?: unknown;
+  team: { id: string; name: string; domain: string };
 }
 export interface Integrations {
   github: string | null;
@@ -291,45 +291,45 @@ export function slackAppUrl(posts: boolean) {
 
 // A browser or phone paired with zerod (devices.rs): `you` is the one asking. Times in seconds.
 export interface Device {
-  key: string;
-  name: string;
-  kind: "browser" | "phone" | "mac" | "extension";
-  level: string;
   addedAt: number;
+  key: string;
+  kind: "browser" | "phone" | "mac" | "extension";
+  lastSeen?: number | null;
+  level: string;
+  name: string;
   state: "online" | "offline";
   via?: string | null;
-  lastSeen?: number | null;
   you: boolean;
 }
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
 export interface DeviceNotice {
-  change: "added" | "removed";
-  name: string;
-  kind: "browser" | "phone" | "mac" | "extension";
   at: number;
+  change: "added" | "removed";
+  kind: "browser" | "phone" | "mac" | "extension";
+  name: string;
 }
 // Linking another zerod as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
 // check code (`tunnel`; `pairWith` gives the same, as `pairing`).
 export interface MacLink {
-  link: string;
   code: string;
+  link: string;
   until: number;
 }
 export interface MacPairing {
+  check: string;
   id: string;
   name: string;
-  check: string;
 }
 // What the other Mac may do on this one. A page grants at most Work: anything else is sent as Work.
 export type MacLevel = "watch" | "work";
 export const macLevel = (level: string): MacLevel =>
   level === "watch" ? "watch" : "work";
 export interface PairLink {
-  link: string;
   code: string;
-  until: number;
   console?: string | null;
+  link: string;
+  until: number;
 }
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));

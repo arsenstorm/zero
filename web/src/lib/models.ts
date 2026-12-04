@@ -12,43 +12,43 @@ const UPPER_WORD = /^[A-Z]+$/u;
 // is said only where the id itself says it (Claude's "[1m]"), as the Mac does.
 // A level's `detail`: Codex's line for it.
 export interface Level {
+  detail?: string;
   id: string;
   name: string;
-  detail?: string;
 }
 export interface Model {
-  id: string;
-  name: string;
-  levels: Level[];
+  // "1M tokens" for a Claude model whose id says [1m].
+  context?: string;
   defaultLevel?: string;
   // Claude Code's `description` ("For complex work"), Codex's `detail`.
   detail?: string;
-  // Claude: the model an alias runs now (Claude Code's `resolvedModel`, "claude-opus-5-5"), when it says.
-  resolved?: string;
-  // "1M tokens" for a Claude model whose id says [1m].
-  context?: string;
-  // OpenCode: the provider before the model's slash ("opencode-go").
-  provider?: string;
+  id: string;
+  levels: Level[];
+  name: string;
   // Claude: Claude Code listed no effort levels for it (Haiku's empty list). Its `levels` are still Claude's five, as
   // PROTOCOL.md says; the Mac shows none for it.
   noEffort?: true;
+  // OpenCode: the provider before the model's slash ("opencode-go").
+  provider?: string;
+  // Claude: the model an alias runs now (Claude Code's `resolvedModel`, "claude-opus-5-5"), when it says.
+  resolved?: string;
 }
 
 // A model as each list gives it: Claude Code's `initialize` (zerod's claudeModels, passed through), Codex's cache
 // (agent_models.rs codex) and `opencode models` (agent_models.rs opencode).
 export interface ClaudeListed {
-  value: string;
-  resolvedModel?: string;
-  displayName?: string;
   description?: string;
+  displayName?: string;
+  resolvedModel?: string;
   supportedEffortLevels?: string[];
+  value: string;
 }
 export interface CodexListed {
-  id: string;
-  name: string;
-  detail?: string;
-  levels?: Level[];
   defaultLevel?: string;
+  detail?: string;
+  id: string;
+  levels?: Level[];
+  name: string;
 }
 export interface OpenCodeListed {
   id: string;
