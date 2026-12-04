@@ -14,7 +14,6 @@ import {
   again,
   askReset,
   attachThisMac,
-  BUILD,
   backupSignIn,
   changeEmail,
   changePassword,
@@ -74,24 +73,6 @@ const LEADING_HASH = /^#/u;
 // the page has an account server beside it (build-dev/web/accounts-plan.md, section 0). A website account: e-mail and
 // password, passkeys, a backup code. This Mac attaches after sign-in; the Secret Key is made then, shown once, and
 // never sent.
-
-// What the user accepted (DIRECTION.md, decision 1): said plainly wherever the key is shown or typed.
-function Statement() {
-  return (
-    <p className="text-muted text-[13px] text-pretty md:text-xs">
-      This page's code can read your Secret Key while it shows it or you type
-      it.{" "}
-      {BUILD ? (
-        <>
-          This page is build <span className="text-ink font-mono">{BUILD}</span>
-          .
-        </>
-      ) : (
-        "This page is a development build."
-      )}
-    </p>
-  );
-}
 
 function Alert({ said }: { said: string | null }) {
   return said ? (
@@ -584,7 +565,7 @@ function JoinStep({
   setStep: SetStep;
 }) {
   const back = useCallback(() => setStep({ kind: "in", who }), [who, setStep]);
-  return <Join back={back} machine={machine} statement={<Statement />} />;
+  return <Join back={back} machine={machine} />;
 }
 
 const intro: Record<Mode, string> = {
@@ -1095,7 +1076,6 @@ function ShowKey({
         </button>
       </div>
       {k.said}
-      <Statement />
       {k.page}
     </div>
   );
@@ -1714,7 +1694,6 @@ function SignedIn({
           </div>
         )}
       </Skeleton>
-      <Statement />
       {adding && !sensitive.asking && <Adding cancel={cancelAdding} />}
       {sensitive.asking ? (
         <Again

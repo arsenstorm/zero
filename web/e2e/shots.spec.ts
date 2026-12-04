@@ -1280,7 +1280,7 @@ test("join", async ({ browser, baseURL }) => {
   await expect(
     page.getByRole("heading", { name: "Join a machine" })
   ).toBeVisible();
-  await expect(page.getByText(THIS_PAGE_S_CODE)).toBeVisible();
+  await expect(page.getByText(THIS_PAGE_S_CODE)).toHaveCount(0);
   await shot(page, "join");
   const key = page.getByRole("textbox", { name: "Secret Key" });
   await key.fill("Z1-ABC");

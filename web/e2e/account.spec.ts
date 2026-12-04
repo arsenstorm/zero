@@ -8,7 +8,6 @@ const ACCOUNT_VERIFY = /\/account#verify=/u;
 const SECRET_KEY =
   /^Z1-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 const THIS_PAGE_S_CODE = /This page's code can read your Secret Key/u;
-const BUILD_HASH = /build [0-9a-f]{7,}/u;
 const BACKUP_CODE =
   /^ZB-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 const ZB_ID = /^ZB-/u;
@@ -233,7 +232,8 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   const key = must(await shown.textContent(), "The Secret Key shown");
   expect(attaches).toHaveLength(1);
   await shots("secret-key");
-  await expect(account().getByText(THIS_PAGE_S_CODE)).toContainText(BUILD_HASH);
+  // No line about the page reading the key (the user, 2026-12-04).
+  await expect(account().getByText(THIS_PAGE_S_CODE)).toHaveCount(0);
   // Nothing to type back: "I kept it" waits until the kit is saved (or printed, or the key copied).
   await expect(
     account().getByRole("button", { name: "I kept it" })

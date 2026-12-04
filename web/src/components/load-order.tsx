@@ -56,9 +56,7 @@ const machine = {
   relay: "https://relay.example",
   mac: "a1b2c3d4e5f60718",
 };
-const join = renderToString(
-  h(Join, { machine, statement: null, back: () => undefined })
-);
+const join = renderToString(h(Join, { machine, back: () => undefined }));
 const settings = renderToString(
   h(Section, { title: "A section", children: h(Row, { title: "A row" }) })
 );

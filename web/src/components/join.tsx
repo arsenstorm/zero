@@ -22,11 +22,9 @@ function into() {
 // the page opens the machine's tasks.
 export function Join({
   machine,
-  statement,
   back,
 }: {
   machine: Machine;
-  statement: React.ReactNode;
   back: () => void;
 }) {
   const [busy, setBusy] = useState<"key" | "ask" | null>(null);
@@ -156,7 +154,6 @@ export function Join({
             {busy === "key" ? "Joining…" : "Join"}
           </button>
         </div>
-        {statement}
       </form>
       <section
         aria-label="Ask on a machine"
