@@ -133,12 +133,16 @@ export function Rail() {
   const moved = useRef<typeof drag>(null);
   const press = useRef<{ id: string; y: number } | null>(null);
   const dragged = useRef(false);
+  // The tile just let go: back to its place at once, not by the others' transition, so the bar reads it where it
+  // lands (a tile still sliding from above the column reads as out of it, and the bar would stay hidden).
+  const [dropped, setDropped] = useState<string | null>(null);
   const dragOn = (id: string, from: number) => ({
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (e.pointerType !== "mouse" || e.button !== 0) {
         return;
       }
       press.current = { id, y: e.clientY };
+      setDropped(null);
       // The pointer is the tile's from the press: a move that leaves its 32 px before it counts is still its own.
       e.currentTarget.setPointerCapture(e.pointerId);
     },
@@ -166,6 +170,7 @@ export function Rail() {
       setTimeout(() => {
         dragged.current = false;
       }, 300);
+      setDropped(moving.id);
       setDrag(null);
       if (to !== moving.from) {
         zero
@@ -243,7 +248,7 @@ export function Rail() {
               const marking = marked === `workspace:${w.id}`;
               return (
                 <SidebarMenuItem
-                  className={`shrink-0 ${drag?.id === w.id ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
+                  className={`shrink-0 ${drag?.id === w.id || dropped === w.id ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
                   key={w.id}
                   style={
                     drag
