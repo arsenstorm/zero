@@ -330,17 +330,24 @@ pub fn stand_ins() {
         // the browser on a port of its own (Codex's on 1455) and signs in once /auth/callback?code=good-code comes.
         let chatgpt = script(
             "chatgpt.py",
+            // As Codex 0.160.1's login server: 127.0.0.1 in its redirect_uri; a good callback answered 302 to /success
+            // (with the id token, which a client must not pass on), the sign-in done only once /success is fetched; a
+            // refused one answered 200 with an error page.
             "import http.server, json, socketserver, sys\n\
              server = socketserver.TCPServer(('127.0.0.1', 0), http.server.BaseHTTPRequestHandler)\n\
              port = server.server_address[1]\n\
-             url = f'https://auth.example/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A{port}%2Fauth%2Fcallback&state=s'\n\
+             url = f'https://auth.example/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A{port}%2Fauth%2Fcallback&state=s'\n\
              print(json.dumps({'id': 2, 'result': {'type': 'chatgpt', 'authUrl': url}}), flush=True)\n\
              seen = []\n\
              class Back(http.server.BaseHTTPRequestHandler):\n\
              \x20   def do_GET(self):\n\
-             \x20       seen.append(self.path); self.send_response(200 if self.path == '/auth/callback?code=good-code&state=s' else 400); self.end_headers()\n\
+             \x20       seen.append(self.path)\n\
+             \x20       if self.path == '/auth/callback?code=good-code&state=s':\n\
+             \x20           self.send_response(302); self.send_header('Location', '/success?id_token=FAKEFAKE'); self.end_headers()\n\
+             \x20       else:\n\
+             \x20           self.send_response(200); self.end_headers(); self.wfile.write(b'Sign-in error')\n\
              server.RequestHandlerClass = Back\n\
-             while not seen or seen[-1] != '/auth/callback?code=good-code&state=s':\n\
+             while not seen or seen[-1].split('?')[0] != '/success':\n\
              \x20   server.handle_request()\n\
              open('auth.json', 'w').write('{\"tokens\":\"FAKEFAKE\"}')\n\
              print(json.dumps({'method': 'account/login/completed', 'params': {'success': True}}), flush=True)\n\

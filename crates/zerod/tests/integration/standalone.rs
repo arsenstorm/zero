@@ -1846,8 +1846,8 @@ pub(crate) mod isolated {
         assert_eq!(started["ok"], true, "{started}");
         let page = started["result"]["page"].as_str().unwrap().to_string();
         let id = started["result"]["id"].as_str().unwrap().to_string();
-        let waiting = page.split("localhost%3A").nth(1).and_then(|rest| rest.split('%').next()).unwrap().to_string();
-        let good = format!("http://localhost:{waiting}/auth/callback?code=good-code&state=s");
+        let waiting = page.split("127.0.0.1%3A").nth(1).and_then(|rest| rest.split('%').next()).unwrap().to_string();
+        let good = format!("http://127.0.0.1:{waiting}/auth/callback?code=good-code&state=s");
         for bad in [
             format!("http://evil.example:{waiting}/auth/callback?code=good-code&state=s"),
             format!("http://localhost:{waiting}/other?code=good-code"),
@@ -1860,7 +1860,9 @@ pub(crate) mod isolated {
         }
         let wrong = socket.call("codexSignInCallback", back(&format!("http://127.0.0.1:{waiting}/auth/callback?code=bad&state=s"))).await;
         assert_eq!(wrong["ok"], false, "Codex refused it, and said so: {wrong}");
-        let given = call_seen(&mut socket, "codexSignInCallback", back(&good), &mut seen).await;
+        let other = json!({"signin": {"id": "nosuch", "url": good}});
+        assert_eq!(socket.call("codexSignInCallback", other).await["ok"], false, "named: that sign-in, waiting");
+        let given = call_seen(&mut socket, "codexSignInCallback", json!({"signin": {"id": id, "url": good}}), &mut seen).await;
         assert_eq!(given["ok"], true, "{given}");
         let signin = settled(&mut socket, &id, &mut seen).await.expect("signed in");
         assert_eq!(signin["kind"], "codexHome");
