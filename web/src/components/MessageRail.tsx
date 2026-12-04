@@ -97,14 +97,15 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
           />
         );
       })}
-      {mark && at && (
+      {/* Not while a menu is open: back as it closes, the pointer still on it. */}
+      {mark && at && !document.querySelector("[data-popup-open]") && (
         <div
           onPointerEnter={() => (onCard.current = true)}
           onPointerLeave={() => (onCard.current = false)}
           className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
           style={{ left: wide, top: Math.min(Math.max(placed.top + placed.pitch * (at.tick + 0.5), 60), height - 60), width }}
         >
-          <p className="truncate text-[13px] font-semibold">{plain(firstLine(mark.text))}</p>
+          <p className="truncate text-[13.5px] font-semibold">{plain(firstLine(mark.text))}</p>
           {mark.answer && <p className="line-clamp-3 text-[13px] text-muted">{plain(mark.answer.replace(/\n/g, " "))}</p>}
         </div>
       )}
