@@ -686,7 +686,8 @@ function SignedIn({
   newCode: (code: string, noKey?: boolean) => void;
   join: (machine: Machine) => void;
 }) {
-  const ready = useZero((s) => s.status) === "ready";
+  const status = useZero((s) => s.status);
+  const ready = status === "ready";
   const [listed, setListed] = useState<{ machines: Machine[]; keys: Passkey[] } | null>(null);
   const [mac, setMac] = useState<string | null>(null);
   // Whether this browser is paired with a machine at all: by a relay pairing, or connected (paired by code).
@@ -736,7 +737,8 @@ function SignedIn({
   const id = mac ?? here?.mac;
   const thisMac = paired ? thisMachine(listed?.machines, id) : undefined;
   // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
-  const joinable = paired === false;
+  // Not while a browser paired by code is still connecting: Join would show for a moment on a page that is in.
+  const joinable = paired === false && status === "pairing";
   const canAttach = ready && !thisMac && (!!id || listed?.machines.length === 0);
   // Attached, and the key not yet kept: a retry keeps that key, never attaches again.
   const made = useRef<{ first: boolean; network: string; key: string } | null>(null);
@@ -831,10 +833,9 @@ function SignedIn({
           {held("key") ?? (
             <button
               type="button"
-              disabled={!network || keyless || allow.pending}
-              title={
-                keyless ? "This machine keeps no Secret Key yet: set yours on it first" : network ? undefined : "Open this page through the relay pairing of a machine in this account"
-              }
+              // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
+              disabled={!network || allow.pending}
+              title={network ? undefined : "Open this page in a browser that is in a machine of this account"}
               onClick={() => setAsk("key")}
               className={control}
             >
@@ -870,7 +871,7 @@ function SignedIn({
                 </Row>
               ))}
               {canAttach && (
-                <Row title="This machine" detail={`Paired with this browser, not in your account yet.${listed.machines.length ? "" : " Adding it makes your Secret Key, shown once then."}`}>
+                <Row title="This machine" detail={`Paired with this browser, not in your account yet.${listed.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}>
                   {held("attach") ?? (
                     <button type="button" disabled={allow.pending} onClick={attach} className={primary}>
                       Add to account
@@ -962,7 +963,7 @@ function SignedIn({
       {ask === "set" && (
         <FormDialog
           title="Set your Secret Key on this machine"
-          detail="Type the Secret Key from your Emergency Kit. Browsers then join this machine with it."
+          detail="Type the Secret Key you kept when your first machine was added (Z1-). Browsers then join this machine with it. Lost it? Cancel, then choose New Secret Key."
           action="Set"
           fields={[["secretKey", "Secret Key", "off"]]}
           onClose={() => setAsk(null)}
@@ -972,7 +973,11 @@ function SignedIn({
       {ask === "key" && (
         <Confirm
           title="Make a new Secret Key for this machine?"
-          detail="Browsers join this machine with the new key only. Your other machines keep the old one, and those already in stay in."
+          detail={
+            keyless
+              ? "For when the Secret Key you kept is lost. Browsers join this machine with the new key. Your other machines keep the old one."
+              : "Browsers join this machine with the new key only. Your other machines keep the old one, and those already in stay in."
+          }
           action="Make new key"
           onClose={() => setAsk(null)}
           run={async () => renew()}

@@ -1091,7 +1091,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // task: curl -d '{"op":"mockAccount","step":"new"}' 127.0.0.1:5198/op, then reload the page. Steps: "off"; "out"
   // (signed out); "new" (signed up and confirmed: no machine, no passkey); "passkey" (a passkey, no machine: New
   // backup code shows the code's screen); "machine" (this machine in the account, its Secret Key kept); "second" (as
-  // "machine", and this machine keeps no Secret Key yet). The forms work too: any password signs in, and
+  // "machine", and this machine keeps no Secret Key yet); "other" (the account lists another machine, and this one is
+  // paired but not in it: adding it makes no Secret Key). The forms work too: any password signs in, and
   // /account#verify=mock confirms a sign-up. No passkey is made here (WebAuthn needs the real server).
   mockAccount: (_ws, r) => {
     const step = String(r.step ?? "new");
@@ -1101,8 +1102,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       on,
       email: on && step !== "out" ? "you@example.com" : null,
       pending: null,
-      passkeys: step === "passkey" || mine ? [{ id: "pk-1", createdAt: new Date(now() - 86_400_000).toISOString(), deviceType: "multiDevice", backedUp: true }] : [],
-      machines: mine ? [{ ...THIS_MACHINE }, ...(step === "second" ? [{ signing: "c2lnbi1vdGhlcg==", noise: "", mac: "9f8e7d6c5b4a3210", relay: "wss://relay.withzero.dev" }] : [])] : [],
+      passkeys: step === "passkey" || step === "other" || mine ? [{ id: "pk-1", createdAt: new Date(now() - 86_400_000).toISOString(), deviceType: "multiDevice", backedUp: true }] : [],
+      machines: [...(mine ? [{ ...THIS_MACHINE }] : []), ...(step === "second" || step === "other" ? [{ signing: "c2lnbi1vdGhlcg==", noise: "", mac: "9f8e7d6c5b4a3210", relay: "wss://relay.withzero.dev" }] : [])],
     };
     keepAccount(mine ? "you@example.com" : null, step === "machine");
     return { step };

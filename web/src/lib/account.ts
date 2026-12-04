@@ -220,7 +220,7 @@ export function standing(at: { email: string; machines: number; paired: boolean 
       detail: !some
         ? "Not made yet. It is made and shown once, when you add your first machine."
         : at.mine && at.keeps === false
-          ? "This machine keeps none yet: set yours on it under Machines."
+          ? "This machine keeps none yet: set yours on it under Machines, or make a new one."
           : "Made when your first machine was added, and shown once. Zero keeps no copy.",
     },
     {

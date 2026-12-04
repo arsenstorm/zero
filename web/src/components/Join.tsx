@@ -127,7 +127,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
       <section aria-label="Neither" className="flex max-w-sm flex-col gap-3">
         <h3 className="text-[15px] font-semibold">No Secret Key, and no machine to ask on?</h3>
         <p className="text-sm text-pretty text-muted">
-          Pair this browser by a link from the machine itself. Once in, your account page there makes a new Secret Key for that machine.
+          Pair this browser by a link from the machine itself. Once in, your account page can make a new Secret Key for that machine.
         </p>
         <div>
           {/* A plain link, as `into` leaves by the address too: this screen is drawn outside the router as well. */}
