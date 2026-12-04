@@ -15,7 +15,7 @@ const sources = files(src).map((file) => ({ file: file.slice(src.length + 1), te
 const helpers: Record<string, RegExp> = {
   "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(\w+)"/g,
   "components/TasksMenu.tsx": /\bact\(\s*"(\w+)"/g,
-  "components/TaskMenu.tsx": /\bact\(\s*"[^"]*",\s*"(\w+)"/g,
+  "components/TaskMenuParts.tsx": /\bact\(\s*"[^"]*",\s*"(\w+)"/g,
   "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(\w+)"/g,
   "lib/zero.ts": /\bconnections\(\s*"(\w+)"/g,
 };
