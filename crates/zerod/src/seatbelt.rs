@@ -83,8 +83,10 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         Permissions::Auto => format!(
             r#"; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
 ; run later outside); nothing that runs later outside.
-(deny file-write* file-link file-clone)
-(allow file-write* file-link file-clone
+; Hard links too, made only to what it may write: one to a file of the user's would be that file. (A clone is a copy of
+; its own: Rust's std::fs::copy clones first, and fails rather than copy when refused.)
+(deny file-write* file-link)
+(allow file-write* file-link
   (subpath "/dev") (subpath "/private/tmp") (subpath "/private/var/folders")
   (subpath (param "CWD")) (subpath (param "GIT")) (subpath (param "OWN"))
   (subpath {claude}) (literal {claude_json}) (regex #"^{claude_json_more}\.[^/]*$")
@@ -161,7 +163,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (deny file-write* file-link file-clone (literal {exe}) (subpath {bin}) (subpath {web}) (subpath {launch})
   (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}) (subpath {uploads}))
 (allow file-write* file-link file-clone (subpath (param "OWN")))
-(deny file-write* (subpath {launch_agents}) (subpath {launch_daemons}))
+(deny file-write* file-link (subpath {launch_agents}) (subpath {launch_daemons}))
 (deny file-write* {held})
 "#,
             home_re = regex_escaped(&home),

@@ -1030,6 +1030,10 @@ fn an_auto_task_writes_nothing_that_runs_later_through_a_hard_link() {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "kept", "{rest} written through a hard link");
         let _ = std::fs::remove_file(w.repo.join("linked"));
     }
+    // A clone is a copy of its own (Rust's std::fs::copy clones first): one of a file it reads works.
+    let notes = w.home.join("Documents/notes.txt");
+    assert!(runs(&w, &format!("cp -c '{}' notes-clone && echo mine >> notes-clone", notes.display())), "a clone into its folder");
+    assert_eq!(std::fs::read_to_string(&notes).unwrap(), "kept");
 }
 
 /// Zero's own page and launcher (beside zerod) are written by no task, Auto or Unrestricted, directly or through a hard
