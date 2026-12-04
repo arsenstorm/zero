@@ -6,7 +6,7 @@ main = "relay.js"
 compatibility_date = "2026-10-01"
 account_id = "8dd0864e5cce87fba700990f062744f0"
 routes = [{ pattern = "beta-relay.withzero.dev", custom_domain = true }]
-# Only its custom domain: zerod's beta_relay allows that name alone.
+# Only its custom domain: zerod's allowed_relay allows that name alone.
 workers_dev = false
 preview_urls = false
 

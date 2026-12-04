@@ -400,8 +400,8 @@ pub async fn run(zerod: Zerod) {
     }
     loop {
         changed.borrow_and_update();
-        // The standalone's, only a relay beta_relay allows, however it was set.
-        let allowed = |k: &Keys| !k.relay.is_empty() && (!crate::beta::isolated() || beta_relay(&k.relay).is_ok());
+        // The standalone's, only a relay allowed_relay allows, however it was set.
+        let allowed = |k: &Keys| !k.relay.is_empty() && (!crate::beta::isolated() || allowed_relay(&k.relay).is_ok());
         let Some(keys) = tunnel.keys().filter(allowed) else {
             tunnel.say("off");
             if changed.changed().await.is_err() {
@@ -417,13 +417,13 @@ pub async fn run(zerod: Zerod) {
 }
 
 /// The relay the standalone may use besides one on this machine: Zero's hosted one, by its one name (remote.md).
-pub const BETA_RELAY: &str = "relay.withzero.dev";
+pub const HOSTED_RELAY: &str = "relay.withzero.dev";
 
-/// The hosted console's link to a pairing, for an invite on BETA_RELAY: the pair link's query as the page's fragment
-/// (never sent to a server). None for any other relay: the console's CSP reaches BETA_RELAY alone.
+/// The hosted console's link to a pairing, for an invite on HOSTED_RELAY: the pair link's query as the page's fragment
+/// (never sent to a server). None for any other relay: the console's CSP reaches HOSTED_RELAY alone.
 pub fn console_link(link: &str) -> Option<String> {
     let query = link.trim().strip_prefix("zero://pair?")?;
-    (Invite::parse(link)?.relay == format!("wss://{BETA_RELAY}")).then(|| format!("https://console.withzero.dev/#{query}"))
+    (Invite::parse(link)?.relay == format!("wss://{HOSTED_RELAY}")).then(|| format!("https://console.withzero.dev/#{query}"))
 }
 
 /// A paired browser's own pairing, in the standalone (devices::OWN_OPS): `pairBrowser` a link for another browser (at
@@ -533,10 +533,10 @@ pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -
     }
 }
 
-/// Whether the standalone may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
+/// Whether the standalone may use `relay`: ws:// to this machine, or wss:// to HOSTED_RELAY, nothing else. An allow-list, as
 /// the relay has more than one name (its workers.dev one, and the beta-relay one it replaced): none of those.
-pub fn beta_relay(relay: &str) -> Result<(), String> {
-    let refused = || format!("zerod reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{BETA_RELAY}");
+pub fn allowed_relay(relay: &str) -> Result<(), String> {
+    let refused = || format!("zerod reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{HOSTED_RELAY}");
     let relay = relay.trim().trim_end_matches('/');
     let local = |authority: &str| {
         let host = match authority.strip_prefix('[') {
@@ -547,7 +547,7 @@ pub fn beta_relay(relay: &str) -> Result<(), String> {
     };
     match relay.split_once("://") {
         Some(("ws", authority)) if !authority.contains('/') && local(authority) => Ok(()),
-        Some(("wss", BETA_RELAY)) => Ok(()),
+        Some(("wss", HOSTED_RELAY)) => Ok(()),
         _ => Err(refused()),
     }
 }
@@ -556,7 +556,7 @@ pub fn beta_relay(relay: &str) -> Result<(), String> {
 /// browser code. Its keys are made here the first time and kept in its home's vault (never the app's, never the
 /// Keychain); its relay id and token are its own.
 pub fn start_remote(zerod: &Zerod, relay: &str) -> Result<(), String> {
-    beta_relay(relay)?;
+    allowed_relay(relay)?;
     let integrations = &zerod.integrations;
     if integrations.tunnel.keys().is_some() {
         integrations.set_relay(relay)?;
@@ -1421,9 +1421,9 @@ async fn dial(
 ) -> Result<(Reader, Writer, [u8; 32], &'static str), String> {
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let mut tried = String::from("No way through");
-    // The standalone dials only a relay beta_relay allows (remote.md).
+    // The standalone dials only a relay allowed_relay allows (remote.md).
     if crate::beta::isolated() {
-        beta_relay(relay)?;
+        allowed_relay(relay)?;
     }
     let addresses = addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).filter(|a| direct(a.ip()));
     for address in addresses.map(Some).chain([None]) {

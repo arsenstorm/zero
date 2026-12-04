@@ -37,7 +37,7 @@ pub(crate) fn hello(code: Option<&str>) -> Value {
 #[test]
 fn the_standalone_reaches_only_a_relay_on_this_machine_or_its_own() {
     for relay in ["ws://127.0.0.1:8787", "ws://localhost:9000/", "ws://[::1]:8787", "wss://relay.withzero.dev"] {
-        assert_eq!(zerod::tunnel::beta_relay(relay), Ok(()), "{relay}");
+        assert_eq!(zerod::tunnel::allowed_relay(relay), Ok(()), "{relay}");
     }
     for relay in [
         "wss://beta-relay.withzero.dev",
@@ -50,7 +50,7 @@ fn the_standalone_reaches_only_a_relay_on_this_machine_or_its_own() {
         "ws://127.0.0.1:8787/elsewhere",
         "",
     ] {
-        assert!(zerod::tunnel::beta_relay(relay).is_err(), "{relay}");
+        assert!(zerod::tunnel::allowed_relay(relay).is_err(), "{relay}");
     }
 }
 
@@ -412,7 +412,7 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
 }
 
 /// However its relay is changed (setRelay, adoptTunnel: the app's, never a device's), the standalone dials only a relay
-/// `beta_relay` allows.
+/// `allowed_relay` allows.
 #[cfg(feature = "beta")]
 #[tokio::test]
 async fn the_standalone_dials_no_relay_but_its_own_whatever_sets_it() {
