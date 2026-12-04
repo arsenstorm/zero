@@ -389,7 +389,8 @@ export function Switch({ on, label, onChange, disabled, title }: { on: boolean; 
       title={title}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className="relative h-5 w-[34px] shrink-0 rounded-full bg-stroke transition-colors duration-150 disabled:opacity-40 aria-checked:bg-knob"
+      // A finger's 44 px around its 34 by 20, on touch.
+      className="relative h-5 w-[34px] shrink-0 rounded-full bg-stroke transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 aria-checked:bg-knob md:after:hidden"
     >
       <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-page transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`} />
     </button>
