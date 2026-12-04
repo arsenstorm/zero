@@ -17,6 +17,7 @@ import {
   padAddresses,
   padHref,
 } from "../lib/pads";
+import { pictureSize } from "../lib/picture-size";
 import { TOKEN } from "../lib/token-links";
 import { withKeys } from "../lib/with-keys";
 import { useZero, zero } from "../lib/zero";
@@ -125,32 +126,23 @@ export function TickBox({
   checked: boolean;
   tick?: () => void;
 }) {
-  const look = `task-box relative mr-2 inline-block rounded-[5px] inset-ring ${checked ? "bg-ink text-on-knob inset-ring-ink" : "inset-ring-stroke"}`;
-  const mark = checked && (
-    <Icon className="absolute inset-0 m-auto size-3" name="check" />
-  );
-  if (!tick) {
-    return (
-      <span
-        aria-checked={checked}
-        aria-readonly
-        className={look}
-        role="checkbox"
-      >
-        {mark}
-      </span>
-    );
-  }
+  // Read-only, it's disabled: drawn as it is (no browser box, so not greyed), and not in the tab order.
   return (
-    <button
-      aria-checked={checked}
-      className={`${look} cursor-pointer`}
-      onClick={tick}
-      role="checkbox"
-      type="button"
-    >
-      {mark}
-    </button>
+    <span className="task-box relative mr-2 inline-block">
+      <input
+        checked={checked}
+        className={`absolute inset-0 size-full appearance-none rounded-[5px] inset-ring ${checked ? "bg-ink inset-ring-ink" : "inset-ring-stroke"} ${tick ? "cursor-pointer" : ""}`}
+        disabled={!tick}
+        onChange={tick}
+        type="checkbox"
+      />
+      {checked ? (
+        <Icon
+          className="text-on-knob pointer-events-none absolute inset-0 m-auto size-3"
+          name="check"
+        />
+      ) : null}
+    </span>
   );
 }
 // A picture by its path on Zero's machine (an image pasted into a pad, kept in its .assets folder): drawn through zerod,
@@ -194,12 +186,15 @@ export function Picture({
   }, [path]);
   // Each on a line of its own, one after another set apart as paragraphs are.
   const place = "[[data-picture]+&]:mt-[0.75em]";
+  const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
   if (shown) {
     return (
       <img
         alt={alt ?? ""}
         data-picture
+        height={size?.height}
         src={shown}
+        width={size?.width}
         {...rest}
         className={`${place} border-stroke block h-auto max-w-full rounded-lg border`}
       />

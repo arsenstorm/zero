@@ -351,6 +351,7 @@ export function Sidebar() {
                     <span
                       aria-label="Another workspace needs you"
                       className="border-sidebar bg-blue absolute -top-px -right-px size-3 rounded-full border-2"
+                      role="img"
                     />
                   )}
                 </span>
@@ -376,6 +377,7 @@ export function Sidebar() {
                       <span
                         aria-label="Needs you"
                         className="bg-blue size-2 shrink-0 rounded-full"
+                        role="img"
                       />
                     )}
                     {w.id === current && (
@@ -549,7 +551,7 @@ export function Sidebar() {
                             <li key={place.workspace}>
                               <SidebarGroupLabel
                                 className="icons:hidden h-7 gap-1.5 pl-5 text-xs"
-                                render={<h3 />}
+                                render={(props) => <h3 {...props} />}
                               >
                                 {place.space?.glyph ? (
                                   <WorkspaceGlyph

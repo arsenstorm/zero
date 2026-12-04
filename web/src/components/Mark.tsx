@@ -16,7 +16,9 @@ export function Mark({
         alt=""
         aria-hidden
         className={`${className} shrink-0`}
+        height={48}
         src={claudeMark}
+        width={48}
       />
     );
   }

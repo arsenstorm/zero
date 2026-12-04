@@ -546,7 +546,11 @@ export function UsageRing({
       aria-hidden
       className="relative flex size-8 shrink-0 items-center justify-center"
     >
-      <svg className="absolute inset-0 size-8 -rotate-90" viewBox="0 0 32 32">
+      <svg
+        aria-hidden
+        className="absolute inset-0 size-8 -rotate-90"
+        viewBox="0 0 32 32"
+      >
         {five !== null && <Ring r={14} used={five} />}
         <Ring r={10} used={stopped ? 1 : (window("7 days") ?? 0)} />
       </svg>

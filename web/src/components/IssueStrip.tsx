@@ -218,13 +218,13 @@ function Row({
       }));
   return (
     <div className={solo ? "" : "border-stroke border-t first:border-t-0"}>
+      {/* The whole row opens it: its ticket's button stretched over the row, its links and named fields above that. */}
       <div
-        className={`hover:bg-hover flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] transition-colors duration-150 ${quiet ? "opacity-60" : ""} ${
+        className={`hover:bg-hover relative flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] transition-colors duration-150 ${quiet ? "opacity-60" : ""} ${
           solo
             ? "h-11 flex-nowrap items-center pr-4 pl-2 md:h-9"
             : "px-4 py-[11px] md:grid"
         }`}
-        onClick={expand}
         style={solo ? undefined : columns(names)}
       >
         {/* Its own width in the grid's cell, not the cell's. */}
@@ -233,11 +233,8 @@ function Row({
         </span>
         <button
           aria-expanded={open}
-          className="shrink-0 truncate text-left font-medium"
-          onClick={(e) => {
-            e.stopPropagation();
-            expand();
-          }}
+          className="shrink-0 truncate text-left font-medium after:absolute after:inset-0"
+          onClick={expand}
           type="button"
         >
           {issue.ticket}
@@ -268,7 +265,7 @@ function Row({
             ) : null}
             {fields.map((f) => (
               <span
-                className="shrink-0 max-md:hidden"
+                className="relative shrink-0 max-md:hidden"
                 key={f.name}
                 title={f.name}
               >
@@ -374,9 +371,8 @@ function Pr({ url }: { url: string }) {
   const label = repo ? `${repo}#${number}` : url;
   return (
     <Anchor
-      className="decoration-muted shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"
+      className="decoration-muted relative shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"
       href={url}
-      onClick={(e) => e.stopPropagation()}
       title={url}
     >
       {label}

@@ -27,6 +27,9 @@ export const dangerSoft =
 // only target, around the same 36 px look.
 export const ghost =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+// A pick of a few drawn as buttons: a radio, hidden in its label, which shows the pick (has-checked:) and the focus.
+export const radio =
+  "cursor-default select-none has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--focus)";
 // On a touch screen, 44 px to hit around small words.
 export const hit =
   "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";

@@ -49,14 +49,17 @@ export function Suggestions({
             </div>
           ))
         : items.map((item, i) => (
-            <div
+            // Out of the tab order: the field keeps the focus and points at the option it has (aria-activedescendant).
+            <button
               aria-selected={i === selected}
-              className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-[13px] font-[450] whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
+              className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-left text-[13px] font-[450] whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
               id={`${id}-${i}`}
               key={item.insert}
               onClick={() => pick(i)}
               onPointerMove={() => i !== selected && hover(i)}
               role="option"
+              tabIndex={-1}
+              type="button"
             >
               <Icon
                 className="text-menu-icon size-[13px] shrink-0"
@@ -68,7 +71,7 @@ export function Suggestions({
                   {item.detail}
                 </span>
               ) : null}
-            </div>
+            </button>
           ))}
     </div>
   );

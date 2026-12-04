@@ -328,20 +328,21 @@ function Allow({
 // Drawn left to right whatever its characters are: the order on the card is the order of the bytes.
 function Whole({ text, docked }: { text: string; docked?: boolean }) {
   return (
-    <pre
-      aria-label="Command"
-      className={`border-stroke bg-sunk shrink-0 rounded-xl border px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
-    >
-      {withKeys(text.split("\n")).map(({ key, item: line }) => (
-        <span
-          className="block border-l-2 border-transparent pl-4 -indent-4 break-all whitespace-break-spaces [unicode-bidi:bidi-override]"
-          dir="ltr"
-          key={key}
-        >
-          {line || " "}
-        </span>
-      ))}
-    </pre>
+    <figure aria-label="Command" className="shrink-0">
+      <pre
+        className={`border-stroke bg-sunk rounded-xl border px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
+      >
+        {withKeys(text.split("\n")).map(({ key, item: line }) => (
+          <span
+            className="block border-l-2 border-transparent pl-4 -indent-4 break-all whitespace-break-spaces [unicode-bidi:bidi-override]"
+            dir="ltr"
+            key={key}
+          >
+            {line || " "}
+          </span>
+        ))}
+      </pre>
+    </figure>
   );
 }
 
@@ -860,23 +861,24 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
   const output = ask.output?.replace(TRAILING_NEWLINE, "") ?? "";
   return (
     <>
-      <pre
-        aria-label="Output"
-        // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
-        className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} border-stroke bg-sunk shrink-0 overflow-auto overscroll-contain rounded-xl border px-3 font-mono text-[13px]`}
-        ref={box}
-        // Focusable, so a keyboard scrolls it too.
-        tabIndex={0}
-      >
-        {docked ? (
-          output || <span className="text-faint">No output yet</span>
-        ) : (
-          <>
-            <span className="text-muted">$ {ask.command}</span>
-            {output ? `\n${output}` : ""}
-          </>
-        )}
-      </pre>
+      <figure aria-label="Output" className="shrink-0">
+        <pre
+          // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
+          className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} border-stroke bg-sunk shrink-0 overflow-auto overscroll-contain rounded-xl border px-3 font-mono text-[13px]`}
+          ref={box}
+          // Focusable, so a keyboard scrolls it too.
+          tabIndex={0}
+        >
+          {docked ? (
+            output || <span className="text-faint">No output yet</span>
+          ) : (
+            <>
+              <span className="text-muted">$ {ask.command}</span>
+              {output ? `\n${output}` : ""}
+            </>
+          )}
+        </pre>
+      </figure>
       {!docked && <Stop ask={ask} />}
     </>
   );

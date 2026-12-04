@@ -39,7 +39,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, danger, field, ghost, primary } from "./ui/look";
+import { button, danger, field, ghost, primary, radio } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
@@ -367,14 +367,17 @@ function AddCard({
             role="radiogroup"
           >
             {agents.map(({ cli, title }) => (
-              <button
-                aria-checked={cli === agent}
-                className={`${panel} aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset active:scale-[0.98] aria-checked:ring-[1.5px] aria-[checked=false]:hover:ring-1 md:flex-col md:items-start`}
+              <label
+                className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.98] has-checked:ring-[1.5px] md:flex-col md:items-start`}
                 key={cli}
-                onClick={() => setAgent(cli)}
-                role="radio"
-                type="button"
               >
+                <input
+                  checked={cli === agent}
+                  className="sr-only"
+                  name="add-account-agent"
+                  onChange={() => setAgent(cli)}
+                  type="radio"
+                />
                 <span className="bg-well flex size-10 shrink-0 items-center justify-center rounded-[10px]">
                   <Mark className="size-5" provider={cli} />
                 </span>
@@ -384,7 +387,7 @@ function AddCard({
                     {about[cli]}
                   </span>
                 </span>
-              </button>
+              </label>
             ))}
           </div>
           {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
@@ -781,17 +784,20 @@ function AddModel({
             role="radiogroup"
           >
             {agents.map((a) => (
-              <button
-                aria-checked={a.cli === cli}
-                className="bg-well aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset active:scale-[0.97] aria-checked:ring-[1.5px] aria-[checked=false]:hover:ring-1 md:h-9"
+              <label
+                className={`${radio} bg-well has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.97] has-checked:ring-[1.5px] md:h-9`}
                 key={a.cli}
-                onClick={() => setCli(a.cli)}
-                role="radio"
-                type="button"
               >
+                <input
+                  checked={a.cli === cli}
+                  className="sr-only"
+                  name="add-model-agent"
+                  onChange={() => setCli(a.cli)}
+                  type="radio"
+                />
                 <Mark className="size-4" provider={a.cli} />
                 <span className="truncate">{a.title}</span>
-              </button>
+              </label>
             ))}
           </div>
           <label className={label}>
@@ -1278,12 +1284,11 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
             <li className="flex flex-col gap-1.5">
               <span className="text-muted">2. Type this code there.</span>
               <div className="flex items-center gap-2">
-                <code
-                  aria-label="Code to type"
-                  className="bg-well rounded-lg px-3 py-1.5 font-mono text-lg tracking-wider select-all"
-                >
-                  {started.code}
-                </code>
+                <figure aria-label="Code to type">
+                  <code className="bg-well rounded-lg px-3 py-1.5 font-mono text-lg tracking-wider select-all">
+                    {started.code}
+                  </code>
+                </figure>
                 <button
                   aria-label={copied ? "Copied" : "Copy the code"}
                   className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
@@ -1435,10 +1440,9 @@ function KeyForm({
         </p>
       </div>
       {provider ? (
-        <div
+        <fieldset
           aria-label="Provider"
-          className="flex flex-wrap gap-1.5"
-          role="group"
+          className="flex min-w-0 flex-wrap gap-1.5"
         >
           {openCode.map((p) => (
             <button
@@ -1451,7 +1455,7 @@ function KeyForm({
               {p.name}
             </button>
           ))}
-        </div>
+        </fieldset>
       ) : null}
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Name

@@ -60,10 +60,9 @@ export function ViewToggle({
   set: (view: View) => void;
 }) {
   return (
-    <div
+    <fieldset
       aria-label="View"
-      className="bg-well flex shrink-0 gap-0.5 rounded-lg p-0.5"
-      role="group"
+      className="bg-well flex min-w-0 shrink-0 gap-0.5 rounded-lg p-0.5"
     >
       {(["grid", "list"] as const).map((v) => (
         <button
@@ -81,7 +80,7 @@ export function ViewToggle({
           />
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 

@@ -138,6 +138,8 @@ export default function PadEditor(props: PadEditorProps) {
   // The callbacks as they are now: the editor is made once.
   const on = useRef(props);
   on.current = props;
+  const go = useRef(navigate);
+  go.current = navigate;
   // The text the document was read from, and that document: what's written is told apart from it (textOf).
   const base = useRef<{ text: string; doc: DocNode | null }>({
     text,
@@ -212,7 +214,28 @@ export default function PadEditor(props: PadEditorProps) {
         "aria-label": "Text",
         spellcheck: "true",
       },
+      // A link opens: a pad's here in the page, an address in a tab of its own.
+      handleDOMEvents: {
+        click: (_view, e) => {
+          const href = (e.target as Element).closest("a")?.getAttribute("href");
+          if (!href) {
+            return false;
+          }
+          e.preventDefault();
+          const link = linkOf(href, location.origin);
+          if (link?.place === "page") {
+            go.current({ href: link.to });
+          } else if (link?.place === "tab") {
+            openTab(link.href);
+          }
+          return true;
+        },
+      },
       handleKeyDown: (view, e) => {
+        // Not the sidebar's ⌘B: the text's bold.
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+          e.stopPropagation();
+        }
         if (e.key === "Escape") {
           (view.dom as HTMLElement).blur();
           return true;
@@ -309,31 +332,5 @@ export default function PadEditor(props: PadEditorProps) {
     editor?.view.dispatch(editor.state.tr);
   }, [loops, props.folded, editor]);
 
-  return (
-    // biome-ignore lint/a11y: a link's click; the keys' way to it is the caret and ⌘K.
-    <div
-      // A link opens: a pad's here in the page, an address in a tab of its own.
-      onClick={(e) => {
-        const href = (e.target as Element).closest("a")?.getAttribute("href");
-        if (!href) {
-          return;
-        }
-        e.preventDefault();
-        const link = linkOf(href, location.origin);
-        if (link?.place === "page") {
-          navigate({ href: link.to });
-        } else if (link?.place === "tab") {
-          openTab(link.href);
-        }
-      }}
-      // Not the sidebar's ⌘B.
-      onKeyDown={(e) =>
-        (e.metaKey || e.ctrlKey) &&
-        e.key.toLowerCase() === "b" &&
-        e.stopPropagation()
-      }
-    >
-      <EditorContent editor={editor} />
-    </div>
-  );
+  return <EditorContent editor={editor} />;
 }

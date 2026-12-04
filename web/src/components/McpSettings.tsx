@@ -361,10 +361,9 @@ function EditServer({
               />
             </label>
           )}
-          <div
+          <fieldset
             aria-label="Runs"
-            className="flex flex-wrap gap-1.5"
-            role="group"
+            className="flex min-w-0 flex-wrap gap-1.5"
           >
             {(["A command", "At a URL"] as const).map((kind, at) => (
               <button
@@ -377,7 +376,7 @@ function EditServer({
                 {kind}
               </button>
             ))}
-          </div>
+          </fieldset>
           {remote ? (
             <label className={label}>
               URL

@@ -1,5 +1,5 @@
 import { Combobox } from "@base-ui/react/combobox";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { levelsOf, providerName } from "../lib/models";
 import { useZero } from "../lib/zero";
 import { Mark } from "./Mark";
@@ -10,7 +10,7 @@ import {
   type Row,
 } from "./ModelSelector";
 import { Icon } from "./ui/icon";
-import { card, line } from "./ui/look";
+import { card, line, radio } from "./ui/look";
 
 // ModelSelector's list, search and details pane, a chunk of its own: the button is on the first screen, the list isn't.
 export function Picker({
@@ -214,6 +214,7 @@ function Details({
     ? []
     : levelsOf(row.provider, models, row.id);
   const isCurrent = row.key === current.key;
+  const id = useId();
   // Its effort: the one in use on the current model, else the model's own default.
   // Claude Code names no default level; it runs at high (the Mac's choices say so too).
   const level =
@@ -238,7 +239,7 @@ function Details({
     accounts?.defaults[row.provider] ??
     null;
   return (
-    <div
+    <section
       aria-label={`${row.name} details`}
       className="beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0"
       ref={ref}
@@ -281,18 +282,21 @@ function Details({
             role="radiogroup"
           >
             {levels.map((l) => (
-              <button
-                aria-checked={l.id === level}
-                aria-label={effortName(l.id, l.name)}
-                className="text-muted hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+              <label
+                className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
                 key={l.id}
-                onClick={() => pick(row, l.id)}
-                role="radio"
                 title={l.detail}
-                type="button"
               >
+                <input
+                  aria-label={effortName(l.id, l.name)}
+                  checked={l.id === level}
+                  className="sr-only"
+                  name={`${id}-effort`}
+                  onChange={() => pick(row, l.id)}
+                  type="radio"
+                />
                 {l.id === "xhigh" ? "XHigh" : l.name}
-              </button>
+              </label>
             ))}
           </div>
         </div>
@@ -309,16 +313,19 @@ function Details({
             title="A stronger model it consults mid-turn"
           >
             {[{ id: "", name: "None" }, ...advisors].map((a) => (
-              <button
-                aria-checked={a.id === advised}
-                className="text-muted hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+              <label
+                className={`${radio} text-muted hover:text-menu-hot has-checked:bg-menu has-checked:text-menu-hot flex h-6 flex-auto items-center justify-center rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 has-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]`}
                 key={a.id}
-                onClick={() => a.id !== advised && pickAdvisor?.(row, a.id)}
-                role="radio"
-                type="button"
               >
+                <input
+                  checked={a.id === advised}
+                  className="sr-only"
+                  name={`${id}-advisor`}
+                  onChange={() => pickAdvisor?.(row, a.id)}
+                  type="radio"
+                />
                 {a.name}
-              </button>
+              </label>
             ))}
           </div>
         </div>
@@ -340,17 +347,18 @@ function Details({
             }
           >
             {mine.map((a) => (
-              <button
-                aria-checked={a.id === signin}
-                className="text-menu-text not-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
-                disabled={account.busy}
+              <label
+                className={`${radio} text-menu-text not-has-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 has-disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]`}
                 key={a.id}
-                onClick={() =>
-                  a.id !== signin && account.onChange(a.id, row.provider)
-                }
-                role="radio"
-                type="button"
               >
+                <input
+                  checked={a.id === signin}
+                  className="sr-only"
+                  disabled={account.busy}
+                  name={`${id}-account`}
+                  onChange={() => account.onChange(a.id, row.provider)}
+                  type="radio"
+                />
                 <span className="min-w-0 flex-1 truncate">
                   {a.label}
                   {a.plan ? (
@@ -360,12 +368,12 @@ function Details({
                 {a.id === signin && (
                   <Icon className="text-menu-icon size-3.5" name="check" />
                 )}
-              </button>
+              </label>
             ))}
           </div>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 

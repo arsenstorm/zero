@@ -37,7 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, control, field, ghost, more, primary } from "./ui/look";
+import { button, control, field, ghost, more, primary, radio } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
@@ -804,36 +804,22 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
           <div
             aria-labelledby="mac-level"
             className="bg-hover flex rounded-lg p-0.5"
-            onKeyDown={(e) => {
-              if (
-                !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
-                  e.key
-                )
-              ) {
-                return;
-              }
-              e.preventDefault();
-              const next = level === "work" ? "watch" : "work";
-              pick(next);
-              e.currentTarget
-                .querySelector<HTMLElement>(`[data-level=${next}]`)
-                ?.focus();
-            }}
             role="radiogroup"
           >
             {levels.map((l) => (
-              <button
-                aria-checked={l.id === level}
-                className="text-muted hover:text-ink aria-checked:bg-page aria-checked:text-ink h-10 rounded-md px-3 text-[13px] whitespace-nowrap transition-colors duration-150 md:h-7 pointer-coarse:h-10 pointer-coarse:text-[14px]"
-                data-level={l.id}
+              <label
+                className={`${radio} text-muted hover:text-ink has-checked:bg-page has-checked:text-ink flex h-10 items-center rounded-md px-3 text-[13px] whitespace-nowrap transition-colors duration-150 md:h-7 pointer-coarse:h-10 pointer-coarse:text-[14px]`}
                 key={l.id}
-                onClick={() => l.id !== level && pick(l.id)}
-                role="radio"
-                tabIndex={l.id === level ? 0 : -1}
-                type="button"
               >
+                <input
+                  checked={l.id === level}
+                  className="sr-only"
+                  name="mac-level"
+                  onChange={() => pick(l.id)}
+                  type="radio"
+                />
                 {l.name}
-              </button>
+              </label>
             ))}
           </div>
         </div>
@@ -951,12 +937,12 @@ function CheckCode({
             code, then choose Add on both machines.
           </DialogDescription>
         </div>
-        <p
+        <figure
           aria-label="The code"
           className="py-3 text-center font-mono text-[28px] font-medium tracking-wide tabular-nums"
         >
           {`${pairing.check.slice(0, 3)} ${pairing.check.slice(3)}`}
-        </p>
+        </figure>
         <div className="flex items-center justify-between gap-2">
           <span
             className="text-muted min-w-0 text-[13px] text-pretty"

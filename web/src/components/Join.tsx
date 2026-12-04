@@ -153,12 +153,12 @@ export function Join({
               On your machine, or in a browser already in, open the request in
               Zero's inbox and type this code to admit it.
             </p>
-            <p
+            <figure
               aria-label="The code"
               className="font-mono text-[28px] leading-none font-medium tracking-wide tabular-nums"
             >
               {`${code.slice(0, 3)} ${code.slice(3)}`}
-            </p>
+            </figure>
             <p className="text-muted text-sm" role="status">
               Waiting for an answer…
             </p>

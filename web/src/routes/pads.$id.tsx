@@ -783,11 +783,14 @@ function Title({
     );
   }
   return (
-    <h1
-      className="line-clamp-2 min-w-0 flex-1 cursor-text text-[28px] leading-tight font-semibold"
-      onClick={() => setDraft(pad.title)}
-    >
-      {pad.title || <span className="text-faint">Untitled</span>}
+    <h1 className="min-w-0 flex-1 text-[28px] leading-tight font-semibold">
+      <button
+        className="line-clamp-2 cursor-text text-left"
+        onClick={() => setDraft(pad.title)}
+        type="button"
+      >
+        {pad.title || <span className="text-faint">Untitled</span>}
+      </button>
     </h1>
   );
 }

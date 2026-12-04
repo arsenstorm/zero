@@ -805,7 +805,9 @@ function AttachedTile({ attached: a }: { attached: Attached }) {
     <img
       alt={a.file.name}
       className="border-stroke size-full rounded-[10px] border object-cover"
+      height={72}
       src={a.preview}
+      width={72}
     />
   ) : (
     <span

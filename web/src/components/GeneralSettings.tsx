@@ -94,12 +94,13 @@ export function ShortcutsSettings() {
         <Section key={section} title={section}>
           {list.map((s) => (
             <Row key={s.does} title={s.does}>
-              <span
-                aria-label={shortcutKeys(s).join(mac ? " " : "+")}
-                className="flex shrink-0 gap-1"
-              >
+              <span className="flex shrink-0 gap-1">
+                <span className="sr-only">
+                  {shortcutKeys(s).join(mac ? " " : "+")}
+                </span>
                 {withKeys(shortcutKeys(s)).map(({ key, item: k }) => (
                   <kbd
+                    aria-hidden
                     className="bg-well text-ink min-w-6 rounded-md px-1.5 py-0.5 text-center font-sans text-xs font-medium"
                     key={key}
                   >

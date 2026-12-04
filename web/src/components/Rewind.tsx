@@ -51,7 +51,7 @@ export default function RewindBar({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLFieldSetElement>(null);
   const can = ready(preview, choice, busy, working);
 
   async function look() {
@@ -192,12 +192,11 @@ export default function RewindBar({
     );
   }
   return (
-    <div
+    <fieldset
       aria-label="Rewind"
-      className="border-line bg-composer shadow-card my-2 rounded-2xl border"
+      className="border-line bg-composer shadow-card my-2 min-w-0 rounded-2xl border"
       data-rewind={goesBack.conversation(choice) ? "conversation" : "files"}
       ref={bar}
-      role="group"
     >
       <p className="flex h-12 items-center gap-1 truncate px-3.5 text-[13px]">
         {/* A failure in the first line, which keeps its height: the buttons below never move under the pointer. */}
@@ -270,7 +269,7 @@ export default function RewindBar({
           Rewind
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 

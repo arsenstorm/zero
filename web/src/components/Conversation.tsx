@@ -30,6 +30,7 @@ import {
 import { providerName, readable } from "../lib/models";
 import { looking } from "../lib/notify";
 import { padHref } from "../lib/pads";
+import { pictureSize } from "../lib/picture-size";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
 import {
   type AskNotice,
@@ -1600,14 +1601,15 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         ) : null}
       </button>
       {open && output ? (
-        // Focusable, so a keyboard scrolls it too.
-        <pre
-          aria-label={notice.command ? "Output" : undefined}
-          className={`border-stroke bg-sunk text-ink max-h-64 overflow-auto overscroll-contain rounded-xl border px-3 py-2 text-[13px] leading-normal ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
-          tabIndex={0}
-        >
-          {output}
-        </pre>
+        <figure aria-label={notice.command ? "Output" : undefined}>
+          {/* Focusable, so a keyboard scrolls it too. */}
+          <pre
+            className={`border-stroke bg-sunk text-ink max-h-64 overflow-auto overscroll-contain rounded-xl border px-3 py-2 text-[13px] leading-normal ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
+            tabIndex={0}
+          >
+            {output}
+          </pre>
+        </figure>
       ) : null}
     </div>
   );
@@ -1855,11 +1857,14 @@ function Picture({ path }: { path: string }) {
     }
   }, [path]);
   const name = nameOf(path);
+  const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
   return shown ? (
     <img
       alt={name}
       className="border-stroke h-[200px] w-auto max-w-[320px] rounded-[10px] border object-cover"
+      height={size?.height}
       src={shown}
+      width={size?.width}
     />
   ) : (
     // Said in its box when it can't be read, as a pad's image is.
@@ -2595,14 +2600,15 @@ function CommandStep({ item }: { item: Item }) {
             </button>
           </div>
           {output ? (
-            // Focusable, so a keyboard scrolls it too.
-            <pre
-              aria-label="Output"
-              className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
-              tabIndex={0}
-            >
-              {output.replace(TRAILING_NEWLINE, "")}
-            </pre>
+            <figure aria-label="Output">
+              {/* Focusable, so a keyboard scrolls it too. */}
+              <pre
+                className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
+                tabIndex={0}
+              >
+                {output.replace(TRAILING_NEWLINE, "")}
+              </pre>
+            </figure>
           ) : null}
         </div>
       ) : null}

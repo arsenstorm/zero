@@ -175,6 +175,7 @@ export default function FilesPanel({
               key={t}
               onClick={() => setTab(t)}
               role="tab"
+              type="button"
             >
               {t === "changes" ? "Changes" : "Files"}
               {t === "changes" && changes?.repo && (
@@ -196,6 +197,7 @@ export default function FilesPanel({
                 ? "Changes since the last commit, or since the latest message"
                 : "Zero kept no snapshot of the latest message"
             }
+            type="button"
           >
             {base === "head" ? "Since commit" : "This turn"}
           </button>
@@ -205,6 +207,7 @@ export default function FilesPanel({
             aria-pressed={split}
             className="text-muted hover:bg-hover aria-pressed:text-ink relative h-8 rounded-lg px-2.5 text-[13px] after:absolute after:inset-x-0 after:-inset-y-1.5 md:h-7 md:after:hidden"
             onClick={() => setSplit(!split)}
+            type="button"
           >
             {split ? "Split" : "Unified"}
           </button>
@@ -213,6 +216,7 @@ export default function FilesPanel({
           aria-label="Close the files"
           className="text-muted hover:bg-hover flex size-11 items-center justify-center rounded-lg md:size-7"
           onClick={pane.close}
+          type="button"
         >
           <Icon className="size-4" name="xmark" />
         </button>
@@ -225,6 +229,7 @@ export default function FilesPanel({
             setOpen(null);
             setSelection(null);
           }}
+          type="button"
         >
           <Icon className="size-3.5 rotate-180" name="chevron-right" />
           <span className="truncate">
@@ -242,6 +247,7 @@ export default function FilesPanel({
           <button
             className="bg-knob text-on-knob relative h-9 rounded-full px-4 text-[13px] font-medium after:absolute after:inset-x-0 after:-inset-y-1 md:after:hidden"
             onClick={send}
+            type="button"
           >
             Send{" "}
             {selection.range.start === selection.range.end
@@ -315,6 +321,7 @@ function ChangeList({
             <button
               className="hover:bg-hover active:bg-hover flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] pointer-coarse:h-11"
               onClick={() => open(row.path)}
+              type="button"
             >
               <Mark status={row.status} />
               <span
@@ -409,6 +416,7 @@ function ChangeDiff({
           <button
             className="text-ink font-medium underline decoration-dashed underline-offset-4"
             onClick={openFile}
+            type="button"
           >
             Read the file
           </button>
@@ -503,6 +511,7 @@ function FileView({
               setText({ ...next, at: 0, text: contents + (next.text ?? "") })
             )
           }
+          type="button"
         >
           Read more ({size(text.size - text.more)} left)
         </button>
@@ -582,6 +591,7 @@ function Tree({
             className={`hover:bg-hover active:bg-hover flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
             onClick={() => (dir ? toggle(full) : open(full))}
             style={{ paddingLeft: 12 + depth * 14 }}
+            type="button"
           >
             <Icon
               className={`text-faint size-3.5 shrink-0 ${dir && expanded.has(full) ? "rotate-90" : ""}`}

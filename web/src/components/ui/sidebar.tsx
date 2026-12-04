@@ -200,13 +200,13 @@ function SidebarRail() {
     );
   };
   return (
-    <div
+    <hr
       aria-label="Sidebar width"
       aria-orientation="vertical"
       aria-valuemax={MAX}
       aria-valuemin={ICONS}
       aria-valuenow={collapsed ? ICONS : width}
-      className="hover:after:bg-stroke focus-visible:after:bg-muted group-data-resizing/sidebar-wrapper:after:bg-muted absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 max-md:hidden"
+      className="hover:after:bg-stroke focus-visible:after:bg-muted group-data-resizing/sidebar-wrapper:after:bg-muted absolute inset-y-0 -right-1 z-20 h-auto w-2 cursor-col-resize touch-none border-0 outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 max-md:hidden"
       data-slot="sidebar-rail"
       onDoubleClick={() => set({ width: WIDTH, collapsed: false })}
       onKeyDown={(e) => {
@@ -244,7 +244,6 @@ function SidebarRail() {
           )
         )
       }
-      role="separator"
       tabIndex={0}
     />
   );

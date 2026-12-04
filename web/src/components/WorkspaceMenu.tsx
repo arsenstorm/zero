@@ -125,10 +125,9 @@ function EditWorkspace({
           </label>
           {workspace.id !== "zero" && (
             <>
-              <div
+              <fieldset
                 aria-label="Icon"
-                className="bg-well flex flex-wrap gap-1 rounded-xl p-1.5"
-                role="group"
+                className="bg-well flex min-w-0 flex-wrap gap-1 rounded-xl p-1.5"
               >
                 {workspaceIcons.map((icon) => (
                   <button
@@ -146,11 +145,10 @@ function EditWorkspace({
                     />
                   </button>
                 ))}
-              </div>
-              <div
+              </fieldset>
+              <fieldset
                 aria-label="Colour"
-                className="bg-well flex flex-wrap gap-1 rounded-xl p-1.5"
-                role="group"
+                className="bg-well flex min-w-0 flex-wrap gap-1 rounded-xl p-1.5"
               >
                 {["", ...Object.keys(workspaceColors)].map((c) => (
                   <button
@@ -167,7 +165,7 @@ function EditWorkspace({
                     />
                   </button>
                 ))}
-              </div>
+              </fieldset>
             </>
           )}
 
