@@ -1,5 +1,5 @@
-const DIGIT = /^Digit([1-9])$/u;
-const DIGIT_KEY = /^(Digit|Key)/u;
+const DIGIT = /^Digit(?<digit>[1-9])$/u;
+const DIGIT_KEY = /^(?<kind>Digit|Key)/u;
 
 // The web app's keys in one table: each handler matches its own entry (`pressed`), and Settings › Shortcuts lists
 // the table, so the page can't drift from what the keys do. ⌘ on a Mac, Ctrl elsewhere.

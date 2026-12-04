@@ -1,10 +1,11 @@
-const IMAGE_PNG_JPEG_GIF = /^image\/(png|jpeg|gif|webp|heic|heif|tiff)$/u;
+const IMAGE_PNG_JPEG_GIF =
+  /^image\/(?<type>png|jpeg|gif|webp|heic|heif|tiff)$/u;
 const A_F = /^[0-9a-f]{8}-/u;
 
 // "[Image #n]" in a message (the Mac's ImageToken): what attaching an image leaves in the words at the caret, so a
 // sentence can name its image. zerod puts image n (counting from 1) right after its token (images.rs). A video's
 // reads "[Video #n]", any other file's "[File #n]": zerod gives the agent those as a path it can read.
-const token = /\[(Image|Video|File) #(\d+)\]/gu;
+const token = /\[(?<kind>Image|Video|File) #(?<number>\d+)\]/gu;
 
 export type Kind = "Image" | "Video" | "File";
 // An image only of the types zerod inlines, by its file's extension (a HEIC, HEIF or TIFF made a JPEG first); an SVG

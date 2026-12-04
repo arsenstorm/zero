@@ -10,7 +10,7 @@ import { Icon } from "./ui/icon";
 import { field, primary } from "./ui/look";
 
 const TRAILING_PERIOD = /\.?$/u;
-const ZERO_PAIR = /^zero:\/\/pair\?(.+)$/u;
+const ZERO_PAIR = /^zero:\/\/pair\?(?<query>.+)$/u;
 
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.

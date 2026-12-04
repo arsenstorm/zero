@@ -3,7 +3,7 @@ import type { Device } from "./settings";
 const A_Z_A_Z = /^[a-z][a-z0-9+.-]*:\/\//u;
 const WILDCARD_HOST = /^\*\./u;
 const PATH_END = /[/?#]/u;
-const HOST_PORT = /^[^\s:@]+(:\d+)?$/u;
+const HOST_PORT = /^[^\s:@]+(?<port>:\d+)?$/u;
 
 // The browsers a task can use in zerod: the paired Zero extensions, in the user's order (Settings › Browsers),
 // those not in it after, as paired. zerod's rule for the default (browser.rs, job 3): the first in the order, connected

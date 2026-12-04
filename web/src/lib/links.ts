@@ -1,5 +1,5 @@
 const MAILTO = /^mailto:/iu;
-const HTTPS = /^(https?:|\/)/iu;
+const HTTPS = /^(?<start>https?:|\/)/iu;
 const HTTP_PROTOCOL = /^https?:$/u;
 
 // Where a link drawn from content goes (an agent's or the user's message, an ask, a pad, a Later item, a sign-in's
@@ -31,7 +31,7 @@ const routes = new Set([
   "account",
   "diag",
 ]);
-const pad = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/u;
+const pad = /^zero:\/\/pad\/(?<pad>[^#/?\s]+)(?:#(?<section>.+))?$/u;
 
 export function linkOf(href: string | null | undefined, origin: string): Link {
   if (!href) {

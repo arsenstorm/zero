@@ -5,7 +5,7 @@ import { plugin } from "bun";
 
 const NUCLEO = /^nucleo\//u;
 const LUCIDE = /^lucide$/u;
-const URL_RAW_CSS = /\?(url|raw)$|\.css$/u;
+const URL_RAW_CSS = /\?(?<kind>url|raw)$|\.css$/u;
 const ANYTHING = /.*/u;
 
 // What Vite gives the page and bun doesn't: Nucleo's icons (none: Lucide's are drawn), asset URLs and raw files, CSS.

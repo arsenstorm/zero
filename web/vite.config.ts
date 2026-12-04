@@ -113,13 +113,17 @@ const lucide: Plugin = {
       .join("\n");
     const has = new Map(
       [
-        ...table.matchAll(/^import (\w+) from "virtual:nucleo\/([\w-]+)";$/gmu),
+        ...table.matchAll(
+          /^import (?<name>\w+) from "virtual:nucleo\/(?<file>[\w-]+)";$/gmu
+        ),
       ].map(([, name, file]) => [name, existsSync(`${icons}/${file}.svg`)])
     );
     const names = [
       ...new Set(
         [
-          ...table.matchAll(/^import \{([^}]+)\} from "virtual:lucide";$/gmu),
+          ...table.matchAll(
+            /^import \{(?<names>[^}]+)\} from "virtual:lucide";$/gmu
+          ),
         ].flatMap((m) =>
           m[1]
             .split(",")
@@ -129,7 +133,9 @@ const lucide: Plugin = {
       ),
     ];
     const rows = [
-      ...table.matchAll(/\[\s*(\w+),\s*(\w+|null),\s*(\w+|null),?\s*\]/gu),
+      ...table.matchAll(
+        /\[\s*(?<name>\w+),\s*(?<outline>\w+|null),\s*(?<glyph>\w+|null),?\s*\]/gu
+      ),
     ];
     const drawn = new Set(
       rows

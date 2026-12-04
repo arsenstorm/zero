@@ -1,6 +1,7 @@
 const LEADING_COLONS = /^[: ]+/u;
 const L_N = /[^\p{L}\p{N}-]+/u;
-const GITHUB_COM_PULL = /github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/u;
+const GITHUB_COM_PULL =
+  /github\.com\/[\w.-]+\/(?<repo>[\w.-]+)\/pull\/(?<number>\d+)/u;
 const HTTPS = /^https?:\/\//u;
 const TRAILING_SLASHES = /\/+$/u;
 const HTTPS_GITHUB_COM_PULL =

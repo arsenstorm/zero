@@ -8,10 +8,11 @@ import { endorsement } from "./secret-key";
 import { answersHere, zero } from "./zero";
 
 const ZERO_LOCALHOST_LOCALHOST =
-  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u;
+  /^(?<host>zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u;
 const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
 const TRAILING_PERIOD = /\.?$/u;
-const THIS_MAC_MACHINE_IS = /^This (Mac|machine) is in another Zero account/u;
+const THIS_MAC_MACHINE_IS =
+  /^This (?<machine>Mac|machine) is in another Zero account/u;
 
 const API = "/api/auth";
 

@@ -10,11 +10,11 @@ const ECHO_DONE = /echo done/u;
 const REBUILD_THE_SEARCH = /Rebuild the search/u;
 const FIX_THE_FLAKY = /Fix the flaky/u;
 const RUNNING_THE_WHOLE_SUITE = /Running the whole suite/u;
-const STOP_CTRL = /^Stop (⌘|Ctrl\+)\.$/u;
+const STOP_CTRL = /^Stop (?<keys>⌘|Ctrl\+)\.$/u;
 const BETA_DAEMON_START = /^Beta daemon/u;
 const BETA_DAEMON_END = /Beta daemon$/u;
 const RENAME_THE_BILLING = /Rename the billing/u;
-const WORKERS_OF_AN_OPEN = /workers? of (an )?open tasks?$/u;
+const WORKERS_OF_AN_OPEN = /workers? of (?<article>an )?open tasks?$/u;
 const UNARCHIVE = /^Unarchive /u;
 const SHOW_THE_ISSUES = /Show the issues/u;
 const HIDE_THE_ISSUES = /Hide the issues/u;
@@ -25,7 +25,7 @@ const INSTALL_STEPS_ARE_THREE = /install steps are three lines/u;
 const WRITE_THE_RELEASE_NOTES = /Write the release notes/u;
 const HERE_IS = /^Here is/u;
 const HTTPS_EXAMPLE_COM_GUIDE =
-  / <(?!https:\/\/example\.com\/(guide|plan\.png)>)/u;
+  / <(?!https:\/\/example\.com\/(?<link>guide|plan\.png)>)/u;
 const REWORK_THE_INVOICES_EXPORT = /Rework the invoices export/u;
 const SUGGESTED_BY_AGENTS = /Suggested by agents/u;
 const WS_PATH = /\/ws$/u;
@@ -36,8 +36,9 @@ const MAC_MINI = /^Mac mini/u;
 const RENDER_THE_LAUNCH_VIDEO = /Render the launch video/u;
 const STUDIO_IS_OFFLINE_SINCE = /^Studio is offline since \d\d:\d\d$/u;
 const ZERO_PAIR = /^zero:\/\/pair\?/u;
-const API_AUTH = /\/api\/auth\/(.*)$/u;
-const HTTP_CONSOLE_TEST_ACCOUNT = /^http:\/\/console\.test\/account(#in)?$/u;
+const API_AUTH = /\/api\/auth\/(?<path>.*)$/u;
+const HTTP_CONSOLE_TEST_ACCOUNT =
+  /^http:\/\/console\.test\/account(?<section>#in)?$/u;
 const THIS_PAGE_S_CODE = /This page's code can read your Secret Key/u;
 const THAT_ISN_T_A = /That isn't a Secret Key/u;
 

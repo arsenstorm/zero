@@ -10,8 +10,8 @@ const html = mark
 // Its box and path, for the splash's trace. Read here, beside the one import of the mark: the minifier otherwise copies
 // its 8 KB into the chunk a second time.
 export const markParts = {
-  viewBox: mark.match(/viewBox="([^"]+)"/u)?.[1],
-  shape: mark.match(/ d="([^"]+)"/u)?.[1] ?? "",
+  viewBox: mark.match(/viewBox="(?<box>[^"]+)"/u)?.[1],
+  shape: mark.match(/ d="(?<shape>[^"]+)"/u)?.[1] ?? "",
 };
 
 export function Logo({ className = "" }: { className?: string }) {

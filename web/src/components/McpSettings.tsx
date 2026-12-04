@@ -38,7 +38,7 @@ import { Icon } from "./ui/icon";
 import { button, field, ghost, more, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
-const MCP_API = /^(mcp|api)\./u;
+const MCP_API = /^(?<host>mcp|api)\./u;
 
 // A server's values are typed in its sheet: through the relay it isn't added or edited here. zerod takes the rest from
 // a paired browser wherever it is (devices.rs OWN_OPS): on or off, and Delete.

@@ -174,7 +174,7 @@ import type { LucideIcon } from "lucide-react";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { icons as more } from "./icons-later";
 
-const SIZE = /(^|\s|:)size-/u;
+const SIZE = /(?<before>^|\s|:)size-/u;
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].

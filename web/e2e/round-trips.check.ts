@@ -3,7 +3,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { installPage } from "./fake-browser";
 
-const PAIRING_CODE = /Pairing code: (\d+)/u;
+const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
 
 const port = 48_862;
 const page = `http://127.0.0.1:${port}`;

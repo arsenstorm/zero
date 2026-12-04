@@ -25,7 +25,7 @@ import {
 import { Icon, IconFill } from "./icon";
 import { card } from "./look";
 
-const DATA_BLOB = /^(data|blob):/u;
+const DATA_BLOB = /^(?<scheme>data|blob):/u;
 
 // Zero's own menu where the browser's would show: a row's ⋯ items at the pointer (RowMenu), and the page's own for
 // fields (PageMenu). Selected words, a link, an image get their items in either, above a row's own. The items are
@@ -236,7 +236,7 @@ interface Opened {
   paste: boolean;
 }
 
-const TEXT = /^(text|search|email|url|tel|password|number)$/u;
+const TEXT = /^(?<type>text|search|email|url|tel|password|number)$/u;
 
 function read(target: Element): { offer: Offer; field: Field | null } {
   const element = target.closest<HTMLElement>(

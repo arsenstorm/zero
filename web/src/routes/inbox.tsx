@@ -201,7 +201,9 @@ function Row({
       {children}
     </Link>
   ) : (
-    <div className={className.replace(/ (hover|active):bg-hover/gu, "")}>
+    <div
+      className={className.replace(/ (?<state>hover|active):bg-hover/gu, "")}
+    >
       {children}
     </div>
   );

@@ -93,7 +93,7 @@ import { hit } from "./ui/look";
 const SLUG = /^[\w-]+$/u;
 const TRAILING_COLON = /:$/u;
 const TRAILING_NEWLINES = /\n+$/u;
-const ZERO_RUN_ASK_APPROVE = /\bzero (run|ask|approve)\b/u;
+const ZERO_RUN_ASK_APPROVE = /\bzero (?<command>run|ask|approve)\b/u;
 const TRAILING_NEWLINE = /\n$/u;
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.

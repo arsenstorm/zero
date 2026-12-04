@@ -22,8 +22,8 @@ import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 
-const HTTPS = /(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
-const MARKDOWN_LINK = /^\[(.+)\]\((.+)\)$/u;
+const HTTPS = /(?<link>\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
+const MARKDOWN_LINK = /^\[(?<text>.+)\]\((?<url>.+)\)$/u;
 
 interface Hast {
   tagName?: string;

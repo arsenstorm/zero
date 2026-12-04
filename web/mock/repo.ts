@@ -5,7 +5,7 @@
 import { createTwoFilesPatch, structuredPatch } from "diff";
 
 const TRAILING_SLASH = /\/$/u;
-const INPUT_EDIT = /input\); \/\/ 1( \(edit \d+\))?\n/u;
+const INPUT_EDIT = /input\); \/\/ 1(?<edit> \(edit \d+\))?\n/u;
 
 type Json = Record<string, any>;
 const FOLDER = "/Users/you/Zero";
@@ -81,7 +81,7 @@ work.set(
     )
     .replace('  state = reduce(state, "1390", input); // 1390\n', "")
     // A hunk every hundred lines: the diff is longer than the panel, so its scroll can be checked as the agent edits.
-    .replace(/input\); \/\/ ([1-9]|1[0-3])00\n/gu, (line) =>
+    .replace(/input\); \/\/ (?<hundreds>[1-9]|1[0-3])00\n/gu, (line) =>
       line.replace("input)", 'input ?? "")')
     )
 );

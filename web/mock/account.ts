@@ -7,7 +7,7 @@ import { fields, fromBase64, message, toBase64 } from "../src/lib/signing";
 
 const HTTPS_CONSOLE_WITHZERO_DEV = /^https:\/\/console\.withzero\.dev$/u;
 const HTTP_LOCALHOST_ZERO_LOCALHOST =
-  /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/u;
+  /^http:\/\/(?<host>localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/u;
 const A_F = /^[0-9a-f]{64}$/u;
 const EMAIL = /^[^\s@]+@[^\s@]+$/u;
 

@@ -199,12 +199,13 @@ export const invoked = (server: McpServer) =>
 // Arguments typed as one line, split on spaces as a shell does: "…" (with \" and \\ in it) and '…' keep their spaces,
 // and join what they touch (--header="X: a b").
 // Last, a quote that is never closed: itself.
-const piece = /"((?:[^"\\]|\\.)*)"|'([^']*)'|([^\s"']+|["'])/gu;
+const piece =
+  /"(?<quoted>(?:[^"\\]|\\.)*)"|'(?<single>[^']*)'|(?<bare>[^\s"']+|["'])/gu;
 export const argsOf = (line: string) =>
   [...line.matchAll(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+|["'])+/gu)].map(
     ([token]) =>
       [...token.matchAll(piece)]
-        .map((m) => m[1]?.replace(/\\(.)/gu, "$1") ?? m[2] ?? m[3])
+        .map((m) => m[1]?.replace(/\\(?<escaped>.)/gu, "$1") ?? m[2] ?? m[3])
         .join("")
   );
 // The line for arguments as kept: argsOf gives them back as they were.

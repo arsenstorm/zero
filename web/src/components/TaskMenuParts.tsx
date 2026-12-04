@@ -45,7 +45,7 @@ import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
 import { WorkspaceGlyph } from "./WorkspaceMark";
 
-const USERS_HOME_ZERO = /^\/(Users|home)\/[^/]+\/Zero\/[^/]+$/u;
+const USERS_HOME_ZERO = /^\/(?<home>Users|home)\/[^/]+\/Zero\/[^/]+$/u;
 
 // A task's menu's items and the dialogs they open (TaskMenu.tsx has the menus): loaded when a menu first opens, as
 // every sidebar row has one and none is open on the first screen.

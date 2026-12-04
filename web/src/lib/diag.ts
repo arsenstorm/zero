@@ -14,7 +14,7 @@ const IPHONE_IPAD_IPOD = /iPhone|iPad|iPod/u;
 const MACINTOSH = /Macintosh/u;
 const MOBILE = /Mobile\//u;
 const CRIOS_FXIOS_EDGIOS_OPIOS =
-  /\b(CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave)\/?[\d.]*/u;
+  /\b(?<browser>CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave)\/?[\d.]*/u;
 const VERSION_SAFARI = /Version\/[\d.]+.*Safari\//u;
 
 export interface Line {

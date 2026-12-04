@@ -12,7 +12,7 @@ import { StateIcon, StatePill, stateTint } from "./StateIcon";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 
-const PULL = /\/([^/]+)\/pull\/(\d+)/u;
+const PULL = /\/(?<repo>[^/]+)\/pull\/(?<number>\d+)/u;
 
 // A lead's issues (`zero issue`) as one live board over the top of its conversation, as the Mac's IssueStrip. Closed,
 // a 36 px strip: a bar of how far they've come and the first that's on the user. Opened, the board drops over the

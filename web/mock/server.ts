@@ -29,13 +29,13 @@ const A_Z = /^[a-z0-9-]{1,64}$/u;
 const FROM = /^<!-- from: /u;
 const USERS_YOU_ZERO = /^\/Users\/you\/Zero\/[^/]+$/u;
 const CAN_T_UNQUEUE = /can't unqueue/iu;
-const A_Z_A_Z = /^[a-z0-9]+(-[a-z0-9]+)*$/u;
-const SLASHES_AFTER_CHAR = /(.)\/+$/u;
+const A_Z_A_Z = /^[a-z0-9]+(?<part>-[a-z0-9]+)*$/u;
+const SLASHES_AFTER_CHAR = /(?<kept>.)\/+$/u;
 const F_F = /[\u0000-\u001f\u007f]/u;
-const PRINTF = /printf '([^']*)'/u;
+const PRINTF = /printf '(?<text>[^']*)'/u;
 const AFTER_NEWLINE = /(?<=\n)/u;
-const SLEEP = /sleep (\d+)/u;
-const EXIT = /exit (\d+)/u;
+const SLEEP = /sleep (?<seconds>\d+)/u;
+const EXIT = /exit (?<status>\d+)/u;
 
 type Json = Record<string, any>;
 
@@ -2069,7 +2069,9 @@ const findLoop = (name: unknown) => {
 const loopOf = (l: MockLoop) => ({
   ...l,
   children: [
-    ...new Set([...l.body.matchAll(/@([a-z0-9-]+)/gu)].map((m) => m[1])),
+    ...new Set(
+      [...l.body.matchAll(/@(?<mention>[a-z0-9-]+)/gu)].map((m) => m[1])
+    ),
   ].filter((c) => c !== l.name && mockLoops.some((x) => x.name === c)),
 });
 const summaryOf = ({ content, ...p }: MockPad) => ({

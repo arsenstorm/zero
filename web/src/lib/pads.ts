@@ -2,7 +2,7 @@ const L_N = /[\p{L}\p{N}_-]/u;
 const HEADING_MARK = /^#{1,6} /u;
 const TRAILING_HASHES = /#+$/u;
 const DIGITS = /^\d+$/u;
-const ZERO_PAD = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/u;
+const ZERO_PAD = /^zero:\/\/pad\/(?<pad>[^#/?\s]+)(?:#(?<section>.+))?$/u;
 
 // Scratchpads, as zerod keeps them (pads.rs): Markdown notes in folders, shared with every agent, read and changed by
 // the `pad` op's tools (PROTOCOL.md).
@@ -92,7 +92,8 @@ interface MdNode {
   url?: string;
   children?: MdNode[];
 }
-export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;
+export const address =
+  /(?<address>zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/u;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {
   if (!node.children || node.type === "link" || node.type === "linkReference") {
@@ -119,7 +120,8 @@ function linkAddresses(node: MdNode) {
 
 // An @name in a pad's text (not one in an address or a word: the Mac's pattern) marked for Prose, which draws it as a
 // token when a loop has that name. A remark plugin, beside padAddresses.
-export const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/u;
+export const mention =
+  /(?<![\w@/.])(?<mention>@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/u;
 type Mention = MdNode & {
   data?: { hName: string; hProperties: Record<string, string> };
 };

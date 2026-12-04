@@ -11,7 +11,7 @@ import {
 } from "./alerts";
 import { type BoardRow, useZero, zero } from "./zero";
 
-const TASK_ID_PATH = /^\/t\/([^/]+)/u;
+const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
 // Chrome's notifications from an open page (the Web Notifications API): no service worker, so none while no Zero page
 // is open. Told only while the user isn't looking at this page; one per task (its tag), replaced by its next, closed

@@ -3,10 +3,12 @@ import { expect, type Page, test } from "@playwright/test";
 const HTTPS = /https?:\/\/\S+/u;
 const SETTINGS_ACCOUNT = /\/settings\/account$/u;
 const ACCOUNT_VERIFY = /\/account#verify=/u;
-const Z_A_HJ_NP = /^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
+const Z_A_HJ_NP =
+  /^Z1-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 const THIS_PAGE_S_CODE = /This page's code can read your Secret Key/u;
 const BUILD_A_F = /build [0-9a-f]{7,}/u;
-const ZB_A_HJ_NP = /^ZB-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
+const ZB_A_HJ_NP =
+  /^ZB-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 const ZB_ID = /^ZB-/u;
 const ALLOW_THIS_IN_ZERO = /Allow this in Zero on the machine itself\./u;
 const IT_WASN_T_ALLOWED = /It wasn't allowed on the machine\./u;

@@ -14,7 +14,7 @@ const headers: Record<string, string> = {};
 for (const line of readFileSync(join(dist, "_headers"), "utf8")
   .split("\n")
   .slice(1)) {
-  const header = line.match(/^\s+([\w-]+):\s*(.*)$/u);
+  const header = line.match(/^\s+(?<name>[\w-]+):\s*(?<value>.*)$/u);
   if (header) {
     headers[header[1]] = header[2];
   }

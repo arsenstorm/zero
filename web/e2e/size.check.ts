@@ -22,9 +22,9 @@ test.skipIf(!existsSync(icons))(
     const html = await Bun.file(`${web}/dist/index.html`).text();
     const files = [
       ...new Set(
-        [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/gu)].map(
-          (m) => m[1]
-        )
+        [
+          ...html.matchAll(/(?:src|href)="(?<asset>\/[^"]+\.(?:js|css))"/gu),
+        ].map((m) => m[1])
       ),
     ];
     let bytes = 0;

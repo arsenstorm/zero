@@ -1,7 +1,8 @@
 import { type BoardRow, type BoardState, type Summary, teamOf } from "./zero";
 
-const TASK_ID_PATH = /^\/t\/([^/]+)/u;
-const NO_SESSION_SUCH_TASK = /^No (session|such task)\b|\barchived\b/iu;
+const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
+const NO_SESSION_SUCH_TASK =
+  /^No (?<missing>session|such task)\b|\barchived\b/iu;
 
 // All tasks (the Mac's BoardView): every task of the workspace at once, Running then Not running.
 

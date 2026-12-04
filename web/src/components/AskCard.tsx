@@ -24,7 +24,7 @@ import { Icon } from "./ui/icon";
 
 const ANSWER_IT_IN_ZERO =
   /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/u;
-const TRAILING_ELLIPSIS = /(…|\.\.\.)$/u;
+const TRAILING_ELLIPSIS = /(?<ellipsis>…|\.\.\.)$/u;
 const TRAILING_NEWLINE = /\n$/u;
 const ELLIPSIS_END = /…|\.\.\.$/u;
 

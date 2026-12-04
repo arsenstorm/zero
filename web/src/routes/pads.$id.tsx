@@ -32,7 +32,7 @@ import type { Pad, PadSection } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { errorText, useZero, zero } from "../lib/zero";
 
-const TITLE_LINE = /^# (.*)(\n\n?|$)/u;
+const TITLE_LINE = /^# (?<title>.*)(?<end>\n\n?|$)/u;
 
 // The editor, asked for as this page is: there by the time the pad is read.
 const editorFile = () => import("../components/PadEditor");

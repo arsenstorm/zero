@@ -1,5 +1,5 @@
 const TRAILING_NEWLINE = /\n$/u;
-const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
+const HUNK_HEADER = /^@@ -(?<old>\d+)(?:,\d+)? \+(?<now>\d+)(?:,\d+)? @@/u;
 
 // The text of the lines selected in a diff or a file, and the quote "Send to the task" puts in the composer. Taken from
 // the data drawn, never from the page: the rows are virtualized inside a shadow root.

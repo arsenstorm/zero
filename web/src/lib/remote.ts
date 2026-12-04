@@ -11,7 +11,7 @@ import {
 } from "./remote-link";
 
 const WS_LOCALHOST_WSS_RELAY =
-  /^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/u;
+  /^(?<local>ws:\/\/(?<host>127\.0\.0\.1|localhost|\[::1\])(?<port>:\d+)?|wss:\/\/relay\.withzero\.dev)$/u;
 
 // A pair link opened here: zerod's `zero://pair?relay=…&mac=…&key=…&code=…`, its query as the page's fragment
 // (`/#relay=…&mac=…&key=…&code=…`). The fragment never reaches a server, and is taken off the address at once.

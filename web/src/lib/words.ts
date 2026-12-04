@@ -1,7 +1,7 @@
-const FROM = /^<!-- from: (.+?) -->\n?/u;
+const FROM = /^<!-- from: (?<sender>.+?) -->\n?/u;
 const ZERO = /\n*\[zero: [^\]]*\]\s*$/u;
 const DASH_OR_UNDERSCORE = /[_-]/u;
-const FROM_LINE = /^<!-- from: (.+?) -->/u;
+const FROM_LINE = /^<!-- from: (?<sender>.+?) -->/u;
 
 // The few words-helpers every page needs (the sidebar, the rail, the store): apart from lib/timeline.ts, which is the
 // conversation's and loads with a task's page, not with the first screen.

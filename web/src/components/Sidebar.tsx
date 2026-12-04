@@ -74,7 +74,7 @@ import {
 import { Skeleton, useRead } from "./ui/skeleton";
 import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
 
-const TASK_ID_PATH = /^\/t\/([^/]+)/u;
+const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
 // The card beside a row the pointer rests on: out of the first load, read once the page is idle, long before a
 // pointer has rested 450 ms on a row.

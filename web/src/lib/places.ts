@@ -6,7 +6,7 @@ import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useLayoutEffect, useRef } from "react";
 import { type BoardRow, placeOf, type Summary, useZero, zero } from "./zero";
 
-const TASK_ID_PATH = /^\/t\/([^/]+)/u;
+const TASK_ID_PATH = /^\/t\/(?<task>[^/]+)/u;
 
 declare module "@tanstack/react-router" {
   interface HistoryState {

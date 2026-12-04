@@ -1,4 +1,4 @@
-const EDG_E_A_IOS = /Edg(e|A|iOS)?\//u;
+const EDG_E_A_IOS = /Edg(?<variant>e|A|iOS)?\//u;
 const OPERA = /OPR\//u;
 const FIREFOX_FXIOS = /Firefox\/|FxiOS\//u;
 const CHROME_CRIOS = /Chrome\/|CriOS\//u;

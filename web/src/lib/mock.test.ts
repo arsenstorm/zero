@@ -26,14 +26,14 @@ const sources = files(src).map((file) => ({
 
 // Where a variable is sent as the op, and how that file's callers of the helper name it.
 const helpers: Record<string, RegExp> = {
-  "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(\w+)"/gu,
-  "components/TasksMenu.tsx": /\bact\(\s*"(\w+)"/gu,
-  "components/TaskMenuParts.tsx": /\bact\(\s*"[^"]*",\s*"(\w+)"/gu,
-  "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(\w+)"/gu,
-  "lib/zero.ts": /\bconnections\(\s*"(\w+)"/gu,
+  "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(?<op>\w+)"/gu,
+  "components/TasksMenu.tsx": /\bact\(\s*"(?<op>\w+)"/gu,
+  "components/TaskMenuParts.tsx": /\bact\(\s*"[^"]*",\s*"(?<op>\w+)"/gu,
+  "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(?<op>\w+)"/gu,
+  "lib/zero.ts": /\bconnections\(\s*"(?<op>\w+)"/gu,
 };
-const sent = /\b(?:call|request)\(\s*"(\w+)"/gu;
-const variable = /\b(?:call|request)\(\s*(?!")([A-Za-z_]\w*)\s*[,)]/gu;
+const sent = /\b(?:call|request)\(\s*"(?<op>\w+)"/gu;
+const variable = /\b(?:call|request)\(\s*(?!")(?<op>[A-Za-z_]\w*)\s*[,)]/gu;
 
 const named = (pattern: RegExp, text: string) =>
   [...text.matchAll(pattern)].map((m) => m[1]);
@@ -59,7 +59,10 @@ test("the mock's pad and later know every tool the pages use", () => {
   const cases = (from: string) => {
     const body = mock.slice(mock.indexOf(from));
     return new Set(
-      named(/case "(\w+)"/gu, body.slice(0, body.search(CLOSING_BRACE_LINE)))
+      named(
+        /case "(?<op>\w+)"/gu,
+        body.slice(0, body.search(CLOSING_BRACE_LINE))
+      )
     );
   };
   for (const [tool, from] of [

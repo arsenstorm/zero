@@ -6,7 +6,7 @@ import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
 const ASSETS_NEW_JS_SRC =
-  /\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u;
+  /\/(?<chunk>assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u;
 const NEW_PATH = /\/new$/u;
 const TASK_PATH = /\/t\//u;
 const ISN_T_RIGHT = /isn't right/u;
@@ -27,9 +27,9 @@ const WRITING_THE_STRIP = /Writing the strip/u;
 const MERGED = /Merged/u;
 const WAIT = /Wait/u;
 const S_WORKERS = /'s workers$/u;
-const SHOW_HIDE = /^(Show|Hide) /u;
+const SHOW_HIDE = /^(?<verb>Show|Hide) /u;
 const TRAILING_SLASH = /\/$/u;
-const AP_M_WORKER = /\d{1,2}:\d{2}( [AP]M)? · 1 worker/u;
+const AP_M_WORKER = /\d{1,2}:\d{2}(?<meridiem> [AP]M)? · 1 worker/u;
 const A_SLOW_REPLY_WORD = /A slow reply: word1/u;
 const PRINTF_OOPS = /printf 'oops/u;
 const TRY_THE_BROKEN_ONE = /Try the broken one|printf 'oops/u;
@@ -77,7 +77,7 @@ const TURNS_BY_DAY = /^Turns by day: /u;
 const TURNS_SINCE_COUNTED_FROM = /turns? since|Counted from today/u;
 const TURNS_BY_DAY_TURNS = /^Turns by day: \d+ turns since /u;
 const TURNS_YOU_WORK_EXAMPLE =
-  /^\d+ turns? · .+\n(.+\n)?you@work\.example: \d+/u;
+  /^\d+ turns? · .+\n(?<line>.+\n)?you@work\.example: \d+/u;
 const H_USED_RESETS_WEEK =
   /^5 h · 31% used · resets .+\nWeek · 86% used · resets .+$/u;
 const ENDS_IN = /^Ends in [45]:\d\d$/u;
@@ -86,18 +86,18 @@ const PADS = /\/pads/u;
 const INTRO = /^Intro\./u;
 const CHECK_NOTES_INTRO_MORE = /^# Check notes\n\nIntro\.[\s\S]*More\.\n$/u;
 const CHECK_NOTES_RENAMED = /Check notes renamed/u;
-const UNTITLED = /^Untitled( \d+)?$/u;
+const UNTITLED = /^Untitled(?<number> \d+)?$/u;
 const TEXT_FAINT = /text-faint/u;
 const TEXT_INK = /text-ink/u;
-const ZERO = /^\((\d+)\) Zero$/u;
+const ZERO = /^\((?<count>\d+)\) Zero$/u;
 const REPLIED = /^Replied/u;
 const ASK_ID = /^ask-/u;
 const INBOX_PATH = /\/inbox/u;
 const ZERO_THE_USER_ASKED = /^Zero: The user asked for a status update/u;
 const WAITING_FOR_A_MOMENT =
-  /Waiting for (a moment|\d+s) in Claude Code’s queue, behind “bun test --watch” \(running for/u;
+  /Waiting for (?<wait>a moment|\d+s) in Claude Code’s queue, behind “bun test --watch” \(running for/u;
 const ITS_FILE_GOES_FILES =
-  /Its (file goes|\d+ files go) with it\. If a file there has the same name, nothing moves\./u;
+  /Its (?<files>file goes|\d+ files go) with it\. If a file there has the same name, nothing moves\./u;
 const ARCHIVED = /\/archived$/u;
 const NEWS_EXAMPLE = /^news\.example$/u;
 const CHROME_ON_THIS_MAC = /Chrome on this Mac.*Default/su;

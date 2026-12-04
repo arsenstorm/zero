@@ -7,7 +7,8 @@ import {
   symbolsOf,
 } from "./secret-key";
 
-const Z_A_HJ_NP = /^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
+const Z_A_HJ_NP =
+  /^Z1-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 
 test("a key is Z1 and 26 symbols of the alphabet, in groups of 6 and 5", () => {
   const key = makeSecretKey();

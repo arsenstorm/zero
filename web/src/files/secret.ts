@@ -1,5 +1,5 @@
-const ID_RSA_DSA_ECDSA = /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/u;
-const SECRETS_JSON_YA_ML = /^secrets?\.(json|ya?ml|toml)$/u;
+const ID_RSA_DSA_ECDSA = /^id_(?<kind>rsa|dsa|ecdsa|ed25519)(?<sk>_sk)?$/u;
+const SECRETS_JSON_YA_ML = /^secrets?\.(?<extension>json|ya?ml|toml)$/u;
 
 // Files that likely hold secrets, by name: the web shows their names but not their contents until the user asks (a
 // screen in a café, a shared screen). The Mac app hides none; zerod refuses only folders of credentials (files.rs
@@ -15,8 +15,8 @@ const NAMES = new Set([
   "credentials.json",
 ]);
 const EXTENSIONS =
-  /\.(pem|key|p12|pfx|jks|keystore|kdbx|tfvars|secret|secrets)$/iu;
-const SAMPLE = /\.(example|sample|template|dist|defaults?)$/iu;
+  /\.(?<extension>pem|key|p12|pfx|jks|keystore|kdbx|tfvars|secret|secrets)$/iu;
+const SAMPLE = /\.(?<extension>example|sample|template|dist|defaults?)$/iu;
 
 export function secretLooking(path: string): boolean {
   const name = (path.split("/").pop() ?? "").toLowerCase();

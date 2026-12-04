@@ -7,15 +7,15 @@ import type { Ask, Item } from "./zero";
 const ZERO_ASKED = /\[zero: asked[^\]]*\]\s*$/u;
 const L_FF_FB_D = /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
 const ZERO_UNIT = / 0[sm]$/u;
-const TRAILING_FENCE = /```\n([\s\S]*?)\n?```\s*$/u;
-const IT_FAILED_WITH_EXIT = /It FAILED with exit (-?\d+)/u;
+const TRAILING_FENCE = /```\n(?<code>[\s\S]*?)\n?```\s*$/u;
+const IT_FAILED_WITH_EXIT = /It FAILED with exit (?<code>-?\d+)/u;
 const LEADING_PUNCTUATION = /^[\s:,.]+/u;
 const LEADING_COLON = /^: /u;
-const ZERO_RUN_ASK_APPROVE = /\bzero (run|ask|approve)\b/u;
-const ASK_A_Z = /ask ([a-z0-9]{6})/u;
+const ZERO_RUN_ASK_APPROVE = /\bzero (?<command>run|ask|approve)\b/u;
+const ASK_A_Z = /ask (?<ask>[a-z0-9]{6})/u;
 const CD_PREFIX = /^cd\s+\S+\s*&&\s*/u;
 const HTTPS_PULL_ISSUES =
-  /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/u;
+  /^https?:\/\/[^/]+\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/(?:pull|issues)\/(?<number>\d+)$/u;
 const HTTPS = /^https?:\/\//u;
 const RISK = /risk/iu;
 const LEADING_LETTER = /^\p{L}/u;
@@ -551,7 +551,7 @@ const says = (b: Block) =>
   b.item.kind.type === "agent" &&
   !!spoken(b.item.kind.text).trim();
 const changes =
-  /\bzero (run|ask|approve|issue)\b|\bzero_(run|ask|approve|issue)\b|\[zero: asked/u;
+  /\bzero (?<command>run|ask|approve|issue)\b|\bzero_(?<tool>run|ask|approve|issue)\b|\[zero: asked/u;
 
 // A turn a worker's report or an event started that asked the user nothing and set no issue row.
 function quiet(turn: Block[]) {

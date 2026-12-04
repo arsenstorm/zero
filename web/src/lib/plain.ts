@@ -5,7 +5,7 @@ const LINE_BREAK = /\r?\n/u;
 export const uncomment = (text: string) =>
   text
     .replace(
-      /<!-- loop: ([\w-]+) -->[\s\S]*?(?:<!-- \/loop: \1 -->|$)/gu,
+      /<!-- loop: (?<loop>[\w-]+) -->[\s\S]*?(?:<!-- \/loop: \1 -->|$)/gu,
       "@$1"
     )
     .replace(/<!--[\s\S]*?(?:-->|$)/gu, "");
@@ -14,10 +14,13 @@ export const uncomment = (text: string) =>
 // Mac's rows show them. A mark left open by a cut (`bun…) goes too.
 export const plain = (text: string) =>
   uncomment(text)
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
-    .replace(/(\*\*|__|~~)(.+?)\1/gu, "$2")
-    .replace(/`([^`]*)`/gu, "$1")
-    .replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=$|[\s).,!?:;])/gu, "$1$2")
+    .replace(/!?\[(?<text>[^\]]*)\]\([^)]*\)/gu, "$1")
+    .replace(/(?<mark>\*\*|__|~~)(?<text>.+?)\1/gu, "$2")
+    .replace(/`(?<code>[^`]*)`/gu, "$1")
+    .replace(
+      /(?<before>^|[\s(])[*_](?<text>\S(?:.*?\S)?)[*_](?=$|[\s).,!?:;])/gu,
+      "$1$2"
+    )
     .replace(BLOCK_PREFIX, "")
     .replace(/\*\*|`/gu, "");
 
