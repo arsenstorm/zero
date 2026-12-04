@@ -15,7 +15,8 @@ const wantsWords = (option: string) => option.endsWith("…") || option.endsWith
 // held on them), then its asks: an option, the words an option asks for, or a reply where there are no options.
 // `said`: the conversation's last words from the agent, which an ask about them needn't link back to. `strip`: the
 // queue's strip sits between it and the composer.
-export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string; strip?: boolean }) {
+// `onRoom`: told the height it takes over the page's end (0 with no card), for the conversation to keep under its last row.
+export function AskCard({ asks, approvals, session, said, strip, onRoom }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string; strip?: boolean; onRoom?: (px: number) => void }) {
   const [index, setIndex] = useState(0);
   const cards = dockOrder(asks, approvals);
   // A card come to a page already open rises from behind the composer (the Mac's Foot.rise); there as the page
@@ -29,6 +30,19 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
     if (!has || !before || before.session !== session || before.has || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     dock.current?.firstElementChild?.animate([{ translate: "0 100%" }, { translate: "0 0" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
   }, [session, has]);
+  const room = useRef(onRoom);
+  room.current = onRoom;
+  useEffect(() => {
+    const el = dock.current;
+    if (!el) return;
+    const tell = () => room.current?.(Math.max(0, el.offsetHeight - TUCK));
+    const seen = new ResizeObserver(tell);
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      room.current?.(0);
+    };
+  }, [has]);
   const at = Math.min(index, cards.length - 1);
   const card = cards[at];
   if (!card) return null;
@@ -45,17 +59,23 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
   );
   return (
     // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it. Over the queue's strip,
-    // inset within the strip's sides, so none of its foot shows beside the strip's.
+    // inset within the strip's sides, so none of its foot shows beside the strip's. Over the conversation's end, out of
+    // the flow (the page keeps room for it, `onRoom`): scrolled up from the end (`--below`, set by the page), it sinks
+    // behind the composer one for one until its top 38 px show, its title whole (the Mac's Sinking leaves 24 pt), and comes back up while the pointer
+    // is on it or a box in it is typed in.
     // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least) and its tuck; past it, it scrolls inside.
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
     // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
-    <div ref={dock} className={`${strip ? "mx-6 md:mx-7" : "mx-3"} relative -mb-9 overflow-clip rounded-t-2xl`}>
-      <section aria-label="Ask" className="flex max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9">
+    <div ref={dock} className={`${strip ? "px-9 md:px-16" : "px-6 md:px-12"} pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip`}>
+      <section aria-label="Ask" className="pointer-events-auto flex translate-y-[min(var(--below,0px),calc(100%-66px))] hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9">
         {"ask" in card ? <One key={card.id} ask={card.ask} said={said} docked pager={pager} /> : <Allow key={card.id} approval={card.approval} session={session} pager={pager} />}
       </section>
     </div>
   );
 }
+
+// How much of a docked card lies behind the composer's top edge.
+const TUCK = 28;
 
 // Docked, a card is as short as what must be read lets it be: its rows closer, its title, "About" and the pager on
 // one line. The inbox's card keeps its room.

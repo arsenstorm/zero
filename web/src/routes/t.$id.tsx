@@ -226,6 +226,10 @@ function TaskPage() {
   const busy = working || conversation?.status === "waiting";
   // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.
   const paused = state === "paused";
+  // The docked ask card lies over the conversation's end: its height is kept under the last row, and it sinks as the
+  // page is scrolled up (the foot's `--below`).
+  const foot = useRef<HTMLDivElement>(null);
+  const [dockRoom, setDockRoom] = useState(0);
   const [asking, setAsking] = useState<((choice: "resume" | "queue" | null) => void) | null>(null);
   const resuming = useRef(false);
   const askResume = () =>
@@ -278,7 +282,7 @@ function TaskPage() {
             <Skeleton data={conversation ?? null} sample={sampleConversation} label="Loading the conversation" className={fills}>
               {(shown) => (
                 <Quoting.Provider value={(text) => composer.current?.put(text, [])}>
-                  <Conversation conversation={shown} sending={mine} rewinds={away ? undefined : rewinds} />
+                  <Conversation conversation={shown} sending={mine} rewinds={away ? undefined : rewinds} endRoom={dockRoom} onBelow={(px) => foot.current?.style.setProperty("--below", `${px}px`)} />
                 </Quoting.Provider>
               )}
             </Skeleton>
@@ -300,7 +304,7 @@ function TaskPage() {
         ) : null}
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
-          <div className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4">
+          <div ref={foot} style={{ "--dock": `${dockRoom}px` } as React.CSSProperties} className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4">
             {/* Never hidden while it drives: Stop and Hand back are the user's brake (the lead's rule). */}
             {conversation && !away && !conversation.device && (
               <BrowserStrip
@@ -311,8 +315,10 @@ function TaskPage() {
             )}
             <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
               strip={queued.length > 0 || held || paused}
+              onRoom={setDockRoom}
             />
-            <div>
+            {/* Over the docked card, whose foot runs behind the strip and the composer. */}
+            <div className="relative z-10">
               {queueError && (
                 <p role="alert" className="px-4 pb-2 text-sm text-red">
                   {queueError}

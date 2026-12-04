@@ -46,7 +46,7 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
     ? () => control("resume", { stopped: false })
     : () => control("release", { held: null });
   return (
-    <section aria-label="Browser" className={`absolute bottom-[calc(100%-12px)] rounded-t-[18px] bg-well px-0.5 ${insets[over]}`}>
+    <section aria-label="Browser" className={`absolute bottom-[calc(100%-12px+var(--dock,0px))] rounded-t-[18px] bg-well px-0.5 ${insets[over]}`}>
       <div className="box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium text-muted md:h-7">
         <Icon name={driving.stopped ? "media-stop" : "globe"} className="size-3 shrink-0" />
         <h2 className={`min-w-0 truncate ${driving.stopped || driving.held ? "" : "text-ink"}`} title={words}>
