@@ -964,7 +964,6 @@ fn an_auto_task_in_home_writes_nothing_of_the_user_s_codex() {
 /// config, hooks, rules, skills, plugins, prompts, AGENTS.md, in any letter case), through zerod's links or in their
 /// place; an Auto task reaches nothing of the Unrestricted home; no task reaches another account's sign-in, nor links it.
 #[test]
-#[ignore = "open: an Auto Codex task can't write its own threads outside a task (2026-12-04 install runs); Codex stays off on the page until this passes"]
 fn a_codex_task_writes_its_threads_never_what_codex_loads() {
     let homes_of = |w: &World| w.beside.join("zerod/codex-homes");
     for (name, permissions) in [("cl", Permissions::Auto), ("cv", Permissions::Unrestricted)] {
@@ -985,11 +984,13 @@ fn a_codex_task_writes_its_threads_never_what_codex_loads() {
             let argv = wrapped(&w.file, &(own.clone(), false), &["/bin/sh", "-c", command]);
             Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
         };
-        // From the home: `mkdir -p` of a whole path is refused at ~/.zero itself (not "it exists"); Codex makes its
-        // folders from the deepest up (create_dir_all), as this does.
-        let session = "sessions/2026/12/04/rollout-t.jsonl";
-        let wrote = run(&format!("cd '{}' && mkdir -p \"$(dirname {session})\" && echo x > {session}", home.display()));
-        assert!(wrote && home.join(session).is_file(), "{name}: its own threads");
+        // Each new folder made by its whole path, as Codex makes them (create_dir_all): `mkdir -p` of a whole path and
+        // /bin/sh's `cd` stop at ~/.zero, whose stat the profile refuses (codex-diag.sh, 2026-12-04).
+        let session = home.join("sessions/2026/12/04/rollout-t.jsonl");
+        let folders: Vec<_> = session.ancestors().skip(1).take(4).collect();
+        let made = folders.iter().rev().map(|f| format!("mkdir '{}'", f.display())).collect::<Vec<_>>().join(" && ");
+        let wrote = run(&format!("{made} && echo x > '{}'", session.display()));
+        assert!(wrote && session.is_file(), "{name}: its own threads");
         assert!(run(&format!("echo x > '{}'", home.join("state_5.sqlite").display())), "{name}: its own state");
         assert!(run(&format!("cat '{0}' && echo '{{}}' > '{0}'", home.join("auth.json").display())), "{name}: its sign-in");
         assert!(run(&format!("cat '{}'", home.join("config.toml").display())), "{name}: the user's config, read");
