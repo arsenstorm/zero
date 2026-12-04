@@ -834,12 +834,12 @@ export function advised(items: Item[]): Item[] {
       continue;
     }
     if (k.type === "agent" && waiting !== null) {
-      const next = afterAdvice(item, k, out, waiting);
-      waiting = next.waiting;
-      if (!next.item) {
+      let shown: Item | null;
+      ({ item: shown, waiting } = afterAdvice(item, k, out, waiting));
+      if (!shown) {
         continue;
       }
-      item = next.item;
+      item = shown;
     }
     waiting = null;
     out.push(item);

@@ -466,7 +466,7 @@ function TaskPage() {
                   {queueError}
                 </p>
               )}
-              {stripped && (
+              {stripped ? (
                 <QueueStrip
                   edit={edit}
                   held={held}
@@ -484,7 +484,7 @@ function TaskPage() {
                   steer={steer}
                   working={busy}
                 />
-              )}
+              ) : null}
               {undoable ? (
                 <Rewound hold={setHolding} undo={undoRewind} />
               ) : null}

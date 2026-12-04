@@ -1359,6 +1359,13 @@ function socketUrl() {
   return `${scheme}//${location.host}/ws`;
 }
 
+// A list read again on its event, once a page has asked for it (`asked`); one that fails keeps the list it had.
+function readAgain(asked: unknown, read: () => Promise<unknown>) {
+  if (asked) {
+    read().catch(() => undefined);
+  }
+}
+
 class Zero {
   // zerod's own word, as its answers and events said it; what pages read (`state`) is this with the guesses over it.
   private truth: State = {
@@ -1900,20 +1907,18 @@ class Zero {
         return this.board(message.rows ?? []);
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        return this.readAgain(this.truth.accounts, () => this.signIns(true));
+        return readAgain(this.truth.accounts, () => this.signIns(true));
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
-        return this.readAgain(this.truth.later, () => this.laterList());
+        return readAgain(this.truth.later, () => this.laterList());
       case "mcp":
-        return this.readAgain(this.truth.mcpServers, () =>
-          this.loadMcpServers()
-        );
+        return readAgain(this.truth.mcpServers, () => this.loadMcpServers());
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) {
           this.relist();
         }
-        return this.readAgain(this.truth.devices, () => this.loadDevices());
+        return readAgain(this.truth.devices, () => this.loadDevices());
       case "browsers":
         return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
       case "uses":
@@ -1924,10 +1929,10 @@ class Zero {
         return this.set({ followingSeen: (this.truth.followingSeen ?? 0) + 1 });
       case "pads":
         this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 });
-        return this.readAgain(this.truth.pads, () => this.padsList());
+        return readAgain(this.truth.pads, () => this.padsList());
       case "loops":
         this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 });
-        return this.readAgain(this.truth.loops, () => this.loopsList());
+        return readAgain(this.truth.loops, () => this.loopsList());
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device":
         return this.device(message);
@@ -1966,13 +1971,6 @@ class Zero {
         });
       default:
         break;
-    }
-  }
-
-  // A list read again on its event, once a page has asked for it (`asked`); one that fails keeps the list it had.
-  private readAgain(asked: unknown, read: () => Promise<unknown>) {
-    if (asked) {
-      read().catch(() => undefined);
     }
   }
 

@@ -1539,9 +1539,9 @@ let account = {
   machines: [] as Json[],
 };
 const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
-const refuse = (status: number, message: string) =>
+const accountRefusal = (status: number, message: string) =>
   Response.json({ message }, { status });
-const signedIn = () =>
+const accountSession = () =>
   account.email
     ? {
         user: { id: "u1", email: account.email },
@@ -1555,7 +1555,7 @@ type AccountRoute = (body: Json) => Response;
 // What anyone may ask, signed in or not.
 const openRoutes = new Map<string, AccountRoute>([
   ["/ok", () => Response.json({ ok: true })],
-  ["/get-session", () => Response.json(signedIn())],
+  ["/get-session", () => Response.json(accountSession())],
   [
     "/sign-up/email",
     (body) => {
@@ -1594,7 +1594,7 @@ const openRoutes = new Map<string, AccountRoute>([
         String(body.code).toUpperCase().replace(/[\s-]/gu, "") !==
         BACKUP.replace(/-/gu, "")
       ) {
-        return refuse(401, "That backup code isn't right");
+        return accountRefusal(401, "That backup code isn't right");
       }
       account.email = String(body.email);
       return Response.json({ code: BACKUP });
@@ -1635,12 +1635,12 @@ async function accountServer(req: Request, path: string): Promise<Response> {
     return open(body);
   }
   if (!account.email) {
-    return refuse(401, "Sign in first");
+    return accountRefusal(401, "Sign in first");
   }
   const route = accountRoutes.get(path);
   return route
     ? route(body)
-    : refuse(501, "The mock's account server doesn't do that");
+    : accountRefusal(501, "The mock's account server doesn't do that");
 }
 
 const send = (ws: ServerWebSocket<Socket>, message: object) => {
