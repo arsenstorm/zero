@@ -10,6 +10,7 @@ import {
   type Integrations,
   outcome,
   type SettingsChange,
+  type SlackTeam,
   slackAppUrl,
   type Stuck,
   stuckOf,
@@ -901,18 +902,23 @@ export function GitHubSettings() {
 
 export function LinearSettings() {
   const { integrations, error, run, retry } = useConnections();
-  const [waiting, setWaiting] = useState(false);
-  // While Linear's page is open in another tab: its connection read again every two seconds until it's there.
+  // Linear's page, while it is open in another tab: its connection read again every two seconds until it's there, for
+  // 5 minutes. The button opens the page again meanwhile: the browser may have blocked the tab (it opens after zerod's
+  // answer, not on the click), or the user closed it.
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
   useEffect(() => {
-    if (!waiting || integrations?.linear) return setWaiting(false);
+    if (!waiting || integrations?.linear) return setWaiting(null);
     const again = setInterval(() => zero.loadIntegrations().catch(() => {}), 2000);
-    return () => clearInterval(again);
+    const enough = setTimeout(() => setWaiting(null), 5 * 60_000);
+    return () => (clearInterval(again), clearTimeout(enough));
   }, [waiting, integrations?.linear]);
   async function connect() {
+    if (waiting) return openTab(waiting);
     const url = await run("connect Linear", zero.connectLinear());
     if (!url) return;
     openTab(url);
-    setWaiting(true);
+    setWaiting(url);
   }
   return (
     <Frame title="Linear" error={error} retry={retry}>
@@ -923,9 +929,13 @@ export function LinearSettings() {
         </Section>
       ) : (
         <ConnectCard title="Linear" pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes.">
-          <button type="button" disabled={waiting} onClick={connect} className={primary}>
-            {waiting ? "Waiting for Linear…" : "Connect"}
+          <button type="button" onClick={connect} className={primary}>
+            {waiting ? "Open Linear again" : "Connect"}
           </button>
+          {/* Its line kept, so the card is as high before and while it waits. */}
+          <p role="status" className="min-h-[18px] text-[13px] leading-[18px] text-muted">
+            {waiting ? "Waiting for you to finish in Linear…" : ""}
+          </p>
         </ConnectCard>
       )}
       </Skeleton>}
@@ -937,7 +947,16 @@ export function LinearSettings() {
         after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
       />
       {integrations?.linear && (
-        <DangerRow title="Disconnect Linear" detail="Issue ids stop opening in Linear, and agents stop hearing its changes." action="Disconnect" onClick={() => run("disconnect Linear", zero.disconnectLinear())} />
+        <DangerRow title="Disconnect Linear" detail="Issue ids stop opening in Linear, and agents stop hearing its changes." action="Disconnect" onClick={() => setDisconnecting(true)} />
+      )}
+      {disconnecting && (
+        <Confirm
+          title="Disconnect Linear?"
+          detail="Issue ids stop opening in Linear, and agents stop hearing its changes. To come back, connect it again."
+          action="Disconnect"
+          onClose={() => setDisconnecting(false)}
+          run={() => zero.disconnectLinear()}
+        />
       )}
     </Frame>
   );
@@ -950,6 +969,7 @@ export function SlackSettings() {
   const { integrations, error, run, retry } = useConnections();
   const relayed = useZero((s) => s.relayed);
   const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(null);
   const connect = (
     <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={primary}>
       Connect
@@ -970,7 +990,7 @@ export function SlackSettings() {
         >
           {integrations.slack.map(({ team }) => (
             <Row key={team.id} title={team.name} detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}>
-              <button type="button" onClick={() => run("disconnect it", zero.disconnectSlack(team.id))} className={control}>
+              <button type="button" onClick={() => setDisconnecting(team)} className={control}>
                 Disconnect
               </button>
             </Row>
@@ -990,6 +1010,15 @@ export function SlackSettings() {
         after="Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
       />
       {connecting && <SlackConnect onClose={() => setConnecting(false)} />}
+      {disconnecting && (
+        <Confirm
+          title={`Disconnect ${disconnecting.name}?`}
+          detail="Its #channels and message links stop opening in Slack, and agents stop hearing its replies. To come back, connect it again with its token."
+          action="Disconnect"
+          onClose={() => setDisconnecting(null)}
+          run={() => zero.disconnectSlack(disconnecting.id)}
+        />
+      )}
     </Frame>
   );
 }
