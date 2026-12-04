@@ -1,4 +1,4 @@
-import { stamp, toolName } from "./words";
+import { toolName } from "./words";
 
 // A message as a quote, as the Mac's DraftBox.quote: each line after "> ", room after it for the reply.
 export const quoted = (text: string) => `${text.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
@@ -85,64 +85,15 @@ export const taskDraft = (task: string, store: Store | undefined = typeof localS
   },
 });
 
-// What its CLI said of a message of the user's once the model had it, or never did (the Mac's DeliveryLine): the
-// line's pieces by the message's id, a count of what the task wrote through Zero opening it (`item`: its step in the
-// conversation; `pad`: a zero://pad link). Observations only, by time: never "read" or "answered".
+// What a message of the user's says under it beyond its time: only a fault, never the normal case (the user,
+// 2026-12-04: "i only want to see timestamp + the three button choices"; no "Received", no "since then"). The fault
+// kept: the model never got it.
 export type Said = { text: string; item?: string; pad?: string };
-const WRITES = ["zero_note", "zero_ask", "zero_issue"];
-const PADS = ["scratchpad_write", "scratchpad_edit", "scratchpad_append", "scratchpad_create"];
-// ponytail: a `zero` command after `cd x &&` isn't counted, as on the Mac.
-function wrote(kind: Step["kind"]): string | null {
-  if (kind.type === "command") return /^\s*zero\s+(note|ask|issue)(\s|$)/.exec(kind.command ?? "")?.[1] ?? null;
-  if (kind.type !== "tool") return null;
-  const name = kind.name ?? "";
-  if (WRITES.some((w) => name.endsWith(w))) return name.split("_").pop() ?? null;
-  return PADS.some((w) => name.endsWith(w)) ? "pad" : null;
-}
-function padOf(detail?: string) {
-  try {
-    const pad = JSON.parse(detail ?? "").pad;
-    return typeof pad === "string" && pad ? (pad.startsWith("zero://pad/") ? pad : `zero://pad/${pad}`) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-export function delivered(items: Step[], now = Date.now()): Record<string, Said[]> {
+export function delivered(items: Step[]): Record<string, Said[]> {
   const lines: Record<string, Said[]> = {};
-  const received: { id: string; at: number }[] = [];
   for (const item of items) {
     const delivery = item.kind.type === "user" && !item.kind.text?.startsWith("<!-- from: ") ? item.kind.delivery : undefined;
     if (delivery?.lost != null) lines[item.id] = [{ text: "The model never got this message" }];
-    else if (delivery?.received != null) received.push({ id: item.id, at: delivery.received });
-  }
-  // What the agent did, by when zerod saw it, walked from the newest: each message, newest first, takes everything
-  // after its time.
-  const acts = items.filter((i) => i.at != null && i.kind.type !== "user").sort((a, b) => a.at! - b.at!);
-  let index = acts.length - 1;
-  let tools = 0;
-  let firstWords: number | undefined;
-  const counts: Record<string, number> = {};
-  const opens: Record<string, Pick<Said, "item" | "pad">> = {};
-  for (const message of received.sort((a, b) => b.at - a.at)) {
-    for (; index >= 0 && acts[index].at! >= message.at; index--) {
-      const act = acts[index];
-      const type = act.kind.type;
-      if (type === "agent") firstWords = act.at!;
-      // Consulting the advisor is the CLI's own step, not a tool the agent called.
-      else if (type === "command" || type === "fileChange" || (type === "tool" && !/^advisor(-took)?$/.test(act.kind.name ?? ""))) tools++;
-      const kind = act.status === "done" ? wrote(act.kind) : null;
-      if (!kind) continue;
-      counts[kind] = (counts[kind] ?? 0) + 1;
-      // Walked from the newest: the last set is the first since.
-      const pad = kind === "pad" ? padOf(act.kind.detail) : undefined;
-      opens[kind] = pad ? { pad } : { item: act.id };
-    }
-    const count = (n: number, one: string, kind?: string): Said | null => (n ? { text: `${n} ${one}${n === 1 ? "" : "s"}`, ...(kind ? opens[kind] : {}) } : null);
-    const since = [
-      count(tools, "tool call"), firstWords != null ? { text: `first words ${stamp(firstWords, now)}` } : null, count(counts.note ?? 0, "note", "note"),
-      count(counts.ask ?? 0, "ask", "ask"), count(counts.pad ?? 0, "pad write", "pad"), count(counts.issue ?? 0, "issue row", "issue"),
-    ].filter((p): p is Said => !!p);
-    lines[message.id] = since.length ? [{ text: "Received · since then " }, ...since.flatMap((p, i) => (i ? [{ text: ", " }, p] : [p]))] : [{ text: "Received" }];
   }
   return lines;
 }

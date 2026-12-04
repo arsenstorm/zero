@@ -892,11 +892,11 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
           </div>
         )}
         {text && (
-          // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent and what its CLI said of it.
-          // On a phone what its CLI said takes a line of its own under them.
+          // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent; a fault only when one
+          // happens (never got, or held a while behind a step). On a phone the fault takes a line of its own.
           <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
             <MessageActions text={text} rewind={rewind} />
-            {item?.at != null && <Sent at={item.at} last={last === item.id} className="pl-1" dot={!!(waiting || said)} />}
+            {item?.at != null && <Sent at={item.at} last={last === item.id} className="pl-1" dot={!!said} />}
             {waiting && turn ? <Queued waiting={waiting} session={turn.id} provider={turn.provider} /> : said ? <Delivered said={said} /> : null}
           </div>
         )}
@@ -930,15 +930,19 @@ function Sent({ at, last, className = "", dot }: { at: number; last: boolean; cl
 const messageLink = (task: string, item: string) => `${location.origin}/t/${task}#${item}`;
 
 // Held by its CLI behind what runs (ConversationView's DeliveryMark): for how long, behind what, and for a command,
-// Stop it, so the model reads the message now. The turn goes on.
+// Stop it, so the model reads the message now. The turn goes on. Only once it is a fault: a message waits a moment
+// behind a step as a matter of course, and the user wants no words under a message in the normal case.
+const HELD_SAYS = 20_000;
 function Queued({ waiting, session, provider }: { waiting: Waiting; session: string; provider: string }) {
   const now = useNow(true);
   const [error, setError] = useState<string | null>(null);
   const seconds = (at: number) => Math.max(0, (now - at) / 1000);
+  if (now - waiting.written < HELD_SAYS && !error) return null;
   const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
   return (
     <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-muted max-md:w-full max-md:justify-end">
       <span className="truncate tabular-nums" title={error ?? words}>
+        <span className="whitespace-pre max-md:hidden"> · </span>
         {error ?? words}
       </span>
       {waiting.command && (
