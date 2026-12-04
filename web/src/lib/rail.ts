@@ -125,6 +125,17 @@ export function shown(accounts: Accounts, now: number): { signin: SignIn; usage:
   });
 }
 
+// A rail tile dragged (the Mac's Rail): `step` px from one tile to the next. Where it would land now, past each tile
+// whose middle it has crossed; how far another tile makes way meanwhile; and the order once it is let go.
+export const STEP = 38;
+export const dropAt = (from: number, dy: number, count: number, step = STEP) => Math.min(Math.max(from + Math.round(dy / step), 0), count - 1);
+export const makesWay = (i: number, from: number, to: number, step = STEP) => (from < to && i > from && i <= to ? -step : to < from && i >= to && i < from ? step : 0);
+export function movedTo<T>(ids: T[], from: number, to: number): T[] {
+  const out = [...ids];
+  out.splice(to, 0, ...out.splice(from, 1));
+  return out;
+}
+
 // A long name cut in its middle, its start and end kept (the Mac's usage card): the end tells two accounts apart.
 export const middle = (text: string, most = 26) => (text.length <= most ? text : `${text.slice(0, Math.ceil((most - 1) / 2))}…${text.slice(-Math.floor((most - 1) / 2))}`);
 

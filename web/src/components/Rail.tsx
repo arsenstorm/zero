@@ -3,8 +3,8 @@ import { useShape } from "../lib/shape";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePick } from "../lib/places";
 import { mac, workspaceDigit } from "../lib/keys";
-import { byCli, limited, level, middle, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
-import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
+import { byCli, dropAt, limited, level, makesWay, middle, movedTo, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
+import { errorText, type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./Mark";
 import { useWorkspaceMenu } from "./WorkspaceMenu";
@@ -56,6 +56,44 @@ export function Rail() {
     list.current?.querySelector(`[data-mark="${CSS.escape(`workspace:${current}`)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [current, workspaces.length]);
 
+  // A tile dragged up or down (a mouse, 4 px before it counts): it follows the pointer, the others make way, and let
+  // go it takes the place it is over, kept by zerod (the Mac's Rail). The release that ends a drag is not a click.
+  const [drag, setDrag] = useState<{ id: string; from: number; dy: number } | null>(null);
+  // `moved`: the drag as the last move left it, for a release that comes before the next draw.
+  const moved = useRef<typeof drag>(null);
+  const press = useRef<{ id: string; y: number } | null>(null);
+  const dragged = useRef(false);
+  const dragOn = (id: string, from: number) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      press.current = { id, y: e.clientY };
+      // The pointer is the tile's from the press: a move that leaves its 32 px before it counts is still its own.
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const at = press.current;
+      if (!at || at.id !== id) return;
+      const dy = e.clientY - at.y;
+      if (!moved.current && Math.abs(dy) < 4) return;
+      setDrag((moved.current = { id, from, dy }));
+    },
+    onPointerUp: () => {
+      const drag = moved.current;
+      press.current = moved.current = null;
+      if (!drag) return;
+      const to = dropAt(drag.from, drag.dy, workspaces.length);
+      dragged.current = true;
+      setTimeout(() => (dragged.current = false), 300);
+      setDrag(null);
+      if (to !== drag.from) zero.reorderWorkspaces(movedTo(workspaces.map((w) => w.id), drag.from, to)).catch((e) => setFailed(`Zero couldn't move it: ${errorText(e)}`));
+    },
+    onPointerCancel: () => {
+      press.current = moved.current = null;
+      setDrag(null);
+    },
+  });
+  const dropping = drag ? dropAt(drag.from, drag.dy, workspaces.length) : -1;
+
   const rail = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const bar = useBar(rail, list, marked);
@@ -85,7 +123,11 @@ export function Rail() {
         {listed.map((w, n) => {
           const shown = marked === `workspace:${w.id}`;
           return (
-            <SidebarMenuItem key={w.id} className="shrink-0">
+            <SidebarMenuItem
+              key={w.id}
+              className={`shrink-0 ${drag?.id === w.id ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
+              style={drag ? { translate: `0 ${drag.id === w.id ? drag.dy : makesWay(n, drag.from, dropping)}px` } : undefined}
+            >
               <RowMenu
                 items={
                   <>
@@ -100,7 +142,8 @@ export function Rail() {
                   data-mark={`workspace:${w.id}`}
                   aria-label={w.name}
                   aria-current={shown ? "page" : undefined}
-                  onClick={() => show(w.id)}
+                  onClick={() => !dragged.current && show(w.id)}
+                  {...dragOn(w.id, n)}
                   // Every tile its own fill: the pointer's would sit behind it.
                   className="scroll-my-4 hover:bg-transparent"
                 >

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, resets, shown, stale, type Usage, used, middle } from "./rail";
+import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, resets, shown, stale, type Usage, used, dropAt, makesWay, middle, movedTo } from "./rail";
 import type { Ask, BoardRow } from "./zero";
 
 const now = 1_000_000;
@@ -97,4 +97,20 @@ test("a long name is cut in its middle, its start and end kept", () => {
   expect(middle("a-very-long-account-name@example.com")).toBe("a-very-long-a…@example.com");
   expect(middle("a-very-long-account-name@example.com")).toHaveLength(26);
   expect(middle("abcdefghij", 5)).toBe("ab…ij");
+});
+
+test("a dragged tile lands past each tile whose middle it crossed; those between make way", () => {
+  // Third of five, 38 px a step.
+  expect(dropAt(2, 0, 5)).toBe(2);
+  expect(dropAt(2, 18, 5)).toBe(2);
+  expect(dropAt(2, 20, 5)).toBe(3);
+  expect(dropAt(2, -60, 5)).toBe(0);
+  expect(dropAt(2, 500, 5)).toBe(4);
+  expect(dropAt(2, -500, 5)).toBe(0);
+  // Dragged down from 1 to 3: tiles 2 and 3 move up a step, the rest stay.
+  expect([0, 1, 2, 3, 4].map((i) => makesWay(i, 1, 3))).toEqual([0, 0, -38, -38, 0]);
+  expect([0, 1, 2, 3, 4].map((i) => makesWay(i, 3, 1))).toEqual([0, 38, 38, 0, 0]);
+  expect(movedTo(["a", "b", "c", "d"], 1, 3)).toEqual(["a", "c", "d", "b"]);
+  expect(movedTo(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
+  expect(movedTo(["a", "b"], 1, 1)).toEqual(["a", "b"]);
 });
