@@ -3,7 +3,7 @@ import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import { Skeleton } from "../components/ui/skeleton";
 import { PhoneBar } from "../components/PhoneBar";
-import { workerCount } from "../lib/board";
+import { foundIn, workerCount } from "../lib/board";
 import { stamp } from "../lib/timeline";
 import { type Archived, useZero, zero } from "../lib/zero";
 
@@ -52,7 +52,7 @@ function ArchivedPage() {
             </p>
           ) : (
             <Skeleton data={archived} sample={sample} label="Loading archived tasks">
-              {(list) => <List archived={list} search={search} ops={ops} />}
+              {(list) => <List archived={list} search={search.trim()} ops={ops} />}
             </Skeleton>
           )}
         </div>
@@ -69,7 +69,7 @@ const sample: Archived[] = [1, 2, 3].map((n) => ({ id: `${n}`, task: "An archive
 type Ops = { unarchive: (id: string) => void; refused: (id: string) => string | undefined };
 
 function List({ archived, search, ops }: { archived: Archived[]; search: string; ops: Ops }) {
-  const shown = archived.filter((a) => !search || a.task.toLowerCase().includes(search.toLowerCase()));
+  const shown = foundIn(archived, search);
   const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
   if (!shown.length) return <p className="pt-6 text-center text-sm text-faint">{archived.length ? "No archived task matches" : "Nothing archived"}</p>;

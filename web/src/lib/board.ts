@@ -38,3 +38,9 @@ export function goesWith(path: string, id: string, tasks: Summary[]) {
   const open = path.match(/^\/t\/([^/]+)/)?.[1];
   return !!open && (open === id || teamOf(tasks, id).some((t) => t.id === open));
 }
+
+// Archived tasks' search: by name, the spaces around the words typed left out (as Later's, Loops' and Scratchpads').
+export function foundIn<T extends { task: string }>(archived: T[], search: string) {
+  const words = search.trim().toLowerCase();
+  return archived.filter((a) => !words || a.task.toLowerCase().includes(words));
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { goesWith, needsOf, placeLine, sections, shownState } from "./board";
+import { foundIn, goesWith, needsOf, placeLine, sections, shownState } from "./board";
 import { firstLine } from "./plain";
 import type { BoardRow } from "./zero";
 
@@ -42,4 +42,11 @@ test("putting a task away leaves the page open unless it is that task's or its w
   expect(goesWith("/t/lead", "worker", tasks)).toBe(false);
   expect(goesWith("/board", "lead", tasks)).toBe(false);
   expect(goesWith("/", "lead", tasks)).toBe(false);
+});
+
+test("archived tasks are found by the words typed, the spaces around them left out", () => {
+  const all = [{ task: "Deploy the site" }, { task: "Fix the login" }];
+  expect(foundIn(all, "deploy")).toEqual([all[0]]);
+  expect(foundIn(all, "deploy ")).toEqual([all[0]]);
+  expect(foundIn(all, "  ")).toEqual(all);
 });
