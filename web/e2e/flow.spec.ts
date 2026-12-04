@@ -1693,8 +1693,8 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await git.getByRole("button", { name: "Change" }).click();
     await dialog.getByLabel("GitHub account").fill("nobody");
     await dialog.getByRole("button", { name: "Use" }).click();
-    await expect(git).toContainText("GitHub has no account nobody");
-    await git.getByRole("button", { name: "Change" }).click();
+    // The lookup's refusal is said in the dialog, which stays open.
+    await expect(dialog.getByRole("alert")).toContainText("GitHub has no account nobody");
     await dialog.getByLabel("GitHub account").fill("@octo");
     await dialog.getByRole("button", { name: "Use" }).click();
     await expect(git).toContainText("octo · 99+octo@users.noreply.github.com");
@@ -1808,10 +1808,12 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   const tab = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Connect" }).click();
   await (await tab).close();
-  await expect(page.getByRole("button", { name: "Waiting for Linear…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Linear again" })).toBeVisible();
+  await expect(page.getByText("Waiting for you to finish in Linear…")).toBeVisible();
   await op({ op: "finishLinear" });
   await expect(page.getByText("Connected to Acme")).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Disconnect" }).click();
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByRole("button", { name: "Connect" })).toBeVisible();
 
   // Slack: a token Slack refuses, said in the dialog; a good one adds its workspace. Letting agents post, once
@@ -1836,6 +1838,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await dialog.getByRole("button", { name: "OK" }).click();
   await expect(dialog).toBeHidden();
   await teams.locator("li").filter({ hasText: "Side project" }).getByRole("button", { name: "Disconnect" }).click();
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(teams.getByText("Side project", { exact: true })).toHaveCount(0);
   expect(frames.filter((f) => f.includes("xoxp-"))).toEqual([]);
 });

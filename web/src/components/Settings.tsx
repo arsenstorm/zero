@@ -845,10 +845,12 @@ function ConnectCard({ title, pitch, children }: { title: string; pitch: string;
 // Whether agents may write through a connection, each write still the user's to approve. Changed while connected, the
 // service needs a step of its own, said once.
 function AgentWrites({ setting, title, after, service, connected }: { setting: "slackPosts" | "linearChanges"; title: string; after: string; service: string; connected: boolean }) {
-  const { settings } = useSettings();
+  const { settings, error, retry } = useSettings();
   const [told, setTold] = useState(false);
   // No error line of its own under the page's: a refusal goes to the Rail's (zero.fail), and no dialog follows it.
   const change = (given: SettingsChange) => outcome(zero.configure(given), "save it", (said) => said && zero.fail(said));
+  // The settings' read refused: said, with Try again, in place of a switch that can't say why it is off.
+  if (retry) return <Said error={error} retry={retry} />;
   return (
     <Section title="Agents">
       <Row title={title} detail="Each needs your approval.">
