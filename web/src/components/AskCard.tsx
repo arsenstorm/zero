@@ -305,6 +305,8 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
         to="/t/$id"
         params={{ id: askTask(ask) }}
         hash={ask.about.item}
+        // The ask it came from, for the conversation's way back to it ("Back to the ask").
+        state={{ ask: ask.id } as never}
         className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
       >
         {ask.about.title}
