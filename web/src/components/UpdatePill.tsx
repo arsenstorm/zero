@@ -1,26 +1,47 @@
-import { update, useUpdate } from "../lib/version";
+import { dismiss, update, useUpdate } from "../lib/version";
 import { Icon } from "./ui/icon";
-import { SidebarMenuButton } from "./ui/sidebar";
+import { primary } from "./ui/look";
 
 // "Update": a newer build of the page is live (lib/version.ts). A click loads it; the page never reloads by itself.
-// Never over a page's composer: the way down, "Rewound · Undo" and a docked card are there. In the rail's foot on a
-// wide screen; on a phone a pill at the list's foot, placed by the caller.
+// Never over a page's composer: the way down, "Rewound · Undo" and a docked card are there. A callout at the foot of
+// the left sidebar on a wide screen (the user, 2026-12-04: not in the outer rail); on a phone a pill at the list's
+// foot, placed by the caller.
 const title = "A newer version of Zero is ready: load it";
 
-/** In the rail's foot, above the accounts' ring: its room is the rail's own, so nothing moves when it comes. */
-export function RailUpdate() {
+/** At the sidebar's foot, under the task list: the list ends above it, so no row moves when it comes. */
+export function UpdateCard() {
   if (!useUpdate()) {
     return null;
   }
   return (
-    <SidebarMenuButton
-      aria-label="Update Zero"
-      onClick={update}
-      size="rail"
-      tooltip="Update Zero"
+    <section
+      aria-label="Update available"
+      className="border-stroke bg-raised icons:hidden relative mx-2.5 mt-2 mb-2.5 flex shrink-0 flex-col gap-2 rounded-xl border p-3 max-md:hidden"
     >
-      <Icon className="text-green size-[15px] rotate-180" name="arrow-up" />
-    </SidebarMenuButton>
+      <button
+        aria-label="Not now"
+        className="text-muted hover:bg-hover hover:text-ink absolute top-2 right-2 flex size-6 items-center justify-center rounded-md transition-colors duration-150"
+        onClick={dismiss}
+        title="Not now"
+        type="button"
+      >
+        <Icon className="size-3" name="xmark" />
+      </button>
+      <div className="flex flex-col gap-0.5 pr-6">
+        <h2 className="text-[13px] font-medium">Update available</h2>
+        <p className="text-muted text-[12px] leading-4">
+          A newer Zero is ready to load.
+        </p>
+      </div>
+      <button
+        className={`${primary} self-start`}
+        onClick={update}
+        title={title}
+        type="button"
+      >
+        Update
+      </button>
+    </section>
   );
 }
 

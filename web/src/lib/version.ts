@@ -95,13 +95,44 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Whether a newer build than this page's is live. */
+// A live build the user put away ("Not now"): not offered again until a newer one is live. Kept in this browser.
+const DISMISSED = "zero.update.dismissed";
+const dismissed = () => {
+  try {
+    return localStorage.getItem(DISMISSED);
+  } catch {
+    return null;
+  }
+};
+
+/** Whether to offer the update: a newer build is live and it isn't the one put away. */
+export const offered = (
+  loadedBuild: string | null,
+  liveBuild: string | null,
+  away: string | null
+) => newer(loadedBuild, liveBuild) && liveBuild !== away;
+
+/** Whether a newer build than this page's is live, and not put away. */
 export const useUpdate = () =>
   useSyncExternalStore(
     subscribe,
-    () => newer(loaded(), live),
+    () => offered(loaded(), live, dismissed()),
     () => false
   );
+
+/** "Not now": this live build is not offered again in this browser; a newer one is. */
+export function dismiss() {
+  try {
+    if (live) {
+      localStorage.setItem(DISMISSED, live);
+    }
+  } catch {
+    // A browser that keeps nothing: it goes for this page only.
+  }
+  for (const listener of listeners) {
+    listener();
+  }
+}
 
 /** To the new build: past the cache, as the guard reads it (public/guard.js). */
 export const update = () =>

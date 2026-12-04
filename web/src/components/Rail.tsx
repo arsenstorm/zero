@@ -35,7 +35,6 @@ import {
 import { fades } from "./fades";
 import { Mark } from "./Mark";
 import { Failed } from "./TaskMenu";
-import { RailUpdate } from "./UpdatePill";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
@@ -305,7 +304,6 @@ export function Rail() {
       </SidebarMenuButton>
       <span className="flex-1" />
       <SidebarFooter className="items-center gap-1.5">
-        <RailUpdate />
         <RailUsage />
         <SidebarMenuButton
           render={

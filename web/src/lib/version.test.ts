@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildOf, due, liveOf, newer } from "./version";
+import { buildOf, due, liveOf, newer, offered } from "./version";
 
 test("the update is offered only when the live build is known and differs from the one loaded", () => {
   expect(newer("index-a.js", "index-b.js")).toBe(true);
@@ -33,4 +33,11 @@ test("asked every five minutes, and on coming back in front once a minute has pa
   expect(due(at + 5 * 60_000, at, "clock")).toBe(true);
   expect(due(at + 30_000, at, "front")).toBe(false);
   expect(due(at + 60_000, at, "front")).toBe(true);
+});
+
+test("a build put away isn't offered again; a newer one is", () => {
+  expect(offered("index-a.js", "index-b.js", null)).toBe(true);
+  expect(offered("index-a.js", "index-b.js", "index-b.js")).toBe(false);
+  expect(offered("index-a.js", "index-c.js", "index-b.js")).toBe(true);
+  expect(offered("index-a.js", "index-a.js", null)).toBe(false);
 });

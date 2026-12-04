@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { UpdateCard } from "./UpdatePill";
 import {
   type FocusEvent,
   lazy,
@@ -586,6 +587,7 @@ export function Sidebar() {
           )}
         </Skeleton>
       </div>
+      <UpdateCard />
       {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
         <Link
