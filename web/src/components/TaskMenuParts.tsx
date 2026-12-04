@@ -1,5 +1,14 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { type RefObject, use, useEffect, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  memo,
+  type RefObject,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { folder } from "../files/ops";
 import { goesWith } from "../lib/board";
 import { copy, copyLater, titleLink } from "../lib/copy";
@@ -135,28 +144,119 @@ export function TaskItems({
   const path = conversation?.cwd ?? own?.cwd;
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
-  const act =
+  const act = useCallback(
     (what: string, op: string, fields: Record<string, unknown> = {}) =>
-    () =>
-      zero
-        .call(op, { session: id, ...fields })
-        .catch((e) => fail(`Zero couldn't ${what}: ${errorText(e)}`));
+      () =>
+        zero
+          .call(op, { session: id, ...fields })
+          .catch((e) => fail(`Zero couldn't ${what}: ${errorText(e)}`)),
+    [id, fail]
+  );
   // Its files go with it: asked first when it has any (the Mac's MoveDialog), moved at once when it has none.
-  async function moveTo(project: { path: string; name: string }) {
-    const listed = await folder(id, "", true).catch(() => null);
-    const files = listed
-      ? listed.entries.filter((e) => e.name !== ".git").length +
-        (listed.more ?? 0)
-      : 1;
-    if (!files) {
-      return act("move it", "setCwd", { cwd: project.path })();
-    }
-    ask({ kind: "move", to: { ...project, files } });
-  }
+  const moveTo = useCallback(
+    async (project: { path: string; name: string }) => {
+      const listed = await folder(id, "", true).catch(() => null);
+      const files = listed
+        ? listed.entries.filter((e) => e.name !== ".git").length +
+          (listed.more ?? 0)
+        : 1;
+      if (!files) {
+        return act("move it", "setCwd", { cwd: project.path })();
+      }
+      ask({ kind: "move", to: { ...project, files } });
+    },
+    [id, act, ask]
+  );
+  const rename = useCallback(() => ask({ kind: "rename" }), [ask]);
+  const pair = useCallback(() => ask({ kind: "pair" }), [ask]);
+  const archive = useCallback(() => ask({ kind: "archive" }), [ask]);
+  const copyId = useCallback(() => copy(id), [id]);
+  const copyLink = useCallback(() => copy(link), [link]);
+  const copyTitle = useCallback(() => copy(title), [title]);
+  const copyTitleLink = useCallback(
+    () => copy(titleLink(title, link)),
+    [title, link]
+  );
+  const copyAnswer = useCallback(
+    () =>
+      copyLater(
+        texts().then((t) => t.whole(id).then((c) => t.lastAnswer(c.items))),
+        "It has no answer yet to copy."
+      ),
+    [id]
+  );
+  const copyMarkdown = useCallback(
+    () =>
+      copyLater(
+        texts().then((t) =>
+          t.whole(id).then((c) => t.markdown(title, c.items))
+        ),
+        ""
+      ),
+    [id, title]
+  );
+  const copyTicket = useCallback(() => ticket && copy(ticket), [ticket]);
+  const copyBranch = useCallback(() => branch && copy(branch), [branch]);
+  const copyPrompt = useCallback(
+    () =>
+      copyLater(
+        texts().then((t) =>
+          t.taskPrompt(
+            id,
+            title,
+            row ?? lead?.team?.find((m) => m.session === id),
+            row?.issues
+          )
+        ),
+        ""
+      ),
+    [id, title, row, lead]
+  );
+  const saveForLater = useCallback(() => {
+    // Its notice at once, saying so; Open waits for the item's id. Home when its page (or a worker's) is the one
+    // open, as the task leaves; from a row's menu the page open stays, the notice on it. Still there when zerod
+    // answers: the id goes in, or a refusal takes the notice back (the task's row is back already).
+    const at = Date.now();
+    const here = () => router.state.location.state.savedForLater?.at === at;
+    const stays = !goesWith(router.state.location.pathname, id, tasks);
+    const say = (
+      saved: { id: string; at: number } | undefined,
+      replace: boolean
+    ) =>
+      stays
+        ? router.navigate({
+            to: router.state.location.pathname as "/",
+            search: true,
+            hash: true,
+            replace: true,
+            resetScroll: false,
+            state: (s) => ({ ...s, savedForLater: saved }),
+          })
+        : navigate({
+            to: "/",
+            replace,
+            state: saved ? { savedForLater: saved } : {},
+          });
+    say({ id: "", at }, false);
+    zero.call("saveForLater", { session: id }).then(
+      (item) => {
+        const later = (item as { id?: string } | null)?.id;
+        if (later && here()) {
+          say({ id: later, at }, true);
+        }
+      },
+      (e) => {
+        if (here()) {
+          say(undefined, true);
+        }
+        zero.fail(`Zero couldn't save it for later: ${errorText(e)}`);
+      }
+    );
+  }, [router, navigate, id, tasks]);
 
   return (
     <>
-      <DropdownMenuItem onClick={() => ask({ kind: "rename" })}>
+      <DropdownMenuItem onClick={rename}>
         <Icon name="pen" />
         Rename task
       </DropdownMenuItem>
@@ -242,7 +342,7 @@ export function TaskItems({
         />
       ) : null}
       {others && (
-        <DropdownMenuItem onClick={() => ask({ kind: "pair" })}>
+        <DropdownMenuItem onClick={pair}>
           <Icon name="link" />
           Work with
         </DropdownMenuItem>
@@ -263,75 +363,43 @@ export function TaskItems({
         </DropdownMenuSubTrigger>
         {/* As the Mac's (TaskCopyMenu), in its order. */}
         <DropdownMenuContent align="start" side="right" sideOffset={4}>
-          <DropdownMenuItem onClick={() => copy(id)}>
+          <DropdownMenuItem onClick={copyId}>
             <Icon name="hashtag" />
             Copy ID
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copy(link)}>
+          <DropdownMenuItem onClick={copyLink}>
             <Icon name="link" />
             Copy link
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copy(title)}>
+          <DropdownMenuItem onClick={copyTitle}>
             <Icon name="text" />
             Copy title
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copy(titleLink(title, link))}>
+          <DropdownMenuItem onClick={copyTitleLink}>
             <Icon name="file-link" />
             Copy title as link
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() =>
-              copyLater(
-                texts().then((t) =>
-                  t.whole(id).then((c) => t.lastAnswer(c.items))
-                ),
-                "It has no answer yet to copy."
-              )
-            }
-          >
+          <DropdownMenuItem onClick={copyAnswer}>
             <Icon name="quote" />
             Copy last answer
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() =>
-              copyLater(
-                texts().then((t) =>
-                  t.whole(id).then((c) => t.markdown(title, c.items))
-                ),
-                ""
-              )
-            }
-          >
+          <DropdownMenuItem onClick={copyMarkdown}>
             <Icon name="file-content" />
             Copy conversation as Markdown
           </DropdownMenuItem>
           {ticket ? (
-            <DropdownMenuItem onClick={() => copy(ticket)}>
+            <DropdownMenuItem onClick={copyTicket}>
               <Icon name="ticket" />
               Copy ticket
             </DropdownMenuItem>
           ) : null}
           {branch ? (
-            <DropdownMenuItem onClick={() => copy(branch)}>
+            <DropdownMenuItem onClick={copyBranch}>
               <Icon name="code-branch" />
               Copy branch name
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            onClick={() =>
-              copyLater(
-                texts().then((t) =>
-                  t.taskPrompt(
-                    id,
-                    title,
-                    row ?? lead?.team?.find((m) => m.session === id),
-                    row?.issues
-                  )
-                ),
-                ""
-              )
-            }
-          >
+          <DropdownMenuItem onClick={copyPrompt}>
             <Icon name="wand-sparkle" />
             Copy as prompt
           </DropdownMenuItem>
@@ -341,55 +409,12 @@ export function TaskItems({
       <ContinueRow act={act} id={id} />
       <DropdownMenuSeparator />
       {!worker && (
-        <DropdownMenuItem
-          onClick={() => {
-            // Its notice at once, saying so; Open waits for the item's id. Home when its page (or a worker's) is the one
-            // open, as the task leaves; from a row's menu the page open stays, the notice on it. Still there when zerod
-            // answers: the id goes in, or a refusal takes the notice back (the task's row is back already).
-            const at = Date.now();
-            const here = () =>
-              router.state.location.state.savedForLater?.at === at;
-            const stays = !goesWith(router.state.location.pathname, id, tasks);
-            const say = (
-              saved: { id: string; at: number } | undefined,
-              replace: boolean
-            ) =>
-              stays
-                ? router.navigate({
-                    to: router.state.location.pathname as "/",
-                    search: true,
-                    hash: true,
-                    replace: true,
-                    resetScroll: false,
-                    state: (s) => ({ ...s, savedForLater: saved }),
-                  })
-                : navigate({
-                    to: "/",
-                    replace,
-                    state: saved ? { savedForLater: saved } : {},
-                  });
-            say({ id: "", at }, false);
-            zero.call("saveForLater", { session: id }).then(
-              (item) => {
-                const later = (item as { id?: string } | null)?.id;
-                if (later && here()) {
-                  say({ id: later, at }, true);
-                }
-              },
-              (e) => {
-                if (here()) {
-                  say(undefined, true);
-                }
-                zero.fail(`Zero couldn't save it for later: ${errorText(e)}`);
-              }
-            );
-          }}
-        >
+        <DropdownMenuItem onClick={saveForLater}>
           <Icon name="bookmark" />
           Save for later
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={() => ask({ kind: "archive" })}>
+      <DropdownMenuItem onClick={archive}>
         <Icon name="archive" />
         Archive
       </DropdownMenuItem>
@@ -474,6 +499,14 @@ function ProjectItems({
   moveTo: (project: Project) => unknown;
   fail: Fail;
 }) {
+  const makeProject = useCallback(
+    () =>
+      cwd !== undefined &&
+      zero
+        .addProjectFolder(cwd)
+        .catch((e) => fail(`Zero couldn't make it a project: ${errorText(e)}`)),
+    [cwd, fail]
+  );
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -487,31 +520,31 @@ function ProjectItems({
         sideOffset={4}
       >
         {(projects ?? []).map((p) => (
-          <DropdownMenuItem
-            key={p.path}
-            onClick={() => moveTo(p)}
-            title={p.path}
-          >
-            <Icon name="folder" />
-            <span className="truncate">{p.name}</span>
-          </DropdownMenuItem>
+          <ProjectItem key={p.path} moveTo={moveTo} project={p} />
         ))}
         {!!projects?.length && <DropdownMenuSeparator />}
-        <DropdownMenuItem
-          onClick={() =>
-            cwd !== undefined &&
-            zero
-              .addProjectFolder(cwd)
-              .catch((e) =>
-                fail(`Zero couldn't make it a project: ${errorText(e)}`)
-              )
-          }
-        >
+        <DropdownMenuItem onClick={makeProject}>
           <Icon name="folder-plus" />
           New project from this folder
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuSub>
+  );
+}
+
+function ProjectItem({
+  project,
+  moveTo,
+}: {
+  project: Project;
+  moveTo: (project: Project) => unknown;
+}) {
+  const move = useCallback(() => moveTo(project), [moveTo, project]);
+  return (
+    <DropdownMenuItem onClick={move} title={project.path}>
+      <Icon name="folder" />
+      <span className="truncate">{project.name}</span>
+    </DropdownMenuItem>
   );
 }
 
@@ -571,6 +604,7 @@ function OpenInItems({
   path?: string;
   fail: Fail;
 }) {
+  const copyPath = useCallback(() => path && copy(path), [path]);
   if (places.length === 0) {
     return null;
   }
@@ -582,26 +616,40 @@ function OpenInItems({
       </DropdownMenuSubTrigger>
       <DropdownMenuContent align="start" side="right" sideOffset={4}>
         {places.map((t) => (
-          <DropdownMenuItem
-            key={t.id}
-            onClick={() =>
-              openIn(id, t).catch((e) =>
-                fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
-              )
-            }
-          >
-            <Icon name={openIcon[t.kind]} />
-            {t.name}
-          </DropdownMenuItem>
+          <OpenInItem fail={fail} id={id} key={t.id} target={t} />
         ))}
         {path ? (
-          <DropdownMenuItem onClick={() => copy(path)}>
+          <DropdownMenuItem onClick={copyPath}>
             <Icon name="copy" />
             Copy path
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenuSub>
+  );
+}
+
+function OpenInItem({
+  id,
+  target: t,
+  fail,
+}: {
+  id: string;
+  target: OpenTarget;
+  fail: Fail;
+}) {
+  const open = useCallback(
+    () =>
+      openIn(id, t).catch((e) =>
+        fail(`Zero couldn't open it in ${t.name}: ${errorText(e)}`)
+      ),
+    [id, t, fail]
+  );
+  return (
+    <DropdownMenuItem onClick={open}>
+      <Icon name={openIcon[t.kind]} />
+      {t.name}
+    </DropdownMenuItem>
   );
 }
 
@@ -700,29 +748,35 @@ export function TaskDialogs({
   const moving = asking.kind === "move" ? asking.to : null;
   const { kind } = asking;
 
-  async function confirm(run: () => Promise<unknown>, then?: () => void) {
-    setBusy(true);
-    setError(null);
-    try {
-      await run();
-      setAsking(null);
-      then?.();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const close = (open: boolean) => {
-    if (!(open || busy)) {
-      setAsking(null);
+  const confirm = useCallback(
+    async (run: () => Promise<unknown>, then?: () => void) => {
+      setBusy(true);
       setError(null);
-    }
-  };
+      try {
+        await run();
+        setAsking(null);
+        then?.();
+      } catch (e) {
+        setError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [setAsking]
+  );
+  const close = useCallback(
+    (open: boolean) => {
+      if (!(open || busy)) {
+        setAsking(null);
+        setError(null);
+      }
+    },
+    [busy, setAsking]
+  );
   // Gone from the lists at once (zero.guess), so home at once when its page (or a worker's) is the one open: from a
   // row's menu, the page open stays. Refused, it comes back, and the Rail says why, as this menu may have gone with
   // its row.
-  function archive() {
+  const archive = useCallback(() => {
     setAsking(null);
     const leaves = goesWith(
       router.state.location.pathname,
@@ -737,7 +791,7 @@ export function TaskDialogs({
     if (leaves) {
       navigate({ to: "/" });
     }
-  }
+  }, [setAsking, router, id, stopLeft, left, navigate]);
 
   // The dialog's one action: a move, a restart, else archiving.
   let verb: keyof typeof verbLabels = "archive";
@@ -746,7 +800,7 @@ export function TaskDialogs({
   } else if (kind === "restart") {
     verb = "restart";
   }
-  function act() {
+  const act = useCallback(() => {
     if (kind === "move" && moving) {
       return confirm(() =>
         zero.call("setCwd", { session: id, cwd: moving.path })
@@ -756,7 +810,24 @@ export function TaskDialogs({
       return confirm(() => zero.call("restartAgent", { session: id }));
     }
     return archive();
-  }
+  }, [kind, moving, id, confirm, archive]);
+  const closeAsk = useCallback(() => setAsking(null), [setAsking]);
+  const rename = useCallback(
+    (label: string) => {
+      zero
+        .rename(id, label)
+        .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`));
+    },
+    [id, fail]
+  );
+  const stopToo = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setStopLeft(e.target.checked),
+    []
+  );
+  const introduce = useCallback(
+    (other: string) => zero.call("introduce", { session: id, args: { other } }),
+    [id]
+  );
 
   return (
     <>
@@ -764,12 +835,8 @@ export function TaskDialogs({
         <NameDialog
           finalFocus={back}
           label="Rename"
-          onClose={() => setAsking(null)}
-          save={(label) => {
-            zero
-              .rename(id, label)
-              .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`));
-          }}
+          onClose={closeAsk}
+          save={rename}
           title="Rename"
           value={name}
         />
@@ -799,7 +866,7 @@ export function TaskDialogs({
                 <input
                   checked={stopLeft}
                   className="accent-knob size-4 shrink-0"
-                  onChange={(e) => setStopLeft(e.target.checked)}
+                  onChange={stopToo}
                   type="checkbox"
                 />
                 Stop what {left.length > 1 ? "they" : "it"} left running too
@@ -852,10 +919,8 @@ export function TaskDialogs({
           finalFocus={back}
           id={id}
           name={name}
-          onClose={() => setAsking(null)}
-          pick={(other) =>
-            zero.call("introduce", { session: id, args: { other } })
-          }
+          onClose={closeAsk}
+          pick={introduce}
         />
       )}
     </>
@@ -880,7 +945,7 @@ function PairDialog({
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function go() {
+  const go = useCallback(async () => {
     if (!chosen) {
       return;
     }
@@ -892,9 +957,13 @@ function PairDialog({
       setError(errorText(e));
       setBusy(false);
     }
-  }
+  }, [chosen, pick, onClose]);
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
   return (
-    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(440px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -912,19 +981,12 @@ function PairDialog({
           role="listbox"
         >
           {others.map((r) => (
-            <button
-              aria-selected={chosen === r.session}
-              className="hover:bg-hover aria-selected:bg-selected flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm md:h-[30px]"
+            <PairOption
+              choose={setChosen}
               key={r.session}
-              onClick={() => setChosen(r.session)}
-              role="option"
-              type="button"
-            >
-              <span className="min-w-0 flex-1 truncate">{r.task}</span>
-              {chosen === r.session && (
-                <Icon className="size-3.5" name="check" />
-              )}
-            </button>
+              row={r}
+              selected={chosen === r.session}
+            />
           ))}
         </div>
         {error ? (
@@ -949,3 +1011,29 @@ function PairDialog({
     </Dialog>
   );
 }
+
+// A task to work with, in the list: memoized, as every task of the machine is listed.
+const PairOption = memo(function PairRow({
+  row,
+  selected,
+  choose,
+}: {
+  row: BoardRow;
+  selected: boolean;
+  choose: (session: string) => void;
+}) {
+  const { session } = row;
+  const pick = useCallback(() => choose(session), [choose, session]);
+  return (
+    <button
+      aria-selected={selected}
+      className="hover:bg-hover aria-selected:bg-selected flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm md:h-[30px]"
+      onClick={pick}
+      role="option"
+      type="button"
+    >
+      <span className="min-w-0 flex-1 truncate">{row.task}</span>
+      {selected ? <Icon className="size-3.5" name="check" /> : null}
+    </button>
+  );
+});
