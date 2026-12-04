@@ -63,3 +63,11 @@ test("/version.json names the build, is never kept and never HTML", async () => 
   expect(await none.json()).toEqual({ build: null });
   expect(none.headers.get("cache-control")).toBe("no-store");
 });
+
+test("/refresh clears the site's cache only, then goes to the page", async () => {
+  const refresh = await get("/refresh");
+  expect(refresh.status).toBe(303);
+  expect(refresh.headers.get("location")).toBe("/");
+  expect(refresh.headers.get("clear-site-data")).toBe('"cache"');
+  expect(refresh.headers.get("cache-control")).toBe("no-store");
+});

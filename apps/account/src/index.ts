@@ -110,4 +110,19 @@ app.get("/version.json", async (c) => {
   return file;
 });
 
+// The way out of a stale page: the browser drops everything it cached of this site (never its storage or cookies, so a
+// pairing and a sign-in stay), then loads the page anew. The guard's Reload and the page's own "Clear cache" go here.
+app.get(
+  "/refresh",
+  () =>
+    new Response(null, {
+      status: 303,
+      headers: {
+        location: "/",
+        "clear-site-data": '"cache"',
+        "cache-control": "no-store",
+      },
+    })
+);
+
 export default app;
