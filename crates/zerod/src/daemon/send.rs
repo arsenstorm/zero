@@ -219,7 +219,7 @@ impl Daemon {
             choice.model.or(conversation.model.as_deref()).map(String::from),
             choice.effort.or(conversation.effort.as_deref()).map(String::from),
         );
-        conversation.mcp = self.mcp_for(&conversation)?;
+        conversation.mcp = self.mcp_for(&conversation).inspect_err(|why| session.report(why))?;
         conversation.plain_answers = self.plain_answers(&conversation);
         session.prepare(&conversation);
         let argv = conversation.provider.command(&conversation, false, model.as_deref(), effort.as_deref());
@@ -244,8 +244,9 @@ impl Daemon {
             return Ok(());
         }
         let mut conversation = session.snapshot();
-        // Its workspace's servers as they are now: one moved since, or a server added, applies from this start.
-        conversation.mcp = self.mcp_for(&conversation)?;
+        // Its workspace's servers as they are now: one moved since, or a server added, applies from this start. What
+        // keeps it from starting (no key, no profile) is said in the task, once however often it's tried.
+        conversation.mcp = self.mcp_for(&conversation).inspect_err(|why| session.report(why))?;
         conversation.plain_answers = self.plain_answers(&conversation);
         session.prepare(&conversation);
         let argv = conversation.provider.command(&conversation, true, conversation.model.as_deref(), conversation.effort.as_deref());

@@ -755,6 +755,14 @@ fn wired() {
     for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "OPENCODE_PTY_SOCKET_DIR"] {
         assert!(auto[name].starts_with(&folder) && Path::new(&auto[name]).is_dir(), "{name}: {auto:?}");
     }
+    // zerod's own runs of OpenCode over that folder (its models, an import) run under the mode's profile too: what a task
+    // wrote there runs in whatever reads it. Its own folder, the Keychain closed.
+    let (argv, env) = zerod::seatbelt::opencode_run(&["opencode", "models", "--standalone"], zerod::model::Permissions::Auto)
+        .unwrap()
+        .expect("a run where this zerod has profiles");
+    let at = argv.iter().position(|a| a.ends_with("/agent.sb")).expect("under the Auto profile");
+    assert_eq!(argv[at + 1..at + 3], [folder.as_str(), "closed"], "{argv:?}");
+    assert!(env.iter().any(|(n, v)| n == "XDG_DATA_HOME" && v.starts_with(&folder)), "{env:?}");
     // Full access (the user's to give, to the tasks they pick): no profile at all, as the user's own terminal, in the
     // task, its terminal, and the commands run for it (a watch, a review).
     let full = Conversation { permissions: zerod::model::Permissions::Full, ..conversation.clone() };

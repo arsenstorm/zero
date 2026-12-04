@@ -124,7 +124,7 @@ impl Acp {
             return self.finished(conversation, message, effects);
         }
         if let Some(error) = message.get("error") {
-            return effects.fail(conversation, &format!("{method} failed: {}", error["message"].as_str().unwrap_or("no reason given")));
+            return effects.fail(conversation, &failure(&method, error));
         }
         let thread = result["sessionId"].as_str().map(String::from).or(conversation.thread.clone());
         let option =
@@ -380,6 +380,28 @@ fn status(call: &Value) -> ItemStatus {
     }
 }
 
+/// Why a request failed, in Zero's words where OpenCode's own say what to do only to someone who knows it: no model at
+/// all (no key it can use), a model no longer offered.
+fn failure(method: &str, error: &Value) -> String {
+    let said = error["message"].as_str().unwrap_or("no reason given");
+    if error["data"]["errorName"] == "CatalogNotReady" {
+        return crate::seatbelt::NO_OPENCODE_KEY.into();
+    }
+    if let Some(model) = said.split("model not found: ").nth(1) {
+        return format!("The model {model} isn't offered any more: this task goes on with OpenCode's default. Pick another model for it.");
+    }
+    format!("{method} failed: {said}")
+}
+
+/// A model kept for the task told to OpenCode: one it no longer offers is said (`failure`) and left, the task going on
+/// with OpenCode's default, rather than the start failing.
+async fn configure_kept(session: &Session, choice: ModelChoice<'_>) -> Result<(), String> {
+    match configure(session, choice).await {
+        Err(error) if error.contains("model not found") => Ok(()),
+        other => other,
+    }
+}
+
 // The session's side: what Zero says to the agent, in order.
 
 /// A new session whose first prompt carries Zero's instructions and the message's context (the conversation so far)
@@ -391,7 +413,7 @@ pub async fn start(session: &Session, transport: Transport, message: Message<'_>
     session
         .request(|id| json!({"jsonrpc": "2.0", "id": id, "method": "session/new", "params": {"cwd": cwd, "mcpServers": servers}}))
         .await?;
-    configure(session, choice).await?;
+    configure_kept(session, choice).await?;
     let mut blocks = blocks(message.text, message.images);
     // ACP has no standing instructions (Claude's system prompt, Codex's developer ones): Zero's go first, as context.
     if let Some(list) = blocks.as_array_mut() {
@@ -412,7 +434,9 @@ pub async fn resume(session: &Session, transport: Transport) -> Result<(), Strin
     let thread = conversation.thread.ok_or("This session never got as far as a session of the agent's, so there is nothing to resume")?;
     initialize(session, transport).await?;
     let params = json!({"sessionId": thread, "cwd": conversation.cwd, "mcpServers": mcp_servers(&conversation.mcp)});
-    session.request(|id| json!({"jsonrpc": "2.0", "id": id, "method": "session/resume", "params": params})).await.map(|_| ())
+    session.request(|id| json!({"jsonrpc": "2.0", "id": id, "method": "session/resume", "params": params})).await?;
+    // The model picked for it while it was away (set_model keeps it), told to OpenCode as it comes back.
+    configure_kept(session, ModelChoice { model: conversation.model.as_deref(), effort: conversation.effort.as_deref() }).await
 }
 
 async fn initialize(session: &Session, transport: Transport) -> Result<(), String> {

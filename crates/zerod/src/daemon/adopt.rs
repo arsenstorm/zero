@@ -56,7 +56,7 @@ impl Daemon {
             )
         } else if thread.starts_with("ses_") {
             // ponytail: waits on OpenCode's export (a second or two) in the caller's thread; spawn it if that matters.
-            let argv = crate::adapter::login_shell(&["opencode", "session", "export", thread]);
+            let argv = crate::adapter::login_shell(&["opencode", "session", "export", "--standalone", thread]);
             let printed = std::process::Command::new(&argv[0])
                 .args(&argv[1..])
                 .current_dir(&user)
@@ -298,25 +298,29 @@ fn claude_cwd(file: &Path) -> Option<String> {
 /// a session migrated from the user's own OpenCode is copied into the one for its mode (`permissions`), by its own id, so a message resumes it under the
 /// profile. Run by zerod itself, under no profile, with OpenCode's own server (`--standalone`: the user's background
 /// service would import it into theirs). Nothing to do in a build that runs no profiles.
-fn import_opencode(thread: &str, cwd: &str, user: &Path, export: &str, permissions: crate::model::Permissions) -> Result<(), String> {
-    let env = crate::seatbelt::opencode_environment(permissions);
-    let Some(home) = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| std::path::PathBuf::from(home)) else {
+fn import_opencode(thread: &str, cwd: &str, _user: &Path, export: &str, permissions: crate::model::Permissions) -> Result<(), String> {
+    // Under the mode's profile (what a task wrote in its folder runs in whatever reads it), the export on its input:
+    // the whole conversation, in no file.
+    let Some((argv, env)) =
+        crate::seatbelt::opencode_run(&["opencode", "session", "import", "--standalone", "--directory", cwd, "/dev/stdin"], permissions)?
+    else {
         return Ok(());
     };
-    // The export holds the whole conversation: beside the modes' folders, so in no task's own (nothing of Zero's folder
-    // is a task's but its own), the user's alone, gone once imported.
-    let file = home.parent().unwrap_or(&home).join(format!("import-{thread}.json"));
-    {
+    let home = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| std::path::PathBuf::from(home)).unwrap_or_default();
+    let mut child = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .current_dir(&home)
+        .envs(env.iter().cloned())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("OpenCode didn't run: {e}"))?;
+    if let Some(mut input) = child.stdin.take() {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let _ = std::fs::remove_file(&file);
-        let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).map_err(|e| e.to_string())?;
-        out.write_all(export.as_bytes()).map_err(|e| e.to_string())?;
+        let _ = input.write_all(export.as_bytes());
     }
-    let argv = crate::adapter::login_shell(&["opencode", "session", "import", "--standalone", "--directory", cwd, &file.to_string_lossy()]);
-    let imported = std::process::Command::new(&argv[0]).args(&argv[1..]).current_dir(user).envs(env.iter().cloned()).output();
-    let _ = std::fs::remove_file(&file);
-    let imported = imported.map_err(|e| format!("OpenCode didn't run: {e}"))?;
+    let imported = child.wait_with_output().map_err(|e| format!("OpenCode didn't run: {e}"))?;
     let said = [&imported.stdout[..], &imported.stderr[..]].concat();
     match imported.status.success() && String::from_utf8_lossy(&said).contains(thread) {
         true => Ok(()),

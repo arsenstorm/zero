@@ -317,6 +317,30 @@ pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Said when an OpenCode task has no key Zero can give it: OpenCode then offers no model at all.
+pub const NO_OPENCODE_KEY: &str = "This task needs an OpenCode key: Settings › Agents › Add account › OpenCode";
+
+/// An OpenCode task in the standalone starts only on a key Zero keeps (its folders are Zero's own: the user's own
+/// OpenCode sign-in isn't there): `signin`, its own or OpenCode's default.
+pub fn opencode_key_check(signin: Option<&crate::signins::SignIn>) -> Result<(), String> {
+    match signin {
+        Some(s) if s.cli == crate::model::Provider::Opencode && s.kind == crate::signins::Kind::ApiKey && !s.pending => Ok(()),
+        _ => Err(NO_OPENCODE_KEY.into()),
+    }
+}
+
+/// zerod's own run of OpenCode (its models, a session's import) over Zero's folder for `permissions`: under that mode's
+/// profile, as its tasks run, since what a task wrote there (its config's plugins) runs in whatever reads it. Its
+/// command line and environment; none in a build that runs no profiles; refused where the profile can't be written.
+pub fn opencode_run(args: &[&str], permissions: Permissions) -> Result<Option<(Vec<String>, crate::process::Variables)>, String> {
+    let env = opencode_environment(permissions);
+    let Some(home) = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| PathBuf::from(home)) else {
+        return Ok(None);
+    };
+    let Some(file) = under(armed(), profile_for(permissions))? else { return Ok(None) };
+    Ok(Some((wrapped(&file, &(home, false), args), env)))
+}
+
 /// OpenCode's folders its service loads from: its config, data and cache.
 const OPENCODE_LOADS: [(&str, &str); 3] = [("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache")];
 

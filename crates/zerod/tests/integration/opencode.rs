@@ -97,3 +97,76 @@ fn opencode_runs_its_acp_server() {
     let conversation = Conversation::new("s1", Provider::Opencode, "/work/project");
     assert_eq!(Provider::Opencode.command(&conversation, false, None, None)[4..], ["opencode", "acp"]);
 }
+
+/// What OpenCode answered (by its JSON-RPC error) to what Zero asked, as the task reads it.
+fn answered(method: &str, params: serde_json::Value, error: serde_json::Value) -> Conversation {
+    let mut core = Core::new(Conversation { thread: Some("ses_1".into()), ..Conversation::new("s1", Provider::Opencode, "/w") });
+    core.sent(&json!({"jsonrpc": "2.0", "id": 7, "method": method, "params": params}));
+    core.receive(&json!({"jsonrpc": "2.0", "id": 7, "error": error}));
+    core.conversation().clone()
+}
+
+fn notices(conversation: &Conversation) -> Vec<String> {
+    conversation
+        .items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            ItemKind::Notice { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// OpenCode with no key has no model ("CatalogNotReady"): the task says what to do, in Zero's words.
+#[test]
+fn no_model_without_a_key_says_where_to_add_one() {
+    let error = json!({"code": -32603, "message": "Internal error: No models are available", "data": {"errorName": "CatalogNotReady"}});
+    let conversation = answered("session/resume", json!({"sessionId": "ses_1"}), error);
+    assert_eq!(notices(&conversation), [zerod::seatbelt::NO_OPENCODE_KEY]);
+    assert_eq!(conversation.error.as_deref(), Some(zerod::seatbelt::NO_OPENCODE_KEY));
+}
+
+/// A model OpenCode no longer offers says so, by name.
+#[test]
+fn a_model_that_is_gone_says_so() {
+    let error =
+        json!({"code": -32602, "message": "Invalid params: model not found: opencode-go/old-1", "data": {"modelId": "opencode-go/old-1"}});
+    let conversation =
+        answered("session/set_config_option", json!({"sessionId": "ses_1", "configId": "model", "value": "opencode-go/old-1"}), error);
+    let said = notices(&conversation);
+    assert!(said.len() == 1 && said[0].contains("opencode-go/old-1") && said[0].contains("isn't offered"), "{said:?}");
+}
+
+/// The same failure again (every start the page or a message asks for) is said once, not once per try.
+#[test]
+fn the_same_failure_is_said_once() {
+    let mut core = Core::new(Conversation::new("s1", Provider::Opencode, "/w"));
+    for _ in 0..3 {
+        core.report(zerod::seatbelt::NO_OPENCODE_KEY);
+    }
+    assert_eq!(notices(core.conversation()).len(), 1);
+    core.report("Something else");
+    core.report(zerod::seatbelt::NO_OPENCODE_KEY);
+    assert_eq!(notices(core.conversation()).len(), 3, "said again after something else");
+}
+
+/// Zero starts an OpenCode task only with a key it can give it: none, one still signing in, or another CLI's, is
+/// refused with where to add one.
+#[test]
+fn an_opencode_task_starts_only_with_an_opencode_key() {
+    use zerod::signins::{Kind, SignIn};
+    let key = SignIn {
+        id: "k".into(),
+        cli: Provider::Opencode,
+        kind: Kind::ApiKey,
+        label: "Go".into(),
+        plan: None,
+        variable: Some("OPENCODE_API_KEY".into()),
+        pending: false,
+    };
+    let check = zerod::seatbelt::opencode_key_check;
+    assert_eq!(check(None), Err(zerod::seatbelt::NO_OPENCODE_KEY.to_string()));
+    assert_eq!(check(Some(&key)), Ok(()));
+    assert!(check(Some(&SignIn { pending: true, ..key.clone() })).is_err());
+    assert!(check(Some(&SignIn { cli: Provider::Claude, ..key })).is_err());
+}

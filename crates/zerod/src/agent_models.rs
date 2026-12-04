@@ -10,10 +10,12 @@ use serde_json::{Value, json};
 use crate::daemon::Daemon;
 use crate::model::Provider;
 
-/// The models `provider` can be started with or switched to.
-pub async fn list(daemon: &Daemon, provider: Option<Provider>) -> Result<Value, String> {
+/// The models `provider` can be started with or switched to; OpenCode's for one of its accounts (`signin`, else its
+/// default) in the standalone.
+pub async fn list(daemon: &Daemon, provider: Option<Provider>, signin: Option<&str>) -> Result<Value, String> {
     match provider {
         Some(Provider::Codex) => Ok(codex(&codex_cache(daemon))),
+        Some(Provider::Opencode) if crate::seatbelt::armed() => Ok(opencode(&opencode_for(daemon, signin).await?)),
         Some(Provider::Opencode) => Ok(opencode(&opencode_said().await)),
         Some(Provider::Claude) => Err("Claude's models are claudeModels".into()),
         None => Err("Whose models? provider: codex or opencode".into()),
@@ -73,6 +75,44 @@ pub fn opencode(said: &str) -> Value {
         Some(json!({"id": id, "name": name, "provider": provider}))
     });
     Value::Array(models.collect())
+}
+
+/// What `opencode models` prints in Zero's own OpenCode folder with an account's key, the models that key opens: under
+/// the Auto profile, as what Auto tasks wrote in that folder runs in whatever reads it (seatbelt::opencode_run), with
+/// OpenCode's own server, never the user's background service. Read at most once a minute per account. No account: none.
+async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, String> {
+    static KEPT: Mutex<Option<std::collections::HashMap<String, (Instant, String)>>> = Mutex::new(None);
+    let signin = match signin {
+        Some(id) => daemon.signins.get(id).filter(|s| s.cli == Provider::Opencode),
+        None => daemon.signins.default_for(Provider::Opencode),
+    };
+    let Some(signin) = signin.filter(|s| crate::seatbelt::opencode_key_check(Some(s)).is_ok()) else { return Ok(String::new()) };
+    if let Some((at, said)) = KEPT.lock().unwrap().get_or_insert_default().get(&signin.id)
+        && at.elapsed() < Duration::from_secs(60)
+    {
+        return Ok(said.clone());
+    }
+    let Some((argv, env)) = crate::seatbelt::opencode_run(&["opencode", "models", "--standalone"], crate::model::Permissions::Auto)? else {
+        return Ok(String::new());
+    };
+    let key = daemon.signins.environment(&signin)?;
+    // In its own folder: where it starts is what the profile lets it write (CWD).
+    let home = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| home.clone()).unwrap_or_default();
+    let mut command = tokio::process::Command::new(&argv[0]);
+    command
+        .current_dir(home)
+        .args(&argv[1..])
+        .envs(env)
+        .envs(key)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let said = match tokio::time::timeout(Duration::from_secs(20), command.output()).await {
+        Ok(Ok(output)) => String::from_utf8_lossy(&output.stdout).into_owned(),
+        _ => String::new(),
+    };
+    KEPT.lock().unwrap().get_or_insert_default().insert(signin.id.clone(), (Instant::now(), said.clone()));
+    Ok(said)
 }
 
 /// What `opencode models` printed, through the login shell (where the user's PATH finds it): read at most once a

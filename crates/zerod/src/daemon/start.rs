@@ -509,7 +509,13 @@ impl Daemon {
                 true
             });
         }
-        let signin = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        let mut signin = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        // The standalone's OpenCode tasks: only on a key Zero keeps, the task's own or OpenCode's default (a migrated
+        // task has none of its own), never started without one: OpenCode would offer no model, at every try.
+        if conversation.provider == Provider::Opencode && crate::seatbelt::armed() {
+            signin = signin.or_else(|| self.signins.default_for(Provider::Opencode));
+            crate::seatbelt::opencode_key_check(signin.as_ref())?;
+        }
         // The standalone's Claude tasks: one that would reach the Keychain is refused once that's switched on (seatbelt.rs).
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;

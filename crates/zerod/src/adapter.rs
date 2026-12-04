@@ -71,8 +71,13 @@ impl Effects {
     }
 
     /// Something failed: a notice, and the error on the session until its next turn.
+    /// The same failure again, right after itself (a start tried again and again), is one notice.
     pub fn fail(&mut self, conversation: &Conversation, text: &str) {
-        self.notice(conversation, text, true);
+        let again =
+            matches!(conversation.items.last().map(|i| &i.kind), Some(ItemKind::Notice { text: said, error: true }) if said == text);
+        if !again {
+            self.notice(conversation, text, true);
+        }
         let status = if conversation.status == Status::Starting { Status::Idle } else { conversation.status };
         self.changes.push(Change::Status { status, turn: conversation.turn.clone(), error: Some(text.into()) });
     }
