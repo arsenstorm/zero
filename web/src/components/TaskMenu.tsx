@@ -106,7 +106,7 @@ export function Failed({ said, back, onClose }: { said: string | null; back?: Re
     <Dialog open={!!said} onOpenChange={(open) => !open && onClose()}>
       <DialogContent finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
         <DialogTitle>Something went wrong</DialogTitle>
-        <p role="alert" className="text-sm text-muted">
+        <p role="alert" className="text-sm text-muted [overflow-wrap:anywhere]">
           {said}
         </p>
         <div className="flex justify-end">

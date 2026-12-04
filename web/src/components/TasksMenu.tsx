@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useRef, useState } from "react";
 import type { Sort } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
@@ -21,6 +21,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
   const [archive, setArchive] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
   const running = rows.filter((r) => (r.own ?? r.state) !== "paused").map((r) => r.session);
   const paused = rows.filter((r) => (r.own ?? r.state) === "paused").map((r) => r.session);
   const settled = Object.entries(left).filter(([, l]) => l.settled);
@@ -68,12 +69,8 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
               <span className="ml-auto pl-4 text-muted tabular-nums">{things}</span>
             </DropdownMenuItem>
           )}
-          {/* Over the page, as the Mac's; a phone has no room for it, and opens the page. */}
-          <DropdownMenuItem onClick={() => setArchive(true)} className="max-md:hidden">
-            <Icon name="layers" />
-            Archived tasks
-          </DropdownMenuItem>
-          <DropdownMenuItem render={<Link to="/archived" />} className="md:hidden">
+          {/* One item: over the page, as the Mac's; a phone has no room for it, and opens the page. */}
+          <DropdownMenuItem onClick={() => (matchMedia("(min-width: 768px)").matches ? setArchive(true) : navigate({ to: "/archived" }))}>
             <Icon name="layers" />
             Archived tasks
           </DropdownMenuItem>
@@ -82,7 +79,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
       <Dialog open={!!failed} onOpenChange={(o) => !o && setFailed(null)}>
         <DialogContent finalFocus={trigger} className="w-[min(340px,calc(100vw-2rem))]">
           <DialogTitle>Something went wrong</DialogTitle>
-          <DialogDescription role="alert">Zero couldn't do that: {failed}</DialogDescription>
+          <DialogDescription role="alert" className="[overflow-wrap:anywhere]">Zero couldn't do that: {failed}</DialogDescription>
           <div className="flex justify-end">
             <DialogClose className={primary}>OK</DialogClose>
           </div>
