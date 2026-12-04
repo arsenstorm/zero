@@ -29,6 +29,10 @@ test("Option with a digit names a workspace by its place; no other key held", ()
   expect(workspaceDigit(key("⁄", "Digit1", { altKey: true, shiftKey: true }))).toBeNull();
   expect(workspaceDigit(key("1", "Digit1", { altKey: true, metaKey: true }))).toBeNull();
   expect(workspaceDigit(key("º", "Digit0", { altKey: true }))).toBeNull();
+  // In a field, a layout's own characters are typed (German ⌥5 is "["); "¡" still shows the workspace.
+  expect(workspaceDigit(key("[", "Digit5", { altKey: true }), true)).toBeNull();
+  expect(workspaceDigit(key("[", "Digit5", { altKey: true }))).toBe(4);
+  expect(workspaceDigit(key("¡", "Digit1", { altKey: true }), true)).toBe(0);
 });
 
 test("keys are written as the platform writes them", () => {

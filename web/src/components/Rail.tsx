@@ -37,17 +37,19 @@ export function Rail() {
   // A workspace picked: the task the user last had open in it, else New task (lib/places).
   const show = usePick();
 
-  // ⌥1 to ⌥9 show the first nine workspaces, even while typing, as the Mac's (lib/keys.ts: on a Mac only).
+  // ⌥1 to ⌥9 show the first nine workspaces, even while typing, as the Mac's (lib/keys.ts: on a Mac only;
+  // a character a layout types with ⌥ and a digit stays the field's).
   const showRef = useRef(show);
   showRef.current = show;
   useEffect(() => {
     if (!mac) return;
     const key = (e: KeyboardEvent) => {
-      const at = workspaceDigit(e);
-      if (at === null) return;
+      const at = workspaceDigit(e, !!(e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]"));
+      const to = at === null ? null : zero.state.workspaces[at];
+      // A place with no workspace: the key is not the rail's.
+      if (!to) return;
       e.preventDefault();
-      const to = zero.state.workspaces[at];
-      if (to) showRef.current(to.id);
+      showRef.current(to.id);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);

@@ -44,10 +44,13 @@ export const keys = {
 } satisfies Record<string, Shortcut>;
 
 // The workspace ⌥1 to ⌥9 shows (keys.workspace), from 0, or null: Option alone held, the digit by its key's place, as
-// with Option it types another character ("¡").
-export function workspaceDigit(e: Pressed): number | null {
+// with Option it types another character ("¡"). In a field (`typing`) the key stays the field's when that character
+// is one a layout has nowhere else: an ASCII one (a German keyboard's [ ] | { } are ⌥5 to ⌥9).
+export function workspaceDigit(e: Pressed, typing = false): number | null {
   const digit = /^Digit([1-9])$/.exec(e.code);
-  return digit && e.altKey && !(e.metaKey || e.ctrlKey || e.shiftKey) ? Number(digit[1]) - 1 : null;
+  if (!digit || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return null;
+  if (typing && /^[\x21-\x7e]$/.test(e.key)) return null;
+  return Number(digit[1]) - 1;
 }
 
 // The answer 1 to 9 picks (keys.pick), or null: no ⌘, Ctrl or Option held.

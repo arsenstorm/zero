@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { cloneElement, lazy, type ReactElement, type ReactNode, type RefObject, Suspense, useRef, useState } from "react";
+import { Children, cloneElement, lazy, type ReactElement, type ReactNode, type RefObject, Suspense, useRef, useState } from "react";
 import { copy } from "../lib/copy";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
@@ -47,12 +47,13 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
   );
 }
 
+// A Skeleton's walk can hand the row on as an array of one: the first child is cloned, as RowMenu reads it.
 /** The same menu on a task's row (the sidebar's, All tasks', a lead's workers): right-click, Shift+F10, a long press. */
 export function TaskRowMenu({ id, name, workers = 0, children }: { id: string; name: string; workers?: number; children: ReactElement }) {
   const dialogs = useTaskDialogs(id, name, workers);
   return (
     <>
-      <RowMenu items={dialogs.items}>{cloneElement(children, reads)}</RowMenu>
+      <RowMenu items={dialogs.items}>{cloneElement(Children.toArray(children)[0] as ReactElement, reads)}</RowMenu>
       {dialogs.shown}
     </>
   );

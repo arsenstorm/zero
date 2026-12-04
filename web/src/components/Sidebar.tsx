@@ -66,7 +66,8 @@ function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
   return null;
 }
 
-// What a row says under its name on a phone: what it handed the user, else where it is, else its state.
+// What a row says under its name on a phone: what it handed the user, else where it is, else its state. A lead in
+// trouble says what went wrong first (a phone has no hover for the icon's tip).
 const said = (seen: Seen | null) => seen?.needs || seen?.now || (seen ? stateTitle(seen.state) : "");
 
 
@@ -444,7 +445,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
             render={<Link to="/t/$id" params={{ id: lead.session }} />}
             className={`scroll-mt-5 scroll-mb-7 group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
           >
-            <Name name={lead.task} said={said(seen(lead.session))} />
+            <Name name={lead.task} said={((lead.own ?? lead.state) === "trouble" && lead.trouble) || said(seen(lead.session))} />
             {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 md:w-[18px] icons:hidden" />}
             <StateIcon state={shownState(lead)} why={plain(why(lead))} />
           </SidebarMenuButton>

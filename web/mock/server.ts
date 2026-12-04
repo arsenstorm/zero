@@ -342,11 +342,14 @@ function own(s: Session) {
 // Its workers and theirs, as board.rs gathers a lead's team.
 const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w.parent === lead).flatMap((w) => [w, ...team(w.id)]);
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
-function row(s: Session) {
+function row(s: Session): any {
   const mine = own(s);
   const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w), ...(w.next && { next: w.next }) }));
   const state = !s.paused && members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
+  // A failed turn puts its lead in trouble, with what went wrong (the board's `trouble`), unless it needs the user.
+  const failed = (s as any).failure?.message as string | undefined;
+  if (failed && state !== "needsYou") return { ...row({ ...s, failure: undefined } as Session), state: "trouble", own: "trouble", trouble: failed };
   return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: s.status !== "offline", state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
 }
 // Not running, last known Waiting: its row says Offline (Bar.swift `shown`).
