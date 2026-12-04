@@ -1,10 +1,11 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
 import { goesWith } from "../lib/board";
 import { copy, copyLater, titleLink } from "../lib/copy";
 import { capital } from "../lib/models";
-import { type BoardState, errorText, markWaits, nameOf, placeOf, useZero, zero } from "../lib/zero";
+import { bytes } from "../lib/details";
+import { type BoardState, errorText, markWaits, nameOf, placeOf, teamOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
@@ -291,6 +292,13 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const router = useRouter();
+  // What the task and its workers left running (zerod's left.rs), asked about as it's archived.
+  const all = useZero((s) => s.left);
+  const tasks = useZero((s) => s.tasks);
+  const left = asking.kind === "archive" ? [id, ...teamOf(tasks, id).map((t) => t.id)].flatMap((session) => (all?.[session]?.things.length ? [[session, all[session]] as const] : [])) : [];
+  const [stopLeft, setStopLeft] = useState(true);
+  // Opened on Cancel, as before the box was there: Return never ticks or archives unasked.
+  const cancel = useRef<HTMLButtonElement>(null);
   const moving = asking?.kind === "move" ? asking.to : null;
   const kind = asking?.kind;
 
@@ -314,7 +322,11 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
   function archive() {
     setAsking(null);
     const leaves = goesWith(router.state.location.pathname, id, zero.state.tasks);
-    zero.archive(id).catch((e) => zero.fail(`Zero couldn't archive it: ${errorText(e)}`));
+    // What it and its workers left running is stopped first, unless unticked (the Mac's ArchiveDialog).
+    const stopping = stopLeft ? left.map(([session]) => session) : [];
+    Promise.all(stopping.map((session) => zero.call("stopLeft", { session })))
+      .then(() => zero.archive(id))
+      .catch((e) => zero.fail(`Zero couldn't archive it: ${errorText(e)}`));
     if (leaves) navigate({ to: "/" });
   }
 
@@ -324,7 +336,7 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
 
       <Dialog open={kind === "archive" || kind === "restart" || kind === "move"} onOpenChange={close}>
         {/* Closed, the focus goes back to `back`: the menu item that opened it is gone. */}
-        <DialogContent finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
+        <DialogContent initialFocus={cancel} finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
           <div className="flex flex-col gap-1.5">
             {kind === "move" && moving ? (
               <>
@@ -349,13 +361,32 @@ export function TaskDialogs({ id, name, workers, back, asking, setAsking, fail }
               </>
             )}
           </div>
+          {left.length > 0 && (
+            <div className="flex flex-col gap-1.5 text-[13px]">
+              <label className="flex min-h-6 items-center gap-2">
+                <input type="checkbox" checked={stopLeft} onChange={(e) => setStopLeft(e.target.checked)} className="size-4 shrink-0 accent-knob" />
+                Stop what {left.length > 1 ? "they" : "it"} left running too
+              </label>
+              <ul className="flex flex-col gap-1 pl-6 text-[12px] text-muted">
+                {left.flatMap(([, l]) => l.things).map((t) => (
+                  <li key={t.id} className="flex items-center gap-1.5">
+                    <Icon name={t.kind === "process" ? "terminal" : t.kind === "simulator" ? "mobile" : "layers"} className="size-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate" title={t.name}>
+                      {t.name || "A process"}
+                    </span>
+                    {t.memory > 0 && <span className="shrink-0 tabular-nums">{bytes(t.memory)}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-sm text-red">
               Zero couldn't {kind === "move" ? "move it" : kind === "restart" ? "restart it" : "archive it"}: {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <DialogClose disabled={busy} className={button}>
+            <DialogClose ref={cancel} disabled={busy} className={button}>
               Cancel
             </DialogClose>
             <button
