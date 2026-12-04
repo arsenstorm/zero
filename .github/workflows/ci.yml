@@ -8,17 +8,19 @@ on:
 
 permissions: {}
 
-# The newest commit gets the result: a run still going, or waiting for a runner, gives way to the next push's. (Left
-# to finish on main, one run waiting for a Mac runner held every later commit's run pending.)
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# Each job has a queue of its own (below), not the run: on main a job under way finishes, and the newest push's waits
+# behind it, taking the place of any that waited before. So results keep coming while pushes come every minute (a
+# rule that cancelled the run under way never let one finish), and a job waiting for a Mac holds only Mac jobs (one
+# queue for the run once held every later commit's run pending for an hour).
 
 jobs:
   # Format, Clippy and the default suite, on Linux: its runners start at once, and zerod runs there too. What needs a
   # Mac (the seatbelt tests) is the standalone job's.
   zerod:
     name: zerod (Rust)
+    concurrency:
+      group: ${{ github.workflow }}-zerod-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -48,6 +50,9 @@ jobs:
   # inside a Zero task's own profile.
   standalone:
     name: zerod standalone (Rust)
+    concurrency:
+      group: ${{ github.workflow }}-standalone-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -72,6 +77,9 @@ jobs:
 
   site:
     name: Site, relay and extension (JavaScript)
+    concurrency:
+      group: ${{ github.workflow }}-site-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -111,6 +119,9 @@ jobs:
   # (biome.jsonc): its types and tests are its check.
   web:
     name: Web UI and account server (TypeScript)
+    concurrency:
+      group: ${{ github.workflow }}-web-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
