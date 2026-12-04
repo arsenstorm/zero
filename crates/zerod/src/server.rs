@@ -34,7 +34,7 @@ pub const VERSION: u64 = 1;
 
 /// The events this zerod sends that an earlier one didn't, as `hello` says them: a page that finds one named here
 /// reads on it and drops its timer for that. A new event's name goes here when it is first sent.
-pub const EVENTS: &[&str] = &["browsers"];
+pub const EVENTS: &[&str] = &["browsers", "summary"];
 
 #[derive(Deserialize)]
 struct Request {
@@ -139,6 +139,8 @@ struct Request {
     action: Option<String>,
     /// subscribe: no snapshots up front (a phone, on a slow link): each session's comes once it changes, or `recent`.
     lazy: Option<bool>,
+    /// subscribe: a task this connection never opened (`recent`) is told by its summary alone, when that changes.
+    summaries: Option<bool>,
     /// With the paired Macs' tasks, board rows and asks too (federation.rs): list, subscribe and inbox.
     macs: Option<bool>,
     /// start, spawn, placeInWorkspace: a workspace's id; saveWorkspace: the workspace itself.

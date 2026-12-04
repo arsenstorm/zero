@@ -228,6 +228,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             .is_some_and(|key| zerod.integrations.devices.list().iter().any(|d| &d.key == key && d.kind == crate::devices::Kind::Mac));
     // A lazy subscription's sessions as it has them, by seq: one fetched whole (`recent`) counts as sent.
     let known: Arc<Mutex<HashMap<String, u64>>> = Arc::default();
+    // The tasks this connection opened (`recent`) and hasn't left (`leave`).
+    let opened: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
     // The other Macs' sessions this client opened, by the seq it has (federation::serve).
     let open: Arc<Mutex<HashMap<String, u64>>> = Arc::default();
     let mut browser: Option<String> = None;
@@ -532,9 +534,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 tokio::task::JoinHandle::<()>::abort(&running)
             }
             known.lock().unwrap().clear();
+            opened.lock().unwrap().clear();
             let lazy = request.lazy.unwrap_or(false);
+            // A page that asks for it follows only the tasks it opened; the rest it hears of as a Mac's link does.
+            let quiet = (request.summaries == Some(true)).then(|| opened.clone());
             let events = zerod.daemon.subscribe();
-            subscription = Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone())));
+            subscription = Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone(), quiet)));
             let macs = request.macs == Some(true);
             if macs {
                 open.lock().unwrap().clear();
@@ -638,6 +643,21 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 Err(error) => json!({"id": request.id, "ok": false, "error": error}),
             });
             continue;
+        }
+        // A page left a task: it follows it no longer (a summary again, for a subscriber that asked for those).
+        if request.op == "leave" {
+            if let Some(session) = &request.session {
+                opened.lock().unwrap().remove(session);
+                known.lock().unwrap().remove(session);
+            }
+            let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+            continue;
+        }
+        // A task opened: followed from here on by a subscriber that hears only summaries of the rest.
+        if request.op == "recent"
+            && let Some(session) = &request.session
+        {
+            opened.lock().unwrap().insert(session.clone());
         }
         // Another Mac whose clients stopped watching this one's tasks: its subscription and inbox stop.
         if request.op == "unsubscribe" {
@@ -827,8 +847,11 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
 // snapshot are skipped.
 async fn subscribe(
     daemon: Arc<Daemon>, mut events: broadcast::Receiver<crate::model::Event>, out: mpsc::UnboundedSender<Value>, lazy: bool,
-    summaries: bool, known: Arc<Mutex<HashMap<String, u64>>>,
+    summaries: bool, known: Arc<Mutex<HashMap<String, u64>>>, quiet: Option<Arc<Mutex<std::collections::HashSet<String>>>>,
 ) {
+    // Told by its summary alone: any task not known yet, for a Mac's link; for a page that asked (`quiet`), one it
+    // never opened.
+    let summarized_only = |session: &str| summaries || quiet.as_ref().is_some_and(|opened| !opened.lock().unwrap().contains(session));
     // A Mac's link (`summaries`): a task it didn't open goes as its summary, and only when that changed (not its seq),
     // so a reply streaming on this Mac isn't sent word by word to a Mac that shows only the task's row.
     let mut summarized: HashMap<String, Value> = HashMap::new();
@@ -873,7 +896,7 @@ async fn subscribe(
                     out.send(json!({"event": "change", "session": event.session, "seq": event.seq, "change": event.change})).is_ok()
                 }
                 _ => match daemon.session(&event.session) {
-                    Ok(session) if summaries => summary(&session),
+                    Ok(session) if summarized_only(&event.session) => summary(&session),
                     Ok(session) => snapshot(&session),
                     Err(_) => true,
                 },
@@ -888,10 +911,12 @@ async fn subscribe(
                     .into_iter()
                     .filter(|s| match known.lock().unwrap().get(&s.id()) {
                         Some(&seq) => s.seq() != seq,
-                        None => !lazy || summaries,
+                        None => !lazy || summaries || quiet.is_some(),
                     })
                     .collect();
-                behind.iter().all(|s| if summaries && known_seq(&known, &s.id()).is_none() { summary(s) } else { snapshot(s) })
+                behind
+                    .iter()
+                    .all(|s| if summarized_only(&s.id()) && known_seq(&known, &s.id()).is_none() { summary(s) } else { snapshot(s) })
             }
             Err(broadcast::error::RecvError::Closed) => return,
         };

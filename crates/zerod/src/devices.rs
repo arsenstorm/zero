@@ -452,6 +452,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("rewindPreview", Watch),
     ("branchNow", Watch),
     ("subscribe", Watch),
+    ("leave", Watch),
     ("unsubscribe", Watch),
     ("inbox", Watch),
     ("asks", Watch),

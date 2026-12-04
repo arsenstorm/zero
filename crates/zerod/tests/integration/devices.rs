@@ -597,3 +597,70 @@ async fn a_watch_device_sees_no_command_lines_nor_run_output() {
         assert!(!line.replace(r#""command":"printf s3cret-out""#, "").contains("s3cret"), "{line}");
     }
 }
+
+/// A page that asks for `summaries` hears of a task it never opened by its summary alone (its row: name, status), and
+/// only when that changes: never the task's whole conversation and then every word it streams, for good. A task it
+/// opens (`recent`) it follows as before, change by change; and one it leaves (`leave`) is a summary again.
+#[tokio::test]
+async fn a_page_follows_the_tasks_it_opened_and_hears_only_a_summary_of_the_rest() {
+    let (socket, _, _, daemon) = serve_at(temp_dir("devices-summaries")).await;
+    add(&socket, "cGFnZQ==", "work").await;
+    let mut page = Client::device(&socket, "cGFnZQ==").await;
+    page.call(json!({"op": "subscribe", "lazy": true, "summaries": true})).await.unwrap();
+    let cwd = socket.parent().unwrap().to_str().unwrap().to_string();
+    let id = daemon.start(zerod::model::Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(cwd), ..Default::default() }).unwrap();
+    let session = daemon.session(&id).unwrap();
+    let says = |n: usize| {
+        let item = zerod::model::Item {
+            at: None,
+            id: format!("said-{n}"),
+            turn: None,
+            kind: zerod::model::ItemKind::Agent { text: format!("word {n}"), final_answer: false },
+            status: zerod::model::ItemStatus::Done,
+        };
+        session.change(zerod::model::Change::Item { item })
+    };
+    // Its events for a moment: the op that ends the wait is answered after everything sent before it.
+    async fn heard(page: &mut Client) -> Vec<Value> {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let from = page.seen.len();
+        page.call(json!({"op": "hello"})).await.unwrap();
+        page.seen[from..].iter().map(|line| serde_json::from_str::<Value>(line).unwrap()).filter(|m| m["event"].is_string()).collect()
+    }
+    let of = |events: &[Value], kind: &str| {
+        events.iter().filter(|e| e["event"] == kind && (e["session"] == id.as_str() || e["conversation"]["id"] == id.as_str())).count()
+    };
+
+    for n in 0..5 {
+        says(n)
+    }
+    let events = heard(&mut page).await;
+    assert_eq!((of(&events, "session"), of(&events, "change")), (0, 0), "a task it never opened: no conversation, no words: {events:?}");
+    assert!(of(&events, "summary") >= 1, "its summary, for the row: {events:?}");
+    let summary = events.iter().find(|e| e["event"] == "summary").unwrap();
+    assert_eq!(summary["conversation"]["items"], json!([]), "a summary carries no items: {summary}");
+
+    // Opened, it is followed: the conversation once, then each change.
+    page.call(json!({"op": "recent", "session": id})).await.unwrap();
+    says(5);
+    let events = heard(&mut page).await;
+    assert_eq!((of(&events, "session"), of(&events, "summary")), (1, 0), "its conversation, at its next change: {events:?}");
+    says(6);
+    let events = heard(&mut page).await;
+    assert_eq!((of(&events, "session"), of(&events, "change")), (0, 1), "then each change: {events:?}");
+
+    // Left, it is a row again.
+    page.call(json!({"op": "leave", "session": id})).await.unwrap();
+    for n in 7..12 {
+        says(n)
+    }
+    let events = heard(&mut page).await;
+    assert_eq!((of(&events, "session"), of(&events, "change")), (0, 0), "left: no more of its words: {events:?}");
+
+    // A subscriber that doesn't ask for summaries is fed as before: the conversation at its first change.
+    let mut old = Client::device(&socket, "cGFnZQ==").await;
+    old.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
+    says(12);
+    let events = heard(&mut old).await;
+    assert_eq!(of(&events, "session"), 1, "as before for one that didn't ask: {events:?}");
+}
