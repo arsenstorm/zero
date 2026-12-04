@@ -20,9 +20,9 @@ fn main() {
             let said =
                 format!("{} has no index.html: build the web UI first (`cd web && bun run build`), or run `make beta`", dist.display());
             if std::env::var("PROFILE").as_deref() == Ok("release") {
-                panic!("zero-beta: {said}");
+                panic!("zerod: {said}");
             }
-            println!("cargo:warning=zero-beta embeds no web UI: {said}");
+            println!("cargo:warning=zerod embeds no web UI: {said}");
         }
         collect(&dist, &mut files);
     }

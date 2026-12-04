@@ -408,7 +408,7 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
 
     let refused = start(Some("wss://beta-relay.withzero.dev"), std::process::Stdio::piped()).wait_with_output().await.unwrap();
     assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("zero-beta reaches only"), "{refused:?}");
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("zerod reaches only"), "{refused:?}");
 }
 
 /// However its relay is changed (setRelay, adoptTunnel: the app's, never a device's), the standalone dials only a relay

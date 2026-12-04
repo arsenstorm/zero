@@ -536,7 +536,7 @@ pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -
 /// Whether the standalone may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
 /// the relay has more than one name (its workers.dev one, and the beta-relay one it replaced): none of those.
 pub fn beta_relay(relay: &str) -> Result<(), String> {
-    let refused = || format!("zero-beta reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{BETA_RELAY}");
+    let refused = || format!("zerod reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{BETA_RELAY}");
     let relay = relay.trim().trim_end_matches('/');
     let local = |authority: &str| {
         let host = match authority.strip_prefix('[') {

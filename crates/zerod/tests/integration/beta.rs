@@ -3343,7 +3343,7 @@ pub(crate) mod isolated {
         for relay in ["wss://beta-relay.withzero.dev", "wss://example.com", "ws://10.0.0.2:8080"] {
             let other = zerod::tunnel::Invite { relay: relay.into(), mac: "m".into(), key: [9; 32], code: "123456".into() }.link();
             let answer = local.call("pairWith", json!({"args": {"link": other, "level": "work"}})).await;
-            assert!(answer["error"].as_str().unwrap_or_default().contains("zero-beta"), "{relay}: {answer}");
+            assert!(answer["error"].as_str().unwrap_or_default().contains("zerod reaches only"), "{relay}: {answer}");
         }
         let status = local.call("tunnel", json!({})).await;
         assert_eq!(status["result"], json!({"pairings": []}), "only the pending pairings, nothing of the keys: {status}");
