@@ -59,11 +59,11 @@ pub struct Claude {
 /// summary. Off for Zero's runs only, on top of the user's own settings.
 pub const NO_IDLE_COMPACTION: &str = r#"{"idleCompaction":false}"#;
 /// The standalone's: the plugin `zero@zero` off too, as its MCP server is the user's Zero's (beta::tools).
-const BETA_SETTINGS: &str = r#"{"idleCompaction":false,"enabledPlugins":{"zero@zero":false}}"#;
+const OWN_TOOLS_SETTINGS: &str = r#"{"idleCompaction":false,"enabledPlugins":{"zero@zero":false}}"#;
 
 /// The settings Zero's Claude runs take, with the standalone's own tools or without.
 pub fn settings(tools: Option<&Tools>) -> &'static str {
-    if tools.is_some() { BETA_SETTINGS } else { NO_IDLE_COMPACTION }
+    if tools.is_some() { OWN_TOOLS_SETTINGS } else { NO_IDLE_COMPACTION }
 }
 
 /// The standalone's own Zero tools, for a terminal run's arguments: its skills' plugin folder and its MCP server alone.
