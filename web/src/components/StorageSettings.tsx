@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { bytes } from "../lib/details";
 import { amount, byProject, clearConfirm, kindNames, removeConfirm, type Storage, type StorageKind, type Worktree, type Worktrees } from "../lib/storage";
+import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
 import { Frame, Row, Section } from "./Settings";
@@ -68,9 +69,25 @@ function OnlyThere({ what }: { what: string }) {
   return <p className="text-[13px] text-muted">{what}</p>;
 }
 
+// The bones in the rows' own shape: each kind's line as zerod says it (storage.rs), and a Clear where it has one, so a
+// narrow page wraps the sample as it wraps what lands.
+const sampleWhy: Record<string, string> = {
+  transcripts: "Active tasks use them",
+  archived: "You delete an archived task from the archive",
+  snapshots: "Active tasks rewind with them, or another Zero on this machine made them",
+  uploads: "An active task uses them, or they are less than one hour old",
+  media: "An active task uses them, or they are less than one hour old",
+  logs: "Active tasks write them, or Zero wrote them in the last week",
+};
 const sampleStorage: Storage = {
   walking: false,
-  kinds: Object.keys(kindNames).map((kind) => ({ kind, count: 1, size: 1 << 20, clear: null, keeps: { count: 1, size: 1 << 20, why: "Active tasks use them" } })),
+  kinds: Object.keys(kindNames).map((kind) => ({
+    kind,
+    count: 1,
+    size: 100 << 20,
+    clear: kind === "transcripts" || kind === "archived" ? null : { count: 1, size: 1 << 20 },
+    keeps: { count: 1, size: 1 << 20, why: sampleWhy[kind] },
+  })),
 };
 
 // Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
@@ -111,10 +128,20 @@ export function StorageSettings() {
   );
 }
 
-const sampleWorktrees: Worktrees = {
-  walking: false,
-  worktrees: [1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "An active task uses it" })),
-};
+// The rows of the last read, kept in this browser as they were (as the sidebar keeps its workspace's name): a narrow
+// page wraps the bones as it wraps what lands, so what loads lands where the bones were.
+const shapeOf = (list: Worktree[]) => JSON.stringify(list.map((w) => ({ ...w, tasks: [] })));
+const firstShape = shapeOf([1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "An active task uses it" })));
+function sampleWorktrees(shape: string): Worktrees {
+  const read = (kept: string) => JSON.parse(kept) as Worktree[];
+  let rows: Worktree[];
+  try {
+    rows = read(shape);
+  } catch {
+    rows = read(firstShape);
+  }
+  return { walking: false, worktrees: rows };
+}
 
 const state = "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted";
 
@@ -126,10 +153,11 @@ export function WorktreesSettings() {
   const remove = (w: Worktree) =>
     change((d) => ({ ...d, worktrees: d.worktrees.filter((o) => o.path !== w.path) }), zero.call("worktreeRemove", { path: w.path, force: w.force || w.unpushed === null }), "Zero couldn't remove it");
   const shown = data && (data.worktrees.length || !data.walking) ? data : undefined;
+  const shape = useShape("worktrees", shown && shown.worktrees.length ? shapeOf(shown.worktrees) : null, firstShape);
   return (
     <Frame title="Worktrees" error={error}>
       {relayed && <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />}
-      <Skeleton data={shown} sample={sampleWorktrees} label="Finding the worktrees">
+      <Skeleton data={shown} sample={sampleWorktrees(shape)} label="Finding the worktrees">
         {(d) =>
           d.worktrees.length ? (
             <div className="flex flex-col gap-8">
