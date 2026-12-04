@@ -861,7 +861,8 @@ function SignedIn({
       )}
       <Section title="Account">
         <Row title={email} detail="Signed in">
-          <span className="flex shrink-0 gap-2">
+          {/* Under the e-mail on a phone: beside it, the e-mail is cut to a few letters. */}
+          <span className="flex shrink-0 gap-2 max-md:basis-full max-md:pt-1.5">
             <button type="button" onClick={() => setAsk("email")} className={control}>
               Change e-mail
             </button>
@@ -1070,9 +1071,12 @@ function FormDialog({
   run: (values: Record<string, string>) => void;
   onClose: () => void;
 }) {
+  // What had focus as this opened (the row's button): read before the first field takes it (autoFocus), which the
+  // dialog would otherwise take for the opener, and lose focus to the page on closing.
+  const opener = useRef(typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+      <DialogContent finalFocus={opener} className="w-[min(400px,calc(100vw-2rem))]">
         <form
           onSubmit={(e) => {
             e.preventDefault();
