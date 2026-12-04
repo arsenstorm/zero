@@ -460,9 +460,31 @@ test("a finished ask removed from the Inbox goes at once; refused, it comes back
 });
 
 test("a link gone is tried again quickly, then less often, up to a minute: never every few seconds for good", () => {
-  expect([0, 1, 2, 3].map(backoff)).toEqual([500, 1000, 2000, 4000]);
+  expect([0, 1, 2, 3].map((n) => backoff(n))).toEqual([500, 1000, 2000, 4000]);
   expect(backoff(7)).toBe(60_000);
   expect(backoff(40)).toBe(60_000);
+  // zerod's own page, not the relay: at most 5 s.
+  expect([0, 3, 4, 40].map((n) => backoff(n, false))).toEqual([500, 4000, 5000, 5000]);
+});
+
+// C-6: a try after one that failed keeps "offline", so Reconnecting… holds between the two.
+test("a try after a failed one stays offline until the link is in", () => {
+  const z = zero as unknown as { open: () => Promise<void>; close: () => void; relay: boolean; url: () => string };
+  const real = globalThis.WebSocket;
+  z.url = () => "ws://zerod";
+  globalThis.WebSocket = class {
+    close() {}
+  } as never;
+  truth({ status: "offline", tries: 2 });
+  z.relay = false;
+  z.open().catch(() => {});
+  expect(zero.state.status).toBe("offline");
+  truth({ status: "ready" });
+  z.open().catch(() => {});
+  expect(zero.state.status).toBe("connecting");
+  z.close();
+  delete (z as { url?: unknown }).url;
+  globalThis.WebSocket = real;
 });
 
 test("the link counts as lost only past a blip's few tries, and never once in", () => {
@@ -539,4 +561,33 @@ test("a relay limit is the lost line at once, never Join again, and goes when th
   expect(zero.state.limited?.text).toBe(limited.text);
   hear({ event: "limited", text: "2 phones at once at most" });
   expect(zero.state.limited).toBeNull();
+});
+
+// C-1: the page's parts ask as they mount; one read each goes out. A change sent between makes the next read new.
+test("signIns, settings and projectFolders asked together go out once each; after a change, anew", async () => {
+  const z = zero as unknown as { call?: unknown; request?: unknown; socket: unknown; proved: boolean; receive: (line: string) => void };
+  delete z.call;
+  delete z.request;
+  const sent: string[] = [];
+  const ids: number[] = [];
+  z.socket = { readyState: WebSocket.OPEN, send: (line: string) => (sent.push(JSON.parse(line).op), ids.push(JSON.parse(line).id)) };
+  z.proved = true;
+  const answer = () => ids.splice(0).forEach((id) => z.receive(JSON.stringify({ id, ok: true, result: null })));
+  const all = [zero.signIns(), zero.signIns(), zero.signIns(), zero.loadSettings(), zero.loadSettings(), zero.projectFolders(), zero.projectFolders()];
+  zero.call("recent", { session: "s1" }).catch(() => {});
+  all.push(zero.signIns());
+  answer();
+  await Promise.all(all);
+  expect(sent).toEqual(["signIns", "settings", "projectFolders", "recent"]);
+  sent.length = 0;
+  const before = zero.loadSettings();
+  zero.call("configure", { theme: "dark" }).catch(() => {});
+  const after = zero.loadSettings();
+  const event = zero.signIns(true);
+  const joined = zero.signIns();
+  answer();
+  await Promise.all([before, after, event, joined]);
+  expect(sent).toEqual(["settings", "configure", "settings", "signIns"]);
+  z.socket = null;
+  z.proved = false;
 });

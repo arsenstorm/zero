@@ -433,7 +433,13 @@ export const linkLost = (s: Pick<State, "status" | "tries" | "limited">) => s.st
 // may be the way back. The user picks it, and a join replaces the pairing only once it is in.
 export const joinAgain = (s: Pick<State, "status" | "tries" | "relayed" | "refused" | "limited">) =>
   linkLost(s) && !s.limited && (!!s.relayed || !!s.refused) && /^console\.withzero\.dev$/.test(location.hostname);
-export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
+// Reads the page's parts ask for as they mount, one in flight each (C-1: `signIns` three times on one load).
+const shared = new Set(["signIns", "settings", "projectFolders"]);
+// Ops that change nothing: sent, they leave the shared reads in flight to join. Any other forgets them.
+const quiet = new Set([...shared, "hello", "subscribe", "list", "workspaces", "board", "inbox", "recent", "items", "outline", "image", "branchNow", "browsers", "openTargets", "mcpServers", "following", "later", "loops", "devices", "memory", "seen"]);
+
+// On zerod's own page a try costs nothing, so at most 5 s apart (C-7); through the relay, up to a minute.
+export const backoff = (tries: number, relayed = true) => Math.min(relayed ? 60_000 : 5_000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
 // item, a workspace, a loop) is drawn when the page gives its id; without one, its place is zerod's to give.
@@ -759,7 +765,7 @@ class Zero {
   private tryLater() {
     const limited = this.truth.limited && this.truth.limited.until > Date.now() ? this.truth.limited : null;
     this.set({ status: "offline", tries: ++this.retries, limited });
-    this.retry = setTimeout(() => this.connect(), limited ? limited.until - Date.now() : backoff(this.retries - 1));
+    this.retry = setTimeout(() => this.connect(), limited ? limited.until - Date.now() : backoff(this.retries - 1, this.relay));
   }
 
   // The code `zerod serve` printed, given with this browser's new public key: from now on it proves that key.
@@ -787,7 +793,8 @@ class Zero {
   private open(): Promise<void> {
     this.close();
     this.proved = false;
-    if (this.truth.status !== "pairing") this.set({ status: "connecting" });
+    // A try after one that failed stays "offline": Reconnecting… holds between tries until the link is back or lost (C-6).
+    if (this.truth.status !== "pairing" && this.truth.status !== "offline") this.set({ status: "connecting" });
     const socket = this.relay ? (new RemoteSocket() as unknown as WebSocket) : new WebSocket(this.url());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
@@ -935,13 +942,28 @@ class Zero {
     return !at || (await at) === id;
   }
 
-  // An op for zerod; one whose outcome is known (guessed) shows it at once.
+  // An op for zerod; one whose outcome is known (guessed) shows it at once. A shared read with no fields joins the one
+  // in flight: the page's parts asking as they mount get one answer.
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
+    if (shared.has(op) && !Object.keys(fields).length) return this.read(op);
     const change = guessed[op]?.(fields);
     return change ? this.guess(change, this.request(op, fields), !rough.has(op)) : this.request(op, fields);
   }
 
+  // Shared reads in flight, by op. An op that may change something forgets them: a read asked after it is sent anew.
+  private reads = new Map<string, Promise<unknown>>();
+  private read(op: string, fresh = false) {
+    const going = this.reads.get(op);
+    if (going && !fresh) return going;
+    const read = this.request(op);
+    this.reads.set(op, read);
+    const done = () => void (this.reads.get(op) === read && this.reads.delete(op));
+    read.then(done, done);
+    return read;
+  }
+
   request(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
+    if (!quiet.has(op)) this.reads.clear();
     const socket = this.socket;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
     if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) return Promise.reject(new Error("Not connected to Zero"));
@@ -1023,7 +1045,7 @@ class Zero {
       }
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        return void (this.truth.accounts && this.signIns().catch(() => {}));
+        return void (this.truth.accounts && this.signIns(true).catch(() => {}));
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
         return void (this.truth.later && this.laterList().catch(() => {}));
@@ -1427,7 +1449,9 @@ class Zero {
   // The branch a task's folder is on now, which may not be the one it began on (zerod's branchNow, c2a09bef). Null off a
   // repository or on no branch, and from a zerod without the op or one that refuses: nothing to offer, nothing said.
   branchNow = (session: string) => this.call("branchNow", { session }).then((a) => (a as { branch?: string | null } | null)?.branch || null, () => null);
-  signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });
+  // `fresh`: after zerod said they changed, not joining a read sent before.
+  signIns = async (fresh = false) =>
+    this.set({ accounts: accountsOf((await (fresh ? this.read("signIns", true) : this.call("signIns"))) as Partial<Accounts>) });
   // Signing an account in by its CLI's own flow, run by zerod: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
   // zerod: none of these answers carries it.
