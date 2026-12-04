@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { cameBack } from "../lib/came-back";
 import { capital, guessName } from "../lib/models";
 import { fenced } from "../lib/parity";
 import { accountsOf, limited, type Usage } from "../lib/rail";
@@ -85,10 +86,11 @@ const openCode = [
 ];
 
 // How an account is added: Claude Code's /login (as the Mac's Sign in with Claude), its year-long setup-token, Codex's
-// device code, or a key (for OpenCode, which provider's).
-type Flow = "login" | "token" | "codex";
+// own browser sign-in (Sign in with ChatGPT) or its device code, or a key (for OpenCode, which provider's).
+type Flow = "login" | "token" | "chatgpt" | "codex";
 type Way =
-  | { flow: Flow }
+  // `tab`: ChatGPT's page's tab, opened on the click (a tab opened after zerod answers is a blocked pop-up).
+  | { flow: Flow; tab?: Window | null }
   | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
 
 // Why a key can't be typed here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
@@ -337,20 +339,26 @@ function AddCard({
     null
   );
   const [agent, setAgent] = useState<Provider>("claude");
-  const key = keyed[agent];
+  const other = second[agent];
   const login = signInOf(relayed)[agent];
-  const pickKey = useCallback(() => {
-    const way = keyed[agent];
+  const pickOther = useCallback(() => {
+    const way = second[agent];
     if (way) {
       setPicked({ cli: agent, way });
     }
   }, [agent]);
   const pickLogin = useCallback(() => {
     const way = signInOf(relayed)[agent];
-    if (way) {
+    if (way?.flow === "chatgpt") {
+      setPicked({
+        cli: agent,
+        way: { ...way, tab: window.open("", "_blank") },
+      });
+    } else if (way) {
       setPicked({ cli: agent, way });
     }
   }, [agent, relayed]);
+  const typed = other?.flow === "key" && relayed;
   return (
     // A way's own form has its Cancel, which also ends a sign-in under way.
     <Sheet
@@ -388,15 +396,15 @@ function AddCard({
           </div>
           {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
           <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
-            {key ? (
+            {other ? (
               <button
                 className={login ? button : primary}
-                disabled={relayed}
-                onClick={pickKey}
-                title={relayed ? relayedKey : undefined}
+                disabled={typed}
+                onClick={pickOther}
+                title={typed ? relayedKey : undefined}
                 type="button"
               >
-                Use an API key
+                {other.flow === "key" ? "Use an API key" : "Use a device code"}
               </button>
             ) : null}
             {login ? (
@@ -411,13 +419,15 @@ function AddCard({
   );
 }
 
-// The ways an account is added, by agent: its own sign-in (Claude's /login only on zerod's own page), and a key.
+// The ways an account is added, by agent: its own sign-in (Claude's /login only on zerod's own page), and a second
+// way: a key, or Codex's device code (for an account its browser sign-in can't reach).
 const signInOf = (relayed?: boolean): Partial<Record<Provider, Way>> => ({
   claude: { flow: relayed ? "token" : "login" },
-  codex: { flow: "codex" },
+  codex: { flow: "chatgpt" },
 });
-const keyed: Partial<Record<Provider, Way>> = {
+const second: Partial<Record<Provider, Way>> = {
   claude: { flow: "key", cli: "claude" },
+  codex: { flow: "codex" },
   opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
 };
 
@@ -1158,7 +1168,7 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   if (way.flow === "key") {
     return <KeyForm cli={way.cli} onClose={onClose} provider={way.provider} />;
   }
-  return <SignInFlow flow={way.flow} onClose={onClose} />;
+  return <SignInFlow flow={way.flow} onClose={onClose} tab={way.tab} />;
 }
 
 // Claude Code's /login or setup-token, or Codex's device code, run by zerod (the last two under the name typed
@@ -1170,6 +1180,8 @@ const flowSays: Record<Flow, string> = {
     "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it.",
   token:
     "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it.",
+  chatgpt:
+    "ChatGPT's sign-in page opens in a new tab; the account shows here once you're in. Codex keeps it on Zero's machine.",
   codex:
     "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it.",
 };
@@ -1212,8 +1224,21 @@ function FlowState({
   );
 }
 
-function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
-  const claude = flow !== "codex";
+function SignInFlow({
+  flow,
+  onClose,
+  tab: opened,
+}: {
+  flow: Flow;
+  onClose: () => void;
+  tab?: Window | null;
+}) {
+  const claude = flow === "login" || flow === "token";
+  const browser = flow === "chatgpt";
+  const tab = useRef<Window | null>(opened ?? null);
+  // Back on this tab with the sign-in still open (cameBack): the address box is offered, and opened on a click.
+  const [lost, setLost] = useState(false);
+  const [pasting, setPasting] = useState(false);
   const [label, setLabel] = useState("");
   const [started, setStarted] = useState<Started | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -1259,16 +1284,33 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     setCode("");
     setSent(false);
     setRefused(null);
+    setLost(false);
+    setPasting(false);
     const stale = () => closed.current || begun.current !== attempt;
     const name = named();
     const begin = () => {
       if (flow === "login") {
         return zero.claudeSignIn(name);
       }
+      if (flow === "chatgpt") {
+        return zero.codexSignIn(name);
+      }
       return flow === "token" ? zero.claudeToken(name) : zero.codexDevice(name);
+    };
+    // ChatGPT's page goes in the tab opened on the click, cut off from this one; none to show, it closes.
+    const show = (page: string | null) => {
+      const its = tab.current;
+      tab.current = null;
+      if (its && page && !stale()) {
+        its.opener = null;
+        its.location.href = page;
+      } else {
+        its?.close();
+      }
     };
     begin()
       .then(async (answer) => {
+        show(answer.page);
         if (stale()) {
           try {
             await zero.deleteSignIn(answer.id);
@@ -1281,14 +1323,13 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         await zero.signIns();
         setStarted(answer);
         if (!answer.page) {
-          setProblem(
-            flow === "codex"
-              ? "Codex didn't show its sign-in page and code."
-              : "Claude Code didn't show its sign-in page."
-          );
+          setProblem(noPage[flow]);
         }
       })
-      .catch((e: Error) => !stale() && setProblem(e.message));
+      .catch((e: Error) => {
+        show(null);
+        return !stale() && setProblem(e.message);
+      });
   }, [flow, attempt]);
 
   // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
@@ -1311,7 +1352,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       setSending(true);
       setRefused(null);
       try {
-        await zero.signInCode(started.id, code.trim());
+        await (browser
+          ? zero.codexCallback(code.trim())
+          : zero.signInCode(started.id, code.trim()));
         setSent(true);
       } catch (error) {
         setRefused(errorText(error));
@@ -1319,7 +1362,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         setSending(false);
       }
     },
-    [started, code]
+    [started, code, browser]
   );
 
   const copy = useCallback(async () => {
@@ -1340,13 +1383,30 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const beginFirst = useCallback(() => setAttempt(1), []);
   const retry = useCallback(() => {
     drop();
+    if (browser) {
+      tab.current = window.open("", "_blank");
+    }
     setAttempt((was) => was + 1);
-  }, [drop]);
+  }, [drop, browser]);
+  const paste = useCallback(() => setPasting(true), []);
 
   const name = claude ? "Claude" : "ChatGPT";
   // The sign-in page while the user is still to sign in there.
   const waiting = failed || done ? undefined : started?.page;
   const naming = attempt === 0;
+  useEffect(
+    () =>
+      browser && waiting
+        ? cameBack(document, window, 4000, () => setLost(true))
+        : undefined,
+    [browser, waiting]
+  );
+  // Signed in with ChatGPT: done, as the Mac's sheet, which closes once the account is listed.
+  useEffect(() => {
+    if (browser && done) {
+      onClose();
+    }
+  }, [browser, done, onClose]);
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -1370,7 +1430,20 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
           started={!!started}
         />
       )}
-      {started && waiting ? (
+      {started && waiting && browser ? (
+        <OnItsPage lost={lost} page={waiting} paste={paste} pasting={pasting}>
+          <CodeToPaste
+            code={code}
+            flow={flow}
+            refused={refused}
+            send={send}
+            sending={sending}
+            sent={sent}
+            setCode={setCode}
+          />
+        </OnItsPage>
+      ) : null}
+      {started && waiting && !browser ? (
         <ol className="flex flex-col gap-4 text-sm">
           <PageStep flow={flow} name={name} page={waiting} />
           {flow === "codex" ? (
@@ -1397,6 +1470,59 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         retry={retry}
       />
     </>
+  );
+}
+
+// A sign-in whose CLI showed no page.
+const noPage: Record<Flow, string> = {
+  login: "Claude Code didn't show its sign-in page.",
+  token: "Claude Code didn't show its sign-in page.",
+  chatgpt: "Codex didn't show its sign-in page.",
+  codex: "Codex didn't show its sign-in page and code.",
+};
+
+// Codex's browser sign-in under way, as the Mac's: its page in a new tab, with Open it again. Only once the user is
+// back here with nothing done, one quiet line, which opens the box for the address the page ended on (a browser on
+// another machine: the page ends on Zero's machine's localhost, which it can't reach). Its line's place is kept.
+function OnItsPage({
+  page,
+  lost,
+  pasting,
+  paste,
+  children,
+}: {
+  page: string;
+  lost: boolean;
+  pasting: boolean;
+  paste: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <p
+        className="text-muted flex flex-wrap items-center gap-x-2"
+        role="status"
+      >
+        <Icon className="size-3.5 animate-spin" name="loader" />
+        Finish signing in on ChatGPT's page.
+        <Anchor className={link} href={page}>
+          Open it again
+        </Anchor>
+      </p>
+      {pasting ? (
+        <ol>{children}</ol>
+      ) : (
+        <button
+          aria-hidden={lost ? undefined : true}
+          className={`text-muted hover:text-ink self-start text-left transition-colors duration-150 ${lost ? "" : "invisible"}`}
+          onClick={paste}
+          tabIndex={lost ? undefined : -1}
+          type="button"
+        >
+          The sign-in page didn't load?
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1509,7 +1635,15 @@ function CodeToType({
   );
 }
 
-// Step 2 for Claude: the code its page shows, pasted here and sent to the CLI.
+const pasteSays: Record<Flow, string> = {
+  login: "2. If Claude's page shows a code, paste it here.",
+  token: "2. Paste the code Claude shows.",
+  chatgpt: "Paste the address the sign-in page ended on.",
+  codex: "",
+};
+
+// Step 2 for Claude: the code its page shows, pasted here and sent to the CLI. For ChatGPT's, the address its page
+// ended on, for zerod to hand to Codex.
 function CodeToPaste({
   flow,
   code,
@@ -1535,9 +1669,7 @@ function CodeToPaste({
     <li>
       <form className="flex flex-col gap-1.5" onSubmit={send}>
         <label className="text-muted" htmlFor="sign-in-code">
-          {flow === "login"
-            ? "2. If Claude's page shows a code, paste it here."
-            : "2. Paste the code Claude shows."}
+          {pasteSays[flow]}
         </label>
         <div className="flex gap-2">
           <input
@@ -1566,7 +1698,9 @@ function CodeToPaste({
         {(sent || flow === "login") && (
           <span className="text-muted flex items-center gap-2" role="status">
             <Icon className="size-3.5 animate-spin" name="loader" />
-            {sent ? "Checking the code…" : "Waiting for you to sign in…"}
+            {sent
+              ? `Checking the ${flow === "chatgpt" ? "address" : "code"}…`
+              : "Waiting for you to sign in…"}
           </span>
         )}
       </form>

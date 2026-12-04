@@ -2782,6 +2782,8 @@ const failed: Record<string, { cli: string; reason?: string; at: number }> = {};
 const signins = () => everyone({ event: "signins" });
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
+// The address Codex's browser sign-in ends on (codexSignInCallback).
+const CODEX_CALLBACK = /^http:\/\/localhost:1455\/auth\/callback\?.*code=/u;
 function pendingSignIn(cli: string, kind: string, label: string) {
   signinIds += 1;
   const signin = { id: `s-${signinIds}`, cli, kind, label, pending: true };
@@ -5303,10 +5305,15 @@ export const ops: Record<
     return null;
   },
   codexSignIn: (_ws, r) => {
+    // Codex's own browser sign-in: its page, which answers localhost:1455 on zerod's machine (finishCodex, or the
+    // address given to codexSignInCallback, ends it).
     if (!fieldsOf(r, "signin").device) {
-      throw new Error(
-        "codexSignIn isn't open to this device: only its device code is"
+      const { id } = pendingSignIn(
+        "codex",
+        "codexHome",
+        String(fieldsOf(r, "signin").label ?? "").trim() || "Codex"
       );
+      return { id, page: "https://auth.example/oauth/authorize?codex=1" };
     }
     const { id } = pendingSignIn(
       "codex",
@@ -5318,6 +5325,23 @@ export const ops: Record<
       page: "https://auth.example/codex/device",
       code: "WXYZ-12345",
     };
+  },
+  // As zerod's: the address OpenAI sent the browser back to, handed to the sign-in waiting on it.
+  codexSignInCallback: (_ws, r) => {
+    const url = String(fieldsOf(r, "signin").url ?? "");
+    if (!CODEX_CALLBACK.test(url)) {
+      throw new Error(
+        "That isn't the address a Codex sign-in ends on (http://localhost:1455/auth/callback?code=…)"
+      );
+    }
+    const waiting = accounts.find(
+      (a) => a.cli === "codex" && a.pending && a.id !== "x-new"
+    );
+    if (!waiting) {
+      throw new Error("No Codex sign-in is waiting");
+    }
+    endSignIn(waiting.id, { label: "you@chatgpt.example", plan: "plus" });
+    return null;
   },
   finishCodex: () => {
     // A label given at the start stays; one still called Codex takes its email (signins.rs name_accounts).

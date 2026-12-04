@@ -2989,6 +2989,15 @@ class Zero {
       page: string | null;
       code: string | null;
     };
+  // Codex's own browser sign-in ("Sign in with ChatGPT"): its page answers localhost:1455 on zerod's machine.
+  codexSignIn = async (label?: string) =>
+    (await this.call("codexSignIn", { signin: { label } })) as {
+      id: string;
+      page: string | null;
+    };
+  // The address that page ended on, from a browser elsewhere: zerod gives it to the sign-in waiting there.
+  codexCallback = (url: string) =>
+    this.call("codexSignInCallback", { signin: { url } });
   signInCode = (id: string, code: string) =>
     this.call("signInCode", { signin: { id, code } });
   // An API key typed here, over the loopback bridge only (a relay refuses it).
