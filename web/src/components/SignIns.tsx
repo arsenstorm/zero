@@ -1,5 +1,8 @@
 import {
+  type ChangeEvent,
   type FormEvent,
+  type MouseEvent,
+  memo,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -118,16 +121,8 @@ export function Accounts() {
   const [adding, setAdding] = useState(false);
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
   const opener = useRef<HTMLElement | null>(null);
-  const from = (el: HTMLElement | null) => {
-    opener.current = el;
-    return opener.current;
-  };
   // Where focus goes once an account is removed: its own ⋯ went with it.
   const add = useRef<HTMLButtonElement>(null);
-  // A change that lands clears the line a refusal before it left.
-  const said = (what: string) => (work: Promise<unknown>) => {
-    outcome(work, what, setError);
-  };
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   useEffect(() => {
@@ -143,35 +138,48 @@ export function Accounts() {
   }, [status]);
   const now = Math.floor(Date.now() / 1000);
 
-  async function makeDefault(signin: SignIn) {
+  const makeDefault = useCallback(async (signin: SignIn) => {
     try {
       await zero.defaultSignIn(signin.cli, signin.id);
       setError(null);
     } catch (e) {
       setError(`Zero couldn't make it the default: ${errorText(e)}`);
     }
-  }
+  }, []);
+  const openAdd = useCallback((e: MouseEvent<HTMLButtonElement>) => {
+    opener.current = e.currentTarget;
+    setAdding(true);
+  }, []);
+  const closeAdd = useCallback(() => setAdding(false), []);
+  const startRemove = useCallback((signin: SignIn, el: HTMLElement | null) => {
+    opener.current = el;
+    setRemoving(signin);
+  }, []);
+  const startRename = useCallback((signin: SignIn, el: HTMLElement | null) => {
+    opener.current = el;
+    setRenaming(signin);
+  }, []);
+  const stopRemoving = useCallback(() => setRemoving(null), []);
+  const stopRenaming = useCallback(() => setRenaming(null), []);
+  // A change that lands clears the line a refusal before it left.
+  const runRemove = useCallback((work: Promise<unknown>) => {
+    opener.current = add.current;
+    outcome(work, "remove it", setError);
+  }, []);
+  const runRename = useCallback((work: Promise<unknown>) => {
+    outcome(work, "rename it", setError);
+  }, []);
 
   return (
     <>
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Accounts</h2>
-        <button
-          className={ghost}
-          onClick={(e) => {
-            from(e.currentTarget);
-            setAdding(true);
-          }}
-          ref={add}
-          type="button"
-        >
+        <button className={ghost} onClick={openAdd} ref={add} type="button">
           <Icon className="size-4" name="plus" />
           Add account
         </button>
       </div>
-      {adding ? (
-        <AddCard finalFocus={opener} onClose={() => setAdding(false)} />
-      ) : null}
+      {adding ? <AddCard finalFocus={opener} onClose={closeAdd} /> : null}
       {error ? (
         <p className="text-red text-sm" role="alert">
           {error}
@@ -208,16 +216,10 @@ export function Accounts() {
                       <Row
                         isDefault={listed.defaults[cli] === signin.id}
                         key={signin.id}
-                        makeDefault={() => makeDefault(signin)}
+                        makeDefault={makeDefault}
                         now={now}
-                        remove={(el) => {
-                          from(el);
-                          return setRemoving(signin);
-                        }}
-                        rename={(el) => {
-                          from(el);
-                          return setRenaming(signin);
-                        }}
+                        remove={startRemove}
+                        rename={startRename}
                         signin={signin}
                         usage={listed.usage[signin.id]}
                       />
@@ -240,19 +242,16 @@ export function Accounts() {
       {removing ? (
         <RemoveAccount
           finalFocus={opener}
-          onClose={() => setRemoving(null)}
-          run={(work) => {
-            opener.current = add.current;
-            return said("remove it")(work);
-          }}
+          onClose={stopRemoving}
+          run={runRemove}
           signin={removing}
         />
       ) : null}
       {renaming ? (
         <RenameAccount
           finalFocus={opener}
-          onClose={() => setRenaming(null)}
-          run={said("rename it")}
+          onClose={stopRenaming}
+          run={runRename}
           signin={renaming}
         />
       ) : null}
@@ -293,8 +292,12 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const openChange = useCallback(
+    (open: boolean) => !(open || locked) && onClose(),
+    [locked, onClose]
+  );
   return (
-    <Dialog onOpenChange={(open) => !(open || locked) && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} bg-raised -translate-x-1/2 translate-y-0 gap-0 p-1.5`}
         finalFocus={finalFocus}
@@ -333,16 +336,20 @@ function AddCard({
     null
   );
   const [agent, setAgent] = useState<Provider>("claude");
-  const signIn: Partial<Record<Provider, Way>> = {
-    claude: { flow: relayed ? "token" : "login" },
-    codex: { flow: "codex" },
-  };
-  const keyed: Partial<Record<Provider, Way>> = {
-    claude: { flow: "key", cli: "claude" },
-    opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
-  };
   const key = keyed[agent];
-  const login = signIn[agent];
+  const login = signInOf(relayed)[agent];
+  const pickKey = useCallback(() => {
+    const way = keyed[agent];
+    if (way) {
+      setPicked({ cli: agent, way });
+    }
+  }, [agent]);
+  const pickLogin = useCallback(() => {
+    const way = signInOf(relayed)[agent];
+    if (way) {
+      setPicked({ cli: agent, way });
+    }
+  }, [agent, relayed]);
   return (
     // A way's own form has its Cancel, which also ends a sign-in under way.
     <Sheet
@@ -369,27 +376,13 @@ function AddCard({
             role="radiogroup"
           >
             {agents.map(({ cli, title }) => (
-              <label
-                className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.98] has-checked:ring-[1.5px] md:flex-col md:items-start`}
+              <AgentTile
+                checked={cli === agent}
+                cli={cli}
                 key={cli}
-              >
-                <input
-                  checked={cli === agent}
-                  className="sr-only"
-                  name="add-account-agent"
-                  onChange={() => setAgent(cli)}
-                  type="radio"
-                />
-                <span className="bg-well flex size-10 shrink-0 items-center justify-center rounded-[10px]">
-                  <Mark className="size-5" provider={cli} />
-                </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-sm font-medium">{title}</span>
-                  <span className="text-muted text-[13px] text-pretty">
-                    {about[cli]}
-                  </span>
-                </span>
-              </label>
+                pick={setAgent}
+                title={title}
+              />
             ))}
           </div>
           {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
@@ -398,7 +391,7 @@ function AddCard({
               <button
                 className={login ? button : primary}
                 disabled={relayed}
-                onClick={() => setPicked({ cli: agent, way: key })}
+                onClick={pickKey}
                 title={relayed ? relayedKey : undefined}
                 type="button"
               >
@@ -406,11 +399,7 @@ function AddCard({
               </button>
             ) : null}
             {login ? (
-              <button
-                className={primary}
-                onClick={() => setPicked({ cli: agent, way: login })}
-                type="button"
-              >
+              <button className={primary} onClick={pickLogin} type="button">
                 Sign in
               </button>
             ) : null}
@@ -421,7 +410,52 @@ function AddCard({
   );
 }
 
-function Row({
+// The ways an account is added, by agent: its own sign-in (Claude's /login only on zerod's own page), and a key.
+const signInOf = (relayed?: boolean): Partial<Record<Provider, Way>> => ({
+  claude: { flow: relayed ? "token" : "login" },
+  codex: { flow: "codex" },
+});
+const keyed: Partial<Record<Provider, Way>> = {
+  claude: { flow: "key", cli: "claude" },
+  opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
+};
+
+// One agent among the three, picked by its tile.
+function AgentTile({
+  cli,
+  title,
+  checked,
+  pick,
+}: {
+  cli: Provider;
+  title: string;
+  checked: boolean;
+  pick: (cli: Provider) => void;
+}) {
+  const change = useCallback(() => pick(cli), [pick, cli]);
+  return (
+    <label
+      className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.98] has-checked:ring-[1.5px] md:flex-col md:items-start`}
+    >
+      <input
+        checked={checked}
+        className="sr-only"
+        name="add-account-agent"
+        onChange={change}
+        type="radio"
+      />
+      <span className="bg-well flex size-10 shrink-0 items-center justify-center rounded-[10px]">
+        <Mark className="size-5" provider={cli} />
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-muted text-[13px] text-pretty">{about[cli]}</span>
+      </span>
+    </label>
+  );
+}
+
+function AccountLine({
   signin,
   isDefault,
   usage,
@@ -434,23 +468,36 @@ function Row({
   isDefault: boolean;
   usage?: Usage;
   now: number;
-  makeDefault: () => void;
-  rename: (from: HTMLElement | null) => void;
-  remove: (from: HTMLElement | null) => void;
+  makeDefault: (signin: SignIn) => void;
+  rename: (signin: SignIn, from: HTMLElement | null) => void;
+  remove: (signin: SignIn, from: HTMLElement | null) => void;
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
+  const toggle = useCallback(() => setOpen((was) => !was), []);
+  const renameIt = useCallback(
+    () => rename(signin, more.current),
+    [rename, signin]
+  );
+  const removeIt = useCallback(
+    () => remove(signin, more.current),
+    [remove, signin]
+  );
+  const makeItDefault = useCallback(
+    () => makeDefault(signin),
+    [makeDefault, signin]
+  );
   const items = (
     <>
       {!signin.pending && (
         <>
-          <DropdownMenuItem onClick={() => rename(more.current)}>
+          <DropdownMenuItem onClick={renameIt}>
             <Icon name="pen" />
             Rename
           </DropdownMenuItem>
           {!isDefault && (
-            <DropdownMenuItem onClick={makeDefault}>
+            <DropdownMenuItem onClick={makeItDefault}>
               <Icon name="circle-check" />
               Make default
             </DropdownMenuItem>
@@ -458,7 +505,7 @@ function Row({
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem onClick={() => remove(more.current)}>
+      <DropdownMenuItem onClick={removeIt}>
         <Icon name={signin.pending ? "xmark" : "trash"} />
         {signin.pending ? "Stop signing in" : "Remove"}
       </DropdownMenuItem>
@@ -475,7 +522,7 @@ function Row({
             className="flex h-full min-w-0 flex-1 items-center gap-3 text-left outline-none"
             data-account
             disabled={signin.pending}
-            onClick={() => setOpen(!open)}
+            onClick={toggle}
             type="button"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -543,6 +590,8 @@ function Row({
   );
 }
 
+const Row = memo(AccountLine);
+
 // The Agents page's Models: the models added by hand, for an agent whose own list doesn't have them yet. One card, a
 // row each with its agent's mark; Add model asks whose it is in its sheet.
 export function Models() {
@@ -566,19 +615,28 @@ export function Models() {
     }
   }, [status, read]);
   const retry = error && !settings ? read : undefined;
+  const openAdd = useCallback((e: MouseEvent<HTMLButtonElement>) => {
+    opener.current = e.currentTarget;
+    setAdding(true);
+  }, []);
+  const closeAdd = useCallback(() => setAdding(false), []);
+  const startRemove = useCallback(
+    (model: CustomModel, el: HTMLElement | null) => {
+      opener.current = el;
+      setRemoving(model);
+    },
+    []
+  );
+  const stopRemoving = useCallback(() => setRemoving(null), []);
+  const gone = useCallback(() => {
+    opener.current = add.current;
+    return opener.current;
+  }, []);
   return (
     <>
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Models</h2>
-        <button
-          className={ghost}
-          onClick={(e) => {
-            opener.current = e.currentTarget;
-            setAdding(true);
-          }}
-          ref={add}
-          type="button"
-        >
+        <button className={ghost} onClick={openAdd} ref={add} type="button">
           <Icon className="size-4" name="plus" />
           Add model
         </button>
@@ -613,10 +671,7 @@ export function Models() {
                         [],
                       accounts?.refused ?? {}
                     )}
-                    remove={(el) => {
-                      opener.current = el;
-                      return setRemoving(model);
-                    }}
+                    remove={startRemove}
                   />
                 ))}
               </ul>
@@ -631,22 +686,15 @@ export function Models() {
         </Skeleton>
       )}
       {adding ? (
-        <AddModel
-          added={added}
-          finalFocus={opener}
-          onClose={() => setAdding(false)}
-        />
+        <AddModel added={added} finalFocus={opener} onClose={closeAdd} />
       ) : null}
       {removing ? (
         <RemoveModel
           added={added ?? []}
           finalFocus={opener}
-          gone={() => {
-            opener.current = add.current;
-            return opener.current;
-          }}
+          gone={gone}
           model={removing}
-          onClose={() => setRemoving(null)}
+          onClose={stopRemoving}
         />
       ) : null}
     </>
@@ -667,18 +715,22 @@ function availability(
 }
 
 // A model the user added for this agent: its name in the pickers, its id, and who can't use it.
-function ModelRow({
+function ModelLine({
   model,
   note,
   remove,
 }: {
   model: CustomModel;
   note: string | null;
-  remove: (from: HTMLElement | null) => void;
+  remove: (model: CustomModel, from: HTMLElement | null) => void;
 }) {
   const more = useRef<HTMLButtonElement>(null);
+  const removeIt = useCallback(
+    () => remove(model, more.current),
+    [remove, model]
+  );
   const items = (
-    <DropdownMenuItem onClick={() => remove(more.current)}>
+    <DropdownMenuItem onClick={removeIt}>
       <Icon name="trash" />
       Remove
     </DropdownMenuItem>
@@ -721,6 +773,8 @@ function ModelRow({
   );
 }
 
+const ModelRow = memo(ModelLine);
+
 const examples: Record<Provider, [string, string]> = {
   claude: ["claude-mythos-5-2", "Mythos 5.2"],
   codex: ["gpt-5.5-codex", "GPT-5.5 Codex"],
@@ -748,25 +802,36 @@ function AddModel({
   const name = typed ?? guessName(id.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
-    const list = withModel(added, model);
-    if (!list) {
-      return setError(
-        "Zero hasn't read your models yet. Wait for the list, then add it again."
-      );
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await zero.setModels(list);
-      onClose();
-    } catch (failure) {
-      setError(`Zero couldn't add it: ${errorText(failure)}`);
-      setBusy(false);
-    }
-  }
+  const save = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
+      const list = withModel(added, model);
+      if (!list) {
+        return setError(
+          "Zero hasn't read your models yet. Wait for the list, then add it again."
+        );
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        await zero.setModels(list);
+        onClose();
+      } catch (failure) {
+        setError(`Zero couldn't add it: ${errorText(failure)}`);
+        setBusy(false);
+      }
+    },
+    [cli, id, name, added, onClose]
+  );
+  const typeId = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setId(e.target.value),
+    []
+  );
+  const typeName = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value),
+    []
+  );
   // A field as the agents above it: the well's fill, the same corners and height, the picked one's outline in focus.
   const label = "flex flex-col gap-1.5 text-[13px] font-medium text-muted";
   const input =
@@ -786,20 +851,13 @@ function AddModel({
             role="radiogroup"
           >
             {agents.map((a) => (
-              <label
-                className={`${radio} bg-well has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.97] has-checked:ring-[1.5px] md:h-9`}
+              <ModelAgent
+                checked={a.cli === cli}
+                cli={a.cli}
                 key={a.cli}
-              >
-                <input
-                  checked={a.cli === cli}
-                  className="sr-only"
-                  name="add-model-agent"
-                  onChange={() => setCli(a.cli)}
-                  type="radio"
-                />
-                <Mark className="size-4" provider={a.cli} />
-                <span className="truncate">{a.title}</span>
-              </label>
+                pick={setCli}
+                title={a.title}
+              />
             ))}
           </div>
           <label className={label}>
@@ -809,7 +867,7 @@ function AddModel({
               autoFocus
               className={`${input} font-mono`}
               data-1p-ignore
-              onChange={(e) => setId(e.target.value)}
+              onChange={typeId}
               placeholder={examples[cli][0]}
               spellCheck={false}
               value={id}
@@ -821,7 +879,7 @@ function AddModel({
               autoComplete="off"
               className={input}
               data-1p-ignore
-              onChange={(e) => setName(e.target.value)}
+              onChange={typeName}
               placeholder={examples[cli][1]}
               value={name}
             />
@@ -854,6 +912,36 @@ function AddModel({
   );
 }
 
+// An agent the added model is for, as one of three.
+function ModelAgent({
+  cli,
+  title,
+  checked,
+  pick,
+}: {
+  cli: Provider;
+  title: string;
+  checked: boolean;
+  pick: (cli: Provider) => void;
+}) {
+  const change = useCallback(() => pick(cli), [pick, cli]);
+  return (
+    <label
+      className={`${radio} bg-well has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.97] has-checked:ring-[1.5px] md:h-9`}
+    >
+      <input
+        checked={checked}
+        className="sr-only"
+        name="add-model-agent"
+        onChange={change}
+        type="radio"
+      />
+      <Mark className="size-4" provider={cli} />
+      <span className="truncate">{title}</span>
+    </label>
+  );
+}
+
 // An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
 // Renamed at once (zero.guess); a refusal in the page's error line.
 function RenameAccount({
@@ -869,6 +957,11 @@ function RenameAccount({
 }) {
   // zerod's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
+  const save = useCallback(
+    async (label: string) =>
+      run(zero.call("renameSignIn", { signin: { id: signin.id, label } })),
+    [run, signin.id]
+  );
   return (
     <NameDialog
       finalFocus={finalFocus}
@@ -876,9 +969,7 @@ function RenameAccount({
       onClose={onClose}
       // As the Mac asks it: whose, so its e-mail is the likely answer.
       placeholder="Its e-mail, or a name"
-      save={async (label) =>
-        run(zero.call("renameSignIn", { signin: { id: signin.id, label } }))
-      }
+      save={save}
       title={unnamed ? "Whose account is this?" : "Rename"}
       value={unnamed ? "" : signin.label}
     />
@@ -899,6 +990,17 @@ function RemoveModel({
   gone: () => void;
   onClose: () => void;
 }) {
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      return zero
+        .setModels(
+          added.filter((m) => !(m.cli === model.cli && m.id === model.id))
+        )
+        .then(gone);
+    },
+    [added, model.cli, model.id, gone]
+  );
   return (
     <FormDialog
       action="Remove"
@@ -907,14 +1009,7 @@ function RemoveModel({
       finalFocus={finalFocus}
       onClose={onClose}
       ready
-      submit={(e) => {
-        e.preventDefault();
-        return zero
-          .setModels(
-            added.filter((m) => !(m.cli === model.cli && m.id === model.id))
-          )
-          .then(gone);
-      }}
+      submit={submit}
       title={`Remove ${model.name}?`}
     />
   );
@@ -944,19 +1039,26 @@ function FormDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function run(e: FormEvent) {
-    setBusy(true);
-    setError(null);
-    try {
-      await submit(e);
-      onClose();
-    } catch (failure) {
-      setError(`Zero couldn't do that: ${errorText(failure)}`);
-      setBusy(false);
-    }
-  }
+  const run = useCallback(
+    async (e: FormEvent) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await submit(e);
+        onClose();
+      } catch (failure) {
+        setError(`Zero couldn't do that: ${errorText(failure)}`);
+        setBusy(false);
+      }
+    },
+    [submit, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
   return (
-    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(380px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -1007,12 +1109,16 @@ function RemoveAccount({
   onClose: () => void;
   run: (work: Promise<unknown>) => void;
 }) {
-  function remove() {
+  const remove = useCallback(() => {
     run(zero.deleteSignIn(signin.id));
     onClose();
-  }
+  }, [run, signin.id, onClose]);
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent
         className="w-[min(360px,calc(100vw-2rem))]"
         finalFocus={finalFocus}
@@ -1185,34 +1291,37 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   }, [flow, attempt]);
 
   // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
-  function drop() {
+  const drop = useCallback(() => {
     if (started && listed?.pending) {
       zero.deleteSignIn(started.id).catch(() => undefined);
     }
-  }
-  function close() {
+  }, [started, listed]);
+  const close = useCallback(() => {
     drop();
     onClose();
-  }
+  }, [drop, onClose]);
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    if (!(started && code.trim())) {
-      return;
-    }
-    setSending(true);
-    setRefused(null);
-    try {
-      await zero.signInCode(started.id, code.trim());
-      setSent(true);
-    } catch (error) {
-      setRefused(errorText(error));
-    } finally {
-      setSending(false);
-    }
-  }
+  const send = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!(started && code.trim())) {
+        return;
+      }
+      setSending(true);
+      setRefused(null);
+      try {
+        await zero.signInCode(started.id, code.trim());
+        setSent(true);
+      } catch (error) {
+        setRefused(errorText(error));
+      } finally {
+        setSending(false);
+      }
+    },
+    [started, code]
+  );
 
-  async function copy() {
+  const copy = useCallback(async () => {
     if (!started?.code) {
       return;
     }
@@ -1226,7 +1335,12 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
-  }
+  }, [started]);
+  const beginFirst = useCallback(() => setAttempt(1), []);
+  const retry = useCallback(() => {
+    drop();
+    setAttempt((was) => was + 1);
+  }, [drop]);
 
   const name = claude ? "Claude" : "ChatGPT";
   // The sign-in page while the user is still to sign in there.
@@ -1243,7 +1357,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       {naming ? (
         <NameForm
           label={label}
-          next={() => setAttempt(1)}
+          next={beginFirst}
           placeholder={claude ? "Claude" : "Codex"}
           setLabel={setLabel}
         />
@@ -1279,10 +1393,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         failed={!!failed}
         naming={naming}
         onClose={onClose}
-        retry={() => {
-          drop();
-          setAttempt(attempt + 1);
-        }}
+        retry={retry}
       />
     </>
   );
@@ -1304,21 +1415,26 @@ function NameForm({
   placeholder: string;
   next: () => void;
 }) {
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      next();
+    },
+    [next]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setLabel(e.target.value),
+    [setLabel]
+  );
   return (
-    <form
-      id="sign-in-name"
-      onSubmit={(e) => {
-        e.preventDefault();
-        next();
-      }}
-    >
+    <form id="sign-in-name" onSubmit={submit}>
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Name
         <input
           autoFocus
           className={field}
           data-1p-ignore
-          onChange={(e) => setLabel(e.target.value)}
+          onChange={type}
           placeholder={placeholder}
           value={label}
         />
@@ -1410,6 +1526,10 @@ function CodeToPaste({
   sending: boolean;
   refused: string | null;
 }) {
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setCode(e.target.value),
+    [setCode]
+  );
   return (
     <li>
       <form className="flex flex-col gap-1.5" onSubmit={send}>
@@ -1425,7 +1545,7 @@ function CodeToPaste({
             className={`${field} min-w-0 flex-1 font-mono`}
             disabled={sent}
             id="sign-in-code"
-            onChange={(e) => setCode(e.target.value)}
+            onChange={type}
             spellCheck={false}
             value={code}
           />
@@ -1514,23 +1634,34 @@ function KeyForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = provider ? `${provider.name} key` : "Anthropic API key";
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await zero.saveKey({
-        cli,
-        label: label.trim() || (provider?.name ?? title),
-        variable: provider?.variable,
-        value: key.trim(),
-      });
-      onClose();
-    } catch (failure) {
-      setError(`Zero couldn't save it: ${errorText(failure)}`);
-      setBusy(false);
-    }
-  }
+  const save = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try {
+        await zero.saveKey({
+          cli,
+          label: label.trim() || (provider?.name ?? title),
+          variable: provider?.variable,
+          value: key.trim(),
+        });
+        onClose();
+      } catch (failure) {
+        setError(`Zero couldn't save it: ${errorText(failure)}`);
+        setBusy(false);
+      }
+    },
+    [cli, label, provider, title, key, onClose]
+  );
+  const typeLabel = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setLabel(e.target.value),
+    []
+  );
+  const typeKey = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setKey(e.target.value),
+    []
+  );
   return (
     <form className="flex flex-col gap-4" onSubmit={save}>
       <div className="flex flex-col gap-1.5">
@@ -1548,15 +1679,12 @@ function KeyForm({
           className="flex min-w-0 flex-wrap gap-1.5"
         >
           {openCode.map((p) => (
-            <button
-              aria-pressed={p === provider}
-              className={`${button} bg-well aria-pressed:bg-knob aria-pressed:text-on-knob rounded-full`}
+            <ProviderChip
               key={p.name}
-              onClick={() => setProvider(p)}
-              type="button"
-            >
-              {p.name}
-            </button>
+              p={p}
+              pick={setProvider}
+              pressed={p === provider}
+            />
           ))}
         </fieldset>
       ) : null}
@@ -1566,7 +1694,7 @@ function KeyForm({
           autoFocus
           className={field}
           data-1p-ignore
-          onChange={(e) => setLabel(e.target.value)}
+          onChange={typeLabel}
           placeholder={provider?.name ?? title}
           value={label}
         />
@@ -1576,7 +1704,7 @@ function KeyForm({
         <input
           autoComplete="off"
           className={`${field} font-mono`}
-          onChange={(e) => setKey(e.target.value)}
+          onChange={typeKey}
           spellCheck={false}
           type="password"
           value={key}
@@ -1605,5 +1733,28 @@ function KeyForm({
         </button>
       </div>
     </form>
+  );
+}
+
+// One of OpenCode's providers, as a chip: the key is its.
+function ProviderChip({
+  p,
+  pressed,
+  pick,
+}: {
+  p: (typeof openCode)[number];
+  pressed: boolean;
+  pick: (p: (typeof openCode)[number]) => void;
+}) {
+  const click = useCallback(() => pick(p), [pick, p]);
+  return (
+    <button
+      aria-pressed={pressed}
+      className={`${button} bg-well aria-pressed:bg-knob aria-pressed:text-on-knob rounded-full`}
+      onClick={click}
+      type="button"
+    >
+      {p.name}
+    </button>
   );
 }
