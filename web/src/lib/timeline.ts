@@ -32,7 +32,7 @@ export function blocks(items: Item[], working: boolean): Block[] {
       id: `work-${work[0].id}`,
       items: work,
       start: start ?? at(work[0]),
-      end: end ?? at(work[work.length - 1]),
+      end: end ?? at(work.at(-1) ?? work[0]),
       live,
     });
     work = [];
@@ -265,10 +265,11 @@ export function notices(text: string): string[] {
     if (line.startsWith("```")) {
       fenced = !fenced;
     }
-    if (!groups.length || (!fenced && opens(line))) {
+    const group = groups.at(-1);
+    if (!group || (!fenced && opens(line))) {
       groups.push([line]);
     } else {
-      groups[groups.length - 1].push(line);
+      group.push(line);
     }
   }
   return groups.map((g) => g.join("\n").trim()).filter(Boolean);
@@ -582,12 +583,14 @@ function quiet(turn: Block[]) {
 // Consecutive quiet turns fold together, so what changed for the user stands out. The last turn, being read, never
 // folds; what the agent said to the user stays out, where it was, and the group ends before it.
 export function rows(blocks: Block[]): Row[] {
-  const turns: Block[][] = [[]];
+  let turn: Block[] = [];
+  const turns = [turn];
   for (const b of blocks) {
-    if (b.type === "user" && turns[turns.length - 1].length) {
-      turns.push([]);
+    if (b.type === "user" && turn.length) {
+      turn = [];
+      turns.push(turn);
     }
-    turns[turns.length - 1].push(b);
+    turn.push(b);
   }
   const out: Row[] = [];
   let folded: Block[][] = [];
@@ -1121,5 +1124,6 @@ export function kept(
   if (starts.length <= most) {
     return null;
   }
-  return end ? [starts[starts.length - keep], items.length] : [0, starts[keep]];
+  // More starts than `most` here, so the one `keep` from the end is there.
+  return end ? [starts.at(-keep) ?? 0, items.length] : [0, starts[keep]];
 }

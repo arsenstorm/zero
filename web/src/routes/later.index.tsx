@@ -20,7 +20,7 @@ function LaterPage() {
   // As many bones as it had notes the last time; none then, and nothing is drawn until the list is read.
   const kept = useCount(
     "later",
-    items && items.filter((i) => !i.suggested || i.done).length
+    items?.filter((i) => !i.suggested || i.done).length
   );
   const [bones] = useState(() => sample.slice(0, kept));
   const [error, setError] = useState<string | null>(null);

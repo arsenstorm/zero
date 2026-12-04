@@ -268,9 +268,7 @@ function Details({
         <p className="text-muted text-[12px]">{row.model.context}</p>
       )}
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
-        <>
-          <div className={`${line} mx-[-16px] mt-3`} />
-        </>
+        <div className={`${line} mx-[-16px] mt-3`} />
       )}
       {levels.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1.5">

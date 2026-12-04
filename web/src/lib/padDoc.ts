@@ -117,7 +117,8 @@ export function chunksOf(text: string): Chunk[] {
   if (last?.text === text) {
     return last.chunks;
   }
-  const chunks: Chunk[] = [{ raw: "", nodes: 0 }];
+  let chunk: Chunk = { raw: "", nodes: 0 };
+  const chunks: Chunk[] = [chunk];
   for (const token of m.instance.lexer(text) as {
     raw: string;
     type: string;
@@ -127,9 +128,10 @@ export function chunksOf(text: string): Chunk[] {
         ? 0
         : (m.parse(token.raw.replace(/^\n+|\n+$/gu, "")).content?.length ?? 0);
     if (nodes) {
-      chunks.push({ raw: token.raw, nodes });
+      chunk = { raw: token.raw, nodes };
+      chunks.push(chunk);
     } else {
-      chunks[chunks.length - 1].raw += token.raw;
+      chunk.raw += token.raw;
     }
   }
   last = { text, chunks };

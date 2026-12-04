@@ -14,7 +14,7 @@ const REFUSED = "Not a file a device may read";
 const binary = (size: number) =>
   new Uint8Array(size).map((_, i) => (i * 31) % 256);
 const lines = (n: number, line: (i: number) => string) =>
-  Array.from({ length: n }, (_, i) => line(i)).join("\n") + "\n";
+  `${Array.from({ length: n }, (_, i) => line(i)).join("\n")}\n`;
 
 const store = lines(1400, (i) =>
   i % 7 === 0

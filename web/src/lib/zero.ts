@@ -1291,12 +1291,12 @@ class Zero {
   // the same object until something changes.
   state: State = this.truth;
   private guesses: Guess[] = [];
-  private listeners = new Set<() => void>();
+  private readonly listeners = new Set<() => void>();
   // Events a page follows itself, not kept in the state: `files` (a task folder's files changed; src/files/ops.ts).
   readonly events = new EventTarget();
   private socket: WebSocket | null = null;
   private next = 0;
-  private waiting = new Map<
+  private readonly waiting = new Map<
     number,
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
   >();
@@ -1673,7 +1673,7 @@ class Zero {
 
   // What the page is making, by the id it gave, to the id zerod made it under (null: refused). A read of it waits until
   // zerod has it, as the page opens it in the same frame it's made.
-  private making = new Map<string, Promise<string | null>>();
+  private readonly making = new Map<string, Promise<string | null>>();
   private make<T>(
     id: string,
     run: Promise<T>,
@@ -1703,7 +1703,7 @@ class Zero {
   }
 
   // Shared reads in flight, by op. An op that may change something forgets them: a read asked after it is sent anew.
-  private reads = new Map<string, Promise<unknown>>();
+  private readonly reads = new Map<string, Promise<unknown>>();
   private read(op: string, fresh = false) {
     const going = this.reads.get(op);
     if (going && !fresh) {
@@ -2016,7 +2016,7 @@ class Zero {
   }
 
   // The user saw a task's reply (its answer's item): zerod settles Replied for every device. Once per answer.
-  private told = new Map<string, string>();
+  private readonly told = new Map<string, string>();
   markSeen(session: string) {
     const answer = this.truth.conversations[session]?.items.findLast(
       (i) => i.kind.type === "agent" && i.kind.finalAnswer
@@ -2206,7 +2206,7 @@ class Zero {
       marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m))
     );
   }
-  private outlines = new Map<string, Promise<Outline>>();
+  private readonly outlines = new Map<string, Promise<Outline>>();
 
   async send(
     session: string,
@@ -2386,7 +2386,7 @@ class Zero {
     }
     return got;
   }
-  private pictures = new Map<string, Promise<string>>();
+  private readonly pictures = new Map<string, Promise<string>>();
   // ponytail: a worker renamed after it's listed keeps its old name here until its team changes or a reconnect.
   private teams = "";
   private firstBoard: ((rows: BoardRow[]) => void) | null = null;
@@ -2864,7 +2864,7 @@ class Zero {
     this.call("reloadMcpServer", { server: id });
   // Connections: who each is connected as. Linear's page to connect at (its OAuth); Slack's token pasted here, over
   // zerod's own bridge only (a relay refuses it). Each answers the connections as they are after it.
-  private connections = async (
+  private readonly connections = async (
     op: string,
     fields: Record<string, unknown> = {}
   ) => {

@@ -65,11 +65,9 @@ function walk(
       if (open === undefined && !read) {
         return null;
       }
-      if (open) {
-        out[out.length - 1] = {
-          ...out[out.length - 1],
-          answer: cut(kind.text, 400),
-        };
+      const last = out.at(-1);
+      if (open && last) {
+        out[out.length - 1] = { ...last, answer: cut(kind.text, 400) };
       }
       open = false;
     }

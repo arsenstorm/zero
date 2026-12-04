@@ -2002,7 +2002,7 @@ function Work({
     (i) =>
       i.kind.type === "tool" && isAdvisor(i.kind.name) && i.status !== "failed"
   ).length;
-  const last = steps[steps.length - 1];
+  const last = steps.at(-1);
   // Steps of substance: reading, running, editing. Thought alone isn't work, nor its words.
   const worked = steps.some(
     (i) => i.kind.type !== "reasoning" && i.kind.type !== "agent"

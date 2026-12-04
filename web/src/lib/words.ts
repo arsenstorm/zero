@@ -57,9 +57,8 @@ export interface Part {
   text: string;
 }
 export function parts(first: string, text: string): Part[] {
-  const pieces: { from: string; lines: string[] }[] = [
-    { from: first, lines: [] },
-  ];
+  let piece = { from: first, lines: [] as string[] };
+  const pieces = [piece];
   let fenced = false;
   for (const line of text.split("\n")) {
     if (line.startsWith("```")) {
@@ -67,9 +66,10 @@ export function parts(first: string, text: string): Part[] {
     }
     const sender = fenced ? null : /^<!-- from: (.+?) -->/u.exec(line);
     if (sender) {
-      pieces.push({ from: sender[1], lines: [] });
+      piece = { from: sender[1], lines: [] };
+      pieces.push(piece);
     } else {
-      pieces[pieces.length - 1].lines.push(line);
+      piece.lines.push(line);
     }
   }
   const kept = pieces

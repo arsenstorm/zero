@@ -116,7 +116,7 @@ export function keep(email: string | null, secretKey: boolean) {
 }
 
 interface Socket {
-  send(text: string): void;
+  send: (text: string) => void;
 }
 export const accountOps: Record<
   string,

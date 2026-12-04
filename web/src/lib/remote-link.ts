@@ -374,31 +374,31 @@ const module = askedOnce(() =>
 
 export interface Exports {
   memory: WebAssembly.Memory;
-  alloc(len: number): number;
-  noise_out(): number;
-  noise_start(publicKey: number, ephemeral: number, pinned: number): number;
-  noise_second(at: number, len: number): number;
-  noise_third(se: number, at: number, len: number): number;
-  noise_seal(at: number, len: number): number;
-  noise_open(at: number, len: number): number;
+  alloc: (len: number) => number;
+  noise_out: () => number;
+  noise_start: (publicKey: number, ephemeral: number, pinned: number) => number;
+  noise_second: (at: number, len: number) => number;
+  noise_third: (se: number, at: number, len: number) => number;
+  noise_seal: (at: number, len: number) => number;
+  noise_open: (at: number, len: number) => number;
   // A join (join.ts): the admit key, P and the code stay inside the wasm.
-  noise_join_start(
+  noise_join_start: (
     publicKey: number,
     ephemeral: number,
     pinned: number,
     network: number,
     way: number
-  ): number;
-  noise_join_second(at: number, len: number): number;
-  noise_join_third(
+  ) => number;
+  noise_join_second: (at: number, len: number) => number;
+  noise_join_third: (
     se: number,
     name: number,
     nameLen: number,
     symbols: number,
     symbolsLen: number
-  ): number;
-  noise_join_code(): number;
-  noise_join_endorsed(at: number, len: number): number;
+  ) => number;
+  noise_join_code: () => number;
+  noise_join_endorsed: (at: number, len: number) => number;
 }
 
 export async function session(): Promise<Exports> {
@@ -412,7 +412,10 @@ class Link {
   private x: Exports | null = null;
   private next = 0;
   // The link's request id to the tab's port and its own id.
-  private asked = new Map<number, { port: MessagePort; id: unknown }>();
+  private readonly asked = new Map<
+    number,
+    { port: MessagePort; id: unknown }
+  >();
 
   constructor(
     private readonly tell: (message: FromLink, to?: MessagePort) => void

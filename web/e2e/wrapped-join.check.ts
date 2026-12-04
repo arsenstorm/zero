@@ -362,7 +362,7 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   expect(zero.state.status).toBe("ready");
   expect(zero.state.workspaces.length).toBeGreaterThan(0);
   // The app stops here: its retry would meet `forgotten` before the next test's own link does.
-  (zero as unknown as { close(): void }).close();
+  (zero as unknown as { close: () => void }).close();
 }, 60_000);
 
 // zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zerod from before that

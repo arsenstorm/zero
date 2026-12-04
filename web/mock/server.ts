@@ -327,12 +327,11 @@ session("s-rows", "Conversation rows", "working", [
   },
   cmd("w2", "cd web && bun test src", minutes(59), {
     description: "Run the unit tests",
-    output:
-      Array.from(
-        { length: 40 },
-        (_, n) =>
-          `ok ${n + 1} - src/lib/case-${n + 1}.test.ts (a long line that runs past the box so it scrolls sideways, ${n * 37} ms)`
-      ).join("\n") + "\n",
+    output: `${Array.from(
+      { length: 40 },
+      (_, n) =>
+        `ok ${n + 1} - src/lib/case-${n + 1}.test.ts (a long line that runs past the box so it scrolls sideways, ${n * 37} ms)`
+    ).join("\n")}\n`,
   }),
   cmd(
     "w3",
@@ -1360,11 +1359,7 @@ function post(
 function yourMessage(s: Session, id: string) {
   const at = s.items.findIndex((i) => i.id === id);
   const item = s.items[at];
-  if (
-    !item ||
-    item.kind.type !== "user" ||
-    item.kind.text.startsWith("<!-- from: ")
-  ) {
+  if (item?.kind.type !== "user" || item.kind.text.startsWith("<!-- from: ")) {
     throw new Error("That isn't a message of yours");
   }
   return { at, item };
@@ -4996,7 +4991,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       );
     }
     const s = ask?.request && sessions.get(askTask(ask));
-    const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
+    const approval =
+      ask && s?.approvals.find((a: Json) => a.id === ask.request);
     if (!approval) {
       return answer(r.ask, ask?.options[r.option]);
     }
@@ -5077,7 +5073,7 @@ function settle(s: Session, approval: Json, choice: string) {
 
 function answer(id: string, said: string) {
   const ask = asks.find((a) => a.id === id);
-  if (!ask || ask.state !== "waiting") {
+  if (ask?.state !== "waiting") {
     throw new Error("That ask isn't waiting");
   }
   if (ask.kind === "run" && said === "Run") {

@@ -282,7 +282,7 @@ export function WorktreesSettings() {
     data && (data.worktrees.length || !data.walking) ? data : undefined;
   const shape = useShape(
     "worktrees",
-    shown && shown.worktrees.length ? shapeOf(shown.worktrees) : null,
+    shown?.worktrees.length ? shapeOf(shown.worktrees) : null,
     firstShape
   );
   return (

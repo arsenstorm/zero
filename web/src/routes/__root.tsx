@@ -135,7 +135,7 @@ function SidebarFrame({ title }: { title: string }) {
 // Tab starts from the page: its start set at the page, the focus left on the body as it was (keys that act on the
 // page from the body, as Return in a rewind, go on working).
 function toPage() {
-  const page = document.getElementById("page");
+  const page = document.querySelector<HTMLElement>("#page");
   page?.focus({ preventScroll: true });
   page?.blur();
 }

@@ -152,7 +152,7 @@
   // A stylesheet that "loaded" with no rule in it: a missing one answered as HTML, which a browser takes without an
   // error where the answer doesn't forbid it.
   const hollow = (tag) => {
-    if (!tag || tag.tagName !== "LINK" || tag.rel !== "stylesheet") {
+    if (tag?.tagName !== "LINK" || tag.rel !== "stylesheet") {
       return;
     }
     const file = asset(tag.href);
@@ -170,10 +170,10 @@
   } catch {}
   // A lazy chunk (Vite's own event), and an import nobody caught.
   addEventListener("vite:preloadError", (event) =>
-    failed(named(event.payload && event.payload.message))
+    failed(named(event.payload?.message))
   );
   addEventListener("unhandledrejection", (event) => {
-    const message = event.reason && event.reason.message;
+    const message = event.reason?.message;
     if (message && missing.test(message)) {
       failed(named(message));
     }

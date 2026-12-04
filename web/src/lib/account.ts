@@ -427,15 +427,17 @@ export function standing(at: {
 
 // The browser's own WebAuthn JSON (Chrome 129, Firefox 119, Safari 18.4 and later): no library to keep up.
 type JsonCredential = PublicKeyCredential & {
-  toJSON(): { id: string; response: Record<string, unknown> };
+  toJSON: () => { id: string; response: Record<string, unknown> };
 };
 // Read when called: the prerender has no PublicKeyCredential.
 const Credential = () =>
   PublicKeyCredential as unknown as {
-    parseCreationOptionsFromJSON(
+    parseCreationOptionsFromJSON: (
       o: unknown
-    ): PublicKeyCredentialCreationOptions;
-    parseRequestOptionsFromJSON(o: unknown): PublicKeyCredentialRequestOptions;
+    ) => PublicKeyCredentialCreationOptions;
+    parseRequestOptionsFromJSON: (
+      o: unknown
+    ) => PublicKeyCredentialRequestOptions;
   };
 
 /** A passkey or a security key (the browser asks which). The account's first answers its first backup code. */

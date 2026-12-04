@@ -195,7 +195,7 @@ test("pair, start, list, open, send, answer", async () => {
   const five = await box();
   expect(five.height).toBeGreaterThan(empty.height + 40);
   expect(five.gap).toBeCloseTo(empty.gap, 0);
-  await message.fill(Array(40).fill("line").join("\n"));
+  await message.fill(new Array(40).fill("line").join("\n"));
   const capped = await box();
   expect(capped.height).toBeLessThan(empty.height + 240);
   expect(capped.gap).toBeCloseTo(empty.gap, 0);
@@ -3112,7 +3112,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   // "Untitled", or "Untitled 2" where an earlier run left one (zerod numbers a taken name).
   const heading = main.locator("header").getByRole("heading", { level: 1 });
   await expect(heading).toHaveText(/^Untitled( \d+)?$/u);
-  const untitled = await heading.innerText();
+  const untitled = await heading.textContent();
   const made = page.url().split("/pads/")[1];
   // Typed into: what was typed, after its title line if it has one, never blank lines before it.
   const blank = (await tool("read", { pad: made })).content;

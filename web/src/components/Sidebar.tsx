@@ -666,7 +666,7 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
     const key = all
       .map(
         (r) =>
-          `${r.dataset.lead} ${r.className} ${r.getElementsByTagName("li").length}`
+          `${r.dataset.lead} ${r.className} ${r.querySelectorAll("li").length}`
       )
       .join();
     const before = was.current;
