@@ -12,6 +12,7 @@ import { copy, copyLater, titleLink } from "../lib/copy";
 const texts = () => import("../lib/copy-task");
 import { NameDialog } from "./NameDialog";
 import { StateIcon } from "./StateIcon";
+import { WorkspaceGlyph } from "./WorkspaceMark";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import {
@@ -50,9 +51,10 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
         <DropdownMenuTrigger
           ref={more}
           aria-label="More"
-          className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7 md:before:absolute md:before:-inset-1.5"
+          title="More"
+          className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
         >
-          <Icon name="dots" className="size-[18px] md:size-4" />
+          <Icon name="dots" className="size-[18px] md:size-[15px]" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <TaskItems id={id} ask={dialogs.ask} fail={dialogs.fail} />
@@ -102,6 +104,7 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const conversation = useZero((s) => s.conversations[id]);
+  const workspaces = useZero((s) => s.workspaces);
   const own = tasks.find((t) => t.id === id);
   const worker = !!own?.parent;
   const lead = rows.find((r) => r.session === (placeOf(tasks, id)?.lead ?? id));
@@ -163,6 +166,27 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
           })}
         </DropdownMenuContent>
       </DropdownMenuSub>
+      {/* Every workspace, the one it is in ticked; another moves it there (a lead's: a worker goes with its lead). */}
+      {!worker && !row?.device && workspaces.length > 1 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon name="layers" />
+            Workspace
+          </DropdownMenuSubTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
+            {workspaces.map((w) => {
+              const here = w.id === (row?.workspace ?? own?.workspace ?? "zero");
+              return (
+                <DropdownMenuItem key={w.id} data-current={here || undefined} onClick={here ? undefined : () => zero.placeInWorkspace(id, w.id).catch((e) => fail(`Zero couldn't move it: ${errorText(e)}`))}>
+                  <WorkspaceGlyph glyph={w.glyph} fill="glyph" className="size-4 shrink-0 text-menu-icon" />
+                  <span className="truncate">{w.name}</span>
+                  {here && <Icon name="check" className="ml-auto" />}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenuSub>
+      )}
       {worker ? (
         <DropdownMenuItem onClick={act("detach it", "setParent", { args: { parent: null } })}>
           <Icon name="link-slash" />
@@ -461,7 +485,7 @@ function PairDialog({ id, name, finalFocus, onClose, pick }: { id: string; name:
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent finalFocus={finalFocus} className="w-[min(400px,calc(100vw-2rem))]">
+      <DialogContent finalFocus={finalFocus} className="w-[min(440px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Work with another task</DialogTitle>
           <DialogDescription>{name} and the task you pick each hear about the other and how to reach it, and settle between them what they can.</DialogDescription>
