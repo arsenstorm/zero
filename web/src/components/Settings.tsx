@@ -8,6 +8,7 @@ import {
   compactSizes,
   duration,
   type Integrations,
+  outcome,
   type SettingsChange,
   slackAppUrl,
   type Stuck,
@@ -418,14 +419,12 @@ export function useSettings() {
   const status = useZero((s) => s.status);
   const settings = useZero((s) => s.settings);
   const [error, setError] = useState<string | null>(null);
+  // A read that lands clears the line: a refusal before the link was back isn't said for good.
   useEffect(() => {
-    if (status === "ready") zero.loadSettings().catch((e: Error) => setError(`Zero couldn't read the settings: ${e.message}`));
+    if (status === "ready") void outcome(zero.loadSettings(), "read the settings", setError);
   }, [status]);
-  const change = (given: SettingsChange) =>
-    zero.configure(given).then(
-      () => setError(null),
-      (e: Error) => setError(`Zero couldn't save it: ${e.message}`),
-    );
+  /** Whether zerod took it: its refusal is the page's error. */
+  const change = (given: SettingsChange) => outcome(zero.configure(given), "save it", setError);
   return { settings, error, change };
 }
 
@@ -513,7 +512,7 @@ export function AgentDefaults() {
 // The folded rows, by anchor: a search result for one of them opens the fold.
 const advancedRows = (["subagents", "compactWindow", "buildCache", "placesCommand"] as const).map((id) => slug(setting(id).title));
 
-function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
+function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<unknown> }) {
   const [advanced, setAdvanced] = useState(false);
   const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
@@ -816,8 +815,10 @@ function ConnectCard({ title, pitch, children }: { title: string; pitch: string;
 // Whether agents may write through a connection, each write still the user's to approve. Changed while connected, the
 // service needs a step of its own, said once.
 function AgentWrites({ setting, title, after, service, connected }: { setting: "slackPosts" | "linearChanges"; title: string; after: string; service: string; connected: boolean }) {
-  const { settings, change } = useSettings();
+  const { settings } = useSettings();
   const [told, setTold] = useState(false);
+  // No error line of its own under the page's: a refusal goes to the Rail's (zero.fail), and no dialog follows it.
+  const change = (given: SettingsChange) => outcome(zero.configure(given), "save it", (said) => said && zero.fail(said));
   return (
     <Section title="Agents">
       <Row title={title} detail="Each needs your approval.">
@@ -825,7 +826,7 @@ function AgentWrites({ setting, title, after, service, connected }: { setting: "
           label={title}
           on={settings?.[setting] ?? false}
           disabled={!settings}
-          onChange={(on) => change({ [setting]: on }).then(() => connected && setTold(true))}
+          onChange={(on) => change({ [setting]: on }).then((saved) => saved && connected && setTold(true))}
         />
       </Row>
       {told && (

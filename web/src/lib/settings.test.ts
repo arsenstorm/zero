@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
+import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, outcome, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
 
 test("unset, each setting is zerod's default", () => {
   expect(ttlOf({})).toBe(60);
@@ -48,4 +48,11 @@ test("an MCP server's arguments keep one with a space in it, there and back", ()
   const kept = ["--name", "my server", "-y", `say "hi" now`, ""];
   expect(argsOf(argsLine(kept))).toEqual(kept);
   expect(argsLine(["-y", "@acme/mcp"])).toBe("-y @acme/mcp");
+});
+
+test("a call's outcome: its refusal in words and false, cleared and true once one lands", async () => {
+  const said: (string | null)[] = [];
+  expect(await outcome(Promise.reject(new Error("not allowed through the relay")), "save it", (e) => said.push(e))).toBe(false);
+  expect(await outcome(Promise.resolve(), "save it", (e) => said.push(e))).toBe(true);
+  expect(said).toEqual(["Zero couldn't save it: not allowed through the relay", null]);
 });

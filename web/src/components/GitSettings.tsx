@@ -8,7 +8,7 @@ import { button, control, field, primary } from "./ui/look";
 
 // Agents › Defaults › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
 // choose the key (gitKey is the Mac's only): without one, agents commit as the user, and the row says so.
-export function GitSection({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
+export function GitSection({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<unknown> }) {
   const git = gitOf(settings);
   const key = settings.gitPublicKey;
   const [choosing, setChoosing] = useState(false);

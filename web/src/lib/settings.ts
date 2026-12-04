@@ -184,3 +184,11 @@ export type MacPairing = { id: string; name: string; check: string };
 export type MacLevel = "watch" | "work";
 export const macLevel = (level: string): MacLevel => (level === "watch" ? "watch" : "work");
 export type PairLink = { link: string; code: string; until: number; console?: string | null };
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** A call for a page with one error line: zerod's refusal said there, the line cleared once a call lands; whether it held. */
+export const outcome = (work: Promise<unknown>, what: string, say: (error: string | null) => void): Promise<boolean> =>
+  work.then(
+    () => (say(null), true),
+    (e) => (say(`Zero couldn't ${what}: ${text(e)}`), false),
+  );
