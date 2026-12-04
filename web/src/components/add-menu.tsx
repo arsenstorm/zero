@@ -40,8 +40,8 @@ export default function AddMenu({
 }) {
   const [page, setPage] = useState<"add" | "files" | "pads">("add");
   // Back from a page: the focus on the first row, not lost to the page under the popover.
-  const returned = useRef(false);
-  const rows = useRef<HTMLDivElement>(null);
+  const returned = useRef<boolean>(false);
+  const rows = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (page === "add" && returned.current) {
       rows.current?.querySelector("button")?.focus();

@@ -96,8 +96,8 @@ const Sub = createContext<{
 function Drill({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<string | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const [width, setWidth] = useState<number>();
-  const here = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | undefined>(undefined);
+  const here = useRef<HTMLDivElement | null>(null);
   const into = useCallback((id: string | null) => {
     // The menu keeps the width it had at its top.
     setWidth(

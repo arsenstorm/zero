@@ -5,7 +5,7 @@ import { keys, pressed } from "../lib/keys";
 // page on a phone, it acts as a sheet: it takes the focus as it opens, and what it covers (its siblings: the
 // conversation and its bar) is inert until it closes. `shown`: for a pane kept mounted while hidden.
 export function usePane(onClose: () => void, shown = true) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLElement | null>(null);
   const opener = useRef<Element | null>(null);
   const covered = useRef<Element[]>([]);
   const uncover = useCallback(() => {

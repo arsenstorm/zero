@@ -93,7 +93,7 @@ export function ModelSelector({
   const models = (p: Provider) => withAdded(p, lists[p] ?? [], added);
   const ready = useZero((s) => s.status === "ready");
   // Asked here once ready: until then, and while the list is out, the chip holds a placeholder, not the agent's name.
-  const asked = useRef(false);
+  const asked = useRef<boolean>(false);
   const read = useRead();
   const loading =
     !read ||

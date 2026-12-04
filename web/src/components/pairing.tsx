@@ -260,7 +260,7 @@ function WithCode() {
     tried ?? (refused ? refused.replace(TRAILING_PERIOD, ".") : null);
   const [again, setAgain] = useState<Again | null>(null);
   // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     if (!matchMedia("(pointer: coarse)").matches) {
       input.current?.focus();

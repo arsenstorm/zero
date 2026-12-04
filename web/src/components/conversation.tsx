@@ -275,10 +275,10 @@ export function Conversation({
   const windowed = useRef(later);
   windowed.current = later;
   const [earlierError, setEarlierError] = useState<string | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const top = useRef<HTMLDivElement>(null);
-  const foot = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const top = useRef<HTMLDivElement | null>(null);
+  const foot = useRef<HTMLDivElement | null>(null);
+  const pinned = useRef<boolean>(true);
   // As rows go in or out above (an older page, turns far above let go): a row in view and where it was, put back
   // there until the frame is drawn.
   const kept = useRef<{ row: Element; top: number } | null>(null);
@@ -501,11 +501,11 @@ export function Conversation({
   // what's docked under it leaves (an ask answered, a run ended), the words keep their place, as on the Mac (its
   // `room`): the page keeps the height it had, what comes next fills that room, and it's given back once scrolled
   // further from the end than it is tall.
-  const page = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement | null>(null);
   const told = useRef(onBelow);
   told.current = onBelow;
-  const room = useRef(0);
-  const floor = useRef(0);
+  const room = useRef<number>(0);
+  const floor = useRef<number>(0);
   const giveBack = useCallback(() => {
     floor.current = 0;
     room.current = 0;
@@ -622,7 +622,7 @@ export function Conversation({
   });
   // A message just sent goes to the top of the page as it shows, 52 px under it, in one slide (the Mac's placeLift):
   // the page takes the room for that under it, which the answer then fills; scrolled away, the room is given back.
-  const lifting = useRef(false);
+  const lifting = useRef<boolean>(false);
   const sent = sending.at(-1)?.id;
   useLayoutEffect(() => {
     const el = scroller.current;

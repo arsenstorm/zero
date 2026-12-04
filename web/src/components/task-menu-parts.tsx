@@ -744,7 +744,7 @@ export function TaskDialogs({
       : [];
   const [stopLeft, setStopLeft] = useState(true);
   // Opened on Cancel, as before the box was there: Return never ticks or archives unasked.
-  const cancel = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement | null>(null);
   const moving = asking.kind === "move" ? asking.to : null;
   const { kind } = asking;
 

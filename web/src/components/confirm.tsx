@@ -25,7 +25,7 @@ export function Confirm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Opened on Cancel, by name and not by its place in the dialog: Return never does the destructive step unread.
-  const cancel = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement | null>(null);
   const go = useCallback(async () => {
     setBusy(true);
     try {

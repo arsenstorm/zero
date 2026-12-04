@@ -122,7 +122,7 @@ export function Accounts() {
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
   const opener = useRef<HTMLElement | null>(null);
   // Where focus goes once an account is removed: its own ⋯ went with it.
-  const add = useRef<HTMLButtonElement>(null);
+  const add = useRef<HTMLButtonElement | null>(null);
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   useEffect(() => {
@@ -474,7 +474,7 @@ function AccountLine({
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
-  const more = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const renameIt = useCallback(
     () => rename(signin, more.current),
@@ -604,7 +604,7 @@ export function Models() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CustomModel | null>(null);
   // Where focus goes once a model is removed: its own ⋯ went with it.
-  const add = useRef<HTMLButtonElement>(null);
+  const add = useRef<HTMLButtonElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const read = useCallback(() => {
     outcome(zero.loadSettings(), "read your models", setError);
@@ -724,7 +724,7 @@ function ModelLine({
   note: string | null;
   remove: (model: CustomModel, from: HTMLElement | null) => void;
 }) {
-  const more = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement | null>(null);
   const removeIt = useCallback(
     () => remove(model, more.current),
     [remove, model]
@@ -1237,8 +1237,8 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
 
   // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
   // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
-  const begun = useRef(0);
-  const closed = useRef(false);
+  const begun = useRef<number>(0);
+  const closed = useRef<boolean>(false);
   useEffect(() => {
     closed.current = false;
     return () => {

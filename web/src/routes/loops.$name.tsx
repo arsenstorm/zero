@@ -52,7 +52,7 @@ function LoopView({ name }: { name: string }) {
   // What zerod has and what's typed, kept beside the state: a write's answer and the timer read them after renders.
   const saved = useRef({ description: "", text: "" });
   const typed = useRef({ description: "", text: "" });
-  const writing = useRef(false);
+  const writing = useRef<boolean>(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Reads only refs: one function for the page's life.
   const unsaved = useCallback(
@@ -94,7 +94,7 @@ function LoopView({ name }: { name: string }) {
       },
       (e) => setMissing(errorText(e))
     );
-  const loaded = useRef(false);
+  const loaded = useRef<boolean>(false);
   // Connected: read, and what waits written. Run as the link comes back, with what this page holds then.
   const connected = useEffectEvent(() => {
     read();

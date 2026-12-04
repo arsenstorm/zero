@@ -96,7 +96,7 @@ function useAllow() {
   const [held, setHeld] = useState<Held | null>(null);
   // From the click to the answer: no other step the Mac signs starts meanwhile, so none supersedes a keep.
   const [pending, setPending] = useState(false);
-  const turn = useRef(0);
+  const turn = useRef<number>(0);
   /** `then` runs only while the page still waits on this step; errors other than the Mac's no go to `fail`; Cancel
    *  calls `cancelled`. */
   const run = useCallback(function attempt<T>(

@@ -53,7 +53,7 @@ export function ProjectPick({
       : []);
   const ready = useZero((s) => s.status === "ready");
   const [adding, setAdding] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   // An older zerod has no project folders: the pick then offers a new folder, and Add folder… says why it can't.
   useEffect(() => {
     if (ready) {
@@ -134,8 +134,8 @@ function AddFolder({
   // The folder asked for last: an answer for one the user has already left is dropped.
   const wanted = useRef<string | undefined>(undefined);
   // Gone in or up, the row pressed is gone: the focus goes to the new listing's first row (else the list).
-  const list = useRef<HTMLUListElement>(null);
-  const moved = useRef(false);
+  const list = useRef<HTMLUListElement | null>(null);
+  const moved = useRef<boolean>(false);
   useEffect(() => {
     if (!(moved.current && at)) {
       return;

@@ -26,7 +26,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
   const [order, setOrder] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const now = useMinute();
-  const strip = useRef<HTMLButtonElement>(null);
+  const strip = useRef<HTMLButtonElement | null>(null);
   const toggle = useCallback(() => {
     if (opened) {
       setExpanded(null);

@@ -63,7 +63,7 @@ export function TaskMenu({
   name: string;
   workers: number;
 }) {
-  const more = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement | null>(null);
   const dialogs = useTaskDialogs(id, name, workers, more);
   return (
     <>

@@ -68,7 +68,7 @@ export function BrowsersSettings() {
   const [attached, setAttached] = useState<Attached[]>([]);
   const [error, setError] = useState<string | null>(null);
   // A read refused is said and asked again with the others, so the page's bones are never there for good.
-  const unread = useRef(true);
+  const unread = useRef<boolean>(true);
   // Which extensions are connected now: read again when zerod says its browsers changed.
   useBrowsersRead(() => {
     if (unread.current) {

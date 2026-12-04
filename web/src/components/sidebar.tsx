@@ -641,7 +641,7 @@ function Gliding({
   space: string;
   children: (list: RefObject<HTMLUListElement | null>) => ReactNode;
 }) {
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLUListElement | null>(null);
   useGlide(list, space);
   return children(list);
 }

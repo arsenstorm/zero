@@ -38,7 +38,7 @@ export function BrowserStrip({
   const rows = forTask(seen, session) ?? [];
   const setRows = (value: Row[]) => setSeen({ id: session, value });
   // A read sent before the last click answers with the state before it: dropped, so the strip doesn't flip back.
-  const clicked = useRef(0);
+  const clicked = useRef<number>(0);
   useBrowsersRead((of) => {
     const sent = Date.now();
     zero.call("browsers", { session: of }).then(

@@ -13,7 +13,7 @@ export const accountPage = {
 
 /** Whether this page has an account server: undefined until known. */
 export function useAccountServed() {
-  const [served, setServed] = useState<boolean>();
+  const [served, setServed] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     accountServed().then(setServed);
   }, []);

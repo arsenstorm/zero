@@ -181,7 +181,7 @@ export function Composer({
     keepImages(paths ? paths.split("\n") : []);
     readPictures();
   }, [paths]);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLTextAreaElement | null>(null);
   // "/" or "@" at the start of the word at the caret: what it offers, over the box (lib/suggest.ts). Esc closes it
   // until the words or the caret change.
   const {
@@ -236,8 +236,8 @@ export function Composer({
     },
     [offered, at, pick, setSelected, setWord]
   );
-  const picker = useRef<HTMLInputElement>(null);
-  const picks = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement | null>(null);
+  const picks = useRef<HTMLDivElement | null>(null);
   const [cut, setCut] = useState<Cut>("none");
   // More words above or below what the box shows.
   const [edges, setEdges] = useState<Cut>("none");

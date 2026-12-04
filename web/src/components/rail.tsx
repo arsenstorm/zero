@@ -131,9 +131,9 @@ export function Rail() {
     dy: number;
   } | null>(null);
   // `moved`: the drag as the last move left it, for a release that comes before the next draw.
-  const moved = useRef<typeof drag>(null);
+  const moved = useRef<typeof drag | null>(null);
   const press = useRef<{ id: string; y: number } | null>(null);
-  const dragged = useRef(false);
+  const dragged = useRef<boolean>(false);
   // The tile just let go: back to its place at once, not by the others' transition, so the bar reads it where it
   // lands (a tile still sliding from above the column reads as out of it, and the bar would stay hidden).
   const [dropped, setDropped] = useState<string | null>(null);
@@ -203,8 +203,8 @@ export function Rail() {
   const openFromMenu = useCallback((id: string) => showRef.current(id), []);
   const dropping = drag ? dropAt(drag.from, drag.dy, workspaces.length) : -1;
 
-  const rail = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const rail = useRef<HTMLDivElement | null>(null);
+  const list = useRef<HTMLUListElement | null>(null);
   const listed = useCallback((el: HTMLUListElement | null) => {
     list.current = el;
     return fades(el);

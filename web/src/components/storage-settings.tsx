@@ -22,7 +22,7 @@ import { Skeleton } from "./ui/skeleton";
 // A walk's read, asked again every 0.75 s while zerod walks (it answers at once with the last walk). A change shows at
 // once (its guess over each read) until the walk it starts ends; refused, the truth comes back and the Rail says why.
 function useWalk<T extends { walking: boolean }>(op: string) {
-  const [data, setData] = useState<T>();
+  const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const over = useRef<((d: T) => T) | null>(null);
   // The last change sent: read again once it lands.

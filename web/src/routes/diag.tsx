@@ -42,7 +42,7 @@ function Diag() {
     }
   });
   const [prf, setPrf] = useState<Line[] | "asking" | null>(null);
-  const started = useRef(false);
+  const started = useRef<boolean>(false);
   useEffect(() => {
     if (started.current) {
       return;

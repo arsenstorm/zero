@@ -87,7 +87,7 @@ function SidebarProvider({
   ...props
 }: React.ComponentProps<"div">) {
   const [shape, setShape] = useState(stored);
-  const wrapper = useRef<HTMLDivElement>(null);
+  const wrapper = useRef<HTMLDivElement | null>(null);
   const set = useCallback((next: Shape) => {
     setShape(next);
     localStorage.setItem(KEY, JSON.stringify(next));

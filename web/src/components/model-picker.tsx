@@ -571,9 +571,9 @@ const effortName = (id: string, name: string) =>
 // those don't take the details from the row it left. A highlight while it heads there waits; one where it rests, or
 // heading elsewhere, shows at once.
 function useAim() {
-  const pane = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
-  const heading = useRef(false);
+  const heading = useRef<boolean>(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   // Only refs inside: one object for the picker's life, so the handlers made over it keep theirs.

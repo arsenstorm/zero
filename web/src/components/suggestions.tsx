@@ -26,7 +26,7 @@ export function Suggestions({
   pick: (i: number) => void;
   hover: (i: number) => void;
 }) {
-  const list = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     list.current
       ?.querySelector(`#${CSS.escape(`${id}-${selected}`)}`)

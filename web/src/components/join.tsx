@@ -69,7 +69,7 @@ export function Join({
   );
   // A key refused: the field was off while it was tried, which dropped focus to the page. Back in it, the key selected,
   // once the field is on again.
-  const keyField = useRef<HTMLInputElement>(null);
+  const keyField = useRef<HTMLInputElement | null>(null);
   const [refused, setRefused] = useState(0);
   useEffect(() => {
     if (refused) {

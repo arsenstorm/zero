@@ -53,7 +53,7 @@ export function MessageRail({
   const [page, setPage] = useState(0);
   const [visible, setVisible] = useState<Set<string>>(new Set());
   const [at, setAt] = useState<{ tick: number; mark: number } | null>(null);
-  const onCard = useRef(false);
+  const onCard = useRef<boolean>(false);
 
   // Hidden below md (a phone): not read there at all.
   const shown = useSyncExternalStore(

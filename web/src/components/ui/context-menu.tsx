@@ -343,7 +343,7 @@ const clipboardRead = async () => {
 /** The page's own menu around the app: fields, selected words, links, images; elsewhere none, the browser's neither. */
 export function PageMenu({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened | null>(null);
-  const touched = useRef(false);
+  const touched = useRef<boolean>(false);
   useEffect(() => {
     const pointer = (e: PointerEvent) => {
       touched.current = e.pointerType === "touch";

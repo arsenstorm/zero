@@ -59,7 +59,7 @@ export default function RewindBar({
   const toggle = useCallback(() => setOpen((was) => !was), []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const bar = useRef<HTMLFieldSetElement>(null);
+  const bar = useRef<HTMLFieldSetElement | null>(null);
   const can = ready(preview, choice, busy, working);
 
   async function look() {

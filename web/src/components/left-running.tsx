@@ -24,7 +24,7 @@ export default function LeftRunning({
 }) {
   const [failed, setFailed] = useState<string | null>(null);
   // Opened on Done, not on the first Stop all: Return closes it rather than stopping something.
-  const done = useRef<HTMLButtonElement>(null);
+  const done = useRef<HTMLButtonElement | null>(null);
   const memory = (l: Left) => l.things.reduce((n, t) => n + t.memory, 0);
   const sorted = [...tasks].sort(([, a], [, b]) => memory(b) - memory(a));
   const count = tasks.reduce((n, [, l]) => n + l.things.length, 0);

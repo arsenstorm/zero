@@ -581,7 +581,7 @@ function Offer({
     []
   );
   // One link as the dialog opens, though React runs an effect twice in development.
-  const asked = useRef(false);
+  const asked = useRef<boolean>(false);
   useEffect(() => {
     if (!(asked.current || why)) {
       asked.current = true;

@@ -187,7 +187,7 @@ function App() {
   // The focus fallen off the page (the button that opened a dialog went with its page, a row was deleted): Tab goes on
   // from the page, not from the rail again. As a page comes, and as a dialog or a menu is taken out of the document.
   // Only once something on the page has had the focus: a page just loaded starts at its first stop, the skip link.
-  const held = useRef(false);
+  const held = useRef<boolean>(false);
   useEffect(() => {
     const had = () => {
       held.current = true;

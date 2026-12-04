@@ -175,7 +175,7 @@ function PageIcon({ icon }: { icon: IconName | null }) {
 // server and until one is known (most pages have none: nothing shows, then goes).
 function useAccountLine() {
   const served = useAccountServed();
-  const [line, setLine] = useState<string>();
+  const [line, setLine] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (served) {
       session().then(
@@ -509,7 +509,10 @@ export const headingText = "text-sm font-semibold";
 // render outside a router too (a test's string), where nothing is lit.
 // `also`: the anchors of rows this one stands in for while they aren't drawn (a section, for a row a switch hides).
 function useLit(anchor: string | undefined, also?: string[]) {
-  const router = useRouter({ warn: false });
+  // Outside a router (a test's string) there is none: warn: false gives undefined there, whatever its type says.
+  const router: ReturnType<typeof useRouter> | undefined = useRouter({
+    warn: false,
+  });
   const hash = useSyncExternalStore(
     (changed) => router?.subscribe("onResolved", changed) ?? (() => undefined),
     () => router?.state.location.hash ?? "",
@@ -644,13 +647,13 @@ export function InlineName({
   max?: number;
 }) {
   const [name, setName] = useState(value);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => input.current?.select());
     return () => cancelAnimationFrame(frame);
   }, []);
   // Once: Return ends it, and the field's blur as it goes would end it again.
-  const ended = useRef(false);
+  const ended = useRef<boolean>(false);
   const finish = useCallback(
     (keep: boolean) => {
       if (ended.current) {

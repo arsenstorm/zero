@@ -162,7 +162,7 @@ function TaskPage() {
     quote: (text: string) => void;
     take: (text: string) => void;
     focus: () => void;
-  }>(null);
+  } | null>(null);
   const back = useCallback(
     (item: { text: string; images?: string[] }) =>
       composer.current?.put(
@@ -208,7 +208,7 @@ function TaskPage() {
   // Its unsent words, kept by task: back in the box after another task was open, or a reload.
   // Typing in it is doing something in it: its reply is seen; and a task whose agent has stopped is started (once a
   // minute at most, never a paused one), so the message goes the moment it's sent. As the Mac's `opened` and `warm`.
-  const warmed = useRef(0);
+  const warmed = useRef<number>(0);
   const typed = useRef<(text: string) => void>(() => undefined);
   const draft = useMemo(() => {
     const kept = taskDraft(id);
@@ -382,12 +382,12 @@ function TaskPage() {
   );
   // The docked ask card lies over the conversation's end: its height is kept under the last row, and it sinks as the
   // page is scrolled up (the foot's `--below`).
-  const foot = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement | null>(null);
   const [dockRoom, setDockRoom] = useState(0);
   const [asking, setAsking] = useState<
     ((choice: "resume" | "queue" | null) => void) | null
   >(null);
-  const resuming = useRef(false);
+  const resuming = useRef<boolean>(false);
   const askResume = useCallback(
     () =>
       new Promise<boolean>((done) =>

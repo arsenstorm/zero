@@ -59,7 +59,7 @@ export function AskCard({
   const cards = dockOrder(asks, approvals);
   // A card come to a page already open rises from behind the composer (the Mac's Foot.rise); there as the page
   // opened, or under reduced motion, it shows in place.
-  const dock = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement | null>(null);
   const was = useRef<{ session: string; has: boolean } | null>(null);
   const has = cards.length > 0;
   useLayoutEffect(() => {
@@ -180,7 +180,7 @@ const remember = () => {
 // run's button shows only once it starts. `on` false (a card that approves, carriesFocus): no control takes the focus,
 // so an Enter pressed after the last answer never approves anything; the card's heading takes it (useCarriedHeading).
 function useCarried<T extends HTMLElement>(on = true) {
-  const ref = useRef<T>(null);
+  const ref = useRef<T | null>(null);
   useEffect(() => {
     if (!on) {
       return;
@@ -362,7 +362,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
   const lines = text.split("\n");
   const fold = matchMedia("(max-width: 767px)").matches ? 4 : 8;
   // A line running past the box fades at its edge until scrolled to its end: what's cut off is still to read.
-  const code = useRef<HTMLPreElement>(null);
+  const code = useRef<HTMLPreElement | null>(null);
   const [more, setMore] = useState(false);
   const measure = useCallback(() => {
     const el = code.current;
@@ -906,7 +906,7 @@ function Options({
 function Why({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const [cut, setCut] = useState(false);
-  const words = useRef<HTMLParagraphElement>(null);
+  const words = useRef<HTMLParagraphElement | null>(null);
   useLayoutEffect(() => {
     const el = words.current;
     if (!el) {
@@ -1038,7 +1038,7 @@ const cutRight = (el: Element) =>
 // beneath it following the newest line. Docked, the command is on the card's first row and the box holds three lines.
 // Ended, the card is gone (showsRun): how it ended is the conversation's line.
 function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
-  const box = useRef<HTMLPreElement>(null);
+  const box = useRef<HTMLPreElement | null>(null);
   // Kept at its newest line as lines come.
   useLayoutEffect(() => {
     const el = box.current;

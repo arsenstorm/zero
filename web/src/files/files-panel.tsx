@@ -458,7 +458,7 @@ function ChangeDiff({
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
-  const seen = useRef(-1);
+  const seen = useRef<number>(-1);
   useEffect(() => {
     if (seen.current >= 0 && !touches(fresh, path)) {
       return;
@@ -535,7 +535,7 @@ function FileView({
   const [text, setText] = useState<FileText | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
-  const seen = useRef(-1);
+  const seen = useRef<number>(-1);
   // As far as was read already: the text shown when the read starts, not a reason to read again. A file comes in
   // parts of about 64 KB; a reload reads again as far as was read.
   const reread = useEffectEvent((task: string, file: string) =>
@@ -621,7 +621,7 @@ function Tree({
   open: (path: string) => void;
 }) {
   const [ignored, setIgnored] = useState(false);
-  const [folders, setFolders] = useState<Record<string, Entry[]>>({});
+  const [folders, setFolders] = useState<Partial<Record<string, Entry[]>>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set([""]));
   const [problem, setProblem] = useState<string | null>(null);
   const read = useCallback(
@@ -643,7 +643,7 @@ function Tree({
     }
   );
   useEffect(() => readOpen(session, ignored), [session, ignored]);
-  const seen = useRef(0);
+  const seen = useRef<number>(0);
   useEffect(() => {
     if (fresh.n === seen.current) {
       return;

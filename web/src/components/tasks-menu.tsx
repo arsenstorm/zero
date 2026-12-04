@@ -41,7 +41,7 @@ export function TasksMenu({
   const [showing, setShowing] = useState(false);
   const [archive, setArchive] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const navigate = useNavigate();
   const running = rows
     .filter((r) => (r.own ?? r.state) !== "paused")

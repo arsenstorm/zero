@@ -102,9 +102,9 @@ function PadView({ id }: { id: string }) {
   const saved = useRef(pad?.content ?? "");
   const typed = useRef(pad?.content ?? "");
   const ahead = useRef(pad?.revision);
-  const writing = useRef(false);
+  const writing = useRef<boolean>(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const held = useRef(false);
+  const held = useRef<boolean>(false);
   held.current = !!theirs;
   const took = useCallback(
     (got: Pad) => {
@@ -848,7 +848,7 @@ function Title({
 // A right-click in the text (the Mac's, in its editor): a link to the section the click is in, and to the pad, as
 // Markdown, under what the click is on (selected words, a link, an image); on a phone, a long press selects.
 function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
-  const [section, setSection] = useState<PadSection>();
+  const [section, setSection] = useState<PadSection | undefined>(undefined);
   const link = `zero://pad/${pad.id}`;
   const copySection = useCallback(
     () => section && copy(`[${section.title}](${link}#${section.slug})`),

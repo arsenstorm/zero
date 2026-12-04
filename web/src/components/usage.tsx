@@ -37,7 +37,7 @@ const empty: ActivityAnswer = { hours: {}, accounts: {} };
 // height fixed, its weeks as many as fit the width; until zerod answers, Skullet draws it empty, a block for each cell. Shown with no turns
 // too ("Counted from today"), so the sections under it never move.
 export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement | null>(null);
   const [weeks, setWeeks] = useState(26);
   useLayoutEffect(() => {
     const el = box.current;
