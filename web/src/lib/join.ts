@@ -114,6 +114,8 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
   };
   const out = (len: number) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
   const notListed = () => new Error("That machine isn't the one your account lists");
+  // Given up while the key was made (the page left): nothing is dialled, so no ask reaches the machine.
+  if (then.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
   return new Promise<void>((resolve, reject) => {
     const socket = new WebSocket(`${relay}/phone/${machine.mac}`);
     socket.binaryType = "arraybuffer";
@@ -151,8 +153,14 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
     socket.onopen = () => {
       const [mine] = put(fromBase64(publicKey));
       const [ephemeral] = put(crypto.getRandomValues(new Uint8Array(32)));
-      const [pinned] = put(fromBase64(machine.noise));
-      const [network] = put(fromBase64(machine.signing));
+      // A listed key that is no base64 throws here, outside any catch: said now, not after the wait as the relay's.
+      let listed: [number, number];
+      try {
+        listed = [put(fromBase64(machine.noise))[0], put(fromBase64(machine.signing))[0]];
+      } catch {
+        return end(notListed());
+      }
+      const [pinned, network] = listed;
       const first = out(x.noise_join_start(mine, ephemeral, pinned, network, way));
       if (!first) return end(notListed());
       step = 1;
