@@ -21,3 +21,10 @@ test("the grid: Sundays first, the last column holds today; shades against the b
   expect(weeksIn(100)).toBe(8);
   expect([0, 1, 5, 10].map((n) => shade(n, 10))).toEqual([0, 1, 2, 4]);
 });
+
+test("a day of another year says its year: the graph spans a year back", () => {
+  const empty = activityOf({ hours: {}, accounts: {} });
+  const today = new Date(2026, 11, 4);
+  expect(tip(empty, new Date(2025, 11, 28), today)).toContain("2025");
+  expect(tip(empty, new Date(2026, 0, 4), today)).not.toContain("2026");
+});

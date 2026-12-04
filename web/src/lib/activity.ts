@@ -52,9 +52,10 @@ export const shade = (turns: number, busiest: number) => (turns ? Math.min(4, 1 
 export const turns = (n: number) => (n === 1 ? "1 turn" : n ? `${n} turns` : "No turns");
 
 // A cell's hover text: the day's turns, then each account's, the busiest first.
-export function tip(activity: Activity, day: Date) {
+// A day of another year than `today`'s says its year: the graph's first weeks are last year's.
+export function tip(activity: Activity, day: Date, today = new Date()) {
   const key = dayKey(day);
-  const when = day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const when = day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", ...(day.getFullYear() !== today.getFullYear() && { year: "numeric" }) });
   const accounts = [...(activity.days.get(key) ?? [])].sort((a, b) => b[1] - a[1]).map(([id, n]) => `${activity.names[id] ?? id}: ${n}`);
   return [`${turns(activity.totals.get(key) ?? 0)} · ${when}`, ...accounts].join("\n");
 }
