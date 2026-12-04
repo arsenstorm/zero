@@ -46,10 +46,23 @@ fn without_one_its_agents_reach_no_zero() {
     assert!(!ran && !said.contains("installed"), "refused, never the installed one: {said}");
 }
 
-/// In a standalone build, every session's environment names that file.
+/// In a standalone build, every session's environment names that file. Run in a program of its own (as
+/// seatbelt::wired): the file is set once per program, and a Claude terminal's command is wrapped from then on.
 #[cfg(feature = "standalone")]
 #[test]
 fn its_sessions_are_given_the_file() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "scripts::its_sessions_are_given_the_file_set", "--ignored", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&output.stderr));
+}
+
+#[cfg(feature = "standalone")]
+#[test]
+#[ignore = "run by its_sessions_are_given_the_file, in a program of its own"]
+fn its_sessions_are_given_the_file_set() {
     let home = temp_dir("beta-agent-env");
     let file = zerod::own::agent_env(&home.join("zero"), &home.join("bin")).unwrap();
     zerod::own::set_agent_env(&file);
