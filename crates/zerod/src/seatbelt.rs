@@ -211,12 +211,13 @@ fn regex_escaped(text: &str) -> String {
 }
 
 /// The shell that starts an agent under the profile in `$0`: its parameters from where it starts and its account's
-/// folder, both as real paths. A git folder outside the repository the task is in (a `.git/commondir` is the task's to
-/// write, and git follows it into any repository) counts only when that repository names this one its worktree, in
-/// its own `worktrees/*/gitdir`, which the task can't write; where the `.git` is comes from the folders, not from git,
-/// whose `core.worktree` is the task's too.
-/// ponytail: a submodule's git folder (in its superproject's `modules`) isn't followed: a task started in one commits
-/// nothing until this reads the module's `core.worktree` back.
+/// folder, both as real paths. Git's own answer for the git folder is the task's to steer (a `commondir` beside a `HEAD`
+/// in any folder it writes, and git follows it into any repository), so it counts only when it is the `.git` of the
+/// nearest folder above that has one, or a repository that names that folder its worktree in its own
+/// `worktrees/*/gitdir`, which the task can't write; otherwise that `.git`, or with none above, the task's folder.
+/// Where the `.git` is comes from the folders, not from git, whose `core.worktree` is the task's too.
+/// ponytail: a git folder kept elsewhere any other way (a submodule's in its superproject's `modules`, `git init
+/// --separate-git-dir`) isn't followed: a task started in one commits nothing until this reads its `core.worktree` back.
 /// Git's keys are read outside the task's repository: its config is the agent's to write,
 /// zerod's environment and the user's global config aren't. A task given a token or a key in its environment (its
 /// sign-in: Claude Code takes it over a Keychain one) gets the Keychain closed. Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:
@@ -225,8 +226,9 @@ const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirna
 own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
 top="$(pwd -P)"; while [ "$top" != / ] && [ ! -e "$top/.git" ]; do top="$(dirname "$top")"; done
-case "$git" in "${top%/}"/*) ;; *) mine=; for f in "$git"/worktrees/*/gitdir; do [ "$(real "$(cat "$f" 2>/dev/null)")" = "$top/.git" ] && mine=1; done
-  [ -n "$mine" ] || git="$top/.git" ;; esac
+if [ -e "$top/.git" ]; then mine="$top/.git"; else mine="$(pwd -P)"; fi
+if [ "$git" != "$mine" ]; then tree=; for f in "$git"/worktrees/*/gitdir; do [ "$(real "$(cat "$f" 2>/dev/null)")" = "$top/.git" ] && tree=1; done
+  [ -n "$tree" ] || git="$mine"; fi
 conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
 helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"

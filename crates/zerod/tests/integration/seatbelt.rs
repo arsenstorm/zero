@@ -290,6 +290,16 @@ fn another_repository_s_git_folder_opens_to_its_own_worktrees_only() {
     let planted = other.join(".git/hooks/pre-commit");
     assert!(!runs(&w, &format!("echo x > '{}'", planted.display())), "a commondir let a task write another repository's git folder");
     assert!(runs(&w, "echo x > .git/note"), "a task still writes its own git folder");
+    // A plain folder with a HEAD and a commondir is a bare repository to git, whose git folder is whatever commondir
+    // names: under a repository (a folder in the task's), and under none.
+    let outside = w.home.parent().unwrap().join("plain");
+    for (what, folder) in [("in a repository", tree.join("plain")), ("in no repository", outside)] {
+        write(&folder.join("HEAD"), "ref: refs/heads/main\n");
+        write(&folder.join("commondir"), &format!("{}\n", other.join(".git").display()));
+        let wrote = runs_in(&w, &folder, &format!("echo x > '{}'", planted.display()));
+        assert!(!wrote, "a plain folder {what} with a commondir let a task write another repository's git folder");
+        assert!(runs_in(&w, &folder, "echo x > file"), "a task in a plain folder {what} writes its folder");
+    }
 }
 
 /// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
