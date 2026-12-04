@@ -389,6 +389,14 @@ textarea {
 .fades[data-below] {
   --fade-below: 16px;
 }
+/* The tasks' list with a mouse (the Mac's): soft always, 20 px above and 28 below; its heading's room above and the
+   36 px under its last row keep the rows clear of them. */
+@media (width >= 48rem) {
+  .fades.fades-always {
+    --fade-above: 20px;
+    --fade-below: 28px;
+  }
+}
 
 /* Words arriving: each new piece fades in, as the Mac's reply does. */
 @keyframes arrive {

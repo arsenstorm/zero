@@ -19,7 +19,7 @@ import { TasksMenu } from "./TasksMenu";
 import { byOrder, leadsHere, setSort, toggleFolded, toggleOpened, useView } from "../lib/order";
 import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
-import { fills, Skeleton, useRead } from "./ui/skeleton";
+import { Skeleton, useRead } from "./ui/skeleton";
 import {
   Sidebar as Column,
   SidebarGroup,
@@ -135,6 +135,12 @@ export function Sidebar() {
       setPeek({ id, top: e.currentTarget.getBoundingClientRect().top });
     },
   };
+  // The task open, however it was opened (a link, the Inbox, a workspace picked): its row brought into view, no
+  // further than needed and clear of the list's soft ends (the rows' scroll margins). A worker's worker has no row: the worker that holds it.
+  const openRow = at?.holder ?? open;
+  useEffect(() => {
+    if (openRow) document.querySelector(`nav[aria-label="Tasks"] a[href="/t/${CSS.escape(openRow)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [openRow, current, read]);
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
   const leadRow = (row: BoardRow, elsewhere: boolean, hide = false, away = false) => (
@@ -242,7 +248,9 @@ export function Sidebar() {
         </SidebarMenu>
       </SidebarGroup>
       <MemoryNotice />
-      <SidebarGroup className="mt-3 mb-0.5">
+      {/* The heading scrolls away with its rows, as the Mac's; the list is soft at both ends (styles.css). */}
+      <div ref={fades} className="fades fades-always flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <SidebarGroup className="mt-3.5 mb-0.5 shrink-0">
         <SidebarGroupLabel>Tasks</SidebarGroupLabel>
         {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
         <TasksMenu
@@ -252,14 +260,14 @@ export function Sidebar() {
           className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
         />
       </SidebarGroup>
-      <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className={fills}>
+      <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className="shrink-0">
         {(list) => (
-        <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
+        <SidebarMenu aria-label="Tasks" className="px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
           {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This machine")}</li>}
           {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
           {read && !rows.length && !others.length && (
-            <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
+            <li className="flex h-11 items-center px-2.5 text-[15px] text-muted md:h-[30px] md:text-[13px] icons:hidden">No tasks yet</li>
           )}
           {read && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted icons:hidden">No tasks in {name} yet.</li>}
           {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
@@ -286,6 +294,7 @@ export function Sidebar() {
         </SidebarMenu>
         )}
       </Skeleton>
+      </div>
       {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
         <Link to="/new" className={`${afloat} gap-2 bg-knob px-5 text-[15px] font-semibold text-on-knob`}>
@@ -372,10 +381,17 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
   hover: Hover;
   seen: (id: string) => Seen | null;
 }) {
+  const navigate = useNavigate();
   const on = (id: string) => ({
     onPointerEnter: (e: PointerEvent<HTMLElement>) => hover.enter(e, id),
     onPointerLeave: hover.leave,
-    onPointerDown: hover.press,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      hover.press();
+      // A task opens as the mouse's button goes down, as the Mac's row (on its release, the switch waits out the
+      // click). The link still opens it for the keyboard, a finger, and a click with a key held (a new tab).
+      if (e.pointerType === "mouse" && e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && (e.target as HTMLElement).closest("a"))
+        navigate({ to: "/t/$id", params: { id } });
+    },
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
     onBlur: hover.leave,
   });
@@ -387,7 +403,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
           <SidebarMenuButton
             size="task"
             render={<Link to="/t/$id" params={{ id: lead.session }} />}
-            className={`group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
+            className={`scroll-mt-5 scroll-mb-7 group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
           >
             <Name name={lead.task} said={said(seen(lead.session))} />
             {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 md:w-[18px] icons:hidden" />}
@@ -419,7 +435,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
                   size="task"
                   render={<Link to="/t/$id" params={{ id: worker.id }} />}
                   aria-current={holder === worker.id ? "true" : undefined}
-                  className="gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
+                  className="scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
                   {...on(worker.id)}
                 >
                   <Branch last={n === workers.length - 1} />
