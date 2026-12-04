@@ -1265,6 +1265,18 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (linkDown) sockets.forEach((s) => s.close());
     return null;
   },
+  // A check's switch, and `make web`'s (curl -d '{"op":"mockMany","count":250}' 127.0.0.1:5198/op): that many more tasks
+  // in Zero's workspace, every tenth with a very long name, one a single unbroken word; reload the page to list them.
+  mockMany: (_ws, r) => {
+    const count = Number(r.count ?? 250);
+    const long = "Move the whole of the billing service, its invoices, its webhooks and every report that reads them, to the new schema without a minute of downtime";
+    for (let n = 0; n < count; n++) {
+      const name = n === 5 ? "Supercalifragilisticexpialidocious".repeat(4) : n % 10 === 0 ? `${long} (${n})` : `Task number ${n}`;
+      session(`many-${n}`, name, "idle", [user(`many-${n}-u`, `Do task ${n}.`, minutes(n + 5)), agent(`many-${n}-a`, `Task ${n} is done.`, minutes(n + 4))]);
+    }
+    board();
+    return count;
+  },
   // A check's switch: these ops are never answered (a reply lost, zerod stuck on one), until `ops` is empty again.
   mockSilent: (_ws, r) => ((silent = new Set(r.ops ?? [])), null),
   // zerod starts again on the same port: every connection closes, and the page connects again.
