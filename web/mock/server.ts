@@ -648,7 +648,8 @@ const files = new Map<string, string>([
 ]);
 const parts = new Map<string, Buffer[]>();
 const keep = (name: string, data: string) => {
-  const path = `/Users/you/.zero/uploads/${now()}-${name.split("/").pop()}`;
+  // As zerod names it (device_ops.rs kept_upload): 4 random bytes in hex, then its name.
+  const path = `/Users/you/.zero/uploads/${crypto.randomUUID().slice(0, 8)}-${name.split("/").pop()}`;
   files.set(path, data);
   return path;
 };

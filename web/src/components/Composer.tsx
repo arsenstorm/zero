@@ -10,7 +10,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // The + menu, loaded as it first opens: not on the first screen.
 const AddMenu = lazy(() => import("./AddMenu"));
-import { attachable, compact, namedIn, naming, removed, shifted, tokenOf } from "../lib/tokens";
+import { compact, FILES, kindOf, LARGEST, nameOf, namedIn, naming, removed, shifted, tokenOf, takes, typeOf } from "../lib/tokens";
+import { FileTile } from "./FileTile";
 import { keys, pressed } from "../lib/keys";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
 
@@ -54,7 +55,7 @@ export function Composer({
   label: string;
   // Where the words are kept beyond this box: a box that replaces it starts from them, the caret at their end.
   draft?: { get: () => string; set: (text: string) => void; images?: () => string[]; setImages?: (paths: string[]) => void };
-  // Where given, images and videos come in by paste, drop or the attach button, each kept on the Mac at once.
+  // Where given, files of any kind come in by paste, drop or the attach button, each kept on the Mac at once.
   upload?: (file: File) => Promise<string>;
   // A task's box: its folder's files and folders can go in by path (the + menu).
   session?: string;
@@ -65,13 +66,15 @@ export function Composer({
   // A task page's row: its chips as tall as the + and Send (the Mac's 28 pt); New task's are roomier.
   tight?: boolean;
 }) {
-  // A draft's images each have their token in its words (one kept before the tokens gets them).
-  const [text, setTextHere] = useState(() => naming(draft?.get() ?? "", draft?.images?.().length ?? 0));
+  // A draft's attachments each have their token in its words (one kept before the tokens gets them).
+  const [text, setTextHere] = useState(() => naming(draft?.get() ?? "", (draft?.images?.() ?? []).map(kindOfPath)));
   const setText = (next: string) => {
     setTextHere(next);
     draft?.set(next);
   };
   const [error, setError] = useState<string | null>(null);
+  // Why the last attach left a file out: too large, or not a kind taken.
+  const [refused, setRefused] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [adding, setAdding] = useState(false);
   // Words from the + menu, at the caret; the box focused after them.
@@ -93,7 +96,7 @@ export function Composer({
   // ponytail: this machine's only, and no picture for a video; another machine's task shows the empty tile.
   useEffect(() => {
     for (const a of files) {
-      if (a.preview || !a.path || a.file.type.startsWith("video/")) continue;
+      if (a.preview || !a.path || kindOf(a.file.type) !== "Image") continue;
       zero.image(a.path, MESSAGE_SIDE).then((preview) => setFiles((all) => all.map((b) => (b.id === a.id && !b.preview ? { ...b, preview } : b))), () => {});
     }
   }, [paths]);
@@ -142,28 +145,29 @@ export function Composer({
     return () => watch.disconnect();
   }, [children]);
 
-  // Whether any were images or videos to take; any other file is left, and said so.
+  // Whether any files were taken; one too large or not a kind taken is left, and said so.
   function attach(list: Iterable<File>) {
     const all = [...list];
-    const taken = all.filter((file) => attachable(file.type));
     if (!upload) return false;
-    if (all.length) setError((was) => (taken.length < all.length ? ONLY : was === ONLY ? null : was));
+    const large = all.find((file) => file.size > LARGEST);
+    if (all.length) setRefused(all.some((file) => !takes(file.type)) ? ONLY : large ? tooLarge(large.name) : null);
+    const taken = all.filter((file) => file.size <= LARGEST && takes(file.type));
     if (!taken.length) return false;
     const added = taken.map((file) => {
       const id = crypto.randomUUID();
       const kept = upload(file);
       const settle = (change: Partial<Attached>) => setFiles((all) => all.map((a) => (a.id === id ? { ...a, ...change } : a)));
       kept.then((path) => settle({ path }), (e) => settle({ error: e instanceof Error ? e.message : String(e) }));
-      return { id, file, preview: URL.createObjectURL(file), kept };
+      return { id, file, preview: kindOf(file.type) === "File" ? "" : URL.createObjectURL(file), kept };
     });
     setFiles((all) => [...all, ...added]);
     // Each leaves its token in the words at the caret: the sentence there is about it.
-    insert(added.map((a, i) => tokenOf(files.length + i + 1, a.file.type.startsWith("video/"))).join(" "));
+    insert(added.map((a, i) => tokenOf(files.length + i + 1, kindOf(a.file.type))).join(" "));
     return true;
   }
   function remove(id: string) {
     const gone = files.find((a) => a.id === id);
-    if (gone) URL.revokeObjectURL(gone.preview);
+    if (gone?.preview) URL.revokeObjectURL(gone.preview);
     setFiles((all) => all.filter((a) => a.id !== id));
     const at = files.findIndex((a) => a.id === id);
     if (at >= 0) setText(removed(text, at + 1));
@@ -172,7 +176,7 @@ export function Composer({
   const named = namedIn(text);
   const shown = files.flatMap((a, i) => (named.has(i + 1) ? [a] : []));
   const failed = files.find((a) => a.error);
-  const problem = error ?? (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
+  const problem = error ?? refused ?? (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -251,7 +255,7 @@ export function Composer({
     put(words, images) {
       const back = images.map(({ path, preview }) => byPath(path, preview));
       // Their images before those attached here: these tokens count on from them.
-      const put = givenBack(naming(words, back.length), shifted(text, back.length));
+      const put = givenBack(naming(words, images.map(({ path }) => kindOfPath(path))), shifted(text, back.length));
       given.current = put;
       setText(put);
       setFiles((all) => [...back, ...all]);
@@ -276,6 +280,7 @@ export function Composer({
     if (confirm && !(await confirm())) return void box.current?.focus();
     setSending(true);
     setError(null);
+    setRefused(null);
     const sent = kept.map((i) => files[i]);
     let emptied = false;
     try {
@@ -285,7 +290,7 @@ export function Composer({
       setText("");
       setFiles([]);
       // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
-      await go(words, paths, sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
+      await go(words, paths, sent.map((a) => (kindOf(a.file.type) === "Image" ? a.preview : "")));
     } catch (e) {
       // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
       // image not kept), the box is as it was.
@@ -320,8 +325,11 @@ export function Composer({
       {shown.length > 0 && (
         <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
           {shown.map((a) => (
-            <li key={a.id} className="group/tile relative size-[72px] shrink-0" title={a.error ?? a.file.name}>
-              {a.file.type.startsWith("video/") ? (
+            <li key={a.id} className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`} title={a.error ?? a.file.name}>
+              {kindOf(a.file.type) === "File" ? (
+                // A draft's, by its path: no size to say.
+                <FileTile name={a.file.name} size={a.file.size || undefined} />
+              ) : kindOf(a.file.type) === "Video" ? (
                 <VideoTile src={a.preview} />
               ) : (
                 // Not come yet (a draft's, by its path): its place kept, no broken image.
@@ -437,7 +445,7 @@ export function Composer({
             <input
               ref={picker}
               type="file"
-              accept="image/*,video/*"
+              accept={FILES ? undefined : "image/*,video/*"}
               multiple
               hidden
               onChange={(e) => {
@@ -506,13 +514,15 @@ function VideoTile({ src }: { src: string }) {
 }
 
 const ONLY = "Only images and videos";
+const tooLarge = (name: string) => `${name} is over 1 GB: it goes to the Mac in parts, and that would take 15 minutes or more.`;
 
-// An image or video taken for the message: its preview at once, its path once kept on the Mac.
+// A file taken for the message: an image's or video's preview at once, its path once kept on the Mac.
 type Attached = { id: string; file: File; preview: string; kept: Promise<string>; path?: string; error?: string };
+const kindOfPath = (path: string) => kindOf(typeOf(nameOf(path)));
 // One already kept on the machine, known by its path: given back to the box, or a draft's.
 const byPath = (path: string, preview?: string): Attached => {
-  const name = path.split("/").pop() ?? "image";
-  return { id: crypto.randomUUID(), file: new File([], name, { type: /\.(mp4|mov|m4v|webm)$/i.test(name) ? "video/mp4" : "image/png" }), preview: preview ?? "", kept: Promise.resolve(path), path };
+  const name = nameOf(path);
+  return { id: crypto.randomUUID(), file: new File([], name, { type: typeOf(name) }), preview: preview ?? "", kept: Promise.resolve(path), path };
 };
 
 // Which ends of the picks row hide a pick: those fade.

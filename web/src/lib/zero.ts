@@ -221,8 +221,8 @@ export type Archived = {
 export type Workspace = { id: string; name: string; glyph?: string; color?: string; plainAnswers?: boolean };
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
-// `previews`: its images as the browser has them (object URLs), shown until zerod's copy comes with their paths.
-export type Sending = { id: string; session: string; text: string; at: number; previews?: string[] };
+// `images`: its attachments' paths; an image's preview (its object URL) is drawn from `seen` until zerod's copy comes.
+export type Sending = { id: string; session: string; text: string; at: number; images: string[] };
 
 export type Status = "pairing" | "connecting" | "ready" | "offline";
 
@@ -1267,7 +1267,7 @@ class Zero {
   private outlines = new Map<string, Promise<Outline>>();
 
   async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {
-    this.set({ sending: [...this.truth.sending, { id, session, text, at: Date.now(), previews }] });
+    this.set({ sending: [...this.truth.sending, { id, session, text, at: Date.now(), images }] });
     this.remember(images, previews);
     try {
       await this.call("send", { session, text, item: id, images });

@@ -26,9 +26,10 @@ const kept = (name: string) => localStorage.getItem(`zero.${name}`) || null;
 const keep = (name: string, value: string | null) => (value ? localStorage.setItem(`zero.${name}`, value) : localStorage.removeItem(`zero.${name}`));
 
 // The first message as typed so far, shared by home's box and /new's: going to /new replaces one box with the other,
-// and words typed meanwhile (into the box going) carry over.
+// and words typed meanwhile (into the box going) carry over, with the files attached, by their paths.
 let first = "";
-const draft = { get: () => first, set: (text: string) => void (first = text) };
+let attached: string[] = [];
+const draft = { get: () => first, set: (text: string) => void (first = text), images: () => attached, setImages: (paths: string[]) => void (attached = paths) };
 // New task's box with these words in it, the next time it opens (Later's Start a task from this).
 // Before what is typed there already, never over it; the same words twice are put once.
 export const startFrom = (text: string) => void (first = first.includes(text) ? first : givenBack(text, first));

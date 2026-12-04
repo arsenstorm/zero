@@ -16,6 +16,8 @@ import { askTask, type BoardState, errorText, type Conversation as Held, type It
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Linked, Prose } from "./Prose";
 import { tokened } from "../lib/token-links";
+import { kindOf, nameOf, typeOf } from "../lib/tokens";
+import { FileTile } from "./FileTile";
 import { MessageRail } from "./MessageRail";
 import { looking } from "../lib/notify";
 import { hit } from "./ui/look";
@@ -492,7 +494,7 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         </Machine.Provider>
         {later > 0 && <div ref={foot} className="h-6" />}
         {sending.map((s) => (
-          <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
+          <Bubble key={s.id} text={s.text} images={s.images} fresh />
         ))}
         {starting && <Thinking text={`Starting ${providerName[conversation.provider] ?? "the agent"}…`} />}
         <Health conversation={conversation} />
@@ -894,7 +896,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
 
 // The user's message: its images above its words, as on the Mac. While it is sent, `previews` are its images as this
 // browser has them; zerod's copy brings their paths (`images`).
-function Bubble({ text, images, previews, fresh, item }: { text: string; images?: string[]; previews?: string[]; fresh?: boolean; item?: Item }) {
+function Bubble({ text, images, fresh, item }: { text: string; images?: string[]; fresh?: boolean; item?: Item }) {
   const turn = useContext(Turn);
   const rewinding = useContext(Rewinding);
   const waits = useContext(Waits);
@@ -905,7 +907,16 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   // its row instead): one or the other, never both.
   const failed = item && !item.kind.type.startsWith("agent") ? waits.failed : null;
   const notAnswered = failed && failed.id === item?.id && !said?.some((p) => p.text.startsWith("The model never")) ? failed : null;
-  const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
+  // A file that isn't an image or a video: its name, no picture (no size: zerod gives none).
+  const pictures = images?.map((path) =>
+    kindOf(typeOf(nameOf(path))) === "File" ? (
+      <span key={path} className="h-[72px] w-[184px]">
+        <FileTile name={nameOf(path)} />
+      </span>
+    ) : (
+      <Picture key={path} path={path} />
+    ),
+  );
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
     <MessageRowMenu text={text} link={item && turn ? messageLink(turn.id, item.id) : undefined} rewind={rewind}>
@@ -1006,15 +1017,15 @@ function Delivered({ said }: { said: Said[] }) {
 
 // 200 px high and up to 1.6 times as wide, as the Mac draws a message's image; its square keeps the place until it
 // comes. A video shows its first frame.
-function Picture({ path, src }: { path?: string; src?: string }) {
+function Picture({ path }: { path: string }) {
   const device = useContext(Machine);
-  const [shown, setShown] = useState(() => (path && zero.seen.get(`${MESSAGE_SIDE} ${path}`)) || src || null);
+  const [shown, setShown] = useState(() => zero.seen.get(`${MESSAGE_SIDE} ${path}`) || null);
   const [failed, setFailed] = useState(false);
   // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
   useEffect(() => {
-    if (path && !shown?.startsWith("data:")) zero.image(path, MESSAGE_SIDE, device).then(setShown, () => setFailed(true));
+    if (!shown?.startsWith("data:")) zero.image(path, MESSAGE_SIDE, device).then(setShown, () => setFailed(true));
   }, [path]);
-  const name = path?.split("/").pop() ?? "Image";
+  const name = nameOf(path);
   return shown ? (
     <img src={shown} alt={name} className="h-[200px] w-auto max-w-[320px] rounded-[10px] border border-stroke object-cover" />
   ) : (

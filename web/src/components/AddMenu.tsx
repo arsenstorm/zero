@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { folder as listFolder, type Folder } from "../files/ops";
 import { findPads, mentionOf, padLink } from "../lib/add";
+import { FILES } from "../lib/tokens";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 import { row } from "./ui/look";
@@ -21,7 +22,7 @@ export default function AddMenu({ session, images, insert }: { session?: string;
   return (
     <div ref={rows} className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
-      {images && <Row icon="image" title="Images and videos" detail="From this device" onClick={images} />}
+      {images && (FILES ? <Row icon="arrow-up" title="Upload files" detail="Any file from this device" onClick={images} /> : <Row icon="image" title="Images and videos" detail="From this device" onClick={images} />)}
       {session && <Row icon="file-content" title="Files and folders" detail="From the task's folder, as its path" onClick={() => setPage("files")} />}
       <Row icon="note-3" title="Scratchpad" detail="Point the agent at one of your pads" onClick={() => setPage("pads")} />
     </div>

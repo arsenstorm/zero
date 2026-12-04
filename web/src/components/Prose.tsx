@@ -16,7 +16,7 @@ function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
   if (!rest.href?.startsWith(TOKEN)) return <Anchor {...rest} />;
   return (
     <span className="inline-flex items-center gap-1 rounded-md bg-ink/10 px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
-      <Icon name={rest.href.endsWith("v") ? "media-play" : "image"} className="size-[1em]" />
+      <Icon name={rest.href.endsWith("v") ? "media-play" : rest.href.endsWith("f") ? "file-content" : "image"} className="size-[1em]" />
       {rest.children}
     </span>
   );
