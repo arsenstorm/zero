@@ -238,9 +238,11 @@ function WithCode() {
         >
           {pairing ? "Pairing…" : "Pair"}
         </button>
-        {/* Below the button: they come a moment after the page, and nothing above them moves. */}
-        {again && (
-          <div className="flex flex-col gap-2 text-sm text-muted">
+        {/* Below the button: they come a moment after the page. Their room is kept from the first paint (two lines
+            and two commands), as the form is centred: nothing above them moves when they come. */}
+        <div className="flex min-h-[150px] flex-col gap-2 text-sm text-muted">
+          {again && (
+            <>
             <p className="text-pretty">No code, or it expired? Restart Zero:</p>
             <Command text={again.restart} label="Copy the restart command" />
             {again.code ? (
@@ -251,8 +253,9 @@ function WithCode() {
             ) : (
               <p>Then type the new code it prints.</p>
             )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </form>
     </main>
   );
