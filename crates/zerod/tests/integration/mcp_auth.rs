@@ -286,6 +286,7 @@ fn the_sign_in_agent_runs_in_zerods_folder_and_reads_no_settings() {
     let command = zerod::claude_login::mcp_command(None);
     let at = command.iter().position(|part| part == "--setting-sources").expect("it says which settings");
     assert_eq!(command[at + 1], "", "none: a folder's and the account's own are both a task's to write");
+    assert!(command.iter().any(|part| part == "--strict-mcp-config"), "and no MCP server but the ones Zero gives it");
     let tools = command.iter().position(|part| part == "--tools").expect("it says which tools");
     assert_eq!(command[tools + 1], "", "none: it only signs in");
 }

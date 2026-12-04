@@ -297,6 +297,8 @@ pub fn mcp_command(mcp: Option<&str>) -> Vec<String> {
         "--no-session-persistence",
         "--setting-sources",
         "",
+        // Zero's servers alone (`mcp`), whatever a version of Claude Code still reads with no settings.
+        "--strict-mcp-config",
         "--tools",
         "",
         "--input-format",
