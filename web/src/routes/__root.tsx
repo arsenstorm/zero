@@ -9,6 +9,7 @@ import { SavedForLater } from "../components/Notice";
 import { Rail } from "../components/Rail";
 import { Sidebar } from "../components/Sidebar";
 import { Splash } from "../components/Splash";
+import { UpdatePill } from "../components/UpdatePill";
 import { PageMenu } from "../components/ui/context-menu";
 import { Sidebar as Frame, SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
@@ -180,8 +181,9 @@ function App() {
           ) : (
             <Sidebar />
           )}
-          <main id="page" tabIndex={-1} className="min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden">
+          <main id="page" tabIndex={-1} className="relative min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden">
             <Outlet />
+            <UpdatePill within="page" path={path} />
           </main>
         </div>
       </SidebarProvider>

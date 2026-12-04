@@ -37,6 +37,17 @@ const door: Plugin = {
 // the apps take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't
 // read the var() it carries.
 const icons = process.env.ZERO_PRIVATE ?? fileURLToPath(new URL("../../zero-private/icons/macos", import.meta.url));
+// /version.json beside the build: the entry script's file name, which changes with any of the page's code. The page
+// compares it with the entry script it loaded, and offers the update when they differ (src/lib/version.ts).
+const version: Plugin = {
+  name: "zero-version",
+  generateBundle(_options, bundle) {
+    if (this.environment?.name !== "client") return;
+    const entry = Object.values(bundle).find((file) => file.type === "chunk" && file.isEntry);
+    if (entry) this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build: entry.fileName.split("/").pop() }) });
+  },
+};
+
 const nucleo: Plugin = {
   name: "nucleo",
   resolveId: (id) => (id.startsWith("virtual:nucleo/") ? `\0${id}` : undefined),
@@ -77,8 +88,8 @@ export default defineConfig(({ command }) => ({
     // This machine only: under web-live the port is a door to zerod.
     host: "127.0.0.1",
     // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build. /api/auth: the
-    // mock's account server (its `mockAccount` op turns it on), never zerod's.
-    proxy: { "/ws": { target, ws: true, ...asDaemon }, "/pair": { target, ...asDaemon }, ...(process.env.ZERO_CHECKS && { "/op": { target } }), ...(!daemon && { "/api/auth": { target } }) },
+    // mock's account server (its `mockAccount` op turns it on), never zerod's. /version.json: the mock's (`mockVersion`).
+    proxy: { "/ws": { target, ws: true, ...asDaemon }, "/pair": { target, ...asDaemon }, ...(process.env.ZERO_CHECKS && { "/op": { target } }), ...(!daemon && { "/api/auth": { target }, "/version.json": { target } }) },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),
@@ -95,5 +106,5 @@ export default defineConfig(({ command }) => ({
       "shiki/langs": fileURLToPath(new URL("./src/files/shiki-langs.ts", import.meta.url)),
     },
   },
-  plugins: [...(daemon ? [door] : []), nucleo, lucide, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
+  plugins: [...(daemon ? [door] : []), version, nucleo, lucide, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
 }));

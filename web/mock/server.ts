@@ -452,6 +452,7 @@ const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedFo
 // A task as `list` gives it: no items.
 const summary = ({ items, ...s }: Session) => s;
 
+let liveBuild = "";
 // The account server's state (mockAccount): one user, signed in while `email` is set.
 // The machine's own side (its statement, what it keeps) is mock/account.ts.
 let account = { on: false, email: null as string | null, pending: null as string | null, passkeys: [] as Json[], machines: [] as Json[] };
@@ -1205,6 +1206,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // "machine", and this machine keeps no Secret Key yet); "other" (the account lists another machine, and this one is
   // paired but not in it: adding it makes no Secret Key). The forms work too: any password signs in, and
   // /account#verify=mock confirms a sign-up. No passkey is made here (WebAuthn needs the real server).
+  // A newer build published: the page's Update pill shows the next time it comes back in front (or within 5 minutes).
+  // curl -d '{"op":"mockVersion","build":"next"}' 127.0.0.1:5198/op; "build":"" puts the page's own back.
+  mockVersion: (_ws, r) => ((liveBuild = String(r.build ?? "")), { build: liveBuild || "dev" }),
   mockAccount: (_ws, r) => {
     const step = String(r.step ?? "new");
     const on = step !== "off";
@@ -2175,6 +2179,13 @@ if (import.meta.main) Bun.serve<Socket>({
       return Response.json({ paired: true });
     }
     if (path.startsWith("/api/auth/")) return accountServer(req, path.slice("/api/auth".length));
+    // The live build (src/lib/version.ts), until mockVersion names another: the built page's own file when the mock
+    // serves the build itself (asked on its own port); "dev" through the dev server, as a dev page calls its own.
+    if (path === "/version.json") {
+      const built = Bun.file(`${import.meta.dir}/../dist/version.json`);
+      const own = new URL(req.url).port === String(server.port);
+      return !liveBuild && own && (await built.exists()) ? new Response(built) : Response.json({ build: liveBuild || "dev" }, { headers: { "cache-control": "no-store" } });
+    }
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
     // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
     // its own socket. Answered as that socket answers.

@@ -1,0 +1,34 @@
+import { expect, test } from "bun:test";
+import { buildOf, due, liveOf, newer } from "./version";
+
+test("the update is offered only when the live build is known and differs from the one loaded", () => {
+  expect(newer("index-a.js", "index-b.js")).toBe(true);
+  expect(newer("index-a.js", "index-a.js")).toBe(false);
+  // Unknown on either side is no offer: a page with no /version.json, a dev page, a failed read.
+  expect(newer("index-a.js", null)).toBe(false);
+  expect(newer(null, "index-b.js")).toBe(false);
+});
+
+test("only /version.json's own shape is an answer: never a page's HTML, an error's body or another shape", () => {
+  expect(liveOf({ build: "index-W_Ws6SuJ.js" })).toBe("index-W_Ws6SuJ.js");
+  expect(liveOf({ build: "" })).toBeNull();
+  expect(liveOf({ build: "<!doctype html>" })).toBeNull();
+  expect(liveOf({ error: "No such file" })).toBeNull();
+  expect(liveOf("index-a.js")).toBeNull();
+  expect(liveOf(null)).toBeNull();
+  expect(liveOf({ build: 7 })).toBeNull();
+});
+
+test("the loaded build is its entry script's file name", () => {
+  expect(buildOf("/assets/index-W_Ws6SuJ.js")).toBe("index-W_Ws6SuJ.js");
+  expect(buildOf("https://console.withzero.dev/assets/index-a.js?x=1")).toBe("index-a.js");
+  expect(buildOf(null)).toBeNull();
+});
+
+test("asked every five minutes, and on coming back in front once a minute has passed: never more", () => {
+  const at = 1_000_000;
+  expect(due(at + 4 * 60_000, at, "clock")).toBe(false);
+  expect(due(at + 5 * 60_000, at, "clock")).toBe(true);
+  expect(due(at + 30_000, at, "front")).toBe(false);
+  expect(due(at + 60_000, at, "front")).toBe(true);
+});
