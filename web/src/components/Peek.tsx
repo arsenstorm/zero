@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
 import { Icon, type IconName } from "./ui/icon";
-import { stamp } from "../lib/timeline";
+import { stamp } from "../lib/words";
 import type { BoardState, Waiting } from "../lib/zero";
 import { StatePill } from "./StateIcon";
 
