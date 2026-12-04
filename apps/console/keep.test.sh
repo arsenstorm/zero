@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 day=86400
 # A build of two files: one every build has, one of its own.
 build() { rm -rf "$work/dist" && mkdir -p "$work/dist/assets" && echo same >"$work/dist/assets/same.js" && echo "$1" >"$work/dist/assets/own-$1.js"; }
-deploy() { build "$1" && NOW=$2 sh "$here/keep.sh" "$work/store" "$work/dist" "$1" >/dev/null; }
+deploy() { build "$1" && BUILDS=5 NOW=$2 sh "$here/keep.sh" "$work/store" "$work/dist" "$1" >/dev/null; }
 has() { [ -f "$work/dist/assets/$1" ] || { echo "keep.test.sh: $2: $1 is missing"; exit 1; }; }
 hasnt() { [ ! -e "$work/dist/assets/$1" ] || { echo "keep.test.sh: $2: $1 is still there"; exit 1; }; }
 

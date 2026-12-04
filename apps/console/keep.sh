@@ -8,7 +8,7 @@
 set -eu
 store=$1 dist=$2 commit=$3
 now=${NOW:-$(date +%s)}
-builds=${BUILDS:-5} days=${DAYS:-7}
+builds=${BUILDS:-40} days=${DAYS:-7}
 mkdir -p "$store/builds" "$store/files"
 
 # This build: its list (one per commit, the newest run's), its files.
