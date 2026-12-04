@@ -39,16 +39,18 @@ export function usePads() {
   const all = useZero((s) => s.pads);
   const trash = useZero((s) => s.padTrash);
   const workspace = useZero((s) => s.workspace);
+  // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    if (status === "ready" && !zero.state.pads) zero.padsList().catch(() => {});
+    if (status === "ready" && !zero.state.pads) zero.padsList().then(() => setFailed(null), (e) => setFailed(errorText(e)));
   }, [status]);
   // A file changed outside Zero raises no event: read again every 30 s while the page is shown, as the Mac does.
   useEffect(() => {
-    const again = setInterval(() => document.visibilityState === "visible" && zero.state.status === "ready" && zero.padsList().catch(() => {}), 30_000);
+    const again = setInterval(() => document.visibilityState === "visible" && zero.state.status === "ready" && zero.padsList().then(() => setFailed(null), () => {}), 30_000);
     return () => clearInterval(again);
   }, []);
   const here = all && { pads: all.pads.filter((p) => p.workspace === workspace), folders: all.folders };
-  return { here, trash: trash?.filter((p) => p.workspace === workspace) ?? [], workspace };
+  return { here, trash: trash?.filter((p) => p.workspace === workspace) ?? [], workspace, failed: all ? null : failed };
 }
 
 // Whether the Trash is unfolded, kept in this browser as the Mac keeps it.
@@ -71,7 +73,7 @@ export function newPad(folder: string, workspace: string, go: (id: string) => vo
 // The page: the workspace's pads as cards in a grid, folders first (one opens in the page, `folder` in the address);
 // New scratchpad, New folder and a search over titles and folders at its top; the Trash at its foot.
 export function PadsPage({ folder, open }: { folder: string; open: (folder: string) => void }) {
-  const { here, trash, workspace } = usePads();
+  const { here, trash, workspace, failed } = usePads();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [view, setView] = useView();
@@ -174,6 +176,10 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
           )}
           {bare ? (
             <EmptyState fill title="No scratchpads yet" detail="Notes you and your agents share: copy a pad's link to hand it to one." />
+          ) : failed ? (
+            <p role="alert" className="text-sm text-red">
+              Zero couldn't list them: {failed}
+            </p>
           ) : !here && !kept ? null : (
             <Skeleton data={here ?? null} sample={sampleList} label="Loading the scratchpads">
               {(list) => {

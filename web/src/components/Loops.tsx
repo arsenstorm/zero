@@ -25,16 +25,18 @@ export function useLoops() {
   const status = useZero((s) => s.status);
   const all = useZero((s) => s.loops);
   const workspace = useZero((s) => s.workspace);
+  // Why the list couldn't be read, while there is none to show: said in its place, gone once a read lands.
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    if (status === "ready" && !zero.state.loops) zero.loopsList().catch(() => {});
+    if (status === "ready" && !zero.state.loops) zero.loopsList().then(() => setFailed(null), (e) => setFailed(errorText(e)));
   }, [status]);
-  return { all, here: all && findLoops(all.filter((l) => l.workspace === workspace), ""), workspace };
+  return { all, here: all && findLoops(all.filter((l) => l.workspace === workspace), ""), workspace, failed: all ? null : failed };
 }
 
 const sample: Loop[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ name: n % 2 ? `a-loop-${n}` : "a-longer-loop", description: "What this loop is for, in a line", body: "", workspace: "", children: [], uses: [] }));
 // The page: the workspace's loops as cards in a grid, New loop and a search over names and descriptions at its top.
 export function LoopsPage() {
-  const { all, here } = useLoops();
+  const { all, here, failed } = useLoops();
   const [search, setSearch] = useState("");
   const [view, setView] = useView();
   const [naming, setNaming] = useState(false);
@@ -72,6 +74,10 @@ export function LoopsPage() {
         </div>
         {here && !here.length ? (
           <EmptyState fill title="No loops yet" detail="A loop is an instruction an agent follows when a message names it as @name." />
+        ) : failed ? (
+          <p role="alert" className="text-sm text-red">
+            Zero couldn't list them: {failed}
+          </p>
         ) : !here && !kept ? null : (
           <Skeleton data={found ?? null} sample={bones} label="Loading the loops">
             {(list) =>
