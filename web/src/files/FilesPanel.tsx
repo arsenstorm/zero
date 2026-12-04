@@ -26,6 +26,20 @@ import { headed } from "./patch";
 type Tab = "changes" | "files";
 type Open = { tab: Tab; path: string } | null;
 
+// The changes listed: none outside a repo; since the last commit, or since the latest message.
+function rowsOf(changes: Changes | null, base: Base): ChangeRow[] {
+  if (!changes?.repo) {
+    return [];
+  }
+  return base === "turn" ? (changes.turn?.files ?? []) : changes.files;
+}
+
+// The lines a selection runs over, as Send says them.
+const linesOf = ({ start, end }: Range) =>
+  start === end
+    ? `line ${start}`
+    : `lines ${Math.min(start, end)}–${Math.max(start, end)}`;
+
 export default function FilesPanel({
   session,
   hidden,
@@ -71,10 +85,7 @@ export default function FilesPanel({
     setFresh((f) => ({ n: f.n + 1, paths }));
   });
 
-  let rows: ChangeRow[] = [];
-  if (changes?.repo) {
-    rows = base === "turn" ? (changes.turn?.files ?? []) : changes.files;
-  }
+  const rows = rowsOf(changes, base);
   const showing = open?.tab === tab ? open.path : null;
   const send = () => {
     if (!selection) {
@@ -249,11 +260,7 @@ export default function FilesPanel({
             onClick={send}
             type="button"
           >
-            Send{" "}
-            {selection.range.start === selection.range.end
-              ? `line ${selection.range.start}`
-              : `lines ${Math.min(selection.range.start, selection.range.end)}–${Math.max(selection.range.start, selection.range.end)}`}{" "}
-            to the task
+            Send {linesOf(selection.range)} to the task
           </button>
         </div>
       ) : null}
