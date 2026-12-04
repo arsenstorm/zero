@@ -165,7 +165,11 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
         page.current.style.minHeight = `${page.current.offsetHeight + grew}px`;
       }
       // The foot growing again (the next ask's card) takes its room back first.
-      else if (grew < 0 && room.current) giveBack();
+      else if (grew < 0 && room.current && page.current) {
+        room.current += grew;
+        if (room.current <= 0) giveBack();
+        else page.current.style.minHeight = `${Number.parseFloat(page.current.style.minHeight) + grew}px`;
+      }
       was = el.clientHeight;
       win = innerHeight;
       if (pinned.current) el.scrollTop = el.scrollHeight;
@@ -312,7 +316,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
           {notice.name}
         </span>
         <span className={`${notice.command ? "shrink-0" : "max-w-[50%] truncate"} ${notice.tone === "red" ? "text-red" : notice.tone === "orange" ? "text-orange" : ""}`}>· {notice.outcome}</span>
-        {at ? <time dateTime={new Date(at).toISOString()} className="shrink-0 text-faint tabular-nums">{stamp(at)}</time> : null}
+        {at ? <time dateTime={new Date(at).toISOString()} className="shrink-0 text-faint tabular-nums max-md:hidden">{stamp(at)}</time> : null}
         {output && <Icon name="chevron-right" className={`size-4 shrink-0 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`} />}
       </button>
       {open && output && (

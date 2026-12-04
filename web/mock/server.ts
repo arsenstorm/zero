@@ -76,6 +76,8 @@ session("s-spec", "Fix the flaky checkout spec", "working", [
 Object.assign(
   session("s-held", "Rename the billing tables", "idle", [
     user("h1", "Rename the billing tables to the new names in the plan.", minutes(9)),
+    // The step that asked the user to run it (ask-running): its ask in the step's place.
+    command("h2a", "zero run 'bin/rails db:migrate' --why 'Rename the tables' --async", minutes(8)),
     agent("h2", "Renaming invoices to billing_invoices first, then the", minutes(8), false),
     { id: "h3", kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: minutes(8) },
   ]),
@@ -85,7 +87,7 @@ Object.assign(
 asks.push({
   id: "ask-running", kind: "run", title: "Run the migration", body: "", command: "bin/rails db:migrate", options: ["Run", "Reject", "Something else…"],
   state: "running", output: "== 20261130 RenameBillingTables: migrating ==\n-- rename_table(:invoices, :billing_invoices)\n   -> 0.0123s\n",
-  agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(1)),
+  agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(8)),
 });
 // One that prints, takes a while and fails: a run's whole life, and its line in the conversation once it ends.
 asks.push({

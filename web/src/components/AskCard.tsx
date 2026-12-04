@@ -510,7 +510,8 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
         aria-label="Output"
         // Focusable, so a keyboard scrolls it too.
         tabIndex={0}
-        className={`${docked ? "h-[4.5rem] py-1.5 leading-normal" : "h-40 py-2.5 leading-relaxed"} shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px] whitespace-pre`}
+        // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
+        className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px]`}
       >
         {docked ? (
           output || <span className="text-faint">No output yet</span>
