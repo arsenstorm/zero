@@ -2,7 +2,7 @@
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
-import { accountOps } from "./account";
+import { accountOps, keep as keepAccount, thisMachine as THIS_MACHINE } from "./account";
 import { sectionsOf } from "../src/lib/pads";
 
 type Json = Record<string, any>;
@@ -345,8 +345,8 @@ const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedFo
 const summary = ({ items, ...s }: Session) => s;
 
 // The account server's state (mockAccount): one user, signed in while `email` is set.
-const THIS_MACHINE = { signing: "c2lnbi10aGlzLW1hY2hpbmU=", noise: "", mac: "a1b2c3d4e5f60718", relay: "wss://relay.withzero.dev" };
-let account = { on: false, email: null as string | null, pending: null as string | null, passkeys: [] as Json[], machines: [] as Json[], keptEmail: null as string | null, secretKey: false };
+// The machine's own side (its statement, what it keeps) is mock/account.ts.
+let account = { on: false, email: null as string | null, pending: null as string | null, passkeys: [] as Json[], machines: [] as Json[] };
 const BACKUP = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
 // /api/auth as apps/account answers the page (lib/account.ts): what the first run needs, nothing more.
 async function accountServer(req: Request, path: string): Promise<Response> {
@@ -371,7 +371,7 @@ async function accountServer(req: Request, path: string): Promise<Response> {
   if (path === "/zero/challenge") return Response.json({ challenge: "0".repeat(64) });
   if (path === "/zero/devices/attach") {
     const first = account.machines.length === 0;
-    if (!account.machines.some((m) => m.mac === THIS_MACHINE.mac)) account.machines.push({ ...THIS_MACHINE });
+    if (!account.machines.some((m) => m.mac === body.mac)) account.machines.push({ signing: body.signing, noise: body.noise, relay: body.relay, mac: body.mac });
     return Response.json({ first });
   }
   return no(501, "The mock's account server doesn't do that");
@@ -1103,15 +1103,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       pending: null,
       passkeys: step === "passkey" || mine ? [{ id: "pk-1", createdAt: new Date(now() - 86_400_000).toISOString(), deviceType: "multiDevice", backedUp: true }] : [],
       machines: mine ? [{ ...THIS_MACHINE }, ...(step === "second" ? [{ signing: "c2lnbi1vdGhlcg==", noise: "", mac: "9f8e7d6c5b4a3210", relay: "wss://relay.withzero.dev" }] : [])] : [],
-      keptEmail: mine ? "you@example.com" : null,
-      secretKey: step === "machine",
     };
+    keepAccount(mine ? "you@example.com" : null, step === "machine");
     return { step };
   },
-  // zerod's side of the account (account.rs), for the machine the page talks to.
-  accountKept: () => ({ mac: THIS_MACHINE.mac, email: account.keptEmail, secretKey: account.secretKey }),
-  accountStatement: (_ws, r) => ((account.keptEmail = String(r.email)), { ...THIS_MACHINE, signature: "bW9jaw==" }),
-  accountSecretKey: () => ((account.secretKey = true), null),
   pairCode: (_ws, r) => {
     if (r.args?.kind !== "mac") throw new Error("Zero's page makes a code for a Mac only: add a browser with Add device");
     lastLevel = levelOf(r);

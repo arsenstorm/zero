@@ -808,7 +808,7 @@ function SignedIn({
         <Row title={email} detail="Signed in">
           <span className="flex shrink-0 gap-2">
             <button type="button" onClick={() => setAsk("email")} className={control}>
-              Change e-mail…
+              Change e-mail
             </button>
             <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={control}>
               Sign out

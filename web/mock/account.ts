@@ -54,7 +54,7 @@ const notices: string[] = [];
 
 function origin(r: Json) {
   const o = String(r.origin ?? "");
-  if (/^https:\/\/console\.withzero\.dev$/.test(o) || /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(o)) return o;
+  if (/^https:\/\/console\.withzero\.dev$/.test(o) || /^http:\/\/(localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/.test(o)) return o;
   throw new Error("accountStatement isn't open for that origin");
 }
 
@@ -68,6 +68,14 @@ async function sign(context: string, scope: Uint8Array, values: string[]) {
 }
 
 const scopeOf = async (o: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(o)));
+
+/** Mock only (server.ts mockAccount): this machine's row in an account, and what it keeps, set outright. */
+export const thisMachine = { signing, noise, relay, mac };
+export function keep(email: string | null, secretKey: boolean) {
+  kept.email = email ?? undefined;
+  kept.admit = secretKey ? "set-by-mockAccount" : undefined;
+  kept.endorsement = undefined;
+}
 
 type Socket = { send(text: string): void };
 export const accountOps: Record<string, (ws: Socket, r: Json) => Promise<unknown>> = {
