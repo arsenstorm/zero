@@ -20,7 +20,12 @@ function ArchivedPage() {
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   useEffect(() => {
-    if (status === "ready") zero.loadArchived().catch((e: Error) => setError(e.message));
+    // Read again each time the link is back: an error from before goes once the list lands.
+    if (status === "ready")
+      zero.loadArchived().then(
+        () => setError(null),
+        (e: Error) => setError(e.message),
+      );
   }, [status]);
   const ops: Ops = {
     unarchive: (id) => {
