@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, outcome, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
+import { argsLine, argsOf, archiveOf, blankServer, duration, NEVER, outcome, restartRefused, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
 
 test("unset, each setting is zerod's default", () => {
   expect(ttlOf({})).toBe(60);
@@ -55,4 +55,9 @@ test("a call's outcome: its refusal in words and false, cleared and true once on
   expect(await outcome(Promise.reject(new Error("not allowed through the relay")), "save it", (e) => said.push(e))).toBe(false);
   expect(await outcome(Promise.resolve(), "save it", (e) => said.push(e))).toBe(true);
   expect(said).toEqual(["Zero couldn't save it: not allowed through the relay", null]);
+});
+
+test("a restart refused is said; the connection it closes is the restart, not an error", () => {
+  expect(restartRefused(new Error("Zero closed the connection"))).toBeNull();
+  expect(restartRefused(new Error("restart is the owner's"))).toBe("Zero couldn't restart: restart is the owner's");
 });

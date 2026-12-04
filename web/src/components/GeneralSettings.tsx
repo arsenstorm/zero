@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Appearance, appearanceOf, appearances, setAppearance } from "../lib/appearance";
 import { mac, shortcutKeys } from "../lib/keys";
+import { restartRefused } from "../lib/settings";
 import { setting, shortcutGroups } from "../lib/settingsIndex";
 import { zero } from "../lib/zero";
 import { Choice, Frame, Row, Section, TextSetting, useSettings } from "./Settings";
@@ -12,8 +13,9 @@ export function GeneralSettings() {
   const { settings, error, change } = useSettings();
   const [appearance, setChosen] = useState<Appearance>(appearanceOf);
   const [restarting, setRestarting] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   return (
-    <Frame title="General" error={error}>
+    <Frame title="General" error={error ?? refused}>
       <Section title="Appearance">
         <Row setting="theme">
           <Choice label={setting("theme").title} value={appearance} choices={appearances} onChange={(a) => (setAppearance(a), setChosen(a))} />
@@ -31,7 +33,7 @@ export function GeneralSettings() {
       {/* The Mac restarts zerod from Settings › General's Health, at once: here, zerod, on the same port. */}
       <Section title="Health">
         <Row setting="restart">
-          <button type="button" disabled={restarting} onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))} className={control}>
+          <button type="button" disabled={restarting} onClick={() => (setRestarting(true), setRefused(null), zero.restart().catch((e) => setRefused(restartRefused(e))).finally(() => setRestarting(false)))} className={control}>
             Restart
           </button>
         </Row>

@@ -192,3 +192,5 @@ export const outcome = (work: Promise<unknown>, what: string, say: (error: strin
     () => (say(null), true),
     (e) => (say(`Zero couldn't ${what}: ${text(e)}`), false),
   );
+/** A restart's refusal, for the page; the connection it closes (zero.ts) is the restart itself. */
+export const restartRefused = (e: unknown) => (text(e) === "Zero closed the connection" ? null : `Zero couldn't restart: ${text(e)}`);
