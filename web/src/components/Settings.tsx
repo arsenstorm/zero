@@ -506,7 +506,9 @@ function useLit(anchor: string | undefined, also?: string[]) {
   const lit = !!anchor && (hash === anchor || !!also?.includes(hash));
   useEffect(() => {
     if (lit) {
-      document.getElementById(anchor!)?.scrollIntoView({ block: "center" });
+      document
+        .querySelector<HTMLElement>(`#${CSS.escape(anchor!)}`)
+        ?.scrollIntoView({ block: "center" });
     }
   }, [lit, anchor]);
   return lit;

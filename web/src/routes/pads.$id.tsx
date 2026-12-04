@@ -276,7 +276,9 @@ function PadView({ id }: { id: string }) {
       return;
     }
     jumped.current = hash;
-    const heading = document.getElementById(decodeURIComponent(hash));
+    const heading = document.querySelector<HTMLElement>(
+      `#${CSS.escape(decodeURIComponent(hash))}`
+    );
     heading?.scrollIntoView({ block: "start" });
     heading?.animate(
       { backgroundColor: ["var(--selected)", "transparent"] },

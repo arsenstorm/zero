@@ -16,7 +16,9 @@ function AgentsPage() {
   // user scrolls first.
   const hash = useLocation({ select: (l) => l.hash });
   useEffect(() => {
-    const target = hash ? document.getElementById(hash) : null;
+    const target = hash
+      ? document.querySelector<HTMLElement>(`#${CSS.escape(hash)}`)
+      : null;
     const column = target?.closest<HTMLElement>(".overflow-y-auto");
     if (!(target?.parentElement && column)) {
       return;

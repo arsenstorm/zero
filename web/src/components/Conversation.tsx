@@ -419,7 +419,7 @@ export function Conversation({
   useEffect(() => {
     const words =
       target && target !== reached.current
-        ? document.getElementById(target)
+        ? document.querySelector<HTMLElement>(`#${CSS.escape(target)}`)
         : null;
     // A message older than what's read (a copied link to it): its items read first, as the rail's jump does; once.
     if (
@@ -676,7 +676,7 @@ export function Conversation({
     }
     requestAnimationFrame(() => {
       const el = scroller.current;
-      const message = document.getElementById(id);
+      const message = document.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
       if (!(el && message)) {
         return;
       }
