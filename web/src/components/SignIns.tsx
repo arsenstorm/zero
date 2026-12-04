@@ -75,6 +75,10 @@ export function Accounts() {
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
   const opener = useRef<HTMLElement | null>(null);
   const from = (el: HTMLElement | null) => (opener.current = el);
+  // Where focus goes once an account is removed: its own ⋯ went with it.
+  const add = useRef<HTMLButtonElement>(null);
+  // A change that lands clears the line a refusal before it left.
+  const said = (what: string) => (work: Promise<unknown>) => void outcome(work, what, setError);
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   useEffect(() => {
@@ -101,7 +105,7 @@ export function Accounts() {
     <>
       <div className="flex h-8 items-center justify-between gap-3">
         <h2 className={partTitle}>Accounts</h2>
-        <button type="button" onClick={(e) => (from(e.currentTarget), setAdding(true))} className={ghost}>
+        <button ref={add} type="button" onClick={(e) => (from(e.currentTarget), setAdding(true))} className={ghost}>
           <Icon name="plus" className="size-4" />
           Add account
         </button>
@@ -150,8 +154,8 @@ export function Accounts() {
         )}
       </Skeleton>
 
-      {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} fail={(e) => setError(`Zero couldn't remove it: ${errorText(e)}`)} />}
-      {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${errorText(e)}`)} />}
+      {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} run={(work) => ((opener.current = add.current), said("remove it")(work))} />}
+      {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} run={said("rename it")} />}
     </>
   );
 }
@@ -502,7 +506,7 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[] | undef
 
 // An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
 // Renamed at once (zero.guess); a refusal in the page's error line.
-function RenameAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; fail: (e: unknown) => void }) {
+function RenameAccount({ signin, finalFocus, onClose, run }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; run: (work: Promise<unknown>) => void }) {
   // zerod's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
   return (
@@ -513,7 +517,7 @@ function RenameAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; 
       // As the Mac asks it: whose, so its e-mail is the likely answer.
       placeholder="Its e-mail, or a name"
       onClose={onClose}
-      save={async (label) => void zero.call("renameSignIn", { signin: { id: signin.id, label } }).catch(fail)}
+      save={async (label) => run(zero.call("renameSignIn", { signin: { id: signin.id, label } }))}
     />
   );
 }
@@ -598,9 +602,9 @@ function FormDialog({
 
 // Remove, asked first: its tasks can't restart as it. It goes from the list at once (zero.guess); refused, it comes back
 // and the page says why.
-function RemoveAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; fail: (e: unknown) => void }) {
+function RemoveAccount({ signin, finalFocus, onClose, run }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; run: (work: Promise<unknown>) => void }) {
   function remove() {
-    zero.deleteSignIn(signin.id).catch(fail);
+    run(zero.deleteSignIn(signin.id));
     onClose();
   }
   return (
