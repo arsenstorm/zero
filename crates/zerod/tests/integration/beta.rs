@@ -1442,7 +1442,7 @@ pub(crate) mod isolated {
             assert!(plugin.join("skills").join(skill).join("SKILL.md").is_file(), "{skill}");
         }
         let manifest: Value = serde_json::from_str(&std::fs::read_to_string(plugin.join(".claude-plugin/plugin.json")).unwrap()).unwrap();
-        assert_eq!((&manifest["name"], &manifest["hooks"], &manifest["mcpServers"]), (&json!("zero-beta"), &Value::Null, &Value::Null));
+        assert_eq!((&manifest["name"], &manifest["hooks"], &manifest["mcpServers"]), (&json!("zero"), &Value::Null, &Value::Null));
         assert!(!plugin.join(".mcp.json").exists() && !plugin.join("hooks").exists());
 
         let zero = zerod::claude::command_with(&conversation, false, None, None, false, None);

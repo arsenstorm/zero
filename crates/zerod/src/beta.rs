@@ -94,7 +94,7 @@ pub fn tools_in(folder: &Path, exe: &Path, socket: &Path) -> std::io::Result<Too
         std::fs::write(plugin.join("skills").join(name).join("SKILL.md"), text)?;
     }
     std::fs::create_dir_all(plugin.join(".claude-plugin"))?;
-    let manifest = serde_json::json!({"name": "zero-beta", "description": "zero-beta's skills for its agents", "skills": "./skills/"});
+    let manifest = serde_json::json!({"name": "zero", "description": "Zero's skills for its agents", "skills": "./skills/"});
     std::fs::write(plugin.join(".claude-plugin/plugin.json"), manifest.to_string())?;
     let absolute = |path: &Path| std::path::absolute(path).unwrap_or(path.into()).to_string_lossy().into_owned();
     Ok(Tools { exe: absolute(exe), socket: absolute(socket), plugin: absolute(&plugin) })
