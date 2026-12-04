@@ -14,7 +14,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import type { Pad, PadSection } from "../lib/pads";
 import { stamp } from "../lib/timeline";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 import { fades } from "../components/fades";
 import { button, primary } from "../components/ui/look";
 
@@ -88,6 +88,8 @@ function PadView({ id }: { id: string }) {
       (got) => (revision.current && (revision.current !== ahead.current || typed.current !== saved.current) ? undefined : took(got)),
       (e: Error) => setMissing(e.message),
     );
+    // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
+    if (revision.current && typed.current !== saved.current) write();
   }, [status]);
 
   // Changed elsewhere (a `pads` event, or a file changed outside Zero, read every 30 s while the page is shown, as the
@@ -151,7 +153,8 @@ function PadView({ id }: { id: string }) {
     const flush = () => {
       if (typed.current === saved.current || held.current || !revision.current) return;
       clearTimeout(timer.current);
-      zero.pad("write", { pad: id, content: typed.current, revision: revision.current }).catch(() => {});
+      // Refused (changed elsewhere, the link down): the page is gone, so the Rail says the text wasn't saved.
+      zero.pad("write", { pad: id, content: typed.current, revision: revision.current }).catch((e) => zero.fail(`Zero couldn't save the scratchpad you left: ${errorText(e)}`));
       saved.current = typed.current;
       // The next visit draws what was just written, not the text before it.
       const kept = readAhead.get(id);
@@ -199,8 +202,8 @@ function PadView({ id }: { id: string }) {
     return (
       <div className="flex h-full flex-col">
         <PhoneBar title="Scratchpad" back={{ to: "/pads", label: "Scratchpads" }} />
-        <TopBar crumbs={padCrumbs} title="No such scratchpad" />
-        <p className="flex flex-1 items-center justify-center text-[15px] text-muted">No such scratchpad</p>
+        <TopBar crumbs={padCrumbs} title="Scratchpad" />
+        <p role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted">Zero can't open this scratchpad: {missing}</p>
       </div>
     );
   const page = (p: Pad) => (

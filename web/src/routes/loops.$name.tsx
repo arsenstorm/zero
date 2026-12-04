@@ -10,7 +10,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
 import { stamp } from "../lib/timeline";
-import { taskName, useZero, zero } from "../lib/zero";
+import { errorText, taskName, useZero, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/loops/$name")({ component: LoopPage });
 
@@ -29,7 +29,7 @@ function LoopView({ name }: { name: string }) {
   const status = useZero((s) => s.status);
   const seen = useZero((s) => s.loopsSeen);
   const [loop, setLoop] = useState<Loop | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -63,11 +63,14 @@ function LoopView({ name }: { name: string }) {
         else setLoop(got);
         loaded.current = true;
       },
-      () => setMissing(true),
+      (e) => setMissing(errorText(e)),
     );
   const loaded = useRef(false);
   useEffect(() => {
-    if (status === "ready") read();
+    if (status !== "ready") return;
+    read();
+    // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
+    if (loaded.current && unsaved()) write();
   }, [status]);
   useEffect(() => {
     if (seen && loaded.current) read();
@@ -102,7 +105,8 @@ function LoopView({ name }: { name: string }) {
     const flush = () => {
       if (!unsaved() || writing.current) return;
       clearTimeout(timer.current);
-      zero.saveLoop(name, typed.current.description, typed.current.text).catch(() => {});
+      // Refused (the link down): the page is gone, so the Rail says the text wasn't saved.
+      zero.saveLoop(name, typed.current.description, typed.current.text).catch((e) => zero.fail(`Zero couldn't save @${name} as you left it: ${errorText(e)}`));
       saved.current = { ...typed.current };
     };
     addEventListener("pagehide", flush);
@@ -113,7 +117,8 @@ function LoopView({ name }: { name: string }) {
     return (
       <div className="flex h-full flex-col">
         <PhoneBar title="Loop" back={{ to: "/loops", label: "Loops" }} />
-        <p className="flex flex-1 items-center justify-center text-[15px] text-muted">No such loop</p>
+        <TopBar crumbs={[<CrumbLink key="loops" to="/loops">Loops</CrumbLink>]} title={`@${name}`} />
+        <p role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted">Zero can't open this loop: {missing}</p>
       </div>
     );
   return (
