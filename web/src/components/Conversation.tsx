@@ -4,13 +4,14 @@ import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, type ReactNode, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
+import { StatePill } from "./StateIcon";
 import { delivered, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
-import { providerName } from "../lib/models";
+import { providerName, readable } from "../lib/models";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { MessageActions, MessageRowMenu } from "./MessageMenu";
-import { askTask, errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, taskName, useZero, zero } from "../lib/zero";
+import { askTask, type BoardState, errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, taskName, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Linked, Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
@@ -633,7 +634,12 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
     <MessageRowMenu text={text} link={item && turn ? messageLink(turn.id, item.id) : undefined} rewind={rewind}>
       <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}>
         {pictures?.length ? <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div> : null}
-        {text && <div className="rounded-2xl bg-bubble px-3.5 py-[9px] text-[14.5px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
+        {text && (
+          // As an answer reads: links that open and code as code; each line of the user's own stays a line.
+          <div className="prose-zero max-w-full rounded-2xl bg-bubble px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
+            <Prose text={text} />
+          </div>
+        )}
         {text && (
           // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent and what its CLI said of it.
           // On a phone what its CLI said takes a line of its own under them.
@@ -748,7 +754,7 @@ function Answer({ id, text, running, at }: { id?: string; text: string; running:
   return (
     <MessageRowMenu text={text} link={id && turn ? messageLink(turn.id, id) : undefined}>
       <div id={id} data-answer className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2">
-        <div className="prose-zero text-[14.5px] [&_a]:decoration-solid">
+        <div className="prose-zero text-[14.5px] [&_a]:![text-decoration-style:solid]">
           <Prose text={running ? streaming(text) : text} />
         </div>
         {at != null && (
@@ -760,6 +766,58 @@ function Answer({ id, text, running, at }: { id?: string; text: string; running:
         )}
       </div>
     </MessageRowMenu>
+  );
+}
+
+// A table the agent handed to Zero (`zero table`), as the Mac's TableCard: the headings in the shell's strip, rows on
+// the panel with a hairline between, bled out so its words line up with the page's. A cell that is a state reads as
+// the board's pill, a risk as its grade (the gaps behind it on hover), the rest as words with their links and code.
+const risks = { low: "text-green", medium: "text-orange", high: "text-red" };
+function Table({ title, columns, rows }: { title: string; columns: string[]; rows: string[][] }) {
+  // Every column shares the width alike; under what they need, the table scrolls sideways.
+  const grid = { gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(96px, 1fr))` };
+  return (
+    <div className="flex flex-col gap-2">
+      {title && <p className="pb-0.5 text-sm font-semibold">{title}</p>}
+      <div className="-mx-4 overflow-x-auto rounded-xl bg-raised p-0.5">
+        <div className="min-w-fit">
+          <div style={grid} className="grid gap-4 px-4 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]">
+            {columns.map((c, n) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: columns in their order, two may share a name.
+              <span key={n}>{c}</span>
+            ))}
+          </div>
+          <div className="rounded-[10px] bg-card">
+            {rows.length === 0 && <p className="py-4 text-center text-sm text-muted">Nothing in it</p>}
+            {rows.map((row, r) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows as given, never reordered.
+              <div key={r} style={grid} className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-t border-stroke" : ""}`}>
+                {row.map((text, c) => {
+                  const cell = tableCell(text, columns[c] ?? "");
+                  return (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: cells in their columns' order.
+                    <div key={c} className="min-w-0">
+                      {cell.type === "risk" ? (
+                        <span title={cell.gaps || undefined} className={`inline-flex h-[22px] items-center gap-1.5 rounded-full bg-current/12 pr-2 pl-2 text-[12px] font-medium ${risks[cell.level]}`}>
+                          <span className="size-[7px] rounded-full bg-current" />
+                          <span className="text-ink">{cell.level[0].toUpperCase() + cell.level.slice(1)}</span>
+                        </span>
+                      ) : cell.type === "state" ? (
+                        <StatePill state={cell.state as BoardState} />
+                      ) : cell.type === "empty" ? (
+                        <span className="text-faint">–</span>
+                      ) : (
+                        <div className="prose-zero [&_a]:![text-decoration-style:solid]"><Prose text={cell.text} /></div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -775,23 +833,7 @@ function Notice({ text, running }: { text: string; running?: boolean }) {
 
 function Step({ item }: { item: Item }) {
   const kind = item.kind;
-  if (kind.type === "table") {
-    return (
-      <div className="prose-zero text-[15px]">
-        {kind.title && <p className="font-medium">{kind.title}</p>}
-        <table>
-          <thead>
-            <tr>{kind.columns.map((c) => <th key={c}>{c}</th>)}</tr>
-          </thead>
-          <tbody>
-            {kind.rows.map((row, r) => (
-              <tr key={r}>{row.map((cell, c) => <td key={c}>{cell}</td>)}</tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
+  if (kind.type === "table") return <Table title={kind.title} columns={kind.columns} rows={kind.rows} />;
   return kind.type === "notice" ? <Notice text={kind.text} running={item.status === "running"} /> : null;
 }
 
@@ -811,6 +853,9 @@ function Work({ block, target, answered, followed }: { block: Extract<Block, { t
   }, [followed, block.live]);
   const now = useNow(block.live);
   const steps = block.items;
+  const advisor = useAdvisor();
+  // How many times it asked its advisor and had an answer: a failed call isn't advice.
+  const consulted = steps.filter((i) => i.kind.type === "tool" && isAdvisor(i.kind.name) && i.status !== "failed").length;
   const last = steps[steps.length - 1];
   // Steps of substance: reading, running, editing. Thought alone isn't work, nor its words.
   const worked = steps.some((i) => i.kind.type !== "reasoning" && i.kind.type !== "agent");
@@ -837,6 +882,14 @@ function Work({ block, target, answered, followed }: { block: Extract<Block, { t
         className="relative flex h-5 items-center gap-1.5 self-start rounded-md before:absolute before:-inset-x-2 before:-inset-y-2 text-sm text-muted tabular-nums transition-colors duration-150 enabled:hover:text-ink"
       >
         {label ?? <Thinking />}
+        {/* Its advisor asked: said on the line itself, folded or not. Its pill reaches past the line, not taller. */}
+        {consulted > 0 && (
+          <span className="-my-[3px] flex items-center gap-1 rounded-full bg-selected px-[7px] py-[3px] text-[12px] leading-4 text-ink/75">
+            <Icon name="graduation-cap" className="size-3" />
+            Asked {advisor}
+            {consulted > 1 && ` ${consulted}×`}
+          </span>
+        )}
         {steps.length > 0 && <Chevron open={open} />}
       </button>
       {open && steps.length > 0 && (
@@ -863,14 +916,103 @@ function Work({ block, target, answered, followed }: { block: Extract<Block, { t
   );
 }
 
+// The task's advisor as people say it ("Fable"): what its steps say they asked.
+function useAdvisor() {
+  const advisor = useContext(Turn)?.advisor;
+  return advisor ? readable(advisor) : "its advisor";
+}
+
+// A step's row (the Mac's StepRow): the row itself the button, its chevron right after its words, shown on hover or
+// while open (its place kept, so nothing shifts).
+function StepRow({ open, setOpen, opens, children }: { open: boolean; setOpen: (open: boolean) => void; opens: boolean; children: ReactNode }) {
+  return (
+    <div className="group/step relative flex w-full min-w-0 items-start gap-2 text-left">
+      {children}
+      {opens && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Hide it" : "Show all of it"}
+          onClick={() => setOpen(!open)}
+          className="flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:text-ink"
+        >
+          <Chevron open={open} className={open ? "" : "opacity-0 group-hover/step:opacity-100 group-focus-within/step:opacity-100 pointer-coarse:opacity-100"} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// A tool's step (the Mac's ToolCard): its name as people say it and its arguments' values on one line, a web page it
+// is about as a link that opens it; opened, each argument by its name with its whole value, in a box beneath it.
+function ToolStep({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  if (item.kind.type !== "tool") return null;
+  const { name, detail } = item.kind;
+  const link = toolLink(detail);
+  const words = <span className="min-w-0 truncate text-faint">{toolDetail(detail)}</span>;
+  return (
+    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+      <StepRow open={open} setOpen={setOpen} opens={!!detail}>
+        <Mark status={item.status} />
+        <span className="shrink-0 font-medium">{toolName(name)}</span>
+        {link ? (
+          // Above the row's own click: it's there to be opened.
+          <Anchor href={link} title={link} className="relative z-10 min-w-0 truncate text-faint hover:underline">
+            {toolDetail(detail)}
+          </Anchor>
+        ) : (
+          words
+        )}
+      </StepRow>
+      {open && detail && (
+        <dl className="flex flex-col gap-2.5 rounded-lg border border-stroke bg-sunk px-3 py-2.5">
+          {toolArgs(detail).map((arg) => (
+            <div key={arg.key} className="flex flex-col gap-[3px]">
+              {arg.key && <dt className="text-xs font-medium text-faint">{arg.key}</dt>}
+              <dd className="font-mono text-[11.5px] leading-[1.45] wrap-anywhere whitespace-pre-wrap">{arg.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+// Its advisor asked (the Mac's AdvisorCard): the advisor's mark for its tick, "Asked Fable", and what the agent took
+// from the advice (the advice itself is the agent's alone; an older advisor's plain words are said as its own).
+function AdvisorStep({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  const advisor = useAdvisor();
+  if (item.kind.type !== "tool") return null;
+  const { name, detail } = item.kind;
+  return (
+    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+      <StepRow open={open} setOpen={setOpen} opens={!!detail && item.status !== "failed"}>
+        <Mark status={item.status} icon="graduation-cap" />
+        <span className="shrink-0 font-medium">Asked {advisor}</span>
+        <span className="min-w-0 truncate text-faint">{detail}</span>
+      </StepRow>
+      {open && detail && (
+        <div className="flex flex-col gap-[3px] rounded-lg border border-stroke bg-sunk px-3 py-2.5">
+          <p className="text-xs font-medium text-faint">{name === "advisor-took" ? "What it took from the advice" : "The advice"}</p>
+          <p className="text-[12.5px] leading-[1.45] wrap-anywhere whitespace-pre-wrap">{detail}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // A step as one line, for the live turn's latest: its state's mark and what it is, cut to the line.
 function OneLine({ item }: { item: Item }) {
   const words = stepWords(item);
+  const advisor = useAdvisor();
+  const consulting = item.kind.type === "tool" && isAdvisor(item.kind.name);
   return (
     <p className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted">
-      <Mark status={item.status} icon={item.kind.type === "reasoning" ? "brain" : undefined} />
+      <Mark status={item.status} icon={item.kind.type === "reasoning" ? "brain" : consulting ? "graduation-cap" : undefined} />
       <span className={`min-w-0 truncate ${words.mono ? "font-mono" : ""}`}>
-        {words.strong && <span className="font-medium">{words.strong}  </span>}
+        {words.strong && <span className="font-medium">{consulting ? `Asked ${advisor}` : words.strong}  </span>}
         <span className={words.strong ? "text-faint" : ""}>{words.text}</span>
       </span>
     </p>
@@ -931,11 +1073,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
       return <CommandStep item={item} />;
     case "tool":
       return (
-        <p className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted">
-          <Mark status={item.status} />
-          <span className="shrink-0 font-medium">{toolName(kind.name)}</span>
-          {kind.detail && <span className="min-w-0 truncate text-faint">{toolDetail(kind.detail)}</span>}
-        </p>
+        isAdvisor(kind.name) ? <AdvisorStep item={item} /> : <ToolStep item={item} />
       );
     case "fileChange":
       return <ChangeStep changes={kind.changes} status={item.status} />;
@@ -950,6 +1088,9 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
 // after it, quieter; without them, the command's line that says something. Running, how long it has been, and after
 // 3 s the latest line it printed in the command's place, on the row's one line. Failed, its exit code. Opened, the
 // command whole and what it printed in a box that scrolls past 300 px.
+// ponytail: the UI family's icons stand in for the Mac's pixel family (px-robot-plus, px-ticket, …), which the web
+// doesn't carry yet; one map to swap when it does.
+const did = { spawn: "robot", send: "paper-plane", note: "pen", issue: "hashtag", later: "bookmark", follow: "eye", watch: "eye", done: "circle-check", blocked: "ban" } as const;
 function CommandStep({ item }: { item: Item }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -960,6 +1101,7 @@ function CommandStep({ item }: { item: Item }) {
   const ran = running && item.at ? (now - item.at) / 1000 : null;
   const latest = ran != null && ran >= 3 ? output.split("\n").map((l) => l.trim()).filter(Boolean).at(-1) : undefined;
   const opens = !!output || !!description || command.includes("\n");
+  const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
   const lines = output.replace(/\n$/, "").split("\n").length;
   const copy = () =>
     navigator.clipboard?.writeText(output || command).then(
@@ -975,11 +1117,22 @@ function CommandStep({ item }: { item: Item }) {
         onClick={() => setOpen(!open)}
         className="group/step relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 enabled:hover:text-ink"
       >
-        <Mark status={item.status} />
-        {description && <span className="max-w-[60%] shrink-0 truncate">{description}</span>}
-        <span className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`} title={command}>
-          {description || latest ? (latest ?? commandLine(command)) : <><span className="text-faint">$ </span>{commandLine(command)}</>}
-        </span>
+        {named ? (
+          // An agent's own `zero` step, once it went through: named for what it did.
+          <>
+            <span className="flex h-4 w-3.5 shrink-0 items-center justify-center"><Icon name={did[named.did]} className="size-3.5" /></span>
+            <span className="shrink-0">{named.words}</span>
+            {named.detail && <span className="min-w-0 truncate text-faint">{named.detail}</span>}
+          </>
+        ) : (
+          <>
+            <Mark status={item.status} />
+            {description && <span className="max-w-[60%] shrink-0 truncate">{description}</span>}
+            <span className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`} title={command}>
+              {description || latest ? (latest ?? commandLine(command)) : <><span className="text-faint">$ </span>{commandLine(command)}</>}
+            </span>
+          </>
+        )}
         {opens && <Chevron open={open} className={open ? "" : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"} />}
         <span className="flex-1" />
         {!!exitCode && <span className="shrink-0 text-xs text-red">ran, exited {exitCode}</span>}
