@@ -32,7 +32,9 @@ const RewindBar = lazy(() => import("./Rewind"));
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
 export type Rewinds = { rewound: (back: Rewound, choice: Choice) => void; branched: (back: Rewound) => void; cancelled: () => void };
 
-export function Conversation({ conversation, sending, rewinds }: { conversation: Held; sending: Sending[]; rewinds?: Rewinds }) {
+// `endRoom`: room kept under the last row, for what's docked over the page's end. `onBelow`: told how far the view's
+// foot is above the content's end as the page scrolls or its view changes (0 at the end).
+export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBelow }: { conversation: Held; sending: Sending[]; rewinds?: Rewinds; endRoom?: number; onBelow?: (px: number) => void }) {
   // A turn stopped on an approval is still its turn.
   const working = conversation.status === "working" || conversation.status === "waiting";
   // Its agent still getting ready, or woken by a message just sent: said so, rather than an empty page.
@@ -196,6 +198,8 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
   // `room`): the page keeps the height it had, what comes next fills that room, and it's given back once scrolled
   // further from the end than it is tall.
   const page = useRef<HTMLDivElement>(null);
+  const told = useRef(onBelow);
+  told.current = onBelow;
   const room = useRef(0);
   const giveBack = () => {
     room.current = 0;
@@ -224,6 +228,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
       was = el.clientHeight;
       win = innerHeight;
       if (pinned.current) el.scrollTop = el.scrollHeight;
+      told.current?.(Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight));
     });
     keep.observe(el);
     return () => keep.disconnect();
@@ -256,13 +261,14 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
         const below = el.scrollHeight - el.scrollTop - el.clientHeight;
         pinned.current = below < 40;
         setAway(below > 200);
+        onBelow?.(Math.max(0, below));
         if (room.current && below >= room.current) giveBack();
       }}
       // Its top fades under the bar over 28 px: there's more above.
       className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
     >
       {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
-      <div ref={page} className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-work]+[data-answer]]:-mt-3.5 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30`}>
+      <div ref={page} style={endRoom ? { paddingBottom: 40 + endRoom } : undefined} className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-work]+[data-answer]]:-mt-3.5 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30`}>
         {earlier > 0 && earlierError ? (
           // One height with the spinner: nothing under it moves.
           <p role="alert" className="flex h-6 items-center justify-center gap-2 text-sm text-muted">
