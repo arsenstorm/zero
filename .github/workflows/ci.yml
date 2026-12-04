@@ -40,6 +40,32 @@ jobs:
       - name: Test
         run: cargo test -p zerod
 
+  # The standalone's suite (`--features standalone`), with the seatbelt tests: they only run on macOS, and never
+  # inside a Zero task's own profile.
+  standalone:
+    name: zerod standalone (Rust)
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Where `make standalone-test` builds.
+          workspaces: ". -> build-beta/cargo"
+
+      - name: Test
+        run: make standalone-test
+
   swift:
     name: Apps (Swift)
     # Needs macOS, whose minutes are costly on a private repository: public only.
