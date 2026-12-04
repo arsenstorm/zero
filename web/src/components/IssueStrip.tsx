@@ -41,7 +41,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:px-[22px]">
       <section
         aria-label="Issues"
-        className={`pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border border-stroke bg-composer ${opened || expanded ? "shadow-card" : ""}`}
+        className={`border-stroke bg-composer pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border ${opened || expanded ? "shadow-card" : ""}`}
         onKeyDown={(e) => {
           // Closed from the keyboard, the focus goes back to the strip: the row it was on goes with the board.
           if (e.key !== "Escape" || !opened) {
@@ -68,10 +68,10 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
               toggle={toggle}
             />
             {opened && (
-              <div className="max-h-[calc(60vh-36px)] overflow-y-auto border-t border-stroke">
+              <div className="border-stroke max-h-[calc(60vh-36px)] overflow-y-auto border-t">
                 <div
                   aria-hidden
-                  className="hidden bg-hover px-4 py-[7px] text-xs font-medium md:grid"
+                  className="bg-hover hidden px-4 py-[7px] text-xs font-medium md:grid"
                   style={columns(names)}
                 >
                   <span>State</span>
@@ -131,7 +131,7 @@ function Strip({
   return (
     <button
       aria-expanded={opened}
-      className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[13px] transition-colors duration-150 hover:bg-hover active:bg-hover"
+      className="hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-2.5 px-3.5 text-left text-[13px] transition-colors duration-150 md:h-9"
       onClick={toggle}
       ref={button}
       type="button"
@@ -154,26 +154,26 @@ function Strip({
           />
         ))}
       </span>
-      <span className="shrink-0 text-muted tabular-nums">
+      <span className="text-muted shrink-0 tabular-nums">
         {done} of {issues.length} done
       </span>
       {first && (
         <>
-          <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-stroke" />
+          <span aria-hidden className="bg-stroke mx-0.5 h-4 w-px shrink-0" />
           {first.state === "you" && (
             <Icon
-              className="size-3.5 shrink-0 text-blue"
+              className="text-blue size-3.5 shrink-0"
               name="circle-question"
             />
           )}
-          <span className="shrink-0 text-muted">{first.ticket}</span>
+          <span className="text-muted shrink-0">{first.ticket}</span>
           <span className="min-w-0 truncate font-medium">
             {first.needs || first.text}
           </span>
         </>
       )}
       <Icon
-        className={`ml-auto size-3.5 shrink-0 text-muted transition-transform duration-150 ${opened ? "rotate-180" : ""}`}
+        className={`text-muted ml-auto size-3.5 shrink-0 transition-transform duration-150 ${opened ? "rotate-180" : ""}`}
         name="chevron-down"
       />
       <span className="sr-only">
@@ -214,9 +214,9 @@ function Row({
         value: issue.fields?.find((f) => f.name === name)?.value,
       }));
   return (
-    <div className={solo ? "" : "border-t border-stroke first:border-t-0"}>
+    <div className={solo ? "" : "border-stroke border-t first:border-t-0"}>
       <div
-        className={`flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] transition-colors duration-150 hover:bg-hover ${quiet ? "opacity-60" : ""} ${
+        className={`hover:bg-hover flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] transition-colors duration-150 ${quiet ? "opacity-60" : ""} ${
           solo
             ? "h-11 flex-nowrap items-center pr-4 pl-2 md:h-9"
             : "px-4 py-[11px] md:grid"
@@ -256,7 +256,7 @@ function Row({
             )}
             {issue.needs && (
               <span className="flex max-w-[220px] min-w-0 items-baseline gap-1.5 max-md:hidden">
-                <span className="shrink-0 text-muted">Needs you</span>
+                <span className="text-muted shrink-0">Needs you</span>
                 <span className="truncate font-medium">{issue.needs}</span>
               </span>
             )}
@@ -296,7 +296,7 @@ function Row({
             ))}
           </>
         )}
-        <span className="ml-auto w-7 shrink-0 text-right text-faint tabular-nums">
+        <span className="text-faint ml-auto w-7 shrink-0 text-right tabular-nums">
           {age(issue.since, now)}
         </span>
       </div>
@@ -317,7 +317,7 @@ function Steps({ issue, solo }: { issue: Issue; solo?: boolean }) {
       {steps.map((step, n) => (
         <li className="flex items-center gap-2" key={n}>
           <time
-            className="w-[52px] shrink-0 text-faint tabular-nums"
+            className="text-faint w-[52px] shrink-0 tabular-nums"
             dateTime={new Date(step.at).toISOString()}
           >
             {when(step.at)}
@@ -325,7 +325,7 @@ function Steps({ issue, solo }: { issue: Issue; solo?: boolean }) {
           <span className="flex size-3.5 shrink-0 scale-[0.82] items-center justify-center">
             <StateIcon state={boardState(step.state)} />
           </span>
-          <span className="line-clamp-2 text-muted">{step.text || "–"}</span>
+          <span className="text-muted line-clamp-2">{step.text || "–"}</span>
         </li>
       ))}
     </ol>
@@ -365,7 +365,7 @@ function Pr({ url }: { url: string }) {
   const [, repo, number] = url.match(/\/([^/]+)\/pull\/(\d+)/) ?? [];
   return (
     <Anchor
-      className="shrink-0 truncate font-medium underline decoration-muted decoration-dashed underline-offset-[3px]"
+      className="decoration-muted shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"
       href={url}
       onClick={(e) => e.stopPropagation()}
       title={url}

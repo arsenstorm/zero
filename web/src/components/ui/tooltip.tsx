@@ -28,7 +28,7 @@ function TooltipContent({
       >
         <TooltipPrimitive.Popup
           className={cn(
-            "max-w-xs rounded-lg border border-menu-stroke bg-menu px-2 py-1 text-xs text-menu-text shadow-float",
+            "border-menu-stroke bg-menu text-menu-text shadow-float max-w-xs rounded-lg border px-2 py-1 text-xs",
             className
           )}
           {...props}

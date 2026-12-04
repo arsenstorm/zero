@@ -69,9 +69,9 @@ export function BrowserStrip({
   return (
     <section
       aria-label="Browser"
-      className={`absolute bottom-[calc(100%-12px+var(--dock,0px))] rounded-t-[18px] bg-well px-0.5 ${insets[over]}`}
+      className={`bg-well absolute bottom-[calc(100%-12px+var(--dock,0px))] rounded-t-[18px] px-0.5 ${insets[over]}`}
     >
-      <div className="box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium text-muted md:h-7">
+      <div className="text-muted box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium md:h-7">
         <Icon
           className="size-3 shrink-0"
           name={driving.stopped ? "media-stop" : "globe"}
@@ -124,7 +124,7 @@ function Action({
 }) {
   return (
     <button
-      className="relative h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
+      className="text-ink hover:bg-hover relative h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
       onClick={onClick}
       title={title}
       type="button"

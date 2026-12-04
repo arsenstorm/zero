@@ -216,7 +216,7 @@ export function Rail() {
         {(listed) => (
           <SidebarMenu
             aria-label="Workspaces"
-            className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none] [@media(min-resolution:2dppx)]:gap-1.5"
+            className="fades -my-1 min-h-0 [scrollbar-width:none] items-center gap-1.5 overflow-y-auto py-1 [@media(min-resolution:2dppx)]:gap-1.5"
             ref={(el) => {
               list.current = el;
               return fades(el);
@@ -272,7 +272,7 @@ export function Rail() {
         )}
       </Skeleton>
       <SidebarMenuButton
-        className="text-muted transition-colors duration-150 hover:text-ink data-[status=active]:text-ink"
+        className="text-muted hover:text-ink data-[status=active]:text-ink transition-colors duration-150"
         render={
           <Link
             aria-label="New workspace"
@@ -311,7 +311,7 @@ export function Rail() {
       {bar && (
         <span
           aria-hidden
-          className={`pointer-events-none absolute top-0 left-0 h-5 w-[3px] rounded-full bg-ink ${bar.animate ? "transition-[translate,background-color] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none" : ""}`}
+          className={`bg-ink pointer-events-none absolute top-0 left-0 h-5 w-[3px] rounded-full ${bar.animate ? "transition-[translate,background-color] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none" : ""}`}
           data-bar
           style={{
             translate: `0 ${bar.y - 10}px`,
@@ -337,7 +337,7 @@ function Dot() {
   return (
     <span
       aria-hidden
-      className="absolute -top-px -right-px size-3 rounded-full border-2 border-shell bg-blue"
+      className="border-shell bg-blue absolute -top-px -right-px size-3 rounded-full border-2"
     />
   );
 }
@@ -457,14 +457,14 @@ function RailUsage() {
       {open && (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
         <div className="absolute bottom-0 left-8 z-40 pl-4">
-          <div className="flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 rounded-xl border border-menu-stroke bg-menu p-3 text-menu-text shadow-float">
+          <div className="border-menu-stroke bg-menu text-menu-text shadow-float flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 rounded-xl border p-3">
             {byCli(rows).map((group) => (
               <section
                 aria-label={cliName(group[0].signin.cli)}
                 className="flex flex-col gap-1"
                 key={group[0].signin.cli}
               >
-                <h3 className="text-[11px] font-medium text-muted">
+                <h3 className="text-muted text-[11px] font-medium">
                   {cliName(group[0].signin.cli)}
                 </h3>
                 {group.map(({ signin, usage }) => (
@@ -537,9 +537,9 @@ export function UsageRing({
         <Ring r={10} used={stopped ? 1 : (window("7 days") ?? 0)} />
       </svg>
       {marks.has(cli) ? (
-        <Mark className="size-3 text-ink" provider={cli} />
+        <Mark className="text-ink size-3" provider={cli} />
       ) : (
-        <Icon className="size-[11px] text-ink" name="terminal" />
+        <Icon className="text-ink size-[11px]" name="terminal" />
       )}
     </span>
   );

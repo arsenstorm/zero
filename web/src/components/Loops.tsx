@@ -94,7 +94,7 @@ export function LoopsPage() {
             <input
               aria-label="Search loops"
               autoComplete="off"
-              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+              className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
               data-1p-ignore
               disabled={!here?.length}
               onChange={(e) => setSearch(e.target.value)}
@@ -123,7 +123,7 @@ export function LoopsPage() {
             title="No loops yet"
           />
         ) : failed ? (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             Zero couldn't list them: {failed}
           </p>
         ) : !here && !kept ? null : (
@@ -145,7 +145,7 @@ export function LoopsPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="pt-6 text-center text-sm text-faint">
+                <p className="text-faint pt-6 text-center text-sm">
                   No loops match
                 </p>
               )

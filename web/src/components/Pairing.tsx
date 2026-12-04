@@ -57,14 +57,14 @@ function WithLink() {
   const cant = useKeeps() === false;
   const first = cant && (
     <p
-      className="text-[15px] leading-relaxed text-pretty text-red"
+      className="text-red text-[15px] leading-relaxed text-pretty"
       role="alert"
     >
       {CANT_KEEP}
     </p>
   );
   const alert = refused && (
-    <p className="text-sm text-pretty text-red" role="alert">
+    <p className="text-red text-sm text-pretty" role="alert">
       {refused.replace(/\.?$/, ".")}
     </p>
   );
@@ -72,14 +72,14 @@ function WithLink() {
   const hosted = location.host === "console.withzero.dev";
   const pair = (
     <>
-      <p className="text-[15px] leading-relaxed text-muted text-pretty">
+      <p className="text-muted text-[15px] leading-relaxed text-pretty">
         On the machine where Zero runs, start it on the relay:
       </p>
       <Command
         label="Copy the command"
         text="zerod serve --relay wss://relay.withzero.dev"
       />
-      <p className="text-[15px] leading-relaxed text-muted text-pretty">
+      <p className="text-muted text-[15px] leading-relaxed text-pretty">
         {hosted
           ? "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."
           : "It prints a pair link that starts with zero://pair. Paste it here. It works once, for 5 minutes."}
@@ -90,12 +90,12 @@ function WithLink() {
   // Nothing until the account answers: signed in or not, a console leads with another screen, so neither shows and then
   // swaps.
   if (!account) {
-    return <main className="min-h-dvh bg-page" />;
+    return <main className="bg-page min-h-dvh" />;
   }
   const screen = pairScreen(location.hostname, account);
   if (screen === "link") {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-page px-6">
+      <main className="bg-page flex min-h-dvh items-center justify-center px-6">
         <div className="flex w-full max-w-sm flex-col gap-3">
           <Logo className="size-9" />
           <h1 className="text-[28px] leading-tight font-semibold text-balance">
@@ -115,18 +115,18 @@ function WithLink() {
     "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9"
   );
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-page px-6">
+    <main className="bg-page flex min-h-dvh items-center justify-center px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
         <h1 className="text-[28px] leading-tight font-semibold text-balance">
           {account.none ? "Pair your first machine" : "Join your machines"}
         </h1>
         {first}
-        <p className="text-[15px] leading-relaxed text-muted text-pretty">
+        <p className="text-muted text-[15px] leading-relaxed text-pretty">
           {account.email && account.none ? (
             <>
               You're signed in as{" "}
-              <span className="font-medium text-ink">{account.email}</span>. No
+              <span className="text-ink font-medium">{account.email}</span>. No
               machine is in your account yet, so there is no Secret Key yet.
               Pair this browser with your machine by a link. Then add the
               machine on your account page: your Secret Key is made and shown
@@ -135,7 +135,7 @@ function WithLink() {
           ) : account.email ? (
             <>
               You're signed in as{" "}
-              <span className="font-medium text-ink">{account.email}</span>.
+              <span className="text-ink font-medium">{account.email}</span>.
               Join one of your account's machines with your Secret Key, or ask
               on a machine already in.
             </>
@@ -162,7 +162,7 @@ function WithLink() {
         )}
         <section
           aria-label="Pair by a link"
-          className="mt-3 flex flex-col gap-3 border-t border-line pt-5"
+          className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
         >
           <h2 className="text-[15px] font-semibold">
             {account.none ? "Pair by a link" : "Or pair by a link"}
@@ -216,7 +216,7 @@ function PasteLink({ cant }: { cant: boolean }) {
         </button>
       </div>
       {wrong && (
-        <p className="text-sm text-red" role="alert">
+        <p className="text-red text-sm" role="alert">
           That isn't a pair link: it starts with zero://pair?
         </p>
       )}
@@ -264,16 +264,16 @@ function WithCode() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-page px-6">
+    <main className="bg-page flex min-h-dvh items-center justify-center px-6">
       <form className="flex w-full max-w-sm flex-col gap-6" onSubmit={submit}>
         <div className="flex flex-col gap-3">
           <Logo className="size-9" />
           <h1 className="text-[28px] leading-tight font-semibold text-balance">
             Pair this browser with Zero
           </h1>
-          <p className="text-[15px] leading-relaxed text-muted text-pretty">
+          <p className="text-muted text-[15px] leading-relaxed text-pretty">
             Type the code that{" "}
-            <code className="font-mono text-[0.9em] text-ink">zerod serve</code>{" "}
+            <code className="text-ink font-mono text-[0.9em]">zerod serve</code>{" "}
             printed in your terminal. This browser keeps the pairing.
           </p>
         </div>
@@ -285,7 +285,7 @@ function WithCode() {
             aria-describedby={error ? "code-error" : undefined}
             aria-invalid={!!error}
             autoComplete="one-time-code"
-            className="h-12 rounded-xl bg-raised px-4 font-mono text-lg tabular-nums tracking-[0.12em] outline-none ring-1 ring-line transition-shadow duration-150 placeholder:text-faint focus-visible:ring-2 focus-visible:ring-[var(--focus)] aria-[invalid=true]:ring-red"
+            className="bg-raised ring-line placeholder:text-faint aria-[invalid=true]:ring-red h-12 rounded-xl px-4 font-mono text-lg tracking-[0.12em] tabular-nums ring-1 transition-shadow duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
             data-1p-ignore
             id="code"
             inputMode="numeric"
@@ -297,12 +297,12 @@ function WithCode() {
             value={code}
           />
           {/* Its line kept: the button below doesn't move when an error shows. */}
-          <p className="min-h-5 text-sm text-red" id="code-error" role="alert">
+          <p className="text-red min-h-5 text-sm" id="code-error" role="alert">
             {error}
           </p>
         </div>
         <button
-          className="h-11 rounded-xl bg-knob text-[15px] font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-40"
+          className="bg-knob text-on-knob h-11 rounded-xl text-[15px] font-medium transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-40"
           disabled={!code.trim() || pairing}
           type="submit"
         >
@@ -310,7 +310,7 @@ function WithCode() {
         </button>
         {/* Below the button: they come a moment after the page. Their room is kept from the first paint (two lines
             and two commands), as the form is centred: nothing above them moves when they come. */}
-        <div className="flex min-h-[150px] flex-col gap-2 text-sm text-muted">
+        <div className="text-muted flex min-h-[150px] flex-col gap-2 text-sm">
           {again && (
             <>
               <p className="text-pretty">
@@ -339,14 +339,14 @@ function WithCode() {
 function Command({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
+    <div className="bg-raised ring-line flex items-center gap-1 rounded-lg py-1 pr-1 pl-3 ring-1">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
-      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre text-ink select-all">
+      <code className="text-ink min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre select-all">
         {text}
       </code>
       <button
         aria-label={label}
-        className="relative flex size-8 shrink-0 after:absolute after:-inset-1.5 md:after:hidden items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
+        className="text-muted hover:bg-hover hover:text-ink relative flex size-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-1.5 md:after:hidden"
         onClick={() =>
           navigator.clipboard
             ?.writeText(text)

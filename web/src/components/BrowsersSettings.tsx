@@ -179,7 +179,7 @@ export function BrowsersSettings() {
                       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
                       {ordered.length > 1 && isDefault && (
                         <span
-                          className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted"
+                          className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
                           title="New tasks use it unless you pick another"
                         >
                           Default
@@ -214,7 +214,7 @@ export function BrowsersSettings() {
                   );
                 })
               ) : (
-                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+                <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet
                 </li>
               )}
@@ -225,7 +225,7 @@ export function BrowsersSettings() {
                 detail="Alerts and prompts answer at once; the agent is told."
                 title="Replace pages' dialogs in agents' tabs"
               >
-                <span className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+                <span className="bg-well text-muted rounded-full px-2 py-0.5 text-xs font-medium">
                   Experimental
                 </span>
                 <Switch
@@ -280,7 +280,7 @@ function BlockedSites({
         <Row key={site} title={site}>
           <button
             aria-label={`Unblock ${site}`}
-            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 md:size-8"
+            className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40 md:size-8"
             disabled={relayed}
             onClick={() => save(sites.filter((s) => s !== site))}
             title={relayed ? readOnly : "Unblock it"}
@@ -296,7 +296,7 @@ function BlockedSites({
             aria-invalid={wrong}
             aria-label="Add a site"
             autoComplete="off"
-            className={`${field} w-full aria-[invalid=true]:border-red`}
+            className={`${field} aria-[invalid=true]:border-red w-full`}
             data-1p-ignore
             disabled={relayed}
             onChange={(e) => (setAdding(e.target.value), setWrong(false))}
@@ -370,7 +370,7 @@ function ChromeExtension() {
         </button>
       </Row>
       <li className="px-4 py-3">
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-muted text-pretty">
+        <ol className="text-muted flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-pretty">
           <li>Download it with the button above, and unzip it.</li>
           <li>
             Open <span className={code}>chrome://extensions</span> and turn on
@@ -401,7 +401,7 @@ function ChromeExtension() {
               <>
                 open{" "}
                 <Link
-                  className="font-medium text-ink underline decoration-dashed underline-offset-4"
+                  className="text-ink font-medium underline decoration-dashed underline-offset-4"
                   to="/settings/devices"
                 >
                   Settings › Devices

@@ -33,7 +33,7 @@ export function Suggestions({
     <div
       aria-busy={loading || undefined}
       aria-label={loading ? "Loading loops" : "Suggestions"}
-      className="absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain rounded-[14px] border border-menu-stroke bg-menu p-1.5 text-menu-text shadow-float"
+      className="border-menu-stroke bg-menu text-menu-text shadow-float absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain rounded-[14px] border p-1.5"
       data-popup-open
       id={id}
       onMouseDown={(e) => e.preventDefault()}
@@ -46,14 +46,14 @@ export function Suggestions({
               className="flex h-8 shrink-0 items-center gap-2 px-2.5 pointer-coarse:h-11"
               key={i}
             >
-              <span className="size-[13px] rounded-[3px] bg-menu-hover" />
-              <span className="h-2.5 w-28 rounded-full bg-menu-hover" />
+              <span className="bg-menu-hover size-[13px] rounded-[3px]" />
+              <span className="bg-menu-hover h-2.5 w-28 rounded-full" />
             </div>
           ))
         : items.map((item, i) => (
             <div
               aria-selected={i === selected}
-              className="flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-[13px] font-[450] whitespace-nowrap select-none aria-selected:bg-menu-hover aria-selected:text-menu-hot pointer-coarse:h-11 pointer-coarse:text-[15px]"
+              className="aria-selected:bg-menu-hover aria-selected:text-menu-hot flex h-8 shrink-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-[13px] font-[450] whitespace-nowrap select-none pointer-coarse:h-11 pointer-coarse:text-[15px]"
               id={`${id}-${i}`}
               key={item.insert}
               onClick={() => pick(i)}
@@ -61,12 +61,12 @@ export function Suggestions({
               role="option"
             >
               <Icon
-                className="size-[13px] shrink-0 text-menu-icon"
+                className="text-menu-icon size-[13px] shrink-0"
                 name={item.kind === "loop" ? "repeat" : "command"}
               />
               <span className="shrink-0">{item.insert}</span>
               {item.detail && (
-                <span className="min-w-0 truncate text-[12px] text-muted pointer-coarse:text-[13px]">
+                <span className="text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]">
                   {item.detail}
                 </span>
               )}

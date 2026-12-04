@@ -9,10 +9,10 @@ const DialogClose = DialogPrimitive.Close;
 function DialogContent({ className, ...props }: DialogPrimitive.Popup.Props) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-scrim" />
+      <DialogPrimitive.Backdrop className="bg-scrim fixed inset-0 z-50" />
       <DialogPrimitive.Popup
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[min(28rem,calc(100vw-2rem))] -translate-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-menu-stroke bg-page p-5 text-ink shadow-float outline-none",
+          "border-menu-stroke bg-page text-ink shadow-float fixed top-1/2 left-1/2 z-50 flex max-h-[85dvh] w-[min(28rem,calc(100vw-2rem))] -translate-1/2 flex-col gap-4 overflow-y-auto overscroll-contain rounded-2xl border p-5 outline-none",
           className
         )}
         {...props}
@@ -36,7 +36,7 @@ function DialogDescription({
 }: DialogPrimitive.Description.Props) {
   return (
     <DialogPrimitive.Description
-      className={cn("text-sm text-muted text-pretty", className)}
+      className={cn("text-muted text-sm text-pretty", className)}
       {...props}
     />
   );

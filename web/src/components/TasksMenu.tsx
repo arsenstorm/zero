@@ -100,7 +100,7 @@ export function TasksMenu({
             <DropdownMenuItem onClick={() => setShowing(true)}>
               <Icon name="server" />
               Left running
-              <span className="ml-auto pl-4 text-muted tabular-nums">
+              <span className="text-muted ml-auto pl-4 tabular-nums">
                 {things}
               </span>
             </DropdownMenuItem>

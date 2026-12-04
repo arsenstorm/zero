@@ -79,7 +79,7 @@ export function Join({
   const outlined = `${button} border border-stroke disabled:opacity-40`;
   const said = (way: "key" | "ask") =>
     error?.way === way && (
-      <p className="text-sm text-pretty text-red" role="alert">
+      <p className="text-red text-sm text-pretty" role="alert">
         {error.said}
       </p>
     );
@@ -96,14 +96,14 @@ export function Join({
           Zero account
         </button>
         <h2 className="text-[17px] font-semibold">Join a machine</h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           This machine is in your account, but your account alone doesn't let
           this browser in. Use your Secret Key, or ask on a machine already in.
         </p>
-        <p className="font-mono text-[13px] text-muted">{`${machine.mac.slice(0, 8)} · ${host(machine.relay)}`}</p>
+        <p className="text-muted font-mono text-[13px]">{`${machine.mac.slice(0, 8)} · ${host(machine.relay)}`}</p>
       </div>
       {cant && (
-        <p className="-mt-4 text-sm text-pretty text-red" role="alert">
+        <p className="text-red -mt-4 text-sm text-pretty" role="alert">
           {CANT_KEEP}
         </p>
       )}
@@ -113,7 +113,7 @@ export function Join({
         onSubmit={key}
       >
         <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           It starts with Z1- and was shown once, when your first machine was
           added to your account. It is not your backup code (ZB-).
         </p>
@@ -151,7 +151,7 @@ export function Join({
         <h3 className="text-[15px] font-semibold">Ask on a machine</h3>
         {code ? (
           <>
-            <p className="text-sm text-pretty text-muted">
+            <p className="text-muted text-sm text-pretty">
               On your machine, or in a browser already in, open the request in
               Zero's inbox and type this code to admit it.
             </p>
@@ -161,7 +161,7 @@ export function Join({
             >
               {`${code.slice(0, 3)} ${code.slice(3)}`}
             </p>
-            <p className="text-sm text-muted" role="status">
+            <p className="text-muted text-sm" role="status">
               Waiting for an answer…
             </p>
             <div>
@@ -176,7 +176,7 @@ export function Join({
           </>
         ) : (
           <>
-            <p className="text-sm text-pretty text-muted">
+            <p className="text-muted text-sm text-pretty">
               Zero on that machine, or a browser already in, gets your request
               in its inbox.
             </p>
@@ -200,7 +200,7 @@ export function Join({
         <h3 className="text-[15px] font-semibold">
           No Secret Key, and no machine to ask on?
         </h3>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           Pair this browser by a link from the machine itself. Once in, your
           account page can make a new Secret Key for that machine.
         </p>

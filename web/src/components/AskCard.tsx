@@ -91,7 +91,7 @@ export function AskCard({
     return null;
   }
   const pager = cards.length > 1 && (
-    <span className="flex shrink-0 items-center gap-0.5 text-[13px] text-muted tabular-nums">
+    <span className="text-muted flex shrink-0 items-center gap-0.5 text-[13px] tabular-nums">
       <button
         aria-label="Previous ask"
         className={turn}
@@ -99,7 +99,7 @@ export function AskCard({
         onClick={() => setIndex(at - 1)}
         type="button"
       >
-        <Icon className="rotate-180 size-4" name="chevron-right" />
+        <Icon className="size-4 rotate-180" name="chevron-right" />
       </button>
       {at + 1} of {cards.length}
       <button
@@ -128,7 +128,7 @@ export function AskCard({
     >
       <section
         aria-label="Ask"
-        className="pointer-events-auto flex translate-y-[min(var(--below,0px),calc(100%-66px))] hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none max-h-[calc(max(146px,45dvh-14px)+36px)] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9"
+        className="border-stroke bg-sidebar pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+36px)] translate-y-[min(var(--below,0px),calc(100%-66px))] flex-col overflow-hidden rounded-2xl border pb-9 hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none"
       >
         {"ask" in card ? (
           <One ask={card.ask} docked key={card.id} pager={pager} said={said} />
@@ -302,7 +302,7 @@ function Allow({
         ))}
       </ol>
       {error && (
-        <p className="shrink-0 text-sm text-red" role="alert">
+        <p className="text-red shrink-0 text-sm" role="alert">
           {error}
         </p>
       )}
@@ -317,12 +317,12 @@ function Whole({ text, docked }: { text: string; docked?: boolean }) {
   return (
     <pre
       aria-label="Command"
-      className={`shrink-0 rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
+      className={`border-stroke bg-sunk shrink-0 rounded-xl border px-3 font-mono text-[13px] ${docked ? "py-1.5 leading-normal" : "py-2.5 leading-relaxed"}`}
     >
       {text.split("\n").map((line, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lines of a text that never changes
         <span
-          className="block border-l-2 border-transparent pl-4 -indent-4 whitespace-break-spaces break-all [unicode-bidi:bidi-override]"
+          className="block border-l-2 border-transparent pl-4 -indent-4 break-all whitespace-break-spaces [unicode-bidi:bidi-override]"
           dir="ltr"
           key={index}
         >
@@ -350,7 +350,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
   };
   useLayoutEffect(measure, [text, all]);
   return (
-    <div className="flex min-h-0 flex-col gap-1.5 rounded-xl border border-stroke bg-sunk py-2.5">
+    <div className="border-stroke bg-sunk flex min-h-0 flex-col gap-1.5 rounded-xl border py-2.5">
       {title && (
         <p
           className="shrink-0 truncate px-3 text-[13px] font-medium"
@@ -371,7 +371,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
       </pre>
       {lines.length > fold && (
         <button
-          className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5 hover:text-ink"
+          className="text-muted hover:text-ink relative mx-3 shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"
           onClick={() => setAll(!all)}
           type="button"
         >
@@ -406,7 +406,7 @@ function Row({
   const ref = useCarried<HTMLButtonElement>(carry);
   return (
     <button
-      className={`flex w-full items-start gap-3 rounded-xl bg-selected px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
+      className={`bg-selected flex w-full items-start gap-3 rounded-xl px-3 ${tight ? "py-1.5 pointer-coarse:py-2.5" : "py-2.5"} text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
       disabled={picked !== null || off}
       onClick={onClick}
       ref={number === 1 ? ref : undefined}
@@ -422,7 +422,7 @@ function Row({
       </span>
       {picked === number - 1 && (
         <Icon
-          className="mt-0.5 size-4 shrink-0 animate-spin text-muted"
+          className="text-muted mt-0.5 size-4 shrink-0 animate-spin"
           label="Sending"
           name="loader"
         />
@@ -502,7 +502,7 @@ export function One({
       {live && <RunPill ask={ask} />}
       {left !== null && (
         <span
-          className="w-[86px] shrink-0 pt-0.5 text-right text-[13px] text-muted tabular-nums"
+          className="text-muted w-[86px] shrink-0 pt-0.5 text-right text-[13px] tabular-nums"
           role="timer"
         >
           {ended
@@ -515,11 +515,11 @@ export function One({
   // What it's about, as on the Mac: a link to those words in its conversation, unless they're just above.
   const about = ask.about && ask.about.item !== said && (
     <p
-      className={`flex min-w-0 items-baseline gap-1.5 text-[13px] text-muted ${docked ? "flex-[1_1_8rem]" : ""}`}
+      className={`text-muted flex min-w-0 items-baseline gap-1.5 text-[13px] ${docked ? "flex-[1_1_8rem]" : ""}`}
     >
       About
       <Link
-        className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
+        className="text-ink decoration-muted hover:decoration-ink truncate font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
         hash={ask.about.item}
         params={{ id: askTask(ask) }}
         // The ask it came from, for the conversation's way back to it ("Back to the ask").
@@ -578,10 +578,10 @@ export function One({
             </h2>
             {state}
           </div>
-          {task && <p className="truncate text-sm text-muted">{task}</p>}
+          {task && <p className="text-muted truncate text-sm">{task}</p>}
           {about}
           {body && (
-            <p className="text-sm leading-relaxed text-muted text-pretty wrap-anywhere whitespace-pre-wrap">
+            <p className="text-muted text-sm leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap">
               <Linked text={body} />
             </p>
           )}
@@ -598,7 +598,7 @@ export function One({
               <Folded text={ask.command} />
             ))}
           {!docked && ask.kind === "run" && ask.terms && (
-            <p className="flex items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
+            <p className="bg-well flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
               <span
                 aria-hidden
                 className="mt-px flex size-5 shrink-0 items-center justify-center"
@@ -618,14 +618,14 @@ export function One({
         // past the whole of it.
         <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
           {ask.kind === "run" && ask.terms && (
-            <p className="flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-muted text-pretty wrap-anywhere">
+            <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
               {lock}
               {ask.terms}
             </p>
           )}
           {!here ? (
             <p
-              className={`flex items-start gap-1.5 text-xs text-muted text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
+              className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
             >
               {!(ask.kind === "run" && ask.terms) && lock}
               {onlyThere}
@@ -654,7 +654,7 @@ export function One({
           )}
         </div>
       ) : !here ? (
-        <p className="flex items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-[15px] text-muted">
+        <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
           <span
             aria-hidden
             className="mt-px flex size-5 shrink-0 items-center justify-center"
@@ -696,7 +696,7 @@ export function One({
                     {option}
                   </span>
                   {notes(index).map((note) => (
-                    <span className="text-[13px] text-muted" key={note}>
+                    <span className="text-muted text-[13px]" key={note}>
                       {note}
                     </span>
                   ))}
@@ -713,7 +713,7 @@ export function One({
         />
       )}
       {error && (
-        <p className="text-sm text-red" role="alert">
+        <p className="text-red text-sm" role="alert">
           {error}
         </p>
       )}
@@ -741,7 +741,7 @@ function Why({ text }: { text: string }) {
   return (
     <div className="flex items-baseline gap-2">
       <p
-        className={`min-w-0 flex-1 text-sm text-muted wrap-anywhere ${all ? "text-pretty whitespace-pre-wrap" : "line-clamp-1"}`}
+        className={`text-muted min-w-0 flex-1 text-sm wrap-anywhere ${all ? "text-pretty whitespace-pre-wrap" : "line-clamp-1"}`}
         ref={words}
       >
         <Linked text={text} />
@@ -749,7 +749,7 @@ function Why({ text }: { text: string }) {
       {(cut || all) && (
         <button
           aria-expanded={all}
-          className="relative shrink-0 text-[13px] font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2 hover:text-ink"
+          className="text-muted hover:text-ink relative shrink-0 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2"
           onClick={() => setAll(!all)}
           type="button"
         >
@@ -833,7 +833,7 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
       <pre
         aria-label="Output"
         // Docked, long lines wrap, as the Mac's terminal: a sideways scrollbar would take one of its three lines.
-        className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px]`}
+        className={`${docked ? "h-[4.5rem] overflow-x-hidden py-1.5 leading-normal break-all whitespace-pre-wrap" : "h-40 py-2.5 leading-relaxed whitespace-pre"} border-stroke bg-sunk shrink-0 overflow-auto overscroll-contain rounded-xl border px-3 font-mono text-[13px]`}
         ref={box}
         // Focusable, so a keyboard scrolls it too.
         tabIndex={0}
@@ -864,7 +864,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
     <>
       {error && (
         <p
-          className={`text-[13px] text-red ${quiet ? "shrink-0" : "-mt-2"}`}
+          className={`text-red text-[13px] ${quiet ? "shrink-0" : "-mt-2"}`}
           role="alert"
         >
           Zero couldn't stop it: {error}
@@ -875,8 +875,8 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
         aria-disabled={stopping || undefined}
         className={
           quiet
-            ? "relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium text-red transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50"
-            : "h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
+            ? "text-red hover:bg-hover relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 active:scale-[0.96] aria-disabled:opacity-50"
+            : "hover:bg-hover h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         }
         onClick={() => {
           if (stopping) {
@@ -901,7 +901,7 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
 // Where a run under way is: about to start (the moment its pick can still be taken back), or running.
 function RunPill({ ask }: { ask: Ask }) {
   return (
-    <span className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-selected px-2 text-[12px] font-medium text-muted">
+    <span className="bg-selected text-muted inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium">
       <Icon className="size-3 animate-spin" name="loader" />
       {ask.state === "running" ? "Running" : "Starting"}
     </span>
@@ -941,7 +941,7 @@ function Words({
   };
   return (
     <form
-      className="flex items-center gap-3 rounded-xl bg-selected py-1.5 pr-1.5 pl-3"
+      className="bg-selected flex items-center gap-3 rounded-xl py-1.5 pr-1.5 pl-3"
       onSubmit={submit}
     >
       {number && <Key chosen={false} number={number} />}
@@ -952,14 +952,14 @@ function Words({
         autoFocus={
           number !== undefined || !matchMedia("(pointer: coarse)").matches
         }
-        className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px] pointer-coarse:text-base"
+        className="placeholder:text-faint h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none md:text-[15px] pointer-coarse:text-base"
         data-1p-ignore
         onChange={(e) => setText(e.target.value)}
         placeholder={placeholder}
         value={text}
       />
       <button
-        className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-4 text-sm font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-30"
+        className="bg-knob text-on-knob relative h-9 rounded-lg px-4 text-sm font-medium transition-[scale,opacity] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1 active:scale-[0.96] disabled:opacity-30 md:after:hidden"
         disabled={!text.trim() || busy}
         type="submit"
       >

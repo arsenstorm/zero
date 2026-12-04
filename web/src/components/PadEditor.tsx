@@ -32,7 +32,7 @@ function TaskView({ node, updateAttributes }: NodeViewProps) {
       {/* The space after the box is the one the read text has there ("[ ] words"), kept as wide (in the style: the
           editor's own sheet folds the spaces of what isn't written in). */}
       <span
-        className="shrink-0 text-ink select-none"
+        className="text-ink shrink-0 select-none"
         contentEditable={false}
         style={{ whiteSpace: "pre" }}
       >

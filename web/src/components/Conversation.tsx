@@ -699,7 +699,7 @@ export function Conversation({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         // Its top fades under the bar over 28 px: there's more above.
-        className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent,black_28px)]"
+        className="min-h-0 flex-1 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none]"
         onScroll={(e) => {
           const el = e.currentTarget;
           const below = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -719,21 +719,21 @@ export function Conversation({
       >
         {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
         <div
-          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-work]+[data-answer]]:-mt-3.5 [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30`}
+          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
           ref={page}
           style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
         >
           {earlier > 0 && earlierError ? (
             // One height with the spinner: nothing under it moves.
             <p
-              className="flex h-6 items-center justify-center gap-2 text-sm text-muted"
+              className="text-muted flex h-6 items-center justify-center gap-2 text-sm"
               role="alert"
             >
               <span className="truncate">
                 Zero couldn't load earlier messages: {earlierError}
               </span>
               <button
-                className="relative shrink-0 font-medium text-ink before:absolute before:-inset-2"
+                className="text-ink relative shrink-0 font-medium before:absolute before:-inset-2"
                 onClick={() => setEarlierError(null)}
                 type="button"
               >
@@ -743,7 +743,7 @@ export function Conversation({
           ) : earlier > 0 ? (
             // Nothing while idle, said only while a page comes in: one height either way.
             <div
-              className="flex h-6 items-center justify-center gap-2 text-[12px] text-muted"
+              className="text-muted flex h-6 items-center justify-center gap-2 text-[12px]"
               ref={top}
             >
               {loadingEarlier && (
@@ -844,7 +844,7 @@ export function Conversation({
         // above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
         <button
           aria-label={back ? undefined : "Go to the latest"}
-          className={`arrive absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-stroke bg-card text-[12px] font-medium whitespace-nowrap text-ink transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover ${back ? "pr-3 pl-2.5" : "w-8"}`}
+          className={`arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
           onClick={async () => {
             const el = scroller.current;
             if (!el) {
@@ -960,7 +960,7 @@ function ReplyChip({
   }
   return (
     <button
-      className="absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border border-stroke bg-card px-2.5 text-[12px] font-medium text-ink shadow-float transition-colors duration-150 hover:bg-hover"
+      className="border-stroke bg-card text-ink shadow-float hover:bg-hover absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150"
       onClick={() => {
         quote(quoted(at.text));
         getSelection()?.removeAllRanges();
@@ -1017,7 +1017,7 @@ function Quiet({
     <div className="flex flex-col" data-given>
       <button
         aria-expanded={open}
-        className="relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm text-muted transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 hover:text-ink"
+        className="text-muted hover:text-ink relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
         onClick={() => setOpen(!open)}
         title={open ? "Hide them" : "Show what they said"}
         type="button"
@@ -1180,7 +1180,7 @@ function Thinking({
 }) {
   return (
     <p
-      className={`text-sm leading-5 text-muted motion-safe:animate-[pulse_1.8s_ease-in-out_infinite] ${hidden ? "invisible" : ""}`}
+      className={`text-muted text-sm leading-5 motion-safe:animate-[pulse_1.8s_ease-in-out_infinite] ${hidden ? "invisible" : ""}`}
     >
       {text}
     </p>
@@ -1201,15 +1201,15 @@ function Mark({
         <Icon className="size-3 animate-spin" label="Running" name="loader" />
       ) : status === "failed" ? (
         <Icon
-          className="size-3.5 text-red"
+          className="text-red size-3.5"
           label="Failed"
           name="circle-xmark"
         />
       ) : status === "declined" ? (
-        <Icon className="size-3.5 text-orange" label="Declined" name="ban" />
+        <Icon className="text-orange size-3.5" label="Declined" name="ban" />
       ) : (
         <Icon
-          className={icon ? "size-3.5" : "size-[13px] text-faint"}
+          className={icon ? "size-3.5" : "text-faint size-[13px]"}
           name={icon ?? "check"}
         />
       )}
@@ -1318,7 +1318,7 @@ function Given({ item }: { item: Item }) {
             a.notice ? (
               <AskLine at={item.at} key={n} notice={a.notice} />
             ) : (
-              <p className="line-clamp-2 text-sm text-muted" key={n}>
+              <p className="text-muted line-clamp-2 text-sm" key={n}>
                 {a.text}
               </p>
             )
@@ -1382,13 +1382,13 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
       : "circle-info"
     : "robot";
   return (
-    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <div className="flex min-w-0 items-start gap-2">
         <Icon className="size-3.5 shrink-0 translate-y-px" name={icon} />
         {went && <span className="shrink-0">{went.says}</span>}
         {named && (
           <Anchor
-            className={`${hit} max-w-[360px] shrink-0 truncate font-medium text-ink max-md:max-w-[45%]`}
+            className={`${hit} text-ink max-w-[360px] shrink-0 truncate font-medium max-md:max-w-[45%]`}
             href={`/t/${named.id}`}
             title={`Open ${named.name}`}
           >
@@ -1398,7 +1398,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
         {!went && (
           <button
             aria-expanded={opens ? open : undefined}
-            className="relative flex min-w-0 flex-1 items-start gap-1.5 text-left transition-colors duration-150 before:absolute before:-inset-y-2 before:inset-x-0 enabled:hover:text-ink"
+            className="enabled:hover:text-ink relative flex min-w-0 flex-1 items-start gap-1.5 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2"
             disabled={!opens}
             onClick={() => setOpen(!open)}
             type="button"
@@ -1420,7 +1420,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
         <div className="flex flex-col gap-2 pl-[22px]">
           {events.map((group) => (
             <div
-              className="flex flex-col gap-2.5 rounded-[10px] bg-selected p-3"
+              className="bg-selected flex flex-col gap-2.5 rounded-[10px] p-3"
               key={group.topic}
             >
               <p className="flex min-w-0 items-baseline gap-2">
@@ -1435,7 +1435,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                       {group.title}
                     </Anchor>
                   ) : (
-                    <span className="min-w-0 truncate font-medium text-ink">
+                    <span className="text-ink min-w-0 truncate font-medium">
                       {group.title}
                     </span>
                   ))}
@@ -1443,13 +1443,13 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
               {group.events.map((event, n) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: events as zerod listed them.
                 <div className="flex flex-col gap-1" key={n}>
-                  <p className="flex min-w-0 items-baseline gap-2 text-ink">
-                    <span className="size-[5px] shrink-0 -translate-y-0.5 rounded-full bg-muted" />
+                  <p className="text-ink flex min-w-0 items-baseline gap-2">
+                    <span className="bg-muted size-[5px] shrink-0 -translate-y-0.5 rounded-full" />
                     <span className="line-clamp-2 min-w-0 wrap-anywhere">
                       {event.summary}
                     </span>
                     {event.mine && (
-                      <span className="shrink-0 text-muted">
+                      <span className="text-muted shrink-0">
                         Possibly yours
                       </span>
                     )}
@@ -1476,7 +1476,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
         </div>
       )}
       {open && opens && !events.length && (
-        <div className="prose-zero pl-[22px] text-[13.5px] text-ink">
+        <div className="prose-zero text-ink pl-[22px] text-[13.5px]">
           <Prose text={known ? report : rest} />
         </div>
       )}
@@ -1494,10 +1494,10 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   );
   const output = whole?.trim() ? whole.replace(/\n+$/, "") : notice.output;
   return (
-    <div className="flex flex-col gap-1.5 text-sm text-muted">
+    <div className="text-muted flex flex-col gap-1.5 text-sm">
       <button
         aria-expanded={output ? open : undefined}
-        className="relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1 enabled:hover:text-ink"
+        className="enabled:hover:text-ink relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1"
         disabled={!output}
         onClick={() => setOpen(!open)}
         type="button"
@@ -1519,7 +1519,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         </span>
         {at ? (
           <time
-            className="shrink-0 text-faint tabular-nums max-md:hidden"
+            className="text-faint shrink-0 tabular-nums max-md:hidden"
             dateTime={new Date(at).toISOString()}
           >
             {stamp(at)}
@@ -1536,7 +1536,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         // Focusable, so a keyboard scrolls it too.
         <pre
           aria-label={notice.command ? "Output" : undefined}
-          className={`max-h-64 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 py-2 text-[13px] leading-normal text-ink ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
+          className={`border-stroke bg-sunk text-ink max-h-64 overflow-auto overscroll-contain rounded-xl border px-3 py-2 text-[13px] leading-normal ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
           tabIndex={0}
         >
           {output}
@@ -1593,7 +1593,7 @@ function Bubble({
       text={text}
     >
       <div
-        className={`${fresh ? "arrive " : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}
+        className={`${fresh ? "arrive" : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}
         data-sending={fresh ? "" : undefined}
         data-user
         id={item?.id}
@@ -1603,7 +1603,7 @@ function Bubble({
         ) : null}
         {text && (
           // As an answer reads: links that open and code as code; each line of the user's own stays a line.
-          <div className="prose-zero max-w-full rounded-2xl bg-bubble px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
+          <div className="prose-zero bg-bubble max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
             <Prose text={tokened(text)} />
           </div>
         )}
@@ -1637,7 +1637,7 @@ function Bubble({
             role="alert"
           >
             <p className="flex items-start gap-[5px]">
-              <Icon className="mt-0.5 size-3 text-red" name="circle-xmark" />
+              <Icon className="text-red mt-0.5 size-3" name="circle-xmark" />
               <span className="line-clamp-2 wrap-anywhere">
                 Not answered: {notAnswered.what}
               </span>
@@ -1670,7 +1670,7 @@ function Sent({
     : "opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
   return (
     <time
-      className={`shrink-0 text-[11.5px] text-muted tabular-nums ${shown} ${className}`}
+      className={`text-muted shrink-0 text-[11.5px] tabular-nums ${shown} ${className}`}
       dateTime={new Date(at).toISOString()}
     >
       {stamp(at)}
@@ -1704,14 +1704,14 @@ function Queued({
   }
   const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
   return (
-    <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-muted max-md:w-full max-md:justify-end">
+    <span className="text-muted flex min-w-0 items-center gap-2 text-[11.5px] max-md:w-full max-md:justify-end">
       <span className="truncate tabular-nums" title={error ?? words}>
         <span className="whitespace-pre max-md:hidden"> · </span>
         {error ?? words}
       </span>
       {waiting.command && (
         <button
-          className={`${hit} shrink-0 font-medium transition-colors duration-150 hover:text-ink`}
+          className={`${hit} hover:text-ink shrink-0 font-medium transition-colors duration-150`}
           onClick={() =>
             zero
               .call("stopCommand", { session, item: waiting.command })
@@ -1731,7 +1731,7 @@ function Queued({
 function Delivered({ said }: { said: Said[] }) {
   return (
     <span
-      className="min-w-0 truncate text-[11.5px] text-muted tabular-nums max-md:w-full max-md:text-right"
+      className="text-muted min-w-0 truncate text-[11.5px] tabular-nums max-md:w-full max-md:text-right"
       title={said.map((p) => p.text).join("")}
     >
       {said.map((part, n) => {
@@ -1747,7 +1747,7 @@ function Delivered({ said }: { said: Said[] }) {
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
           <Anchor
-            className="font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:text-ink"
+            className="hover:text-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
             href={href}
             key={n}
           >
@@ -1779,14 +1779,14 @@ function Picture({ path }: { path: string }) {
   return shown ? (
     <img
       alt={name}
-      className="h-[200px] w-auto max-w-[320px] rounded-[10px] border border-stroke object-cover"
+      className="border-stroke h-[200px] w-auto max-w-[320px] rounded-[10px] border object-cover"
       src={shown}
     />
   ) : (
     // Said in its box when it can't be read, as a pad's image is.
     <span
       aria-label={failed ? `${name} can't be shown` : name}
-      className="flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border border-stroke bg-selected px-3 text-center text-[13px] text-muted"
+      className="border-stroke bg-selected text-muted flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border px-3 text-center text-[13px]"
       role="img"
     >
       {failed && (
@@ -1876,7 +1876,7 @@ function Table({
   return (
     <div className="flex flex-col gap-2">
       {title && <p className="pb-0.5 text-sm font-semibold">{title}</p>}
-      <div className="-mx-4 overflow-x-auto rounded-xl bg-raised p-0.5">
+      <div className="bg-raised -mx-4 overflow-x-auto rounded-xl p-0.5">
         <div className="min-w-fit">
           <div
             className="grid gap-4 px-4 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]"
@@ -1887,16 +1887,16 @@ function Table({
               <span key={n}>{c}</span>
             ))}
           </div>
-          <div className="rounded-[10px] bg-card">
+          <div className="bg-card rounded-[10px]">
             {rows.length === 0 && (
-              <p className="py-4 text-center text-sm text-muted">
+              <p className="text-muted py-4 text-center text-sm">
                 Nothing in it
               </p>
             )}
             {rows.map((row, r) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: rows as given, never reordered.
               <div
-                className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-t border-stroke" : ""}`}
+                className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-stroke border-t" : ""}`}
                 key={r}
                 style={grid}
               >
@@ -1940,7 +1940,7 @@ function Table({
 function Notice({ text, running }: { text: string; running?: boolean }) {
   return (
     <p
-      className="flex items-start gap-1.5 text-[12px] leading-4 wrap-anywhere text-muted"
+      className="text-muted flex items-start gap-1.5 text-[12px] leading-4 wrap-anywhere"
       data-given
     >
       <Icon
@@ -2043,7 +2043,7 @@ function Work({
     <div className="flex flex-col gap-2.5" data-work>
       <button
         aria-expanded={open}
-        className="relative flex h-5 items-center gap-1.5 self-start rounded-md before:absolute before:-inset-x-2 before:-inset-y-2 text-sm text-muted tabular-nums transition-colors duration-150 enabled:hover:text-ink"
+        className="text-muted enabled:hover:text-ink relative flex h-5 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
         disabled={!steps.length}
         onClick={() => setOpen(!open)}
         title={
@@ -2058,7 +2058,7 @@ function Work({
         {label ?? <Thinking />}
         {/* Its advisor asked: said on the line itself, folded or not. Its pill reaches past the line, not taller. */}
         {consulted > 0 && (
-          <span className="-my-[3px] flex items-center gap-1 rounded-full bg-selected px-[7px] py-[3px] text-[12px] leading-4 text-ink/75">
+          <span className="bg-selected text-ink/75 -my-[3px] flex items-center gap-1 rounded-full px-[7px] py-[3px] text-[12px] leading-4">
             <Icon className="size-3" name="graduation-cap" />
             Asked {advisor}
             {consulted > 1 && ` ${consulted}×`}
@@ -2121,7 +2121,7 @@ function StepRow({
         <button
           aria-expanded={open}
           aria-label={open ? "Hide it" : "Show all of it"}
-          className="flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:text-ink"
+          className="hover:text-ink flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
           onClick={() => setOpen(!open)}
           type="button"
         >
@@ -2129,7 +2129,7 @@ function StepRow({
             className={
               open
                 ? ""
-                : "opacity-0 group-hover/step:opacity-100 group-focus-within/step:opacity-100 pointer-coarse:opacity-100"
+                : "opacity-0 group-focus-within/step:opacity-100 group-hover/step:opacity-100 pointer-coarse:opacity-100"
             }
             open={open}
           />
@@ -2149,17 +2149,17 @@ function ToolStep({ item }: { item: Item }) {
   const { name, detail } = item.kind;
   const link = toolLink(detail);
   const words = (
-    <span className="min-w-0 truncate text-faint">{toolDetail(detail)}</span>
+    <span className="text-faint min-w-0 truncate">{toolDetail(detail)}</span>
   );
   return (
-    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <StepRow open={open} opens={!!detail} setOpen={setOpen}>
         <Mark status={item.status} />
         <span className="shrink-0 font-medium">{toolName(name)}</span>
         {link ? (
           // Above the row's own click: it's there to be opened.
           <Anchor
-            className="relative z-10 min-w-0 truncate text-faint hover:underline"
+            className="text-faint relative z-10 min-w-0 truncate hover:underline"
             href={link}
             title={link}
           >
@@ -2170,11 +2170,11 @@ function ToolStep({ item }: { item: Item }) {
         )}
       </StepRow>
       {open && detail && (
-        <dl className="flex flex-col gap-2.5 rounded-lg border border-stroke bg-sunk px-3 py-2.5">
+        <dl className="border-stroke bg-sunk flex flex-col gap-2.5 rounded-lg border px-3 py-2.5">
           {toolArgs(detail).map((arg) => (
             <div className="flex flex-col gap-[3px]" key={arg.key}>
               {arg.key && (
-                <dt className="text-xs font-medium text-faint">{arg.key}</dt>
+                <dt className="text-faint text-xs font-medium">{arg.key}</dt>
               )}
               <dd className="font-mono text-[11.5px] leading-[1.45] wrap-anywhere whitespace-pre-wrap">
                 {arg.value}
@@ -2197,7 +2197,7 @@ function AdvisorStep({ item }: { item: Item }) {
   }
   const { name, detail } = item.kind;
   return (
-    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <StepRow
         open={open}
         opens={!!detail && item.status !== "failed"}
@@ -2205,11 +2205,11 @@ function AdvisorStep({ item }: { item: Item }) {
       >
         <Mark icon="graduation-cap" status={item.status} />
         <span className="shrink-0 font-medium">Asked {advisor}</span>
-        <span className="min-w-0 truncate text-faint">{detail}</span>
+        <span className="text-faint min-w-0 truncate">{detail}</span>
       </StepRow>
       {open && detail && (
-        <div className="flex flex-col gap-[3px] rounded-lg border border-stroke bg-sunk px-3 py-2.5">
-          <p className="text-xs font-medium text-faint">
+        <div className="border-stroke bg-sunk flex flex-col gap-[3px] rounded-lg border px-3 py-2.5">
+          <p className="text-faint text-xs font-medium">
             {name === "advisor-took"
               ? "What it took from the advice"
               : "The advice"}
@@ -2229,7 +2229,7 @@ function OneLine({ item }: { item: Item }) {
   const advisor = useAdvisor();
   const consulting = item.kind.type === "tool" && isAdvisor(item.kind.name);
   return (
-    <p className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted">
+    <p className="text-muted flex min-w-0 items-center gap-2 text-[12px] leading-4">
       <Mark
         icon={
           item.kind.type === "reasoning"
@@ -2272,17 +2272,17 @@ function Thought({
     counting
   );
   return (
-    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <button
         aria-expanded={open}
-        className="group/step relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 hover:text-ink"
+        className="group/step hover:text-ink relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
         onClick={() => setOpen(!open)}
         type="button"
       >
         <Mark icon="brain" status="done" />
         <span className="shrink-0 font-medium tabular-nums">{label}</span>
         {!open && (
-          <span className="min-w-0 truncate text-faint">
+          <span className="text-faint min-w-0 truncate">
             {text.split("\n").find((l) => l.trim()) ?? ""}
           </span>
         )}
@@ -2326,7 +2326,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
       return <Thought at={item.at} text={kind.text} until={until} />;
     case "plan":
       return (
-        <pre className="rounded-xl border border-stroke bg-card p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap text-ink">
+        <pre className="border-stroke bg-card text-ink rounded-xl border p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap">
           {kind.text}
         </pre>
       );
@@ -2337,7 +2337,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
         const what =
           asked.kind === "run" ? (asked.command ?? asked.title) : asked.title;
         return (
-          <p className="flex items-center gap-2 text-[12px] leading-4 text-muted">
+          <p className="text-muted flex items-center gap-2 text-[12px] leading-4">
             <Icon
               className="size-3.5 shrink-0"
               name={asked.kind === "run" ? "terminal" : "circle-question"}
@@ -2423,10 +2423,10 @@ function CommandStep({ item }: { item: Item }) {
       () => {}
     );
   return (
-    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <button
         aria-expanded={opens ? open : undefined}
-        className="group/step relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 enabled:hover:text-ink"
+        className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
         disabled={!opens}
         onClick={() => setOpen(!open)}
         type="button"
@@ -2439,7 +2439,7 @@ function CommandStep({ item }: { item: Item }) {
             </span>
             <span className="shrink-0">{named.words}</span>
             {named.detail && (
-              <span className="min-w-0 truncate text-faint">
+              <span className="text-faint min-w-0 truncate">
                 {named.detail}
               </span>
             )}
@@ -2479,25 +2479,25 @@ function CommandStep({ item }: { item: Item }) {
         )}
         <span className="flex-1" />
         {!!exitCode && (
-          <span className="shrink-0 text-xs text-red">
+          <span className="text-red shrink-0 text-xs">
             ran, exited {exitCode}
           </span>
         )}
         {ran != null && (
-          <span className="shrink-0 text-xs text-faint tabular-nums">
+          <span className="text-faint shrink-0 text-xs tabular-nums">
             {lasted(ran)}
           </span>
         )}
       </button>
       {open && opens && (
-        <div className="ml-[22px] overflow-hidden rounded-[10px] border border-stroke bg-sunk">
+        <div className="border-stroke bg-sunk ml-[22px] overflow-hidden rounded-[10px] border">
           <div className="flex items-start gap-2 py-1.5 pr-1.5 pl-3">
-            <pre className="min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap text-ink">
+            <pre className="text-ink min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap">
               <span className="text-faint">$ </span>
               {command}
             </pre>
             {output && (
-              <span className="shrink-0 py-0.5 text-xs text-faint tabular-nums">
+              <span className="text-faint shrink-0 py-0.5 text-xs tabular-nums">
                 {lines === 1 ? "1 line" : `${lines} lines`}
               </span>
             )}
@@ -2509,7 +2509,7 @@ function CommandStep({ item }: { item: Item }) {
                     ? "Copy the output"
                     : "Copy the command"
               }
-              className={`${hit} flex size-[22px] shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`}
+              className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md transition-colors duration-150`}
               onClick={copy}
               title={output ? "Copy the output" : "Copy the command"}
               type="button"
@@ -2521,7 +2521,7 @@ function CommandStep({ item }: { item: Item }) {
             // Focusable, so a keyboard scrolls it too.
             <pre
               aria-label="Output"
-              className="max-h-[300px] overflow-auto overscroll-contain border-t border-stroke px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre text-muted"
+              className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
               tabIndex={0}
             >
               {output.replace(/\n$/, "")}

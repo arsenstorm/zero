@@ -59,14 +59,14 @@ export function ViewToggle({
   return (
     <div
       aria-label="View"
-      className="flex shrink-0 gap-0.5 rounded-lg bg-well p-0.5"
+      className="bg-well flex shrink-0 gap-0.5 rounded-lg p-0.5"
       role="group"
     >
       {(["grid", "list"] as const).map((v) => (
         <button
           aria-label={v === "grid" ? "Grid" : "List"}
           aria-pressed={view === v}
-          className="relative flex size-10 items-center justify-center rounded-md text-muted max-md:after:absolute max-md:after:-inset-0.5 transition-colors duration-150 hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink md:size-7"
+          className="text-muted hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink relative flex size-10 items-center justify-center rounded-md transition-colors duration-150 max-md:after:absolute max-md:after:-inset-0.5 md:size-7"
           key={v}
           onClick={() => set(v)}
           title={v === "grid" ? "Grid" : "List"}

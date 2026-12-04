@@ -160,7 +160,7 @@ function LoopView({ name }: { name: string }) {
           title={`@${name}`}
         />
         <p
-          className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted"
+          className="text-muted flex flex-1 items-center justify-center px-6 text-center text-[15px]"
           role="alert"
         >
           Zero can't open this loop: {missing}
@@ -200,7 +200,7 @@ function LoopView({ name }: { name: string }) {
                 </div>
                 <input
                   aria-label="Description"
-                  className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                  className="text-muted placeholder:text-faint h-[22px] min-w-0 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
                   data-1p-ignore
                   onBlur={write}
                   onChange={(e) => change("description", e.target.value)}
@@ -210,7 +210,7 @@ function LoopView({ name }: { name: string }) {
                 />
                 {/* Its room kept: a failed save never pushes the text down while the user types. */}
                 <p
-                  className="h-5 truncate text-sm text-red"
+                  className="text-red h-5 truncate text-sm"
                   role="alert"
                   title={problem ?? undefined}
                 >
@@ -219,7 +219,7 @@ function LoopView({ name }: { name: string }) {
               </header>
               <textarea
                 aria-label="Markdown"
-                className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                className="placeholder:text-faint field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none md:text-[13px] pointer-coarse:text-base"
                 onBlur={write}
                 onChange={(e) => change("text", e.target.value)}
                 placeholder="Write in Markdown…"
@@ -241,15 +241,15 @@ function LoopView({ name }: { name: string }) {
 function Footer({ loop }: { loop: Loop }) {
   const hidden = loop.uses.length - 5;
   return (
-    <footer className="flex flex-col gap-4 border-t border-stroke pt-4">
+    <footer className="border-stroke flex flex-col gap-4 border-t pt-4">
       {loop.children.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h2 className="text-[12px] font-medium text-muted">Names</h2>
+          <h2 className="text-muted text-[12px] font-medium">Names</h2>
           <ul className="flex flex-wrap gap-1.5">
             {loop.children.map((child) => (
               <li className="min-w-0" key={child}>
                 <Link
-                  className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10"
+                  className="bg-hover block truncate rounded-[5px] px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10"
                   params={{ name: child }}
                   to="/loops/$name"
                 >
@@ -262,7 +262,7 @@ function Footer({ loop }: { loop: Loop }) {
       )}
       {loop.uses.length > 0 && (
         <section className="flex flex-col gap-1.5">
-          <h2 className="text-[12px] font-medium text-muted">Run by</h2>
+          <h2 className="text-muted text-[12px] font-medium">Run by</h2>
           <ul className="flex flex-col gap-2">
             {[...loop.uses]
               .reverse()
@@ -272,7 +272,7 @@ function Footer({ loop }: { loop: Loop }) {
               ))}
           </ul>
           {hidden > 0 && (
-            <p className="text-[12px] text-faint">
+            <p className="text-faint text-[12px]">
               {hidden === 1 ? "1 more run" : `${hidden} more runs`}
             </p>
           )}
@@ -300,7 +300,7 @@ function Use({ use }: { use: LoopUse }) {
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {known ? (
           <Link
-            className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted"
+            className="decoration-faint hover:decoration-muted truncate font-medium underline decoration-dashed underline-offset-4"
             params={{ id: use.session }}
             title={title}
             to="/t/$id"
@@ -308,14 +308,14 @@ function Use({ use }: { use: LoopUse }) {
             {firstLine(title)}
           </Link>
         ) : (
-          <span className="truncate text-muted">{title}</span>
+          <span className="text-muted truncate">{title}</span>
         )}
-        <span className="shrink-0 text-[12px] text-muted">{use.role}</span>
+        <span className="text-muted shrink-0 text-[12px]">{use.role}</span>
       </span>
       <span className="w-[120px] shrink-0 max-md:hidden">
         {state && <StatePill state={state} />}
       </span>
-      <span className="shrink-0 text-[12px] text-muted tabular-nums">
+      <span className="text-muted shrink-0 text-[12px] tabular-nums">
         {stamp(use.at)}
       </span>
     </li>

@@ -45,7 +45,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
       <input
         aria-label="Search archived tasks"
         autoComplete="off"
-        className="h-11 rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:h-9 md:text-sm pointer-coarse:text-base"
+        className="border-stroke bg-composer placeholder:text-faint focus-visible:border-muted h-11 rounded-xl border px-3.5 text-base outline-none md:h-9 md:text-sm pointer-coarse:text-base"
         data-1p-ignore
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search"
@@ -59,7 +59,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
         }
       >
         {error ? (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             Zero couldn't list them: {error}
           </p>
         ) : (
@@ -131,7 +131,7 @@ function List({
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
   if (!shown.length) {
     return (
-      <p className="pt-6 text-center text-sm text-faint">
+      <p className="text-faint pt-6 text-center text-sm">
         {archived.length ? "No archived task matches" : "Nothing archived"}
       </p>
     );
@@ -139,7 +139,7 @@ function List({
   return (
     <ul
       aria-label="Archived tasks"
-      className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke"
+      className="divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border"
     >
       {search
         ? shown.map((a) => <Row key={a.id} ops={ops} task={a} />)
@@ -151,7 +151,7 @@ function List({
                 <li key={a.id}>
                   <Row bare ops={ops} task={a} />
                   {under.length > 0 && (
-                    <div className="border-t border-stroke">
+                    <div className="border-stroke border-t">
                       <Folded
                         ops={ops}
                         title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`}
@@ -193,7 +193,7 @@ function Folded({
     <div>
       <button
         aria-expanded={open}
-        className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover active:bg-hover md:h-8"
+        className="text-muted hover:bg-hover active:bg-hover flex h-11 w-full items-center gap-1.5 px-4 text-[13px] transition-colors duration-150 md:h-8"
         onClick={() => setOpen(!open)}
         type="button"
       >
@@ -204,7 +204,7 @@ function Folded({
         {title}
       </button>
       {open && (
-        <ul className="divide-y divide-stroke border-t border-stroke pl-5">
+        <ul className="divide-stroke border-stroke divide-y border-t pl-5">
           {workers.map((w) => (
             <Row key={w.id} ops={ops} task={w} />
           ))}
@@ -241,12 +241,12 @@ function Row({
           {task.task}
         </span>
         {error ? (
-          <span className="text-[13px] text-red" role="alert">
+          <span className="text-red text-[13px]" role="alert">
             {error}
           </span>
         ) : (
           <span
-            className="truncate text-[13px] text-muted tabular-nums"
+            className="text-muted truncate text-[13px] tabular-nums"
             title={task.quiet ? details : undefined}
           >
             {task.quiet && task.quietAt
@@ -257,7 +257,7 @@ function Row({
       </div>
       <button
         aria-label={`Unarchive ${task.task}`}
-        className="relative flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover md:h-7 md:before:-inset-2"
+        className="border-stroke hover:bg-hover relative flex h-9 shrink-0 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 md:h-7 md:before:-inset-2"
         onClick={() => ops.unarchive(task.id)}
         type="button"
       >

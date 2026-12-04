@@ -198,11 +198,11 @@ function AddFolder({
             {at && home && at.path !== home && (
               <button
                 aria-label="Enclosing folder"
-                className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+                className="text-muted hover:bg-hover hover:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
                 onClick={() => go(at.path.slice(0, at.path.lastIndexOf("/")))}
                 type="button"
               >
-                <Icon className="rotate-180 size-4" name="chevron-right" />
+                <Icon className="size-4 rotate-180" name="chevron-right" />
               </button>
             )}
             <span
@@ -214,47 +214,47 @@ function AddFolder({
           </div>
           <ul
             aria-label="Folders"
-            className="h-64 overflow-y-auto overscroll-contain rounded-xl border border-menu-stroke p-1"
+            className="border-menu-stroke h-64 overflow-y-auto overscroll-contain rounded-xl border p-1"
             ref={list}
             tabIndex={-1}
           >
             {at?.folders.map((folder) => (
               <li key={folder}>
                 <button
-                  className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                  className="hover:bg-hover flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:text-[15px]"
                   onClick={() => go(`${at.path}/${folder}`)}
                   type="button"
                 >
-                  <Icon className="size-4 shrink-0 text-muted" name="folder" />
+                  <Icon className="text-muted size-4 shrink-0" name="folder" />
                   <span className="flex-1 truncate">{folder}</span>
                   <Icon
-                    className="size-3.5 shrink-0 text-muted"
+                    className="text-muted size-3.5 shrink-0"
                     name="chevron-right"
                   />
                 </button>
               </li>
             ))}
             {at?.folders.length === 0 && (
-              <li className="flex h-full items-center justify-center text-sm text-muted">
+              <li className="text-muted flex h-full items-center justify-center text-sm">
                 No folders in here
               </li>
             )}
           </ul>
         </div>
         {error && (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             {error}
           </p>
         )}
         <div className="flex justify-end gap-2">
           <DialogClose
-            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8"
+            className="hover:bg-hover relative h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:h-8 md:after:hidden"
             disabled={busy}
           >
             Cancel
           </DialogClose>
           <button
-            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 max-w-[60%] rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8"
+            className="bg-knob text-on-knob relative h-9 max-w-[60%] rounded-lg px-3.5 text-sm font-medium transition-[scale] duration-150 after:absolute after:inset-x-0 after:-inset-y-1 active:scale-[0.96] disabled:opacity-60 md:h-8 md:after:hidden"
             disabled={busy || !at}
             onClick={add}
             type="button"

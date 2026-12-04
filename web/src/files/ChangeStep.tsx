@@ -53,10 +53,10 @@ function FileRow({
   const { added, removed } = counts(change);
   const opens = !!change.diff;
   return (
-    <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <button
         aria-expanded={opens ? open : undefined}
-        className="group/step relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:-inset-y-1.5 before:inset-x-0 enabled:hover:text-ink"
+        className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
         disabled={!opens}
         onClick={() => setOpen(!open)}
         type="button"
@@ -70,18 +70,18 @@ function FileRow({
             />
           ) : status === "failed" ? (
             <Icon
-              className="size-3.5 text-red"
+              className="text-red size-3.5"
               label="Failed"
               name="circle-xmark"
             />
           ) : status === "declined" ? (
             <Icon
-              className="size-3.5 text-orange"
+              className="text-orange size-3.5"
               label="Declined"
               name="ban"
             />
           ) : (
-            <Icon className="size-[13px] text-faint" name="check" />
+            <Icon className="text-faint size-[13px]" name="check" />
           )}
         </span>
         <span className="shrink-0 font-medium">{verb}</span>
@@ -90,10 +90,10 @@ function FileRow({
           {folder && <span className="text-faint"> {folder}</span>}
         </span>
         {added > 0 && (
-          <span className="shrink-0 text-green tabular-nums">+{added}</span>
+          <span className="text-green shrink-0 tabular-nums">+{added}</span>
         )}
         {removed > 0 && (
-          <span className="shrink-0 text-red tabular-nums">−{removed}</span>
+          <span className="text-red shrink-0 tabular-nums">−{removed}</span>
         )}
         {opens && (
           <Icon
@@ -136,7 +136,7 @@ const relative = (path: string, cwd?: string | null) =>
 
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {
   return (
-    <div className="max-h-[420px] shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke">
+    <div className="border-stroke max-h-[420px] shrink-0 overflow-auto overscroll-contain rounded-xl border">
       <Guarded className="p-3" path={change.path}>
         <Diff
           compact

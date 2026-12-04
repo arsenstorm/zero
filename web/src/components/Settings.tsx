@@ -150,7 +150,7 @@ function LinearMark() {
   return (
     <span
       aria-hidden
-      className="size-4 shrink-0 bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]"
+      className="size-4 shrink-0 bg-current [mask-size:contain] [mask-position:center] [mask-repeat:no-repeat]"
       style={{ maskImage: `url(${linearMark})` }}
     />
   );
@@ -196,12 +196,12 @@ function SearchField({
   onKeyDown: (e: KeyboardEvent) => void;
 }) {
   return (
-    <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted md:h-[30px]">
+    <label className="bg-well text-muted flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 md:h-[30px]">
       <Icon className="size-[13px] shrink-0" name="magnifier" />
       <input
         aria-label="Search settings"
         autoComplete="off"
-        className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
         data-1p-ignore
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => (e.key === "Escape" ? setQuery("") : onKeyDown(e))}
@@ -213,7 +213,7 @@ function SearchField({
       {query && (
         <button
           aria-label="Clear"
-          className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink"
+          className="text-muted hover:text-ink flex size-5 items-center justify-center rounded transition-colors duration-150"
           onClick={() => setQuery("")}
           title="Clear"
           type="button"
@@ -287,7 +287,7 @@ export function SettingsSidebar() {
   );
   return (
     <Sidebar
-      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
+      className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
       collapsible="icon"
       render={<nav aria-label="Settings" />}
     >
@@ -296,7 +296,7 @@ export function SettingsSidebar() {
         {/* As the tasks' and the Inbox's sidebars: said here while the link to the machine is down. */}
         <LinkLine />
       </SidebarHeader>
-      <div className="flex px-3 pb-2 icons:hidden">
+      <div className="icons:hidden flex px-3 pb-2">
         <SearchField onKeyDown={onKeyDown} query={query} setQuery={setQuery} />
       </div>
       {query.trim() ? (
@@ -322,7 +322,7 @@ export function SettingsSidebar() {
             </SidebarGroup>
           ))
         ) : (
-          <p className="px-4 py-2 text-[13px] text-muted">Nothing found</p>
+          <p className="text-muted px-4 py-2 text-[13px]">Nothing found</p>
         )
       ) : (
         <>
@@ -367,13 +367,13 @@ export function SettingsList() {
   ) => (
     <li data-picked={on || undefined} key={key}>
       <Link
-        className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "-mx-3 rounded-lg bg-selected px-3" : ""}`}
+        className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "bg-selected -mx-3 rounded-lg px-3" : ""}`}
         hash={hash}
         to={to}
       >
         {icon !== undefined && <PageIcon icon={icon} />}
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        <Icon className="size-4 text-muted" name="chevron-right" />
+        <Icon className="text-muted size-4" name="chevron-right" />
       </Link>
     </li>
   );
@@ -399,7 +399,7 @@ export function SettingsList() {
             </Section>
           ))
         ) : (
-          <p className="text-[15px] text-muted">Nothing found</p>
+          <p className="text-muted text-[15px]">Nothing found</p>
         )
       ) : (
         <>
@@ -433,18 +433,18 @@ export function Said({
   }
   if (!retry) {
     return (
-      <p className="text-sm text-red" role="alert">
+      <p className="text-red text-sm" role="alert">
         {error}
       </p>
     );
   }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-red">
+    <div className="text-red flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
       <span className="min-w-0 text-pretty" role="alert">
         {error}
       </span>
       <button
-        className={`${control} shrink-0 text-ink`}
+        className={`${control} text-ink shrink-0`}
         onClick={retry}
         type="button"
       >
@@ -575,7 +575,7 @@ export function Row({
           {name}
         </span>
         {line && (
-          <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">
+          <span className="text-muted text-[13px] leading-[18px] text-pretty md:text-xs md:leading-4">
             {line}
           </span>
         )}
@@ -689,7 +689,7 @@ export function Switch({
       aria-checked={on}
       aria-label={label}
       // A finger's 44 px around its 34 by 20, on touch.
-      className="relative h-5 w-[34px] shrink-0 rounded-full bg-stroke transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 aria-checked:bg-knob md:after:hidden"
+      className="bg-stroke aria-checked:bg-knob relative h-5 w-[34px] shrink-0 rounded-full transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 md:after:hidden"
       disabled={disabled}
       onClick={() => onChange(!on)}
       role="switch"
@@ -697,7 +697,7 @@ export function Switch({
       type="button"
     >
       <span
-        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-page transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`}
+        className={`bg-page absolute top-0.5 left-0.5 size-4 rounded-full transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`}
       />
     </button>
   );
@@ -981,7 +981,7 @@ function Agents({
             <button
               aria-expanded={advanced}
               // Its focus ring inside it, with the card's corners where the row has them: the card clips one around it.
-              className={`flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-hover md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
+              className={`hover:bg-hover active:bg-hover flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
               onClick={() => setAdvanced(!advanced)}
               type="button"
             >
@@ -989,12 +989,12 @@ function Agents({
                 <span className="text-[15px] font-medium md:text-sm">
                   Advanced
                 </span>
-                <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">
+                <span className="text-muted text-[13px] leading-[18px] text-pretty md:text-xs md:leading-4">
                   Settings you rarely need.
                 </span>
               </span>
               <Icon
-                className={`size-4 shrink-0 text-muted transition-transform duration-150 ${advanced ? "rotate-90" : ""}`}
+                className={`text-muted size-4 shrink-0 transition-transform duration-150 ${advanced ? "rotate-90" : ""}`}
                 name="chevron-right"
               />
             </button>
@@ -1017,7 +1017,7 @@ function Agents({
               <Row setting="buildCache">
                 {missing.map((t) => (
                   <span
-                    className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange"
+                    className="bg-well text-orange shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
                     key={t.tool}
                     title={`${t.for} needs it: brew install ${t.tool}`}
                   >
@@ -1091,7 +1091,7 @@ function CompactWindow({
           aria-invalid={wrong}
           aria-label="Context size"
           autoFocus={other}
-          className={`${field} h-11! w-24! rounded-lg! aria-[invalid=true]:border-red md:h-8!`}
+          className={`${field} aria-[invalid=true]:border-red h-11! w-24! rounded-lg! md:h-8!`}
           data-1p-ignore
           onBlur={done}
           onChange={(e) => (setText(e.target.value), setWrong(false))}
@@ -1153,7 +1153,7 @@ function Thresholds({
     <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs text-muted">{detail}</span>
+        <span className="text-muted text-xs">{detail}</span>
       </div>
       {control}
     </div>
@@ -1350,7 +1350,7 @@ export function WorkspacesSettings() {
                           {p.name}
                         </span>
                         <span
-                          className="truncate font-mono text-[13px] text-muted md:text-xs"
+                          className="text-muted truncate font-mono text-[13px] md:text-xs"
                           title={p.path}
                         >
                           {p.path}
@@ -1372,7 +1372,7 @@ export function WorkspacesSettings() {
                 );
               })}
               {!projects.length && (
-                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+                <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet: add one in New task's folder pick
                 </li>
               )}
@@ -1426,7 +1426,7 @@ function ConnectCard({
       className={`${surface} flex flex-col items-center gap-3 px-6 py-8 text-center`}
     >
       <h2 className="text-[17px] font-semibold">Connect {title}</h2>
-      <p className="max-w-[380px] text-sm text-pretty text-muted">{pitch}</p>
+      <p className="text-muted max-w-[380px] text-sm text-pretty">{pitch}</p>
       {children}
     </section>
   );
@@ -1517,7 +1517,7 @@ export function GitHubSettings() {
               >
                 <p className="text-sm">
                   Run{" "}
-                  <code className="rounded bg-well px-1.5 py-0.5 font-mono text-[13px]">
+                  <code className="bg-well rounded px-1.5 py-0.5 font-mono text-[13px]">
                     gh auth login
                   </code>{" "}
                   in a terminal on Zero's machine.
@@ -1599,7 +1599,7 @@ export function LinearSettings() {
                 </button>
                 {/* Its line kept, so the card is as high before and while it waits. */}
                 <p
-                  className="min-h-[18px] text-[13px] leading-[18px] text-muted"
+                  className="text-muted min-h-[18px] text-[13px] leading-[18px]"
                   role="status"
                 >
                   {waiting ? "Waiting for you to finish in Linear…" : ""}
@@ -1769,7 +1769,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
               Workspace.
             </span>
             <Anchor
-              className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted"
+              className="decoration-faint hover:decoration-muted self-start font-medium underline decoration-dashed underline-offset-4 transition-colors duration-150"
               href={slackAppUrl(posts)}
             >
               Open Slack
@@ -1793,7 +1793,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
             />
           </label>
           {error && (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               {error}
             </p>
           )}

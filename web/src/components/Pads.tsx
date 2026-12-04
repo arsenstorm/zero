@@ -193,13 +193,13 @@ export function PadsPage({
               {trail.length > 2 && (
                 <>
                   <Icon
-                    className="size-3 shrink-0 text-faint"
+                    className="text-faint size-3 shrink-0"
                     name="chevron-right"
                   />
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-label="Folders between"
-                      className="relative after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover"
+                      className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover relative flex size-7 shrink-0 items-center justify-center rounded-md transition-colors duration-150 after:absolute after:-inset-x-1 after:-inset-y-2 md:after:hidden"
                     >
                       <Icon className="size-4" name="dots" />
                     </DropdownMenuTrigger>
@@ -217,7 +217,7 @@ export function PadsPage({
               {trail.slice(trail.length > 2 ? -2 : 0).map((f, i, shown) => (
                 <span className="flex min-w-0 items-center gap-1.5" key={f}>
                   <Icon
-                    className="size-3 shrink-0 text-faint"
+                    className="text-faint size-3 shrink-0"
                     name="chevron-right"
                   />
                   {i < shown.length - 1 ? (
@@ -239,7 +239,7 @@ export function PadsPage({
               <input
                 aria-label="Search scratchpads"
                 autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+                className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
                 data-1p-ignore
                 disabled={!here?.pads.length}
                 onChange={(e) => setSearch(e.target.value)}
@@ -274,13 +274,13 @@ export function PadsPage({
           </div>
           {problem && (
             <p
-              className="flex items-start gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-red"
+              className="bg-well text-red flex items-start gap-2 rounded-lg px-3 py-2 text-[13px]"
               role="alert"
             >
               <span className="min-w-0 flex-1">{problem}</span>
               <button
                 aria-label="Dismiss"
-                className="text-muted transition-colors duration-150 hover:text-ink"
+                className="text-muted hover:text-ink transition-colors duration-150"
                 onClick={() => setProblem(null)}
                 type="button"
               >
@@ -295,7 +295,7 @@ export function PadsPage({
               title="No scratchpads yet"
             />
           ) : failed ? (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               Zero couldn't list them: {failed}
             </p>
           ) : !here && !kept ? null : (
@@ -322,7 +322,7 @@ export function PadsPage({
                   !list.pads.some((p) => within(p.folder, folder));
                 if (!folders.length && !pads.length) {
                   return (
-                    <p className="pt-6 text-center text-sm text-faint">
+                    <p className="text-faint pt-6 text-center text-sm">
                       {words
                         ? "No scratchpads match"
                         : gone
@@ -376,7 +376,7 @@ export function PadsPage({
             <section aria-label="Trash" className="flex flex-col gap-3">
               <button
                 aria-expanded={trashOpen}
-                className="flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
+                className="text-muted hover:text-ink flex h-11 items-center gap-2 self-start rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
                 onClick={() => setTrashOpen(!trashOpen)}
                 type="button"
               >

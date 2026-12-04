@@ -94,24 +94,24 @@ export default function FilesPanel({
   return (
     <aside
       aria-label="The task's files"
-      className="fixed inset-0 z-30 flex flex-col bg-page pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[min(50%,760px)] md:shrink-0 md:border-l md:border-line md:pt-0"
+      className="bg-page md:border-line fixed inset-0 z-30 flex flex-col pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[min(50%,760px)] md:shrink-0 md:border-l md:pt-0"
       hidden={hidden}
       onKeyDown={pane.onKeyDown}
       ref={pane.ref}
     >
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-2 md:h-[38px]">
+      <div className="border-line flex h-12 shrink-0 items-center gap-1 border-b px-2 md:h-[38px]">
         <div className="flex gap-0.5" role="tablist">
           {(["changes", "files"] as const).map((t) => (
             <button
               aria-selected={tab === t}
-              className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-hover aria-selected:bg-selected aria-selected:text-ink md:h-7"
+              className="text-muted hover:bg-hover aria-selected:bg-selected aria-selected:text-ink relative h-8 rounded-lg px-2.5 text-[13px] font-medium after:absolute after:inset-x-0 after:-inset-y-1.5 md:h-7 md:after:hidden"
               key={t}
               onClick={() => setTab(t)}
               role="tab"
             >
               {t === "changes" ? "Changes" : "Files"}
               {t === "changes" && changes?.repo && (
-                <span className="ml-1.5 tabular-nums text-faint">
+                <span className="text-faint ml-1.5 tabular-nums">
                   {changes.files.length}
                 </span>
               )}
@@ -121,7 +121,7 @@ export default function FilesPanel({
         <div className="flex-1" />
         {tab === "changes" && changes?.repo && (
           <button
-            className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover disabled:opacity-50 md:h-7"
+            className="text-muted hover:bg-hover relative h-8 rounded-lg px-2.5 text-[13px] after:absolute after:inset-x-0 after:-inset-y-1.5 disabled:opacity-50 md:h-7 md:after:hidden"
             disabled={!changes.turn}
             onClick={() => setBase(base === "head" ? "turn" : "head")}
             title={
@@ -136,7 +136,7 @@ export default function FilesPanel({
         {tab === "changes" && showing && (
           <button
             aria-pressed={split}
-            className="relative after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden h-8 rounded-lg px-2.5 text-[13px] text-muted hover:bg-hover aria-pressed:text-ink md:h-7"
+            className="text-muted hover:bg-hover aria-pressed:text-ink relative h-8 rounded-lg px-2.5 text-[13px] after:absolute after:inset-x-0 after:-inset-y-1.5 md:h-7 md:after:hidden"
             onClick={() => setSplit(!split)}
           >
             {split ? "Split" : "Unified"}
@@ -144,7 +144,7 @@ export default function FilesPanel({
         )}
         <button
           aria-label="Close the files"
-          className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7"
+          className="text-muted hover:bg-hover flex size-11 items-center justify-center rounded-lg md:size-7"
           onClick={pane.close}
         >
           <Icon className="size-4" name="xmark" />
@@ -153,7 +153,7 @@ export default function FilesPanel({
 
       {showing && (
         <button
-          className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-3 pointer-coarse:h-11 text-left text-[13px] text-muted hover:text-ink"
+          className="border-line text-muted hover:text-ink flex h-9 shrink-0 items-center gap-1 border-b px-3 text-left text-[13px] pointer-coarse:h-11"
           onClick={() => (setOpen(null), setSelection(null))}
         >
           <Icon className="size-3.5 rotate-180" name="chevron-right" />
@@ -165,7 +165,7 @@ export default function FilesPanel({
 
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
         {problem ? (
-          <p className="px-4 py-6 text-sm text-muted" role="alert">
+          <p className="text-muted px-4 py-6 text-sm" role="alert">
             Zero can't read this task's folder: {problem}
           </p>
         ) : tab === "changes" ? (
@@ -222,9 +222,9 @@ export default function FilesPanel({
       </div>
 
       {selection && (
-        <div className="flex shrink-0 justify-end border-t border-line p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+        <div className="border-line flex shrink-0 justify-end border-t p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
           <button
-            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-full bg-knob px-4 text-[13px] font-medium text-on-knob"
+            className="bg-knob text-on-knob relative h-9 rounded-full px-4 text-[13px] font-medium after:absolute after:inset-x-0 after:-inset-y-1 md:after:hidden"
             onClick={send}
           >
             Send{" "}
@@ -276,14 +276,14 @@ function ChangeList({
   }
   if (!changes.repo) {
     return (
-      <p className="px-4 py-6 text-sm text-muted">
+      <p className="text-muted px-4 py-6 text-sm">
         This folder isn't a git repository: open Files to read it.
       </p>
     );
   }
   if (!rows.length) {
     return (
-      <p className="px-4 py-6 text-sm text-muted">
+      <p className="text-muted px-4 py-6 text-sm">
         {base === "head"
           ? "No changes since the last commit."
           : "No changes since the latest message."}
@@ -297,7 +297,7 @@ function ChangeList({
         return (
           <li key={row.path}>
             <button
-              className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11"
+              className="hover:bg-hover active:bg-hover flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] pointer-coarse:h-11"
               onClick={() => open(row.path)}
             >
               <Mark status={row.status} />
@@ -305,13 +305,13 @@ function ChangeList({
                 className="flex min-w-0 flex-1"
                 title={row.from ? `${row.from} → ${row.path}` : row.path}
               >
-                <span className="min-w-0 shrink-[0.01] truncate text-muted">
+                <span className="text-muted min-w-0 shrink-[0.01] truncate">
                   {slash >= 0 ? row.path.slice(0, slash + 1) : ""}
                 </span>
                 <span className="truncate">{row.path.slice(slash + 1)}</span>
               </span>
               {row.binary ? (
-                <span className="shrink-0 text-faint">binary</span>
+                <span className="text-faint shrink-0">binary</span>
               ) : (
                 <span className="shrink-0 font-mono text-[12px] tabular-nums">
                   <span className="text-green">+{row.insertions}</span>{" "}
@@ -323,7 +323,7 @@ function ChangeList({
         );
       })}
       {changes.more && (
-        <li className="px-3 py-2 text-[13px] text-faint">
+        <li className="text-faint px-3 py-2 text-[13px]">
           Zero lists the first 2000 changed files.
         </li>
       )}
@@ -367,14 +367,14 @@ function ChangeDiff({
     );
   }, [session, path, base, fresh]);
   if (problem) {
-    return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
+    return <p className="text-muted px-4 py-6 text-sm">{problem}</p>;
   }
   if (!diff) {
     return <div aria-busy="true" className="h-40" />;
   }
   if (diff.binary) {
     return (
-      <p className="px-4 py-6 text-sm text-muted">
+      <p className="text-muted px-4 py-6 text-sm">
         A binary file: Zero shows no diff of it.
       </p>
     );
@@ -384,11 +384,11 @@ function ChangeDiff({
     (diff.patch === undefined && diff.newText === undefined)
   ) {
     return (
-      <div className="flex flex-col items-start gap-2 px-4 py-6 text-sm text-muted">
+      <div className="text-muted flex flex-col items-start gap-2 px-4 py-6 text-sm">
         <p>This diff is too large to show here.</p>
         {diff.status !== "deleted" && (
           <button
-            className="font-medium text-ink underline decoration-dashed underline-offset-4"
+            className="text-ink font-medium underline decoration-dashed underline-offset-4"
             onClick={openFile}
           >
             Read the file
@@ -458,14 +458,14 @@ function FileView({
     );
   }, [session, path, fresh]);
   if (problem) {
-    return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
+    return <p className="text-muted px-4 py-6 text-sm">{problem}</p>;
   }
   if (!text) {
     return <div aria-busy="true" className="h-40" />;
   }
   if (text.binary) {
     return (
-      <p className="px-4 py-6 text-sm text-muted">
+      <p className="text-muted px-4 py-6 text-sm">
         A binary file, {size(text.size)}.
       </p>
     );
@@ -483,7 +483,7 @@ function FileView({
       />
       {text.more !== undefined && (
         <button
-          className="m-3 text-[13px] font-medium text-muted hover:text-ink"
+          className="text-muted hover:text-ink m-3 text-[13px] font-medium"
           onClick={() =>
             readFile(session, path, text.more).then((next) =>
               setText({ ...next, at: 0, text: contents + (next.text ?? "") })
@@ -560,12 +560,12 @@ function Tree({
         <li key={full}>
           <button
             aria-expanded={dir ? expanded.has(full) : undefined}
-            className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
+            className={`hover:bg-hover active:bg-hover flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
             onClick={() => (dir ? toggle(full) : open(full))}
             style={{ paddingLeft: 12 + depth * 14 }}
           >
             <Icon
-              className={`size-3.5 shrink-0 text-faint ${dir && expanded.has(full) ? "rotate-90" : ""}`}
+              className={`text-faint size-3.5 shrink-0 ${dir && expanded.has(full) ? "rotate-90" : ""}`}
               name={dir ? "chevron-right" : "code"}
             />
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
@@ -576,7 +576,7 @@ function Tree({
       );
     });
   if (problem) {
-    return <p className="px-4 py-6 text-sm text-muted">{problem}</p>;
+    return <p className="text-muted px-4 py-6 text-sm">{problem}</p>;
   }
   if (!folders[""]) {
     return <div aria-busy="true" className="h-40" />;
@@ -584,7 +584,7 @@ function Tree({
   return (
     <>
       <ul className="py-1">{rows("", 0)}</ul>
-      <label className="flex items-center gap-2 px-3 py-3 text-[13px] text-muted">
+      <label className="text-muted flex items-center gap-2 px-3 py-3 text-[13px]">
         <input
           checked={ignored}
           onChange={(e) => setIgnored(e.target.checked)}

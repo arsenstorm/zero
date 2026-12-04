@@ -187,14 +187,14 @@ export function McpSettings() {
                           </span>
                           <span className="flex min-w-0 items-center gap-2">
                             <span
-                              className="min-w-0 truncate rounded-full bg-well px-2 py-px text-xs font-medium text-muted"
+                              className="bg-well text-muted min-w-0 truncate rounded-full px-2 py-px text-xs font-medium"
                               title={where(s)}
                             >
                               {where(s)}
                             </span>
                             {needs && (
                               <span
-                                className="shrink-0 rounded-full bg-orange/12 px-2 py-px text-xs font-medium text-orange"
+                                className="bg-orange/12 text-orange shrink-0 rounded-full px-2 py-px text-xs font-medium"
                                 title={
                                   s.notNow
                                     ? "You said Not now, so Zero asks no more. Tasks can't use it until you sign in."
@@ -239,7 +239,7 @@ export function McpSettings() {
                 );
               })}
               {!servers.length && (
-                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+                <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet
                 </li>
               )}
@@ -412,7 +412,7 @@ function EditServer({
                   <span className="text-sm font-medium">
                     Start when first used
                   </span>
-                  <span className="text-xs text-muted">
+                  <span className="text-muted text-xs">
                     Agents see its tools at once; it starts on the first call.
                   </span>
                 </div>
@@ -469,7 +469,7 @@ function EditServer({
           </fieldset>
         </div>
         {error && (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             {error}
           </p>
         )}
@@ -568,7 +568,7 @@ function Values({
                 value={v.value ?? ""}
               />
             ) : (
-              <span className="truncate px-1 text-xs text-muted max-md:order-last max-md:col-span-3">
+              <span className="text-muted truncate px-1 text-xs max-md:order-last max-md:col-span-3">
                 {from === "keychain"
                   ? "Set on the machine"
                   : "The server fetches it"}
@@ -611,7 +611,7 @@ function ServerMark({
   return (
     <span
       aria-hidden
-      className="flex size-7 shrink-0 items-center justify-center rounded-md bg-well text-muted"
+      className="bg-well text-muted flex size-7 shrink-0 items-center justify-center rounded-md"
     >
       {site && !failed ? (
         <img
@@ -658,7 +658,7 @@ function SignIn({
           </DialogDescription>
         </div>
         <Anchor
-          className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted"
+          className="decoration-faint hover:decoration-muted self-start text-sm font-medium underline decoration-dashed underline-offset-4 transition-colors duration-150"
           href={page}
         >
           Open the sign-in page

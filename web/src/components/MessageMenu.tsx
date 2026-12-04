@@ -104,7 +104,7 @@ export function MessageActions({
         </DropdownMenu>
       </span>
       {said && (
-        <span className="truncate text-[13px] text-muted" role="status">
+        <span className="text-muted truncate text-[13px]" role="status">
           {said}
         </span>
       )}

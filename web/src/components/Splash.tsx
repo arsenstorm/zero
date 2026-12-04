@@ -41,14 +41,14 @@ export function Splash() {
   return (
     <div
       aria-label="Loading Zero"
-      className="group fixed inset-0 z-50 flex items-center justify-center bg-sidebar transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0 md:bg-shell"
+      className="group bg-sidebar md:bg-shell fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0"
       data-leaving={phase === "leaving" || undefined}
       onTransitionEnd={(e) => e.target === e.currentTarget && setPhase("gone")}
       role="status"
     >
       <svg
         aria-hidden="true"
-        className="size-12 text-ink"
+        className="text-ink size-12"
         fill="none"
         stroke="currentColor"
         strokeLinejoin="round"

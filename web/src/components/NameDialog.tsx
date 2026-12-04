@@ -56,7 +56,7 @@ export function NameDialog({
             value={name}
           />
           {error && (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               {error}
             </p>
           )}

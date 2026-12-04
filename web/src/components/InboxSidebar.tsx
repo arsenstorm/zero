@@ -68,7 +68,7 @@ export function InboxSidebar() {
 
   return (
     <Sidebar
-      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
+      className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
       collapsible="icon"
       render={<nav aria-label="Inbox" />}
     >
@@ -174,7 +174,7 @@ export function InboxSidebar() {
                       )}
                     >
                       <OnMac
-                        className="flex-1 icons:sr-only"
+                        className="icons:sr-only flex-1"
                         mac={mac(id)}
                         name={name(id)}
                       />

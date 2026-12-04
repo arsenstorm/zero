@@ -127,7 +127,7 @@ function EditWorkspace({
             <>
               <div
                 aria-label="Icon"
-                className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5"
+                className="bg-well flex flex-wrap gap-1 rounded-xl p-1.5"
                 role="group"
               >
                 {workspaceIcons.map((icon) => (
@@ -149,7 +149,7 @@ function EditWorkspace({
               </div>
               <div
                 aria-label="Colour"
-                className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5"
+                className="bg-well flex flex-wrap gap-1 rounded-xl p-1.5"
                 role="group"
               >
                 {["", ...Object.keys(workspaceColors)].map((c) => (
@@ -162,7 +162,7 @@ function EditWorkspace({
                     type="button"
                   >
                     <span
-                      className="size-4 rounded-full border border-stroke"
+                      className="border-stroke size-4 rounded-full border"
                       style={{ background: workspaceColors[c] }}
                     />
                   </button>

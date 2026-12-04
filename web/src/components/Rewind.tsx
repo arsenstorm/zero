@@ -152,7 +152,7 @@ export default function RewindBar({
   return (
     <div
       aria-label="Rewind"
-      className="my-2 rounded-2xl border border-line bg-composer shadow-card"
+      className="border-line bg-composer shadow-card my-2 rounded-2xl border"
       data-rewind={goesBack.conversation(choice) ? "conversation" : "files"}
       ref={bar}
       role="group"
@@ -160,7 +160,7 @@ export default function RewindBar({
       <p className="flex h-12 items-center gap-1 truncate px-3.5 text-[13px]">
         {/* A failure in the first line, which keeps its height: the buttons below never move under the pointer. */}
         {problem ? (
-          <span className="truncate text-red" role="alert" title={problem}>
+          <span className="text-red truncate" role="alert" title={problem}>
             {problem}
           </span>
         ) : !told ? (
@@ -172,13 +172,13 @@ export default function RewindBar({
             {told.list ? (
               <button
                 aria-expanded={open}
-                className="-mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover"
+                className="hover:bg-hover aria-expanded:bg-hover -mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150"
                 onClick={() => setOpen(!open)}
                 type="button"
               >
                 {told.files}
                 <Icon
-                  className={`size-2.5 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+                  className={`text-muted size-2.5 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
                   name="chevron-down"
                 />
               </button>
@@ -191,7 +191,7 @@ export default function RewindBar({
       {listed && (
         <ul
           aria-label="Files that go back"
-          className="max-h-[182px] overflow-y-auto border-y border-line"
+          className="border-line max-h-[182px] overflow-y-auto border-y"
         >
           {preview?.changes?.map((c) => (
             <li

@@ -96,10 +96,10 @@ function Table({
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h2 className="pl-1 text-[15px] font-semibold">{title}</h2>
-      <div className="overflow-hidden rounded-2xl border border-stroke">
+      <div className="border-stroke overflow-hidden rounded-2xl border">
         {head && rows.length > 0 && (
           <div
-            className={`${columns} border-b border-stroke px-4 py-[7px] text-[12px] font-medium text-muted`}
+            className={`${columns} border-stroke text-muted border-b px-4 py-[7px] text-[12px] font-medium`}
           >
             <span>Task</span>
             <span>State</span>
@@ -108,13 +108,13 @@ function Table({
           </div>
         )}
         {rows.length ? (
-          <ul aria-label={title} className="divide-y divide-stroke">
+          <ul aria-label={title} className="divide-stroke divide-y">
             {rows.map((row) => (
               <Row key={row.session} places={places} row={row} />
             ))}
           </ul>
         ) : (
-          <p className="flex h-10 items-center px-4 text-[13px] text-muted">
+          <p className="text-muted flex h-10 items-center px-4 text-[13px]">
             Nothing is running
           </p>
         )}
@@ -132,7 +132,7 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
     <TaskRowMenu id={row.session} name={row.task} workers={row.workers ?? 0}>
       <li className="group/row relative">
         <Link
-          className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover active:bg-hover md:min-h-10`}
+          className={`${columns} hover:bg-hover active:bg-hover min-h-[60px] px-4 py-2.5 text-[13px] md:min-h-10`}
           params={{ id: row.session }}
           to="/t/$id"
         >
@@ -145,13 +145,13 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
                 {plain(firstLine(row.task))}
               </span>
               {!places && row.workers ? (
-                <span className="shrink-0 text-muted max-md:hidden">
+                <span className="text-muted shrink-0 max-md:hidden">
                   {workersLine(row)}
                 </span>
               ) : null}
             </span>
             {places && (
-              <span className="truncate text-[12px] text-muted">
+              <span className="text-muted truncate text-[12px]">
                 {placeLine(row) || " "}
               </span>
             )}
@@ -159,7 +159,7 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
           <span className="flex" title={needs ?? undefined}>
             <StatePill state={state} />
           </span>
-          <span className="truncate text-muted max-md:hidden">
+          <span className="text-muted truncate max-md:hidden">
             {plain(row.now ?? "")}
           </span>
           <span />

@@ -16,7 +16,7 @@ function Broken({ error }: ErrorComponentProps) {
           <h2 className="text-[15px] font-medium md:text-sm">
             This page couldn't be shown
           </h2>
-          <p className="max-w-[320px] text-[13px] text-pretty wrap-anywhere text-muted">
+          <p className="text-muted max-w-[320px] text-[13px] text-pretty wrap-anywhere">
             {error instanceof Error ? error.message : String(error)}
           </p>
         </div>

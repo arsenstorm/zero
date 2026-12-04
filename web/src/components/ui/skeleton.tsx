@@ -46,7 +46,7 @@ export function PageSkeleton({
             <h1 className="text-[28px] leading-tight font-semibold">
               A page's title
             </h1>
-            <p className="h-[22px] text-[13px] text-muted">
+            <p className="text-muted h-[22px] text-[13px]">
               Edited Nov 30, 11:00 AM
             </p>
           </header>

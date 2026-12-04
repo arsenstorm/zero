@@ -35,7 +35,7 @@ export default function AddMenu({
   }
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col" ref={rows}>
-      <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
+      <p className="text-muted px-2 pt-1 pb-1.5 text-[12px]">Add</p>
       {images &&
         (FILES ? (
           <Row
@@ -90,7 +90,7 @@ function Row({
       <Icon name={icon} />
       <span className="truncate">{title}</span>
       {detail && (
-        <span className="min-w-0 truncate text-[12.5px] text-muted">
+        <span className="text-muted min-w-0 truncate text-[12.5px]">
           {detail}
         </span>
       )}
@@ -111,7 +111,7 @@ function Header({
       <button
         aria-label="Back"
         autoFocus
-        className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot"
+        className="text-muted hover:bg-menu-hover hover:text-menu-hot relative flex size-8 shrink-0 items-center justify-center rounded-lg pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5"
         onClick={back}
         title="Back"
         type="button"
@@ -165,7 +165,7 @@ function Files({
         </span>
         {path && (
           <button
-            className="h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium hover:bg-menu-hover"
+            className="hover:bg-menu-hover h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium"
             onClick={() => insert(mentionOf(path))}
             type="button"
           >
@@ -178,13 +178,13 @@ function Files({
         className="h-[264px] overflow-y-auto overscroll-contain"
       >
         {problem && (
-          <li className="px-2 py-2 text-[13px] text-red">{problem}</li>
+          <li className="text-red px-2 py-2 text-[13px]">{problem}</li>
         )}
         {!at && !problem && (
-          <li className="px-2 py-2 text-[13px] text-faint">Loading…</li>
+          <li className="text-faint px-2 py-2 text-[13px]">Loading…</li>
         )}
         {at?.entries.length === 0 && (
-          <li className="px-2 py-2 text-[13px] text-faint">Nothing here</li>
+          <li className="text-faint px-2 py-2 text-[13px]">Nothing here</li>
         )}
         {at?.entries.map((e) => (
           <li key={e.name}>
@@ -238,7 +238,7 @@ function Pads({
           aria-label="Find a scratchpad"
           // Not on touch: a phone's keyboard would rise over the list.
           autoFocus={!matchMedia("(pointer: coarse)").matches}
-          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+          className="placeholder:text-faint h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none md:text-[13px] pointer-coarse:text-base"
           data-1p-ignore
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -273,7 +273,7 @@ function Pads({
               <Icon name="note-3" />
               <span className="truncate">{p.title}</span>
               {p.folder && (
-                <span className="min-w-0 truncate text-[12.5px] text-muted">
+                <span className="text-muted min-w-0 truncate text-[12.5px]">
                   {p.folder}
                 </span>
               )}

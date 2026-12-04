@@ -59,7 +59,7 @@ export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
     >
       <Graph answer={answer} weeks={weeks} />
       {/* The legend is there from the start, as it is: it waits on nothing. */}
-      <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
+      <div className="text-muted flex items-center gap-1 text-[11px] tabular-nums">
         <span className="flex-1" />
         <span>Less</span>
         {swatches.map((s) => (
@@ -101,7 +101,7 @@ function Graph({
   return (
     <div
       aria-label="Turns by day"
-      className="flex h-[122px] shrink-0 gap-[3px] text-muted"
+      className="text-muted flex h-[122px] shrink-0 gap-[3px]"
       role="img"
     >
       <div
@@ -144,7 +144,7 @@ function Graph({
                       {col.map((day, d) =>
                         day > today ? null : (
                           <span
-                            className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-1 ring-ink/35 ring-inset" : ""}`}
+                            className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-ink/35 ring-1 ring-inset" : ""}`}
                             key={d}
                             skullet-block=""
                             title={tip(activity, day)}
@@ -205,7 +205,7 @@ export function UsageTiles({
   );
   if (!windows.length) {
     return (
-      <p className="text-[13px] text-muted">
+      <p className="text-muted text-[13px]">
         {usage?.noLimits
           ? "No plan limits: its plan has no windows to use up."
           : usage && limited(usage, now)
@@ -222,11 +222,11 @@ export function UsageTiles({
         const share = windowUsed(w, now);
         return (
           <div
-            className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-well p-3"
+            className="bg-well flex min-w-0 flex-1 flex-col gap-2 rounded-lg p-3"
             key={w.name}
             title={old}
           >
-            <span className="text-xs text-muted">
+            <span className="text-muted text-xs">
               {w.name === "7 days" ? "This week" : "Last 5 hours"}
             </span>
             <span
@@ -234,13 +234,13 @@ export function UsageTiles({
             >
               {Math.round(share * 100)}%
             </span>
-            <span className="h-1 overflow-hidden rounded-full bg-hover">
+            <span className="bg-hover h-1 overflow-hidden rounded-full">
               <span
                 className={`block h-full rounded-full ${bars[level(share)]}`}
                 style={{ width: `${share * 100}%` }}
               />
             </span>
-            <span className="text-[11px] text-muted tabular-nums">
+            <span className="text-muted text-[11px] tabular-nums">
               {live
                 ? w.resetsAt
                   ? resets(w.resetsAt, now)

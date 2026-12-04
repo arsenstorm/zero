@@ -18,14 +18,14 @@ export function Guarded({
   }
   return (
     <div
-      className={`flex flex-col items-start gap-2 text-sm text-muted ${className}`}
+      className={`text-muted flex flex-col items-start gap-2 text-sm ${className}`}
     >
       <p className="text-pretty">
         {path.split("/").pop()} may hold secrets, so Zero doesn't show it until
         you ask.
       </p>
       <button
-        className="font-medium text-ink underline decoration-dashed underline-offset-4"
+        className="text-ink font-medium underline decoration-dashed underline-offset-4"
         onClick={() => setShown(true)}
         type="button"
       >

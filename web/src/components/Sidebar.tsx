@@ -198,7 +198,7 @@ export function Sidebar() {
   // on hover). With the sidebar's icons, the short line alone.
   const machineLabel = (key: string, name: string, state?: string | null) => (
     <SidebarGroupLabel
-      className="mt-3 h-11 w-full gap-1.5 rounded-md font-medium text-ink md:h-8 transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
+      className="text-ink hover:bg-hover icons:pointer-events-none mt-3 h-11 w-full gap-1.5 rounded-md font-medium transition-colors duration-150 md:h-8"
       render={
         <button
           aria-expanded={!folded.has(key)}
@@ -210,10 +210,10 @@ export function Sidebar() {
     >
       <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{name}</span>
       {state && (
-        <span className="min-w-0 truncate font-normal text-muted">{state}</span>
+        <span className="text-muted min-w-0 truncate font-normal">{state}</span>
       )}
       <Icon
-        className={`ml-auto size-3 shrink-0 text-muted transition-transform duration-150 icons:hidden ${folded.has(key) ? "-rotate-90" : ""}`}
+        className={`text-muted icons:hidden ml-auto size-3 shrink-0 transition-transform duration-150 ${folded.has(key) ? "-rotate-90" : ""}`}
         name="chevron-down"
       />
     </SidebarGroupLabel>
@@ -310,7 +310,7 @@ export function Sidebar() {
 
   return (
     <Column
-      className="w-full shrink-0 overflow-hidden bg-sidebar max-md:relative pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
+      className="bg-sidebar md:border-stroke w-full shrink-0 overflow-hidden pt-[env(safe-area-inset-top)] max-md:relative max-md:group-not-has-[[data-home]]/app:hidden md:border-r"
       collapsible="icon"
       render={<nav aria-label="Tasks" />}
     >
@@ -337,7 +337,7 @@ export function Sidebar() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={`Workspace: ${shown}`}
-                className="-ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover"
+                className="hover:bg-hover data-popup-open:bg-hover -ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150"
               >
                 {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
                 <span className="relative shrink-0">
@@ -347,13 +347,13 @@ export function Sidebar() {
                   ) && (
                     <span
                       aria-label="Another workspace needs you"
-                      className="absolute -top-px -right-px size-3 rounded-full border-2 border-sidebar bg-blue"
+                      className="border-sidebar bg-blue absolute -top-px -right-px size-3 rounded-full border-2"
                     />
                   )}
                 </span>
                 <span className="truncate">{shown}</span>
                 <Icon
-                  className="size-3.5 shrink-0 text-muted"
+                  className="text-muted size-3.5 shrink-0"
                   name="chevron-expand-y"
                 />
               </DropdownMenuTrigger>
@@ -364,7 +364,7 @@ export function Sidebar() {
                 {workspaces.map((w) => (
                   <DropdownMenuItem key={w.id} onClick={() => pick(w.id)}>
                     <WorkspaceGlyph
-                      className="size-4 shrink-0 text-menu-icon"
+                      className="text-menu-icon size-4 shrink-0"
                       fill="glyph"
                       glyph={w.glyph}
                     />
@@ -372,7 +372,7 @@ export function Sidebar() {
                     {needsYouIn(rows, w.id) && (
                       <span
                         aria-label="Needs you"
-                        className="size-2 shrink-0 rounded-full bg-blue"
+                        className="bg-blue size-2 shrink-0 rounded-full"
                       />
                     )}
                     {w.id === current && (
@@ -396,7 +396,7 @@ export function Sidebar() {
           {/* On a phone New task is the pill at the list's foot. */}
           <SidebarMenuItem className="max-md:hidden">
             <SidebarMenuButton
-              className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
+              className="md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected data-[status=active]:bg-transparent"
               render={<Link to="/new" />}
               tooltip="New task"
             >
@@ -485,7 +485,7 @@ export function Sidebar() {
           <SidebarGroupLabel>Tasks</SidebarGroupLabel>
           {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
           <TasksMenu
-            className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
+            className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md"
             rows={sorted.filter((row) => !elsewhere(row))}
             setSort={setSort}
             sort={sort}
@@ -519,7 +519,7 @@ export function Sidebar() {
                     )
                   )}
                   {read && !rows.length && !others.length && (
-                    <li className="flex h-11 items-center px-2.5 text-[15px] text-muted md:h-[30px] md:text-[13px] icons:hidden">
+                    <li className="text-muted icons:hidden flex h-11 items-center px-2.5 text-[15px] md:h-[30px] md:text-[13px]">
                       No tasks yet
                     </li>
                   )}
@@ -527,7 +527,7 @@ export function Sidebar() {
                     sorted.length > 0 &&
                     !here &&
                     !folded.has("here") && (
-                      <li className="px-2.5 py-2 text-sm text-muted icons:hidden">
+                      <li className="text-muted icons:hidden px-2.5 py-2 text-sm">
                         No tasks in {name} yet.
                       </li>
                     )}
@@ -538,14 +538,14 @@ export function Sidebar() {
                       <SidebarMenu
                         aria-label={mac.name}
                         className={
-                          folded.has(mac.key) ? "hidden icons:flex" : undefined
+                          folded.has(mac.key) ? "icons:flex hidden" : undefined
                         }
                       >
                         {mac.places.map((place) =>
                           place.name ? (
                             <li key={place.workspace}>
                               <SidebarGroupLabel
-                                className="h-7 gap-1.5 pl-5 text-xs icons:hidden"
+                                className="icons:hidden h-7 gap-1.5 pl-5 text-xs"
                                 render={<h3 />}
                               >
                                 {place.space?.glyph && (
@@ -587,13 +587,13 @@ export function Sidebar() {
       {/* A phone has no rail: New task, Agents and Settings float at the list's foot, and the list runs under them. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:hidden">
         <Link
-          className={`${afloat} gap-2 bg-knob px-5 text-[15px] font-semibold text-on-knob`}
+          className={`${afloat} bg-knob text-on-knob gap-2 px-5 text-[15px] font-semibold`}
           to="/new"
         >
           <Icon className="size-[18px]" name="compose" />
           New task
         </Link>
-        <div className={`${afloat} bg-raised px-1 ring-1 ring-stroke`}>
+        <div className={`${afloat} bg-raised ring-stroke px-1 ring-1`}>
           <Link
             aria-label="Agents"
             className="flex size-11 items-center justify-center rounded-full"
@@ -752,14 +752,14 @@ export function LinkLine() {
   const limited = useZero((s) => s.limited?.text);
   if (!lost) {
     return status === "offline" ? (
-      <span className="ml-auto shrink-0 text-[13px] whitespace-nowrap text-muted icons:hidden">
+      <span className="text-muted icons:hidden ml-auto shrink-0 text-[13px] whitespace-nowrap">
         Reconnecting…
       </span>
     ) : null;
   }
   return (
     <span
-      className={`ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap text-muted icons:hidden ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
+      className={`text-muted icons:hidden ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
       role="status"
       title={limited ?? "Can't reach your machine"}
     >
@@ -770,7 +770,7 @@ export function LinkLine() {
       )}{" "}
       ·
       <button
-        className="font-medium text-ink"
+        className="text-ink font-medium"
         onClick={() => zero.retryNow()}
         type="button"
       >
@@ -779,7 +779,7 @@ export function LinkLine() {
       {join && (
         <>
           ·
-          <Link className="font-medium text-ink" to="/account">
+          <Link className="text-ink font-medium" to="/account">
             Join again
           </Link>
         </>
@@ -856,7 +856,7 @@ function Lead({
         hide
           ? elsewhere
             ? "hidden"
-            : "hidden icons:block"
+            : "icons:block hidden"
           : elsewhere
             ? "hidden"
             : undefined
@@ -867,7 +867,7 @@ function Lead({
         {/* Its menu open: the row stays lit, as under the pointer. */}
         <div className="group/row relative" {...on(lead.session)}>
           <SidebarMenuButton
-            className={`scroll-mt-5 scroll-mb-7 group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
+            className={`group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
             render={<Link params={{ id: lead.session }} to="/t/$id" />}
             size="task"
           >
@@ -881,7 +881,7 @@ function Lead({
             {workers.length > 0 && (
               <span
                 aria-hidden
-                className="w-5 shrink-0 md:w-[18px] icons:hidden"
+                className="icons:hidden w-5 shrink-0 md:w-[18px]"
               />
             )}
             <StateIcon state={shownState(lead)} why={plain(why(lead))} />
@@ -911,7 +911,7 @@ function Lead({
       {shown && workers.length > 0 && (
         <SidebarMenu
           aria-label={`${lead.task}'s workers`}
-          className="gap-0 icons:hidden"
+          className="icons:hidden gap-0"
         >
           {workers.map((worker, n) => {
             const member = lead.team?.find((m) => m.session === worker.id);
@@ -920,7 +920,7 @@ function Lead({
                 <TaskRowMenu id={worker.id} name={nameOf(worker)}>
                   <SidebarMenuButton
                     aria-current={holder === worker.id ? "true" : undefined}
-                    className="scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
+                    className="data-[status=active]:bg-selected aria-[current=true]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0"
                     render={<Link params={{ id: worker.id }} to="/t/$id" />}
                     size="task"
                     {...on(worker.id)}
@@ -945,11 +945,11 @@ function Lead({
 // A row's name; under it, what it says: shown on a phone, read out elsewhere (the card beside it is for the eye).
 function Name({ name, said }: { name: string; said: string }) {
   return (
-    <span className="flex min-w-0 flex-1 flex-col icons:sr-only">
+    <span className="icons:sr-only flex min-w-0 flex-1 flex-col">
       <span className="truncate" data-name>
         {plain(name)}
       </span>
-      <span className="truncate text-[13px] text-muted md:sr-only">
+      <span className="text-muted truncate text-[13px] md:sr-only">
         {plain(said)}
       </span>
     </span>
@@ -961,9 +961,9 @@ function Branch({ last }: { last: boolean }) {
   return (
     <span aria-hidden className="relative h-full w-7 shrink-0">
       <span
-        className={`absolute left-3.5 top-0 w-px bg-muted/35 ${last ? "h-1/2" : "h-full"}`}
+        className={`bg-muted/35 absolute top-0 left-3.5 w-px ${last ? "h-1/2" : "h-full"}`}
       />
-      <span className="absolute top-1/2 left-3.5 h-px w-2.5 bg-muted/35" />
+      <span className="bg-muted/35 absolute top-1/2 left-3.5 h-px w-2.5" />
     </span>
   );
 }
@@ -1000,7 +1000,7 @@ function MemoryNotice() {
   return (
     <section
       aria-label="Memory is short"
-      className="mx-2.5 mt-3 flex flex-col rounded-lg bg-well px-2.5 py-1.5 text-[12px] icons:hidden"
+      className="bg-well icons:hidden mx-2.5 mt-3 flex flex-col rounded-lg px-2.5 py-1.5 text-[12px]"
       title={memoryTip(short)}
     >
       <h2 className="flex h-[18px] items-center gap-1.5 font-medium">
@@ -1012,7 +1012,7 @@ function MemoryNotice() {
       </h2>
       {memoryLines(short).map((g) => (
         <p
-          className="flex h-[18px] items-center gap-1.5 pl-[18px] text-[11px] text-muted"
+          className="text-muted flex h-[18px] items-center gap-1.5 pl-[18px] text-[11px]"
           key={g.name}
           title={g.processes === 1 ? "1 process" : `${g.processes} processes`}
         >

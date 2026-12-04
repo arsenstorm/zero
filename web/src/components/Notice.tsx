@@ -25,14 +25,14 @@ export function Notice({
 }) {
   return (
     <p
-      className={`flex h-7 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card ${className}`}
+      className={`border-line bg-composer shadow-card flex h-7 items-center gap-1.5 rounded-full border px-3 text-[13px] ${className}`}
       role="status"
     >
       <span className="text-muted">{text}</span>
       <span className="text-faint">·</span>
       {/* A finger's 44 px: the pill's 28 and 8 above and below. */}
       <button
-        className="relative font-medium hover:underline disabled:text-faint disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2"
+        className="disabled:text-faint relative font-medium hover:underline disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2"
         disabled={waiting}
         onClick={onAction}
         type="button"

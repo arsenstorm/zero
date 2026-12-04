@@ -31,16 +31,16 @@ export function PhoneBar({
       {back ? (
         <Link
           aria-label={back.label}
-          className="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover"
+          className="hover:bg-hover mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
           to={back.to}
         >
-          <Icon className="rotate-180 size-5" name="chevron-right" />
+          <Icon className="size-5 rotate-180" name="chevron-right" />
         </Link>
       ) : (
         // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
         <Link
           aria-label="Tasks"
-          className="relative mr-[3px] ml-[7px] flex size-10 shrink-0 after:absolute after:-inset-0.5 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]"
+          className="bg-well hover:bg-hover relative mr-[3px] ml-[7px] flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color,scale] duration-150 after:absolute after:-inset-0.5 active:scale-[0.96]"
           to="/"
         >
           <Icon className="size-5" name="menu-2" />
@@ -51,7 +51,7 @@ export function PhoneBar({
         title={title === null ? undefined : lead ? `${lead} › ${title}` : title}
       >
         {lead && (
-          <span className="flex max-w-[40%] shrink-0 font-normal text-muted">
+          <span className="text-muted flex max-w-[40%] shrink-0 font-normal">
             <span className="min-w-0 truncate">{plain(lead)}</span>
             {"\u00a0›\u00a0"}
           </span>
@@ -67,7 +67,7 @@ export function PhoneBar({
       </h1>
       {lost && (
         <span
-          className={`flex h-11 items-center px-2 text-[13px] whitespace-nowrap text-muted ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
+          className={`text-muted flex h-11 items-center px-2 text-[13px] whitespace-nowrap ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
           title={limited ?? "Can't reach your machine"}
         >
           {limited ? (
@@ -77,7 +77,7 @@ export function PhoneBar({
           )}
           &nbsp;·&nbsp;
           <button
-            className="h-11 font-medium text-ink"
+            className="text-ink h-11 font-medium"
             onClick={() => zero.retryNow()}
             type="button"
           >
@@ -87,7 +87,7 @@ export function PhoneBar({
             <>
               &nbsp;·&nbsp;
               <Link
-                className="flex h-11 items-center font-medium text-ink"
+                className="text-ink flex h-11 items-center font-medium"
                 to="/account"
               >
                 Join again

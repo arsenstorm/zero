@@ -112,23 +112,23 @@ export function Picker({
           sideOffset={6}
         >
           <Combobox.Popup
-            className={`${card} flex max-h-none w-[560px] beside:max-h-(--available-height) max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 stacked:w-[calc(100vw-16px)] stacked:flex-col`}
+            className={`${card} beside:max-h-(--available-height) stacked:w-[calc(100vw-16px)] stacked:flex-col flex max-h-none w-[560px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0`}
             initialFocus={!coarse}
           >
-            <div className="flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none stacked:w-auto stacked:flex-1">
-              <label className="flex h-10 shrink-0 items-center gap-2 border-b border-menu-line px-3 text-menu-icon pointer-coarse:h-12">
+            <div className="stacked:w-auto stacked:flex-1 flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none">
+              <label className="border-menu-line text-menu-icon flex h-10 shrink-0 items-center gap-2 border-b px-3 pointer-coarse:h-12">
                 <Icon className="size-3.5" name="magnifier" />
                 <Combobox.Input
                   aria-label="Search models"
-                  className="min-w-0 flex-1 bg-transparent text-base text-menu-text outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
+                  className="text-menu-text placeholder:text-faint min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
                   placeholder="Search models"
                 />
               </label>
-              <Combobox.Empty className="flex h-[264px] items-center justify-center px-4 text-center text-[13px] text-muted empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px]">
+              <Combobox.Empty className="text-muted beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] flex h-[264px] items-center justify-center px-4 text-center text-[13px] empty:hidden">
                 No model matches
               </Combobox.Empty>
               <Combobox.List
-                className="h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px]"
+                className="beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden"
                 onPointerLeave={aim.leave}
                 onPointerMove={aim.move}
               >
@@ -138,14 +138,14 @@ export function Picker({
                     items={group.items}
                     key={group.value}
                   >
-                    <Combobox.GroupLabel className="flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium text-muted select-none">
+                    <Combobox.GroupLabel className="text-muted flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium select-none">
                       <Mark className="size-3" provider={group.provider} />
                       {group.value}
                     </Combobox.GroupLabel>
                     <Combobox.Collection>
                       {(row: Row) => (
                         <Combobox.Item
-                          className="relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-shown:bg-menu-hover data-shown:text-menu-hot data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                          className="data-shown:bg-menu-hover data-shown:text-menu-hot relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
                           data-shown={row.key === shown.key || undefined}
                           disabled={!!off?.(row.provider)}
                           key={row.key}
@@ -156,11 +156,11 @@ export function Picker({
                             {row.name}
                           </span>
                           {row.model?.provider && (
-                            <span className="shrink-0 text-[12px] text-muted">
+                            <span className="text-muted shrink-0 text-[12px]">
                               {row.model.provider}
                             </span>
                           )}
-                          <Combobox.ItemIndicator className="ml-2 shrink-0 text-menu-icon">
+                          <Combobox.ItemIndicator className="text-menu-icon ml-2 shrink-0">
                             <Icon className="size-4" name="check" />
                           </Combobox.ItemIndicator>
                         </Combobox.Item>
@@ -240,16 +240,16 @@ function Details({
   return (
     <div
       aria-label={`${row.name} details`}
-      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto beside:h-[368px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0"
+      className="beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0"
       ref={ref}
     >
       <p
-        className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]"
+        className="text-menu-hot line-clamp-2 text-[14px] leading-5 font-medium [overflow-wrap:anywhere]"
         title={row.name}
       >
         {row.name}
       </p>
-      <p className="flex items-center gap-1.5 text-[12px] text-muted">
+      <p className="text-muted flex items-center gap-1.5 text-[12px]">
         <Mark className="size-3" provider={row.provider} />
         {providerName[row.provider] ?? row.provider}
         {row.model?.provider && (
@@ -260,12 +260,12 @@ function Details({
         )}
       </p>
       {row.model?.detail && (
-        <p className="mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-menu-text text-pretty">
+        <p className="text-menu-text mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-pretty">
           {row.model.detail}
         </p>
       )}
       {row.model?.context && (
-        <p className="text-[12px] text-muted">{row.model.context}</p>
+        <p className="text-muted text-[12px]">{row.model.context}</p>
       )}
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <>
@@ -274,19 +274,19 @@ function Details({
       )}
       {levels.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1.5">
-          <span aria-hidden className="text-[13px] text-menu-text">
+          <span aria-hidden className="text-menu-text text-[13px]">
             Effort
           </span>
           <div
             aria-label="Effort"
-            className="flex rounded-lg bg-menu-hover p-0.5"
+            className="bg-menu-hover flex rounded-lg p-0.5"
             role="radiogroup"
           >
             {levels.map((l) => (
               <button
                 aria-checked={l.id === level}
                 aria-label={effortName(l.id, l.name)}
-                className="h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                className="text-muted hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
                 key={l.id}
                 onClick={() => pick(row, l.id)}
                 role="radio"
@@ -301,19 +301,19 @@ function Details({
       )}
       {advisors.length > 0 && (
         <div className="mt-2.5 flex flex-col gap-1.5">
-          <span aria-hidden className="text-[13px] text-menu-text">
+          <span aria-hidden className="text-menu-text text-[13px]">
             Advisor
           </span>
           <div
             aria-label="Advisor"
-            className="flex rounded-lg bg-menu-hover p-0.5"
+            className="bg-menu-hover flex rounded-lg p-0.5"
             role="radiogroup"
             title="A stronger model it consults mid-turn"
           >
             {[{ id: "", name: "None" }, ...advisors].map((a) => (
               <button
                 aria-checked={a.id === advised}
-                className="h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                className="text-muted hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
                 key={a.id}
                 onClick={() => a.id !== advised && pickAdvisor!(row, a.id)}
                 role="radio"
@@ -327,7 +327,7 @@ function Details({
       )}
       {showAccounts && (
         <div className="mt-2.5 flex flex-col gap-1">
-          <span aria-hidden className="text-[13px] text-menu-text">
+          <span aria-hidden className="text-menu-text text-[13px]">
             Account
           </span>
           <div
@@ -344,7 +344,7 @@ function Details({
             {mine.map((a) => (
               <button
                 aria-checked={a.id === signin}
-                className="-mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-menu-text transition-colors duration-150 not-disabled:hover:bg-menu-hover disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                className="text-menu-text not-disabled:hover:bg-menu-hover -mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
                 disabled={account.busy}
                 key={a.id}
                 onClick={() =>
@@ -360,7 +360,7 @@ function Details({
                   )}
                 </span>
                 {a.id === signin && (
-                  <Icon className="size-3.5 text-menu-icon" name="check" />
+                  <Icon className="text-menu-icon size-3.5" name="check" />
                 )}
               </button>
             ))}

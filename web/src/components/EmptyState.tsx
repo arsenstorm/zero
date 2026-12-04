@@ -7,7 +7,7 @@ const bar = "rounded-full bg-selected";
 const rows = (
   <div
     aria-hidden
-    className="mb-5 flex flex-col divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke [mask-image:linear-gradient(to_bottom,black,transparent)]"
+    className="divide-stroke border-stroke mb-5 flex flex-col divide-y overflow-hidden rounded-2xl border [mask-image:linear-gradient(to_bottom,black,transparent)]"
   >
     {[44, 62, 38].map((width) => (
       <div className="flex h-[41px] items-center gap-4 px-4" key={width}>
@@ -31,7 +31,7 @@ const pages = (
       "left-1/2 top-0 -translate-x-1/2 bg-raised",
     ].map((place) => (
       <span
-        className={`absolute flex h-[150px] w-[112px] origin-bottom flex-col gap-2 rounded-xl border border-stroke p-3.5 ${place}`}
+        className={`border-stroke absolute flex h-[150px] w-[112px] origin-bottom flex-col gap-2 rounded-xl border p-3.5 ${place}`}
         key={place}
       >
         <span className={`mb-0.5 h-2 w-1/2 ${bar}`} />
@@ -79,7 +79,7 @@ export function EmptyState({
         <div className="flex flex-col items-center gap-0.5">
           <h2 className="text-[15px] font-medium md:text-sm">{title}</h2>
           {detail && (
-            <p className="max-w-[320px] text-[13px] text-pretty text-muted">
+            <p className="text-muted max-w-[320px] text-[13px] text-pretty">
               {detail}
             </p>
           )}

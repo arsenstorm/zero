@@ -86,7 +86,7 @@ function InboxPage() {
   // The Agent column: the task's name, its Mac's after it, quieter.
   const agent = (ask: Ask) => (
     <OnMac
-      className="text-sm text-muted"
+      className="text-muted text-sm"
       mac={ask.device ? machineName(ask.device, devices) : null}
       name={name(askTask(ask), ask)}
       quiet="text-faint"
@@ -104,13 +104,13 @@ function InboxPage() {
                 <AskRow ask={ask} remove>
                   {/* An ask of no task (Zero's own): its row, with nowhere to go. */}
                   <Row
-                    className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 ${columns}`}
+                    className={`hover:bg-hover active:bg-hover grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 md:h-[41px] md:py-0 ${columns}`}
                     task={askTask(ask)}
                   >
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
                       {what(ask)}
                       {ended(ask) && (
-                        <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[12px] text-muted md:text-xs">
+                        <span className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-[12px] md:text-xs">
                           {ended(ask)}
                         </span>
                       )}
@@ -157,7 +157,7 @@ function InboxPage() {
               <li key={ask.id}>
                 <AskRow ask={ask}>
                   <button
-                    className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
+                    className={`hover:bg-hover active:bg-hover grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 md:h-[41px] md:py-0 md:text-sm ${columns}`}
                     onClick={() => setPicked(ask.id)}
                     type="button"
                   >
@@ -284,19 +284,19 @@ function Table({
   return (
     <section
       aria-label={label}
-      className="mt-6 overflow-hidden rounded-2xl border border-stroke md:-mx-4 max-md:mt-0"
+      className="border-stroke mt-6 overflow-hidden rounded-2xl border max-md:mt-0 md:-mx-4"
     >
       {header && (
         <div
           aria-hidden
-          className={`grid h-[29px] items-center gap-4 border-b border-stroke px-4 text-[13px] text-muted max-md:hidden md:text-xs ${columns}`}
+          className={`border-stroke text-muted grid h-[29px] items-center gap-4 border-b px-4 text-[13px] max-md:hidden md:text-xs ${columns}`}
         >
           <span>Ask</span>
           <span>Agent</span>
           <span>When</span>
         </div>
       )}
-      <ul className="divide-y divide-stroke">{children}</ul>
+      <ul className="divide-stroke divide-y">{children}</ul>
     </section>
   );
 }
@@ -321,8 +321,8 @@ function Loading() {
               key={line}
             >
               <span>{line}</span>
-              <span className="text-sm text-muted">A task's name</span>
-              <span className="text-sm text-muted max-md:hidden">
+              <span className="text-muted text-sm">A task's name</span>
+              <span className="text-muted text-sm max-md:hidden">
                 Nov 30, 2:57 PM
               </span>
             </li>
@@ -335,7 +335,7 @@ function Loading() {
 
 function When({ at }: { at?: string | null }) {
   return (
-    <span className="truncate text-sm whitespace-nowrap text-muted tabular-nums max-md:hidden">
+    <span className="text-muted truncate text-sm whitespace-nowrap tabular-nums max-md:hidden">
       {at ? stamp(Date.parse(at)) : ""}
     </span>
   );

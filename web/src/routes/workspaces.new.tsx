@@ -87,7 +87,7 @@ function NewWorkspace() {
             <span className={label}>Name</span>
             <input
               autoFocus
-              className="h-11 w-full rounded-lg bg-well px-3 text-base ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-[30px] md:text-sm pointer-coarse:text-base"
+              className="bg-well placeholder:text-faint focus-visible:ring-ink/70 h-11 w-full rounded-lg px-3 text-base outline-none ring-inset focus-visible:ring-[1.5px] md:h-[30px] md:text-sm pointer-coarse:text-base"
               data-1p-ignore
               onChange={(e) => setName(e.target.value)}
               placeholder="Personal, a client, a side project"
@@ -125,7 +125,7 @@ function NewWorkspace() {
                 onClick={() => setColor("")}
                 type="button"
               >
-                <span className="relative size-[18px] rounded-full border border-faint after:absolute after:top-1/2 after:left-1/2 after:h-px after:w-[18px] after:-translate-1/2 after:-rotate-45 after:bg-faint" />
+                <span className="border-faint after:bg-faint relative size-[18px] rounded-full border after:absolute after:top-1/2 after:left-1/2 after:h-px after:w-[18px] after:-translate-1/2 after:-rotate-45" />
               </button>
               {Object.entries(workspaceColors).map(([name, value]) => (
                 <button
@@ -146,7 +146,7 @@ function NewWorkspace() {
           </fieldset>
           <div className="flex justify-end gap-2">
             <button
-              className="relative h-9 rounded-lg bg-well px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-selected md:h-8 md:after:hidden"
+              className="bg-well hover:bg-selected relative h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:h-8 md:after:hidden"
               onClick={() => navigate({ to: "/" })}
               type="button"
             >

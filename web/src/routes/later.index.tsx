@@ -46,7 +46,7 @@ function LaterPage() {
           <div className="flex items-center justify-between max-md:hidden">
             <h1 className="text-[28px] leading-tight font-semibold">Later</h1>
             <button
-              className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
+              className="text-muted hover:bg-hover hover:text-ink flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors duration-150"
               onClick={() => setWriting(true)}
               type="button"
             >
@@ -61,7 +61,7 @@ function LaterPage() {
               <input
                 aria-label="Search Later"
                 autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+                className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none [&::-webkit-search-cancel-button]:hidden"
                 data-1p-ignore
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => e.key === "Escape" && setSearch("")}
@@ -84,7 +84,7 @@ function LaterPage() {
           <input
             aria-label="Search Later"
             autoComplete="off"
-            className="h-9 rounded-xl border border-stroke bg-composer px-3.5 text-sm outline-none placeholder:text-faint focus-visible:border-muted max-md:hidden pointer-coarse:text-base"
+            className="border-stroke bg-composer placeholder:text-faint focus-visible:border-muted h-9 rounded-xl border px-3.5 text-sm outline-none max-md:hidden pointer-coarse:text-base"
             data-1p-ignore
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search"
@@ -93,7 +93,7 @@ function LaterPage() {
             value={search}
           />
           {error ? (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               Zero couldn't list them: {error}
             </p>
           ) : !items && !kept ? null : (
@@ -158,7 +158,7 @@ function Listed({
   }
   if (!found.length) {
     return (
-      <p className="pt-6 text-center text-sm text-faint">
+      <p className="text-faint pt-6 text-center text-sm">
         Nothing in Later matches
       </p>
     );
@@ -174,7 +174,7 @@ function Listed({
         >
           <button
             aria-expanded={unfolded}
-            className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
+            className="text-muted hover:text-ink flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] transition-colors duration-150 md:h-8"
             onClick={onUnfold}
             title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
             type="button"
@@ -199,22 +199,22 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
   return (
     <ul
       aria-label={label}
-      className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke"
+      className="divide-stroke border-stroke divide-y overflow-hidden rounded-2xl border"
     >
       {items.map((item) => (
         <li key={item.id}>
           <LaterRowMenu item={item}>
             <Link
-              className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
+              className={`hover:bg-hover active:bg-hover flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 md:h-[52px] ${item.done ? "opacity-55" : ""}`}
               params={{ id: item.id }}
               to="/later/$id"
             >
               <span
-                className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}
+                className={`truncate text-[15px] md:text-sm ${item.done ? "decoration-muted line-through" : ""}`}
               >
                 {item.note}
               </span>
-              <span className="truncate text-[13px] leading-4 text-muted tabular-nums md:text-xs">
+              <span className="text-muted truncate text-[13px] leading-4 tabular-nums md:text-xs">
                 {/* A saved task: Task while it waits, Resumed once it is (its name is the line above: C-3). */}
                 {item.resume
                   ? item.done

@@ -477,7 +477,7 @@ export function Composer({
 
   return (
     <form
-      className="relative flex flex-col gap-3 rounded-[26px] bg-composer p-3.5 shadow-card"
+      className="bg-composer shadow-card relative flex flex-col gap-3 rounded-[26px] p-3.5"
       // The whole card focuses the words, as the Mac's: its buttons, fields and tiles keep their own clicks.
       onClick={(e) =>
         !(e.target as HTMLElement).closest(
@@ -521,13 +521,13 @@ export function Composer({
               a.preview ? (
                 <img
                   alt={a.file.name}
-                  className="size-full rounded-[10px] border border-stroke object-cover"
+                  className="border-stroke size-full rounded-[10px] border object-cover"
                   src={a.preview}
                 />
               ) : (
                 <span
                   aria-label={a.file.name}
-                  className="block size-full rounded-[10px] border border-stroke bg-selected"
+                  className="border-stroke bg-selected block size-full rounded-[10px] border"
                   role="img"
                 />
               )}
@@ -541,11 +541,11 @@ export function Composer({
                 </span>
               )}
               {a.error && (
-                <span className="absolute inset-0 rounded-[10px] ring-2 ring-red ring-inset" />
+                <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
               )}
               <button
                 aria-label={`Remove ${a.file.name}`}
-                className="absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full bg-knob text-on-knob opacity-0 transition-opacity duration-150 before:absolute before:-inset-[13px] group-hover/tile:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
                 onClick={() => remove(a.id)}
                 type="button"
               >
@@ -565,7 +565,7 @@ export function Composer({
         aria-label={label}
         autoFocus={autoFocus && !touch}
         // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
-        className={`max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint disabled:text-faint md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
+        className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
         disabled={disabled}
         onBlur={() => setWord(null)}
         onChange={(e) => (setText(e.target.value), look(e.target))}
@@ -634,19 +634,19 @@ export function Composer({
         value={text}
       />
       {problem && (
-        <p className="-mt-2 text-sm text-red" role="alert">
+        <p className="text-red -mt-2 text-sm" role="alert">
           {problem}
         </p>
       )}
       {offline && text && (
-        <p className="-mt-2 text-sm text-faint" role="status">
+        <p className="text-faint -mt-2 text-sm" role="status">
           {offline}
         </p>
       )}
       <div className="flex items-center gap-1.5">
         {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
         <div
-          className={`flex min-w-0 flex-1 items-center gap-1.5 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 max-md:gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 max-md:[scrollbar-width:none] max-md:gap-1 max-md:overflow-x-auto max-md:*:shrink-0 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 ${fades[cut]}`}
           data-picks
           data-tight={tight || undefined}
           onScroll={(e) => setCut(cutOf(e.currentTarget))}
@@ -655,7 +655,7 @@ export function Composer({
           <Popover onOpenChange={setAdding} open={adding}>
             <PopoverTrigger
               aria-label="Add"
-              className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover data-popup-open:bg-hover md:size-7 md:before:-inset-2"
+              className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 max-md:order-first md:size-7 md:before:-inset-2"
               disabled={disabled}
               title="Add files, folders or a scratchpad"
             >
@@ -694,7 +694,7 @@ export function Composer({
           <Tooltip>
             <TooltipTrigger
               aria-label="Stop"
-              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
+              className="bg-knob text-on-knob relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
               onClick={stop}
               type="button"
             >
@@ -706,7 +706,7 @@ export function Composer({
           <Tooltip>
             <TooltipTrigger
               aria-label={button.label}
-              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
+              className="bg-knob text-on-knob disabled:bg-send-idle relative flex size-9 shrink-0 items-center justify-center rounded-full transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:text-white md:size-7 md:before:-inset-2"
               // The button's own disabled: the trigger's prop would only keep the tip shut.
               render={
                 <button
@@ -744,7 +744,7 @@ export function Composer({
         />
       )}
       {dropping > 0 && (
-        <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] bg-composer/90 text-[13px] font-medium text-blue ring-[1.5px] ring-blue ring-inset dark:text-ink dark:ring-ink">
+        <span className="bg-composer/90 text-blue ring-blue dark:text-ink dark:ring-ink pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] text-[13px] font-medium ring-[1.5px] ring-inset">
           Drop to attach
         </span>
       )}
@@ -758,7 +758,7 @@ function VideoTile({ src }: { src: string }) {
   return (
     <>
       <video
-        className="size-full rounded-[10px] border border-stroke object-cover"
+        className="border-stroke size-full rounded-[10px] border object-cover"
         muted
         onLoadedMetadata={(e) =>
           Number.isFinite(e.currentTarget.duration) &&

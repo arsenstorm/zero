@@ -447,7 +447,7 @@ function TaskPage() {
           />
         ) : missing ? (
           <p
-            className="flex-1 px-6 pt-10 text-center text-[15px] text-muted"
+            className="text-muted flex-1 px-6 pt-10 text-center text-[15px]"
             role="alert"
           >
             {taskGone(missing) ? (
@@ -501,7 +501,7 @@ function TaskPage() {
             {/* Over the docked card, whose foot runs behind the strip and the composer. */}
             <div className="relative z-10">
               {queueError && (
-                <p className="px-4 pb-2 text-sm text-red" role="alert">
+                <p className="text-red px-4 pb-2 text-sm" role="alert">
                   {queueError}
                 </p>
               )}

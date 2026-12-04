@@ -96,7 +96,7 @@ export function ShortcutsSettings() {
               >
                 {shortcutKeys(s).map((k, i) => (
                   <kbd
-                    className="min-w-6 rounded-md bg-well px-1.5 py-0.5 text-center font-sans text-xs font-medium text-ink"
+                    className="bg-well text-ink min-w-6 rounded-md px-1.5 py-0.5 text-center font-sans text-xs font-medium"
                     key={i}
                   >
                     {k}

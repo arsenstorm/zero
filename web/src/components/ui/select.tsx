@@ -64,7 +64,7 @@ function SelectItem({
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="ml-6">
-        <Icon className="size-4 text-menu-icon" name="check" />
+        <Icon className="text-menu-icon size-4" name="check" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );
@@ -80,7 +80,7 @@ function SelectGroup({
 }) {
   return (
     <SelectPrimitive.Group className="[&+&]:mt-1.5">
-      <SelectPrimitive.GroupLabel className="flex h-7 items-center px-2 text-[12px] font-medium text-muted select-none">
+      <SelectPrimitive.GroupLabel className="text-muted flex h-7 items-center px-2 text-[12px] font-medium select-none">
         {label}
       </SelectPrimitive.GroupLabel>
       {children}

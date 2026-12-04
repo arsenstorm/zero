@@ -19,7 +19,7 @@ export function RailUpdate() {
       size="rail"
       tooltip="Update Zero"
     >
-      <Icon className="size-[15px] rotate-180 text-green" name="arrow-up" />
+      <Icon className="text-green size-[15px] rotate-180" name="arrow-up" />
     </SidebarMenuButton>
   );
 }
@@ -30,7 +30,7 @@ export function UpdatePill({ className = "" }: { className?: string }) {
   }
   return (
     <button
-      className={`z-30 flex h-7 items-center gap-1 rounded-full border border-line bg-composer pr-3 pl-2 text-[13px] font-medium text-green shadow-card transition-colors duration-150 after:absolute after:-inset-x-3 after:-inset-y-2 ${className}`}
+      className={`border-line bg-composer text-green shadow-card z-30 flex h-7 items-center gap-1 rounded-full border pr-3 pl-2 text-[13px] font-medium transition-colors duration-150 after:absolute after:-inset-x-3 after:-inset-y-2 ${className}`}
       onClick={update}
       title={title}
       type="button"

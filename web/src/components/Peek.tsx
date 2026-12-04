@@ -43,7 +43,7 @@ export default function Peek({
   return (
     <div
       aria-hidden
-      className="fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border border-menu-stroke bg-menu px-3.5 py-3 text-menu-text shadow-float max-md:hidden"
+      className="border-menu-stroke bg-menu text-menu-text shadow-float fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border px-3.5 py-3 max-md:hidden"
       data-peek
       onClick={onOpen}
       onPointerEnter={onEnter}
@@ -60,19 +60,19 @@ export default function Peek({
             {plain(seen.title)}
           </span>
           {seen.calling && (
-            <span className="text-[12px] text-muted">{seen.calling}</span>
+            <span className="text-muted text-[12px]">{seen.calling}</span>
           )}
         </div>
         <StatePill state={seen.state} />
       </div>
       {seen.state === "handed" && seen.needs ? (
-        <p className="line-clamp-3 text-[13px] text-muted">
+        <p className="text-muted line-clamp-3 text-[13px]">
           For you: {plain(seen.needs)}
         </p>
       ) : (
         <>
           {seen.now && (
-            <p className="line-clamp-3 text-[13px] text-muted">
+            <p className="text-muted line-clamp-3 text-[13px]">
               {plain(seen.now)}
             </p>
           )}
@@ -93,7 +93,7 @@ export default function Peek({
         </Line>
       ))}
       {seen.asks.length > 3 && (
-        <span className="text-[12px] text-faint">
+        <span className="text-faint text-[12px]">
           and {seen.asks.length - 3} more asks
         </span>
       )}
@@ -120,7 +120,7 @@ function Line({
   children: ReactNode;
 }) {
   return (
-    <span className="flex items-start gap-1.5 text-[13px] text-muted">
+    <span className="text-muted flex items-start gap-1.5 text-[13px]">
       <Icon
         className="mt-[3.5px] size-3"
         fill={glyph ? "glyph" : undefined}

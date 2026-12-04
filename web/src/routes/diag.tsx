@@ -86,11 +86,11 @@ function Diag() {
     })();
   }, []);
   return (
-    <main className="min-h-dvh bg-page px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <main className="bg-page min-h-dvh px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-[22px] font-semibold">Zero diagnostics</h1>
-          <p className="text-sm text-pretty text-muted">
+          <p className="text-muted text-sm text-pretty">
             What this browser keeps of a key. Throwaway keys only: nothing here
             is secret, so a screenshot is safe.
             {BUILD ? ` Build ${BUILD}.` : ""}
@@ -105,7 +105,7 @@ function Diag() {
           >
             {running ? "Checking…" : "Reload and check again"}
           </button>
-          <span className="text-[13px] text-muted">
+          <span className="text-muted text-[13px]">
             {last
               ? `Last run ${new Date(last.at).toLocaleTimeString()}: ${count(last.lines)}`
               : "No last run"}
@@ -114,10 +114,10 @@ function Diag() {
         <Lines lines={lines} />
         <section
           aria-label="PRF"
-          className="flex flex-col gap-2 border-t border-line pt-4"
+          className="border-line flex flex-col gap-2 border-t pt-4"
         >
           <h2 className="text-[15px] font-semibold">Passkey PRF</h2>
-          <p className="text-sm text-pretty text-muted">
+          <p className="text-muted text-sm text-pretty">
             This makes a passkey for this site named "Zero diagnostics, delete
             me", then asks for Face ID twice. It signs in to nothing. Delete it
             afterwards in Settings › Passwords.
@@ -139,7 +139,7 @@ function Diag() {
         </section>
         {last && (
           <details className="text-sm">
-            <summary className="cursor-default text-muted">
+            <summary className="text-muted cursor-default">
               Last run's lines ({new Date(last.at).toLocaleTimeString()})
             </summary>
             <Lines lines={last.lines} />
@@ -155,7 +155,7 @@ const count = (lines: Line[]) =>
 
 function Lines({ lines }: { lines: Line[] }) {
   return (
-    <ul className="flex flex-col divide-y divide-line rounded-lg ring-1 ring-line">
+    <ul className="divide-line ring-line flex flex-col divide-y rounded-lg ring-1">
       {lines.map((line, i) => (
         <li className="flex gap-3 px-3 py-1.5 text-[13px]" key={i}>
           <span
@@ -172,7 +172,7 @@ function Lines({ lines }: { lines: Line[] }) {
           </span>
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">{line.name}</span>
-            <span className="font-mono text-[12px] break-all text-muted">
+            <span className="text-muted font-mono text-[12px] break-all">
               {line.said}
             </span>
           </span>

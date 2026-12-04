@@ -95,12 +95,12 @@ function Walking({
     : partial
       ? "Some sizes weren't counted in time"
       : null;
-  return line && <span className="text-[13px] text-muted">{line}</span>;
+  return line && <span className="text-muted text-[13px]">{line}</span>;
 }
 
 // Through the relay, the clears are refused (devices::PAGE_CLEARS): the rows to read, and why there's no button.
 function OnlyThere({ what }: { what: string }) {
-  return <p className="text-[13px] text-muted">{what}</p>;
+  return <p className="text-muted text-[13px]">{what}</p>;
 }
 
 // The bones in the rows' own shape: each kind's line as zerod says it (storage.rs), and a Clear where it has one, so a
@@ -176,7 +176,7 @@ export function StorageSettings() {
                 key={row.kind}
                 title={kindNames[row.kind]?.[0] ?? row.kind}
               >
-                <span className="shrink-0 text-sm text-muted tabular-nums">
+                <span className="text-muted shrink-0 text-sm tabular-nums">
                   {amount(row, row.kind)}
                 </span>
                 {row.clear && !relayed && (
@@ -327,7 +327,7 @@ export function WorktreesSettings() {
                             <span className={state}>{w.unpushed} unpushed</span>
                           )}
                           {w.size !== null && (
-                            <span className="shrink-0 text-sm text-muted tabular-nums">
+                            <span className="text-muted shrink-0 text-sm tabular-nums">
                               {bytes(w.size)}
                             </span>
                           )}
@@ -349,7 +349,7 @@ export function WorktreesSettings() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted">
+            <p className="text-muted text-sm">
               No worktrees: the projects Zero's tasks ran in have only their
               main checkout.
             </p>

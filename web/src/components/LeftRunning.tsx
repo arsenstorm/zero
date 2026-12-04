@@ -83,7 +83,7 @@ export default function LeftRunning({
           ))}
         </div>
         {failed && (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             Zero couldn't stop it: {failed}
           </p>
         )}
@@ -110,7 +110,7 @@ export function LeftRow({
   return (
     <li className="flex items-start gap-2">
       <Icon
-        className="mt-0.5 size-3.5 shrink-0 text-muted"
+        className="text-muted mt-0.5 size-3.5 shrink-0"
         name={
           t.kind === "process"
             ? "terminal"

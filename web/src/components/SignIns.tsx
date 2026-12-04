@@ -165,7 +165,7 @@ export function Accounts() {
         <AddCard finalFocus={opener} onClose={() => setAdding(false)} />
       )}
       {error && (
-        <p className="text-sm text-red" role="alert">
+        <p className="text-red text-sm" role="alert">
           {error}
         </p>
       )}
@@ -281,7 +281,7 @@ export function Sheet({
   return (
     <Dialog onOpenChange={(open) => !open && !locked && onClose()} open>
       <DialogContent
-        className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}
+        className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} bg-raised -translate-x-1/2 translate-y-0 gap-0 p-1.5`}
         finalFocus={finalFocus}
       >
         <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
@@ -292,7 +292,7 @@ export function Sheet({
           {!locked && (
             <button
               aria-label="Close"
-              className="flex size-11 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] md:size-7"
+              className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-[color,background-color,scale] duration-150 active:scale-[0.96] md:size-7"
               onClick={onClose}
               type="button"
             >
@@ -354,18 +354,18 @@ function AddCard({
             {agents.map(({ cli, title }) => (
               <button
                 aria-checked={cli === agent}
-                className={`${panel} flex items-center gap-3 p-3.5 text-left ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.98] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:flex-col md:items-start`}
+                className={`${panel} aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset active:scale-[0.98] aria-checked:ring-[1.5px] aria-[checked=false]:hover:ring-1 md:flex-col md:items-start`}
                 key={cli}
                 onClick={() => setAgent(cli)}
                 role="radio"
                 type="button"
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-well">
+                <span className="bg-well flex size-10 shrink-0 items-center justify-center rounded-[10px]">
                   <Mark className="size-5" provider={cli} />
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-sm font-medium">{title}</span>
-                  <span className="text-[13px] text-pretty text-muted">
+                  <span className="text-muted text-[13px] text-pretty">
                     {about[cli]}
                   </span>
                 </span>
@@ -465,7 +465,7 @@ function Row({
               >
                 {signin.label}
               </span>
-              <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
+              <span className="text-muted flex items-center gap-1.5 truncate text-[13px] leading-4 md:text-xs">
                 {signin.pending ? (
                   <>
                     <Icon
@@ -480,13 +480,13 @@ function Row({
               </span>
             </span>
             {usage && limited(usage, now) && (
-              <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">
+              <span className="bg-red/12 text-red shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
                 At its limit
               </span>
             )}
             {isDefault && !signin.pending && (
               <span
-                className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted"
+                className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
                 title="New tasks run as it unless you pick another"
               >
                 Default
@@ -494,7 +494,7 @@ function Row({
             )}
             {!signin.pending && (
               <Icon
-                className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+                className={`text-muted size-3 shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
                 name="chevron-right"
               />
             )}
@@ -505,7 +505,7 @@ function Row({
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`More for ${signin.label}`}
-              className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+              className="text-muted hover:bg-hover hover:text-ink data-[popup-open]:bg-hover flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
               ref={more}
             >
               <Icon className="size-4" name="dots" />
@@ -665,13 +665,13 @@ function ModelRow({
             {model.name}
           </span>
           <span
-            className="truncate font-mono text-xs text-muted"
+            className="text-muted truncate font-mono text-xs"
             title={model.id}
           >
             {model.id}
           </span>
           {note && (
-            <span className="text-[13px] text-pretty text-muted md:text-xs">
+            <span className="text-muted text-[13px] text-pretty md:text-xs">
               {note}
             </span>
           )}
@@ -679,7 +679,7 @@ function ModelRow({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${model.name}`}
-            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+            className="text-muted hover:bg-hover hover:text-ink data-[popup-open]:bg-hover flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
             ref={more}
           >
             <Icon className="size-4" name="dots" />
@@ -758,7 +758,7 @@ function AddModel({
             {agents.map((a) => (
               <button
                 aria-checked={a.cli === cli}
-                className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg bg-well px-2 text-[13px] font-medium ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.97] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:h-9"
+                className="bg-well aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset active:scale-[0.97] aria-checked:ring-[1.5px] aria-[checked=false]:hover:ring-1 md:h-9"
                 key={a.cli}
                 onClick={() => setCli(a.cli)}
                 role="radio"
@@ -794,7 +794,7 @@ function AddModel({
             />
           </label>
           {error && (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               {error}
             </p>
           )}
@@ -939,7 +939,7 @@ function FormDialog({
           </div>
           {children}
           {error && (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               {error}
             </p>
           )}
@@ -1178,15 +1178,15 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         </form>
       ) : done ? (
         <p className="flex items-center gap-2 text-sm" role="status">
-          <Icon className="size-4 text-green" name="check" />
+          <Icon className="text-green size-4" name="check" />
           Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
         </p>
       ) : failed ? (
-        <p className="text-sm text-red" role="alert">
+        <p className="text-red text-sm" role="alert">
           {failed}
         </p>
       ) : !started ? (
-        <p className="flex items-center gap-2 text-sm text-muted" role="status">
+        <p className="text-muted flex items-center gap-2 text-sm" role="status">
           <Icon className="size-4 animate-spin" name="loader" />
           Starting {claude ? "Claude Code" : "Codex"}…
         </p>
@@ -1209,13 +1209,13 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
               <div className="flex items-center gap-2">
                 <code
                   aria-label="Code to type"
-                  className="rounded-lg bg-well px-3 py-1.5 font-mono text-lg tracking-wider select-all"
+                  className="bg-well rounded-lg px-3 py-1.5 font-mono text-lg tracking-wider select-all"
                 >
                   {started.code}
                 </code>
                 <button
                   aria-label={copied ? "Copied" : "Copy the code"}
-                  className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+                  className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
                   onClick={copy}
                   title="Copy the code"
                   type="button"
@@ -1228,7 +1228,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                 </button>
               </div>
               <span
-                className="flex items-center gap-2 text-muted"
+                className="text-muted flex items-center gap-2"
                 role="status"
               >
                 <Icon className="size-3.5 animate-spin" name="loader" />
@@ -1269,7 +1269,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                 )}
                 {(sent || flow === "login") && (
                   <span
-                    className="flex items-center gap-2 text-muted"
+                    className="text-muted flex items-center gap-2"
                     role="status"
                   >
                     <Icon className="size-3.5 animate-spin" name="loader" />
@@ -1372,7 +1372,7 @@ function KeyForm({
           {openCode.map((p) => (
             <button
               aria-pressed={p === provider}
-              className={`${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`}
+              className={`${button} bg-well aria-pressed:bg-knob aria-pressed:text-on-knob rounded-full`}
               key={p.name}
               onClick={() => setProvider(p)}
               type="button"
@@ -1405,7 +1405,7 @@ function KeyForm({
         />
       </label>
       {error && (
-        <p className="text-sm text-red" role="alert">
+        <p className="text-red text-sm" role="alert">
           {error}
         </p>
       )}

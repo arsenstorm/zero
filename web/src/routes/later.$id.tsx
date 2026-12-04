@@ -95,7 +95,7 @@ function Item({ id }: { id: string }) {
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
           {missing ? (
             <p
-              className="pt-10 text-center text-[15px] text-muted"
+              className="text-muted pt-10 text-center text-[15px]"
               role="alert"
             >
               Zero can't open this note: {missing}
@@ -107,15 +107,15 @@ function Item({ id }: { id: string }) {
                 <article aria-label={item.note} className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
                     <h1
-                      className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted line-through decoration-faint" : ""}`}
+                      className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted decoration-faint line-through" : ""}`}
                     >
                       {item.note}
                     </h1>
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                    <p className="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
                       {item.from && item.task && !waiting && (
                         <>
                           <Link
-                            className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
+                            className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
                             params={{ id: item.from }}
                             title="Open the task it came from"
                             to="/t/$id"
@@ -171,7 +171,7 @@ function Item({ id }: { id: string }) {
                         <li className="truncate pb-1" key={link}>
                           {/^https?:\/\//.test(link) ? (
                             <Anchor
-                              className="font-medium underline decoration-dashed decoration-faint underline-offset-4"
+                              className="decoration-faint font-medium underline decoration-dashed underline-offset-4"
                               href={link}
                             >
                               {link}
@@ -186,7 +186,7 @@ function Item({ id }: { id: string }) {
                   {item.files.length > 0 && (
                     <ul
                       aria-label="Files"
-                      className="flex flex-col gap-1 text-sm text-muted"
+                      className="text-muted flex flex-col gap-1 text-sm"
                     >
                       {item.files.map((file) => (
                         <li className="truncate" key={file}>
@@ -196,7 +196,7 @@ function Item({ id }: { id: string }) {
                     </ul>
                   )}
                   {item.artifact?.trim() && (
-                    <div className="prose-zero border-t border-stroke pt-4 text-[15px]">
+                    <div className="prose-zero border-stroke border-t pt-4 text-[15px]">
                       <Prose text={item.artifact} />
                     </div>
                   )}

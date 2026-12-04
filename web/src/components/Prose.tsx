@@ -37,7 +37,7 @@ function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
     return <Anchor {...rest} />;
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-ink/10 px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
+    <span className="bg-ink/10 inline-flex items-center gap-1 rounded-md px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
       <Icon
         className="size-[1em]"
         name={
@@ -159,7 +159,7 @@ export function Linked({ text }: { text: string }) {
     return href ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
       <Anchor
-        className="font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
+        className="text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
         href={href}
         key={i}
       >
@@ -197,14 +197,14 @@ export function Picture({
         data-picture
         src={shown}
         {...rest}
-        className={`${place} block h-auto max-w-full rounded-lg border border-stroke`}
+        className={`${place} border-stroke block h-auto max-w-full rounded-lg border`}
       />
     );
   }
   return (
     <span
       aria-label={failed ? "Zero can't show this image" : alt || "Image"}
-      className={`${place} flex aspect-video w-full max-w-[480px] flex-col items-center justify-center gap-2 rounded-lg border border-stroke bg-selected text-[13px] text-muted`}
+      className={`${place} border-stroke bg-selected text-muted flex aspect-video w-full max-w-[480px] flex-col items-center justify-center gap-2 rounded-lg border text-[13px]`}
       data-picture
       role="img"
     >
@@ -240,7 +240,7 @@ function Mention({
   return (
     <span
       {...rest}
-      className={known ? "font-medium text-token" : rest.className}
+      className={known ? "text-token font-medium" : rest.className}
     />
   );
 }
@@ -255,7 +255,7 @@ function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
   return (
     <pre {...rest} className={pad && language ? "relative" : undefined}>
       {pad && language && (
-        <span className="absolute top-2 right-3 font-sans text-xs text-faint select-none">
+        <span className="text-faint absolute top-2 right-3 font-sans text-xs select-none">
           {language}
         </span>
       )}

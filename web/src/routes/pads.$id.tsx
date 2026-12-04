@@ -338,12 +338,12 @@ function PadView({ id }: { id: string }) {
         <TopBar crumbs={padCrumbs} title="Scratchpad" />
         {inTrash ? (
           <p
-            className="flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px] text-muted"
+            className="text-muted flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px]"
             role="status"
           >
             This scratchpad is in the Trash.
             <button
-              className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4"
+              className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
               onClick={putBack}
               type="button"
             >
@@ -352,14 +352,14 @@ function PadView({ id }: { id: string }) {
           </p>
         ) : (
           <p
-            className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-muted"
+            className="text-muted flex flex-1 items-center justify-center px-6 text-center text-[15px]"
             role="alert"
           >
             Zero can't open this scratchpad: {missing}
           </p>
         )}
         {problem && (
-          <p className="px-6 pb-6 text-center text-sm text-red" role="alert">
+          <p className="text-red px-6 pb-6 text-center text-sm" role="alert">
             {problem}
           </p>
         )}
@@ -373,26 +373,26 @@ function PadView({ id }: { id: string }) {
           <Title fail={setProblem} pad={p} renamed={setPad} />
         </div>
         {/* Its folder is in the top bar's trail. */}
-        <p className="h-[22px] text-[13px] text-muted">
+        <p className="text-muted h-[22px] text-[13px]">
           Edited {stamp(p.updated * 1000)}
         </p>
       </header>
       {problem && (
-        <p className="text-sm text-red" role="alert">
+        <p className="text-red text-sm" role="alert">
           {problem}
         </p>
       )}
       {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
       {pad && inTrash && (
         <p
-          className="flex items-center gap-2 rounded-lg bg-well px-3 py-2 text-[13px] text-muted"
+          className="bg-well text-muted flex items-center gap-2 rounded-lg px-3 py-2 text-[13px]"
           role="status"
         >
           <span className="min-w-0 flex-1">
             This scratchpad is in the Trash.
           </span>
           <button
-            className="shrink-0 font-medium text-ink hover:underline"
+            className="text-ink shrink-0 font-medium hover:underline"
             onClick={putBack}
             type="button"
           >
@@ -472,7 +472,7 @@ function PadView({ id }: { id: string }) {
         )}
         {theirs && (
           <div
-            className="sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border border-stroke bg-raised px-4 py-3 shadow-float"
+            className="border-stroke bg-raised shadow-float sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border px-4 py-3"
             role="alert"
             title={problem ?? undefined}
           >
@@ -641,13 +641,13 @@ function Toolbar({
     // Held at the top while the text scrolls under it, as the Mac's sits over its own scroll view; as wide as the
     // widest block under it (a picture bleeds).
     <div
-      className={`sticky top-0 z-10 -my-2 bg-page transition-opacity duration-150 ease-out md:-mx-4 md:px-4 ${shown ? "" : "invisible opacity-0"}`}
+      className={`bg-page sticky top-0 z-10 -my-2 transition-opacity duration-150 ease-out md:-mx-4 md:px-4 ${shown ? "" : "invisible opacity-0"}`}
     >
       {linking ? (
         <input
           aria-label="Link address"
           autoFocus
-          className="block h-11 w-full bg-transparent text-[15px] outline-none pointer-coarse:text-base placeholder:text-faint md:h-9"
+          className="placeholder:text-faint block h-11 w-full bg-transparent text-[15px] outline-none md:h-9 pointer-coarse:text-base"
           defaultValue={editor?.getAttributes("link").href ?? ""}
           onBlur={() => setLinking(false)}
           onKeyDown={(e) => {
@@ -673,7 +673,7 @@ function Toolbar({
                   render={
                     <button
                       aria-label={tool.name}
-                      className="relative flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
+                      className="text-muted hover:bg-hover hover:text-ink relative flex size-9 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:size-7 md:after:hidden"
                       onClick={() =>
                         editor &&
                         (tool.run ? tool.run(editor) : setLinking(true))
@@ -688,7 +688,7 @@ function Toolbar({
                 <TooltipContent>
                   {tool.name}
                   {tool.keys && (
-                    <span className="ml-1.5 text-faint">
+                    <span className="text-faint ml-1.5">
                       {keysFor(tool.keys)}
                     </span>
                   )}
@@ -698,7 +698,7 @@ function Toolbar({
               // biome-ignore lint/suspicious/noArrayIndexKey: the dividers never move
               <span
                 aria-hidden
-                className="mx-[5px] h-4 w-px shrink-0 bg-stroke"
+                className="bg-stroke mx-[5px] h-4 w-px shrink-0"
                 key={i}
               />
             )
@@ -747,7 +747,7 @@ function Title({
       <textarea
         aria-label="Title"
         autoFocus
-        className="field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none placeholder:text-faint"
+        className="placeholder:text-faint field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none"
         data-1p-ignore
         onBlur={done}
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}

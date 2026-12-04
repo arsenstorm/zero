@@ -49,7 +49,7 @@ export function Confirm({
           <DialogDescription>{detail}</DialogDescription>
         </div>
         {error && (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             {error}
           </p>
         )}

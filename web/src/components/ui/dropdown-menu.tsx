@@ -55,7 +55,7 @@ function DropdownMenuLabel({
   return (
     <MenuPrimitive.GroupLabel
       className={cn(
-        "px-2 pt-1 pb-1.5 text-xs font-medium text-muted",
+        "text-muted px-2 pt-1 pb-1.5 text-xs font-medium",
         className
       )}
       {...props}

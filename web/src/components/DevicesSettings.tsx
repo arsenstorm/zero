@@ -168,7 +168,7 @@ export function DevicesSettings() {
           >
             {list.map(line)}
             {!list.length && !old.length && (
-              <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">
+              <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                 None yet
               </li>
             )}
@@ -181,14 +181,14 @@ export function DevicesSettings() {
                   type="button"
                 >
                   <Icon
-                    className={`size-[18px] shrink-0 text-muted transition-transform duration-150 ${oldOpen ? "rotate-90" : ""}`}
+                    className={`text-muted size-[18px] shrink-0 transition-transform duration-150 ${oldOpen ? "rotate-90" : ""}`}
                     name="chevron-right"
                   />
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="truncate text-[15px] font-medium md:text-sm">
                       Not seen lately
                     </span>
-                    <span className="truncate text-[13px] text-muted md:text-xs">
+                    <span className="text-muted truncate text-[13px] md:text-xs">
                       {old.length === 1 ? "1 device" : `${old.length} devices`},
                       not seen for 30 days
                     </span>
@@ -326,7 +326,7 @@ function DeviceLine({
   const line = (
     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
       <Icon
-        className="size-[18px] shrink-0 text-muted"
+        className="text-muted size-[18px] shrink-0"
         name={
           row.kind === "phone"
             ? "mobile"
@@ -355,7 +355,7 @@ function DeviceLine({
             {row.name}
           </span>
         )}
-        <span className="truncate text-[13px] text-muted md:text-xs">
+        <span className="text-muted truncate text-[13px] md:text-xs">
           {row.detail ?? (row.device ? detail(row.device) : "")}
         </span>
       </div>
@@ -559,7 +559,7 @@ function Offer({
         <div className="min-h-0 overflow-y-auto overscroll-contain px-5">
           <div className="flex flex-col gap-4">
             {why ? (
-              <p className="text-[13px] text-muted text-pretty" role="alert">
+              <p className="text-muted text-[13px] text-pretty" role="alert">
                 {why}
               </p>
             ) : (
@@ -597,7 +597,7 @@ function Offer({
                         className={`text-muted ${ended ? "invisible" : ""}`}
                       >
                         Code{" "}
-                        <span className="font-mono font-medium text-ink tabular-nums">
+                        <span className="text-ink font-mono font-medium tabular-nums">
                           {pair.code}
                         </span>
                       </span>
@@ -606,7 +606,7 @@ function Offer({
                 </div>
                 <div className="flex h-8 items-center justify-between gap-2">
                   <span
-                    className="text-[13px] text-muted tabular-nums"
+                    className="text-muted text-[13px] tabular-nums"
                     role="timer"
                   >
                     {!pair
@@ -652,10 +652,10 @@ function AddExtension() {
   return (
     <section
       aria-label="Add a browser extension"
-      className="flex flex-col gap-2 border-t border-line pt-4"
+      className="border-line flex flex-col gap-2 border-t pt-4"
     >
       <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-[13px] text-muted text-pretty">
+      <span className="text-muted text-[13px] text-pretty">
         Copy this link, then paste it in the Zero extension's Pair page in
         Chrome. Without a relay, it pairs Chrome on this machine only.
       </span>
@@ -668,7 +668,7 @@ function AddExtension() {
         {copied ? "Copied" : "Copy link"}
       </button>
       {error && (
-        <span className="text-[13px] text-red" role="alert">
+        <span className="text-red text-[13px]" role="alert">
           {error}
         </span>
       )}
@@ -682,13 +682,13 @@ function ExtensionElsewhere() {
   return (
     <section
       aria-label="Add a browser extension"
-      className="flex flex-col gap-2 border-t border-line pt-4"
+      className="border-line flex flex-col gap-2 border-t pt-4"
     >
       <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-[13px] text-muted text-pretty">
+      <span className="text-muted text-[13px] text-pretty">
         Its link is made on the machine that runs Zero. There, open{" "}
         {/* In two parts: the build refuses a dev server's address in the page, by this very shape. */}
-        <span className="font-mono text-[12px] text-ink select-all">
+        <span className="text-ink font-mono text-[12px] select-all">
           {"http://zero.localhost"}
           {":47300"}
         </span>
@@ -781,18 +781,18 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
   return (
     <section
       aria-label="Add a machine"
-      className="flex flex-col gap-3 border-t border-line pt-4"
+      className="border-line flex flex-col gap-3 border-t pt-4"
     >
       <h3 className="text-sm font-semibold">Add a machine</h3>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-3">
-          <span className="text-[13px] text-muted" id="mac-level">
+          <span className="text-muted text-[13px]" id="mac-level">
             It may
           </span>
           {/* As the selector's Effort: a well, the picked one raised; arrows move the pick, as radios do. */}
           <div
             aria-labelledby="mac-level"
-            className="flex rounded-lg bg-hover p-0.5"
+            className="bg-hover flex rounded-lg p-0.5"
             onKeyDown={(e) => {
               if (
                 !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
@@ -813,7 +813,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
             {levels.map((l) => (
               <button
                 aria-checked={l.id === level}
-                className="h-10 rounded-md px-3 text-[13px] whitespace-nowrap md:h-7 text-muted transition-colors duration-150 hover:text-ink aria-checked:bg-page aria-checked:text-ink pointer-coarse:h-10 pointer-coarse:text-[14px]"
+                className="text-muted hover:text-ink aria-checked:bg-page aria-checked:text-ink h-10 rounded-md px-3 text-[13px] whitespace-nowrap transition-colors duration-150 md:h-7 pointer-coarse:h-10 pointer-coarse:text-[14px]"
                 data-level={l.id}
                 key={l.id}
                 onClick={() => l.id !== level && pick(l.id)}
@@ -827,11 +827,11 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
           </div>
         </div>
         {/* Both lines in one cell, the other one hidden: the same height whichever is picked. */}
-        <div className="grid text-[13px] text-muted">
+        <div className="text-muted grid text-[13px]">
           {levels.map((l) => (
             <span
               aria-hidden={l.id !== level}
-              className={`[grid-area:1/1] text-pretty ${l.id === level ? "" : "invisible"}`}
+              className={`text-pretty [grid-area:1/1] ${l.id === level ? "" : "invisible"}`}
               key={l.id}
             >
               {l.detail}
@@ -878,7 +878,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
           </button>
         </div>
         <p
-          className="min-h-5 text-[13px] text-red"
+          className="text-red min-h-5 text-[13px]"
           role={error ? "alert" : undefined}
         >
           {error}
@@ -945,7 +945,7 @@ function CheckCode({
         </p>
         <div className="flex items-center justify-between gap-2">
           <span
-            className="min-w-0 text-[13px] text-pretty text-muted"
+            className="text-muted min-w-0 text-[13px] text-pretty"
             role={error || gone ? "alert" : "status"}
           >
             {gone ? (
@@ -1026,7 +1026,7 @@ function Lately() {
     return null;
   }
   return (
-    <div className="flex flex-col gap-1 text-sm text-muted" role="status">
+    <div className="text-muted flex flex-col gap-1 text-sm" role="status">
       {shown.map((n) => (
         <p key={`${n.at}-${n.change}-${n.name}`}>{said(n)}</p>
       ))}

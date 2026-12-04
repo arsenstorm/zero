@@ -45,10 +45,10 @@ export function QueueStrip({
   return (
     <section
       aria-label={title}
-      className="relative -mb-3 mx-[13px] rounded-t-[18px] bg-well px-0.5"
+      className="bg-well relative mx-[13px] -mb-3 rounded-t-[18px] px-0.5"
     >
       <div
-        className={`flex ${action ? "h-11" : "h-7"} items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted md:h-7 ${queued.length ? "" : "box-content pb-3"}`}
+        className={`flex ${action ? "h-11" : "h-7"} text-muted items-center gap-1.5 px-3.5 text-[12px] font-medium md:h-7 ${queued.length ? "" : "box-content pb-3"}`}
       >
         <Icon
           className="size-[13px]"
@@ -57,7 +57,7 @@ export function QueueStrip({
         <h2>{title}</h2>
         {action && (
           <button
-            className="relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
+            className="text-ink hover:bg-hover relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
             onClick={action.run}
             title={action.title}
             type="button"
@@ -67,10 +67,10 @@ export function QueueStrip({
         )}
       </div>
       {queued.length > 0 && (
-        <ul className="overflow-hidden rounded-t-2xl bg-raised pb-3">
+        <ul className="bg-raised overflow-hidden rounded-t-2xl pb-3">
           {queued.map((item) => (
             <li
-              className="group/row flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 hover:bg-well has-[[data-control]:hover]:bg-transparent md:h-8"
+              className="group/row hover:bg-well flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 has-[[data-control]:hover]:bg-transparent md:h-8"
               key={item.id}
             >
               <button
@@ -102,7 +102,7 @@ export function QueueStrip({
                 {!paused && (
                   <button
                     aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
-                    className="relative ml-1 flex h-8 items-center gap-1 rounded-full border border-stroke bg-chip pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent hover:bg-knob hover:text-on-knob active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
+                    className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
                     onClick={() => steer(item)}
                     title={working ? "Send it now, mid-turn" : "Send it now"}
                     type="button"
@@ -134,7 +134,7 @@ function RowButton({
   return (
     <button
       aria-label={label}
-      className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-well hover:text-ink md:size-6 md:rounded-md md:before:absolute md:before:-inset-1"
+      className="text-muted hover:bg-well hover:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-6 md:rounded-md md:before:absolute md:before:-inset-1"
       onClick={onClick}
       title={title}
       type="button"

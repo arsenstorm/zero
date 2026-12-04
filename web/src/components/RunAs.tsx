@@ -53,7 +53,7 @@ export function PermissionsPick({
         <SelectItem className={described} value="auto">
           <span className="flex flex-col">
             Auto
-            <span className="text-[12px] text-muted">
+            <span className="text-muted text-[12px]">
               {providerName[provider] ?? provider} decides what's safe, and asks
               you the rest
             </span>
@@ -62,7 +62,7 @@ export function PermissionsPick({
         <SelectItem className={described} value="unrestricted">
           <span className="flex flex-col">
             Unrestricted
-            <span className="text-[12px] text-muted">
+            <span className="text-muted text-[12px]">
               Anything, anywhere on this machine, without asking
             </span>
           </span>

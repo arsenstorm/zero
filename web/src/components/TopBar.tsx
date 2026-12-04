@@ -52,12 +52,12 @@ export function TopBar({
               // Quieter than the name, and giving way first when the bar is short of room (the Mac's lead before a
               // worker): whole up to 240 px while there is room.
               <span
-                className="flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal text-muted"
+                className="text-muted flex max-w-60 min-w-8 shrink-[4] items-center gap-1.5 font-normal"
                 key={i}
               >
                 <span className="min-w-0 truncate">{c}</span>
                 <Icon
-                  className="size-2.5 shrink-0 text-faint"
+                  className="text-faint size-2.5 shrink-0"
                   name="chevron-right"
                 />
               </span>
@@ -83,7 +83,7 @@ export const crumb = "rounded-sm transition-colors duration-150 hover:text-ink";
 // The name on one line: a long one is cut with "…", as the Mac's title, never wraps, never pushes the menu out.
 function Name({ text, heading }: { text: string; heading?: boolean }) {
   const Tag = heading ? "h1" : "span";
-  return <Tag className="min-w-0 truncate text-ink">{text}</Tag>;
+  return <Tag className="text-ink min-w-0 truncate">{text}</Tag>;
 }
 
 // A task's place in the sidebar's list ("3 / 12") and the steps to the one above and below, in the list's own order
@@ -150,7 +150,7 @@ export function TaskSteps({ id }: { id: string }) {
   }
   return (
     <>
-      <span className="mr-1.5 text-[13px] text-muted tabular-nums">
+      <span className="text-muted mr-1.5 text-[13px] tabular-nums">
         {at + 1} / {order.length}
       </span>
       <button
@@ -201,7 +201,7 @@ export function BarMenu({ items }: { items: ReactNode }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="More"
-        className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
+        className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
         title="More"
       >
         <Icon className="size-[18px] md:size-[15px]" name="dots" />

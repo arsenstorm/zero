@@ -121,7 +121,7 @@ const SettingsSidebar = lazy(() =>
 function SidebarFrame({ title }: { title: string }) {
   return (
     <Frame
-      className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden"
+      className="border-stroke bg-sidebar w-full shrink-0 overflow-hidden border-r max-md:hidden"
       collapsible="icon"
       render={<nav aria-label={title} />}
     >
@@ -220,7 +220,7 @@ function App() {
       <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
         {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
         <button
-          className="sr-only rounded-lg bg-knob text-sm font-medium text-on-knob shadow-float focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
+          className="bg-knob text-on-knob shadow-float sr-only rounded-lg text-sm font-medium focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
           onClick={toPage}
           type="button"
         >
@@ -228,7 +228,7 @@ function App() {
         </button>
         <Rail />
         <Places />
-        <div className="flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border md:border-stroke">
+        <div className="md:border-stroke flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
           {settings ? (
             <Suspense fallback={<SidebarFrame title="Settings" />}>
               <SettingsSidebar />
@@ -239,7 +239,7 @@ function App() {
             <Sidebar />
           )}
           <main
-            className="relative min-w-0 flex-1 bg-page outline-none max-md:group-has-[[data-home]]/app:hidden"
+            className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"
             id="page"
             tabIndex={-1}
           >

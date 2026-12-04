@@ -72,12 +72,12 @@ import { stamp } from "../lib/timeline";
 // What the user accepted (DIRECTION.md, decision 1): said plainly wherever the key is shown or typed.
 function Statement() {
   return (
-    <p className="text-[13px] text-pretty text-muted md:text-xs">
+    <p className="text-muted text-[13px] text-pretty md:text-xs">
       This page's code can read your Secret Key while it shows it or you type
       it.{" "}
       {BUILD ? (
         <>
-          This page is build <span className="font-mono text-ink">{BUILD}</span>
+          This page is build <span className="text-ink font-mono">{BUILD}</span>
           .
         </>
       ) : (
@@ -89,7 +89,7 @@ function Statement() {
 
 function Alert({ said }: { said: string | null }) {
   return said ? (
-    <p className="text-sm text-red" role="alert">
+    <p className="text-red text-sm" role="alert">
       {said}
     </p>
   ) : null;
@@ -172,7 +172,7 @@ function useAllow() {
 function AllowLine({ held }: { held: Held }) {
   const line = (
     <div
-      className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8"
+      className="text-muted flex h-9 min-w-0 items-center gap-2 text-sm max-md:w-full max-md:justify-between md:h-8"
       role="status"
     >
       {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
@@ -221,7 +221,7 @@ function AllowLine({ held }: { held: Held }) {
   return (
     <div className="flex min-w-0 flex-col max-md:w-full">
       {line}
-      <p className="text-sm text-pretty text-red" role="alert">
+      <p className="text-red text-sm text-pretty" role="alert">
         {held.refused}
       </p>
     </div>
@@ -272,7 +272,7 @@ function Alone({
           {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
           {back && (
             <Link
-              className="flex h-11 items-center gap-1 self-start text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-7"
+              className="text-muted hover:text-ink flex h-11 items-center gap-1 self-start text-[13px] transition-colors duration-150 md:h-7"
               to={back.to}
             >
               <Icon className="size-3.5 rotate-180" name="chevron-right" />
@@ -285,7 +285,7 @@ function Alone({
           </h1>
         </div>
         {error && (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             {error}
           </p>
         )}
@@ -349,7 +349,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       <Shell back={back} title={accountPage.title}>
         {unreached ? (
           <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-pretty text-red" role="alert">
+            <p className="text-red text-sm text-pretty" role="alert">
               Zero couldn't reach the account server. Check this device's
               connection, then try again.
             </p>
@@ -362,7 +362,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
             </button>
           </div>
         ) : (
-          <p className="text-sm text-muted">
+          <p className="text-muted text-sm">
             This page has no account server: open Zero's console to sign up.
           </p>
         )}
@@ -554,7 +554,7 @@ function SignedOut({
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
       {note && <p className="text-sm text-pretty">{note}</p>}
-      <p className="text-sm text-pretty text-muted">{intro[mode]}</p>
+      <p className="text-muted text-sm text-pretty">{intro[mode]}</p>
       <input
         aria-label="E-mail"
         autoComplete="username"
@@ -686,7 +686,7 @@ function CheckMail({
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Check your e-mail</h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           {why === "up"
             ? `We sent a mail to ${email}. Open its link here, and type your password to confirm the e-mail. If that e-mail has an account already, the mail says so.`
             : `If ${email} has an account, we've sent a link to it.`}
@@ -747,7 +747,7 @@ function Verify({
     return error ? (
       <Alert said={error} />
     ) : (
-      <p className="text-sm text-muted" role="status">
+      <p className="text-muted text-sm" role="status">
         Confirming your e-mail…
       </p>
     );
@@ -769,7 +769,7 @@ function Verify({
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Confirm your e-mail</h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           Type the password you signed up with. If you didn't sign up, close
           this page.
         </p>
@@ -812,7 +812,7 @@ function Reset({ token, done }: { token: string; done: () => void }) {
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Set a new password</h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           Every session of your account is signed out then.
         </p>
       </div>
@@ -860,7 +860,7 @@ function useKept(kit: string, file: string) {
       () => setRefused(true)
     );
   const said = refused ? (
-    <p className="text-sm text-pretty text-red" role="alert">
+    <p className="text-red text-sm text-pretty" role="alert">
       This browser didn't copy it. Select it above and copy it yourself.
     </p>
   ) : null;
@@ -904,7 +904,7 @@ function ShowKey({
         <h2 className="text-[15px] font-semibold">
           Secret Key: joins a browser to your machines
         </h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           A browser joins your machines with this key. Signing in to your
           account never does. Zero shows it only now and keeps no copy: keep it
           in your password manager.
@@ -912,7 +912,7 @@ function ShowKey({
       </div>
       <output
         aria-label="Secret Key"
-        className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all"
+        className="border-stroke rounded-xl border px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all"
         onCopy={() => k.setKept(true)}
       >
         {secretKey}
@@ -988,20 +988,20 @@ function ShowCode({
         <h2 className="text-[15px] font-semibold">
           Backup code: signs you in if you lose your passkey
         </h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           It does not join a machine: only your Secret Key does, and that one
           starts with Z1-. This code works once, and a new one is shown then.
           Your account has a passkey, so a reset by e-mail is off. Zero shows
           the code only now.
         </p>
         {noKey && (
-          <p className="text-sm text-pretty text-muted">
+          <p className="text-muted text-sm text-pretty">
             Your account has no Secret Key yet: it is made and shown when you
             add your first machine.
           </p>
         )}
       </div>
-      <div className="flex items-center gap-1 self-start rounded-lg bg-well py-1 pr-1 pl-3">
+      <div className="bg-well flex items-center gap-1 self-start rounded-lg py-1 pr-1 pl-3">
         <output
           aria-label="Backup code"
           className="min-w-0 py-1 font-mono text-[13px] break-all select-all"
@@ -1011,7 +1011,7 @@ function ShowCode({
         </output>
         <button
           aria-label="Copy backup code"
-          className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+          className="text-muted hover:bg-hover hover:text-ink flex size-11 shrink-0 items-center justify-center rounded-md transition-colors duration-150 md:size-8"
           onClick={() => k.copy(code)}
           title={k.copied ? "Copied" : "Copy backup code"}
           type="button"
@@ -1111,7 +1111,7 @@ function OfferPasskey({
         <h2 className="text-[15px] font-semibold">
           Add a passkey or a security key
         </h2>
-        <p className="text-sm text-pretty text-muted">
+        <p className="text-muted text-sm text-pretty">
           Sign in with your fingerprint, your face or a key on your keyring. It
           can't be phished.
         </p>
@@ -1785,7 +1785,7 @@ function Adding({ cancel }: { cancel: () => void }) {
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="flex items-center gap-2">
             <Icon
-              className="size-4 shrink-0 animate-spin text-muted"
+              className="text-muted size-4 shrink-0 animate-spin"
               name="loader"
             />
             Adding a passkey

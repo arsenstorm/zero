@@ -93,7 +93,7 @@ export function GitSection({
         >
           {key && git.login && keyTitle !== undefined && (
             <span
-              className={`shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}
+              className={`bg-well shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}
               title={
                 keyTitle
                   ? "One of the account's signing keys: its commits show as Verified"
@@ -171,7 +171,7 @@ function Account({
           />
           {/* Its line kept: the buttons don't move when it shows. */}
           <p
-            className="-my-2 min-h-5 text-sm text-pretty text-red"
+            className="text-red -my-2 min-h-5 text-sm text-pretty"
             role="alert"
           >
             {error}

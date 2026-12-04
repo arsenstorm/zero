@@ -160,7 +160,7 @@ export function MessageRail({
           : marks.slice(start, end).some((m) => visible.has(m.id));
         return (
           <span
-            className="absolute h-[1.5px] rounded-full bg-ink transition-[width,opacity] duration-[120ms] ease-out"
+            className="bg-ink absolute h-[1.5px] rounded-full transition-[width,opacity] duration-[120ms] ease-out"
             key={marks[start].id}
             style={{
               left: inset,
@@ -190,7 +190,7 @@ export function MessageRail({
             {plain(firstLine(mark.text))}
           </p>
           {mark.answer && (
-            <p className="line-clamp-3 text-[13px] text-muted">
+            <p className="text-muted line-clamp-3 text-[13px]">
               {plain(mark.answer.replace(/\n/g, " "))}
             </p>
           )}

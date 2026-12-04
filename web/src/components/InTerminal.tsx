@@ -64,8 +64,8 @@ export function InTerminal({
   const relayed = useZero((s) => s.relayed);
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <div className="flex min-h-14 items-center gap-2.5 rounded-[26px] bg-composer py-2 pr-2.5 pl-4 shadow-card">
-      <Icon className="size-4 shrink-0 text-muted" name="terminal" />
+    <div className="bg-composer shadow-card flex min-h-14 items-center gap-2.5 rounded-[26px] py-2 pr-2.5 pl-4">
+      <Icon className="text-muted size-4 shrink-0" name="terminal" />
       <p
         className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}
         role={failed ? "alert" : "status"}

@@ -168,7 +168,7 @@ export function NewTask({ home }: { home?: boolean }) {
         }
         title="New task"
       />
-      <div className="flex flex-1 flex-col justify-end px-4 md:justify-center pb-[max(16px,env(safe-area-inset-bottom))] md:px-9">
+      <div className="flex flex-1 flex-col justify-end px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:justify-center md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
           <h1 className="flex items-center gap-3 px-1 text-3xl font-semibold tracking-[-0.02em] max-md:hidden">
             <Logo className="size-8" />
@@ -379,7 +379,7 @@ function Folded({ picks }: { picks: Choice[] }) {
               <DropdownMenuSubTrigger>
                 <Icon name={p.icon} />
                 {p.label}
-                <span className="ml-auto min-w-0 truncate pl-3 text-menu-icon">
+                <span className="text-menu-icon ml-auto min-w-0 truncate pl-3">
                   {p.options.find(([v]) => v === p.value)?.[1]}
                 </span>
               </DropdownMenuSubTrigger>

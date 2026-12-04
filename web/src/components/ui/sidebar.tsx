@@ -149,7 +149,7 @@ function Sidebar({
   }
   return (
     <div
-      className="relative flex shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] max-md:contents motion-reduce:transition-none md:w-(--sidebar-width) group-data-resizing/sidebar-wrapper:transition-none"
+      className="relative flex shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] group-data-resizing/sidebar-wrapper:transition-none motion-reduce:transition-none max-md:contents md:w-(--sidebar-width)"
       data-slot="sidebar-gap"
     >
       {sidebar}
@@ -203,7 +203,7 @@ function SidebarRail() {
       aria-valuemax={MAX}
       aria-valuemin={ICONS}
       aria-valuenow={collapsed ? ICONS : width}
-      className="absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 hover:after:bg-stroke focus-visible:after:bg-muted max-md:hidden group-data-resizing/sidebar-wrapper:after:bg-muted"
+      className="hover:after:bg-stroke focus-visible:after:bg-muted group-data-resizing/sidebar-wrapper:after:bg-muted absolute inset-y-0 -right-1 z-20 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors after:duration-150 max-md:hidden"
       data-slot="sidebar-rail"
       onDoubleClick={() => set({ width: WIDTH, collapsed: false })}
       onKeyDown={(e) => {
@@ -252,7 +252,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex h-14 shrink-0 items-center gap-2 px-5 icons:invisible",
+        "icons:invisible flex h-14 shrink-0 items-center gap-2 px-5",
         className
       )}
       data-slot="sidebar-header"
@@ -288,7 +288,7 @@ function SidebarSeparator({
   return (
     <span
       aria-hidden
-      className={cn("h-px shrink-0 bg-stroke", className)}
+      className={cn("bg-stroke h-px shrink-0", className)}
       data-slot="sidebar-separator"
       {...props}
     />
@@ -312,7 +312,7 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
     props: mergeProps<"h2">(
       {
         className: cn(
-          "flex h-8 shrink-0 items-center px-2.5 text-[13px] text-muted icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-['']",
+          "text-muted icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-8 shrink-0 items-center px-2.5 text-[13px]",
           className
         ),
       },
@@ -330,7 +330,7 @@ function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
     props: mergeProps<"button">(
       {
         className: cn(
-          "absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink icons:hidden",
+          "text-muted hover:bg-hover hover:text-ink icons:hidden absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-2.5",
           className
         ),
       },
@@ -425,7 +425,7 @@ function SidebarMenuAction({ className, render, ...props }: Render<"button">) {
     props: mergeProps<"button">(
       {
         className: cn(
-          "absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-2 icons:hidden",
+          "text-muted hover:bg-hover icons:hidden absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] transition-colors duration-150 before:absolute before:-inset-3 md:before:-inset-2",
           className
         ),
       },
@@ -444,7 +444,7 @@ function SidebarMenuBadge({
   return (
     <span
       className={cn(
-        "pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] text-muted tabular-nums icons:hidden",
+        "text-muted icons:hidden pointer-events-none absolute top-1/2 right-2.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center text-[13px] tabular-nums",
         className
       )}
       data-slot="sidebar-menu-badge"

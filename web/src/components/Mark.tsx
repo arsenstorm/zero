@@ -24,7 +24,7 @@ export function Mark({
     return (
       <span
         aria-hidden
-        className={`${className} shrink-0 bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]`}
+        className={`${className} shrink-0 bg-current [mask-size:contain] [mask-position:center] [mask-repeat:no-repeat]`}
         style={{ maskImage: `url(${openaiMark})` }}
       />
     );

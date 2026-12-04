@@ -219,7 +219,7 @@ export function TaskItems({
                   }
                 >
                   <WorkspaceGlyph
-                    className="size-4 shrink-0 text-menu-icon"
+                    className="text-menu-icon size-4 shrink-0"
                     fill="glyph"
                     glyph={w.glyph}
                   />
@@ -656,13 +656,13 @@ export function TaskDialogs({
               <label className="flex min-h-6 items-center gap-2">
                 <input
                   checked={stopLeft}
-                  className="size-4 shrink-0 accent-knob"
+                  className="accent-knob size-4 shrink-0"
                   onChange={(e) => setStopLeft(e.target.checked)}
                   type="checkbox"
                 />
                 Stop what {left.length > 1 ? "they" : "it"} left running too
               </label>
-              <ul className="flex flex-col gap-1 pl-6 text-[12px] text-muted">
+              <ul className="text-muted flex flex-col gap-1 pl-6 text-[12px]">
                 {left
                   .flatMap(([, l]) => l.things)
                   .map((t) => (
@@ -691,7 +691,7 @@ export function TaskDialogs({
             </div>
           )}
           {error && (
-            <p className="text-sm text-red" role="alert">
+            <p className="text-red text-sm" role="alert">
               Zero couldn't{" "}
               {kind === "move"
                 ? "move it"
@@ -796,7 +796,7 @@ function PairDialog({
           {others.map((r) => (
             <button
               aria-selected={chosen === r.session}
-              className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm hover:bg-hover aria-selected:bg-selected md:h-[30px]"
+              className="hover:bg-hover aria-selected:bg-selected flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm md:h-[30px]"
               key={r.session}
               onClick={() => setChosen(r.session)}
               role="option"
@@ -810,7 +810,7 @@ function PairDialog({
           ))}
         </div>
         {error && (
-          <p className="text-sm text-red" role="alert">
+          <p className="text-red text-sm" role="alert">
             Zero couldn't introduce them: {error}
           </p>
         )}
