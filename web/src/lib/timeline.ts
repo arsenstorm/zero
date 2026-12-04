@@ -21,6 +21,7 @@ export function blocks(items: Item[], working: boolean): Block[] {
     work = [];
   };
   // The messages given to the agent: a held event (a paused task's) gives way to the later one it went in.
+  items = advised(items);
   const given = items.flatMap((item, at) => (item.kind.type === "user" && from(item.kind.text) ? [{ at, text: item.kind.text }] : []));
   for (const [index, original] of items.entries()) {
     let item = original;
@@ -389,4 +390,147 @@ export function labelled(text: string): [string, string] {
   const colon = text.indexOf(":");
   if (colon >= 0 && colon <= 24 && !text.slice(0, colon).includes("\n") && text[colon + 1] === " ") return [text.slice(0, colon), text.slice(colon + 1).trim()];
   return ["Error", text];
+}
+
+// The agent's own line on its advisor's advice ("Advisor: …"), folded into the call's step as `advisor-took` (the
+// Mac's Advice.folded): the newer advisors' advice comes back encrypted, so what the agent took from it is all there
+// is to show. Thinking may come between the step and the line, nothing else.
+const MARK = "Advisor:";
+export const isAdvisor = (name: string) => name === "advisor" || name === "advisor-took";
+export function advised(items: Item[]): Item[] {
+  const out: Item[] = [];
+  let waiting: number | null = null;
+  for (let item of items) {
+    const k = item.kind;
+    if (k.type === "tool" && k.name === "advisor") {
+      out.push(item);
+      waiting = !k.detail && item.status === "done" ? out.length - 1 : null;
+      continue;
+    }
+    if (k.type === "reasoning") {
+      out.push(item);
+      continue;
+    }
+    if (k.type === "agent") {
+      // Words not yet come, or none left once the line was taken away: nothing to show.
+      if (!k.text) continue;
+      if (waiting !== null) {
+        const words = k.text.trimStart();
+        // Its first words still arriving: not shown as words, then taken away.
+        if (words.length < MARK.length && MARK.startsWith(words)) continue;
+        if (words.startsWith(MARK)) {
+          const line = words.split("\n")[0];
+          const step = out[waiting];
+          out[waiting] = { ...step, kind: { type: "tool", name: "advisor-took", detail: line.slice(MARK.length).trim() } };
+          waiting = null;
+          const rest = words.slice(line.length).trim();
+          if (!rest) continue;
+          item = { ...item, kind: { ...k, text: rest } };
+        }
+      }
+    }
+    waiting = null;
+    out.push(item);
+  }
+  return out;
+}
+
+// A command line's words as a shell reads them: quotes group, backslashes escape.
+// ponytail: no $(…), globs or variables; a command using them shows as a command.
+export function shellWords(line: string) {
+  const words: string[] = [];
+  let word = "";
+  let quote = "";
+  let escaped = false;
+  let started = false;
+  for (const c of line.trim()) {
+    if (escaped) (word += c), (escaped = false);
+    else if (c === "\\" && quote !== "'") (escaped = true), (started = true);
+    else if (quote) c === quote ? (quote = "") : (word += c);
+    else if (c === '"' || c === "'") (quote = c), (started = true);
+    else if (c === " " || c === "\t" || c === "\n") {
+      if (started) words.push(word), (word = ""), (started = false);
+    } else (word += c), (started = true);
+  }
+  if (started) words.push(word);
+  return words;
+}
+
+// A `zero` command the agent ran, named for what it did (the Mac's AgentIcons.step); null for the rest (asks have
+// their own line, lookups stay commands). Shown so only once it succeeded.
+export type ZeroStep = { did: "spawn" | "send" | "note" | "issue" | "later" | "follow" | "watch" | "done" | "blocked"; words: string; detail: string };
+export function zeroStep(command: string): ZeroStep | null {
+  const words = shellWords(command);
+  if (words.length < 2 || words[0] !== "zero") return null;
+  const args = words.slice(2);
+  const positional: string[] = [];
+  const flags: Record<string, string> = {};
+  for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+    if (!args[i].startsWith("--")) positional.push(args[i]);
+    else {
+      const next = i + 1 < args.length && !args[i + 1].startsWith("--") ? args[i + 1] : undefined;
+      flags[args[i].slice(2)] = next ?? "";
+      if (next !== undefined) i++;
+    }
+  }
+  const first = positional[0] ?? "";
+  const short = (url: string) => /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)$/.exec(url)?.slice(1).reduce((a, p, n) => a + (n === 1 ? "/" : n === 2 ? "#" : "") + p, "") ?? url;
+  switch (words[1]) {
+    case "spawn":
+      return { did: "spawn", words: "Started a worker", detail: flags.label ?? first };
+    case "send":
+      return first ? { did: "send", words: "Wrote to", detail: first } : null;
+    case "note":
+      return { did: "note", words: "Noted", detail: first };
+    case "issue":
+      return positional.length >= 2 ? { did: "issue", words: `${positional[0]} → ${positional[1]}`, detail: positional.slice(2).join(" ") } : null;
+    case "later":
+      return first === "save" ? { did: "later", words: "Saved for later", detail: positional.slice(1).join(" ") } : null;
+    case "follow":
+      return first ? { did: "follow", words: "Followed", detail: short(first) } : null;
+    case "watch": {
+      const dash = args.indexOf("--");
+      if (dash >= 0) return { did: "watch", words: "Watching", detail: args.slice(dash + 1).join(" ") };
+      return flags.file !== undefined ? { did: "watch", words: "Watching", detail: flags.file } : null;
+    }
+    case "done":
+      return flags.ask === undefined ? { did: "done", words: "Done", detail: first } : null;
+    case "blocked":
+      return { did: "blocked", words: "Blocked", detail: first };
+    default:
+      return null;
+  }
+}
+
+// A tool step's arguments by name, in the order written, each value as text (a nested value as compact JSON); and
+// the web page it is about, the first argument that is a web link.
+export function toolArgs(raw: string): { key: string; value: string }[] {
+  try {
+    const object = JSON.parse(raw);
+    if (object && typeof object === "object" && !Array.isArray(object))
+      return Object.entries(object).map(([key, v]) => ({ key, value: typeof v === "string" ? v : typeof v === "number" ? String(v) : JSON.stringify(v) }));
+  } catch {}
+  return raw ? [{ key: "", value: raw }] : [];
+}
+export const toolLink = (raw: string) => toolArgs(raw).find((a) => a.key && /^https?:\/\//.test(a.value))?.value ?? null;
+
+// A cell of a table an agent handed over (`zero table`), as the Mac draws it (TableCell): a risk column's grade with
+// the gaps behind it, a state as the board's, a dash for nothing, or words.
+export type Cell = { type: "risk"; level: "low" | "medium" | "high"; gaps: string } | { type: "state"; state: string } | { type: "empty" } | { type: "text"; text: string };
+const named: Record<string, string> = {
+  "needs you": "needsYou", needsyou: "needsYou", blocked: "waiting", waiting: "waiting", "over to you": "handed", handed: "handed", trouble: "trouble",
+  "in trouble": "trouble", failed: "trouble", stuck: "trouble", working: "working", done: "done", completed: "done", merged: "done", replied: "answered",
+  answered: "answered", idle: "idle", offline: "offline",
+};
+export function tableCell(text: string, column: string): Cell {
+  if (/risk/i.test(column)) {
+    let rest = text.trim();
+    const colon = rest.indexOf(":");
+    if (colon >= 0 && /risk/i.test(rest.slice(0, colon))) rest = rest.slice(colon + 1).trim();
+    const level = (["low", "medium", "high"] as const).find((l) => rest.toLowerCase().startsWith(l));
+    if (level && !/^\p{L}/u.test(rest.slice(level.length))) return { type: "risk", level, gaps: rest.slice(level.length).replace(/^[.,;:—– ]+|[.,;:—– ]+$/g, "") };
+  }
+  const state = named[text.trim().toLowerCase()];
+  if (state) return { type: "state", state };
+  return ["", "-", "—", "–"].includes(text) ? { type: "empty" } : { type: "text", text };
 }

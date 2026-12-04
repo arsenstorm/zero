@@ -120,3 +120,28 @@ test("a day before today is joined to its time with at; words before an ask stay
   expect(toolDetail('{"query":"a long question here","limit":5,"id":"ENG-9"}')).toBe("5 · ENG-9 · a long question here");
   expect(stepWords(item("t", { type: "tool", name: "mcp__linear-server__get_issue", detail: '{"id":"ENG-9"}' }))).toEqual({ strong: "Linear · get issue", text: "ENG-9" });
 });
+
+test("the advisor's line folds into its step; a zero step is named; a table's cells are read", async () => {
+  const { advised, tableCell, toolArgs, toolLink, zeroStep } = await import("./timeline");
+  const item = (id: string, kind: object, status = "done") => ({ id, kind, status }) as never;
+  const folded = advised([
+    item("1", { type: "tool", name: "advisor", detail: "" }), item("2", { type: "reasoning", text: "hm" }),
+    item("3", { type: "agent", text: "Advisor: check the lock first.\n\nOn it.", finalAnswer: false }),
+    item("4", { type: "tool", name: "advisor", detail: "" }), item("5", { type: "agent", text: "Adv", finalAnswer: false }),
+  ]);
+  expect(folded.map((i) => i.id)).toEqual(["1", "2", "3", "4"]);
+  expect(folded[0].kind).toEqual({ type: "tool", name: "advisor-took", detail: "check the lock first." });
+  expect(folded[2].kind.type === "agent" && folded[2].kind.text).toBe("On it.");
+  expect(zeroStep("zero spawn 'Fix the parser' --label Parser")).toEqual({ did: "spawn", words: "Started a worker", detail: "Parser" });
+  expect(zeroStep('zero issue ENG-12 waiting "on review" --pr x')).toEqual({ did: "issue", words: "ENG-12 → waiting", detail: "on review" });
+  expect(zeroStep("zero follow https://github.com/acme/app/pull/318")).toEqual({ did: "follow", words: "Followed", detail: "acme/app#318" });
+  expect(zeroStep("zero done --ask")).toBeNull();
+  expect(zeroStep("zero tasks")).toBeNull();
+  expect(zeroStep("cd x && zero note hi")).toBeNull();
+  expect(toolArgs('{"url":"https://example.com/a","depth":2,"more":{"a":1}}')).toEqual([{ key: "url", value: "https://example.com/a" }, { key: "depth", value: "2" }, { key: "more", value: '{"a":1}' }]);
+  expect(toolLink('{"q":"x","url":"https://example.com/a"}')).toBe("https://example.com/a");
+  expect(tableCell("medium. No dry run", "Merge risk")).toEqual({ type: "risk", level: "medium", gaps: "No dry run" });
+  expect(tableCell("Merged", "State")).toEqual({ type: "state", state: "done" });
+  expect(tableCell("—", "PR")).toEqual({ type: "empty" });
+  expect(tableCell("lowercase", "Risk")).toEqual({ type: "text", text: "lowercase" });
+});
