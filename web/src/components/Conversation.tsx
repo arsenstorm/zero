@@ -61,6 +61,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
   }, []);
   useEffect(() => setPicked(null), [conversation.id]);
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
+  const [earlierError, setEarlierError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -80,20 +81,27 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
   useEffect(() => {
     const el = scroller.current;
     const mark = top.current;
-    if (!el || !mark || !earlier) return;
+    if (!el || !mark || !earlier || earlierError) return;
     let loading = false;
     const watch = new IntersectionObserver(
       async ([entry]) => {
         if (!entry.isIntersecting || loading) return;
         loading = true;
+        let failed = false;
         try {
           await zero.loadEarlier(conversation.id, () => {
             anchor.current = el.scrollHeight - el.scrollTop;
           });
+        } catch (e) {
+          // Refused (the link down, the task gone): said at the top, with the way to try again.
+          failed = true;
+          setEarlierError(errorText(e));
         } finally {
           requestAnimationFrame(() => {
             anchor.current = null;
             loading = false;
+            // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
+            if (!failed) (watch.unobserve(mark), watch.observe(mark));
           });
         }
       },
@@ -101,16 +109,23 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     );
     watch.observe(mark);
     return () => watch.disconnect();
-  }, [conversation.id, earlier]);
+  }, [conversation.id, earlier, earlierError]);
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
+    setEarlierError(null);
   }, [conversation.id]);
   // Gone to from an ask's About (#its item): those words in the middle of the view, lit a moment, once they're here.
   const target = useRouterState({ select: (s) => s.location.hash });
   const reached = useRef<string | null>(null);
+  const asked = useRef<string | null>(null);
   useEffect(() => {
     const words = target && target !== reached.current ? document.getElementById(target) : null;
+    // A message older than what's read (a copied link to it): its items read first, as the rail's jump does; once.
+    if (target && !words && earlier > 0 && asked.current !== target && /^[\w-]+$/.test(target)) {
+      asked.current = target;
+      void zero.loadEarlier(conversation.id, undefined, target).catch((e) => setEarlierError(errorText(e)));
+    }
     if (!words) return;
     reached.current = target;
     pinned.current = false;
@@ -210,11 +225,19 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     >
       {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
       <div ref={page} className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6 [&>[data-rewind=conversation]~*]:opacity-40`}>
-        {earlier > 0 && (
+        {earlier > 0 && earlierError ? (
+          // One height with the spinner: nothing under it moves.
+          <p role="alert" className="flex h-6 items-center justify-center gap-2 text-sm text-muted">
+            <span className="truncate">Zero couldn't load earlier messages: {earlierError}</span>
+            <button type="button" onClick={() => setEarlierError(null)} className="relative shrink-0 font-medium text-ink before:absolute before:-inset-2">
+              Try again
+            </button>
+          </p>
+        ) : earlier > 0 ? (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
             <Icon name="loader" className="size-4 animate-spin text-faint" />
           </div>
-        )}
+        ) : null}
         <Machine.Provider value={conversation.device}>
         <Turn.Provider value={conversation}>
         <Rewinding.Provider value={rewinds ? setPicked : null}>
