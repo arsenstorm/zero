@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
 import { Icon, type IconName } from "./ui/icon";
+import { stamp } from "../lib/timeline";
 import type { BoardState, Waiting } from "../lib/zero";
 import { StatePill } from "./StateIcon";
 
@@ -13,18 +14,25 @@ export type Seen = {
   now?: string | null;
   needs?: string | null;
   asks: Waiting[];
+  // Its messages waiting for after its turn (held, since the user stopped it), and when it next wakes itself (seconds).
+  queued?: number;
+  held?: boolean;
+  wakes?: number | null;
 };
 
-// The Mac's TaskPeek: beside the sidebar, at the row's top, while the pointer rests on it (a pointer's only: touch
-// has none). Drawn in place, at once.
-export function Peek({ seen, top }: { seen: Seen; top: number }) {
+// The Mac's TaskPeek: beside the sidebar, 4 px above the row's top, while the pointer rests on the row or on the card
+// (a pointer's only: touch has none); a click on it opens the task. Drawn in place, at once, on a menu's card.
+export function Peek({ seen, top, onEnter, onLeave, onOpen }: { seen: Seen; top: number; onEnter: () => void; onLeave: () => void; onOpen: () => void }) {
   const below = top > innerHeight - 260;
   return (
     <div
       data-peek
       aria-hidden
-      style={below ? { bottom: Math.max(8, innerHeight - top - 31) } : { top }}
-      className="pointer-events-none fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] flex-col gap-2 rounded-xl border border-stroke bg-composer px-3.5 py-3 shadow-card max-md:hidden"
+      onPointerEnter={onEnter}
+      onPointerLeave={onLeave}
+      onClick={onOpen}
+      style={below ? { bottom: Math.max(8, innerHeight - top - 30) } : { top: Math.max(8, top - 4) }}
+      className="fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border border-menu-stroke bg-menu px-3.5 py-3 text-menu-text shadow-float max-md:hidden"
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -39,7 +47,7 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
         <>
           {seen.now && <p className="line-clamp-3 text-[13px] text-muted">{plain(seen.now)}</p>}
           {seen.needs && (
-            <Line icon="hand-3">For you: {plain(seen.needs)}</Line>
+            <Line icon="hand-holding-box" glyph>For you: {plain(seen.needs)}</Line>
           )}
         </>
       )}
@@ -49,15 +57,18 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
         </Line>
       ))}
       {seen.asks.length > 3 && <span className="text-[12px] text-faint">and {seen.asks.length - 3} more asks</span>}
+      {!!seen.queued && <Line icon="clock">{`${seen.queued} queued${seen.held ? ", held" : ""}`}</Line>}
+      {!!seen.wakes && <Line icon="clock">Wakes {stamp(seen.wakes * 1000)}</Line>}
     </div>
   );
 }
 
-function Line({ icon, mono, children }: { icon: IconName; mono?: boolean; children: ReactNode }) {
+// A line under the card's words: its icon level with its first line, two lines at most.
+function Line({ icon, glyph, mono, children }: { icon: IconName; glyph?: boolean; mono?: boolean; children: ReactNode }) {
   return (
-    <span className="flex items-center gap-1.5 text-[13px] text-muted">
-      <Icon name={icon} className="size-3.5" />
-      <span className={`truncate ${mono ? "font-mono text-[12px]" : ""}`}>{children}</span>
+    <span className="flex items-start gap-1.5 text-[13px] text-muted">
+      <Icon name={icon} fill={glyph ? "glyph" : undefined} className="mt-[3.5px] size-3" />
+      <span className={`line-clamp-2 min-w-0 wrap-anywhere ${mono ? "font-mono text-[12px]" : ""}`}>{children}</span>
     </span>
   );
 }

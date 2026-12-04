@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
@@ -49,11 +49,11 @@ function calling(lead: BoardRow) {
 function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
   for (const lead of rows) {
     if (lead.session === id)
-      return { title: lead.task, state: shownState(lead), calling: calling(lead), now: lead.now, needs: lead.needs, asks: lead.asks };
+      return { title: lead.task, state: shownState(lead), calling: calling(lead), now: lead.now, needs: lead.needs, asks: lead.asks, queued: lead.queued?.length, held: lead.held, wakes: lead.wakes };
     const member = lead.team?.find((m) => m.session === id);
     if (member) {
       const task = tasks.find((t) => t.id === id);
-      return { title: task ? nameOf(task) : "A worker", state: workerState(lead, member), now: member.now, needs: member.needs, asks: member.asks ?? [] };
+      return { title: task ? nameOf(task) : "A worker", state: workerState(lead, member), now: member.now, needs: member.needs, asks: member.asks ?? [], queued: member.queued?.length, held: member.held };
     }
   }
   return null;
@@ -106,9 +106,11 @@ export function Sidebar() {
     mac.away ? (mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline") : mac.limitedUntil ? `Paused until ${stamp(mac.limitedUntil * 1000)}` : null;
   // A task opened from elsewhere (the inbox, a link, a worker's page) shows its own workspace: lib/places.
   const pick = usePick();
+  const navigate = useNavigate();
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
-  // (time to reach the next row warm), and as a row is pressed. A row reached by the keyboard shows it at once.
+  // (time to reach the next row warm, or the card itself, which stays while the pointer is on it), and as a row is
+  // pressed. A row reached by the keyboard shows it at once.
   const [peek, setPeek] = useState<{ id: string; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hover = {
@@ -299,7 +301,18 @@ export function Sidebar() {
           </Link>
         </div>
       </div>
-      {peek && peeked && <Peek seen={peeked} top={peek.top} />}
+      {peek && peeked && (
+        <Peek
+          seen={peeked}
+          top={peek.top}
+          onEnter={() => clearTimeout(timer.current)}
+          onLeave={hover.press}
+          onOpen={() => {
+            hover.press();
+            navigate({ to: "/t/$id", params: { id: peek.id } });
+          }}
+        />
+      )}
     </Column>
   );
 }
