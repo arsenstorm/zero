@@ -102,19 +102,21 @@ export function ModelSelector({
   const trigger = {
     "aria-label": pending ? "Model, from the next turn" : "Model",
     title: pending ? "From the next turn" : undefined,
-    className: `${pill} max-md:min-w-18 max-md:shrink! max-md:px-2`,
+    className: `${pill} text-ink! max-md:min-w-18 max-md:shrink! max-md:px-2`,
   };
   const face = (
     <>
-      {pending && <Icon name="clock" className="size-3" />}
       <Mark provider={current.provider} />
       {loading ? (
         <Skeleton data={null} sample="Opus 5.5" label="Loading the models" className="min-w-0">
           {(name) => <span className="truncate">{name}</span>}
         </Skeleton>
       ) : (
-        <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : "")}</span>
+        // As the Mac's chip: "Opus 5.5 · High", or advised "Opus 5.5 + Fable" (its effort then in the selector alone).
+        <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : effort ? ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}` : "")}</span>
       )}
+      {/* Kept for the next turn: the Mac's clock after the words. */}
+      {pending && <Icon name="clock" className="size-[11px]! text-muted" />}
       <Icon name="chevron-down" className="size-3.5 max-md:in-data-picks:hidden" />
     </>
   );

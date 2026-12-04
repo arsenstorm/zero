@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Composer } from "../components/Composer";
 import { InTerminal } from "../components/InTerminal";
@@ -9,7 +9,6 @@ import { IssueStrip } from "../components/IssueStrip";
 import { Notice } from "../components/Notice";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
-import { ResumeDialog } from "../components/ResumeDialog";
 import { Quoting } from "../components/MessageMenu";
 import { ModelSelector } from "../components/ModelSelector";
 import { PermissionsPick } from "../components/RunAs";
@@ -43,6 +42,9 @@ import {
 } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
+
+// Opened by a send on a paused task: loaded then.
+const ResumeDialog = lazy(() => import("../components/ResumeDialog").then((m) => ({ default: m.ResumeDialog })));
 
 // A link in a line of words: medium, on a dashed underline (as Later's).
 const goneLink = "font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4";
@@ -298,7 +300,7 @@ function TaskPage() {
         ) : null}
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
-          <div className="relative mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
+          <div className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4">
             {/* Never hidden while it drives: Stop and Hand back are the user's brake (the lead's rule). */}
             {conversation && !away && !conversation.device && (
               <BrowserStrip
@@ -348,6 +350,7 @@ function TaskPage() {
                 key={id}
                 draft={draft}
                 label="Message"
+                tight
                 placeholder={
                   lost
                     ? "Can't reach your machine. What you type stays here"
@@ -371,7 +374,11 @@ function TaskPage() {
                 {!conversation && !away && <ChipsSkeleton sample={["A model", "Auto"]} label="Loading the task's model" />}
               </Composer>
               )}
-              {asking && <ResumeDialog choose={asking} focus={() => composer.current?.focus()} />}
+              {asking && (
+                <Suspense>
+                  <ResumeDialog choose={asking} focus={() => composer.current?.focus()} />
+                </Suspense>
+              )}
             </div>
           </div>
         )}

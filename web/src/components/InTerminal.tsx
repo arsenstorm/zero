@@ -46,7 +46,7 @@ export function InTerminal({ conversation, machine }: { conversation: Conversati
   const relayed = useZero((s) => s.relayed);
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <div className="flex min-h-14 items-center gap-2.5 rounded-3xl bg-composer py-2 pr-2.5 pl-4 shadow-card">
+    <div className="flex min-h-14 items-center gap-2.5 rounded-[26px] bg-composer py-2 pr-2.5 pl-4 shadow-card">
       <Icon name="terminal" className="size-4 shrink-0 text-muted" />
       <p role={failed ? "alert" : "status"} className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}>
         {failed ?? `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : relayed ? " on Zero's machine" : ""}. Exit it there to carry on here.`}

@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import { MESSAGE_SIDE, zero } from "../lib/zero";
@@ -6,7 +6,8 @@ import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-import AddMenu from "./AddMenu";
+// The + menu, loaded as it first opens: not on the first screen.
+const AddMenu = lazy(() => import("./AddMenu"));
 import { compact, namedIn, naming, removed, shifted, tokenOf } from "../lib/tokens";
 import { keys, pressed } from "../lib/keys";
 
@@ -28,6 +29,7 @@ export function Composer({
   upload,
   session,
   disabled,
+  tight,
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
@@ -50,6 +52,8 @@ export function Composer({
   session?: string;
   // Off in place, its placeholder saying why (no line of its own: nothing moves).
   disabled?: boolean;
+  // A task page's row: its chips as tall as the + and Send (the Mac's 28 pt); New task's are roomier.
+  tight?: boolean;
 }) {
   // A draft's images each have their token in its words (one kept before the tokens gets them).
   const [text, setTextHere] = useState(() => naming(draft?.get() ?? "", draft?.images?.().length ?? 0));
@@ -87,6 +91,8 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null);
   const picks = useRef<HTMLDivElement>(null);
   const [cut, setCut] = useState<Cut>("none");
+  // More words above or below what the box shows.
+  const [edges, setEdges] = useState<Cut>("none");
   // As the row or what's in it changes size (a longer model name, a turned phone).
   useEffect(() => {
     const row = picks.current;
@@ -139,7 +145,8 @@ export function Composer({
     const el = box.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+    el.style.height = `${el.scrollHeight}px`;
+    setEdges(edgesOf(el));
   }, [text]);
 
   async function stop() {
@@ -230,10 +237,10 @@ export function Composer({
         e.preventDefault();
         attach(e.dataTransfer.files);
       }}
-      className="relative flex flex-col rounded-3xl bg-composer shadow-card"
+      className="relative flex flex-col gap-3 rounded-[26px] bg-composer p-3.5 shadow-card"
     >
       {shown.length > 0 && (
-        <ul aria-label="Attached" className="flex gap-2 overflow-x-auto px-4 pt-4">
+        <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
           {shown.map((a) => (
             <li key={a.id} className="group/tile relative size-[72px] shrink-0" title={a.error ?? a.file.name}>
               {a.file.type.startsWith("video/") ? (
@@ -285,31 +292,37 @@ export function Composer({
         autoFocus={autoFocus && !touch}
         rows={1}
         readOnly={sending && files.length > 0}
-        className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint disabled:text-faint md:text-[15px] pointer-coarse:text-base"
+        onScroll={(e) => setEdges(edgesOf(e.currentTarget))}
+        // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
+        className={`max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint disabled:text-faint md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
       />
       {problem && (
-        <p role="alert" className="px-5 pt-1 text-sm text-red">
+        <p role="alert" className="-mt-2 text-sm text-red">
           {problem}
         </p>
       )}
-      <div className="flex items-center gap-2 px-3 pt-1 pb-3">
+      <div className="flex items-center gap-1.5">
         {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
         <div
           ref={picks}
           data-picks
           onScroll={(e) => setCut(cutOf(e.currentTarget))}
-          className={`flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
+          data-tight={tight || undefined}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 max-md:gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
         >
           <Popover open={adding} onOpenChange={setAdding}>
             <PopoverTrigger
               aria-label="Add"
+              title="Add files, folders or a scratchpad"
               disabled={disabled}
-              className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:before:-inset-2"
+              className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover data-popup-open:bg-hover md:size-7 md:before:-inset-2"
             >
-              <Icon name="plus" className="size-[18px]" />
+              <Icon name="plus" className="size-[18px] md:size-[15px]" />
             </PopoverTrigger>
             <PopoverContent side="top" sideOffset={8} className="p-1.5">
-              <AddMenu session={session} images={upload ? () => (setAdding(false), picker.current?.click()) : undefined} insert={insert} />
+              <Suspense>
+                <AddMenu session={session} images={upload ? () => (setAdding(false), picker.current?.click()) : undefined} insert={insert} />
+              </Suspense>
             </PopoverContent>
           </Popover>
           {upload && (
@@ -335,7 +348,7 @@ export function Composer({
               onClick={stop}
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
             >
-              <Icon name="media-stop" fill="glyph" className="size-3 md:size-2.5" />
+              <Icon name="media-stop" fill="glyph" className="size-3" />
             </TooltipTrigger>
             <TooltipContent>{mac ? "Stop ⌘." : "Stop Ctrl+."}</TooltipContent>
           </Tooltip>
@@ -375,6 +388,18 @@ function cutOf(row: HTMLElement): Cut {
   const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
   return start && end ? "both" : start ? "start" : end ? "end" : "none";
 }
+// The same for the words' box, top and bottom: 14 px, as the Mac's.
+const edgesOf = (el: HTMLElement): Cut => {
+  const start = el.scrollTop > 1;
+  const end = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+  return start && end ? "both" : start ? "start" : end ? "end" : "none";
+};
+const edgeFades: Record<Cut, string> = {
+  none: "",
+  start: "[mask-image:linear-gradient(to_bottom,transparent,black_14px)]",
+  end: "[mask-image:linear-gradient(to_top,transparent,black_14px)]",
+  both: "[mask-image:linear-gradient(to_bottom,transparent,black_14px,black_calc(100%-14px),transparent)]",
+};
 const fades: Record<Cut, string> = {
   none: "",
   start: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px)]",
