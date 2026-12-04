@@ -705,3 +705,34 @@ async fn a_task_drives_a_browser_while_it_has_a_tab_there() {
     chrome.call(json!({"id": "s2", "op": "browserOpenTabs", "tabs": {"s2": 1}})).await;
     assert_eq!(driving(&mut page).await, false, "its last tab closed");
 }
+
+/// What a task's browser strip shows changes only when something happens to the browsers: each such change is said
+/// once (the `browsers` notice, as `devices` has), so a page reads the list on the notice and never polls it. A call
+/// that changes nothing says nothing.
+#[test]
+fn every_change_of_the_browsers_strip_is_said_once() {
+    let browsers = zerod::browser::Browsers::open(&temp_dir("browser-changes"));
+    let said = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = said.clone();
+    browsers.on_change(Arc::new(move || _ = count.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+    let mut expected = 0;
+    let mut changes = |what: &str, change: &dyn Fn(), says: bool| {
+        change();
+        expected += usize::from(says);
+        assert_eq!(said.load(std::sync::atomic::Ordering::SeqCst), expected, "{what}");
+    };
+    let (send, _calls) = tokio::sync::mpsc::unbounded_channel();
+    changes("a browser connects", &|| _ = browsers.attach(&json!({"id": "c1", "name": "Chrome"}), send.clone()), true);
+    changes("it drives a task", &|| browsers.drive("c1", "s1"), true);
+    changes("it drives it still", &|| browsers.drive("c1", "s1"), false);
+    changes("the task's tab opens", &|| browsers.open_tabs("c1", [("s1".to_string(), 1)].into()), true);
+    changes("the same tabs said again", &|| browsers.open_tabs("c1", [("s1".to_string(), 1)].into()), false);
+    assert_eq!(browsers.strip(Some("s1"))[0]["driving"], true);
+    changes("the user takes a tab over", &|| browsers.held("s1", 7, Some("Docs".into())), true);
+    changes("and hands it back", &|| browsers.held("s1", 7, None), true);
+    changes("the user stops the task there", &|| browsers.control("s1", "stop").unwrap(), true);
+    changes("their next message lets it act again", &|| browsers.resume("s1"), true);
+    changes("a message with nothing stopped", &|| browsers.resume("s1"), false);
+    changes("the browser goes", &|| browsers.detach("c1"), true);
+    changes("one that isn't there goes", &|| browsers.detach("c1"), false);
+}

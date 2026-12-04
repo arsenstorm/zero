@@ -56,6 +56,7 @@ pub mod mesh;
 pub mod model;
 pub mod naming;
 pub mod noise;
+pub mod open_in;
 pub mod own;
 pub mod pads;
 pub mod peer;

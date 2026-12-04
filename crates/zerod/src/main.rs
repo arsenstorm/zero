@@ -293,6 +293,10 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     zerod::browser::set_up(&browsers, zerod::own::STANDALONE, own, &integrations);
     let places = Arc::new(zerod::board::Places::default());
     tokio::spawn(places.clone().follow(home.clone()));
+    // A change of the browsers is a notice, as a change of the devices is: a page reads the list then, never by a clock.
+    let notices = tokio::sync::broadcast::channel(64).0;
+    let told = notices.clone();
+    browsers.on_change(Arc::new(move || _ = told.send("browsers")));
     let zerod = zerod::server::Zerod {
         daemon: daemon.clone(),
         inbox,
@@ -304,7 +308,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
         browsers,
         desktop: Default::default(),
         places,
-        notices: tokio::sync::broadcast::channel(64).0,
+        notices,
         peers,
         mesh,
     };

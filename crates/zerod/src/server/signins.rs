@@ -228,11 +228,22 @@ fn list(daemon: &Daemon) -> Value {
     let last = daemon.signins.last_turns();
     let last_turn: serde_json::Map<String, Value> =
         list.iter().filter_map(|s| last.get(&s.id).map(|at| (s.id.clone(), json!(at)))).collect();
-    let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures()});
+    let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures(), "found": clis_found()});
     if crate::seatbelt::on() {
         listed["keychainOpen"] = keychain_open(daemon, &list);
     }
     listed
+}
+
+/// Each provider's CLI, whether it is on this machine: on the PATH the user's login shell gives, where a task's start
+/// finds it. ponytail: asked of the disk at each `signIns` (three stats a folder); a CLI installed since shows at once.
+pub fn clis_found() -> Value {
+    let path = crate::adapter::login_path();
+    json!({
+        "claude": crate::adapter::found_on(path, "claude"),
+        "codex": crate::adapter::found_on(path, "codex"),
+        "opencode": crate::adapter::found_on(path, "opencode"),
+    })
 }
 
 /// The standalone's Claude accounts whose tasks still reach the Keychain (seatbelt.rs), by id, and the user's own ~/.claude

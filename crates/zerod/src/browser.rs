@@ -242,7 +242,12 @@ pub struct Browsers {
     gate: Mutex<Option<Gate>>,
     /// The standalone's: each task kept on its browser (`pin`). Unset, the app's way: the first connected for the rest.
     pinned: Mutex<Option<Pinned>>,
+    /// Told whenever what `strip` answers may have changed (`on_change`): zerod's `browsers` notice.
+    changed: std::sync::OnceLock<Changed>,
 }
+
+/// What is told of a change of the browsers (a browser came or went, a task's tabs, a stop, a take-over, a pick).
+pub type Changed = Arc<dyn Fn() + Send + Sync>;
 
 /// A paired browser's name by its device key; none once the device is removed.
 pub type Names = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -322,7 +327,20 @@ impl Browsers {
             compared: Mutex::default(),
             gate: Mutex::new(None),
             pinned: Mutex::new(None),
+            changed: Default::default(),
         })
+    }
+
+    /// Who hears each change of what the strip shows, so a page reads it then and never polls. Set once. It may be
+    /// called with the browsers' state held (a task's pick): it must not call back into Browsers.
+    pub fn on_change(&self, changed: Changed) {
+        let _ = self.changed.set(changed);
+    }
+
+    fn changed(&self, really: bool) {
+        if really && let Some(changed) = self.changed.get() {
+            changed()
+        }
     }
 
     /// The standalone's way from now on: a task keeps the browser of its first call (or of browser_select, or its lead's),
@@ -337,7 +355,8 @@ impl Browsers {
 
     /// A session's pick, kept; to the file too in the standalone. ponytail: the whole file each time, a few hundred bytes.
     fn choose(&self, state: &mut State, session: &str, id: &str) {
-        state.chosen.insert(session.to_string(), id.to_string());
+        let picked = state.chosen.insert(session.to_string(), id.to_string()).as_deref() != Some(id);
+        self.changed(picked);
         if let Some(pinned) = self.pinned.lock().unwrap().as_ref() {
             let _ = std::fs::write(&pinned.file, serde_json::to_vec(&state.chosen).unwrap_or_default());
         }
@@ -668,12 +687,15 @@ impl Browsers {
             firefox.set_extension(Some(send.clone()))
         }
         state.browsers.push(Browser { id: id.clone(), name, version, send });
+        drop(state);
+        self.changed(true);
         id
     }
 
     /// Browser `id` drives `session` from now on: its Stop may interrupt it.
     pub fn drive(&self, id: &str, session: &str) {
-        self.state.lock().unwrap().driven.insert((id.into(), session.into()));
+        let new = self.state.lock().unwrap().driven.insert((id.into(), session.into()));
+        self.changed(new);
     }
 
     pub fn drives(&self, id: &str, session: &str) -> bool {
@@ -682,12 +704,14 @@ impl Browsers {
 
     /// Browser `id`'s tabs open by session, as it says them now (attach, a tab opened or closed).
     pub fn open_tabs(&self, id: &str, tabs: HashMap<String, u64>) {
-        self.state.lock().unwrap().tabs.insert(id.to_string(), tabs);
+        let new = self.state.lock().unwrap().tabs.insert(id.to_string(), tabs.clone()) != Some(tabs);
+        self.changed(new);
     }
 
     /// The user pressed Stop for `session` in a browser: it acts for it again after their own next message (`resume`).
     pub fn stop(&self, session: &str) {
-        self.state.lock().unwrap().stopped.insert(session.to_string());
+        let new = self.state.lock().unwrap().stopped.insert(session.to_string());
+        self.changed(new);
     }
 
     /// The user's own message to `session` (connection.rs: Zero.app or their page or phone, never an agent): a browser
@@ -695,16 +719,21 @@ impl Browsers {
     pub fn resume(&self, session: &str) {
         if self.state.lock().unwrap().stopped.remove(session) {
             let _ = self.control(session, "resume");
+            self.changed(true);
         }
     }
 
     /// The user took over tab `tab` of `session` (Some title), or handed it back (None): for the task page's strip.
     pub fn held(&self, session: &str, tab: i64, title: Option<String>) {
-        let mut state = self.state.lock().unwrap();
-        match title {
-            Some(title) => state.held.insert((session.to_string(), tab), title),
-            None => state.held.remove(&(session.to_string(), tab)),
+        let key = (session.to_string(), tab);
+        let was = {
+            let mut state = self.state.lock().unwrap();
+            match &title {
+                Some(title) => state.held.insert(key, title.clone()),
+                None => state.held.remove(&key),
+            }
         };
+        self.changed(was != title);
     }
 
     /// Stop, take over (`hold`), hand back (`release`) or `resume`, said to the browsers driving `session`: each keeps
@@ -717,7 +746,7 @@ impl Browsers {
         if !state.browsers.iter().any(|b| state.drives(&b.id, session)) {
             return Err("No browser is driving this task now: nothing to stop or take over".into());
         }
-        match action {
+        let new = match action {
             "stop" => state.stopped.insert(session.to_string()),
             "resume" => state.stopped.remove(session),
             _ => false,
@@ -726,6 +755,8 @@ impl Browsers {
         for browser in driving {
             let _ = browser.send.send(json!({"event": "browserControl", "session": session, "action": action}));
         }
+        drop(state);
+        self.changed(new);
         Ok(())
     }
 
@@ -754,6 +785,8 @@ impl Browsers {
         {
             firefox.set_extension(None)
         }
+        // Said to those reading the strip, once the state is whole again (below): a browser that was there went.
+        let went = state.browsers.iter().any(|b| b.id == id);
         state.browsers.retain(|b| b.id != id);
         let mut gone: Vec<String> = state.driven.iter().filter(|(browser, _)| browser == id).map(|(_, s)| s.clone()).collect();
         gone.extend(state.tabs.remove(id).into_iter().flat_map(|t| t.into_keys()));
@@ -765,6 +798,8 @@ impl Browsers {
                 let _ = waiting.send(Err("Chrome disconnected before answering".into()));
             }
         }
+        drop(state);
+        self.changed(went);
     }
 
     /// The extension's answer to a call: `{call, result}` or `{call, error}`, from the browser `from` (its id). Only the

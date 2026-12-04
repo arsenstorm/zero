@@ -950,3 +950,86 @@ async fn an_agent_on_the_socket_signs_no_account_in() {
     }
     assert!(!home.join("sign-ins").exists(), "no `claude setup-token` was started");
 }
+
+/// Whether a provider's CLI is on this machine, as zerod would find it to start a task: a file that may be run, named
+/// as the CLI, in a folder of the PATH the user's login shell gives. What the page offers to start goes by this, not
+/// by whether a list of models happens to be kept.
+#[test]
+fn a_cli_is_found_where_it_may_be_run_on_the_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_dir("signins-found");
+    let (first, second) = (home.join("a"), home.join("b"));
+    std::fs::create_dir_all(&first).unwrap();
+    std::fs::create_dir_all(&second).unwrap();
+    let path = format!("{}:{}:/nowhere/at/all", first.display(), second.display());
+    assert!(!zerod::adapter::found_on(&path, "codex"), "none there");
+    std::fs::write(second.join("codex"), "#!/bin/sh\n").unwrap();
+    assert!(!zerod::adapter::found_on(&path, "codex"), "a file that can't be run is no CLI");
+    std::fs::set_permissions(second.join("codex"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(zerod::adapter::found_on(&path, "codex"), "in a later folder of the path");
+    std::fs::create_dir_all(first.join("claude")).unwrap();
+    assert!(!zerod::adapter::found_on(&path, "claude"), "a folder of that name is no CLI");
+    assert!(!zerod::adapter::found_on("", "codex") && !zerod::adapter::found_on(&path, ""));
+    // And the signIns answer says it of each provider.
+    let found = zerod::server::clis_found();
+    for cli in ["claude", "codex", "opencode"] {
+        assert!(found[cli].is_boolean(), "{found}");
+    }
+}
+
+/// "Open in": a task's folder opens in Finder, the terminal app and the editors installed on this machine, Xcode only
+/// for a folder it opens; and only an app that was offered is ever run, by its bundle id, with no shell between.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_folder_opens_in_the_apps_found_here_and_no_other() {
+    let home = temp_dir("open-in");
+    let (apps, folder) = (home.join("Applications"), home.join("a project"));
+    for app in ["Zed.app", "Xcode.app", "Something Else.app"] {
+        std::fs::create_dir_all(apps.join(app)).unwrap();
+    }
+    std::fs::create_dir_all(&folder).unwrap();
+    let apps = [apps];
+    let ids = |folder: &std::path::Path| -> Vec<String> {
+        zerod::open_in::targets(folder, &apps).iter().map(|t| t["id"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(ids(&folder), ["finder", "dev.zed.Zed", "terminal"], "Xcode opens nothing here");
+    let path = folder.to_str().unwrap();
+    // Shown in Finder, not opened: a folder that is an app bundle (a task can make its own one) would be launched.
+    assert_eq!(zerod::open_in::command(&folder, "finder", &apps).unwrap(), ["/usr/bin/open", "-R", path]);
+    assert!(zerod::open_in::command(std::path::Path::new("."), "finder", &apps).is_err(), "a folder by no whole path");
+    assert_eq!(zerod::open_in::command(&folder, "dev.zed.Zed", &apps).unwrap(), ["/usr/bin/open", "-b", "dev.zed.Zed", path]);
+    assert_eq!(zerod::open_in::command(&folder, "terminal", &apps).unwrap(), ["/usr/bin/open", "-a", "Terminal", path]);
+    for other in ["com.microsoft.VSCode", "com.apple.dt.Xcode", "-a", "/bin/sh", ""] {
+        assert!(zerod::open_in::command(&folder, other, &apps).is_err(), "{other:?} was never offered");
+    }
+    std::fs::write(folder.join("Package.swift"), "").unwrap();
+    assert_eq!(ids(&folder), ["finder", "dev.zed.Zed", "com.apple.dt.Xcode", "terminal"]);
+    let package = folder.join("Package.swift");
+    assert_eq!(
+        zerod::open_in::command(&folder, "com.apple.dt.Xcode", &apps).unwrap(),
+        ["/usr/bin/open", "-b", "com.apple.dt.Xcode", package.to_str().unwrap()]
+    );
+    assert!(zerod::open_in::command(&home.join("gone"), "finder", &apps).is_err(), "a folder that isn't there");
+}
+
+/// "Copy branch name" copies the branch the task's folder is on now, not the one it began on.
+#[tokio::test]
+async fn a_tasks_branch_is_the_one_its_folder_is_on_now() {
+    let home = temp_dir("branch-now");
+    let repo = home.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git").args(args).current_dir(&repo).output().unwrap().status.success(), "{args:?}")
+    };
+    git(&["init", "-q", "-b", "main"]);
+    let runtime: zerod::daemon::Runtime = Arc::new(|_, _, _| Ok(zerod::session::Transport::new(tokio::io::empty(), tokio::io::sink())));
+    let daemon = zerod::daemon::Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let options = |cwd: &std::path::Path| zerod::daemon::Options { cwd: Some(cwd.to_str().unwrap().into()), ..Default::default() };
+    let id = daemon.start(Provider::Claude, "go", options(&repo)).unwrap();
+    assert_eq!(daemon.branch_now(&id).unwrap().as_deref(), Some("main"));
+    git(&["checkout", "-q", "-b", "fix/the-thing"]);
+    assert_eq!(daemon.branch_now(&id).unwrap().as_deref(), Some("fix/the-thing"), "where it is now");
+    let outside = daemon.start(Provider::Claude, "go", options(&home)).unwrap();
+    assert_eq!(daemon.branch_now(&outside).unwrap(), None, "no repository, no branch");
+    assert!(daemon.branch_now("no-such-task").is_err());
+}

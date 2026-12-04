@@ -286,6 +286,16 @@ pub fn on_login_path(args: &[&str]) -> Vec<String> {
     ["/usr/bin/env".to_string(), format!("PATH={}", login_path())].into_iter().chain(args.iter().map(|s| s.to_string())).collect()
 }
 
+/// Whether `name` is a program in a folder of `path`: a file the user may run, as a shell would find it.
+pub fn found_on(path: &str, name: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    !name.is_empty()
+        && path.split(':').filter(|folder| !folder.is_empty()).any(|folder| {
+            std::fs::metadata(std::path::Path::new(folder).join(name))
+                .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+        })
+}
+
 /// The PATH the user's login shell gives, read once.
 pub fn login_path() -> &'static str {
     static PATH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {

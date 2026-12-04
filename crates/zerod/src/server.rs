@@ -28,7 +28,7 @@ use crate::model::{Permissions, Provider};
 
 pub(crate) use connection::{next_connection, serve_browser, serve_device};
 pub use connection::{serve, serve_agents};
-pub use signins::{follow_usage, name_accounts};
+pub use signins::{clis_found, follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;
 
@@ -344,6 +344,7 @@ pub type Peers = Arc<dyn Fn(Option<[u32; 8]>) -> bool + Send + Sync>;
 /// other process they're refused, so an agent can't approve itself or let itself write.
 pub(crate) const APP_ONLY: &[&str] = &[
     "padPurge",
+    "openIn",
     "choose",
     "setParent",
     "setCwd",
@@ -734,6 +735,19 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "stopCommand" => sessions::properties(zerod, request).await,
         "hello" | "selfCheck" | "list" | "get" | "workers" | "result" | "wait" | "usage" | "board" | "recent" | "items" | "window"
         | "outline" | "anchor" => sessions::reads(zerod, request).await,
+        // "Open in": the apps a task's folder opens in on this machine, and opening it in one (open_in.rs).
+        "openTargets" | "openIn" => {
+            let folder = std::path::PathBuf::from(zerod.daemon.get(&request.session()?).ok_or("No such task")?.cwd);
+            let apps = crate::open_in::app_folders(&crate::projects::user_home());
+            if request.op == "openTargets" {
+                return Ok(json!(crate::open_in::targets(&folder, &apps)));
+            }
+            let argv = crate::open_in::command(&folder, request.name.as_deref().ok_or("Open it in which app?")?, &apps)?;
+            let opened = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map_err(|e| format!("Couldn't open it: {e}"))?;
+            if opened.success() { Ok(Value::Null) } else { Err("The app didn't open it".into()) }
+        }
+        // The branch a task's folder is on now (it may have moved since the task began); none off a repository.
+        "branchNow" => Ok(json!({"branch": zerod.daemon.branch_now(&request.session()?)?})),
         "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
         "memory" => Ok(json!(crate::memory::shortage())),
         "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),
