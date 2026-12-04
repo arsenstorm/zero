@@ -21,6 +21,7 @@ import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { shownState, taskGone } from "../lib/board";
 import { workerState } from "../lib/sidebar";
+import { agents, startable } from "../lib/agents";
 import { forTask, type Kept } from "../lib/kept";
 import { sentOn, taskDraft } from "../lib/message";
 import { branched } from "../lib/rewind";
@@ -380,7 +381,6 @@ function TaskPage() {
 }
 
 // The agents a task can move to, conversation and all (the Mac's `takeOver`): they read Zero's record natively.
-const agents = ["claude", "codex", "opencode"];
 const takeOver = ["claude", "codex"];
 
 // Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so. Its
@@ -402,6 +402,13 @@ function RunAs({
   const model = next?.model ?? (next?.provider === undefined ? c.model : undefined);
   const effort = next?.effort ?? (next?.provider === undefined && next?.model === undefined ? c.effort : undefined);
   const permissions = next?.permissions ?? c.permissions ?? "auto";
+  // Its own agent, and those of the take-over agents this machine can start (lib/agents.ts): none other, no other group.
+  const ready = useZero((s) => s.status === "ready");
+  useEffect(() => {
+    if (ready) for (const p of takeOver) zero.models(p);
+  }, [ready]);
+  const can = useZero((s) => startable(s).join());
+  const offered = agents.filter((p) => p === c.provider || (takeOver.includes(p) && can.split(",").includes(p)));
   // Kept for the next turn while one runs ("" kept is none).
   const advisor = next?.advisor ?? c.advisor ?? "";
   const said = (e: unknown) => failed(`Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`);
@@ -413,7 +420,7 @@ function RunAs({
   return (
     <>
       <ModelSelector
-        providers={agents.filter((p) => p === c.provider || takeOver.includes(p))}
+        providers={offered}
         provider={provider}
         model={model}
         effort={effort}

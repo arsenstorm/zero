@@ -823,14 +823,16 @@ const projects = [
 ];
 
 type Account = { id: string; cli: string; kind: string; label: string; plan?: string; variable?: string; pending?: boolean };
-const accounts: Account[] = [
+// MOCK_AGENTS=claude: a machine with only those agents set up (their CLI found, an account); unset, all three.
+const setUp = (cli: string) => !process.env.MOCK_AGENTS || process.env.MOCK_AGENTS.split(",").includes(cli);
+const accounts: Account[] = ([
   { id: "c-work", cli: "claude", kind: "claudeHome", label: "you@work.example", plan: "max" },
   { id: "c-home", cli: "claude", kind: "token", label: "you@home.example", plan: "pro" },
   { id: "x-team", cli: "codex", kind: "codexHome", label: "team@chatgpt.example", plan: "plus" },
   { id: "x-new", cli: "codex", kind: "codexHome", label: "Codex", pending: true },
   // New task offers an agent only with an account: one for each, so every agent's models can be picked.
   { id: "o-go", cli: "opencode", kind: "apiKey", label: "OpenCode Go", variable: "OPENCODE_API_KEY" },
-];
+] as Account[]).filter((a) => setUp(a.cli));
 const defaults: Record<string, string> = { claude: "c-work" };
 // Their usage as their CLIs last said it (model.rs Usage, Unix seconds): the default near its week's limit, the other at
 // its 5-hour one; when a turn last ended on each; the models a provider refused one.
@@ -1833,7 +1835,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     { value: "haiku", displayName: "Haiku 5.5", description: "Fastest", supportedEffortLevels: [] },
   ],
   agentModels: (_ws, r) =>
-    r.provider === "codex"
+    !setUp(r.provider)
+      ? []
+      : r.provider === "codex"
       ? [{ id: "gpt-6.1", name: "GPT-6.1", levels: ["low", "medium", "high"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })), defaultLevel: "medium" }]
       : [
           { id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" },
