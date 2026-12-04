@@ -118,6 +118,11 @@ async fn main() {
             Err(error) => eprintln!("zerod: couldn't write its agents' environment: {error}"),
         }
     }
+    // From here this zerod runs its Claude tasks under profiles, set up or not: one it can't write is a refusal to
+    // start the task, never a start with no limits (seatbelt::under).
+    if zerod::seatbelt::on() {
+        zerod::seatbelt::arm()
+    }
     let daemon = open_daemon(&args);
     let inbox = open_inbox(&daemon, &args);
     keep_liveness(&inbox);

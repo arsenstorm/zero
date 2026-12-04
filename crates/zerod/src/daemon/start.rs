@@ -509,7 +509,7 @@ impl Daemon {
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
             // And one whose profile can't be written doesn't start: never with no limits in its place.
-            crate::seatbelt::under(true, crate::seatbelt::profile_for(conversation.permissions))?;
+            crate::seatbelt::under(crate::seatbelt::armed(), crate::seatbelt::profile_for(conversation.permissions))?;
         }
         let env = match signin {
             Some(signin) => self.signins.task_environment(&signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,

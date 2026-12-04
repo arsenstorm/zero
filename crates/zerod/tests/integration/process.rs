@@ -155,6 +155,11 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
     let under = zerod::seatbelt::under;
     assert_eq!(under(true, Some(profile.into())), Ok(Some(profile.into())));
     assert_eq!(under(false, None), Ok(None), "a build with no profiles runs as before");
+    // "Has profiles" is this daemon's own word (the real one says it as it starts, or a folder was set up for them),
+    // not the build's: a daemon that set none up, as a test's, runs as before and refuses nothing.
+    if zerod::own::agent_env_file().is_none() {
+        assert!(!zerod::seatbelt::armed(), "a daemon that never set profiles up was taken to have them");
+    }
     let refused = under(true, None).unwrap_err();
     assert!(refused.contains("couldn't write this task's profile") && refused.contains("try again"), "{refused}");
     let plain = zerod::process::shell_command("cat ~/.zero/code", None);

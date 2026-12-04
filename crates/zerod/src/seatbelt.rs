@@ -246,7 +246,7 @@ pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
 /// A standalone Claude agent's command: under a profile written beside the standalone, made fresh for its web port. Any other
 /// build's, or where the profile can't be written, as before.
 pub fn login_shell(args: &[&str], permissions: Permissions) -> Vec<String> {
-    match under(on(), standalone_profile(permissions)) {
+    match under(armed(), standalone_profile(permissions)) {
         Ok(Some(file)) => wrapped(&file, args),
         Ok(None) => crate::adapter::login_shell(args),
         // Never with no limits where there should be some: a command that only says why (a start is refused before
@@ -294,6 +294,22 @@ pub fn keychain_check(signin: Option<&crate::signins::SignIn>, refused: bool) ->
 /// Whether this zerod starts its Claude agents under the profile: the standalone on macOS, unless `ZERO_NO_SEATBELT` is set.
 pub fn on() -> bool {
     crate::own::STANDALONE && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
+}
+
+static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// This zerod runs its Claude tasks under profiles from now on: said once by the real standalone as it starts
+/// (main.rs), whether or not its folder could be set up. After it, a profile that can't be written is a refusal.
+pub fn arm() {
+    ARMED.store(true, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Whether this zerod runs its Claude tasks under profiles: armed (the real one), or given the folder its profiles
+/// are written beside (`own::set_agent_env`: a check's daemon that set itself up as the real one does). Not `on()`
+/// alone, which says only that this build can: a daemon that never set a folder up (a test's) has no profile to
+/// write and none to miss.
+pub fn armed() -> bool {
+    on() && (ARMED.load(std::sync::atomic::Ordering::SeqCst) || crate::own::agent_env_file().is_some())
 }
 
 /// The profile's file for a task with `permissions`, written fresh; none where this zerod starts no agent under one.

@@ -73,11 +73,12 @@ pub fn shell_command(command: &str, profile: Option<&Path>) -> Vec<String> {
 /// a task names would otherwise read and do what the task may not.
 pub async fn run(command: &str, cwd: &Path, id: &str, limits: Option<crate::model::Permissions>) -> (Option<i32>, String) {
     // Within the task's limits or not at all: a profile that can't be written refuses the command.
-    let profile = match limits.map(|permissions| crate::seatbelt::under(crate::seatbelt::on(), crate::seatbelt::profile_for(permissions))) {
-        Some(Err(why)) => return (None, format!("refused: {why}")),
-        Some(Ok(profile)) => profile,
-        None => None,
-    };
+    let profile =
+        match limits.map(|permissions| crate::seatbelt::under(crate::seatbelt::armed(), crate::seatbelt::profile_for(permissions))) {
+            Some(Err(why)) => return (None, format!("refused: {why}")),
+            Some(Ok(profile)) => profile,
+            None => None,
+        };
     let argv = shell_command(command, profile.as_deref());
     let mut shell = Command::new(&argv[0]);
     shell
