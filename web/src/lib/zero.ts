@@ -20,7 +20,7 @@ export type Provider = "codex" | "claude" | "opencode" | (string & {});
 export type SessionStatus = "starting" | "idle" | "working" | "waiting" | "offline" | "failed";
 
 export type ItemKind =
-  | { type: "user"; text: string; images?: string[]; sent?: string }
+  | { type: "user"; text: string; images?: string[]; sent?: string; delivery?: Delivery }
   | { type: "agent"; text: string; finalAnswer: boolean }
   | { type: "reasoning"; text: string }
   | { type: "plan"; text: string }
@@ -29,6 +29,19 @@ export type ItemKind =
   | { type: "tool"; name: string; detail: string }
   | { type: "notice"; text: string; error: boolean }
   | { type: "table"; title: string; columns: string[]; rows: string[][] };
+
+// A message of the user's on its way to the model (model.rs Delivery), each in ms: written to the CLI; received, when
+// the CLI said the model has it; lost, when the process ended first.
+export type Delivery = { written: number; received?: number; lost?: number };
+// The current error, by kind, and what Zero does next (model.rs Failure).
+export type Failure = { kind: "limit" | "signIn" | "network" | "model" | "other"; message: string; again?: string };
+// The limits the CLI last reported for the task's account (model.rs Usage; Unix seconds).
+export type TaskUsage = {
+  limited: boolean;
+  resetsAt?: number | null;
+  windows: { name: string; used: number; resetsAt?: number | null; readAt?: number; model?: string }[];
+  noLimits?: boolean;
+};
 
 export type Item = { id: string; turn?: string | null; kind: ItemKind; status: "running" | "done" | "failed" | "declined"; at?: number | null };
 
@@ -52,6 +65,11 @@ export type Conversation = {
   status: SessionStatus;
   items: Item[];
   approvals: Approval[];
+  // Its account's limits, the current error, why it looks stuck and the running command that has it so (its item).
+  usage?: TaskUsage | null;
+  failure?: Failure | null;
+  stalled?: string | null;
+  stuck?: string | null;
   // The issues it drives, a row each, as its agent keeps them (`zero issue`).
   issues?: Issue[];
   // Its ticket, where it runs by name, the branch its folder was on at start, what its agent says of it (`zero attr`).
@@ -1527,8 +1545,14 @@ class Zero {
 }
 
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.
-function apply(c: Conversation, change: Record<string, any>): Conversation {
+export function apply(c: Conversation, change: Record<string, any>): Conversation {
   switch (change.type) {
+    case "usage":
+      return { ...c, usage: change.usage };
+    case "failed":
+      return { ...c, failure: change.failure ?? null };
+    case "stalled":
+      return { ...c, stalled: change.reason ?? null, stuck: change.command ?? null };
     case "title":
       return { ...c, title: change.title };
     case "named":

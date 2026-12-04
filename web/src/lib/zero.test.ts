@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { backoff, type BoardRow, inInbox, linkLost, markWaits, sessionId, shortId, showsRun, workspaceId, zero } from "./zero";
+import { apply, backoff, type BoardRow, inInbox, linkLost, markWaits, sessionId, shortId, showsRun, workspaceId, zero } from "./zero";
 
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
@@ -483,4 +483,18 @@ test("a run that ended leaves the dock and the inbox at once, however it ended",
   expect(showsRun(run("pending"), ["r1"])).toBe(true);
   for (const status of [undefined, "stopped", "timeout", "lost"]) expect(inInbox(run("answered", status), ["r1"])).toBe(false);
   expect(inInbox(run("declined"), ["r1"])).toBe(false);
+});
+
+// model.rs Change: `failed { failure }`, `usage { usage }`, `stalled { reason, command? }`.
+test("a task's failure, usage and stall follow zerod's changes", () => {
+  const c = { id: "s1", provider: "claude", cwd: "/", status: "idle", items: [], approvals: [], seq: 0 } as never;
+  const failure = { kind: "limit", message: "You hit your limit", again: "Zero carries it on at 5:00 PM." };
+  expect(apply(c, { type: "failed", failure }).failure).toEqual(failure as never);
+  expect(apply(apply(c, { type: "failed", failure }), { type: "failed", failure: null }).failure).toBeNull();
+  const usage = { limited: true, resetsAt: 1_800_000_000, windows: [{ name: "5 hours", used: 1, resetsAt: 1_800_000_000 }] };
+  expect(apply(c, { type: "usage", usage }).usage).toEqual(usage);
+  const stalled = apply(c, { type: "stalled", reason: "A command has run for 20 minutes.", command: "c1" });
+  expect([stalled.stalled, stalled.stuck]).toEqual(["A command has run for 20 minutes.", "c1"]);
+  const over = apply(stalled, { type: "stalled", reason: null });
+  expect([over.stalled, over.stuck]).toEqual([null, null]);
 });
