@@ -1,0 +1,2811 @@
+import { useRouterState } from "@tanstack/react-router";
+import {
+  createContext,
+  Fragment,
+  lazy,
+  memo,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  Suspense,
+  type UIEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import remend from "remend";
+import { ChangeStep, Folder, StatusMark } from "../files/change-step";
+import { readAhead } from "../files/diff";
+import { startable } from "../lib/agents";
+import { keys, pressed } from "../lib/keys";
+import {
+  delivered,
+  held,
+  quoted,
+  type Said,
+  type Held as Waiting,
+} from "../lib/message";
+import { providerName, readable } from "../lib/models";
+import { looking } from "../lib/notify";
+import { padHref } from "../lib/pads";
+import { pictureSize } from "../lib/picture-size";
+import { type Choice, type Rewound, yours } from "../lib/rewind";
+import {
+  type AskNotice,
+  askNotice,
+  askOf,
+  askState,
+  type Block,
+  blocks,
+  type Cell,
+  carryOns,
+  commandLine,
+  followed as followedEvents,
+  givenRows,
+  health,
+  heldHeight,
+  isAdvisor,
+  labelled,
+  lasted,
+  liveFloor,
+  moved,
+  notices,
+  quietWords,
+  type Row,
+  rightToLeft,
+  rows,
+  stepWords,
+  tableCell,
+  took,
+  toolArgs,
+  toolDetail,
+  toolLink,
+  unanswered,
+  kept as windowOf,
+  worker,
+  zeroStep,
+} from "../lib/timeline";
+import { tokened } from "../lib/token-links";
+import { kindOf, nameOf, typeOf } from "../lib/tokens";
+import { withKeys } from "../lib/with-keys";
+import { from, spoken, stamp, toolName } from "../lib/words";
+import {
+  type Ask,
+  askTask,
+  type BoardState,
+  errorText,
+  type Conversation as Held,
+  type Item,
+  MESSAGE_SIDE,
+  type Sending,
+  taskName,
+  useZero,
+  zero,
+} from "../lib/zero";
+import { FileTile } from "./file-tile";
+import { MessageActions, MessageRowMenu, Quoting } from "./message-menu";
+import { MessageRail } from "./message-rail";
+import { Linked, Prose } from "./prose";
+import { StatePill } from "./state-icon";
+import { Anchor } from "./ui/anchor";
+import { Icon, type IconName } from "./ui/icon";
+import { hit } from "./ui/look";
+
+const SLUG = /^[\w-]+$/u;
+const TRAILING_COLON = /:$/u;
+const TRAILING_NEWLINES = /\n+$/u;
+const ZERO_RUN_ASK_APPROVE = /\bzero (?<command>run|ask|approve)\b/u;
+const TRAILING_NEWLINE = /\n$/u;
+
+// Another Mac's task: that Mac's key, which its pictures are fetched from.
+const Machine = createContext<string | null | undefined>(undefined);
+// The task, as its rows need it: the same object while these stay, so a reply streaming in redraws only its own row.
+type Task = Pick<Held, "id" | "provider" | "advisor">;
+const Turn = createContext<Task | null>(null);
+// The user's messages that wait in the CLI's queue (Queued), and the one whose turn failed: few, and the same object
+// while they stay.
+interface Waits {
+  failed: ReturnType<typeof unanswered>;
+  waiting: Record<string, Waiting>;
+}
+const Waits = createContext<Waits>({ waiting: {}, failed: null });
+// Going back to a message of yours: the one picked (its bar under it) and how to pick one.
+const Rewinding = createContext<((id: string) => void) | null>(null);
+// What its CLI said of each message of the user's the model has, or never got (lib/message `delivered`).
+const Deliveries = createContext<Record<string, Said[]>>({});
+// The conversation's last message, the user's or an answer: its time always shows, the others' on hover.
+const Last = createContext<string | undefined>(undefined);
+const RewindBar = lazy(() => import("./rewind"));
+// What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
+export interface Rewinds {
+  branched: (back: Rewound) => void;
+  cancelled: () => void;
+  rewound: (back: Rewound, choice: Choice) => void;
+}
+
+// `endRoom`: room kept under the last row, for what's docked over the page's end. `onBelow`: told how far the view's
+// foot is above the content's end as the page scrolls or its view changes (0 at the end).
+export function Conversation({
+  conversation,
+  sending,
+  rewinds,
+  endRoom = 0,
+  onBelow,
+}: {
+  conversation: Held;
+  sending: Sending[];
+  rewinds?: Rewinds;
+  endRoom?: number;
+  onBelow?: (px: number) => void;
+}) {
+  // A turn stopped on an approval is still its turn.
+  const working =
+    conversation.status === "working" || conversation.status === "waiting";
+  // Its agent still getting ready, or woken by a message just sent: said so, rather than an empty page.
+  const starting =
+    conversation.status === "starting" ||
+    (conversation.status === "offline" && sending.length > 0);
+  // Answers whose words began under their turn's heading, alone in its live work: they keep that heading ("Thought
+  // for…") as the turn ends (gone, the answer moved up by its height).
+  const began = useRef(new Set<string>());
+  const made = useMemo(() => {
+    const all = blocks(conversation.items, working);
+    for (const b of all) {
+      if (
+        b.type === "work" &&
+        b.live &&
+        b.items.length === 1 &&
+        b.items[0].kind.type === "agent"
+      ) {
+        began.current.add(b.items[0].id);
+      }
+    }
+    return all.flatMap((b, n): Block[] => {
+      const asked = all[n - 1];
+      if (
+        b.type !== "answer" ||
+        !began.current.has(b.item.id) ||
+        asked?.type !== "user"
+      ) {
+        return [b];
+      }
+      return [
+        {
+          type: "work",
+          id: `work-${b.item.id}`,
+          items: [],
+          start: asked.item.at ?? undefined,
+          end: b.item.at ?? undefined,
+          live: false,
+        },
+        b,
+      ];
+    });
+  }, [conversation.items, working]);
+  const shown = useMemo(() => rows(made), [made]);
+  const lastId = lastMessageId(made, sending);
+  // The last message of anyone's: the turns before it fold.
+  const lastUser = shown.findLastIndex(
+    (r) => r.type === "block" && r.block.type === "user"
+  );
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  // Each the same object while what it holds is the same (as text): the rows that read it redraw only when it changes.
+  const deliveries = useSame(delivered(conversation.items));
+  const waits = useSame<Waits>({
+    waiting: Object.fromEntries(
+      conversation.items
+        .flatMap((i) =>
+          i.kind.type === "user" && i.kind.delivery
+            ? [[i.id, held(i, conversation.items)]]
+            : []
+        )
+        .filter(([, w]) => w)
+    ),
+    failed: unanswered(conversation),
+  });
+  const task = useMemo<Task>(
+    () => ({
+      id: conversation.id,
+      provider: conversation.provider,
+      advisor: conversation.advisor,
+    }),
+    [conversation.id, conversation.provider, conversation.advisor]
+  );
+  // Well above the end: a way back down.
+  const [away, setAway] = useState(false);
+  // Come from an ask's About (AskCard gives the ask in the link's state): until the way back is taken.
+  const fromAsk = useRouterState({
+    select: (s) => (s.location.state as { ask?: string } | undefined)?.ask,
+  });
+  const [left, setLeft] = useState<string | null>(null);
+  const back = !!fromAsk && fromAsk !== left;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [choice, setChoice] = useState<Choice>("both");
+  const mine = yours(conversation.items).map((i) => i.id);
+  // Gone (rewound, or another task opened): nothing picked.
+  const rewinding = picked && mine.includes(picked) ? picked : null;
+  // Esc, then Esc again within half a second: back to your latest message (↑↓ then move to the others).
+  const latest = mine.at(-1);
+  const can = !!rewinds;
+  useEffect(() => {
+    if (!can || rewinding) {
+      return;
+    }
+    let last = 0;
+    const key = (e: KeyboardEvent) => {
+      if (
+        !pressed(e, keys.rewind.chord) ||
+        document.querySelector("[data-popup-open]")
+      ) {
+        return;
+      }
+      if (Date.now() - last < 500 && latest) {
+        last = 0;
+        setPicked(latest);
+      } else {
+        last = Date.now();
+      }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [can, rewinding, latest]);
+  // Esc within the take-back window takes the last answer back, before rewind sees the key.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        !pressed(e, keys.takeBack.chord) ||
+        document.querySelector("[data-popup-open]") ||
+        !zero.takeBack()
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, []);
+  const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
+  // Held as a window that doesn't reach the end: newer pages read as the page nears its foot.
+  const later = useZero((s) => s.newer[conversation.id] ?? 0);
+  const windowed = useRef(later);
+  windowed.current = later;
+  const [earlierError, setEarlierError] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  // As rows go in or out above (an older page, turns far above let go): a row in view and where it was, put back
+  // there until the frame is drawn.
+  const kept = useRef<{ row: Element; top: number } | null>(null);
+  // Reads only refs: one function for the page's life.
+  const hold = useCallback(() => {
+    const el = scroller.current;
+    // Not the line at the top that pages come in under: it stays first.
+    const view = el?.getBoundingClientRect().top ?? 0;
+    const row = [...(page.current?.children ?? [])].find(
+      (r) => r !== top.current && r.getBoundingClientRect().bottom > view
+    );
+    if (!row) {
+      return;
+    }
+    kept.current = { row, top: row.getBoundingClientRect().top };
+    requestAnimationFrame(() => {
+      kept.current = null;
+    });
+  }, []);
+
+  // An older page put in above what's read leaves it where it was; otherwise the end is kept in view while the
+  // reply streams, unless the user scrolled up to read.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) {
+      return;
+    }
+    if (kept.current?.row.isConnected) {
+      el.scrollTop +=
+        kept.current.row.getBoundingClientRect().top - kept.current.top;
+    } else if (pinned.current && !later) {
+      el.scrollTop = el.scrollHeight;
+    }
+  });
+
+  // Past the window's turns: those far from the view let go (read again on the way back to them). Pinned at the end,
+  // the oldest; reading, those on the side of the page the view is further from. Never while a page comes in.
+  const { items } = conversation;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) {
+      return;
+    }
+    const end =
+      (pinned.current && !later) ||
+      el.scrollTop + el.clientHeight / 2 > el.scrollHeight / 2;
+    const keep = windowOf(items, end);
+    if (!keep) {
+      return;
+    }
+    if (end) {
+      hold();
+    }
+    zero.trim(conversation.id, ...keep);
+  }, [items, later, conversation.id, hold]);
+  // Its edits' code view read once the page is idle, so the first group opened draws its diffs at once.
+  const edits = items.some((i) => i.kind.type === "fileChange");
+  useEffect(() => {
+    if (!edits) {
+      return;
+    }
+    const idle =
+      window.requestIdleCallback ??
+      ((run: () => void) => setTimeout(run, 2000));
+    idle(readAhead);
+  }, [edits]);
+  // A task's page left: it keeps only its newest page.
+  useEffect(() => () => zero.leave(conversation.id), [conversation.id]);
+
+  // Near the foot of a window, the page after: one at a time, again while the foot stays in reach.
+  useEffect(() => {
+    const el = scroller.current;
+    const mark = foot.current;
+    if (!(el && mark && later)) {
+      return;
+    }
+    let loading = false;
+    const watch = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting || loading) {
+          return;
+        }
+        loading = true;
+        await zero
+          .loadLater(conversation.id)
+          .catch((e) => setEarlierError(errorText(e)));
+        loading = false;
+        watch.unobserve(mark);
+        watch.observe(mark);
+      },
+      { root: el, rootMargin: "0px 0px 600px 0px" }
+    );
+    watch.observe(mark);
+    return () => watch.disconnect();
+  }, [conversation.id, later]);
+
+  // Near the top, the page before: one at a time, again while the top stays in reach.
+  useEffect(() => {
+    const el = scroller.current;
+    const mark = top.current;
+    if (!(el && mark && earlier) || earlierError) {
+      return;
+    }
+    let loading = false;
+    const watch = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting || loading) {
+          return;
+        }
+        loading = true;
+        setLoadingEarlier(true);
+        let failed = false;
+        try {
+          await zero.loadEarlier(conversation.id, hold);
+        } catch (e) {
+          // Refused (the link down, the task gone): said at the top, with the way to try again.
+          failed = true;
+          setEarlierError(errorText(e));
+        } finally {
+          requestAnimationFrame(() => {
+            loading = false;
+            setLoadingEarlier(false);
+            // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
+            if (!failed) {
+              watch.unobserve(mark);
+              watch.observe(mark);
+            }
+          });
+        }
+      },
+      { root: el, rootMargin: "600px 0px 0px 0px" }
+    );
+    watch.observe(mark);
+    return () => watch.disconnect();
+  }, [conversation.id, earlier, earlierError, hold]);
+  // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+  // Gone to from an ask's About (#its item): those words in the middle of the view, lit a moment, once they're here.
+  const target = useRouterState({ select: (s) => s.location.hash });
+  const reached = useRef<string | null>(null);
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    const words =
+      target && target !== reached.current
+        ? document.querySelector<HTMLElement>(`#${CSS.escape(target)}`)
+        : null;
+    // A message older than what's read (a copied link to it): its items read first, as the rail's jump does; once.
+    if (
+      target &&
+      !words &&
+      (earlier > 0 || later > 0) &&
+      asked.current !== target &&
+      SLUG.test(target)
+    ) {
+      asked.current = target;
+      zero
+        .jump(conversation.id, target)
+        .catch((e) => setEarlierError(errorText(e)));
+    }
+    if (!words) {
+      return;
+    }
+    reached.current = target;
+    pinned.current = false;
+    words.scrollIntoView({ block: "center" });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // Once the page is there: washed in over 0.2 s, held 1.4 s, gone over 0.6 s (the Mac's `lit`).
+      words.animate(
+        [
+          { backgroundColor: "transparent" },
+          { backgroundColor: "var(--selected)", offset: 0.09 },
+          { backgroundColor: "var(--selected)", offset: 0.73 },
+          { backgroundColor: "transparent" },
+        ],
+        { duration: 2200, delay: 300, easing: "ease-out" }
+      );
+    }
+  });
+  // Read: shown in front at its end, or the user's hand on the page (as the Mac's seenIfAtEnd and its activity watch).
+  const answer = conversation.items.findLast(
+    (i) => i.kind.type === "agent" && i.kind.finalAnswer
+  )?.id;
+  // A new answer shown while the page is at its end, in front.
+  useEffect(() => {
+    if (answer && pinned.current && looking()) {
+      zero.markSeen(conversation.id);
+    }
+  }, [conversation.id, answer]);
+  useEffect(() => {
+    const atEnd = () =>
+      pinned.current && looking() && zero.markSeen(conversation.id);
+    let at = 0;
+    const touched = () => {
+      if (Date.now() - at < 1000) {
+        return;
+      }
+      at = Date.now();
+      zero.markSeen(conversation.id);
+    };
+    const events = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
+    for (const e of events) {
+      document.addEventListener(e, touched, { passive: true });
+    }
+    window.addEventListener("focus", atEnd);
+    document.addEventListener("visibilitychange", atEnd);
+    return () => {
+      for (const e of events) {
+        document.removeEventListener(e, touched);
+      }
+      window.removeEventListener("focus", atEnd);
+      document.removeEventListener("visibilitychange", atEnd);
+    };
+  }, [conversation.id]);
+  // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it. Growing as
+  // what's docked under it leaves (an ask answered, a run ended), the words keep their place, as on the Mac (its
+  // `room`): the page keeps the height it had, what comes next fills that room, and it's given back once scrolled
+  // further from the end than it is tall.
+  const page = useRef<HTMLDivElement>(null);
+  const told = useRef(onBelow);
+  told.current = onBelow;
+  const room = useRef(0);
+  const floor = useRef(0);
+  const giveBack = useCallback(() => {
+    floor.current = 0;
+    room.current = 0;
+    if (page.current) {
+      page.current.style.minHeight = "";
+    }
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) {
+      return;
+    }
+    let was = el.clientHeight;
+    let win = innerHeight;
+    const keep = new ResizeObserver(() => {
+      const grew = el.clientHeight - was;
+      const at = page.current;
+      // What's docked under the page (the composer, an ask card) grew or shrank, the window's height the same: the
+      // words keep their place. The page holds room under its last row for that: it takes the room as the foot
+      // shrinks, and gives it back as the foot grows; past the room it holds, the words go up from the bottom. The
+      // room is what's really under the last row (held less natural), so nothing drifts over many lines.
+      // ponytail: a foot that changes as the window resizes moves the words with it, as before.
+      if (
+        at &&
+        grew &&
+        win === innerHeight &&
+        (pinned.current || (grew < 0 && room.current))
+      ) {
+        const holding = Number.parseFloat(at.style.minHeight) || 0;
+        at.style.minHeight = "";
+        const natural = at.offsetHeight;
+        const next = Math.max(holding, natural) + grew;
+        at.style.minHeight = next > natural ? `${next}px` : "";
+        room.current = Math.max(0, next - natural);
+      }
+      was = el.clientHeight;
+      win = innerHeight;
+      if (pinned.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+      told.current?.(
+        Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight)
+      );
+    });
+    keep.observe(el);
+    return () => keep.disconnect();
+  }, []);
+  // Read up the page, what's read stays put as the page changes size above it (a picture coming in, its placeholder
+  // shorter than it): the first row in view put back where it was, before the frame is drawn. zerod's image op gives
+  // no size to hold its room with.
+  const reading = useRef<{ row: Element; top: number } | null>(null);
+  const mark = useCallback(() => {
+    const el = scroller.current;
+    const view = el?.getBoundingClientRect().top ?? 0;
+    // The first row starting in view: one cut by the view's top may be what grows (a picture above what's read).
+    const children = [...(page.current?.children ?? [])].filter(
+      (r) => r !== top.current
+    );
+    const row =
+      children.find((r) => r.getBoundingClientRect().top >= view) ??
+      children.findLast((r) => r.getBoundingClientRect().top < view);
+    reading.current = row
+      ? { row, top: row.getBoundingClientRect().top }
+      : null;
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    const at = page.current;
+    if (!(el && at)) {
+      return;
+    }
+    const watch = new ResizeObserver(() => {
+      // As a page comes in or goes, its own row is the one kept.
+      const was =
+        kept.current ??
+        (pinned.current || lifting.current ? null : reading.current);
+      if (was?.row.isConnected) {
+        el.scrollTop += was.row.getBoundingClientRect().top - was.top;
+      }
+      mark();
+      // The page shorter with no scroll (a group closed at the top, and it fits): no way down left to show.
+      if (!lifting.current) {
+        setAway(
+          el.scrollHeight - el.scrollTop - el.clientHeight > 200 ||
+            windowed.current > 0
+        );
+      }
+    });
+    watch.observe(at);
+    return () => watch.disconnect();
+  }, [mark]);
+  // Live and at its end, the page never gets shorter (lib/timeline `liveFloor`): the words above go up as rows come,
+  // and never come back down for the frames a live line is taller than what it becomes.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const at = page.current;
+    if (!(el && at)) {
+      return;
+    }
+    const next = liveFloor(
+      floor.current,
+      at.offsetHeight,
+      working,
+      pinned.current
+    );
+    if (next === floor.current) {
+      return;
+    }
+    floor.current = next;
+    at.style.minHeight = `${next}px`;
+    // Given back once scrolled away from the end, as held room is.
+    room.current = Math.max(room.current, 40);
+    el.scrollTop = el.scrollHeight;
+  });
+  // A message just sent goes to the top of the page as it shows, 52 px under it, in one slide (the Mac's placeLift):
+  // the page takes the room for that under it, which the answer then fills; scrolled away, the room is given back.
+  const lifting = useRef(false);
+  const sent = sending.at(-1)?.id;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const message = sent
+      ? [...(el?.querySelectorAll<HTMLElement>("[data-sending]") ?? [])].at(-1)
+      : null;
+    if (!(el && page.current && message)) {
+      return;
+    }
+    // Under the pinned issue strip's closed row where the task has one (it lies over the page's top): the message's own row keeps 16 px over its bubble.
+    const strip = document.querySelector(
+      'section[aria-label="Issues"]'
+    )?.firstElementChild;
+    const under = Math.max(
+      52,
+      strip
+        ? strip.getBoundingClientRect().bottom - el.getBoundingClientRect().top
+        : 0
+    );
+    const topEdge =
+      el.scrollTop +
+      message.getBoundingClientRect().top -
+      el.getBoundingClientRect().top -
+      under;
+    // As tall as the scroll needs to bring it there: a page shorter than the view has no end to scroll to.
+    const short = topEdge + el.clientHeight - page.current.offsetHeight;
+    if (short > 0) {
+      room.current += short;
+      page.current.style.minHeight = `${topEdge + el.clientHeight}px`;
+    }
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Until the slide is over (or 1.5 s, where the browser doesn't say).
+    lifting.current = true;
+    const over = () => {
+      lifting.current = false;
+      clearTimeout(late);
+      el.removeEventListener("scrollend", over);
+    };
+    const late = setTimeout(over, 1500);
+    el.addEventListener("scrollend", over);
+    pinned.current = false;
+    el.scrollTo({ top: topEdge, behavior: still ? "auto" : "smooth" });
+    return over;
+  }, [sent]);
+  // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
+  // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
+  const hadRoom = useRef(endRoom);
+  useLayoutEffect(() => {
+    const was = hadRoom.current;
+    hadRoom.current = endRoom;
+    const el = scroller.current;
+    if (!(page.current && el) || was === endRoom) {
+      return;
+    }
+    const at = page.current;
+    const min = Number.parseFloat(at.style.minHeight) || 0;
+    at.style.minHeight = "";
+    const natural = at.offsetHeight;
+    const holding = heldHeight(min, natural, was, endRoom, pinned.current);
+    at.style.minHeight = holding ? `${holding}px` : "";
+    room.current = holding ? holding - natural : 0;
+    if (pinned.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [endRoom]);
+
+  // The rail's jump: to a message loaded, smoothly; to one not yet, a window from it in place of what's held (the
+  // Mac's Workspace.jump), and straight there.
+  const session = conversation.id;
+  const raised = !!conversation.issues?.length;
+  const go = useCallback(
+    async (id: string) => {
+      pinned.current = false;
+      const loaded = !!zero.state.conversations[session]?.items.some(
+        (i) => i.id === id
+      );
+      if (!loaded) {
+        await zero.jump(session, id);
+      }
+      requestAnimationFrame(() => {
+        const el = scroller.current;
+        const message = document.querySelector<HTMLElement>(
+          `#${CSS.escape(id)}`
+        );
+        if (!(el && message)) {
+          return;
+        }
+        const topEdge =
+          el.scrollTop +
+          message.getBoundingClientRect().top -
+          el.getBoundingClientRect().top -
+          (raised ? 84 : 24);
+        el.scrollTo({
+          top: topEdge,
+          behavior:
+            loaded && !matchMedia("(prefers-reduced-motion: reduce)").matches
+              ? "smooth"
+              : "auto",
+        });
+      });
+    },
+    [session, raised]
+  );
+  const scrolled = useCallback(
+    (e: UIEvent<HTMLDivElement>) => {
+      const el = e.currentTarget;
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+      pinned.current = below < 40 && !later;
+      mark();
+      onBelow?.(Math.max(0, below));
+      // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
+      if (lifting.current) {
+        return;
+      }
+      setAway(below > 200 || later > 0);
+      if (room.current && below >= room.current) {
+        giveBack();
+      }
+    },
+    [later, mark, onBelow, giveBack]
+  );
+  const retryEarlier = useCallback(() => setEarlierError(null), []);
+  const toEnd = useCallback(async () => {
+    const el = scroller.current;
+    if (!el) {
+      return;
+    }
+    setLeft(fromAsk ?? null);
+    // Held as a window: the newest page in its place, at its end at once.
+    if (later) {
+      await zero.toLatest(session);
+    }
+    pinned.current = true;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior:
+        later || matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+    });
+  }, [fromAsk, later, session]);
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        // Its top fades under the bar over 28 px: there's more above. The scrollbar's room is kept on both sides, so
+        // the column never moves as the page starts to scroll, and stays centred over the composer.
+        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none]"
+        onScroll={scrolled}
+        ref={scroller}
+      >
+        {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
+        <div
+          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-5"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
+          ref={page}
+          style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
+        >
+          {earlier > 0 ? (
+            <Earlier
+              error={earlierError}
+              loading={loadingEarlier}
+              onRetry={retryEarlier}
+              ref={top}
+            />
+          ) : null}
+          <Machine.Provider value={conversation.device}>
+            <Turn.Provider value={task}>
+              <Waits.Provider value={waits}>
+                <Deliveries.Provider value={deliveries}>
+                  <Last.Provider value={lastId}>
+                    <Rewinding.Provider value={rewinds ? setPicked : null}>
+                      <Folder value={conversation.cwd}>
+                        {shown.map((row, at) => {
+                          if (row.type === "quiet") {
+                            return (
+                              <Quiet key={row.id} row={row} target={target} />
+                            );
+                          }
+                          const { block } = row;
+                          const next = shown[at + 1];
+                          return (
+                            <Fragment
+                              key={
+                                block.type === "work" ? block.id : block.item.id
+                              }
+                            >
+                              <BlockRow
+                                answered={
+                                  next?.type === "block" &&
+                                  next.block.type === "answer"
+                                }
+                                block={block}
+                                followed={at < lastUser}
+                                target={target}
+                              />
+                              {rewinds &&
+                                block.type === "user" &&
+                                rewinding === block.item.id && (
+                                  <RewindAt
+                                    choice={choice}
+                                    message={rewinding}
+                                    mine={mine}
+                                    pick={setPicked}
+                                    rewinds={rewinds}
+                                    session={conversation.id}
+                                    setChoice={setChoice}
+                                    working={
+                                      working ||
+                                      conversation.status === "waiting"
+                                    }
+                                  />
+                                )}
+                            </Fragment>
+                          );
+                        })}
+                      </Folder>
+                    </Rewinding.Provider>
+                  </Last.Provider>
+                </Deliveries.Provider>
+              </Waits.Provider>
+            </Turn.Provider>
+          </Machine.Provider>
+          {later > 0 && <div className="h-6" ref={foot} />}
+          {sending.map((s) => (
+            <Bubble fresh images={s.images} key={s.id} text={s.text} />
+          ))}
+          {starting ? (
+            <Thinking
+              text={`Starting ${providerName[conversation.provider] ?? "the agent"}…`}
+            />
+          ) : null}
+          <Health conversation={conversation} />
+        </div>
+      </div>
+      {away ? <WayDown back={back} docked={!!endRoom} onClick={toEnd} /> : null}
+      <ReplyChip scroller={scroller} />
+      <MessageRail
+        go={go}
+        key={conversation.id}
+        scroller={scroller}
+        session={conversation.id}
+      />
+    </div>
+  );
+}
+
+// The rewind bar under the message gone back to: what it does once done, and ↑↓ to the user's other messages.
+function RewindAt({
+  rewinds,
+  message,
+  mine,
+  pick,
+  session,
+  choice,
+  setChoice,
+  working,
+}: {
+  rewinds: Rewinds;
+  message: string;
+  mine: string[];
+  pick: (id: string | null) => void;
+  session: string;
+  choice: Choice;
+  setChoice: (choice: Choice) => void;
+  working: boolean;
+}) {
+  const branched = useCallback(
+    (back: Rewound) => {
+      pick(null);
+      return rewinds.branched(back);
+    },
+    [pick, rewinds]
+  );
+  const cancel = useCallback(() => {
+    pick(null);
+    return rewinds.cancelled();
+  }, [pick, rewinds]);
+  const move = useCallback(
+    (step: number) => {
+      const index = mine.indexOf(message) + step;
+      if (mine[index]) {
+        pick(mine[index]);
+      }
+    },
+    [mine, message, pick]
+  );
+  const rewound = useCallback(
+    (back: Rewound, how: Choice) => {
+      pick(null);
+      return rewinds.rewound(back, how);
+    },
+    [pick, rewinds]
+  );
+  return (
+    <Suspense fallback={null}>
+      <RewindBar
+        branched={branched}
+        cancel={cancel}
+        choice={choice}
+        message={message}
+        move={move}
+        rewound={rewound}
+        session={session}
+        setChoice={setChoice}
+        working={working}
+      />
+    </Suspense>
+  );
+}
+
+// Words selected in a message (the Mac's ReplyChip): "Reply", its right edge at the first selected line's end, 4 px
+// above it; a click quotes them into the composer. Gone as the selection goes or the page scrolls. With a mouse only:
+// under a finger the system's own selection menu is there.
+// The conversation's last message, the user's or an answer: none while one is on its way.
+function lastMessageId(made: Block[], sending: Sending[]) {
+  const lastMessage = made.findLast(
+    (b) =>
+      (b.type === "answer" &&
+        b.item.kind.type === "agent" &&
+        !!spoken(b.item.kind.text)) ||
+      (b.type === "user" &&
+        b.item.kind.type === "user" &&
+        !from(b.item.kind.text))
+  );
+  return sending.length || lastMessage?.type === "work"
+    ? undefined
+    : lastMessage?.item.id;
+}
+
+// 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
+// above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
+function WayDown({
+  back,
+  docked,
+  onClick,
+}: {
+  back: boolean;
+  docked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-label={back ? undefined : "Go to the latest"}
+      className={`arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+      onClick={onClick}
+      style={{ bottom: docked ? 58 : 12 }}
+      title={back ? undefined : "Go to the latest"}
+      type="button"
+    >
+      <Icon
+        className={`rotate-180 ${back ? "size-3" : "size-3.5"}`}
+        name="arrow-up"
+      />
+      {back ? "Back to the ask" : null}
+    </button>
+  );
+}
+
+function ReplyChip({
+  scroller,
+}: {
+  scroller: RefObject<HTMLDivElement | null>;
+}) {
+  const quote = useContext(Quoting);
+  const [at, setAt] = useState<{
+    left: number;
+    top: number;
+    text: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!(quote && matchMedia("(pointer: fine)").matches)) {
+      return;
+    }
+    const read = () => {
+      const picked = getSelection();
+      const el = scroller.current;
+      const box = el?.parentElement;
+      const range =
+        picked && !picked.isCollapsed && picked.rangeCount
+          ? picked.getRangeAt(0)
+          : null;
+      const text = picked?.toString().trim();
+      const within = (node: Node | null) =>
+        (node instanceof Element ? node : node?.parentElement)?.closest(
+          "[data-answer], [data-user]"
+        );
+      if (
+        !(
+          el &&
+          box &&
+          picked &&
+          range &&
+          text &&
+          within(picked.anchorNode) &&
+          el.contains(picked.focusNode)
+        )
+      ) {
+        return setAt(null);
+      }
+      const line = [...range.getClientRects()].find((r) => r.width > 1);
+      if (!line) {
+        return setAt(null);
+      }
+      const frame = box.getBoundingClientRect();
+      setAt({
+        left: line.right - frame.left,
+        top: line.top - frame.top - 4,
+        text,
+      });
+    };
+    // Once the pointer lets go: while it drags, the chip would follow each word.
+    const up = () => setTimeout(read);
+    const gone = () => setAt(null);
+    const changed = () => getSelection()?.isCollapsed && setAt(null);
+    const el = scroller.current;
+    document.addEventListener("pointerup", up);
+    document.addEventListener("keyup", up);
+    document.addEventListener("selectionchange", changed);
+    el?.addEventListener("scroll", gone, { passive: true });
+    return () => {
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("keyup", up);
+      document.removeEventListener("selectionchange", changed);
+      el?.removeEventListener("scroll", gone);
+    };
+  }, [quote, scroller]);
+  const words = at?.text;
+  const reply = useCallback(() => {
+    if (!(quote && words)) {
+      return;
+    }
+    quote(quoted(words));
+    getSelection()?.removeAllRanges();
+    setAt(null);
+  }, [quote, words]);
+  if (!(at && quote)) {
+    return null;
+  }
+  return (
+    <button
+      className="border-stroke bg-card text-ink shadow-float hover:bg-hover absolute z-20 flex h-[26px] -translate-x-full -translate-y-full items-center gap-[5px] rounded-full border px-2.5 text-[12px] font-medium transition-colors duration-150"
+      onClick={reply}
+      // The selection stays as the pointer comes down on it.
+      onPointerDown={keepSelection}
+      style={{ left: Math.max(76, at.left), top: Math.max(30, at.top) }}
+      title="Reply to what's selected"
+      type="button"
+    >
+      <Icon className="size-3 -scale-x-100" name="arrow-turn-up-2" />
+      Reply
+    </button>
+  );
+}
+
+const keepSelection = (e: { preventDefault: () => void }) => e.preventDefault();
+
+// Turns Zero started that changed nothing for the user (lib/timeline `rows`): one row, opened in place to read them.
+function Quiet({
+  row,
+  target,
+}: {
+  row: Extract<Row, { type: "quiet" }>;
+  target: string;
+}) {
+  const holds =
+    !!target &&
+    row.blocks.some((b) =>
+      b.type === "work"
+        ? b.items.some((i) => i.id === target)
+        : b.item.id === target
+    );
+  const [open, setOpen] = useState(holds);
+  const flip = useCallback(() => setOpen((o) => !o), []);
+  useEffect(() => {
+    if (holds) {
+      setOpen(true);
+    }
+  }, [holds]);
+  const board = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  const senders = row.blocks.flatMap((b) => {
+    const given =
+      b.type === "user" && b.item.kind.type === "user"
+        ? from(b.item.kind.text)
+        : null;
+    return given ? givenRows(given.from, given.text).map((r) => r.from) : [];
+  });
+  const words = quietWords(
+    senders.map((id) => (id === "zero" ? "Zero" : taskName(id, board, tasks))),
+    row.turns,
+    senders.every((id) => id === "zero")
+  );
+  return (
+    <div className="flex flex-col" data-given>
+      <button
+        aria-expanded={open}
+        className="text-muted hover:text-ink relative flex h-5 max-w-full items-center gap-1.5 self-start text-sm transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
+        onClick={flip}
+        title={open ? "Hide them" : "Show what they said"}
+        type="button"
+      >
+        {senders.some((id) => id !== "zero") && (
+          <Icon className="mr-0.5 size-3.5 shrink-0" name="robot" />
+        )}
+        <span className="min-w-0 truncate">{words}</span>
+        <span className="shrink-0"> · nothing needed</span>
+        <Chevron open={open} />
+      </button>
+      {open ? (
+        <div className="mt-3.5 flex flex-col gap-3">
+          {row.blocks.map((block) => (
+            <BlockView
+              answered
+              block={block}
+              key={block.type === "work" ? block.id : block.item.id}
+              target={target}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// Something that went wrong, as the Mac's CautionCallout: a shell with the warning mark and a label in its strip, the
+// words on a rounded panel inside, bled out so they line up with the page's. Rose for a failure, amber for trouble
+// that may pass (stuck, out of usage). A notice that names itself ("Blocked: …") gives the label.
+const tones = {
+  rose: [
+    "bg-[#ffe4e6] text-[#4d051a] dark:bg-[#3d081a] dark:text-[#ffe4e6]",
+    "bg-[#fff1f2] dark:bg-[#660f2e]",
+  ],
+  amber: [
+    "bg-[#ffecd5] text-[#5c2e00] dark:bg-[#422405] dark:text-[#ffecd5]",
+    "bg-[#fff4e6] dark:bg-[#66380a]",
+  ],
+};
+function Callout({
+  text,
+  tone = "rose",
+  children,
+}: {
+  text: string;
+  tone?: keyof typeof tones;
+  children?: ReactNode;
+}) {
+  const [label, words] = labelled(text);
+  const [shell, panel] = tones[tone];
+  return (
+    <div
+      className={`-mx-4 rounded-xl p-0.5 ${shell}`}
+      role={tone === "rose" ? "alert" : "status"}
+    >
+      <p className="flex items-center gap-1.5 px-3.5 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]">
+        <Icon className="size-[13px]" fill="glyph" name="triangle-warning" />
+        {label}
+      </p>
+      <div
+        className={`flex flex-col items-start gap-3 rounded-[10px] p-3.5 text-[13px] leading-[1.45] wrap-anywhere whitespace-pre-wrap ${panel}`}
+      >
+        <p>
+          <Linked text={words} />
+        </p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// Stuck or out of usage: a callout where the trouble is, at the end of the work. Out of usage, the task carries on
+// with another provider, the whole conversation with it; a command that looks stuck is ended, so its agent carries on.
+const act =
+  "relative h-7 rounded-md bg-black/[0.07] px-2.5 text-[12px] font-medium transition-colors duration-150 before:absolute before:-inset-y-2 before:inset-x-0 hover:bg-black/[0.12] dark:bg-white/10 dark:hover:bg-white/[0.16]";
+function Health({ conversation: c }: { conversation: Held }) {
+  const [error, setError] = useState<string | null>(null);
+  const said = health(c);
+  // Only an agent this machine can really start: its CLI found and an account of it signed in.
+  const can = useZero((s) => startable(s).join());
+  const { id, provider } = c;
+  const stuck = said?.label === "Stuck" ? c.stuck : null;
+  const carryOn = useCallback(
+    (other: string) => {
+      setError(null);
+      zero
+        .switchModel(id, other, null, null)
+        .then(() =>
+          zero.send(
+            id,
+            `You've taken this task over from ${providerName[provider] ?? provider}, which ran out of usage. Carry on from where it stopped.`
+          )
+        )
+        .catch((e) => setError(`Zero couldn't hand it over: ${errorText(e)}`));
+    },
+    [id, provider]
+  );
+  const stop = useCallback(() => {
+    if (!stuck) {
+      return;
+    }
+    setError(null);
+    zero
+      .call("stopCommand", { session: id, item: stuck })
+      .catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`));
+  }, [id, stuck]);
+  if (!said) {
+    return null;
+  }
+  const others =
+    said.label === "Usage limit" ? carryOns(c.provider, can.split(",")) : [];
+  return (
+    <Callout text={`${said.label}: ${said.text}`} tone="amber">
+      {(others.length > 0 || stuck) && (
+        <div className="flex flex-wrap gap-2">
+          {others.map((other) => (
+            <CarryOn carryOn={carryOn} key={other} other={other} />
+          ))}
+          {stuck ? (
+            <button className={act} onClick={stop} type="button">
+              Stop it
+            </button>
+          ) : null}
+        </div>
+      )}
+      {error ? <p role="alert">{error}</p> : null}
+    </Callout>
+  );
+}
+
+function CarryOn({
+  other,
+  carryOn,
+}: {
+  other: string;
+  carryOn: (other: string) => void;
+}) {
+  const choose = useCallback(() => carryOn(other), [carryOn, other]);
+  return (
+    <button className={act} onClick={choose} type="button">
+      Continue with {providerName[other] ?? other}
+    </button>
+  );
+}
+
+// A fold's chevron, as the Mac's: down when open, turned to the right when shut, at once.
+function Chevron({
+  open,
+  className = "",
+}: {
+  open: boolean;
+  className?: string;
+}) {
+  return (
+    <Icon
+      className={`size-2.5 shrink-0 ${open ? "" : "-rotate-90"} ${className}`}
+      name="chevron-down"
+    />
+  );
+}
+
+// "Thinking…", breathing, while the agent works with nothing new to show: never mistaken for stuck.
+function Thinking({
+  text = "Thinking…",
+  hidden,
+}: {
+  text?: string;
+  hidden?: boolean;
+}) {
+  return (
+    <p
+      className={`text-muted text-sm leading-5 motion-safe:animate-[pulse_1.8s_ease-in-out_infinite] ${hidden ? "invisible" : ""}`}
+    >
+      {text}
+    </p>
+  );
+}
+
+// Above the messages held while earlier ones are left: a row that says so only while a page comes in, or why it
+// couldn't load in its place.
+function Earlier({
+  error,
+  loading,
+  onRetry,
+  ref,
+}: {
+  error: string | null;
+  loading: boolean;
+  onRetry: () => void;
+  ref: Ref<HTMLDivElement>;
+}) {
+  if (error) {
+    // One height with the spinner: nothing under it moves.
+    return (
+      <p
+        className="text-muted flex h-6 items-center justify-center gap-2 text-sm"
+        role="alert"
+      >
+        <span className="truncate">
+          Zero couldn't load earlier messages: {error}
+        </span>
+        <button
+          className="text-ink relative shrink-0 font-medium before:absolute before:-inset-2"
+          onClick={onRetry}
+          type="button"
+        >
+          Try again
+        </button>
+      </p>
+    );
+  }
+  // Nothing while idle, said only while a page comes in: one height either way.
+  return (
+    <div
+      className="text-muted flex h-6 items-center justify-center gap-2 text-[12px]"
+      ref={ref}
+    >
+      {loading ? (
+        <>
+          <Icon className="size-3 animate-spin" name="loader" />
+          Loading earlier…
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+// A step's state, one size whatever the state, on its first line (the Mac's StatusIcon): done needs no colour.
+function Mark({
+  status,
+  icon,
+}: {
+  status: Item["status"];
+  icon?: "brain" | "graduation-cap";
+}) {
+  return (
+    <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+      <StatusMark icon={icon} status={status} />
+    </span>
+  );
+}
+
+// A row redrawn only when what it shows changed: its block's items (the same objects while unchanged) or its place.
+const sameBlock = (a: Block, b: Block) => {
+  if (a.type !== b.type) {
+    return false;
+  }
+  if (a.type !== "work" || b.type !== "work") {
+    return (a as { item: Item }).item === (b as { item: Item }).item;
+  }
+  return (
+    a.id === b.id &&
+    a.live === b.live &&
+    a.start === b.start &&
+    a.end === b.end &&
+    a.items.length === b.items.length &&
+    a.items.every((i, n) => i === b.items[n])
+  );
+};
+interface RowProps {
+  answered?: boolean;
+  block: Block;
+  followed?: boolean;
+  target: string;
+}
+const BlockRow = memo(
+  BlockView,
+  (a: RowProps, b: RowProps) =>
+    a.target === b.target &&
+    a.answered === b.answered &&
+    a.followed === b.followed &&
+    sameBlock(a.block, b.block)
+);
+
+// The value given again while it reads the same as text: few and small (deliveries, waits), so cheap to compare.
+function useSame<T>(value: T): T {
+  const kept = useRef<{ text: string; value: T } | null>(null);
+  const text = JSON.stringify(value);
+  if (kept.current?.text !== text) {
+    kept.current = { text, value };
+  }
+  return kept.current.value;
+}
+
+function BlockView({
+  block,
+  target,
+  answered,
+  followed,
+}: {
+  block: Block;
+  target: string;
+  answered?: boolean;
+  followed?: boolean;
+}) {
+  switch (block.type) {
+    case "user":
+      return <Given item={block.item} />;
+    case "answer":
+      // Only Zero's ending: nothing to show (it's the task's state, in the sidebar).
+      return block.item.kind.type === "agent" &&
+        spoken(block.item.kind.text) ? (
+        <Answer
+          at={block.item.at}
+          id={block.item.id}
+          running={block.item.status === "running"}
+          text={spoken(block.item.kind.text)}
+        />
+      ) : null;
+    case "step":
+      return <Step item={block.item} />;
+    case "work":
+      return (
+        <Work
+          answered={!!answered}
+          block={block}
+          followed={!!followed}
+          target={target}
+        />
+      );
+    default:
+      break;
+  }
+}
+
+function Given({ item }: { item: Item }) {
+  if (item.kind.type !== "user") {
+    return null;
+  }
+  const given = from(item.kind.text);
+  // Zero's or another agent's message to the task: a line of the conversation, not the user's bubble.
+  if (given) {
+    // Zero's word about an ask (how a run ended, what was answered): a line each, as the Mac's rows.
+    const about =
+      given.from === "zero"
+        ? notices(given.text).map((text) => ({ text, notice: askNotice(text) }))
+        : [];
+    if (about.some((a) => a.notice)) {
+      return (
+        <div className="flex flex-col gap-1" id={item.id}>
+          {withKeys(about, (a) => a.text).map(({ key, item: a }) =>
+            a.notice ? (
+              <AskLine at={item.at} key={key} notice={a.notice} />
+            ) : (
+              <p className="text-muted line-clamp-2 text-sm" key={key}>
+                {a.text}
+              </p>
+            )
+          )}
+        </div>
+      );
+    }
+    // What zerod joined into one message, a row each, each with its own sender.
+    const each = givenRows(given.from, given.text);
+    return (
+      <div className="flex scroll-my-24 flex-col gap-3" data-given id={item.id}>
+        {withKeys(each, (part) => `${part.from}\n${part.text}`).map(
+          ({ key, item: part }) => (
+            <GivenRow from={part.from} key={key} text={part.text} />
+          )
+        )}
+      </div>
+    );
+  }
+  return <Bubble images={item.kind.images} item={item} text={item.kind.text} />;
+}
+
+// An outcome's words in its tone's colour.
+const toneText = { red: "text-red", orange: "text-orange" };
+
+// What opens, as properties have it: medium weight on a dashed underline.
+const dashed =
+  "font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink";
+
+// A followed thing's title: opening it where it has a link.
+function GroupTitle({ title, url }: { title: string; url?: string }) {
+  if (!url) {
+    return (
+      <span className="text-ink min-w-0 truncate font-medium">{title}</span>
+    );
+  }
+  return (
+    <Anchor
+      className={`${dashed} min-w-0 truncate`}
+      href={url}
+      title={`Open ${url}`}
+    >
+      {title}
+    </Anchor>
+  );
+}
+
+// Words Zero gave the task, not the user's (the Mac's GivenMessage): a worker's report to its lead, another task's
+// message, Zero's own note. One quiet line: who it is from (its name opens that task) and its first line; a click opens
+// the whole of it under, and closes it again. The report's closing note on how to reply (for the agent) stays out.
+function GivenRow({ from: sender, text }: { from: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
+  const board = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  const { zeros, report, went, known, named, line, rest, opens, icon } =
+    givenParts(sender, text, board, tasks);
+  const events = zeros && open ? followedEvents(report) : [];
+  return (
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+      <div className="flex min-w-0 items-start gap-2">
+        <Icon className="size-3.5 shrink-0 translate-y-px" name={icon} />
+        {went ? <span className="shrink-0">{went.says}</span> : null}
+        {named ? (
+          <Anchor
+            className={`${hit} text-ink max-w-[360px] shrink-0 truncate font-medium max-md:max-w-[45%]`}
+            href={`/t/${named.id}`}
+            title={`Open ${named.name}`}
+          >
+            {named.name}
+          </Anchor>
+        ) : null}
+        {!went && (
+          <button
+            aria-expanded={opens ? open : undefined}
+            className="enabled:hover:text-ink relative flex min-w-0 flex-1 items-start gap-1.5 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2"
+            disabled={!opens}
+            onClick={flip}
+            type="button"
+          >
+            {!(open && known) && (
+              <span
+                className={open ? "min-w-0 wrap-anywhere" : "min-w-0 truncate"}
+              >
+                {line}
+              </span>
+            )}
+            {opens ? <Chevron className="mt-[3px]" open={open} /> : null}
+          </button>
+        )}
+      </div>
+      {open && opens && events.length > 0 && (
+        // Events on what's followed as cards of their own (their text is written for the agent): a card a thing, its
+        // short name and its title opening it, its events under it, each with its words and a link to it.
+        <div className="flex flex-col gap-2 pl-[22px]">
+          {events.map((group) => (
+            <div
+              className="bg-selected flex flex-col gap-2.5 rounded-[10px] p-3"
+              key={group.topic}
+            >
+              <p className="flex min-w-0 items-baseline gap-2">
+                <span className="shrink-0">{group.name}</span>
+                {group.title ? (
+                  <GroupTitle title={group.title} url={group.url} />
+                ) : null}
+              </p>
+              {withKeys(
+                group.events,
+                (e) => `${e.summary}\n${e.body}\n${e.url ?? ""}`
+              ).map(({ key, item: event }) => (
+                <div className="flex flex-col gap-1" key={key}>
+                  <p className="text-ink flex min-w-0 items-baseline gap-2">
+                    <span className="bg-muted size-[5px] shrink-0 -translate-y-0.5 rounded-full" />
+                    <span className="line-clamp-2 min-w-0 wrap-anywhere">
+                      {event.summary}
+                    </span>
+                    {event.mine ? (
+                      <span className="text-muted shrink-0">
+                        Possibly yours
+                      </span>
+                    ) : null}
+                    <span className="flex-1" />
+                    {event.url ? (
+                      <Anchor
+                        className={`${dashed} ${hit} shrink-0`}
+                        href={event.url}
+                        title={`Open ${event.url}`}
+                      >
+                        View
+                      </Anchor>
+                    ) : null}
+                  </p>
+                  {event.body ? (
+                    <p className="line-clamp-6 pl-[13px] wrap-anywhere whitespace-pre-wrap">
+                      {event.body}
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {open && opens && !events.length && (
+        <div className="prose-zero text-ink pl-[22px] text-[13.5px]">
+          <Prose text={known ? report : rest} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A given message's parts: who it's from and their task, its first line and the rest, and its icon.
+function givenParts(
+  sender: string,
+  text: string,
+  board: Parameters<typeof taskName>[1],
+  tasks: Parameters<typeof taskName>[2]
+) {
+  const zeros = sender === "zero";
+  const [report] = text.split("\n\n(It is session ");
+  const reported = zeros ? null : worker(text);
+  const went = zeros ? moved(text) : null;
+  // Another task's message, not a worker's report (which says whose it is): the task's name.
+  const known =
+    zeros || text.startsWith("Worker ")
+      ? ""
+      : taskName(sender, board, tasks, "");
+  let named: { name: string; id: string } | null = null;
+  if (went) {
+    named = { name: went.name, id: went.id };
+  } else if (reported) {
+    named = { name: reported.name, id: sender };
+  } else if (known) {
+    named = { name: known, id: sender };
+  }
+  const line = (reported?.says ?? text.split("\n")[0])
+    .replaceAll("**", "")
+    .replaceAll("`", "")
+    .replace(TRAILING_COLON, "");
+  const rest = report.includes("\n")
+    ? report.slice(report.indexOf("\n")).trim()
+    : "";
+  const opens = !went && (!!rest || !!known);
+  let icon: IconName = "robot";
+  if (zeros) {
+    icon = text.startsWith("Scheduled: ") ? "clock" : "circle-info";
+  }
+  return { zeros, report, went, known, named, line, rest, opens, icon };
+}
+
+// What came of an ask, where its card was until it ended: its kind's icon, the command's first line (monospaced) or
+// the question, what came of it and when, on one line of one height. A click opens what the run printed (the whole of
+// it while Zero still holds the ask, else the last of it, as its agent got it).
+function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
+  const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
+  const whole = useZero((s) =>
+    notice.command ? s.asks.find((a) => a.id === notice.id)?.output : undefined
+  );
+  const output = whole?.trim()
+    ? whole.replace(TRAILING_NEWLINES, "")
+    : notice.output;
+  return (
+    <div className="text-muted flex flex-col gap-1.5 text-sm">
+      <button
+        aria-expanded={output ? open : undefined}
+        className="enabled:hover:text-ink relative flex h-7 max-w-full items-center gap-2 self-start rounded-md text-left transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-1"
+        disabled={!output}
+        onClick={flip}
+        type="button"
+      >
+        <Icon
+          className="size-3.5 shrink-0"
+          name={notice.command ? "terminal" : "circle-question"}
+        />
+        <span
+          className={`min-w-0 truncate ${notice.command ? "font-mono text-[13px]" : ""}`}
+          title={notice.name}
+        >
+          {notice.name}
+        </span>
+        <span
+          className={`${notice.command ? "shrink-0" : "max-w-[50%] truncate"} ${notice.tone ? toneText[notice.tone] : ""}`}
+        >
+          · {notice.outcome}
+        </span>
+        {at ? (
+          <time
+            className="text-faint shrink-0 tabular-nums max-md:hidden"
+            dateTime={new Date(at).toISOString()}
+          >
+            {stamp(at)}
+          </time>
+        ) : null}
+        {output ? (
+          <Icon
+            className={`size-4 shrink-0 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
+            name="chevron-right"
+          />
+        ) : null}
+      </button>
+      {open && output ? (
+        <figure aria-label={notice.command ? "Output" : undefined}>
+          {/* Focusable, so a keyboard scrolls it too. */}
+          <pre
+            className={`border-stroke bg-sunk text-ink max-h-64 overflow-auto overscroll-contain rounded-xl border px-3 py-2 text-[13px] leading-normal ${notice.command ? "font-mono whitespace-pre" : "font-sans whitespace-pre-wrap"}`}
+            tabIndex={0}
+          >
+            {output}
+          </pre>
+        </figure>
+      ) : null}
+    </div>
+  );
+}
+
+// The user's message: its images above its words, as on the Mac. While it is sent, `previews` are its images as this
+// browser has them; zerod's copy brings their paths (`images`).
+function Bubble({
+  text,
+  images,
+  fresh,
+  item,
+}: {
+  text: string;
+  images?: string[];
+  fresh?: boolean;
+  item?: Item;
+}) {
+  const turn = useContext(Turn);
+  const rewinding = useContext(Rewinding);
+  const waits = useContext(Waits);
+  const waiting = item ? (waits.waiting[item.id] ?? null) : null;
+  const said = useContext(Deliveries)[item?.id ?? ""];
+  const last = useContext(Last);
+  // Its turn failed: said where the user sent it, with what Zero does next, unless the model never had it (said on
+  // its row instead): one or the other, never both.
+  const failed =
+    item && !item.kind.type.startsWith("agent") ? waits.failed : null;
+  const notAnswered =
+    failed &&
+    failed.id === item?.id &&
+    !said?.some((p) => p.text.startsWith("The model never"))
+      ? failed
+      : null;
+  // A file that isn't an image or a video: its name, no picture (no size: zerod gives none).
+  const pictures = images?.map((path) =>
+    kindOf(typeOf(nameOf(path))) === "File" ? (
+      <span className="h-[72px] w-[184px]" key={path}>
+        <FileTile name={nameOf(path)} />
+      </span>
+    ) : (
+      <Picture key={path} path={path} />
+    )
+  );
+  const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
+  return (
+    <MessageRowMenu
+      link={item && turn ? messageLink(turn.id, item.id) : undefined}
+      rewind={rewind}
+      text={text}
+    >
+      <div
+        className={`${fresh ? "arrive" : ""}group/message flex max-w-[calc(100%-80px)] flex-col items-end gap-2 self-end max-md:max-w-[85%]`}
+        data-sending={fresh ? "" : undefined}
+        data-user
+        id={item?.id}
+      >
+        {pictures?.length ? (
+          <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div>
+        ) : null}
+        {text ? (
+          // As an answer reads: links that open and code as code; each line of the user's own stays a line.
+          <div className="prose-zero bg-bubble max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
+            <Prose text={tokened(text)} />
+          </div>
+        ) : null}
+        {text ? (
+          // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent; a fault only when one
+          // happens (never got, or held a while behind a step). On a phone the fault takes a line of its own.
+          <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
+            <MessageActions rewind={rewind} text={text} />
+            {item?.at !== null && item?.at !== undefined && (
+              <Sent
+                at={item.at}
+                className="pl-1"
+                dot={!!said}
+                last={last === item.id}
+              />
+            )}
+            <Fault said={said} turn={turn} waiting={waiting} />
+          </div>
+        ) : null}
+        {notAnswered ? (
+          <div
+            className="mt-2 flex max-w-full flex-col items-end gap-0.5 text-right text-[12px] leading-4"
+            role="alert"
+          >
+            <p className="flex items-start gap-[5px]">
+              <Icon className="text-red mt-0.5 size-3" name="circle-xmark" />
+              <span className="line-clamp-2 wrap-anywhere">
+                Not answered: {notAnswered.what}
+              </span>
+            </p>
+            {notAnswered.again ? (
+              <p className="text-muted">{notAnswered.again}</p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </MessageRowMenu>
+  );
+}
+
+// When a message was sent, on its row: shown with its actions (on hover, on focus, always under a finger), the
+// conversation's last message's always. Its room is kept, so nothing moves as the pointer passes.
+function Sent({
+  at,
+  last,
+  className = "",
+  dot,
+}: {
+  at: number;
+  last: boolean;
+  className?: string;
+  dot?: boolean;
+}) {
+  const shown = last
+    ? ""
+    : "opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-has-data-popup-open/message:opacity-100 pointer-coarse:opacity-100";
+  return (
+    <time
+      className={`text-muted shrink-0 text-[11.5px] tabular-nums ${shown} ${className}`}
+      dateTime={new Date(at).toISOString()}
+    >
+      {stamp(at)}
+      {dot ? <span className="whitespace-pre max-md:hidden"> · </span> : null}
+    </time>
+  );
+}
+
+// A message's own address: its task's page, which goes to it and lights it (#its item).
+const messageLink = (task: string, item: string) =>
+  `${location.origin}/t/${task}#${item}`;
+
+// Held by its CLI behind what runs (ConversationView's DeliveryMark): for how long, behind what, and for a command,
+// Stop it, so the model reads the message now. The turn goes on. Only once it is a fault: a message waits a moment
+// behind a step as a matter of course, and the user wants no words under a message in the normal case.
+const HELD_SAYS = 20_000;
+function Queued({
+  waiting,
+  session,
+  provider,
+}: {
+  waiting: Waiting;
+  session: string;
+  provider: string;
+}) {
+  const now = useNow(true);
+  const [error, setError] = useState<string | null>(null);
+  const seconds = (at: number) => Math.max(0, (now - at) / 1000);
+  const item = waiting.command;
+  const stop = useCallback(
+    () =>
+      zero
+        .call("stopCommand", { session, item })
+        .catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`)),
+    [session, item]
+  );
+  if (now - waiting.written < HELD_SAYS && !error) {
+    return null;
+  }
+  const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
+  return (
+    <span className="text-muted flex min-w-0 items-center gap-2 text-[11.5px] max-md:w-full max-md:justify-end">
+      <span className="truncate tabular-nums" title={error ?? words}>
+        <span className="whitespace-pre max-md:hidden"> · </span>
+        {error ?? words}
+      </span>
+      {waiting.command ? (
+        <button
+          className={`${hit} hover:text-ink shrink-0 font-medium transition-colors duration-150`}
+          onClick={stop}
+          title="Stop this command so the model reads your message. The turn goes on."
+          type="button"
+        >
+          Stop it
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+// A message's fault, when it has one: held behind a step in the CLI's queue, else what came of it.
+function Fault({
+  waiting,
+  turn,
+  said,
+}: {
+  waiting: Waiting | null;
+  turn: Task | null;
+  said: Said[] | undefined;
+}) {
+  if (waiting && turn) {
+    return (
+      <Queued provider={turn.provider} session={turn.id} waiting={waiting} />
+    );
+  }
+  return said ? <Delivered said={said} /> : null;
+}
+
+// Where a piece of the line opens: its pad, or the item it names.
+function saidHref(part: Said) {
+  if (part.pad) {
+    return padHref(part.pad);
+  }
+  return part.item ? `#${part.item}` : null;
+}
+
+// Once the model has it, or never got it: one line, each count of what the task wrote through Zero opening it.
+function Delivered({ said }: { said: Said[] }) {
+  return (
+    <span
+      className="text-muted min-w-0 truncate text-[11.5px] tabular-nums max-md:w-full max-md:text-right"
+      title={said.map((p) => p.text).join("")}
+    >
+      {withKeys(said, (p) => p.text).map(({ key, item: part }) => {
+        const href = saidHref(part);
+        if (!href) {
+          return <Fragment key={key}>{part.text}</Fragment>;
+        }
+        return (
+          <Anchor
+            className="hover:text-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
+            href={href}
+            key={key}
+          >
+            {part.text}
+          </Anchor>
+        );
+      })}
+    </span>
+  );
+}
+
+// 200 px high and up to 1.6 times as wide, as the Mac draws a message's image; its square keeps the place until it
+// comes. A video shows its first frame.
+function Picture({ path }: { path: string }) {
+  const device = useContext(Machine);
+  const [shown, setShown] = useState(
+    () => zero.seen.get(`${MESSAGE_SIDE} ${path}`) || null
+  );
+  const [failed, setFailed] = useState(false);
+  // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
+  useEffect(() => {
+    if (!zero.seen.get(`${MESSAGE_SIDE} ${path}`)?.startsWith("data:")) {
+      zero
+        .image(path, MESSAGE_SIDE, device)
+        .then(setShown, () => setFailed(true));
+    }
+  }, [path, device]);
+  const name = nameOf(path);
+  const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
+  return shown ? (
+    <img
+      alt={name}
+      className="border-stroke h-[200px] w-auto max-w-[320px] rounded-[10px] border object-cover"
+      height={size?.height}
+      src={shown}
+      width={size?.width}
+    />
+  ) : (
+    // Said in its box when it can't be read, as a pad's image is.
+    <span
+      aria-label={failed ? `${name} can't be shown` : name}
+      className="border-stroke bg-selected text-muted flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border px-3 text-center text-[13px]"
+      role="img"
+    >
+      {failed ? (
+        <>
+          <Icon className="size-[18px]" name="image" />
+          Zero can't show this image
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+// While it streams, its open ** or ` is closed for it (remend), so the marks never show and then vanish; a link
+// still coming is its words alone, an image still coming nothing, until each is whole.
+const streaming = (text: string) =>
+  remend(text, { linkMode: "text-only" }).replace(
+    /!\[[^\]]*\]\(streamdown:incomplete-image\)/gu,
+    ""
+  );
+
+// Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
+function Answer({
+  id,
+  text,
+  running,
+  at,
+}: {
+  id?: string;
+  text: string;
+  running: boolean;
+  at?: number | null;
+}) {
+  const turn = useContext(Turn);
+  const last = useContext(Last);
+  // Its row at the right under an answer that runs right to left, whose words start there.
+  const atEnd = rightToLeft(text);
+  return (
+    <MessageRowMenu
+      link={id && turn ? messageLink(turn.id, id) : undefined}
+      text={text}
+    >
+      <div
+        className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2"
+        data-answer
+        id={id}
+      >
+        <div className="prose-zero text-[14.5px] [&_a]:![text-decoration-style:solid]">
+          <Prose text={running ? streaming(text) : text} />
+        </div>
+        {at !== null && at !== undefined && (
+          // Kept while it streams, so nothing moves when the time comes.
+          <div
+            className={`mt-[3px] flex h-7 min-w-0 items-center md:h-4 ${atEnd ? "flex-row-reverse" : ""}`}
+          >
+            {!running && (
+              <Sent
+                at={at}
+                className={atEnd ? "pl-1" : "pr-1"}
+                last={last === id}
+              />
+            )}
+            {!running && <MessageActions text={text} />}
+          </div>
+        )}
+      </div>
+    </MessageRowMenu>
+  );
+}
+
+// A table the agent handed to Zero (`zero table`), as the Mac's TableCard: the headings in the shell's strip, rows on
+// the panel with a hairline between, bled out so its words line up with the page's. A cell that is a state reads as
+// the board's pill, a risk as its grade (the gaps behind it on hover), the rest as words with their links and code.
+const risks = { low: "text-green", medium: "text-orange", high: "text-red" };
+// A cell as its column reads it: a merge risk's pill, a state's, a dash for nothing, else its words.
+function TableCell({ cell }: { cell: Cell }) {
+  if (cell.type === "risk") {
+    return (
+      <span
+        className={`inline-flex h-[22px] items-center gap-1.5 rounded-full bg-current/12 pr-2 pl-2 text-[12px] font-medium ${risks[cell.level]}`}
+        title={cell.gaps || undefined}
+      >
+        <span className="size-[7px] rounded-full bg-current" />
+        <span className="text-ink">
+          {cell.level[0].toUpperCase() + cell.level.slice(1)}
+        </span>
+      </span>
+    );
+  }
+  if (cell.type === "state") {
+    return <StatePill state={cell.state as BoardState} />;
+  }
+  if (cell.type === "empty") {
+    return <span className="text-faint">–</span>;
+  }
+  return (
+    <div className="prose-zero [&_a]:![text-decoration-style:solid]">
+      <Prose text={cell.text} />
+    </div>
+  );
+}
+function Table({
+  title,
+  columns,
+  rows: tableRows,
+}: {
+  title: string;
+  columns: string[];
+  rows: string[][];
+}) {
+  // Every column shares the width alike; under what they need, the table scrolls sideways.
+  const grid = {
+    gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(96px, 1fr))`,
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      {title ? <p className="pb-0.5 text-sm font-semibold">{title}</p> : null}
+      <div className="bg-raised -mx-4 overflow-x-auto rounded-xl p-0.5">
+        <div className="min-w-fit">
+          <div
+            className="grid gap-4 px-4 py-[7px] text-[12px] leading-4 font-medium tracking-[-0.2px]"
+            style={grid}
+          >
+            {withKeys(columns).map(({ key, item: c }) => (
+              <span key={key}>{c}</span>
+            ))}
+          </div>
+          <div className="bg-card rounded-[10px]">
+            {tableRows.length === 0 && (
+              <p className="text-muted py-4 text-center text-sm">
+                Nothing in it
+              </p>
+            )}
+            {withKeys(tableRows, (row) => row.join("\t")).map(
+              ({ key, item: row }, r) => (
+                <div
+                  className={`grid items-start gap-4 px-4 py-2.5 text-sm ${r ? "border-stroke border-t" : ""}`}
+                  key={key}
+                  style={grid}
+                >
+                  {withKeys(row).map(({ key: cellKey, item: text }, c) => (
+                    <div className="min-w-0" key={cellKey}>
+                      <TableCell cell={tableCell(text, columns[c] ?? "")} />
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A note zerod wrote ("Following …", "Interrupted"): its mark on the first line, however many lines it runs to.
+function Notice({ text, running }: { text: string; running?: boolean }) {
+  return (
+    <p
+      className="text-muted flex items-start gap-1.5 text-[12px] leading-4 wrap-anywhere"
+      data-given
+    >
+      <Icon
+        className={`mt-px size-3.5 shrink-0 ${running ? "animate-spin" : ""}`}
+        name={running ? "loader" : "circle-info"}
+      />
+      <span className="min-w-0">
+        <Linked text={text} />
+      </span>
+    </p>
+  );
+}
+
+function Step({ item }: { item: Item }) {
+  const { kind } = item;
+  if (kind.type === "table") {
+    return <Table columns={kind.columns} rows={kind.rows} title={kind.title} />;
+  }
+  return kind.type === "notice" ? (
+    <Notice running={item.status === "running"} text={kind.text} />
+  ) : null;
+}
+
+// A turn's work under one line: "Worked for 8m", opened for its steps; while live, its latest words and step show.
+// Opened by itself when the words gone to are among its steps.
+function Work({
+  block,
+  target,
+  answered,
+  followed,
+}: {
+  block: Extract<Block, { type: "work" }>;
+  target: string;
+  answered: boolean;
+  followed: boolean;
+}) {
+  const holds = !!target && block.items.some((i) => i.id === target);
+  const [open, setOpen] = useState(holds);
+  const flip = useCallback(() => setOpen((o) => !o), []);
+  useEffect(() => {
+    if (holds) {
+      setOpen(true);
+    }
+  }, [holds]);
+  // A message after it: the page moves for it anyway, so the turn folds (only the user's click opens it).
+  const was = useRef(followed);
+  useEffect(() => {
+    if (followed && !was.current && !block.live) {
+      setOpen(false);
+    }
+    was.current = followed;
+  }, [followed, block.live]);
+  const now = useNow(block.live);
+  const steps = block.items;
+  const advisor = useAdvisor();
+  // How many times it asked its advisor and had an answer: a failed call isn't advice.
+  const consulted = steps.filter(
+    (i) =>
+      i.kind.type === "tool" && isAdvisor(i.kind.name) && i.status !== "failed"
+  ).length;
+  const last = steps.at(-1);
+  // Steps of substance: reading, running, editing. Thought alone isn't work, nor its words.
+  const worked = steps.some(
+    (i) => i.kind.type !== "reasoning" && i.kind.type !== "agent"
+  );
+  const label = workLabel(block, worked, now);
+  // Folded, what it has said shows (and a failure, as said), not its steps: while it works, until its answer comes;
+  // over, when it ended with no answer to stand in for them (the Mac's showsNotes).
+  const notes =
+    open || (!block.live && answered)
+      ? []
+      : steps.filter(
+          (i) =>
+            (i.kind.type === "agent" && spoken(i.kind.text)) ||
+            (i.kind.type === "notice" && i.kind.error)
+        );
+  // Where it is: its latest step on one line of fixed height whatever its kind; under it "Thinking…", its place
+  // always kept and shown only between steps. A step starting or ending changes words, never the height.
+  const writing =
+    block.live && last?.kind.type === "agent" && !!spoken(last.kind.text);
+  const latest =
+    block.live &&
+    !open &&
+    !writing &&
+    last &&
+    !(last.kind.type === "notice" && last.kind.error)
+      ? last
+      : null;
+
+  const stepsTitle = open ? "Hide the steps" : "Show every step";
+  return (
+    <div className="flex flex-col gap-2.5" data-work>
+      <button
+        aria-expanded={open}
+        className="text-muted enabled:hover:text-ink relative flex h-5 items-center gap-1.5 self-start rounded-md text-sm tabular-nums transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2"
+        disabled={!steps.length}
+        onClick={flip}
+        // About to open: its diffs' code view read now, so they draw at once.
+        onFocus={readAhead}
+        onPointerEnter={readAhead}
+        title={steps.length ? stepsTitle : undefined}
+        type="button"
+      >
+        {label ?? <Thinking />}
+        {/* Its advisor asked: said on the line itself, folded or not. Its pill reaches past the line, not taller. */}
+        {consulted > 0 && (
+          <span className="bg-selected text-ink/75 -my-[3px] flex items-center gap-1 rounded-full px-[7px] py-[3px] text-[12px] leading-4">
+            <Icon className="size-3" name="graduation-cap" />
+            Asked {advisor}
+            {consulted > 1 && ` ${consulted}×`}
+          </span>
+        )}
+        {steps.length > 0 && <Chevron open={open} />}
+      </button>
+      {open && steps.length > 0 && (
+        <ol className="flex flex-col gap-3 pt-1">
+          {steps.map((item, n) => (
+            <li className="-mx-2 rounded-lg px-2" id={item.id} key={item.id}>
+              <StepLine
+                item={item}
+                until={steps[n + 1]?.at ?? (block.live ? undefined : block.end)}
+              />
+            </li>
+          ))}
+        </ol>
+      )}
+      {notes.map((item, n) => (
+        <div className={n ? "" : "pt-1"} key={item.id}>
+          <StepLine item={item} />
+        </div>
+      ))}
+      {latest ? (
+        <div className="flex h-[22px] items-center">
+          <OneLine item={latest} />
+        </div>
+      ) : null}
+      {block.live && !open && !writing && worked && (
+        <Thinking hidden={last?.status === "running"} />
+      )}
+    </div>
+  );
+}
+
+// The task's advisor as people say it ("Fable"): what its steps say they asked.
+// The turn's line: how long it worked or thought, or how long it has worked so far; none while it only thinks.
+function workLabel(
+  block: Extract<Block, { type: "work" }>,
+  worked: boolean,
+  now: number
+) {
+  const last = block.items.at(-1);
+  const since = (end?: number | null) =>
+    block.start && end ? (end - block.start) / 1000 : undefined;
+  // Answering with no steps, its words streaming in: the heading it ends with already.
+  if (block.live && !worked && last?.kind.type === "agent") {
+    return took("Thought", since(last.at));
+  }
+  if (block.live) {
+    return worked ? took("Working", since(now), true) : null;
+  }
+  return took(worked ? "Worked" : "Thought", since(block.end));
+}
+
+function useAdvisor() {
+  const advisor = useContext(Turn)?.advisor;
+  return advisor ? readable(advisor) : "its advisor";
+}
+
+// A step's row (the Mac's StepRow): the row itself the button, its chevron right after its words, shown on hover or
+// while open (its place kept, so nothing shifts).
+function StepRow({
+  open,
+  setOpen,
+  opens,
+  children,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  opens: boolean;
+  children: ReactNode;
+}) {
+  const flip = useCallback(() => setOpen(!open), [setOpen, open]);
+  return (
+    <div className="group/step relative flex w-full min-w-0 items-start gap-2 text-left">
+      {children}
+      {opens ? (
+        <button
+          aria-expanded={open}
+          aria-label={open ? "Hide it" : "Show all of it"}
+          className="hover:text-ink flex h-4 shrink-0 items-center transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+          onClick={flip}
+          type="button"
+        >
+          <Chevron
+            className={
+              open
+                ? ""
+                : "opacity-0 group-focus-within/step:opacity-100 group-hover/step:opacity-100 pointer-coarse:opacity-100"
+            }
+            open={open}
+          />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+// A tool's step (the Mac's ToolCard): its name as people say it and its arguments' values on one line, a web page it
+// is about as a link that opens it; opened, each argument by its name with its whole value, in a box beneath it.
+function ToolStep({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  if (item.kind.type !== "tool") {
+    return null;
+  }
+  const { name, detail } = item.kind;
+  const link = toolLink(detail);
+  const words = (
+    <span className="text-faint min-w-0 truncate">{toolDetail(detail)}</span>
+  );
+  return (
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+      <StepRow open={open} opens={!!detail} setOpen={setOpen}>
+        <Mark status={item.status} />
+        <span className="shrink-0 font-medium">{toolName(name)}</span>
+        {link ? (
+          // Above the row's own click: it's there to be opened.
+          <Anchor
+            className="text-faint relative z-10 min-w-0 truncate hover:underline"
+            href={link}
+            title={link}
+          >
+            {toolDetail(detail)}
+          </Anchor>
+        ) : (
+          words
+        )}
+      </StepRow>
+      {open && detail ? (
+        <dl className="border-stroke bg-sunk flex flex-col gap-2.5 rounded-lg border px-3 py-2.5">
+          {toolArgs(detail).map((arg) => (
+            <div className="flex flex-col gap-[3px]" key={arg.key}>
+              {arg.key ? (
+                <dt className="text-faint text-xs font-medium">{arg.key}</dt>
+              ) : null}
+              <dd className="font-mono text-[11.5px] leading-[1.45] wrap-anywhere whitespace-pre-wrap">
+                {arg.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
+// Its advisor asked (the Mac's AdvisorCard): the advisor's mark for its tick, "Asked Fable", and what the agent took
+// from the advice (the advice itself is the agent's alone; an older advisor's plain words are said as its own).
+function AdvisorStep({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  const advisor = useAdvisor();
+  if (item.kind.type !== "tool") {
+    return null;
+  }
+  const { name, detail } = item.kind;
+  return (
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+      <StepRow
+        open={open}
+        opens={!!detail && item.status !== "failed"}
+        setOpen={setOpen}
+      >
+        <Mark icon="graduation-cap" status={item.status} />
+        <span className="shrink-0 font-medium">Asked {advisor}</span>
+        <span className="text-faint min-w-0 truncate">{detail}</span>
+      </StepRow>
+      {open && detail ? (
+        <div className="border-stroke bg-sunk flex flex-col gap-[3px] rounded-lg border px-3 py-2.5">
+          <p className="text-faint text-xs font-medium">
+            {name === "advisor-took"
+              ? "What it took from the advice"
+              : "The advice"}
+          </p>
+          <p className="text-[12.5px] leading-[1.45] wrap-anywhere whitespace-pre-wrap">
+            {detail}
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// A step as one line, for the live turn's latest: its state's mark and what it is, cut to the line.
+function OneLine({ item }: { item: Item }) {
+  const words = stepWords(item);
+  const advisor = useAdvisor();
+  const consulting = item.kind.type === "tool" && isAdvisor(item.kind.name);
+  const consultIcon = consulting ? "graduation-cap" : undefined;
+  return (
+    <p className="text-muted flex min-w-0 items-center gap-2 text-[12px] leading-4">
+      <Mark
+        icon={item.kind.type === "reasoning" ? "brain" : consultIcon}
+        status={item.status}
+      />
+      <span className={`min-w-0 truncate ${words.mono ? "font-mono" : ""}`}>
+        {words.strong ? (
+          <span className="font-medium">
+            {consulting ? `Asked ${advisor}` : words.strong}{" "}
+          </span>
+        ) : null}
+        <span className={words.strong ? "text-faint" : ""}>{words.text}</span>
+      </span>
+    </p>
+  );
+}
+
+// A thought as a step's row (the Mac's ReasoningRow): "Thought for 4s" and its first line; opened, all of it under.
+// The latest of a turn still going counts on.
+function Thought({
+  text,
+  at,
+  until,
+}: {
+  text: string;
+  at?: number | null;
+  until?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
+  const counting = at !== null && at !== undefined && until === undefined;
+  const now = useNow(counting);
+  const label = took(
+    "Thought",
+    at === null || at === undefined ? undefined : ((until ?? now) - at) / 1000,
+    counting
+  );
+  return (
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+      <button
+        aria-expanded={open}
+        className="group/step hover:text-ink relative flex w-full min-w-0 items-start gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+        onClick={flip}
+        type="button"
+      >
+        <Mark icon="brain" status="done" />
+        <span className="shrink-0 font-medium tabular-nums">{label}</span>
+        {!open && (
+          <span className="text-faint min-w-0 truncate">
+            {text.split("\n").find((l) => l.trim()) ?? ""}
+          </span>
+        )}
+        <Chevron
+          className={`mt-[3px] ${open ? "" : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"}`}
+          open={open}
+        />
+      </button>
+      {open ? (
+        <p className="pl-[22px] wrap-anywhere whitespace-pre-wrap">{text}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function StepLine({ item, until }: { item: Item; until?: number }) {
+  const { kind } = item;
+  const turn = useContext(Turn);
+  // Read only by a step that could have asked: the others never redraw with the asks.
+  const asking =
+    kind.type === "command" && ZERO_RUN_ASK_APPROVE.test(kind.command);
+  const asks = useZero((s) => (asking ? s.asks : null));
+  const asked =
+    asks && turn
+      ? askOf(
+          item,
+          asks.filter(
+            (a) =>
+              askTask(a) === turn.id &&
+              !a.request &&
+              a.kind !== "note" &&
+              a.kind !== "message"
+          )
+        )
+      : null;
+  const running = item.status === "running";
+  switch (kind.type) {
+    case "agent":
+      return <Answer running={running} text={spoken(kind.text)} />;
+    case "reasoning":
+      return <Thought at={item.at} text={kind.text} until={until} />;
+    case "plan":
+      return (
+        <pre className="border-stroke bg-card text-ink rounded-xl border p-3 font-mono text-[12px] leading-normal wrap-anywhere whitespace-pre-wrap">
+          {kind.text}
+        </pre>
+      );
+    case "command":
+      return asked ? <AskedStep asked={asked} /> : <CommandStep item={item} />;
+    case "tool":
+      return isAdvisor(kind.name) ? (
+        <AdvisorStep item={item} />
+      ) : (
+        <ToolStep item={item} />
+      );
+    case "fileChange":
+      return <ChangeStep changes={kind.changes} status={item.status} />;
+    case "notice":
+      return kind.error ? (
+        <Callout text={kind.text} />
+      ) : (
+        <Notice running={running} text={kind.text} />
+      );
+    default:
+      return null;
+  }
+}
+
+// A command's step (the Mac's CommandCard): what it does (the agent's words, where it gave them) with the command
+// after it, quieter; without them, the command's line that says something. Running, how long it has been, and after
+// 3 s the latest line it printed in the command's place, on the row's one line. Failed, its exit code. Opened, the
+// command whole and what it printed in a box that scrolls past 300 px.
+// ponytail: the UI family's icons stand in for the Mac's pixel family (px-robot-plus, px-ticket, …), which the web
+// doesn't carry yet; one map to swap when it does.
+const did = {
+  spawn: "robot",
+  send: "paper-plane",
+  note: "pen",
+  issue: "hashtag",
+  later: "bookmark",
+  follow: "eye",
+  watch: "eye",
+  done: "circle-check",
+  blocked: "ban",
+} as const;
+// The agent asking the user through Zero: that ask in the step's place, as the Mac's ("Asked to run … · ran").
+function AskedStep({ asked }: { asked: Ask }) {
+  const state = askState(asked);
+  const run = asked.kind === "run";
+  const what = run ? (asked.command ?? asked.title) : asked.title;
+  return (
+    <p className="text-muted flex items-center gap-2 text-[12px] leading-4">
+      <Icon
+        className="size-3.5 shrink-0"
+        name={run ? "terminal" : "circle-question"}
+      />
+      <span className="shrink-0 font-medium">
+        {run ? "Asked to run" : "Asked"}
+      </span>
+      <span
+        className={`min-w-0 truncate ${run && asked.command ? "font-mono" : ""}`}
+        title={what}
+      >
+        {what.split("\n")[0]}
+      </span>
+      <span className={`shrink-0 ${state.tone ? toneText[state.tone] : ""}`}>
+        · {state.words}
+      </span>
+    </p>
+  );
+}
+
+function CommandStep({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  const flip = useCallback(() => setOpen((o) => !o), []);
+  const [copied, setCopied] = useState(false);
+  const running = item.status === "running";
+  const now = useNow(running);
+  // What Copy takes: the output, else the command.
+  const copying =
+    item.kind.type === "command" ? item.kind.output || item.kind.command : "";
+  const copy = useCallback(
+    () =>
+      navigator.clipboard?.writeText(copying).then(
+        () => {
+          setCopied(true);
+          return setTimeout(() => setCopied(false), 1500);
+        },
+        () => undefined
+      ),
+    [copying]
+  );
+  if (item.kind.type !== "command") {
+    return null;
+  }
+  const { command, output, exitCode, description = "" } = item.kind;
+  const ran = running && item.at ? (now - item.at) / 1000 : null;
+  const opens = !!output || !!description || command.includes("\n");
+  const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
+  return (
+    <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
+      <button
+        aria-expanded={opens ? open : undefined}
+        className="group/step enabled:hover:text-ink relative flex w-full min-w-0 items-center gap-2 text-left transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1.5"
+        disabled={!opens}
+        onClick={flip}
+        type="button"
+      >
+        {named ? (
+          <NamedStep named={named} />
+        ) : (
+          <CommandLine
+            command={command}
+            description={description}
+            latest={lastLine(output, ran)}
+            status={item.status}
+          />
+        )}
+        {opens ? (
+          <Chevron
+            className={
+              open
+                ? ""
+                : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100 pointer-coarse:opacity-100"
+            }
+            open={open}
+          />
+        ) : null}
+        <span className="flex-1" />
+        {!!exitCode && (
+          <span className="text-red shrink-0 text-xs">
+            ran, exited {exitCode}
+          </span>
+        )}
+        {ran !== null && ran !== undefined && (
+          <span className="text-faint shrink-0 text-xs tabular-nums">
+            {lasted(ran)}
+          </span>
+        )}
+      </button>
+      {open && opens ? (
+        <CommandOutput
+          command={command}
+          copied={copied}
+          copy={copy}
+          output={output}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// Running 3 s or more: the last line it printed, in place of the command.
+function lastLine(output: string, ran: number | null) {
+  if (ran === null || ran === undefined || ran < 3) {
+    return;
+  }
+  return output
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1);
+}
+
+// An agent's own `zero` step, once it went through: named for what it did.
+function NamedStep({
+  named,
+}: {
+  named: NonNullable<ReturnType<typeof zeroStep>>;
+}) {
+  return (
+    <>
+      <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+        <Icon className="size-3.5" name={did[named.did]} />
+      </span>
+      <span className="shrink-0">{named.words}</span>
+      {named.detail ? (
+        <span className="text-faint min-w-0 truncate">{named.detail}</span>
+      ) : null}
+    </>
+  );
+}
+
+// A command's line: its mark, what it's for, and the command (or the last line it printed).
+function CommandLine({
+  command,
+  description,
+  latest,
+  status,
+}: {
+  command: string;
+  description: string;
+  latest?: string;
+  status: Item["status"];
+}) {
+  return (
+    <>
+      <Mark status={status} />
+      {description ? (
+        <span className="max-w-[60%] shrink-0 truncate">{description}</span>
+      ) : null}
+      <span
+        className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`}
+        title={command}
+      >
+        {description || latest ? (
+          (latest ?? commandLine(command))
+        ) : (
+          <>
+            <span className="text-faint">$ </span>
+            {commandLine(command)}
+          </>
+        )}
+      </span>
+    </>
+  );
+}
+
+// A command opened: the whole of it, how many lines it printed, Copy, and what it printed.
+function CommandOutput({
+  command,
+  output,
+  copied,
+  copy,
+}: {
+  command: string;
+  output: string;
+  copied: boolean;
+  copy: () => void;
+}) {
+  const lines = output.replace(TRAILING_NEWLINE, "").split("\n").length;
+  const copyWhat = output ? "Copy the output" : "Copy the command";
+  return (
+    <div className="border-stroke bg-sunk ml-[22px] overflow-hidden rounded-[10px] border">
+      <div className="flex items-start gap-2 py-1.5 pr-1.5 pl-3">
+        <pre className="text-ink min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap">
+          <span className="text-faint">$ </span>
+          {command}
+        </pre>
+        {output ? (
+          <span className="text-faint shrink-0 py-0.5 text-xs tabular-nums">
+            {lines === 1 ? "1 line" : `${lines} lines`}
+          </span>
+        ) : null}
+        <button
+          aria-label={copied ? "Copied" : copyWhat}
+          className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md transition-colors duration-150`}
+          onClick={copy}
+          title={copyWhat}
+          type="button"
+        >
+          <Icon className="size-[13px]" name={copied ? "check" : "copy"} />
+        </button>
+      </div>
+      {output ? (
+        <figure aria-label="Output">
+          {/* Focusable, so a keyboard scrolls it too. */}
+          <pre
+            className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
+            tabIndex={0}
+          >
+            {output.replace(TRAILING_NEWLINE, "")}
+          </pre>
+        </figure>
+      ) : null}
+    </div>
+  );
+}
+
+function useNow(ticking: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) {
+      return;
+    }
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  return ticking ? now : Date.now();
+}

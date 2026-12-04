@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
-import { PadsPage } from "../components/Pads";
-import { PhoneBar } from "../components/PhoneBar";
+import { PadsPage } from "../components/pads";
+import { PhoneBar } from "../components/phone-bar";
 
 export const Route = createFileRoute("/pads/")({
   component: PadsIndex,

@@ -16,14 +16,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { EmptyState } from "../components/EmptyState";
-import { InboxSidebar } from "../components/InboxSidebar";
-import { SavedForLater } from "../components/Notice";
-import { PhoneBar } from "../components/PhoneBar";
-import { Rail } from "../components/Rail";
-import { Sidebar } from "../components/Sidebar";
-import { Splash } from "../components/Splash";
-import { UpdatePill } from "../components/UpdatePill";
+import { EmptyState } from "../components/empty-state";
+import { InboxSidebar } from "../components/inbox-sidebar";
+import { SavedForLater } from "../components/notice";
+import { PhoneBar } from "../components/phone-bar";
+import { Rail } from "../components/rail";
+import { Sidebar } from "../components/sidebar";
+import { Splash } from "../components/splash";
 import { PageMenu } from "../components/ui/context-menu";
 import { laterIcons } from "../components/ui/icon";
 import { primary } from "../components/ui/look";
@@ -33,6 +32,7 @@ import {
   SidebarProvider,
 } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
+import { UpdatePill } from "../components/update-pill";
 import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
@@ -110,13 +110,13 @@ function Root() {
 
 // The pairing page's code comes only to a browser that isn't paired, under the splash as it fades.
 const Pairing = lazy(() =>
-  import("../components/Pairing").then((m) => ({ default: m.Pairing }))
+  import("../components/pairing").then((m) => ({ default: m.Pairing }))
 );
 
 // Settings' sidebar comes with its page's code, not in the first load: until it's here, the
 // sidebar's frame and title hold its place.
 const SettingsSidebar = lazy(() =>
-  import("../components/Settings").then((m) => ({ default: m.SettingsSidebar }))
+  import("../components/settings").then((m) => ({ default: m.SettingsSidebar }))
 );
 function SidebarFrame({ title }: { title: string }) {
   return (

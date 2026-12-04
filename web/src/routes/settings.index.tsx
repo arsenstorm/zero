@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { firstPage, SettingsList } from "../components/Settings";
+import { firstPage, SettingsList } from "../components/settings";
 
 // On a phone, Settings is its list of pages; wider, the sidebar lists them, so it opens on the first.
 function SettingsIndex() {

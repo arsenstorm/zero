@@ -27,9 +27,9 @@ const sources = files(src).map((file) => ({
 
 // Where a variable is sent as the op, and how that file's callers of the helper name it.
 const helpers: Record<string, RegExp> = {
-  "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(?<op>\w+)"/gu,
-  "components/TasksMenu.tsx": /\bact\(\s*"(?<op>\w+)"/gu,
-  "components/TaskMenuParts.tsx": /\bact\(\s*"[^"]*",\s*"(?<op>\w+)"/gu,
+  "components/storage-settings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(?<op>\w+)"/gu,
+  "components/tasks-menu.tsx": /\bact\(\s*"(?<op>\w+)"/gu,
+  "components/task-menu-parts.tsx": /\bact\(\s*"[^"]*",\s*"(?<op>\w+)"/gu,
   "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(?<op>\w+)"/gu,
   "lib/zero.ts": /\bconnections\(\s*"(?<op>\w+)"/gu,
 };

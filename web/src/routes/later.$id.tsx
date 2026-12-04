@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { LaterMenu, pickUp, resume } from "../components/Later";
-import { startFrom } from "../components/NewTask";
-import { PhoneBar } from "../components/PhoneBar";
-import { Prose } from "../components/Prose";
-import { CrumbLink, TopBar } from "../components/TopBar";
+import { LaterMenu, pickUp, resume } from "../components/later";
+import { startFrom } from "../components/new-task";
+import { PhoneBar } from "../components/phone-bar";
+import { Prose } from "../components/prose";
+import { CrumbLink, TopBar } from "../components/top-bar";
 import { Anchor } from "../components/ui/anchor";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";

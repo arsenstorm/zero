@@ -123,7 +123,7 @@ export const answer = (t: number, shot: string) =>
   [
     `## Round ${t + 1}`,
     `Done: **${asked[t % asked.length].toLowerCase()}**. The store now holds a window of the conversation, and the rest is read again when the page scrolls up. Three files changed:`,
-    "- `web/src/lib/zero.ts`: the window and its cap.\n- `web/src/lib/timeline.ts`: blocks from the window.\n- `web/src/components/Conversation.tsx`: the anchor row kept in place.",
+    "- `web/src/lib/zero.ts`: the window and its cap.\n- `web/src/lib/timeline.ts`: blocks from the window.\n- `web/src/components/conversation.tsx`: the anchor row kept in place.",
     code(t),
     ...(t % 25 === 3 ? [`![Screenshot of round ${t + 1}](${shot})`] : []),
     "| Before | After |\n| --- | --- |\n| 8.4 GB | 240 MB |",

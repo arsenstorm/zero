@@ -1,0 +1,1760 @@
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type MouseEvent,
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { capital, guessName } from "../lib/models";
+import { accountsOf, limited, type Usage } from "../lib/rail";
+import { type CustomModel, outcome, withModel } from "../lib/settings";
+import { useShape } from "../lib/shape";
+import {
+  errorText,
+  type Provider,
+  type SignIn,
+  useZero,
+  zero,
+} from "../lib/zero";
+import { EmptyState } from "./empty-state";
+import { Mark } from "./mark";
+import { NameDialog } from "./name-dialog";
+import { heading, headingText, rows, Said } from "./settings";
+import { Anchor } from "./ui/anchor";
+import { RowMenu } from "./ui/context-menu";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { Icon } from "./ui/icon";
+import { button, danger, field, ghost, primary, radio } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
+import { AccountUsage, UsageTiles } from "./usage";
+
+// The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
+// never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by
+// zerod on its machine: this page shows the page to open and the code to type, and the token stays with zerod.
+
+// A part of the Agents page: its title.
+export const partTitle = "text-[20px] font-semibold";
+
+const link =
+  "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+
+// One account an agent, for the skeleton's shape.
+const sampleOf = (clis: string) =>
+  accountsOf({
+    signins: clis.split(",").map((cli, i) => ({
+      id: `${cli}-${i}`,
+      cli,
+      kind: "",
+      label: "you@example.com",
+      plan: "Pro plan",
+    })),
+  });
+
+const agents: { cli: Provider; title: string }[] = [
+  { cli: "claude", title: "Claude Code" },
+  { cli: "codex", title: "Codex" },
+  { cli: "opencode", title: "OpenCode" },
+];
+
+// OpenCode's providers that take a key, and the variable OpenCode reads each from (the Mac's list).
+const openCode = [
+  { name: "OpenCode Go", variable: "OPENCODE_API_KEY" },
+  { name: "Anthropic", variable: "ANTHROPIC_API_KEY" },
+  { name: "OpenAI", variable: "OPENAI_API_KEY" },
+  { name: "OpenRouter", variable: "OPENROUTER_API_KEY" },
+];
+
+// How an account is added: Claude Code's /login (as the Mac's Sign in with Claude), its year-long setup-token, Codex's
+// device code, or a key (for OpenCode, which provider's).
+type Flow = "login" | "token" | "codex";
+type Way =
+  | { flow: Flow }
+  | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
+
+// Why a key can't be typed here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
+const relayedKey =
+  "Type a key in Zero on the machine itself: a key isn't sent through the relay";
+
+// Under its name: what kind of account it is, as the Mac says it.
+function detail(signin: SignIn) {
+  switch (signin.kind) {
+    case "apiKey":
+      return signin.variable ? `API key · ${signin.variable}` : "API key";
+    case "codexHome":
+      return signin.plan ? `ChatGPT ${capital(signin.plan)}` : "ChatGPT";
+    default:
+      return signin.plan ? `${capital(signin.plan)} plan` : "Subscription";
+  }
+}
+
+export function Accounts() {
+  const status = useZero((s) => s.status);
+  const accounts = useZero((s) => s.accounts);
+  // The agents of the accounts there were the last time, in their order: the skeleton has their sections and rows.
+  const sample = sampleOf(
+    useShape(
+      "accounts",
+      accounts?.signins.map((s) => s.cli).join(","),
+      "claude,codex,opencode"
+    )
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
+  const opener = useRef<HTMLElement | null>(null);
+  // Where focus goes once an account is removed: its own ⋯ went with it.
+  const add = useRef<HTMLButtonElement>(null);
+  const [removing, setRemoving] = useState<SignIn | null>(null);
+  const [renaming, setRenaming] = useState<SignIn | null>(null);
+  useEffect(() => {
+    if (status !== "ready") {
+      return;
+    }
+    zero.signIns().then(
+      () => setError(null),
+      (e: Error) => setError(`Zero couldn't list them: ${e.message}`)
+    );
+    // As the Mac's: each account's usage read now, not when next due.
+    zero.readUsage().catch(() => undefined);
+  }, [status]);
+  const now = Math.floor(Date.now() / 1000);
+
+  const makeDefault = useCallback(async (signin: SignIn) => {
+    try {
+      await zero.defaultSignIn(signin.cli, signin.id);
+      setError(null);
+    } catch (e) {
+      setError(`Zero couldn't make it the default: ${errorText(e)}`);
+    }
+  }, []);
+  const openAdd = useCallback((e: MouseEvent<HTMLButtonElement>) => {
+    opener.current = e.currentTarget;
+    setAdding(true);
+  }, []);
+  const closeAdd = useCallback(() => setAdding(false), []);
+  const startRemove = useCallback((signin: SignIn, el: HTMLElement | null) => {
+    opener.current = el;
+    setRemoving(signin);
+  }, []);
+  const startRename = useCallback((signin: SignIn, el: HTMLElement | null) => {
+    opener.current = el;
+    setRenaming(signin);
+  }, []);
+  const stopRemoving = useCallback(() => setRemoving(null), []);
+  const stopRenaming = useCallback(() => setRenaming(null), []);
+  // A change that lands clears the line a refusal before it left.
+  const runRemove = useCallback((work: Promise<unknown>) => {
+    opener.current = add.current;
+    outcome(work, "remove it", setError);
+  }, []);
+  const runRename = useCallback((work: Promise<unknown>) => {
+    outcome(work, "rename it", setError);
+  }, []);
+
+  return (
+    <>
+      <div className="flex h-8 items-center justify-between gap-3">
+        <h2 className={partTitle}>Accounts</h2>
+        <button className={ghost} onClick={openAdd} ref={add} type="button">
+          <Icon className="size-4" name="plus" />
+          Add account
+        </button>
+      </div>
+      {adding ? <AddCard finalFocus={opener} onClose={closeAdd} /> : null}
+      {error ? (
+        <p className="text-red text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
+      <Skeleton
+        data={accounts ?? (error ? accountsOf(null) : null)}
+        label="Loading accounts"
+        sample={sample}
+      >
+        {(listed) => (
+          <div className="flex flex-col gap-8">
+            {agents.map(({ cli, title }) => {
+              const mine = listed.signins.filter((s) => s.cli === cli);
+              // An agent with no account has no section: Add account is where one starts.
+              if (!mine.length) {
+                return null;
+              }
+              return (
+                <section
+                  aria-label={title}
+                  className="flex flex-col gap-1"
+                  key={cli}
+                >
+                  <div className={heading}>
+                    <h2 className={`${headingText} flex items-center gap-2`}>
+                      <Mark className="size-4" provider={cli} />
+                      {title}
+                    </h2>
+                  </div>
+                  <ul aria-label={`${title} accounts`} className={rows}>
+                    {mine.map((signin) => (
+                      <Row
+                        isDefault={listed.defaults[cli] === signin.id}
+                        key={signin.id}
+                        makeDefault={makeDefault}
+                        now={now}
+                        remove={startRemove}
+                        rename={startRename}
+                        signin={signin}
+                        usage={listed.usage[signin.id]}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+            {!listed.signins.length && (
+              <EmptyState
+                card
+                detail="Add one to sign an agent in, or to give it an API key."
+                title="No accounts yet"
+              />
+            )}
+          </div>
+        )}
+      </Skeleton>
+
+      {removing ? (
+        <RemoveAccount
+          finalFocus={opener}
+          onClose={stopRemoving}
+          run={runRemove}
+          signin={removing}
+        />
+      ) : null}
+      {renaming ? (
+        <RenameAccount
+          finalFocus={opener}
+          onClose={stopRenaming}
+          run={runRename}
+          signin={renaming}
+        />
+      ) : null}
+    </>
+  );
+}
+
+// Add account: a sheet in two steps. A tile per agent, one picked, and under them the one or two ways its account is
+// added (its own sign-in, an API key); then that way's own form. A key is offered only in zerod's own page; elsewhere it
+// stays, off, and says why. Claude's sign-in is Claude Code's /login in zerod's own page and its year-long token
+// elsewhere: zerod runs /login only for its own machine's page.
+// The card's corners: 16 px, a 6 px inset, so a panel's 10 px corners are concentric with it.
+const sheetTitle = "text-[15px] font-semibold text-balance";
+const sheetSays = "text-sm text-muted text-pretty";
+export const panel = "rounded-[10px] bg-page";
+const about: Record<Provider, string> = {
+  claude: "Your Claude subscription, or an Anthropic API key.",
+  codex: "Your ChatGPT plan.",
+  opencode: "A key for OpenCode Go, Anthropic, OpenAI or OpenRouter.",
+};
+
+// The sheet Add account and Add model share: the card's fill, a 6 px inset, its title and Close in a row, panels under.
+// Locked, it is left by what is in it alone (a form's Cancel): Esc or a click outside would lose what was typed.
+export function Sheet({
+  title,
+  mark,
+  locked,
+  width,
+  finalFocus,
+  onClose,
+  children,
+}: {
+  title: string;
+  mark?: Provider;
+  locked?: boolean;
+  width: string;
+  finalFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const openChange = useCallback(
+    (open: boolean) => !(open || locked) && onClose(),
+    [locked, onClose]
+  );
+  return (
+    <Dialog onOpenChange={openChange} open>
+      <DialogContent
+        className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} bg-raised -translate-x-1/2 translate-y-0 gap-0 p-1.5`}
+        finalFocus={finalFocus}
+      >
+        <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
+          {mark ? <Mark className="size-4" provider={mark} /> : null}
+          <DialogTitle className="min-w-0 flex-1 truncate text-sm">
+            {title}
+          </DialogTitle>
+          {!locked && (
+            <button
+              aria-label="Close"
+              className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-[color,background-color,scale] duration-150 active:scale-[0.96] md:size-7"
+              onClick={onClose}
+              type="button"
+            >
+              <Icon className="size-4" name="xmark" />
+            </button>
+          )}
+        </div>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddCard({
+  finalFocus,
+  onClose,
+}: {
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
+  const relayed = useZero((s) => s.relayed);
+  const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(
+    null
+  );
+  const [agent, setAgent] = useState<Provider>("claude");
+  const key = keyed[agent];
+  const login = signInOf(relayed)[agent];
+  const pickKey = useCallback(() => {
+    const way = keyed[agent];
+    if (way) {
+      setPicked({ cli: agent, way });
+    }
+  }, [agent]);
+  const pickLogin = useCallback(() => {
+    const way = signInOf(relayed)[agent];
+    if (way) {
+      setPicked({ cli: agent, way });
+    }
+  }, [agent, relayed]);
+  return (
+    // A way's own form has its Cancel, which also ends a sign-in under way.
+    <Sheet
+      finalFocus={finalFocus}
+      locked={!!picked}
+      mark={picked?.cli}
+      onClose={onClose}
+      title={picked ? titles[picked.cli] : "Add account"}
+      width="w-[min(660px,calc(100vw-2rem))]"
+    >
+      {picked ? (
+        <div
+          className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}
+        >
+          <AddAccount onClose={onClose} way={picked.way} />
+        </div>
+      ) : (
+        <>
+          {/* The agent picked first (Claude Code at the start), as one of three; then its one or two ways under them,
+                in a row that is always there, so nothing moves. */}
+          <div
+            aria-label="Agent"
+            className="grid gap-1.5 md:grid-cols-3"
+            role="radiogroup"
+          >
+            {agents.map(({ cli, title }) => (
+              <AgentTile
+                checked={cli === agent}
+                cli={cli}
+                key={cli}
+                pick={setAgent}
+                title={title}
+              />
+            ))}
+          </div>
+          {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
+          <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
+            {key ? (
+              <button
+                className={login ? button : primary}
+                disabled={relayed}
+                onClick={pickKey}
+                title={relayed ? relayedKey : undefined}
+                type="button"
+              >
+                Use an API key
+              </button>
+            ) : null}
+            {login ? (
+              <button className={primary} onClick={pickLogin} type="button">
+                Sign in
+              </button>
+            ) : null}
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+// The ways an account is added, by agent: its own sign-in (Claude's /login only on zerod's own page), and a key.
+const signInOf = (relayed?: boolean): Partial<Record<Provider, Way>> => ({
+  claude: { flow: relayed ? "token" : "login" },
+  codex: { flow: "codex" },
+});
+const keyed: Partial<Record<Provider, Way>> = {
+  claude: { flow: "key", cli: "claude" },
+  opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
+};
+
+// One agent among the three, picked by its tile.
+function AgentTile({
+  cli,
+  title,
+  checked,
+  pick,
+}: {
+  cli: Provider;
+  title: string;
+  checked: boolean;
+  pick: (cli: Provider) => void;
+}) {
+  const change = useCallback(() => pick(cli), [pick, cli]);
+  return (
+    <label
+      className={`${panel} ${radio} has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex items-center gap-3 p-3.5 text-left transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.98] has-checked:ring-[1.5px] md:flex-col md:items-start`}
+    >
+      <input
+        checked={checked}
+        className="sr-only"
+        name="add-account-agent"
+        onChange={change}
+        type="radio"
+      />
+      <span className="bg-well flex size-10 shrink-0 items-center justify-center rounded-[10px]">
+        <Mark className="size-5" provider={cli} />
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-muted text-[13px] text-pretty">{about[cli]}</span>
+      </span>
+    </label>
+  );
+}
+
+function AccountLine({
+  signin,
+  isDefault,
+  usage,
+  now,
+  makeDefault,
+  rename,
+  remove,
+}: {
+  signin: SignIn;
+  isDefault: boolean;
+  usage?: Usage;
+  now: number;
+  makeDefault: (signin: SignIn) => void;
+  rename: (signin: SignIn, from: HTMLElement | null) => void;
+  remove: (signin: SignIn, from: HTMLElement | null) => void;
+}) {
+  // Opened, its usage under it in tiles (the Mac's AccountDetails).
+  const [open, setOpen] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  const toggle = useCallback(() => setOpen((was) => !was), []);
+  const renameIt = useCallback(
+    () => rename(signin, more.current),
+    [rename, signin]
+  );
+  const removeIt = useCallback(
+    () => remove(signin, more.current),
+    [remove, signin]
+  );
+  const makeItDefault = useCallback(
+    () => makeDefault(signin),
+    [makeDefault, signin]
+  );
+  const items = (
+    <>
+      {!signin.pending && (
+        <>
+          <DropdownMenuItem onClick={renameIt}>
+            <Icon name="pen" />
+            Rename
+          </DropdownMenuItem>
+          {!isDefault && (
+            <DropdownMenuItem onClick={makeItDefault}>
+              <Icon name="circle-check" />
+              Make default
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <DropdownMenuItem onClick={removeIt}>
+        <Icon name={signin.pending ? "xmark" : "trash"} />
+        {signin.pending ? "Stop signing in" : "Remove"}
+      </DropdownMenuItem>
+    </>
+  );
+  return (
+    // Its focus ring is the row's own, inside the card's edge and with its corners where the row has them: the card
+    // clips a ring around the button, which is as high as the row.
+    <li className="flex flex-col ring-(--focus) ring-inset first:rounded-t-2xl last:rounded-b-2xl has-[[data-account]:focus-visible]:ring-2">
+      <RowMenu items={items}>
+        <div className="flex h-[60px] items-center gap-3 md:h-[52px]">
+          <button
+            aria-expanded={signin.pending ? undefined : open}
+            className="flex h-full min-w-0 flex-1 items-center gap-3 text-left outline-none"
+            data-account
+            disabled={signin.pending}
+            onClick={toggle}
+            type="button"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span
+                className="truncate text-[15px] font-medium md:text-sm"
+                title={signin.label}
+              >
+                {signin.label}
+              </span>
+              <span className="text-muted flex items-center gap-1.5 truncate text-[13px] leading-4 md:text-xs">
+                {signin.pending ? (
+                  <>
+                    <Icon
+                      className="size-3 shrink-0 animate-spin"
+                      name="loader"
+                    />
+                    Signing in…
+                  </>
+                ) : (
+                  detail(signin)
+                )}
+              </span>
+            </span>
+            {usage && limited(usage, now) && (
+              <span className="bg-red/12 text-red shrink-0 rounded-full px-2 py-0.5 text-xs font-medium">
+                At its limit
+              </span>
+            )}
+            {isDefault && !signin.pending && (
+              <span
+                className="bg-well text-muted shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                title="New tasks run as it unless you pick another"
+              >
+                Default
+              </span>
+            )}
+            {!signin.pending && (
+              <Icon
+                className={`text-muted size-3 shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+                name="chevron-right"
+              />
+            )}
+          </button>
+          {!signin.pending && (
+            <AccountUsage cli={signin.cli} now={now} usage={usage} />
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`More for ${signin.label}`}
+              className="text-muted hover:bg-hover hover:text-ink data-[popup-open]:bg-hover flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+              ref={more}
+            >
+              <Icon className="size-4" name="dots" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </RowMenu>
+      {open && !signin.pending && (
+        <div className="flex flex-col gap-3 pt-0.5 pb-4">
+          <UsageTiles now={now} usage={usage} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+const Row = memo(AccountLine);
+
+// The Agents page's Models: the models added by hand, for an agent whose own list doesn't have them yet. One card, a
+// row each with its agent's mark; Add model asks whose it is in its sheet.
+export function Models() {
+  const status = useZero((s) => s.status);
+  const settings = useZero((s) => s.settings);
+  const accounts = useZero((s) => s.accounts);
+  // Undefined until zerod's settings are read: not an empty list.
+  const added = settings ? (settings.models ?? []) : undefined;
+  const opener = useRef<HTMLElement | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<CustomModel | null>(null);
+  // Where focus goes once a model is removed: its own ⋯ went with it.
+  const add = useRef<HTMLButtonElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(() => {
+    outcome(zero.loadSettings(), "read your models", setError);
+  }, []);
+  useEffect(() => {
+    if (status === "ready") {
+      read();
+    }
+  }, [status, read]);
+  const retry = error && !settings ? read : undefined;
+  const openAdd = useCallback((e: MouseEvent<HTMLButtonElement>) => {
+    opener.current = e.currentTarget;
+    setAdding(true);
+  }, []);
+  const closeAdd = useCallback(() => setAdding(false), []);
+  const startRemove = useCallback(
+    (model: CustomModel, el: HTMLElement | null) => {
+      opener.current = el;
+      setRemoving(model);
+    },
+    []
+  );
+  const stopRemoving = useCallback(() => setRemoving(null), []);
+  const gone = useCallback(() => {
+    opener.current = add.current;
+    return opener.current;
+  }, []);
+  return (
+    <>
+      <div className="flex h-8 items-center justify-between gap-3">
+        <h2 className={partTitle}>Models</h2>
+        <button className={ghost} onClick={openAdd} ref={add} type="button">
+          <Icon className="size-4" name="plus" />
+          Add model
+        </button>
+      </div>
+      {/* Until zerod says them, a row in its shape; none added, a line as high as a row. */}
+      <Said error={retry ? error : null} retry={retry} />
+      {!retry && (
+        <Skeleton
+          data={settings}
+          label="Loading models"
+          sample={{
+            models: [
+              {
+                cli: "claude" as Provider,
+                id: "claude-model-id",
+                name: "Model name",
+              },
+            ],
+          }}
+        >
+          {(loaded) => {
+            const models = loaded.models ?? [];
+            return models.length ? (
+              <ul aria-label="Models you added" className={rows}>
+                {models.map((model) => (
+                  <ModelRow
+                    key={`${model.cli} ${model.id}`}
+                    model={model}
+                    note={availability(
+                      model,
+                      accounts?.signins.filter((s) => s.cli === model.cli) ??
+                        [],
+                      accounts?.refused ?? {}
+                    )}
+                    remove={startRemove}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                card
+                detail="Add one that an agent does not list yet."
+                title="No models added"
+              />
+            );
+          }}
+        </Skeleton>
+      )}
+      {adding ? (
+        <AddModel added={added} finalFocus={opener} onClose={closeAdd} />
+      ) : null}
+      {removing ? (
+        <RemoveModel
+          added={added ?? []}
+          finalFocus={opener}
+          gone={gone}
+          model={removing}
+          onClose={stopRemoving}
+        />
+      ) : null}
+    </>
+  );
+}
+
+// Said only when no account of its agent can use it (signIns' `refused`, as their provider said when a task tried):
+// refused by some, its tasks run as the others and the row says nothing.
+function availability(
+  model: CustomModel,
+  accounts: SignIn[],
+  refused: Record<string, string[]>
+) {
+  return accounts.length &&
+    accounts.every((a) => refused[a.id]?.includes(model.id))
+    ? "None of your accounts can use it"
+    : null;
+}
+
+// A model the user added for this agent: its name in the pickers, its id, and who can't use it.
+function ModelLine({
+  model,
+  note,
+  remove,
+}: {
+  model: CustomModel;
+  note: string | null;
+  remove: (model: CustomModel, from: HTMLElement | null) => void;
+}) {
+  const more = useRef<HTMLButtonElement>(null);
+  const removeIt = useCallback(
+    () => remove(model, more.current),
+    [remove, model]
+  );
+  const items = (
+    <DropdownMenuItem onClick={removeIt}>
+      <Icon name="trash" />
+      Remove
+    </DropdownMenuItem>
+  );
+  return (
+    <RowMenu items={items}>
+      <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">
+        <Mark className="size-4" provider={model.cli} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span
+            className="truncate text-[15px] font-medium md:text-sm"
+            title={model.name}
+          >
+            {model.name}
+          </span>
+          <span
+            className="text-muted truncate font-mono text-xs"
+            title={model.id}
+          >
+            {model.id}
+          </span>
+          {note ? (
+            <span className="text-muted text-[13px] text-pretty md:text-xs">
+              {note}
+            </span>
+          ) : null}
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`More for ${model.name}`}
+            className="text-muted hover:bg-hover hover:text-ink data-[popup-open]:bg-hover flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+            ref={more}
+          >
+            <Icon className="size-4" name="dots" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        </DropdownMenu>
+      </li>
+    </RowMenu>
+  );
+}
+
+const ModelRow = memo(ModelLine);
+
+const examples: Record<Provider, [string, string]> = {
+  claude: ["claude-mythos-5-2", "Mythos 5.2"],
+  codex: ["gpt-5.5-codex", "GPT-5.5 Codex"],
+  opencode: ["provider/model", "Model name"],
+};
+const titles = Object.fromEntries(
+  agents.map((a) => [a.cli, a.title])
+) as Record<Provider, string>;
+
+// A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
+// device, listed in the pickers after the CLI's own. The same id again replaces it.
+function AddModel({
+  added,
+  finalFocus,
+  onClose,
+}: {
+  added: CustomModel[] | undefined;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
+  const [cli, setCli] = useState<Provider>("claude");
+  const [id, setId] = useState("");
+  // The name follows the id (guessName) until the user types one.
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? guessName(id.trim());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
+      const list = withModel(added, model);
+      if (!list) {
+        return setError(
+          "Zero hasn't read your models yet. Wait for the list, then add it again."
+        );
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        await zero.setModels(list);
+        onClose();
+      } catch (failure) {
+        setError(`Zero couldn't add it: ${errorText(failure)}`);
+        setBusy(false);
+      }
+    },
+    [cli, id, name, added, onClose]
+  );
+  const typeId = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setId(e.target.value),
+    []
+  );
+  const typeName = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value),
+    []
+  );
+  // A field as the agents above it: the well's fill, the same corners and height, the picked one's outline in focus.
+  const label = "flex flex-col gap-1.5 text-[13px] font-medium text-muted";
+  const input =
+    "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm pointer-coarse:text-base";
+  return (
+    <Sheet
+      finalFocus={finalFocus}
+      onClose={onClose}
+      title="Add model"
+      width="w-[min(440px,calc(100vw-2rem))]"
+    >
+      <form className="flex flex-col" onSubmit={save}>
+        <div className={`${panel} flex flex-col gap-4 p-4`}>
+          <div
+            aria-label="Agent"
+            className="grid grid-cols-3 gap-1.5"
+            role="radiogroup"
+          >
+            {agents.map((a) => (
+              <ModelAgent
+                checked={a.cli === cli}
+                cli={a.cli}
+                key={a.cli}
+                pick={setCli}
+                title={a.title}
+              />
+            ))}
+          </div>
+          <label className={label}>
+            Model ID
+            <input
+              autoComplete="off"
+              autoFocus
+              className={`${input} font-mono`}
+              data-1p-ignore
+              onChange={typeId}
+              placeholder={examples[cli][0]}
+              spellCheck={false}
+              value={id}
+            />
+          </label>
+          <label className={label}>
+            Model name
+            <input
+              autoComplete="off"
+              className={input}
+              data-1p-ignore
+              onChange={typeName}
+              placeholder={examples[cli][1]}
+              value={name}
+            />
+          </label>
+          {error ? (
+            <p className="text-red text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
+          <button
+            className={button}
+            disabled={busy}
+            onClick={onClose}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className={primary}
+            disabled={busy || !id.trim()}
+            type="submit"
+          >
+            Add
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+// An agent the added model is for, as one of three.
+function ModelAgent({
+  cli,
+  title,
+  checked,
+  pick,
+}: {
+  cli: Provider;
+  title: string;
+  checked: boolean;
+  pick: (cli: Provider) => void;
+}) {
+  const change = useCallback(() => pick(cli), [pick, cli]);
+  return (
+    <label
+      className={`${radio} bg-well has-checked:ring-ink/70 not-has-checked:hover:ring-ink/20 flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[box-shadow,scale] duration-150 ring-inset not-has-checked:hover:ring-1 active:scale-[0.97] has-checked:ring-[1.5px] md:h-9`}
+    >
+      <input
+        checked={checked}
+        className="sr-only"
+        name="add-model-agent"
+        onChange={change}
+        type="radio"
+      />
+      <Mark className="size-4" provider={cli} />
+      <span className="truncate">{title}</span>
+    </label>
+  );
+}
+
+// An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
+// Renamed at once (zero.guess); a refusal in the page's error line.
+function RenameAccount({
+  signin,
+  finalFocus,
+  onClose,
+  run,
+}: {
+  signin: SignIn;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  run: (work: Promise<unknown>) => void;
+}) {
+  // zerod's name for an account it knows nothing more of.
+  const unnamed = ["Claude", "Codex"].includes(signin.label);
+  const save = useCallback(
+    async (label: string) =>
+      run(zero.call("renameSignIn", { signin: { id: signin.id, label } })),
+    [run, signin.id]
+  );
+  return (
+    <NameDialog
+      finalFocus={finalFocus}
+      label={unnamed ? "Save" : "Rename"}
+      onClose={onClose}
+      // As the Mac asks it: whose, so its e-mail is the likely answer.
+      placeholder="Its e-mail, or a name"
+      save={save}
+      title={unnamed ? "Whose account is this?" : "Rename"}
+      value={unnamed ? "" : signin.label}
+    />
+  );
+}
+
+// Removing an added model, asked first: tasks can't start on it until it's added again.
+function RemoveModel({
+  model,
+  added,
+  finalFocus,
+  gone,
+  onClose,
+}: {
+  model: CustomModel;
+  added: CustomModel[];
+  finalFocus: RefObject<HTMLElement | null>;
+  gone: () => void;
+  onClose: () => void;
+}) {
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      return zero
+        .setModels(
+          added.filter((m) => !(m.cli === model.cli && m.id === model.id))
+        )
+        .then(gone);
+    },
+    [added, model.cli, model.id, gone]
+  );
+  return (
+    <FormDialog
+      action="Remove"
+      danger
+      description="Tasks can't start on it until it's added again."
+      finalFocus={finalFocus}
+      onClose={onClose}
+      ready
+      submit={submit}
+      title={`Remove ${model.name}?`}
+    />
+  );
+}
+
+// A small dialog that runs one call: busy while it runs, closed when it's done, zerod's error said in it otherwise.
+function FormDialog({
+  title,
+  description,
+  action,
+  danger: red,
+  ready,
+  submit,
+  finalFocus,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: string;
+  action: string;
+  danger?: boolean;
+  ready: boolean;
+  submit: (e: FormEvent) => Promise<unknown>;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(
+    async (e: FormEvent) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await submit(e);
+        onClose();
+      } catch (failure) {
+        setError(`Zero couldn't do that: ${errorText(failure)}`);
+        setBusy(false);
+      }
+    },
+    [submit, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
+  return (
+    <Dialog onOpenChange={openChange} open>
+      <DialogContent
+        className="w-[min(380px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
+      >
+        <form className="flex flex-col gap-4" onSubmit={run}>
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle className="line-clamp-2 wrap-anywhere">
+              {title}
+            </DialogTitle>
+            {description ? (
+              <DialogDescription>{description}</DialogDescription>
+            ) : null}
+          </div>
+          {children}
+          {error ? (
+            <p className="text-red text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <DialogClose className={button} disabled={busy} type="button">
+              Cancel
+            </DialogClose>
+            <button
+              className={red ? danger : primary}
+              disabled={busy || !ready}
+              type="submit"
+            >
+              {action}
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Remove, asked first: its tasks can't restart as it. It goes from the list at once (zero.guess); refused, it comes back
+// and the page says why.
+function RemoveAccount({
+  signin,
+  finalFocus,
+  onClose,
+  run,
+}: {
+  signin: SignIn;
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  run: (work: Promise<unknown>) => void;
+}) {
+  const remove = useCallback(() => {
+    run(zero.deleteSignIn(signin.id));
+    onClose();
+  }, [run, signin.id, onClose]);
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
+  return (
+    <Dialog onOpenChange={openChange} open>
+      <DialogContent
+        className="w-[min(360px,calc(100vw-2rem))]"
+        finalFocus={finalFocus}
+      >
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            {signin.pending
+              ? `Stop signing in ${signin.label}?`
+              : `Remove ${signin.label}?`}
+          </DialogTitle>
+          <DialogDescription>
+            {signin.pending
+              ? "It goes from the list. Start again to sign it in."
+              : "Its tasks can't restart as it, and it has to be signed in again to come back."}
+          </DialogDescription>
+        </div>
+        <div className="flex justify-end gap-2">
+          <DialogClose className={button}>Cancel</DialogClose>
+          <button className={danger} onClick={remove} type="button">
+            {signin.pending ? "Stop" : "Remove"}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// A sign-in under way: zerod's answer (the page, and Codex's code), then the code sent (Claude), then its end.
+interface Started {
+  code?: string | null;
+  id: string;
+  page: string | null;
+}
+
+function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
+  if (way.flow === "key") {
+    return <KeyForm cli={way.cli} onClose={onClose} provider={way.provider} />;
+  }
+  return <SignInFlow flow={way.flow} onClose={onClose} />;
+}
+
+// Claude Code's /login or setup-token, or Codex's device code, run by zerod (the last two under the name typed
+// first: a token has no email, and Codex's device sign-in keeps its name until zerod next starts). Done when its sign-in is no
+// longer pending; failed when it's gone from the list, saying why as zerod does (signIns' `failed`).
+// What each way of signing in does, in a line.
+const flowSays: Record<Flow, string> = {
+  login:
+    "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it.",
+  token:
+    "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it.",
+  codex:
+    "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it.",
+};
+
+// Where a sign-in stands once named: signed in, refused, or its CLI still starting (nothing once it has).
+function FlowState({
+  claude,
+  done,
+  failed,
+  started,
+}: {
+  claude: boolean;
+  done: boolean;
+  failed: string | null;
+  started: boolean;
+}) {
+  if (done) {
+    return (
+      <p className="flex items-center gap-2 text-sm" role="status">
+        <Icon className="text-green size-4" name="check" />
+        Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
+      </p>
+    );
+  }
+  if (failed) {
+    return (
+      <p className="text-red text-sm" role="alert">
+        {failed}
+      </p>
+    );
+  }
+  if (started) {
+    return null;
+  }
+  return (
+    <p className="text-muted flex items-center gap-2 text-sm" role="status">
+      <Icon className="size-4 animate-spin" name="loader" />
+      Starting {claude ? "Claude Code" : "Codex"}…
+    </p>
+  );
+}
+
+function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
+  const claude = flow !== "codex";
+  const [label, setLabel] = useState("");
+  const [started, setStarted] = useState<Started | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // A code zerod didn't take (not one line): the CLI still waits, so it's said under the field.
+  const [refused, setRefused] = useState<string | null>(null);
+  // Attempt 0 asks the name: a token's, which zerod can't name. Claude Code's /login and Codex's sign-in start at
+  // once, each account named by its email.
+  const [attempt, setAttempt] = useState(flow === "token" ? 0 : 1);
+  const listed = useZero((s) =>
+    s.accounts?.signins.find((a) => a.id === started?.id)
+  );
+  const done = !!started && !!listed && !listed.pending;
+  const gone = !!started && !listed;
+  const reason = useZero((s) =>
+    started ? s.accounts?.failed[started.id]?.reason : undefined
+  );
+  const failed = problem ?? (gone ? endedWords(reason) : null);
+
+  // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
+  // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
+  const begun = useRef(0);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  // The name as typed when an attempt starts: typing it isn't a new attempt.
+  const named = useEffectEvent(() => label.trim() || undefined);
+  useEffect(() => {
+    // Attempt 0 is the name, asked before anything starts.
+    if (begun.current === attempt) {
+      return;
+    }
+    begun.current = attempt;
+    setStarted(null);
+    setProblem(null);
+    setCode("");
+    setSent(false);
+    setRefused(null);
+    const stale = () => closed.current || begun.current !== attempt;
+    const name = named();
+    const begin = () => {
+      if (flow === "login") {
+        return zero.claudeSignIn(name);
+      }
+      return flow === "token" ? zero.claudeToken(name) : zero.codexDevice(name);
+    };
+    begin()
+      .then(async (answer) => {
+        if (stale()) {
+          try {
+            await zero.deleteSignIn(answer.id);
+          } catch {
+            // Gone already: nothing left to tidy.
+          }
+          return;
+        }
+        // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
+        await zero.signIns();
+        setStarted(answer);
+        if (!answer.page) {
+          setProblem(
+            flow === "codex"
+              ? "Codex didn't show its sign-in page and code."
+              : "Claude Code didn't show its sign-in page."
+          );
+        }
+      })
+      .catch((e: Error) => !stale() && setProblem(e.message));
+  }, [flow, attempt]);
+
+  // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
+  const drop = useCallback(() => {
+    if (started && listed?.pending) {
+      zero.deleteSignIn(started.id).catch(() => undefined);
+    }
+  }, [started, listed]);
+  const close = useCallback(() => {
+    drop();
+    onClose();
+  }, [drop, onClose]);
+
+  const send = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!(started && code.trim())) {
+        return;
+      }
+      setSending(true);
+      setRefused(null);
+      try {
+        await zero.signInCode(started.id, code.trim());
+        setSent(true);
+      } catch (error) {
+        setRefused(errorText(error));
+      } finally {
+        setSending(false);
+      }
+    },
+    [started, code]
+  );
+
+  const copy = useCallback(async () => {
+    if (!started?.code) {
+      return;
+    }
+    // The check only for a copy that was made: refused (or no clipboard here), the code is still there to select.
+    const made = await (navigator.clipboard?.writeText(started.code).then(
+      () => true,
+      () => false
+    ) ?? false);
+    if (!made) {
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }, [started]);
+  const beginFirst = useCallback(() => setAttempt(1), []);
+  const retry = useCallback(() => {
+    drop();
+    setAttempt((was) => was + 1);
+  }, [drop]);
+
+  const name = claude ? "Claude" : "ChatGPT";
+  // The sign-in page while the user is still to sign in there.
+  const waiting = failed || done ? undefined : started?.page;
+  const naming = attempt === 0;
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <h4 className={sheetTitle}>
+          {flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}
+        </h4>
+        <p className={sheetSays}>{flowSays[flow]}</p>
+      </div>
+      {naming ? (
+        <NameForm
+          label={label}
+          next={beginFirst}
+          placeholder={claude ? "Claude" : "Codex"}
+          setLabel={setLabel}
+        />
+      ) : (
+        <FlowState
+          claude={claude}
+          done={done}
+          failed={failed}
+          started={!!started}
+        />
+      )}
+      {started && waiting ? (
+        <ol className="flex flex-col gap-4 text-sm">
+          <PageStep flow={flow} name={name} page={waiting} />
+          {flow === "codex" ? (
+            <CodeToType code={started.code} copied={copied} copy={copy} />
+          ) : (
+            <CodeToPaste
+              code={code}
+              flow={flow}
+              refused={refused}
+              send={send}
+              sending={sending}
+              sent={sent}
+              setCode={setCode}
+            />
+          )}
+        </ol>
+      ) : null}
+      <FlowButtons
+        cancel={close}
+        done={done}
+        failed={!!failed}
+        naming={naming}
+        onClose={onClose}
+        retry={retry}
+      />
+    </>
+  );
+}
+
+// Why a sign-in ended with no account, said with what to do.
+const endedWords = (reason?: string) =>
+  `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.`;
+
+// A token's name, asked before its sign-in starts: zerod can't name a token.
+function NameForm({
+  label,
+  setLabel,
+  placeholder,
+  next,
+}: {
+  label: string;
+  setLabel: (label: string) => void;
+  placeholder: string;
+  next: () => void;
+}) {
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      next();
+    },
+    [next]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setLabel(e.target.value),
+    [setLabel]
+  );
+  return (
+    <form id="sign-in-name" onSubmit={submit}>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Name
+        <input
+          autoFocus
+          className={field}
+          data-1p-ignore
+          onChange={type}
+          placeholder={placeholder}
+          value={label}
+        />
+      </label>
+    </form>
+  );
+}
+
+// Step 1: the provider's sign-in page.
+function PageStep({
+  flow,
+  name,
+  page,
+}: {
+  flow: Flow;
+  name: string;
+  page: string;
+}) {
+  return (
+    <li className="flex flex-col gap-1.5">
+      <span className="text-muted">
+        {flow === "login"
+          ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
+          : `1. Sign in on ${name}'s page, in a new tab.`}
+      </span>
+      <Anchor className={`self-start ${link}`} href={page}>
+        Open {name}'s sign-in page
+      </Anchor>
+    </li>
+  );
+}
+
+// Step 2 for Codex: the code to type on ChatGPT's page, and Copy.
+function CodeToType({
+  code,
+  copied,
+  copy,
+}: {
+  code?: string | null;
+  copied: boolean;
+  copy: () => void;
+}) {
+  return (
+    <li className="flex flex-col gap-1.5">
+      <span className="text-muted">2. Type this code there.</span>
+      <div className="flex items-center gap-2">
+        <figure aria-label="Code to type">
+          <code className="bg-well rounded-lg px-3 py-1.5 font-mono text-lg tracking-wider select-all">
+            {code}
+          </code>
+        </figure>
+        <button
+          aria-label={copied ? "Copied" : "Copy the code"}
+          className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+          onClick={copy}
+          title="Copy the code"
+          type="button"
+        >
+          {copied ? (
+            <Icon className="size-4" name="check" />
+          ) : (
+            <Icon className="size-4" name="copy" />
+          )}
+        </button>
+      </div>
+      <span className="text-muted flex items-center gap-2" role="status">
+        <Icon className="size-3.5 animate-spin" name="loader" />
+        Waiting for you to sign in…
+      </span>
+    </li>
+  );
+}
+
+// Step 2 for Claude: the code its page shows, pasted here and sent to the CLI.
+function CodeToPaste({
+  flow,
+  code,
+  setCode,
+  send,
+  sent,
+  sending,
+  refused,
+}: {
+  flow: Flow;
+  code: string;
+  setCode: (code: string) => void;
+  send: (e: FormEvent) => void;
+  sent: boolean;
+  sending: boolean;
+  refused: string | null;
+}) {
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setCode(e.target.value),
+    [setCode]
+  );
+  return (
+    <li>
+      <form className="flex flex-col gap-1.5" onSubmit={send}>
+        <label className="text-muted" htmlFor="sign-in-code">
+          {flow === "login"
+            ? "2. If Claude's page shows a code, paste it here."
+            : "2. Paste the code Claude shows."}
+        </label>
+        <div className="flex gap-2">
+          <input
+            autoComplete="off"
+            autoFocus
+            className={`${field} min-w-0 flex-1 font-mono`}
+            disabled={sent}
+            id="sign-in-code"
+            onChange={type}
+            spellCheck={false}
+            value={code}
+          />
+          <button
+            className={primary}
+            disabled={sent || sending || !code.trim()}
+            type="submit"
+          >
+            Send
+          </button>
+        </div>
+        {refused ? (
+          <span className="text-red" role="alert">
+            {refused}
+          </span>
+        ) : null}
+        {(sent || flow === "login") && (
+          <span className="text-muted flex items-center gap-2" role="status">
+            <Icon className="size-3.5 animate-spin" name="loader" />
+            {sent ? "Checking the code…" : "Waiting for you to sign in…"}
+          </span>
+        )}
+      </form>
+    </li>
+  );
+}
+
+// Done once the account is listed; else Cancel, with Continue after the name and Try again after a failure.
+function FlowButtons({
+  done,
+  naming,
+  failed,
+  onClose,
+  cancel,
+  retry,
+}: {
+  done: boolean;
+  naming: boolean;
+  failed: boolean;
+  onClose: () => void;
+  cancel: () => void;
+  retry: () => void;
+}) {
+  return (
+    <div className="flex justify-end gap-2">
+      {done ? (
+        <button autoFocus className={primary} onClick={onClose} type="button">
+          Done
+        </button>
+      ) : (
+        <>
+          <button className={button} onClick={cancel} type="button">
+            Cancel
+          </button>
+          {naming ? (
+            <button className={primary} form="sign-in-name" type="submit">
+              Continue
+            </button>
+          ) : null}
+          {failed ? (
+            <button className={primary} onClick={retry} type="button">
+              Try again
+            </button>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+// An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zerod takes it only on its own
+// machine, keeps it in a file only the user reads, and never shows it again.
+function KeyForm({
+  cli,
+  provider: first,
+  onClose,
+}: {
+  cli: Provider;
+  provider?: (typeof openCode)[number];
+  onClose: () => void;
+}) {
+  // OpenCode's key: whose, picked here.
+  const [provider, setProvider] = useState(first);
+  const [label, setLabel] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const title = provider ? `${provider.name} key` : "Anthropic API key";
+  const save = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try {
+        await zero.saveKey({
+          cli,
+          label: label.trim() || (provider?.name ?? title),
+          variable: provider?.variable,
+          value: key.trim(),
+        });
+        onClose();
+      } catch (failure) {
+        setError(`Zero couldn't save it: ${errorText(failure)}`);
+        setBusy(false);
+      }
+    },
+    [cli, label, provider, title, key, onClose]
+  );
+  const typeLabel = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setLabel(e.target.value),
+    []
+  );
+  const typeKey = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setKey(e.target.value),
+    []
+  );
+  return (
+    <form className="flex flex-col gap-4" onSubmit={save}>
+      <div className="flex flex-col gap-1.5">
+        <h4 className={sheetTitle}>{title}</h4>
+        <p className={sheetSays}>
+          {provider
+            ? `Given to OpenCode as ${provider.variable}.`
+            : "Billed per use."}{" "}
+          Zero keeps it on its machine and never shows it again.
+        </p>
+      </div>
+      {provider ? (
+        <fieldset
+          aria-label="Provider"
+          className="flex min-w-0 flex-wrap gap-1.5"
+        >
+          {openCode.map((p) => (
+            <ProviderChip
+              key={p.name}
+              p={p}
+              pick={setProvider}
+              pressed={p === provider}
+            />
+          ))}
+        </fieldset>
+      ) : null}
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Name
+        <input
+          autoFocus
+          className={field}
+          data-1p-ignore
+          onChange={typeLabel}
+          placeholder={provider?.name ?? title}
+          value={label}
+        />
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Key
+        <input
+          autoComplete="off"
+          className={`${field} font-mono`}
+          onChange={typeKey}
+          spellCheck={false}
+          type="password"
+          value={key}
+        />
+      </label>
+      {error ? (
+        <p className="text-red text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <button
+          className={button}
+          disabled={busy}
+          onClick={onClose}
+          type="button"
+        >
+          Cancel
+        </button>
+        <button
+          className={primary}
+          disabled={busy || !key.trim()}
+          type="submit"
+        >
+          Save
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// One of OpenCode's providers, as a chip: the key is its.
+function ProviderChip({
+  p,
+  pressed,
+  pick,
+}: {
+  p: (typeof openCode)[number];
+  pressed: boolean;
+  pick: (p: (typeof openCode)[number]) => void;
+}) {
+  const click = useCallback(() => pick(p), [pick, p]);
+  return (
+    <button
+      aria-pressed={pressed}
+      className={`${button} bg-well aria-pressed:bg-knob aria-pressed:text-on-knob rounded-full`}
+      onClick={click}
+      type="button"
+    >
+      {p.name}
+    </button>
+  );
+}

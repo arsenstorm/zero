@@ -18,10 +18,10 @@ import {
   useState,
 } from "react";
 import { fades } from "../components/fades";
-import { PadMenu, readAhead, takeWriteNext } from "../components/Pads";
-import { PhoneBar } from "../components/PhoneBar";
-import { Prose } from "../components/Prose";
-import { type Crumb, CrumbLink, TopBar } from "../components/TopBar";
+import { PadMenu, readAhead, takeWriteNext } from "../components/pads";
+import { PhoneBar } from "../components/phone-bar";
+import { Prose } from "../components/prose";
+import { type Crumb, CrumbLink, TopBar } from "../components/top-bar";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
@@ -42,7 +42,7 @@ const NEWLINES = /\n/gu;
 const TITLE_LINE = /^# (?<title>.*)(?<end>\n\n?|$)/u;
 
 // The editor, asked for as this page is: there by the time the pad is read.
-const editorFile = () => import("../components/PadEditor");
+const editorFile = () => import("../components/pad-editor");
 const PadEditor = lazy(editorFile);
 if (typeof window !== "undefined") {
   editorFile();

@@ -1,8 +1,8 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AgentDefaults, Frame } from "../components/Settings";
-import { Accounts, Models, partTitle } from "../components/SignIns";
-import { ActivityCard } from "../components/Usage";
+import { AgentDefaults, Frame } from "../components/settings";
+import { Accounts, Models, partTitle } from "../components/sign-ins";
+import { ActivityCard } from "../components/usage";
 import type { ActivityAnswer } from "../lib/activity";
 import { useZero, zero } from "../lib/zero";
 

@@ -11,22 +11,27 @@ import {
   useRef,
   useState,
 } from "react";
-import { AskCard } from "../components/AskCard";
-import { BrowserStrip } from "../components/BrowserStrip";
-import { Composer } from "../components/Composer";
-import { Conversation, type Rewinds } from "../components/Conversation";
-import { EmptyState } from "../components/EmptyState";
-import { InTerminal } from "../components/InTerminal";
-import { IssueStrip } from "../components/IssueStrip";
-import { Quoting } from "../components/MessageMenu";
-import { ModelSelector } from "../components/ModelSelector";
-import { Notice } from "../components/Notice";
-import { PhoneBar } from "../components/PhoneBar";
-import { QueueStrip } from "../components/QueueStrip";
-import { PermissionsPick } from "../components/RunAs";
-import { StateIcon } from "../components/StateIcon";
-import { TaskMenu } from "../components/TaskMenu";
-import { type Crumb, CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
+import { AskCard } from "../components/ask-card";
+import { BrowserStrip } from "../components/browser-strip";
+import { Composer } from "../components/composer";
+import { Conversation, type Rewinds } from "../components/conversation";
+import { EmptyState } from "../components/empty-state";
+import { InTerminal } from "../components/in-terminal";
+import { IssueStrip } from "../components/issue-strip";
+import { Quoting } from "../components/message-menu";
+import { ModelSelector } from "../components/model-selector";
+import { Notice } from "../components/notice";
+import { PhoneBar } from "../components/phone-bar";
+import { QueueStrip } from "../components/queue-strip";
+import { PermissionsPick } from "../components/run-as";
+import { StateIcon } from "../components/state-icon";
+import { TaskMenu } from "../components/task-menu";
+import {
+  type Crumb,
+  CrumbLink,
+  TaskSteps,
+  TopBar,
+} from "../components/top-bar";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
@@ -61,7 +66,7 @@ export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
 // Opened by a send on a paused task: loaded then.
 const ResumeDialog = lazy(() =>
-  import("../components/ResumeDialog").then((m) => ({
+  import("../components/resume-dialog").then((m) => ({
     default: m.ResumeDialog,
   }))
 );

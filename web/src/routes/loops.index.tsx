@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LoopsPage } from "../components/Loops";
-import { PhoneBar } from "../components/PhoneBar";
+import { LoopsPage } from "../components/loops";
+import { PhoneBar } from "../components/phone-bar";
 
 export const Route = createFileRoute("/loops/")({ component: LoopsIndex });
 

@@ -35,9 +35,9 @@ plugin({
 
 const modules: Record<string, string> = {
   root: "../routes/__root",
-  Settings: "./Settings",
-  ZeroAccount: "./ZeroAccount",
-  Join: "./Join",
+  Settings: "./settings",
+  ZeroAccount: "./zero-account",
+  Join: "./join",
 };
 const [, , first] = process.argv;
 // One by one, the asked one first: the order is what's checked.
@@ -48,8 +48,8 @@ await inTurn(
 
 const { createElement: h } = await import("react");
 const { renderToString } = await import("react-dom/server");
-const { Join } = await import("./Join");
-const { Section, Row } = await import("./Settings");
+const { Join } = await import("./join");
+const { Section, Row } = await import("./settings");
 const machine = {
   signing: "c2lnbmluZw==",
   noise: "bm9pc2U=",

@@ -1,6 +1,6 @@
 import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useCallback } from "react";
-import { PhoneBar } from "./components/PhoneBar";
+import { PhoneBar } from "./components/phone-bar";
 import { primary } from "./components/ui/look";
 import { routeTree } from "./routeTree.gen";
 

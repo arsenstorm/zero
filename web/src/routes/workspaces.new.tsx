@@ -11,13 +11,13 @@ import {
   useState,
 } from "react";
 
-import { PhoneBar } from "../components/PhoneBar";
+import { PhoneBar } from "../components/phone-bar";
 import { primary } from "../components/ui/look";
 import {
   WorkspaceGlyph,
   workspaceColors,
   workspaceIcons,
-} from "../components/WorkspaceMark";
+} from "../components/workspace-mark";
 import { setDraft } from "../lib/draft";
 import { errorText, zero } from "../lib/zero";
 

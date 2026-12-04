@@ -7,12 +7,12 @@ import {
   useEffect,
   useState,
 } from "react";
-import { EmptyState } from "../components/EmptyState";
-import { LaterRowMenu, NewNote } from "../components/Later";
-import { PhoneBar } from "../components/PhoneBar";
+import { EmptyState } from "../components/empty-state";
+import { LaterRowMenu, NewNote } from "../components/later";
+import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
-import { iconButton, searchField } from "../components/View";
+import { iconButton, searchField } from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";

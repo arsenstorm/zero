@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArchivedTasks } from "../components/Archived";
-import { PhoneBar } from "../components/PhoneBar";
+import { ArchivedTasks } from "../components/archived";
+import { PhoneBar } from "../components/phone-bar";
 
 export const Route = createFileRoute("/archived")({ component: ArchivedPage });
 
-// Archived tasks as a page: a phone's, and where a link to them goes (components/Archived.tsx has the list).
+// Archived tasks as a page: a phone's, and where a link to them goes (components/archived.tsx has the list).
 function ArchivedPage() {
   return (
     <div className="flex h-full flex-col">

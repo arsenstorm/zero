@@ -1,10 +1,10 @@
-// diffs.com's components, drawn as the app's one diff and file view (Diff.tsx loads this module when it's needed).
+// diffs.com's components, drawn as the app's one diff and file view (diff.tsx loads this module when it's needed).
 // Under the console's CSP through our patch of the package (patches/, build-dev/web/diffs-eval.md).
 import "./diffs.css";
 import { File, MultiFileDiff, PatchDiff } from "@pierre/diffs/react";
 import { useMemo, useRef } from "react";
 import { useTheme } from "../lib/appearance";
-import type { ViewProps } from "./Diff";
+import type { ViewProps } from "./diff";
 
 export default function Pierre({
   shown,

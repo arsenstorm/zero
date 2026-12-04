@@ -3417,7 +3417,7 @@ test("notifications: told while away, a click opens the task, read settles Repli
     .toBe(true);
 });
 
-// The task's menu, as the Mac's (TaskMenu.tsx): renamed, its status set, paused and resumed, its agent restarted, put
+// The task's menu, as the Mac's (task-menu.tsx): renamed, its status set, paused and resumed, its agent restarted, put
 // under another lead and let go, asked where it is, introduced to another task, copied, and saved for later.
 test("the task's menu: rename, status, pause, a lead, a status update, copy, save for later", async () => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -3555,7 +3555,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   ).toBeVisible();
 });
 
-// A message's actions, as the Mac's (MessageMenu.tsx): Copy, Quote in reply into the box, and Save to a scratchpad in
+// A message's actions, as the Mac's (message-menu.tsx): Copy, Quote in reply into the box, and Save to a scratchpad in
 // Saved, named by its first line; under an answer and under the user's own message.
 test("a message's actions: copy, quote in reply, save to a scratchpad", async () => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

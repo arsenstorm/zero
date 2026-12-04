@@ -8,7 +8,7 @@ import {
 } from "./zero";
 
 // The sidebar's list as it stands: its sort and what is folded or opened, kept in this browser and shared, so a task's
-// top bar steps through the same rows in the same order (Sidebar.tsx, TopBar.tsx).
+// top bar steps through the same rows in the same order (sidebar.tsx, top-bar.tsx).
 
 export type Sort = "state" | "name";
 

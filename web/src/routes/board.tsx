@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { EmptyState } from "../components/EmptyState";
-import { PhoneBar } from "../components/PhoneBar";
-import { StatePill } from "../components/StateIcon";
-import { TaskMenu, TaskRowMenu } from "../components/TaskMenu";
+import { EmptyState } from "../components/empty-state";
+import { PhoneBar } from "../components/phone-bar";
+import { StatePill } from "../components/state-icon";
+import { TaskMenu, TaskRowMenu } from "../components/task-menu";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import {

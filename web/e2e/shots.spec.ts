@@ -820,7 +820,7 @@ test("pads", async ({ page, isMobile }) => {
   await shot(page, "pads-search-none");
 });
 
-// A task's menu (TaskMenu.tsx): open, its Status beside it with the current one marked, and Rename.
+// A task's menu (task-menu.tsx): open, its Status beside it with the current one marked, and Rename.
 test("task menu", async ({ page }) => {
   await page.clock.setFixedTime(
     (await (await fetch(`${mock}/now`)).json()).epoch
@@ -846,7 +846,7 @@ test("task menu", async ({ page }) => {
   await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
   await shot(page, "task-menu-rename");
   await page.keyboard.press("Escape");
-  // A message's actions (MessageMenu.tsx): shown on hover, its menu open, under a finished answer.
+  // A message's actions (message-menu.tsx): shown on hover, its menu open, under a finished answer.
   await page.goto("/t/s-notes");
   const answer = page
     .getByRole("main")

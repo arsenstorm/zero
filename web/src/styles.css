@@ -377,7 +377,7 @@ textarea {
     transparent
   );
 }
-/* A setting a search opened: lit, then fading back (Settings.tsx's useLit). A shadow of the same fill widens it past the
+/* A setting a search opened: lit, then fading back (settings.tsx's useLit). A shadow of the same fill widens it past the
    row's flat edges without moving its text. */
 @keyframes lit {
   from {
@@ -432,7 +432,7 @@ textarea {
   }
 }
 
-/* The splash's dash (Splash.tsx): a sixth of each shape's outline, round it once every 1.4 s. */
+/* The splash's dash (splash.tsx): a sixth of each shape's outline, round it once every 1.4 s. */
 .splash-trace {
   stroke-dasharray: 0.16 0.84;
   animation: splash-trace 1.4s linear infinite;

@@ -8,10 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { copyName } from "../components/Loops";
-import { PhoneBar } from "../components/PhoneBar";
-import { StatePill } from "../components/StateIcon";
-import { CrumbLink, TopBar } from "../components/TopBar";
+import { copyName } from "../components/loops";
+import { PhoneBar } from "../components/phone-bar";
+import { StatePill } from "../components/state-icon";
+import { CrumbLink, TopBar } from "../components/top-bar";
 import { Icon } from "../components/ui/icon";
 import { ghost } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";

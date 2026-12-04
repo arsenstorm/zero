@@ -1515,7 +1515,7 @@ const going = (s: Session, at: number) =>
     ).length;
 const rewindChanges = [
   { path: "src/settings/theme.ts", insertions: 12, deletions: 3 },
-  { path: "src/settings/Settings.tsx", insertions: 4, deletions: 0 },
+  { path: "src/settings/settings.tsx", insertions: 4, deletions: 0 },
 ];
 function task(id: string) {
   const s = sessions.get(id);
@@ -3340,7 +3340,7 @@ export const ops: Record<
   (ws: ServerWebSocket<Socket> | null, r: Json) => unknown
 > = {
   // The user saw a task's reply (its answer's item): Replied settles to read for every device (daemon mark_seen).
-  // The task's menu (TaskMenu.tsx): renamed, the user's word on where it stands (until their next message), paused,
+  // The task's menu (task-menu.tsx): renamed, the user's word on where it stands (until their next message), paused,
   // its agent restarted, moved under a lead or let go of one, introduced to another task, asked for a status update.
   label: (_ws, r) => {
     const s = task(textOf(r, "session"));

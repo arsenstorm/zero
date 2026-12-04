@@ -5,11 +5,11 @@ import {
   useCallback,
   useState,
 } from "react";
-import { One } from "../components/AskCard";
-import { EmptyState } from "../components/EmptyState";
-import { OnMac } from "../components/OnMac";
-import { PhoneBar } from "../components/PhoneBar";
-import { TaskLinkMenu } from "../components/TaskMenu";
+import { One } from "../components/ask-card";
+import { EmptyState } from "../components/empty-state";
+import { OnMac } from "../components/on-mac";
+import { PhoneBar } from "../components/phone-bar";
+import { TaskLinkMenu } from "../components/task-menu";
 import { RowMenu } from "../components/ui/context-menu";
 import { DropdownMenuItem } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
