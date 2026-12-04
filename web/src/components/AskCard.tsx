@@ -256,12 +256,15 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
   // A run is picked where its options are, under its whole command: a number key would approve one scrolled away.
   useNumberKeys(here && !ended && ask.kind !== "run" ? ask.options.length : 0, pick);
 
+  // A run picked: about to start, or running. Ended, its card is gone.
+  const live = ask.kind === "run" && ask.state !== "waiting";
+
   const notes = (index: number) =>
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
 
   const state = (
     <>
-      {ask.kind === "run" && ask.state !== "waiting" && <RunPill ask={ask} />}
+      {live && <RunPill ask={ask} />}
       {left !== null && (
         <span role="timer" className="w-[86px] shrink-0 pt-0.5 text-right text-[13px] text-muted tabular-nums">
           {ended ? "Ended" : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
@@ -290,7 +293,19 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
 
   return (
     <div data-ask className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}>
-      {docked ? (
+      {docked && live ? (
+        // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
+        // it printed. Smaller than the card that asked, so starting it moves nothing up.
+        <div className="flex items-center gap-2">
+          <h2 className="sr-only">{ask.title}</h2>
+          <RunPill ask={ask} />
+          <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={ask.command ?? ask.title}>
+            {(ask.command ?? ask.title).split("\n")[0]}
+          </span>
+          <Stop ask={ask} quiet />
+          {pager}
+        </div>
+      ) : docked ? (
         <div className="flex flex-col gap-0.5">
           {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
           <div className="flex flex-wrap items-baseline gap-x-2">
@@ -314,7 +329,7 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
           {body && <p className="text-sm leading-relaxed text-muted text-pretty wrap-anywhere whitespace-pre-wrap"><Linked text={body} /></p>}
         </div>
       )}
-      {ask.kind === "run" && ask.state !== "waiting" ? (
+      {live ? (
         <Run ask={ask} docked={docked} />
       ) : (
         <>
@@ -478,20 +493,16 @@ function useLeft(at: string | undefined) {
   return left;
 }
 
-// Once it runs, the command's box becomes a small terminal of one height, running and ran: the command on the first
-// line, the output beneath it following the newest line. How it ended under it; put away once it has.
+// Once it runs, the command's box becomes a small terminal of one height: the command on the first line, the output
+// beneath it following the newest line. Docked, the command is on the card's first row and the box holds three lines.
+// Ended, the card is gone (showsRun): how it ended is the conversation's line.
 function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
   const box = useRef<HTMLPreElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [ask.output]);
-  const [stopping, setStopping] = useState(false);
-  const carry = useCarried<HTMLButtonElement>();
-  const [stopError, setStopError] = useState<string | null>(null);
-  const lost = ask.status === "lost";
-  // Stopped by the user, or by Zero at its time limit: its exit code, if any, is the signal's, not a failure.
-  const failed = !lost && ask.status !== "stopped" && ask.status !== "timeout" && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
+  const output = ask.output?.replace(/\n$/, "") ?? "";
   return (
     <>
       <pre
@@ -499,62 +510,67 @@ function Run({ ask, docked }: { ask: Ask; docked?: boolean }) {
         aria-label="Output"
         // Focusable, so a keyboard scrolls it too.
         tabIndex={0}
-        className={`${docked ? "h-28 py-1.5 leading-normal" : "h-40 py-2.5 leading-relaxed"} shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px] whitespace-pre`}
+        className={`${docked ? "h-[4.5rem] py-1.5 leading-normal" : "h-40 py-2.5 leading-relaxed"} shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 font-mono text-[13px] whitespace-pre`}
       >
-        <span className="text-muted">$ {ask.command}</span>
-        {ask.output ? `\n${ask.output.replace(/\n$/, "")}` : ""}
+        {docked ? (
+          output || <span className="text-faint">No output yet</span>
+        ) : (
+          <>
+            <span className="text-muted">$ {ask.command}</span>
+            {output ? `\n${output}` : ""}
+          </>
+        )}
       </pre>
-      {(lost || failed) && (
-        <p className={`${docked ? "" : "-mt-2"} text-[13px] ${lost ? "text-orange" : "text-red"}`}>{lost ? "Check what it did before running it again" : `Exited ${ask.exitCode}`}</p>
-      )}
-      {stopError && (
-        <p role="alert" className={`${docked ? "" : "-mt-2"} text-[13px] text-red`}>
-          Zero couldn't stop it: {stopError}
-        </p>
-      )}
-      {/* aria-disabled, not disabled: a disabled button drops the focus. Ended, the card is gone: no Close. */}
-      {ask.state === "running" && (
-        <button
-          ref={carry}
-          type="button"
-          aria-disabled={stopping || undefined}
-          onClick={() => {
-            if (stopping) return;
-            setStopping(true);
-            setStopError(null);
-            zero.cancelRun(ask.id).catch((e) => {
-              setStopping(false);
-              setStopError(e instanceof Error ? e.message : String(e));
-            });
-          }}
-          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
-        >
-          Stop
-        </button>
-      )}
+      {!docked && <Stop ask={ask} />}
     </>
   );
 }
 
-// Where a run is: about to start (the moment its pick can still be taken back), running, ran, stopped by the user or
-// at its time limit, or lost.
-function RunPill({ ask }: { ask: Ask }) {
-  const lost = ask.status === "lost";
-  const words = lost
-    ? "Lost"
-    : ask.status === "stopped"
-      ? "Stopped"
-      : ask.status === "timeout"
-        ? "Timed out"
-        : ask.state === "answered"
-        ? "Ran"
-        : ask.state === "running"
-          ? "Running"
-          : "Starting";
+// Stops a run under way. `quiet`: on a docked card's first row, as the Mac's (its word in red, no box).
+function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const carry = useCarried<HTMLButtonElement>();
+  if (ask.state !== "running") return null;
   return (
-    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium ${lost ? "bg-orange/12 text-orange" : "bg-selected text-muted"}`}>
-      {(words === "Running" || words === "Starting") && <Icon name="loader" className="size-3 animate-spin" />}
-      {words}
+    <>
+      {error && (
+        <p role="alert" className={`text-[13px] text-red ${quiet ? "shrink-0" : "-mt-2"}`}>
+          Zero couldn't stop it: {error}
+        </p>
+      )}
+      <button
+        ref={carry}
+        type="button"
+        // aria-disabled, not disabled: a disabled button drops the focus.
+        aria-disabled={stopping || undefined}
+        onClick={() => {
+          if (stopping) return;
+          setStopping(true);
+          setError(null);
+          zero.cancelRun(ask.id).catch((e) => {
+            setStopping(false);
+            setError(e instanceof Error ? e.message : String(e));
+          });
+        }}
+        className={
+          quiet
+            ? "relative h-6 shrink-0 rounded-md px-2 text-[13px] font-medium text-red transition-[scale,background-color,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-2.5 hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50"
+            : "h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
+        }
+      >
+        Stop
+      </button>
+    </>
+  );
+}
+
+// Where a run under way is: about to start (the moment its pick can still be taken back), or running.
+function RunPill({ ask }: { ask: Ask }) {
+  return (
+    <span className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-selected px-2 text-[12px] font-medium text-muted">
+      <Icon name="loader" className="size-3 animate-spin" />
+      {ask.state === "running" ? "Running" : "Starting"}
     </span>
   );
 }
