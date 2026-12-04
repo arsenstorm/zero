@@ -79,3 +79,17 @@ export const useView = () =>
 export const setSort = (sort: Sort) => (localStorage.setItem(SORT, sort), change({ ...current(), sort }));
 export const toggleOpened = (lead: string) => change({ ...current(), opened: flip(current().opened, lead, OPENED) });
 export const toggleFolded = (key: string) => change({ ...current(), folded: flip(current().folded, key, FOLDED) });
+
+// Stepping through the list (J and K, the top bar's arrows): the order as it stood when the task open was opened. A
+// task opened is marked seen and its row moves in the live list (Replied, read, ranks under Replied, unread); going on
+// from its new place passed tasks over or ended the walk at once. `kept`: the order taken as a task opened (`begun`) or
+// stepped to, and that task; it holds while that task is the one open, without the tasks gone since and with those new
+// since at its end.
+export type Walk = { order: string[]; at: string } | null;
+export function walked(kept: Walk, live: string[], id: string): string[] {
+  if (kept?.at !== id || !live.includes(id)) return live;
+  const still = kept.order.filter((t) => live.includes(t));
+  return [...still, ...live.filter((t) => !still.includes(t))];
+}
+// The walk as a task opens: kept when stepped to (or still open), else begun from the live list, once it lists the task.
+export const begun = (kept: Walk, live: string[], id: string): Walk => (kept?.at === id ? kept : live.includes(id) ? { order: live, at: id } : kept);

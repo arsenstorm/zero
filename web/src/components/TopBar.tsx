@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { pageKey } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
-import { taskOrder, useView } from "../lib/order";
+import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
 import { placeOf, useZero } from "../lib/zero";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -71,6 +71,9 @@ function Name({ text, heading }: { text: string; heading?: boolean }) {
 
 // A task's place in the sidebar's list ("3 / 12") and the steps to the one above and below, in the list's own order
 // (its sort, what's folded or opened); J and K step too. Nothing when the task isn't in the list or is alone in it.
+// The walk under way: the order taken as the open task opened, or at the last step, and that task (lib/order.ts).
+let walk: Walk = null;
+
 export function TaskSteps({ id }: { id: string }) {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
@@ -79,9 +82,16 @@ export function TaskSteps({ id }: { id: string }) {
   const devices = useMacNames();
   const view = useView();
   const navigate = useNavigate();
-  const order = taskOrder({ rows, tasks, others: machines(rows, tasks, devices, spaces), workspace, view, holding: placeOf(tasks, id)?.lead });
+  // The order as it stood when this task opened: opened, it is marked seen and moves in the live list.
+  const live = taskOrder({ rows, tasks, others: machines(rows, tasks, devices, spaces), workspace, view, holding: placeOf(tasks, id)?.lead });
+  walk = begun(walk, live, id);
+  const order = walked(walk, live, id);
   const at = order.indexOf(id);
-  const go = (to: number) => to >= 0 && to < order.length && navigate({ to: "/t/$id", params: { id: order[to] } });
+  const go = (to: number) => {
+    if (to < 0 || to >= order.length) return;
+    walk = { order, at: order[to] };
+    navigate({ to: "/t/$id", params: { id: order[to] } });
+  };
   const goRef = useRef(go);
   goRef.current = go;
   const shown = at >= 0 && order.length > 1;

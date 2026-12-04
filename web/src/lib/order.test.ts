@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Machine } from "./network";
-import { taskOrder, type View } from "./order";
+import { begun, taskOrder, type View, walked } from "./order";
 import type { BoardRow } from "./zero";
 
 const row = (session: string, state: BoardRow["state"], at: number, more: Partial<BoardRow> = {}): BoardRow => ({ session, task: session, state, at, asks: [], ...more });
@@ -35,4 +35,20 @@ test("another machine's after this one's; a folded machine's out", () => {
   expect(taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view() })).toEqual(["needs", "idle-new", "idle-old", "theirs"]);
   expect(taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view({ folded: new Set(["here"]) }) })).toEqual(["theirs"]);
   expect(taskOrder({ rows, tasks, others: [mini], workspace: "zero", view: view({ folded: new Set(["mini"]) }) })).toEqual(["needs", "idle-new", "idle-old"]);
+});
+
+test("stepping goes through the order as it stood when the task opened, not the one opening it changed", () => {
+  // b was opened in a, b, c, d; seen, it sank to the end of the live list.
+  const kept = begun(null, ["a", "b", "c", "d"], "b");
+  expect(walked(kept, ["a", "c", "d", "b"], "b")).toEqual(["a", "b", "c", "d"]);
+  // Still open as the list moves: the walk it began is kept, not begun again from the moved list.
+  expect(begun(kept, ["a", "c", "d", "b"], "b")).toBe(kept);
+  // A task gone since (archived) is out of the walk; one new since is at its end.
+  expect(walked(kept, ["e", "a", "d", "b"], "b")).toEqual(["a", "b", "d", "e"]);
+  // Another task opened: its own walk, from the live list.
+  expect(walked(kept, ["a", "c", "d", "b"], "c")).toEqual(["a", "c", "d", "b"]);
+  expect(begun(kept, ["a", "c", "d", "b"], "c")).toEqual({ order: ["a", "c", "d", "b"], at: "c" });
+  // Not listed yet (the list still loading): nothing begun.
+  expect(begun(null, [], "a")).toBeNull();
+  expect(walked(null, ["a", "b"], "a")).toEqual(["a", "b"]);
 });
