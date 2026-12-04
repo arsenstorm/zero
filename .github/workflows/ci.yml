@@ -8,9 +8,11 @@ on:
 
 permissions: {}
 
+# The newest commit gets the result: a run still going, or waiting for a runner, gives way to the next push's. (Left
+# to finish on main, one run waiting for a Mac runner held every later commit's run pending.)
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
   zerod:
@@ -132,3 +134,48 @@ jobs:
       - name: Build the site
         working-directory: site
         run: bun run build
+
+      - name: Test the relay
+        run: node --test apps/relay/relay.test.js
+
+      - name: Test the extensions
+        run: bun test apps/browser/tools apps/chrome-link
+
+  # What deploy-console.yml checks before it deploys, for every push and pull request. web/ isn't Biome's
+  # (biome.jsonc): its types and tests are its check.
+  web:
+    name: Web UI and account server (TypeScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+
+      # The Noise wasm the UI pairs with (web/noise).
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+
+      - name: Install
+        run: |
+          (cd web && bun install --frozen-lockfile)
+          (cd apps/account && bun install --frozen-lockfile)
+
+      - name: Check the web UI
+        working-directory: web
+        run: |
+          sh noise/build.sh
+          bunx tsc --noEmit
+          bun test src
+
+      - name: Test the account server
+        working-directory: apps/account
+        run: bun run test
