@@ -147,6 +147,8 @@ session("s-rows", "Conversation rows", "working", [
   user("w10", "<!-- from: s-w-beta -->\nWorker Docs looks stuck: no word for 10 minutes\n\nIts last step was `bun run build`.", minutes(45)),
   agent("w11", "[zero: waiting]", minutes(44)),
   user("w12", "<!-- from: zero -->\nScheduled: look at the checks again", minutes(40)),
+  user("w12a", "<!-- from: zero -->\n3 events on what you follow:\n\ngithub/example/shop/151  —  Fix the cart's total before the recalculation lands\nhttps://github.com/example/shop/pull/151\n  sam approved these changes (you: possibly your own action echoing back)\n    https://github.com/example/shop/pull/151#pullrequestreview-1\n  CI failed: system specs\n    2 specs failed in spec/system/checkout_spec.rb\n    see the log for the seed\n    https://github.com/example/shop/actions/runs/9\nslack/C02P3BXEXV2\n  Julie: 151 is on staging, testing now", minutes(40)),
+  agent("w12b", "[zero: waiting]", minutes(39)),
   agent("w13", "[zero: waiting]", minutes(39)),
   user("w14", "<!-- from: s-spec -->\nThe checkout fix is on my branch `fix/cart-total`.\n\nRebase on it before you run the suite again:\n\n```\ngit rebase fix/cart-total\n```", minutes(35)),
   agent("w15", "Rebased on the checkout fix. Running the suite again.", minutes(34)),

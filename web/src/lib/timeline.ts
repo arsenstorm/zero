@@ -534,3 +534,40 @@ export function tableCell(text: string, column: string): Cell {
   if (state) return { type: "state", state };
   return ["", "-", "—", "–"].includes(text) ? { type: "empty" } : { type: "text", text };
 }
+
+// zerod's message to an agent about what it follows (following.rs `format`), read back for the conversation (the
+// Mac's FollowEvents): each thing followed, under its line (`topic  —  title`, its link on the next), and its events,
+// two spaces in, their words and link four.
+export type Followed = { topic: string; name: string; title: string; url?: string; events: { summary: string; body: string; url?: string; mine: boolean }[] };
+const ECHO = " (you: possibly your own action echoing back)";
+export function followed(text: string): Followed[] {
+  const [head, ...lines] = text.split("\n");
+  if (!head.includes(" on what you follow")) return [];
+  const groups: Followed[] = [];
+  for (const line of lines) {
+    const words = line.trim();
+    const group = groups.at(-1);
+    const event = group?.events.at(-1);
+    if (!words) continue;
+    if (line.startsWith("    ")) {
+      if (!event) continue;
+      if (words.startsWith("http") && !words.includes(" ")) event.url = words;
+      else event.body += (event.body ? "\n" : "") + words;
+    } else if (line.startsWith("  ")) {
+      const mine = words.endsWith(ECHO);
+      group?.events.push({ summary: mine ? words.slice(0, -ECHO.length) : words, body: "", mine });
+    } else if (group && !group.events.length && words.startsWith("http")) group.url = words;
+    else {
+      const [topic, ...title] = words.split("  —  ");
+      const parts = topic.split("/");
+      // What it is, short: a pull request as `repo#123`, anything else by its last part.
+      groups.push({ topic, name: parts.length === 4 && parts[0] === "github" ? `${parts[2]}#${parts[3]}` : (parts.at(-1) ?? topic), title: title.join("  —  "), events: [] });
+    }
+  }
+  return groups;
+}
+
+// Out of usage: the agents the task can carry on with, each a "Continue with <name>" button. Those that read Zero's
+// record natively (Claude Code resumes it, Codex imports it), other than its own, that this machine can really start
+// (`can`: lib/agents `startable`). None: no button, the callout keeps its words.
+export const carryOns = (provider: string, can: string[]) => ["claude", "codex"].filter((p) => p !== provider && can.includes(p));

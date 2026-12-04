@@ -145,3 +145,32 @@ test("the advisor's line folds into its step; a zero step is named; a table's ce
   expect(tableCell("—", "PR")).toEqual({ type: "empty" });
   expect(tableCell("lowercase", "Risk")).toEqual({ type: "text", text: "lowercase" });
 });
+
+test("zerod's word on what a task follows reads as a card a thing, its events under it", async () => {
+  const { followed } = await import("./timeline");
+  const text = "2 events on what you follow:\n\ngithub/acme/app/318  —  Fix the cart total\nhttps://github.com/acme/app/pull/318\n  sam approved (you: possibly your own action echoing back)\n    https://github.com/acme/app/pull/318#review-1\n  CI failed: unit\n    2 specs failed\n    see the log\nslack/C123\n  A message from Julie";
+  expect(followed(text)).toEqual([
+    { topic: "github/acme/app/318", name: "app#318", title: "Fix the cart total", url: "https://github.com/acme/app/pull/318", events: [
+      { summary: "sam approved", body: "", url: "https://github.com/acme/app/pull/318#review-1", mine: true },
+      { summary: "CI failed: unit", body: "2 specs failed\nsee the log", mine: false },
+    ] },
+    { topic: "slack/C123", name: "C123", title: "", events: [{ summary: "A message from Julie", body: "", mine: false }] },
+  ]);
+  expect(followed("Scheduled: look again")).toEqual([]);
+});
+
+test("Continue with … is offered only for another agent this machine can start", async () => {
+  const { carryOns } = await import("./timeline");
+  const { startable } = await import("./agents");
+  const { providerName } = await import("./models");
+  const account = (cli: string) => ({ id: cli, cli, name: cli }) as never;
+  const models = [{ id: "m" }];
+  const one = startable({ accounts: { signins: [account("claude")] }, models: { claude: models } });
+  const two = startable({ accounts: { signins: [account("claude"), account("codex")] }, models: { claude: models, codex: models } });
+  expect(carryOns("claude", one)).toEqual([]);
+  expect(carryOns("claude", two).map((p) => `Continue with ${providerName[p]}`)).toEqual(["Continue with Codex"]);
+  expect(carryOns("codex", two).map((p) => `Continue with ${providerName[p]}`)).toEqual(["Continue with Claude Code"]);
+  // OpenCode's task goes to either; OpenCode itself is never offered (it can't read Zero's record).
+  expect(carryOns("opencode", [...two, "opencode"])).toEqual(["claude", "codex"]);
+  expect(carryOns("claude", [])).toEqual([]);
+});

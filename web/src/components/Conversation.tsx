@@ -4,11 +4,12 @@ import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
 import { createContext, Fragment, type ReactNode, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
-import { type AskNotice, askNotice, askOf, askState, type Block, blocks, commandLine, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
+import { type AskNotice, askNotice, askOf, askState, type Block, blocks, carryOns, commandLine, followed as followedEvents, isAdvisor, tableCell, toolArgs, toolLink, zeroStep, from, givenRows, health, labelled, lasted, moved, notices, quietWords, rightToLeft, type Row, rows, spoken, stamp, stepWords, took, toolDetail, toolName, unanswered, worker } from "../lib/timeline";
 import { StatePill } from "./StateIcon";
 import { delivered, type Held as Waiting, held, type Said } from "../lib/message";
 import { padHref } from "../lib/pads";
 import { providerName, readable } from "../lib/models";
+import { startable } from "../lib/agents";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { MessageActions, MessageRowMenu } from "./MessageMenu";
 import { askTask, type BoardState, errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, taskName, useZero, zero } from "../lib/zero";
@@ -423,11 +424,12 @@ function Callout({ text, tone = "rose", children }: { text: string; tone?: keyof
 
 // Stuck or out of usage: a callout where the trouble is, at the end of the work. Out of usage, the task carries on
 // with another provider, the whole conversation with it; a command that looks stuck is ended, so its agent carries on.
-const takeOver = ["claude", "codex"];
 const act = "relative h-7 rounded-md bg-black/[0.07] px-2.5 text-[12px] font-medium transition-colors duration-150 before:absolute before:-inset-y-2 before:inset-x-0 hover:bg-black/[0.12] dark:bg-white/10 dark:hover:bg-white/[0.16]";
 function Health({ conversation: c }: { conversation: Held }) {
   const [error, setError] = useState<string | null>(null);
   const said = health(c);
+  // Only an agent this machine can really start: its CLI found and an account of it signed in.
+  const can = useZero((s) => startable(s).join());
   if (!said) return null;
   const failed = (what: string) => (e: unknown) => setError(`Zero couldn't ${what}: ${errorText(e)}`);
   const carryOn = (other: string) => {
@@ -438,7 +440,7 @@ function Health({ conversation: c }: { conversation: Held }) {
       .catch(failed("hand it over"));
   };
   const stuck = said.label === "Stuck" ? c.stuck : null;
-  const others = said.label === "Usage limit" ? takeOver.filter((p) => p !== c.provider) : [];
+  const others = said.label === "Usage limit" ? carryOns(c.provider, can.split(",")) : [];
   return (
     <Callout text={`${said.label}: ${said.text}`} tone="amber">
       {(others.length > 0 || stuck) && (
@@ -532,6 +534,9 @@ function Given({ item }: { item: Item }) {
   return <Bubble text={item.kind.text} images={item.kind.images} item={item} />;
 }
 
+// What opens, as properties have it: medium weight on a dashed underline.
+const dashed = "font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink";
+
 // Words Zero gave the task, not the user's (the Mac's GivenMessage): a worker's report to its lead, another task's
 // message, Zero's own note. One quiet line: who it is from (its name opens that task) and its first line; a click opens
 // the whole of it under, and closes it again. The report's closing note on how to reply (for the agent) stays out.
@@ -549,6 +554,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const line = (reported?.says ?? text.split("\n")[0]).replaceAll("**", "").replaceAll("`", "").replace(/:$/, "");
   const rest = report.includes("\n") ? report.slice(report.indexOf("\n")).trim() : "";
   const opens = !went && (!!rest || !!known);
+  const events = zeros && open ? followedEvents(report) : [];
   const icon = zeros ? (text.startsWith("Scheduled: ") ? "clock" : "circle-info") : "robot";
   return (
     <div className="flex flex-col gap-2 text-[12px] leading-4 text-muted">
@@ -573,7 +579,34 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
           </button>
         )}
       </div>
-      {open && opens && (
+      {open && opens && events.length > 0 && (
+        // Events on what's followed as cards of their own (their text is written for the agent): a card a thing, its
+        // short name and its title opening it, its events under it, each with its words and a link to it.
+        <div className="flex flex-col gap-2 pl-[22px]">
+          {events.map((group) => (
+            <div key={group.topic} className="flex flex-col gap-2.5 rounded-[10px] bg-selected p-3">
+              <p className="flex min-w-0 items-baseline gap-2">
+                <span className="shrink-0">{group.name}</span>
+                {group.title && (group.url ? <Anchor href={group.url} title={`Open ${group.url}`} className={`${dashed} min-w-0 truncate`}>{group.title}</Anchor> : <span className="min-w-0 truncate font-medium text-ink">{group.title}</span>)}
+              </p>
+              {group.events.map((event, n) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: events as zerod listed them.
+                <div key={n} className="flex flex-col gap-1">
+                  <p className="flex min-w-0 items-baseline gap-2 text-ink">
+                    <span className="size-[5px] shrink-0 -translate-y-0.5 rounded-full bg-muted" />
+                    <span className="line-clamp-2 min-w-0 wrap-anywhere">{event.summary}</span>
+                    {event.mine && <span className="shrink-0 text-muted">Possibly yours</span>}
+                    <span className="flex-1" />
+                    {event.url && <Anchor href={event.url} title={`Open ${event.url}`} className={`${dashed} ${hit} shrink-0`}>View</Anchor>}
+                  </p>
+                  {event.body && <p className="line-clamp-6 pl-[13px] wrap-anywhere whitespace-pre-wrap">{event.body}</p>}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {open && opens && !events.length && (
         <div className="prose-zero pl-[22px] text-[13.5px] text-ink">
           <Prose text={known ? report : rest} />
         </div>
