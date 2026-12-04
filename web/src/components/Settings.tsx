@@ -755,6 +755,9 @@ export function WorkspacesSettings() {
       () => setError(null),
       (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`),
     );
+  // A project removed took its ⋯, and focus with it: on to the first project left, else to Add workspace.
+  const nextProject = () =>
+    requestAnimationFrame(() => (document.querySelector<HTMLElement>("#projects button[aria-label^='More for']") ?? document.querySelector<HTMLElement>("#in-the-rail a"))?.focus());
   return (
     <Frame title="Workspaces" error={error}>
       <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={sampleWorkspaces(railBones)} label="Loading the workspaces">
@@ -795,7 +798,7 @@ export function WorkspacesSettings() {
       <Section title="Projects">
         {projects.map((p) => {
           const items = (
-            <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path))}>
+            <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path)).then(nextProject)}>
               <Icon name="trash" />
               Remove from Zero
             </DropdownMenuItem>
