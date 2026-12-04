@@ -1,5 +1,5 @@
 import { Icon, type IconName } from "./ui/icon";
-import { type BoardState, stateTitle } from "../lib/zero";
+import { type BoardState, stateTitle, useZero } from "../lib/zero";
 
 // A task's state as the Mac's sidebar draws it (TaskRow's glyphs): Nucleo's filled icon, a colour each, the words for
 // screen readers and on hover. Working spins, as on the Mac. Paused has the outline, as the Mac's. The states that ask
@@ -37,12 +37,15 @@ export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
 }
 
 // A state in words, as a pill in its colour (the Mac's StatePill): its icon, then its name.
+// Its word in the state's own colour. A task in the terminal names the app ("In Ghostty"), when zerod's settings say it.
 export function StatePill({ state }: { state: BoardState }) {
   const tint = (icons[state] ?? icons.idle)[1];
+  const app = useZero((s) => (state === "inTerminal" ? s.settings?.terminalApp : undefined));
+  const terminal = app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : null;
   return (
     <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${tint.split(" ")[0]} bg-current/12`}>
       <Glyph state={state} size="pill" />
-      <span className="text-ink">{stateTitle(state)}</span>
+      <span>{terminal ? `In ${terminal}` : stateTitle(state)}</span>
     </span>
   );
 }
