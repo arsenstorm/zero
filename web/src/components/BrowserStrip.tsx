@@ -23,13 +23,16 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
   const clicked = useRef(0);
   useEffect(() => {
     if (status !== "ready") return;
+    // Not while the tab is hidden: read as it shows again, then every 3 s.
     const read = () => {
+      if (document.visibilityState !== "visible") return;
       const sent = Date.now();
       zero.call("browsers", { session }).then((list) => sent > clicked.current && setRows(list as Row[]), () => {});
     };
     read();
     const every = setInterval(read, 3000);
-    return () => clearInterval(every);
+    document.addEventListener("visibilitychange", read);
+    return () => (clearInterval(every), document.removeEventListener("visibilitychange", read));
   }, [session, status]);
   const driving = rows.find((b) => b.driving);
   if (!driving) return null;

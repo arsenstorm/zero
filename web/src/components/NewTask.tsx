@@ -60,10 +60,12 @@ export function NewTask({ home }: { home?: boolean }) {
   const [browsers, setBrowsers] = useState<{ id: string; name: string; used: boolean; connected?: boolean }[]>([]);
   useEffect(() => {
     if (status !== "ready") return;
-    const read = () => zero.call("browsers").then((b) => setBrowsers(b as typeof browsers), () => {});
+    // Not while the tab is hidden: read as it shows again, then every 3 s.
+    const read = () => document.visibilityState === "visible" && zero.call("browsers").then((b) => setBrowsers(b as typeof browsers), () => {});
     read();
     const every = setInterval(read, 3000);
-    return () => clearInterval(every);
+    document.addEventListener("visibilitychange", read);
+    return () => (clearInterval(every), document.removeEventListener("visibilitychange", read));
   }, [status]);
   const connected = browsers.filter((b) => b.connected);
   const offered = takesPicks(browsers) && connected.length > 1;
