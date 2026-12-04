@@ -4,6 +4,7 @@ import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
 import { accountOps, keep as keepAccount, thisMachine as THIS_MACHINE } from "./account";
 import { sectionsOf } from "../src/lib/pads";
+import { answerWords, hugeTurn, outputLines, SHOTS } from "./huge";
 
 type Json = Record<string, any>;
 
@@ -508,7 +509,8 @@ function change(s: Session, change: Json) {
     else s.items[at] = change.item;
   } else if (change.type === "delta") {
     const item = s.items.find((i) => i.id === change.item);
-    if (item) item.kind.text += change.text;
+    if (item?.kind.type === "command") item.kind.output += change.text;
+    else if (item) item.kind.text += change.text;
   } else if (change.type === "status") s.status = change.status;
   else if (change.type === "approval") s.approvals.push(change.approval);
   else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
@@ -525,6 +527,34 @@ function change(s: Session, change: Json) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const stopped = new Set<string>();
+
+let shot: string | undefined;
+let hugeStreaming = false;
+let hugePace = 20;
+let hugeLoop = false;
+// Turn after turn into the huge task while its stream is on: a message, its command's output by line, its answer by word.
+async function streamHuge(s: Session) {
+  if (hugeLoop) return;
+  hugeLoop = true;
+  change(s, { type: "status", status: "working" });
+  board();
+  for (let t = s.items.length; hugeStreaming; t++) {
+    const [message, tool, run, edited, said] = hugeTurn(t, now());
+    for (const item of [message, tool]) change(s, { type: "item", item: { ...item, at: now() } });
+    change(s, { type: "item", item: { ...run, status: "running", at: now(), kind: { ...run.kind, output: "", exitCode: null } } });
+    for (const out of outputLines(t)) if (hugeStreaming) (await sleep(hugePace), change(s, { type: "delta", item: run.id, text: out }));
+    change(s, { type: "item", item: { ...s.items.find((i) => i.id === run.id), status: "done", kind: { ...s.items.find((i) => i.id === run.id)!.kind, exitCode: 0 } } });
+    change(s, { type: "item", item: { ...edited, at: now() } });
+    change(s, { type: "item", item: { ...said, at: now() } });
+    const id = `h${t}a`;
+    change(s, { type: "item", item: { id, kind: { type: "agent", text: "", finalAnswer: true }, status: "running", at: now() } });
+    for (const word of answerWords(t)) if (hugeStreaming) (await sleep(hugePace), change(s, { type: "delta", item: id, text: word }));
+    change(s, { type: "item", item: { ...s.items.find((i) => i.id === id), status: "done" } });
+  }
+  change(s, { type: "status", status: "idle" });
+  board();
+  hugeLoop = false;
+}
 
 // The fake agent: a step, then its answer read out a few words at a time, until it's done or stopped.
 async function turn(s: Session, reply: string, pace = 40) {
@@ -1409,6 +1439,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
   // A CLI gone from the machine, or back: curl -d '{"op":"mockFound","cli":"codex","on":false}' 127.0.0.1:5198/op
   mockFound: (_ws, r) => ((found[String(r.cli)] = r.on !== false), signins(), null),
+  // A task the size of a lead's after a day (mock/huge.ts): `turns` of them seeded, then, with `stream`, a turn after
+  // another, a delta every `pace` ms, until `stream: false`.
+  mockHuge: (_ws, r) => {
+    const turns = Number(r.turns ?? 5000);
+    if (!sessions.has("s-huge")) session("s-huge", "A day's lead", "idle", Array.from({ length: turns }, (_, t) => hugeTurn(t, minutes(turns * 2 - t * 2))).flat());
+    hugeStreaming = r.stream === true;
+    hugePace = Number(r.pace ?? 20);
+    if (hugeStreaming) void streamHuge(sessions.get("s-huge")!);
+    board();
+    return { items: sessions.get("s-huge")!.items.length };
+  },
   mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
   // zerod's `memory`: null while memory is fine. A check's switch, and `make web`'s (curl -d '{"op":"mockMemory","short":true}'
   // 127.0.0.1:5198/op): short, as a busy Mac is.
@@ -1570,6 +1611,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return keep(r.name, whole.toString("base64"));
   },
   image: (_ws, r) => {
+    // The huge task's screenshots: one picture under many paths, each fetched (and decoded) on its own, as real ones are.
+    if (String(r.path).startsWith(SHOTS)) return (shot ??= png(1600, 1000).toString("base64"));
     const data = files.get(r.path);
     if (!data) throw new Error("Not a file a device may read");
     return data;
@@ -1724,6 +1767,16 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const end = s.items.findIndex((i) => i.id === r.before);
     const from = r.from ? s.items.findIndex((i) => i.id === r.from) : -1;
     return s.items.slice(from >= 0 && from < end ? from : Math.max(0, end - (r.limit ?? 60)), end);
+  },
+  // A window of the items (pages.rs `window`): from an item, or after one, `limit` of them, with how many before and after.
+  window: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    const at = s.items.findIndex((i) => i.id === (r.from ?? r.after));
+    if (at < 0) return { items: [], earlier: 0, later: 0 };
+    const start = r.from ? at : at + 1;
+    const end = Math.min(start + (r.limit ?? 60), s.items.length);
+    return { items: s.items.slice(start, end), earlier: start, later: s.items.length - end };
   },
   // The user's own messages, each with the final answer of its turn (pages.rs `outline`).
   outline: (_ws, r) => {
