@@ -1,5 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useState } from "react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useState,
+} from "react";
 import { copy } from "../lib/copy";
 import { keys, pressed } from "../lib/keys";
 import { errorText, type LaterItem, zero } from "../lib/zero";
@@ -31,24 +38,42 @@ export function NewNote({
   const [note, setNote] = useState("");
   const [artifact, setArtifact] = useState("");
   // Its page at once; refused, it goes from the list and the Rail says why.
-  function create(e: React.FormEvent) {
-    e.preventDefault();
-    if (!note.trim()) {
-      return;
-    }
-    const { id, made } = zero.saveNote(note, artifact);
-    // Refused: the words are back in the box for the next New note.
-    const [said, details] = [note, artifact];
-    made.catch((error) => {
-      zero.fail(`Zero couldn't save it: ${errorText(error)}`);
-      setNote(said);
-      setArtifact(details);
-    });
-    setNote("");
-    setArtifact("");
-    onOpenChange(false);
-    onSaved(id);
-  }
+  const create = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!note.trim()) {
+        return;
+      }
+      const { id, made } = zero.saveNote(note, artifact);
+      // Refused: the words are back in the box for the next New note.
+      const [said, details] = [note, artifact];
+      made.catch((error) => {
+        zero.fail(`Zero couldn't save it: ${errorText(error)}`);
+        setNote(said);
+        setArtifact(details);
+      });
+      setNote("");
+      setArtifact("");
+      onOpenChange(false);
+      onSaved(id);
+    },
+    [note, artifact, onOpenChange, onSaved]
+  );
+  const typeNote = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setNote(e.target.value),
+    []
+  );
+  const typeDetails = useCallback(
+    (e: ChangeEvent<HTMLTextAreaElement>) => setArtifact(e.target.value),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent<HTMLTextAreaElement>) =>
+      pressed(e, keys.saveLater.chord) &&
+      note.trim() &&
+      e.currentTarget.form?.requestSubmit(),
+    [note]
+  );
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent>
@@ -59,7 +84,7 @@ export function NewNote({
             <input
               className={field}
               data-1p-ignore
-              onChange={(e) => setNote(e.target.value)}
+              onChange={typeNote}
               placeholder="Rework the invoices export"
               value={note}
             />
@@ -68,12 +93,8 @@ export function NewNote({
             Details
             <textarea
               className={`${area} resize-none font-normal`}
-              onChange={(e) => setArtifact(e.target.value)}
-              onKeyDown={(e) =>
-                pressed(e, keys.saveLater.chord) &&
-                note.trim() &&
-                e.currentTarget.form?.requestSubmit()
-              }
+              onChange={typeDetails}
+              onKeyDown={key}
               placeholder="In Markdown (optional)"
               rows={6}
               value={artifact}
@@ -106,13 +127,13 @@ export function DeleteNote({
   onDeleted: () => void;
 }) {
   // Gone from the list at once (zero.guess); refused, it comes back and the Rail says why, as this dialog has gone.
-  function remove() {
+  const remove = useCallback(() => {
     zero
       .later("delete", { item: item.id })
       .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
     onOpenChange(false);
     onDeleted();
-  }
+  }, [item.id, onOpenChange, onDeleted]);
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
@@ -207,9 +228,21 @@ function useLaterMenu(
         }
       : act(what, () => zero.later("delete", { item: item.id }));
   const waiting = !!item.resume && !item.done;
+  const startDeleting = useCallback(() => setDeleting(true), []);
+  const resumeIt = useCallback(() => resume(item, navigate), [item, navigate]);
+  const start = useCallback(() => {
+    startFrom(pickUp(item));
+    navigate({ to: "/new" });
+  }, [item, navigate]);
+  const copyLink = useCallback(
+    () => copy(`${location.origin}/later/${item.id}`),
+    [item.id]
+  );
+  const deleted = useCallback(() => gone?.(), [gone]);
+  const closeFailed = useCallback(() => setFailed(null), []);
   // The last item: a suggestion dismissed, a saved task put back, else a note deleted.
   let lastItem = (
-    <DropdownMenuItem onClick={() => setDeleting(true)}>
+    <DropdownMenuItem onClick={startDeleting}>
       <Icon name="trash" />
       Delete
     </DropdownMenuItem>
@@ -232,17 +265,12 @@ function useLaterMenu(
   const items = (
     <>
       {waiting ? (
-        <DropdownMenuItem onClick={() => resume(item, navigate)}>
+        <DropdownMenuItem onClick={resumeIt}>
           <Icon name="media-play" />
           Resume task
         </DropdownMenuItem>
       ) : (
-        <DropdownMenuItem
-          onClick={() => {
-            startFrom(pickUp(item));
-            navigate({ to: "/new" });
-          }}
-        >
+        <DropdownMenuItem onClick={start}>
           <Icon name="media-play" />
           Start a task from this
         </DropdownMenuItem>
@@ -259,9 +287,7 @@ function useLaterMenu(
           {item.done ? "Not done" : "Done"}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem
-        onClick={() => copy(`${location.origin}/later/${item.id}`)}
-      >
+      <DropdownMenuItem onClick={copyLink}>
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
@@ -273,11 +299,11 @@ function useLaterMenu(
     <>
       <DeleteNote
         item={item}
-        onDeleted={() => gone?.()}
+        onDeleted={deleted}
         onOpenChange={setDeleting}
         open={deleting}
       />
-      <Failed onClose={() => setFailed(null)} said={failed} />
+      <Failed onClose={closeFailed} said={failed} />
     </>
   );
   return { items, dialogs };

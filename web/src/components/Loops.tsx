@@ -1,5 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { copy } from "../lib/copy";
 import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { useCount } from "../lib/shape";
@@ -83,6 +92,21 @@ export function LoopsPage() {
   // cards that never come were a flash before the empty page.
   const kept = useCount("loops", here?.length);
   const [bones] = useState(() => sample.slice(0, kept));
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
+    []
+  );
+  const startNaming = useCallback(() => setNaming(true), []);
+  const stopNaming = useCallback(() => setNaming(false), []);
+  const made = useCallback(
+    (name: string) => navigate({ to: "/loops/$name", params: { name } }),
+    [navigate]
+  );
+  const stopDeleting = useCallback(() => setDeleting(null), []);
   // The list, or what stands in for it: none yet, why Zero couldn't list them, or nothing while it isn't asked.
   let listing: ReactNode = null;
   if (here && !here.length) {
@@ -110,7 +134,7 @@ export function LoopsPage() {
                   key={l.name}
                   look={views[view]}
                   loop={l}
-                  remove={() => setDeleting(l.name)}
+                  remove={setDeleting}
                 />
               ))}
             </ul>
@@ -136,8 +160,8 @@ export function LoopsPage() {
               className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
               data-1p-ignore
               disabled={!here?.length}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+              onChange={type}
+              onKeyDown={key}
               placeholder="Search loops"
               spellCheck={false}
               type="search"
@@ -148,7 +172,7 @@ export function LoopsPage() {
           <button
             aria-label="New loop"
             className={`${iconButton} md:-mr-2`}
-            onClick={() => setNaming(true)}
+            onClick={startNaming}
             title="New loop"
             type="button"
           >
@@ -158,42 +182,34 @@ export function LoopsPage() {
         {listing}
       </div>
       {naming ? (
-        <NewLoop
-          loops={all ?? []}
-          made={(name) => navigate({ to: "/loops/$name", params: { name } })}
-          onClose={() => setNaming(false)}
-        />
+        <NewLoop loops={all ?? []} made={made} onClose={stopNaming} />
       ) : null}
-      {deleting ? (
-        <DeleteLoop
-          gone={() => undefined}
-          name={deleting}
-          onClose={() => setDeleting(null)}
-        />
-      ) : null}
+      {deleting ? <DeleteLoop name={deleting} onClose={stopDeleting} /> : null}
     </div>
   );
 }
 
 // A loop's card: "@name" over its description; its ⋯ shown under the pointer.
 // A component of its own: Skullet walks what the list's function returns.
-function LoopCard({
+const LoopCard = memo(function LoopCardView({
   loop,
   look,
   remove,
 }: {
   loop: Loop;
   look: (typeof views)[View];
-  remove: () => void;
+  remove: (name: string) => void;
 }) {
+  const copyIt = useCallback(() => copyName(loop.name), [loop.name]);
+  const removeIt = useCallback(() => remove(loop.name), [remove, loop.name]);
   const items = (
     <>
-      <DropdownMenuItem onClick={() => copyName(loop.name)}>
+      <DropdownMenuItem onClick={copyIt}>
         <Icon name="copy" />
         Copy name
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => remove()}>
+      <DropdownMenuItem onClick={removeIt}>
         <Icon name="trash" />
         Delete
       </DropdownMenuItem>
@@ -226,30 +242,22 @@ function LoopCard({
     </li>
   );
   return sampled ? row : <RowMenu items={items}>{row}</RowMenu>;
-}
+});
 
 // "Delete @name?": a loop has no trash, so it's asked first.
-function DeleteLoop({
-  name,
-  onClose,
-  gone,
-}: {
-  name: string;
-  onClose: () => void;
-  gone: () => void;
-}) {
+function DeleteLoop({ name, onClose }: { name: string; onClose: () => void }) {
+  // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
+  const run = useCallback(() => {
+    zero
+      .deleteLoop(name)
+      .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+  }, [name]);
   return (
     <Confirm
       action="Delete"
       detail="It goes at once: a loop has no trash."
       onClose={onClose}
-      // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
-      run={() => {
-        zero
-          .deleteLoop(name)
-          .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
-        gone();
-      }}
+      run={run}
       title={`Delete @${name}?`}
     />
   );
@@ -270,22 +278,33 @@ export function NewLoop({
   const name = slug(typed);
   const refused = refusal(typed, loops);
   // Open at once; refused (made elsewhere meanwhile), it goes from the list and the Rail says why.
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!name || refused) {
-      return;
-    }
-    zero
-      .makeLoop(name, workspace)
-      .catch((err) =>
-        zero.fail(`Zero couldn't make @${name}: ${errorText(err)}`)
-      );
-    onClose();
-    made(name);
-  }
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      if (!name || refused) {
+        return;
+      }
+      zero
+        .makeLoop(name, workspace)
+        .catch((err) =>
+          zero.fail(`Zero couldn't make @${name}: ${errorText(err)}`)
+        );
+      onClose();
+      made(name);
+    },
+    [name, refused, workspace, onClose, made]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setTyped(e.target.value),
+    []
+  );
   const said = refused;
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form className="flex flex-col gap-4" onSubmit={submit}>
           <DialogTitle>New loop</DialogTitle>
@@ -295,7 +314,7 @@ export function NewLoop({
             autoFocus
             className={field}
             data-1p-ignore
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={type}
             placeholder="Name"
             value={typed}
           />
