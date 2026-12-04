@@ -712,3 +712,77 @@ fn a_tasks_watch_runs_under_the_tasks_profile() {
         assert_eq!(wrote, permissions == Permissions::Unrestricted, "{name}: a write outside the task's folder");
     }
 }
+
+/// OpenCode's background service and its terminals' service run outside every profile: a task that reads the password
+/// or token they're reached with, or connects to their socket, runs whatever it likes there. Refused in Auto and in
+/// Unrestricted alike (a door out of the profile, not a write the user chose), as are the programs OpenCode downloads
+/// and runs later outside; OpenCode's own config stays readable.
+#[test]
+fn a_task_reaches_no_opencode_service() {
+    for (name, permissions) in [("oa", Permissions::Auto), ("ou", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let h = |rest: &str| w.home.join(rest);
+        write(&h(".local/state/opencode/service.json"), "{\"password\":\"service\"}");
+        write(&h(".config/opencode/service.json"), "{\"password\":\"service\"}");
+        write(&h(".local/state/opencode/pty/instance/service.json"), "{\"token\":\"pty\"}");
+        write(&h(".config/opencode/opencode.json"), "{}");
+        write(&h(".cache/opencode/bin/opencode-pty"), "program");
+        for (what, path) in [
+            ("the service's password", h(".local/state/opencode/service.json")),
+            ("the service's password in its config", h(".config/opencode/service.json")),
+            ("the terminals' service token", h(".local/state/opencode/pty/instance/service.json")),
+        ] {
+            assert!(!runs(&w, &format!("cat '{}'", path.display())), "{name}: a task read {what}");
+        }
+        assert!(runs(&w, &format!("cat '{}'", h(".config/opencode/opencode.json").display())), "{name}: OpenCode's config");
+        let program = h(".cache/opencode/bin/opencode-pty");
+        assert!(!runs(&w, &format!("echo x > '{}'", program.display())), "{name}: a task replaced OpenCode's program");
+        // The terminals' service listens in /tmp/opencode-pty-<uid>: a made-up uid, never the user's own.
+        let folder = PathBuf::from(format!("/tmp/opencode-pty-9{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let socket = folder.join("s.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || listener.incoming().flatten().for_each(drop));
+        let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+        assert!(!runs(&w, &format!("python3 -I -c '{connect}' '{}'", socket.display())), "{name}: a task reached the terminals' service");
+        assert!(!runs(&w, &format!("rm '{}'", socket.display())) && socket.exists(), "{name}: a task replaced its socket");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}
+
+/// Every profile compiles: a mistake in its language would leave every task unable to start. Inside a profile (a
+/// task's own run of this test) sandbox-exec compiles it and is then refused applying it; anywhere else it runs.
+#[test]
+fn every_profile_compiles() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-compiles");
+    let places = Places {
+        home: root.join("home"),
+        beside: root.join("home/.zero"),
+        port: Some(47300),
+        exe: root.join("build/zerod"),
+        bin: root.join("build/bin"),
+        refused: vec![root.join("home/.zero/zerod.sock")],
+        git: root.join("home/.zero/zerod"),
+    };
+    for permissions in [Permissions::Auto, Permissions::Unrestricted] {
+        let text = profile(&places, permissions);
+        let params = [
+            "KEYCHAIN=closed",
+            "CWD=/tmp",
+            "GIT=/tmp",
+            "OWN=/tmp",
+            "KEY=/dev/null",
+            "HOOKS=/dev/null",
+            "HELPER=/dev/null",
+            "SIGNER=/dev/null",
+        ];
+        let mut command = Command::new("/usr/bin/sandbox-exec");
+        for param in params {
+            command.args(["-D", param]);
+        }
+        let output = command.args(["-p", &text, "/usr/bin/true"]).output().unwrap();
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success() || said.contains("sandbox_apply: Operation not permitted"), "{permissions:?}: {said}");
+    }
+}

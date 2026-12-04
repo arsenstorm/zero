@@ -184,7 +184,17 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
       (global-name "com.apple.security.KeychainStasher") (global-name "com.apple.security.cloudkeychainproxy3")
       (global-name "com.apple.keychainsharingmessagingd") (global-name "com.apple.security.agent"))
     (deny file-read* file-write* (subpath {keychains}))))
+; OpenCode's background service and its terminals' service run outside every profile, for whoever has their password,
+; token or socket: none of them is a task's, Unrestricted or not. Nor are the programs OpenCode downloads and runs later
+; outside. Last, so no allow above opens them.
+(deny file-read* file-write* (literal {opencode_service}) (literal {opencode_config_service}) (subpath {opencode_pty}))
+(deny file-write* (subpath {opencode_bin}) (regex #"^/private/tmp/opencode-pty-[0-9]+(/|$)"))
+(deny network-outbound (remote unix-socket (path-regex #"^(/private)?/tmp/opencode-pty-[0-9]+/")))
 "#,
+        opencode_service = at(".local/state/opencode/service.json"),
+        opencode_config_service = at(".config/opencode/service.json"),
+        opencode_pty = at(".local/state/opencode/pty"),
+        opencode_bin = at(".cache/opencode/bin"),
         git_key = in_git("git-signing-key"),
         git_key_pub = in_git("git-signing-key.pub"),
         git_hooks = in_git("git-hooks"),
