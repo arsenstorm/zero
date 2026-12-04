@@ -42,6 +42,7 @@ import { WorkspaceMark } from "./WorkspaceMark";
 import { accountPage, useAccountServed } from "./ZeroAccount";
 import { button, control, dangerSoft, field, ghost, group, more, primary, surface } from "./ui/look";
 import { session } from "../lib/account";
+import { useShape } from "../lib/shape";
 import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
 import { keys, pressed } from "../lib/keys";
 
@@ -721,13 +722,17 @@ function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck)
 
 // Settings › Workspaces: the rail's workspaces in their order, each edited, moved or deleted (Zero stays), and the
 // project folders New task offers.
-const sampleWorkspaces: Workspace[] = [1, 2].map((n) => ({ id: `sample-${n}`, name: n % 2 ? "A workspace" : "Another workspace" }));
-const sampleProjects: Project[] = [{ name: "a-project", path: "~/Code/a-project" }];
+// As many rows as each list had the last time (kept in this browser; the rail keeps the workspaces' count too): what
+// loads lands where the bones were.
+const sampleWorkspaces = (n: number): Workspace[] => Array.from({ length: n }, (_, i) => ({ id: `sample-${i}`, name: i % 2 ? "Another workspace" : "A workspace" }));
+const sampleProjects = (n: number): Project[] => Array.from({ length: n }, (_, i) => ({ name: "a-project", path: `~/Code/a-project-${i}` }));
 
 export function WorkspacesSettings() {
   const status = useZero((s) => s.status);
   const workspaces = useZero((s) => s.workspaces);
   const projects = useZero((s) => s.projects);
+  const railBones = Number(useShape("workspaces", workspaces.length, "3"));
+  const projectBones = Number(useShape("projects", projects?.length, "1"));
   const [error, setError] = useState<string | null>(null);
   const menu = useWorkspaceMenu(setError);
   // The projects' read refused: said, and no list drawn (not "None yet", which it doesn't know).
@@ -744,7 +749,7 @@ export function WorkspacesSettings() {
     );
   return (
     <Frame title="Workspaces" error={error}>
-      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={sampleWorkspaces} label="Loading the workspaces">
+      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={sampleWorkspaces(railBones)} label="Loading the workspaces">
       {(workspaces) => (
       <Section
         title="In the rail"
@@ -777,7 +782,7 @@ export function WorkspacesSettings() {
       </Section>
       )}
       </Skeleton>
-      {!(noProjects && !projects) && <Skeleton data={projects} sample={sampleProjects} label="Loading the projects">
+      {!(noProjects && !projects) && <Skeleton data={projects} sample={sampleProjects(projectBones)} label="Loading the projects">
       {(projects) => (
       <Section title="Projects">
         {projects.map((p) => {
