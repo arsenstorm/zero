@@ -146,6 +146,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             claude_commands = at(".claude/commands"),
             opencode_later = opencode_folders(&places.home, &OPENCODE_LOADS)
                 .iter()
+                .chain(&[places.home.join(".opencode").to_string_lossy().into_owned(), resolved(&places.home.join(".opencode"))])
                 .map(|folder| format!("(subpath {})", quoted(folder)))
                 .collect::<Vec<_>>()
                 .join(" "),
@@ -334,13 +335,60 @@ pub fn opencode_models_environment() -> Vec<(String, String)> {
     let home = opencode_folder(&beside).join(OPENCODE_MODELS);
     let env = opencode_variables(&home);
     let user = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/opencode/opencode.json")).unwrap_or_default();
-    let said: serde_json::Value = std::fs::read(&user).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let said = std::fs::read_to_string(&user).ok().map(|text| without_comments(&text));
+    let said: serde_json::Value = said.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
     let kept: serde_json::Map<String, serde_json::Value> =
         ["enabled_providers", "disabled_providers"].iter().filter_map(|key| Some((key.to_string(), said.get(*key)?.clone()))).collect();
     let config = home.join("config/opencode/opencode.json");
     let _ = std::fs::create_dir_all(config.parent().unwrap_or(&home));
     let _ = std::fs::write(&config, serde_json::to_vec_pretty(&kept).unwrap_or_default());
-    env
+    // Nor any `.opencode` in the folders above it (~/.opencode), which a task started in HOME could have written.
+    env.into_iter().chain([("OPENCODE_DISABLE_PROJECT_CONFIG".to_string(), "1".to_string())]).collect()
+}
+
+/// JSON with comments and trailing commas, as OpenCode's config may be written, as plain JSON: comments out first (never
+/// inside a string), then each comma that only white space parts from a } or ].
+pub fn without_comments(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                plain.push(c);
+                while let Some(c) = chars.next() {
+                    plain.push(c);
+                    match c {
+                        '\\' => plain.extend(chars.next()),
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+            }
+            '/' if chars.peek() == Some(&'/') => while chars.next_if(|c| *c != '\n').is_some() {},
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                while let Some(c) = chars.next() {
+                    if c == '*' && chars.next_if_eq(&'/').is_some() {
+                        break;
+                    }
+                }
+            }
+            _ => plain.push(c),
+        }
+    }
+    let mut out = String::with_capacity(plain.len());
+    let (mut in_string, mut escaped) = (false, false);
+    for (at, c) in plain.char_indices() {
+        if in_string {
+            (escaped, in_string) = (!escaped && c == '\\', in_string && !((c == '"') && !escaped));
+        } else if c == '"' {
+            in_string = true;
+        } else if c == ',' && plain[at + 1..].trim_start().starts_with(['}', ']']) {
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Said when an OpenCode task has no key Zero can give it: OpenCode then offers no model at all.
@@ -453,6 +501,8 @@ fn opencode_rules(home: &Path) -> String {
     }
     let bins: Vec<String> = cache.iter().map(|folder| format!("(subpath {})", quoted(&format!("{folder}/bin")))).collect();
     let mut above = std::collections::BTreeSet::new();
+    // And ~/.opencode, which OpenCode reads as a folder above any it runs in (Auto refuses writes in it).
+    above.insert(format!("(literal {})", quoted(&home.join(".opencode").to_string_lossy())));
     let data = opencode_folders(home, &[("XDG_DATA_HOME", ".local/share")]);
     for folder in config.iter().chain(&state).chain(&cache).chain(&data) {
         for ancestor in Path::new(folder).ancestors().filter(|a| a.parent().is_some()) {

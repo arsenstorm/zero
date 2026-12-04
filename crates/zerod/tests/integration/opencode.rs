@@ -171,3 +171,11 @@ fn an_opencode_task_starts_only_with_an_opencode_key() {
     assert!(check(Some(&SignIn { pending: true, ..key.clone() })).is_err());
     assert!(check(Some(&SignIn { cli: Provider::Claude, ..key })).is_err());
 }
+
+/// The user's OpenCode config as OpenCode reads it: comments and trailing commas, none of them inside a string.
+#[test]
+fn opencode_s_config_reads_with_comments_and_trailing_commas() {
+    let text = "{\n  // which providers\n  \"enabled_providers\": [\"opencode-go\",], /* on */\n  \"url\": \"http://a//b, }\",\n}";
+    let plain: serde_json::Value = serde_json::from_str(&zerod::seatbelt::without_comments(text)).unwrap();
+    assert_eq!(plain, json!({"enabled_providers": ["opencode-go"], "url": "http://a//b, }"}));
+}

@@ -769,6 +769,7 @@ fn wired() {
     let models: std::collections::HashMap<String, String> = models.into_iter().collect();
     let listing = home.join("zero/zerod/oc/m").display().to_string();
     assert_eq!(models["ZERO_AGENT_HOME"], listing);
+    assert_eq!(models["OPENCODE_DISABLE_PROJECT_CONFIG"], "1", "nor ~/.opencode, a folder above it");
     let config = Path::new(&models["XDG_CONFIG_HOME"]).join("opencode");
     for entry in std::fs::read_dir(&config).unwrap().flatten() {
         assert!(!entry.file_type().unwrap().is_symlink(), "linked: {}", entry.path().display());
@@ -941,6 +942,7 @@ fn an_auto_task_in_home_writes_nothing_opencode_s_service_loads() {
         ".config/opencode/opencode.json",
         ".local/share/opencode/opencode.db",
         ".cache/opencode/node_modules/plugin/index.js",
+        ".opencode/opencode.json",
     ] {
         let path = w.home.join(rest);
         let wrote = runs_in(&w, &w.home, &format!("mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
