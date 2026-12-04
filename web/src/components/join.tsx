@@ -5,34 +5,38 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Machine } from "../lib/account";
+import { keepKey, type Machine } from "../lib/account";
 import { joinByAsk, joinByKey, keyProblem } from "../lib/join";
+import { must } from "../lib/must";
 import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
+import { symbolsOf } from "../lib/secret-key";
 
 import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
 
 // In: the page opens the machine's tasks.
-function into() {
+export function into() {
   location.assign("/");
 }
 
 // Join one of the account's machines from this browser (accounts-plan.md, section 3): the account lists it, but only
 // the network's Secret Key or an approval on a machine already in lets this browser in. Two ways on one screen; in,
-// the page opens the machine's tasks.
+// the page opens the machine's tasks. `said`: why the Secret Key a passkey kept didn't join, under the key's field.
 export function Join({
   machine,
   back,
+  said: fallback,
 }: {
   machine: Machine;
   back: () => void;
+  said?: string;
 }) {
   const [busy, setBusy] = useState<"key" | "ask" | null>(null);
   // Each way's refusal under its own form.
   const [error, setError] = useState<{
     way: "key" | "ask";
     said: string;
-  } | null>(null);
+  } | null>(fallback ? { way: "key", said: fallback } : null);
   const [code, setCode] = useState<string | null>(null);
   // A browser that can't keep the key joins in vain: said first, both ways disabled in place.
   const cant = useKeeps() === false;
@@ -50,11 +54,16 @@ export function Join({
       }
       setBusy("key");
       setError(null);
-      joinByKey(machine, typed).then(into, (failure: Error) => {
-        setError({ way: "key", said: failure.message });
-        setBusy(null);
-        return setRefused((n) => n + 1);
-      });
+      // Taken by the machine, the key is kept with the signed-in passkey (if one gave a wrap key): a typo never is.
+      joinByKey(machine, typed)
+        .then(() =>
+          keepKey(must(symbolsOf(typed), "The typed key"), machine.signing)
+        )
+        .then(into, (failure: Error) => {
+          setError({ way: "key", said: failure.message });
+          setBusy(null);
+          return setRefused((n) => n + 1);
+        });
     },
     [machine]
   );

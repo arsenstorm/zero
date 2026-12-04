@@ -23,6 +23,7 @@ import {
   type Hold,
   type Kept,
   keepSecretKey,
+  keeps,
   keptHere,
   type Machine,
   machines,
@@ -31,6 +32,8 @@ import {
   otherAccount,
   type Passkey,
   passkeys,
+  rekeep,
+  removedNotice,
   removePasskey,
   resetPassword,
   type Session,
@@ -43,7 +46,7 @@ import {
   standing,
   thisMachine,
 } from "../lib/account";
-import { codeProblem, keyProblem } from "../lib/join";
+import { codeProblem, joinKept, keyProblem } from "../lib/join";
 import { must } from "../lib/must";
 import { pairing } from "../lib/remote-link";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
@@ -53,7 +56,7 @@ import "./emergency-kit.css";
 import { stamp } from "../lib/words";
 import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
-import { host, Join } from "./join";
+import { host, into, Join } from "./join";
 import { Logo } from "./logo";
 import { Frame, Row, Section } from "./settings";
 import {
@@ -235,7 +238,7 @@ type Step =
   | { kind: "key"; key: string; email: string; after: "passkey" | "in" }
   | { kind: "passkey"; email: string }
   | { kind: "in"; who: Session; note?: string }
-  | { kind: "join"; who: Session; machine: Machine };
+  | { kind: "join"; who: Session; machine: Machine; said?: string };
 const out: Step = { kind: "out" };
 
 /** A link from the mail: its token is in the fragment, so it reaches no server log. */
@@ -464,6 +467,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
             {shown.kind === "join" && (
               <JoinStep
                 machine={shown.machine}
+                said={shown.said}
                 setStep={setStep}
                 who={shown.who}
               />
@@ -530,7 +534,8 @@ function InStep({
 }) {
   const { email } = who.user;
   const join = useCallback(
-    (machine: Machine) => setStep({ kind: "join", who, machine }),
+    (machine: Machine, said?: string) =>
+      setStep({ kind: "join", who, machine, said }),
     [who, setStep]
   );
   const newCode = useCallback(
@@ -558,14 +563,16 @@ function InStep({
 function JoinStep({
   who,
   machine,
+  said,
   setStep,
 }: {
   who: Session;
   machine: Machine;
+  said?: string;
   setStep: SetStep;
 }) {
   const back = useCallback(() => setStep({ kind: "in", who }), [who, setStep]);
-  return <Join back={back} machine={machine} />;
+  return <Join back={back} machine={machine} said={said} />;
 }
 
 const intro: Record<Mode, string> = {
@@ -1325,7 +1332,7 @@ function SignedIn({
   out: () => void;
   newKey: (key: string, after: "passkey" | "in") => void;
   newCode: (code: string, noKey?: boolean) => void;
-  join: (machine: Machine) => void;
+  join: (machine: Machine, said?: string) => void;
 }) {
   const status = useZero((s) => s.status);
   const ready = status === "ready";
@@ -1411,12 +1418,12 @@ function SignedIn({
           };
           // The first machine makes the Secret Key: the Mac keeps its public half, so the key the user saves admits.
           if (made.current.first) {
-            await keepSecretKey(
-              must(symbolsOf(made.current.key), "The new Secret Key's symbols"),
-              made.current.network,
-              email,
-              hold
+            const symbols = must(
+              symbolsOf(made.current.key),
+              "The new Secret Key's symbols"
             );
+            await keepSecretKey(symbols, made.current.network, email, hold);
+            await rekeep(symbols, made.current.network);
           }
           return made.current;
         })();
@@ -1453,8 +1460,12 @@ function SignedIn({
     const signing = must(network, "This machine's network");
     setActing("key");
     setError(null);
+    // Kept by the Mac, then the passkey's old keys for it dropped and the new one kept with this passkey.
     whenAllowed(
-      (hold) => keepSecretKey(symbols, signing, email, hold),
+      async (hold) => {
+        await keepSecretKey(symbols, signing, email, hold);
+        await rekeep(symbols, signing);
+      },
       () => newKey(key, "in"),
       (e) => setError(e.message)
     );
@@ -1471,7 +1482,10 @@ function SignedIn({
       setActing("set");
       setError(null);
       whenAllowed(
-        (hold) => keepSecretKey(symbols, signing, email, hold),
+        async (hold) => {
+          await keepSecretKey(symbols, signing, email, hold);
+          await rekeep(symbols, signing);
+        },
         () => {
           setHere((h) => h && { ...h, secretKey: true });
           return setSaid(
@@ -1488,7 +1502,9 @@ function SignedIn({
   // How this browser reaches a machine: joined to it (with its Secret Key or not), else only listed.
   const reach = (m: Machine) => {
     if (m !== thisMac) {
-      return "Not joined from this browser";
+      return keeps(m.signing)
+        ? "Your passkey unlocks it"
+        : "Not joined from this browser";
     }
     return keyless ? "No Secret Key on this machine" : host(m.relay);
   };
@@ -1536,23 +1552,31 @@ function SignedIn({
   );
   const renewIt = useCallback(async () => renew(), [renew]);
   const removing = removingOf(ask);
-  // Gone from the list at once; refused (or the sign-in again given up), the list is read again and says why.
+  const listedMachines = listed?.machines;
+  // Gone from the list at once; refused (or the sign-in again given up), the list is read again and says why. Removed,
+  // the machines whose Secret Key it kept are named, each to get a New Secret Key.
   const removeKey = useCallback(() => {
     if (!removing) {
       return;
     }
     setListed(
-      (l) => l && { ...l, keys: l.keys.filter((k) => k.id !== removing) }
+      (l) => l && { ...l, keys: l.keys.filter((k) => k.id !== removing.id) }
     );
     run(
       () => removePasskey(removing),
-      load,
+      (had) => {
+        const notice = removedNotice(had, listedMachines ?? []);
+        if (notice) {
+          setSaid(notice);
+        }
+        return load();
+      },
       (e) => {
         setError(e.message);
         return load();
       }
     );
-  }, [removing, run, load]);
+  }, [removing, run, load, listedMachines]);
   return (
     <>
       {said ? (
@@ -1776,21 +1800,35 @@ function SignedIn({
   );
 }
 
-// The passkey a Remove asks about, by its id.
+// The passkey a Remove asks about.
 const removingOf = (ask: Ask | null) =>
-  ask && typeof ask === "object" ? ask.remove.id : null;
+  ask && typeof ask === "object" ? ask.remove : null;
 
+// Join: with the Secret Key the signed-in passkey keeps for the machine, one click and in (never by itself, so a
+// sign-in alone never pairs a borrowed browser); failed, or with none kept, the Join screen asks for the key.
 function JoinButton({
   machine,
   join,
 }: {
   machine: Machine;
-  join: (machine: Machine) => void;
+  join: (machine: Machine, said?: string) => void;
 }) {
-  const joinIt = useCallback(() => join(machine), [join, machine]);
+  const [joining, setJoining] = useState(false);
+  const joinIt = useCallback(() => {
+    if (!keeps(machine.signing)) {
+      return join(machine);
+    }
+    setJoining(true);
+    joinKept(machine).then(into, (e: Error) => join(machine, e.message));
+  }, [join, machine]);
   return (
-    <button className={primary} onClick={joinIt} type="button">
-      Join
+    <button
+      className={primary}
+      disabled={joining}
+      onClick={joinIt}
+      type="button"
+    >
+      {joining ? "Joining…" : "Join"}
     </button>
   );
 }

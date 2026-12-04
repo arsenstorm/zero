@@ -3,7 +3,7 @@
 // it is not trusted, and the account server sees nothing of the join. Joined, the browser keeps the pairing as a pair
 // link leaves it (remote-link.ts), and the page opens the machine's tasks.
 
-import type { Machine } from "./account";
+import { dropKeys, keptKey, type Machine } from "./account";
 import { browserName } from "./browser-name";
 import { must } from "./must";
 import { JOINED } from "./remote";
@@ -58,6 +58,36 @@ async function mock<T>(
   return answer.result as T;
 }
 
+/** The machine's words for a key it didn't take (the close after message 3). */
+export const KEY_REFUSED =
+  "The machine didn't take that Secret Key: check it against your Emergency Kit";
+
+/** Joined with the Secret Key the signed-in passkey keeps for the machine (design-passkey-join.md, step 2). Not
+ *  opened: no proof is sent. Refused by the machine: its blob is dropped, never tried again (zerod counts failed
+ *  proofs). A timeout or a relay out of reach drops nothing. Failed, the page asks for the key as before. */
+export async function joinKept(
+  machine: Machine,
+  join: (machine: Machine, typed: string) => Promise<void> = joinByKey
+): Promise<void> {
+  const typed = await keptKey(machine.signing);
+  if (!typed) {
+    throw new Error(
+      "Your passkey couldn't open this machine's Secret Key. Type it instead"
+    );
+  }
+  try {
+    await join(machine, typed);
+  } catch (e) {
+    if (e instanceof Error && e.message === KEY_REFUSED) {
+      await dropKeys(machine.signing, true);
+      throw new Error(
+        "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit"
+      );
+    }
+    throw e;
+  }
+}
+
 /** 3a: in once the machine has checked the proof made from the key. The key never leaves this page. */
 export async function joinByKey(
   machine: Machine,
@@ -76,8 +106,7 @@ export async function joinByKey(
     return zero.pair(code);
   }
   await dial(machine, 0, symbols, {
-    refused:
-      "The machine didn't take that Secret Key: check it against your Emergency Kit",
+    refused: KEY_REFUSED,
     // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there, or 10 asks and failed
     // proofs were made there in the past hour (PROTOCOL.md).
     early:

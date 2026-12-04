@@ -4,7 +4,16 @@
 // sensitive changes. The Mac is asked only to attach itself (accountStatement) and to keep the Secret Key's public half
 // (accountSecretKey). The password goes to the account server only; the Secret Key goes nowhere (secret-key.ts).
 
-import { endorsement } from "./secret-key";
+import {
+  assertionBody,
+  prfExtensions,
+  prfOutput,
+  registrationBody,
+  unwrap,
+  wrap,
+  wrapKey,
+} from "./passkey-wrap";
+import { endorsement, symbolsOf } from "./secret-key";
 import { answersHere, zero } from "./zero";
 
 const ZERO_LOCALHOST_LOCALHOST =
@@ -29,6 +38,7 @@ export interface Session {
 export interface Passkey {
   backedUp: boolean;
   createdAt: string;
+  credentialID?: string;
   deviceType: string;
   id: string;
 }
@@ -287,8 +297,8 @@ export function changingEmail(token: string) {
 }
 
 export const signIn = (email: string, password: string) =>
-  api("/sign-in/email", { body: { email: address(email), password } });
-export const signOut = () => api("/sign-out", { body: {} });
+  forget(api("/sign-in/email", { body: { email: address(email), password } }));
+export const signOut = () => forget(api("/sign-out", { body: {} }));
 export const machines = () => api<Machine[]>("/zero/devices");
 export const passkeys = () => api<Passkey[]>("/passkey/list-user-passkeys");
 
@@ -301,9 +311,11 @@ export const resetPassword = (token: string, newPassword: string) =>
 
 /** One sign-in with the e-mail and the backup code: answers the next code, to show once. */
 export const backupSignIn = (email: string, code: string) =>
-  api<{ code: string }>("/zero/backup/sign-in", {
-    body: { email: address(email), code: code.trim() },
-  });
+  forget(
+    api<{ code: string }>("/zero/backup/sign-in", {
+      body: { email: address(email), code: code.trim() },
+    })
+  );
 export const newBackupCode = () =>
   api<{ code: string }>("/zero/backup/new", { body: {} });
 
@@ -321,8 +333,18 @@ export const changeEmail = (newEmail: string) =>
     body: { newEmail: address(newEmail), callbackURL: "/account" },
   });
 export const deleteAccount = () => api("/delete-user", { body: {} });
-export const removePasskey = (id: string) =>
-  api("/passkey/delete-passkey", { body: { id } });
+/** Removed: the machines whose Secret Key it kept (their signing keys), each to get a New Secret Key, as the keys it
+ *  opened before stay opened. Removing the passkey this page signed in with drops its wrap key too. */
+export async function removePasskey(passkey: Passkey) {
+  const { hadKeysFor } = await api<{ hadKeysFor?: string[] }>(
+    "/passkey/delete-passkey",
+    { body: { id: passkey.id } }
+  );
+  if (unlock && unlock.credentialId === passkey.credentialID) {
+    unlock = null;
+  }
+  return hadKeysFor ?? [];
+}
 
 /** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge. zerod
  *  asks the user first when it is kept in another account. `first` when the account had no machine: the Secret Key is
@@ -449,10 +471,6 @@ export function standing(at: At): Standing[] {
   ];
 }
 
-// The browser's own WebAuthn JSON (Chrome 129, Firefox 119, Safari 18.4 and later): no library to keep up.
-type JsonCredential = PublicKeyCredential & {
-  toJSON: () => { id: string; response: Record<string, unknown> };
-};
 // Read when called: the prerender has no PublicKeyCredential.
 const Credential = () =>
   PublicKeyCredential as unknown as {
@@ -464,41 +482,150 @@ const Credential = () =>
     ) => PublicKeyCredentialRequestOptions;
   };
 
-/** A passkey or a security key (the browser asks which). The account's first answers its first backup code. */
+/** A passkey or a security key (the browser asks which). The account's first answers its first backup code. PRF is
+ *  asked for so the passkey can keep Secret Keys; the body posted carries no extension results (passkey-wrap.ts). */
 export async function addPasskey(
   signal?: AbortSignal
 ): Promise<{ backupCode?: string }> {
-  const options = await api("/passkey/generate-register-options");
+  const options = Credential().parseCreationOptionsFromJSON(
+    await api("/passkey/generate-register-options")
+  );
+  options.extensions = { ...options.extensions, ...(await prfExtensions()) };
   // Closed or refused in the browser's or the password manager's own window: said in the page's words.
   const credential = (await navigator.credentials
-    .create({
-      publicKey: Credential().parseCreationOptionsFromJSON(options),
-      signal,
-    })
+    .create({ publicKey: options, signal })
     .catch((e: Error) => {
       throw e.name === "NotAllowedError" || e.name === "AbortError"
         ? new Error("No passkey was made.")
         : e;
-    })) as JsonCredential | null;
+    })) as PublicKeyCredential | null;
   if (!credential) {
     throw new Error("No passkey was made.");
   }
   return api("/passkey/verify-registration", {
-    body: { response: credential.toJSON() },
+    body: { response: registrationBody(credential) },
   });
 }
 
+// The passkey sign-in's wrap key and this passkey's sealed Secret Keys by machine (design-passkey-join.md): in this
+// page's memory only, never stored, so a reload, a sign-out or another sign-in ends it.
+interface Unlock {
+  credentialId: string;
+  key: CryptoKey;
+  userId: string;
+  wraps: Record<string, string>;
+}
+let unlock: Unlock | null = null;
+const forget = <T>(signedIn: Promise<T>) =>
+  signedIn.finally(() => {
+    unlock = null;
+  });
+
+/** A passkey sign-in. With PRF, its wrap key stays in this page's memory, with the Secret Keys it sealed. */
 export async function signInWithPasskey() {
-  const options = await api("/passkey/generate-authenticate-options");
+  unlock = null;
+  const options = Credential().parseRequestOptionsFromJSON(
+    await api("/passkey/generate-authenticate-options")
+  );
+  options.extensions = { ...options.extensions, ...(await prfExtensions()) };
   const credential = (await navigator.credentials.get({
-    publicKey: Credential().parseRequestOptionsFromJSON(options),
-  })) as JsonCredential | null;
+    publicKey: options,
+  })) as PublicKeyCredential | null;
   if (!credential) {
     throw new Error("No passkey was used.");
   }
-  await api("/passkey/verify-authentication", {
-    body: { response: credential.toJSON() },
+  const prf = prfOutput(credential);
+  const answer = await api<{
+    user?: { id: string };
+    wraps?: Record<string, string>;
+  }>("/passkey/verify-authentication", {
+    body: { response: assertionBody(credential) },
   });
+  if (prf && answer.user) {
+    unlock = {
+      credentialId: credential.id,
+      key: await wrapKey(prf),
+      userId: answer.user.id,
+      wraps: answer.wraps ?? {},
+    };
+  }
+}
+
+const placeOf = (u: Unlock, signing: string) => ({
+  credentialId: u.credentialId,
+  signing,
+  userId: u.userId,
+});
+
+/** Whether the signed-in passkey keeps a Secret Key for that machine: then Join uses it, with no key typed. */
+export const keeps = (signing: string) => !!unlock?.wraps[signing];
+
+/** What the page says once a removed passkey had kept Secret Keys: the machines (as their rows name them) to give a
+ *  New Secret Key, as removing it doesn't take back the keys it opened. Null when it kept none. */
+export function removedNotice(had: string[], listed: Machine[]): string | null {
+  const names = had.map(
+    (signing) =>
+      listed.find((m) => m.signing === signing)?.mac.slice(0, 8) ?? "a machine"
+  );
+  if (!names.length) {
+    return null;
+  }
+  const list = new Intl.ListFormat("en", { type: "conjunction" }).format(names);
+  return `That passkey kept the Secret Key of ${list}. Removing it doesn't take those keys back: choose New Secret Key on ${names.length === 1 ? "that machine" : "each of them"}.`;
+}
+
+/** The Secret Key the signed-in passkey keeps for that machine, as `Z1` and its symbols, or null: none kept, no wrap
+ *  key, or a blob that doesn't open for it (moved or changed: the page then asks for the key as before). */
+export async function keptKey(signing: string): Promise<string | null> {
+  const u = unlock;
+  const blob = u?.wraps[signing];
+  if (!(u && blob)) {
+    return null;
+  }
+  const symbols = await unwrap(u.key, blob, placeOf(u, signing));
+  return symbols && symbolsOf(`Z1${symbols}`) ? `Z1${symbols}` : null;
+}
+
+/** A machine's Secret Key, accepted by it, kept sealed with the signed-in passkey (replacing the one kept before).
+ *  Nothing without a wrap key; a sign-in over 10 minutes old, or by another passkey, drops it: the next passkey
+ *  sign-in keeps the key once it is typed again. Never fails: keeping it only spares typing it later. */
+export async function keepKey(symbols: string, signing: string) {
+  const u = unlock;
+  if (!u) {
+    return;
+  }
+  try {
+    const blob = await wrap(u.key, symbols, placeOf(u, signing));
+    await api("/zero/wrap", {
+      body: { blob, credentialID: u.credentialId, signing },
+    });
+    u.wraps[signing] = blob;
+  } catch (e) {
+    if (again(e)) {
+      unlock = null;
+    }
+  }
+}
+
+/** The machine's kept Secret Keys dropped: the signed-in passkey's only (`mine`, one the machine refused), or every
+ *  passkey's (a new Secret Key on it). Never fails: a blob left is refused by the machine, then dropped. */
+export async function dropKeys(signing: string, mine = false) {
+  const u = unlock;
+  if (u) {
+    delete u.wraps[signing];
+  }
+  if (mine && !u) {
+    return;
+  }
+  await api("/zero/wrap/drop", {
+    body: mine && u ? { credentialID: u.credentialId, signing } : { signing },
+  }).catch(() => null);
+}
+
+/** A new Secret Key on a machine: every passkey's old one for it dropped, then the new one kept with this passkey. */
+export async function rekeep(symbols: string, signing: string) {
+  await dropKeys(signing);
+  await keepKey(symbols, signing);
 }
 
 /** This build's id, for the line that says whose code the page is (set by apps/console/build.sh). */
