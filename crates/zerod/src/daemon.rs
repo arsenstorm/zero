@@ -921,9 +921,8 @@ impl Daemon {
 /// The user's home, and zero-host's socket in Zero's folder there.
 /// The branch a folder's repository has checked out; none outside a repository.
 fn branch(folder: &Path) -> Option<String> {
-    let output = std::process::Command::new("git")
-        .args(["symbolic-ref", "--short", "HEAD"])
-        .current_dir(folder)
+    let output = crate::git::on_task_tree(folder, &["symbolic-ref", "--short", "HEAD"])
+        .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
         .ok()?;

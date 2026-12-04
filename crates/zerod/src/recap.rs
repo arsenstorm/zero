@@ -127,7 +127,8 @@ fn clip(text: &str) -> String {
 
 /// The folder's `git status`, up to 40 lines; nothing outside a repository.
 async fn git_status(cwd: &str) -> String {
-    let output = tokio::process::Command::new("git").args(["status", "--short", "--branch"]).current_dir(cwd).output().await;
+    let status = crate::git::on_task_tree(std::path::Path::new(cwd), &["status", "--short", "--branch"]);
+    let output = tokio::process::Command::from(status).stdin(std::process::Stdio::null()).output().await;
     let Some(output) = output.ok().filter(|o| o.status.success()) else { return String::new() };
     let text = String::from_utf8_lossy(&output.stdout);
     let lines: Vec<&str> = text.lines().collect();

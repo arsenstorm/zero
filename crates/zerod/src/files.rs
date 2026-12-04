@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::{Value, json};
 
@@ -115,15 +115,10 @@ pub async fn op(zerod: &Zerod, op: &str, asked: Asked<'_>) -> Result<Value, Stri
 /// git in `dir`, taking no lock the agent's git could meet, reading pathspecs as they are and no filters of the
 /// user's: its output, if it succeeded.
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
-        .args(["--literal-pathspecs", "-c", "core.quotePath=false"])
-        .args(args)
-        .current_dir(dir)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+    let mut all = vec!["--literal-pathspecs", "-c", "core.quotePath=false"];
+    all.extend(args);
+    let output =
+        crate::git::on_task_tree(dir, &all).env("GIT_OPTIONAL_LOCKS", "0").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
@@ -305,10 +300,8 @@ fn list(folder: &Path, home: &Path, path: &str, ignored: bool, at: Option<i64>) 
 /// Which of a folder's entries git ignores, asked of git once for them all.
 fn check_ignore(dir: &Path, entries: &[(String, &'static str, u64)]) -> std::collections::HashSet<String> {
     use std::io::Write;
-    let Ok(mut child) = Command::new("git")
-        // Names from the disk, as git takes them here (check-ignore has no --literal-pathspecs).
-        .args(["check-ignore", "-z", "--stdin"])
-        .current_dir(dir)
+    // Names from the disk, as git takes them here (check-ignore has no --literal-pathspecs).
+    let Ok(mut child) = crate::git::on_task_tree(dir, &["check-ignore", "-z", "--stdin"])
         .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

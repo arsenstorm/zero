@@ -82,14 +82,15 @@ pub fn restore(cwd: &Path, snapshot: &str, point: &str) -> Result<Diff, String> 
     }
     if !back.is_empty() {
         // Paths on stdin, so however many there are fits.
-        let mut child = Command::new("git")
-            .args(["restore", &format!("--source={snapshot}"), "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"])
-            .current_dir(&top)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut child = crate::git::on_task_tree(
+            &top,
+            &["restore", &format!("--source={snapshot}"), "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"],
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(back.join("\0").as_bytes());
         }
@@ -120,7 +121,7 @@ pub(crate) fn tree(cwd: &Path, top: &Path) -> Option<String> {
     if std::fs::copy(&index, &copy).is_err() {
         let _ = std::fs::remove_file(&copy);
     }
-    let with = |args: &[&str]| run(Command::new("git").args(args).current_dir(top).env("GIT_INDEX_FILE", &copy));
+    let with = |args: &[&str]| run(crate::git::on_task_tree(top, args).env("GIT_INDEX_FILE", &copy));
     let tree = with(&["add", "-A"]).and_then(|_| with(&["write-tree"]));
     let _ = std::fs::remove_file(&copy);
     tree
@@ -143,14 +144,12 @@ fn diff(top: &Path, from: &str, to: &str) -> Option<Diff> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    run(Command::new("git").args(args).current_dir(dir))
+    run(&mut crate::git::on_task_tree(dir, args))
 }
 
 /// A commit Zero makes, as Zero: the user's git may have no name set, and these aren't the user's commits.
 fn git_as_zero(dir: &Path, args: &[&str]) -> Option<String> {
-    run(Command::new("git")
-        .args(args)
-        .current_dir(dir)
+    run(crate::git::on_task_tree(dir, args)
         .env("GIT_AUTHOR_NAME", "Zero")
         .env("GIT_AUTHOR_EMAIL", "zero@localhost")
         .env("GIT_COMMITTER_NAME", "Zero")

@@ -685,9 +685,8 @@ fn new_folder(base: &Path, prompt: &str) -> std::io::Result<std::path::PathBuf> 
         // Not create_dir_all: an existing folder must fail here, so two tasks never share one.
         match std::fs::create_dir(&folder) {
             Ok(()) => {
-                let _ = std::process::Command::new("git")
-                    .args(["init", "-q"])
-                    .current_dir(&folder)
+                let _ = crate::git::on_task_tree(&folder, &["init", "-q"])
+                    .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .status();

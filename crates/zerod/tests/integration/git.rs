@@ -264,3 +264,162 @@ fn https_push_works_on_its_own_and_an_old_setting_keeps_its_meaning() {
     assert!(new.clone().upgraded().https);
     assert!(!serde_json::to_string(&new.upgraded()).unwrap().contains("\"https\""), "kept under its new name only");
 }
+
+/// A repository as a task could leave it: every setting of its own `.git/config` that makes git run a program, each
+/// pointed at a script that touches a marker; a file changed and one new, under attributes that pick the drivers.
+fn planted(home: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let (repo, marks, hooks) = (home.join("repo"), home.join("marks"), home.join("hooks"));
+    for dir in [&repo, &marks, &hooks] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let git = |args: &[&str]| {
+        let done = std::process::Command::new("git")
+            .args(["-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .current_dir(&repo)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}: {}", String::from_utf8_lossy(&done.stderr));
+        String::from_utf8_lossy(&done.stdout).trim().to_string()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+    git(&["add", "a.txt"]);
+    git(&["commit", "-q", "-m", "first"]);
+    let head = git(&["rev-parse", "HEAD"]);
+    let script = |name: &str, at: &std::path::Path| {
+        use std::os::unix::fs::PermissionsExt;
+        let file = at.join(name);
+        std::fs::write(&file, format!("#!/bin/sh\ntouch '{}'\ncat\nexit 0\n", marks.join(name).display())).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        file.to_string_lossy().into_owned()
+    };
+    for hook in ["reference-transaction", "post-checkout", "post-index-change"] {
+        script(hook, &hooks);
+    }
+    for (key, name) in [
+        ("core.fsmonitor", "fsmonitor"),
+        ("filter.x.clean", "clean"),
+        ("filter.x.smudge", "smudge"),
+        ("diff.external", "external-diff"),
+        ("diff.y.command", "diff-command"),
+        ("diff.y.textconv", "textconv"),
+        ("core.pager", "pager"),
+        ("core.sshCommand", "ssh"),
+        ("core.editor", "editor"),
+    ] {
+        git(&["config", key, &script(name, home)]);
+    }
+    git(&["config", "core.hooksPath", hooks.to_str().unwrap()]);
+    std::fs::write(repo.join(".gitattributes"), "*.txt filter=x diff=y\n").unwrap();
+    std::fs::write(repo.join("a.txt"), "a\nb\n").unwrap();
+    std::fs::write(repo.join("new.txt"), "new\n").unwrap();
+    (repo, marks, head)
+}
+
+/// zerod reads a task's folder with git, outside the task's profile: its status for the recap and the files list, a
+/// snapshot before each message, a diff, a restore. A task writes that repository's `.git/config`, and git runs
+/// what it names (a file-system monitor, hooks, filters, diff drivers), so each of those commands would run the
+/// task's program as the user, outside every limit. Through `git::on_task_tree` none runs, whatever the command;
+/// and the work tree is the folder the repository is in, never one its config names (a snapshot of that one would
+/// copy its files into the task's own objects).
+#[test]
+fn zerods_git_runs_nothing_a_tasks_repository_names() {
+    let home = temp_dir("git-task-tree");
+    let (repo, marks, head) = planted(&home);
+    let ran = || {
+        let mut names: Vec<String> = std::fs::read_dir(&marks).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+        names.sort();
+        for name in &names {
+            std::fs::remove_file(marks.join(name)).unwrap();
+        }
+        names
+    };
+    let index = home.join("index-copy");
+    std::fs::copy(repo.join(".git/index"), &index).unwrap();
+    let source = format!("--source={head}");
+    let commands: Vec<Vec<&str>> = vec![
+        vec!["status", "--short", "--branch"],
+        vec!["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."],
+        vec!["symbolic-ref", "--short", "HEAD"],
+        vec!["diff", "--numstat", "--no-renames", "HEAD"],
+        vec!["diff", "HEAD"],
+        vec!["add", "-A"],
+        vec!["write-tree"],
+        vec!["update-ref", "refs/zero/x", &head],
+        vec!["restore", &source, "--worktree", "a.txt"],
+        vec!["check-ignore", "a.txt"],
+        vec!["worktree", "list", "--porcelain"],
+    ];
+    // The danger is real: the same commands by a plain git run what the repository names.
+    let mut plain = vec![];
+    for args in &commands {
+        let _ = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&repo)
+            .env("GIT_INDEX_FILE", &index)
+            .stdin(std::process::Stdio::null())
+            .output();
+        plain.extend(ran());
+    }
+    for vector in ["fsmonitor", "clean", "smudge", "post-index-change", "reference-transaction", "post-checkout"] {
+        assert!(plain.iter().any(|ran| ran == vector), "a plain git should have run {vector}: {plain:?}");
+    }
+    std::fs::write(repo.join("a.txt"), "a\nb\n").unwrap();
+    std::fs::copy(repo.join(".git/index"), &index).unwrap();
+    for args in &commands {
+        let done = zerod::git::on_task_tree(&repo, args).env("GIT_INDEX_FILE", &index).stdin(std::process::Stdio::null()).output().unwrap();
+        assert_eq!(ran(), Vec::<String>::new(), "git {args:?} ran a program the repository names");
+        let must_work = args[0] != "check-ignore";
+        assert!(done.status.success() || !must_work, "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
+    }
+    // And a diff still says what changed (no driver took its place).
+    std::fs::write(repo.join("a.txt"), "a\nb\n").unwrap();
+    let diff = zerod::git::on_task_tree(&repo, &["diff", "HEAD", "--", "a.txt"]).output().unwrap();
+    assert!(String::from_utf8_lossy(&diff.stdout).contains("+b"), "{}", String::from_utf8_lossy(&diff.stdout));
+
+    // The work tree: the folder the repository is in, whatever its config says.
+    let elsewhere = home.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("secret.txt"), "not the task's\n").unwrap();
+    let set = std::process::Command::new("git")
+        .args(["config", "core.worktree", elsewhere.to_str().unwrap()])
+        .current_dir(&repo)
+        .output()
+        .unwrap();
+    assert!(set.status.success());
+    let top = zerod::git::on_task_tree(&repo, &["rev-parse", "--show-toplevel"]).output().unwrap();
+    let top = std::path::PathBuf::from(String::from_utf8_lossy(&top.stdout).trim());
+    assert_eq!(top.canonicalize().unwrap(), repo.canonicalize().unwrap(), "the folder it is in");
+    let status = zerod::git::on_task_tree(&repo, &["status", "--porcelain", "--untracked-files=all"]).output().unwrap();
+    assert!(!String::from_utf8_lossy(&status.stdout).contains("secret.txt"), "it read another folder as its work tree");
+    std::fs::create_dir_all(repo.join("deep/er")).unwrap();
+    let prefix = zerod::git::on_task_tree(&repo.join("deep/er"), &["rev-parse", "--show-prefix"]).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&prefix.stdout).trim(), "deep/er/", "from a folder inside it");
+}
+
+/// One place: nothing in zerod starts git but `git::on_task_tree`, so no call misses what it does.
+#[test]
+fn zerod_starts_git_through_one_function_only() {
+    fn sources(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, found)
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                found.push(path)
+            }
+        }
+    }
+    let mut files = vec![];
+    sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    let starts = ["Command::new(\"git\")", "new(\"git\")"];
+    let others: Vec<String> = files
+        .iter()
+        .filter(|file| !file.ends_with("src/git.rs"))
+        .filter(|file| std::fs::read_to_string(file).is_ok_and(|text| starts.iter().any(|start| text.contains(start))))
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(others.is_empty(), "these start git themselves: use git::on_task_tree: {others:?}");
+}

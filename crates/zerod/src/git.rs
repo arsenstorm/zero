@@ -153,6 +153,65 @@ pub fn set(settings: Option<AgentGit>, key: PathBuf) {
     *CURRENT.lock().unwrap() = settings.map(|s| (s, key));
 }
 
+/// git as zerod itself runs it in `dir`, a folder a task writes in. zerod is under no task's profile, and a task
+/// writes its repository's `.git/config` and attributes; git runs what those name (a file-system monitor, hooks,
+/// filters, diff drivers, a pager, an ssh command), so a plain `git status` there would run the task's program as
+/// the user. Every git zerod starts comes through here, with each of those made harmless:
+/// - no attributes of the repository's are read (`GIT_ATTR_SOURCE`, the empty tree), so no filter, diff or merge
+///   driver is chosen, whatever it is called;
+/// - `core.fsmonitor`, `core.hooksPath`, the pager, editor, ssh, gpg, credential and proxy programs are overridden;
+/// - a diff takes no external program (`--no-ext-diff --no-textconv`);
+/// - the work tree is the folder the repository is in (`GIT_WORK_TREE`), never one `core.worktree` names.
+///
+/// Known open (the review, git 2.54): `.git/info/attributes` is read whatever `GIT_ATTR_SOURCE` says, and a
+/// filter's name is free, so a filter named there still runs. No switch closes that: the wall is a profile that lets
+/// git start nothing but git's own programs (next patch).
+/// ponytail: a list of the settings git runs as of 2.54, not a wall: a git that learns a new one is open until it
+/// is added here. Complete is running these under the task's own profile; that needs the task at every call (the
+/// calls have a folder), and is not done. `GIT_ATTR_SOURCE` is git 2.40's: an older git ignores it and its filters run.
+pub fn on_task_tree(dir: &Path, args: &[&str]) -> std::process::Command {
+    const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    const HARMLESS: [&str; 12] = [
+        // No attributes file of the user's or the repository's choosing; no bare repository found by walking into one.
+        "core.attributesFile=/dev/null",
+        "safe.bareRepository=explicit",
+        "core.fsmonitor=false",
+        "core.hooksPath=/dev/null",
+        "core.pager=cat",
+        "core.editor=true",
+        "core.sshCommand=false",
+        "core.gitProxy=",
+        "core.alternateRefsCommand=",
+        "gpg.program=false",
+        "credential.helper=",
+        "protocol.ext.allow=never",
+    ];
+    let mut git = std::process::Command::new("git");
+    git.arg("--no-pager");
+    for setting in HARMLESS {
+        git.args(["-c", setting]);
+    }
+    // After the subcommand, wherever the caller's own options before it end.
+    let diff = args.iter().position(|arg| *arg == "diff");
+    for (at, arg) in args.iter().enumerate() {
+        git.arg(arg);
+        if Some(at) == diff {
+            git.args(["--no-ext-diff", "--no-textconv"]);
+        }
+    }
+    // No object fetched from a promisor remote on a read (that starts the remote's programs).
+    git.current_dir(dir).env("GIT_ATTR_SOURCE", EMPTY_TREE).env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1");
+    git.env_remove("GIT_EXTERNAL_DIFF");
+    // The folder the repository is in: the nearest above `dir` that holds a `.git`; with none above, `dir` itself,
+    // so a folder made to look like a git folder is never taken for one with a work tree elsewhere.
+    // (`init` makes the repository: git refuses a work tree named with no git folder yet.)
+    let top = dir.ancestors().find(|folder| folder.join(".git").exists());
+    if top.is_some() || !args.contains(&"init") {
+        git.env("GIT_WORK_TREE", top.unwrap_or(dir));
+    }
+    git
+}
+
 /// The environment for an agent's process working in `cwd`, as the settings stand.
 pub fn variables(cwd: &Path) -> Variables {
     let Some((settings, key)) = CURRENT.lock().unwrap().clone() else { return vec![] };

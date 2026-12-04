@@ -491,16 +491,18 @@ fn files_in(folder: &Path, skip: &[&str]) -> Vec<PathBuf> {
 
 /// git on a repo's own folder, never taking a lock a read doesn't need (the user's git may be running there too).
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("git").arg("--no-optional-locks").args(args).current_dir(dir).output().ok()?;
+    let mut all = vec!["--no-optional-locks"];
+    all.extend(args);
+    let out = crate::git::on_task_tree(dir, &all).stdin(std::process::Stdio::null()).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_string())
 }
 
 fn git_input(git_dir: &Path, args: &[&str], input: &str) -> bool {
     use std::io::Write;
-    let child = std::process::Command::new("git")
-        .arg("--git-dir")
-        .arg(git_dir)
-        .args(args)
+    let git_dir_named = git_dir.to_string_lossy();
+    let mut all = vec!["--git-dir", &*git_dir_named];
+    all.extend(args);
+    let child = crate::git::on_task_tree(git_dir, &all)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
