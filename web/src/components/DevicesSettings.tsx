@@ -61,6 +61,21 @@ const noRelayAdd =
   "Zero isn't on a relay: start it with --relay to add a phone or a browser elsewhere.";
 
 // Until the list comes, Skullet draws two rows in its shape.
+// What removing a device does, by its kind (this browser's own says more).
+const removed: Record<Device["kind"], string> = {
+  mac: "Both machines forget each other, and its tasks leave this list. To link them again, use a new link.",
+  phone: "It can't reach Zero until you add it again.",
+  extension:
+    "Agents can't use this Chrome any more. To add it again, copy a new link in Add device.",
+  browser: "It can't reach Zero any more. To add it again, use a new link.",
+};
+const kindIcons = {
+  phone: "mobile",
+  mac: "monitor",
+  extension: "puzzle-piece",
+  browser: "globe",
+} as const;
+
 const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({
   key: `${n}`,
   name,
@@ -243,13 +258,7 @@ export function DevicesSettings() {
           detail={
             removing.you
               ? "This page signs out of Zero. To come back, pair this browser again."
-              : removing.kind === "mac"
-                ? "Both machines forget each other, and its tasks leave this list. To link them again, use a new link."
-                : removing.kind === "phone"
-                  ? "It can't reach Zero until you add it again."
-                  : removing.kind === "extension"
-                    ? "Agents can't use this Chrome any more. To add it again, copy a new link in Add device."
-                    : "It can't reach Zero any more. To add it again, use a new link."
+              : removed[removing.kind]
           }
           onClose={() => setRemoving(null)}
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
@@ -332,15 +341,7 @@ function DeviceLine({
     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
       <Icon
         className="text-muted size-[18px] shrink-0"
-        name={
-          row.kind === "phone"
-            ? "mobile"
-            : row.kind === "mac"
-              ? "monitor"
-              : row.kind === "extension"
-                ? "puzzle-piece"
-                : "globe"
-        }
+        name={kindIcons[row.kind]}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {renaming && device ? (
@@ -522,9 +523,12 @@ function Offer({
   const [pair, setPair] = useState<PairLink | null>(null);
   const [left, setLeft] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [why, setWhy] = useState<string | null>(
-    relayed ? relayedAdd : noRelay ? noRelayAdd : null
-  );
+  const [why, setWhy] = useState<string | null>(() => {
+    if (relayed) {
+      return relayedAdd;
+    }
+    return noRelay ? noRelayAdd : null;
+  });
   const make = () =>
     zero.pairBrowser().then(
       (p) => {
@@ -552,6 +556,9 @@ function Offer({
     return () => clearInterval(every);
   }, [pair]);
   const ended = !!pair && left === 0;
+  const endsIn = ended
+    ? "This link ended."
+    : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
     <Dialog onOpenChange={(open) => !open && onClose()} open>
       {/* The header and Done stay; the body between them scrolls on a short screen. */}
@@ -617,11 +624,7 @@ function Offer({
                     className="text-muted text-[13px] tabular-nums"
                     role="timer"
                   >
-                    {pair
-                      ? ended
-                        ? "This link ended."
-                        : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
-                      : ""}
+                    {pair ? endsIn : ""}
                   </span>
                   {ended ? (
                     <button className={button} onClick={make} type="button">
@@ -959,15 +962,7 @@ function CheckCode({
             className="text-muted min-w-0 text-[13px] text-pretty"
             role={error || gone ? "alert" : "status"}
           >
-            {gone ? (
-              "The other machine cancelled or ran out of time. Start again on both machines."
-            ) : error ? (
-              <span className="text-red">{error}</span>
-            ) : adding ? (
-              "Waiting for the other machine…"
-            ) : (
-              ""
-            )}
+            <AddingSaid adding={adding} error={error} gone={gone} />
           </span>
           <div className="flex shrink-0 gap-2">
             {gone ? (
@@ -998,6 +993,25 @@ function CheckCode({
 }
 
 // A QR code as one SVG path (no style attributes, so the console's CSP takes it): a square for each dark module.
+// Where linking stands: the other machine gone, a refusal, or still waiting for it.
+function AddingSaid({
+  gone,
+  error,
+  adding,
+}: {
+  gone: boolean;
+  error: string | null;
+  adding: boolean;
+}) {
+  if (gone) {
+    return "The other machine cancelled or ran out of time. Start again on both machines.";
+  }
+  if (error) {
+    return <span className="text-red">{error}</span>;
+  }
+  return adding ? "Waiting for the other machine…" : "";
+}
+
 function QrCode({ text }: { text: string }) {
   const { size, data } = encode(text, { border: 0, ecc: "M" });
   let path = "";

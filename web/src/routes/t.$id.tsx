@@ -1,5 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AskCard } from "../components/AskCard";
 import { BrowserStrip } from "../components/BrowserStrip";
 import { Composer } from "../components/Composer";
@@ -29,6 +37,7 @@ import { stamp } from "../lib/words";
 import {
   askTask,
   type BoardRow,
+  type BoardState,
   inInbox,
   linkLost,
   MESSAGE_SIDE,
@@ -312,18 +321,18 @@ function TaskPage() {
   // The relay's daily limit, in its words.
   const limited = useZero((s) => s.limited?.text);
   const since = own?.since ? stamp(own.since * 1000) : null;
-  const name =
-    row?.task ??
-    (conversation ? taskName(conversation) : own ? nameOf(own) : "");
+  const unnamed = own ? nameOf(own) : "";
+  const name = row?.task ?? (conversation ? taskName(conversation) : unnamed);
   // In both bars: held while it loads, said when Zero can't open it.
   const title = name || (missing ? "No such task" : null);
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
-  const state = row
-    ? shownState(row)
-    : lead && member
-      ? workerState(lead, member)
-      : undefined;
+  let state: BoardState | undefined;
+  if (row) {
+    state = shownState(row);
+  } else if (lead && member) {
+    state = workerState(lead, member);
+  }
   const working =
     conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
@@ -383,19 +392,70 @@ function TaskPage() {
   // Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
   const workspaces = useZero((s) => s.workspaces);
   const place = row?.workspace ?? own?.workspace ?? "zero";
-  const crumbs = lead
-    ? [
-        <CrumbLink key="lead" params={{ id: lead.session }} to="/t/$id">
-          {lead.task}
-        </CrumbLink>,
-      ]
-    : macName
-      ? [macName]
-      : [
-          <CrumbLink key="space" to="/">
-            {workspaces.find((w) => w.id === place)?.name ?? "Zero"}
-          </CrumbLink>,
-        ];
+  let crumbs: ReactNode[] = [
+    <CrumbLink key="space" to="/">
+      {workspaces.find((w) => w.id === place)?.name ?? "Zero"}
+    </CrumbLink>,
+  ];
+  if (lead) {
+    crumbs = [
+      <CrumbLink key="lead" params={{ id: lead.session }} to="/t/$id">
+        {lead.task}
+      </CrumbLink>,
+    ];
+  } else if (macName) {
+    crumbs = [macName];
+  }
+  const shows = conversation
+    ? !(away && !conversation.items.length)
+    : !(away || missing);
+  // In the conversation's place: its machine offline, or why Zero can't open it.
+  let unopened: ReactNode = null;
+  if (away) {
+    unopened = (
+      <EmptyState
+        detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
+        fill
+        ghost={false}
+        title={`${macName} is offline`}
+      />
+    );
+  } else if (missing) {
+    unopened = (
+      <p
+        className="text-muted flex-1 px-6 pt-10 text-center text-[15px]"
+        role="alert"
+      >
+        {taskGone(missing) ? (
+          <>
+            This task isn't here any more. It may be in{" "}
+            <Link className={goneLink} to="/archived">
+              Archived tasks
+            </Link>{" "}
+            or in{" "}
+            <Link className={goneLink} to="/later">
+              Later
+            </Link>
+            .
+          </>
+        ) : (
+          <>Zero can't open this task: {missing}</>
+        )}
+      </p>
+    );
+  }
+  const cardOver = queued.length > 0 || held || paused ? "narrow card" : "card";
+  let placeholder = "Reply";
+  if (away) {
+    placeholder = `${macName} is offline${since ? ` since ${since}` : ""}`;
+  } else if (paused) {
+    placeholder = "Send to resume it, or queue your message";
+  } else if (busy) {
+    placeholder =
+      conversation?.provider === "opencode"
+        ? "OpenCode answers one message at a time"
+        : "Steer it while it works";
+  }
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -414,11 +474,7 @@ function TaskPage() {
           title={title}
           trail={<TaskSteps id={id} />}
         />
-        {(
-          conversation
-            ? !(away && !conversation.items.length)
-            : !(away || missing)
-        ) ? (
+        {shows ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Skeleton
               className={fills}
@@ -446,35 +502,9 @@ function TaskPage() {
               <IssueStrip issues={conversation.issues} key={id} />
             ) : null}
           </div>
-        ) : away ? (
-          <EmptyState
-            detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
-            fill
-            ghost={false}
-            title={`${macName} is offline`}
-          />
-        ) : missing ? (
-          <p
-            className="text-muted flex-1 px-6 pt-10 text-center text-[15px]"
-            role="alert"
-          >
-            {taskGone(missing) ? (
-              <>
-                This task isn't here any more. It may be in{" "}
-                <Link className={goneLink} to="/archived">
-                  Archived tasks
-                </Link>{" "}
-                or in{" "}
-                <Link className={goneLink} to="/later">
-                  Later
-                </Link>
-                .
-              </>
-            ) : (
-              <>Zero can't open this task: {missing}</>
-            )}
-          </p>
-        ) : null}
+        ) : (
+          unopened
+        )}
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
           <div
@@ -486,13 +516,7 @@ function TaskPage() {
             {conversation && !away && !conversation.device && (
               <BrowserStrip
                 fail={failed("pass that to the browser for")}
-                over={
-                  open.length || approvals.length
-                    ? queued.length > 0 || held || paused
-                      ? "narrow card"
-                      : "card"
-                    : "composer"
-                }
+                over={open.length || approvals.length ? cardOver : "composer"}
                 session={id}
               />
             )}
@@ -570,17 +594,7 @@ function TaskPage() {
                           zero.send(id, text, images, previews)
                   }
                   onStop={busy && !away ? () => zero.interrupt(id) : undefined}
-                  placeholder={
-                    away
-                      ? `${macName} is offline${since ? ` since ${since}` : ""}`
-                      : paused
-                        ? "Send to resume it, or queue your message"
-                        : busy
-                          ? conversation?.provider === "opencode"
-                            ? "OpenCode answers one message at a time"
-                            : "Steer it while it works"
-                          : "Reply"
-                  }
+                  placeholder={placeholder}
                   ref={composer}
                   session={away || !conversation ? undefined : id}
                   stopTip={

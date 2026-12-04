@@ -242,6 +242,19 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
   });
 }
 
+// What an approval asks: to run its command, to make its changes, else its title as a question.
+function questionOf(approval: Approval) {
+  if (approval.command) {
+    return "Allow this command?";
+  }
+  if (approval.changes.length) {
+    return approval.changes.length === 1
+      ? "Allow this change?"
+      : "Allow these changes?";
+  }
+  return approval.title.endsWith("?") ? approval.title : `${approval.title}?`;
+}
+
 // The Mac's ApprovalCard: "Allow this command?", the agent's reason, the command, and the provider's choices.
 function Allow({
   approval,
@@ -262,15 +275,7 @@ function Allow({
   };
   useNumberKeys(approval.choices.length, pick);
   const title = useCarriedHeading(approval);
-  const question = approval.command
-    ? "Allow this command?"
-    : approval.changes.length
-      ? approval.changes.length === 1
-        ? "Allow this change?"
-        : "Allow these changes?"
-      : approval.title.endsWith("?")
-        ? approval.title
-        : `${approval.title}?`;
+  const question = questionOf(approval);
   const reason =
     approval.reason?.trim() &&
     !approval.title.toLowerCase().includes(approval.reason.trim().toLowerCase())
@@ -539,69 +544,189 @@ export function One({
     : "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked.";
   const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
 
+  let head: ReactNode;
+  if (docked && live) {
+    head = (
+      // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
+      // it printed. Smaller than the card that asked, so starting it moves nothing up.
+      <div className="flex items-center gap-2">
+        <h2 className="sr-only">{ask.title}</h2>
+        <RunPill ask={ask} />
+        <span
+          className="min-w-0 flex-1 truncate font-mono text-[13px]"
+          title={ask.command ?? ask.title}
+        >
+          {(ask.command ?? ask.title).split("\n")[0]}
+        </span>
+        <Stop ask={ask} quiet />
+        {pager}
+      </div>
+    );
+  } else if (docked) {
+    head = (
+      <div className="flex flex-col gap-0.5">
+        {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 className={heading} ref={title} tabIndex={-1}>
+            {ask.title}
+          </h2>
+          {about}
+          <span className="ml-auto flex shrink-0 items-center gap-2 self-center empty:hidden">
+            {state}
+            {pager}
+          </span>
+        </div>
+        {body ? <Why text={body} /> : null}
+      </div>
+    );
+  } else {
+    head = (
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className={heading} ref={title} tabIndex={-1}>
+            {ask.title}
+          </h2>
+          {state}
+        </div>
+        {task ? <p className="text-muted truncate text-sm">{task}</p> : null}
+        {about}
+        {body ? (
+          <p className="text-muted text-sm leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap">
+            <Linked text={body} />
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+  let command: ReactNode = null;
+  if (ask.command) {
+    command =
+      ask.kind === "run" ? (
+        <Whole docked={docked} text={ask.command} />
+      ) : (
+        <Folded text={ask.command} />
+      );
+  }
+  let foot: ReactNode = null;
+  if (ask.state === "waiting" && docked && (ask.kind === "run" || !here)) {
+    foot = (
+      // One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
+      // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
+      // past the whole of it.
+      <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
+        {ask.kind === "run" && ask.terms && (
+          <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
+            {lock}
+            {ask.terms}
+          </p>
+        )}
+        {here ? (
+          <>
+            {/* The option that asks for words opens into its box, the others still there to pick. */}
+            {typing !== null && (
+              <div className="basis-full">
+                <Words
+                  busy={picked === typing}
+                  onSend={(text) =>
+                    act(typing, () => zero.answer(ask.id, typing, text))
+                  }
+                  placeholder={ask.options[typing]}
+                />
+              </div>
+            )}
+            <Answers
+              open={typing}
+              options={ask.options}
+              pick={pick}
+              picked={picked}
+            />
+          </>
+        ) : (
+          <p
+            className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
+          >
+            {!(ask.kind === "run" && ask.terms) && lock}
+            {onlyThere}
+          </p>
+        )}
+      </div>
+    );
+  } else if (ask.state === "waiting" && here) {
+    foot =
+      ask.options.length > 0 ? (
+        <ol
+          className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
+        >
+          {ask.options.map((option, index) =>
+            typing === index ? (
+              <li key={option}>
+                <Words
+                  busy={picked === index}
+                  number={keyed ? index + 1 : undefined}
+                  onSend={(text) =>
+                    act(index, () => zero.answer(ask.id, index, text))
+                  }
+                  placeholder={option}
+                />
+              </li>
+            ) : (
+              <li key={option}>
+                <Row
+                  carry={carriesFocus(ask)}
+                  keyed={keyed}
+                  number={index + 1}
+                  off={ended}
+                  onClick={() => pick(index)}
+                  picked={picked}
+                  tight={docked}
+                >
+                  <span
+                    className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
+                  >
+                    {option}
+                  </span>
+                  {notes(index).map((note) => (
+                    <span className="text-muted text-[13px]" key={note}>
+                      {note}
+                    </span>
+                  ))}
+                </Row>
+              </li>
+            )
+          )}
+        </ol>
+      ) : (
+        <Words
+          busy={picked !== null}
+          onSend={(text) => act(null, () => zero.reply(ask.id, text))}
+          placeholder="Reply"
+        />
+      );
+  } else if (ask.state === "waiting") {
+    foot = (
+      <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
+        <span
+          aria-hidden
+          className="mt-px flex size-5 shrink-0 items-center justify-center"
+        >
+          <Icon className="size-4" name="lock" />
+        </span>
+        {onlyThere}
+      </p>
+    );
+  }
+
   return (
     <div
       className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
       data-ask
     >
-      {docked && live ? (
-        // Under way, a docked run is two rows: that it runs, its command's first line and Stop; then the last of what
-        // it printed. Smaller than the card that asked, so starting it moves nothing up.
-        <div className="flex items-center gap-2">
-          <h2 className="sr-only">{ask.title}</h2>
-          <RunPill ask={ask} />
-          <span
-            className="min-w-0 flex-1 truncate font-mono text-[13px]"
-            title={ask.command ?? ask.title}
-          >
-            {(ask.command ?? ask.title).split("\n")[0]}
-          </span>
-          <Stop ask={ask} quiet />
-          {pager}
-        </div>
-      ) : docked ? (
-        <div className="flex flex-col gap-0.5">
-          {/* The title wraps whole; "About" takes what's left of its line, or the next where under 8rem is left. */}
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 className={heading} ref={title} tabIndex={-1}>
-              {ask.title}
-            </h2>
-            {about}
-            <span className="ml-auto flex shrink-0 items-center gap-2 self-center empty:hidden">
-              {state}
-              {pager}
-            </span>
-          </div>
-          {body ? <Why text={body} /> : null}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className={heading} ref={title} tabIndex={-1}>
-              {ask.title}
-            </h2>
-            {state}
-          </div>
-          {task ? <p className="text-muted truncate text-sm">{task}</p> : null}
-          {about}
-          {body ? (
-            <p className="text-muted text-sm leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap">
-              <Linked text={body} />
-            </p>
-          ) : null}
-        </div>
-      )}
+      {head}
       {live ? (
         <Run ask={ask} docked={docked} />
       ) : (
         <>
-          {ask.command ? (
-            ask.kind === "run" ? (
-              <Whole docked={docked} text={ask.command} />
-            ) : (
-              <Folded text={ask.command} />
-            )
-          ) : null}
+          {command}
           {!docked && ask.kind === "run" && ask.terms && (
             <p className="bg-well flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
               <span
@@ -616,110 +741,7 @@ export function One({
           {ask.output ? <Folded text={ask.output} title="Output" /> : null}
         </>
       )}
-      {ask.state === "waiting" ? (
-        docked && (ask.kind === "run" || !here) ? (
-          // One foot: zerod's own words on what approving means, whole and apart from the task's why, with the answer
-          // beside them (under them where the card is narrow). After the command, in the same scroll: Run is reached
-          // past the whole of it.
-          <div className="flex flex-wrap items-end justify-end gap-x-4 gap-y-2">
-            {ask.kind === "run" && ask.terms && (
-              <p className="text-muted flex min-w-[min(100%,18rem)] flex-1 items-start gap-1.5 text-xs text-pretty wrap-anywhere">
-                {lock}
-                {ask.terms}
-              </p>
-            )}
-            {here ? (
-              <>
-                {/* The option that asks for words opens into its box, the others still there to pick. */}
-                {typing !== null && (
-                  <div className="basis-full">
-                    <Words
-                      busy={picked === typing}
-                      onSend={(text) =>
-                        act(typing, () => zero.answer(ask.id, typing, text))
-                      }
-                      placeholder={ask.options[typing]}
-                    />
-                  </div>
-                )}
-                <Answers
-                  open={typing}
-                  options={ask.options}
-                  pick={pick}
-                  picked={picked}
-                />
-              </>
-            ) : (
-              <p
-                className={`text-muted flex items-start gap-1.5 text-xs text-pretty ${ask.kind === "run" && ask.terms ? "max-w-64" : "flex-1"}`}
-              >
-                {!(ask.kind === "run" && ask.terms) && lock}
-                {onlyThere}
-              </p>
-            )}
-          </div>
-        ) : here ? (
-          ask.options.length > 0 ? (
-            <ol
-              className={`flex flex-col ${docked ? "gap-1.5 pointer-coarse:gap-2" : "gap-2"}`}
-            >
-              {ask.options.map((option, index) =>
-                typing === index ? (
-                  <li key={option}>
-                    <Words
-                      busy={picked === index}
-                      number={keyed ? index + 1 : undefined}
-                      onSend={(text) =>
-                        act(index, () => zero.answer(ask.id, index, text))
-                      }
-                      placeholder={option}
-                    />
-                  </li>
-                ) : (
-                  <li key={option}>
-                    <Row
-                      carry={carriesFocus(ask)}
-                      keyed={keyed}
-                      number={index + 1}
-                      off={ended}
-                      onClick={() => pick(index)}
-                      picked={picked}
-                      tight={docked}
-                    >
-                      <span
-                        className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}
-                      >
-                        {option}
-                      </span>
-                      {notes(index).map((note) => (
-                        <span className="text-muted text-[13px]" key={note}>
-                          {note}
-                        </span>
-                      ))}
-                    </Row>
-                  </li>
-                )
-              )}
-            </ol>
-          ) : (
-            <Words
-              busy={picked !== null}
-              onSend={(text) => act(null, () => zero.reply(ask.id, text))}
-              placeholder="Reply"
-            />
-          )
-        ) : (
-          <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
-            <span
-              aria-hidden
-              className="mt-px flex size-5 shrink-0 items-center justify-center"
-            >
-              <Icon className="size-4" name="lock" />
-            </span>
-            {onlyThere}
-          </p>
-        )
-      ) : null}
+      {foot}
       {error ? (
         <p className="text-red text-sm" role="alert">
           {error}

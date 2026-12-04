@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Queued } from "../lib/zero";
-import { Icon } from "./ui/icon";
+import { Icon, type IconName } from "./ui/icon";
 
 // The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer's top edge: each goes
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).
@@ -27,21 +27,27 @@ export function QueueStrip({
   release: () => void;
   resume?: () => void;
 }) {
-  const title = paused ? "Paused" : held ? "Held" : "Queued";
-  const action = paused
-    ? {
-        name: "Resume",
-        title:
-          "What came meanwhile goes to the agent first, then your messages",
-        run: resume,
-      }
-    : held
-      ? {
-          name: "Send",
-          title: "You stopped the agent; let the queue go on",
-          run: release,
-        }
-      : null;
+  // Paused by the user, held by a stop, else only queued: its name, its mark and the action that lets it go.
+  let title = "Queued";
+  let icon: IconName = "clock";
+  let action: { name: string; title: string; run?: () => void } | null = null;
+  if (paused) {
+    title = "Paused";
+    icon = "circle-pause";
+    action = {
+      name: "Resume",
+      title: "What came meanwhile goes to the agent first, then your messages",
+      run: resume,
+    };
+  } else if (held) {
+    title = "Held";
+    icon = "media-stop";
+    action = {
+      name: "Send",
+      title: "You stopped the agent; let the queue go on",
+      run: release,
+    };
+  }
   return (
     <section
       aria-label={title}
@@ -50,10 +56,7 @@ export function QueueStrip({
       <div
         className={`flex ${action ? "h-11" : "h-7"} text-muted items-center gap-1.5 px-3.5 text-[12px] font-medium md:h-7 ${queued.length ? "" : "box-content pb-3"}`}
       >
-        <Icon
-          className="size-[13px]"
-          name={paused ? "circle-pause" : held ? "media-stop" : "clock"}
-        />
+        <Icon className="size-[13px]" name={icon} />
         <h2>{title}</h2>
         {action ? (
           <button
@@ -153,8 +156,12 @@ export function gist(item: Queued) {
     .filter(Boolean)
     .join(" ");
   const count = item.images?.length ?? 0;
-  const pictures =
-    count === 0 ? "" : count === 1 ? "an image" : `${count} images`;
+  let pictures = "";
+  if (count === 1) {
+    pictures = "an image";
+  } else if (count > 1) {
+    pictures = `${count} images`;
+  }
   if (!line) {
     return pictures ? pictures[0].toUpperCase() + pictures.slice(1) : item.text;
   }

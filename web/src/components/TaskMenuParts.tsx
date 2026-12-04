@@ -517,6 +517,66 @@ export function TaskItems({
   );
 }
 
+const leftIcons = {
+  process: "terminal",
+  simulator: "mobile",
+  container: "layers",
+} as const;
+const verbLabels = { archive: "Archive", move: "Move", restart: "Restart" };
+
+// What the confirming dialog asks: moving to a folder, restarting the agent, else archiving with its workers.
+function ConfirmText({
+  moving,
+  restart,
+  name,
+  workers,
+}: {
+  moving: Extract<Asking, { kind: "move" }>["to"] | null;
+  restart: boolean;
+  name: string;
+  workers: number;
+}) {
+  if (moving) {
+    return (
+      <>
+        {/* The folder named once, in the title, cut at 2 lines: never a dialog grown by a long name. */}
+        <DialogTitle className="line-clamp-2 wrap-anywhere">
+          Move to “{moving.name}”?
+        </DialogTitle>
+        <DialogDescription>
+          Its {moving.files === 1 ? "file goes" : `${moving.files} files go`}{" "}
+          with it. If a file there has the same name, nothing moves.
+        </DialogDescription>
+      </>
+    );
+  }
+  if (restart) {
+    return (
+      <>
+        <DialogTitle>Restart agent?</DialogTitle>
+        <DialogDescription>Its current turn stops.</DialogDescription>
+      </>
+    );
+  }
+  let goes = "";
+  if (workers === 1) {
+    goes = "Its worker goes with it. ";
+  } else if (workers > 1) {
+    goes = `Its ${workers} workers go with it. `;
+  }
+  return (
+    <>
+      <DialogTitle className="line-clamp-2 wrap-anywhere">
+        Archive “{name}”?
+      </DialogTitle>
+      <DialogDescription>
+        {goes}
+        Bring {workers ? "them" : "it"} back from Archived tasks.
+      </DialogDescription>
+    </>
+  );
+}
+
 // The dialogs the items open, apart from them: a menu's rows go as it closes. `back`: where the focus goes after (the ⋯;
 // on a row, the browser's default). Mounted while one is asked for.
 export function TaskDialogs({
@@ -596,6 +656,25 @@ export function TaskDialogs({
     }
   }
 
+  // The dialog's one action: a move, a restart, else archiving.
+  let verb: keyof typeof verbLabels = "archive";
+  if (kind === "move") {
+    verb = "move";
+  } else if (kind === "restart") {
+    verb = "restart";
+  }
+  function act() {
+    if (kind === "move" && moving) {
+      return confirm(() =>
+        zero.call("setCwd", { session: id, cwd: moving.path })
+      );
+    }
+    if (kind === "restart") {
+      return confirm(() => zero.call("restartAgent", { session: id }));
+    }
+    return archive();
+  }
+
   return (
     <>
       {kind === "rename" && (
@@ -624,40 +703,12 @@ export function TaskDialogs({
           initialFocus={cancel}
         >
           <div className="flex flex-col gap-1.5">
-            {kind === "move" && moving ? (
-              <>
-                {/* The folder named once, in the title, cut at 2 lines: never a dialog grown by a long name. */}
-                <DialogTitle className="line-clamp-2 wrap-anywhere">
-                  Move to “{moving.name}”?
-                </DialogTitle>
-                <DialogDescription>
-                  Its{" "}
-                  {moving.files === 1
-                    ? "file goes"
-                    : `${moving.files} files go`}{" "}
-                  with it. If a file there has the same name, nothing moves.
-                </DialogDescription>
-              </>
-            ) : kind === "restart" ? (
-              <>
-                <DialogTitle>Restart agent?</DialogTitle>
-                <DialogDescription>Its current turn stops.</DialogDescription>
-              </>
-            ) : (
-              <>
-                <DialogTitle className="line-clamp-2 wrap-anywhere">
-                  Archive “{name}”?
-                </DialogTitle>
-                <DialogDescription>
-                  {workers === 0
-                    ? ""
-                    : workers === 1
-                      ? "Its worker goes with it. "
-                      : `Its ${workers} workers go with it. `}
-                  Bring {workers ? "them" : "it"} back from Archived tasks.
-                </DialogDescription>
-              </>
-            )}
+            <ConfirmText
+              moving={kind === "move" ? moving : null}
+              name={name}
+              restart={kind === "restart"}
+              workers={workers}
+            />
           </div>
           {left.length > 0 && (
             <div className="flex flex-col gap-1.5 text-[13px]">
@@ -677,13 +728,7 @@ export function TaskDialogs({
                     <li className="flex items-center gap-1.5" key={t.id}>
                       <Icon
                         className="size-3.5 shrink-0"
-                        name={
-                          t.kind === "process"
-                            ? "terminal"
-                            : t.kind === "simulator"
-                              ? "mobile"
-                              : "layers"
-                        }
+                        name={leftIcons[t.kind]}
                       />
                       <span className="min-w-0 flex-1 truncate" title={t.name}>
                         {t.name || "A process"}
@@ -700,13 +745,7 @@ export function TaskDialogs({
           )}
           {error ? (
             <p className="text-red text-sm" role="alert">
-              Zero couldn't{" "}
-              {kind === "move"
-                ? "move it"
-                : kind === "restart"
-                  ? "restart it"
-                  : "archive it"}
-              : {error}
+              Zero couldn't {verb} it: {error}
             </p>
           ) : null}
           <div className="flex justify-end gap-2">
@@ -716,22 +755,10 @@ export function TaskDialogs({
             <button
               className={primary}
               disabled={busy}
-              onClick={() =>
-                kind === "move" && moving
-                  ? confirm(() =>
-                      zero.call("setCwd", { session: id, cwd: moving.path })
-                    )
-                  : kind === "restart"
-                    ? confirm(() => zero.call("restartAgent", { session: id }))
-                    : archive()
-              }
+              onClick={act}
               type="button"
             >
-              {kind === "move"
-                ? "Move"
-                : kind === "restart"
-                  ? "Restart"
-                  : "Archive"}
+              {verbLabels[verb]}
             </button>
           </div>
         </DialogContent>

@@ -51,6 +51,20 @@ import { Skeleton } from "./ui/skeleton";
 import { WorkspaceMark, workspaceColors } from "./WorkspaceMark";
 import { useWorkspaceMenu } from "./WorkspaceMenu";
 
+// The rail's item the page is under: the Inbox, Settings, Agents, a new workspace, else the workspace shown.
+function markedAt(path: string, current: string) {
+  if (path.startsWith("/inbox")) {
+    return "inbox";
+  }
+  if (path.startsWith("/settings")) {
+    return "settings";
+  }
+  if (path === "/agents") {
+    return "agents";
+  }
+  return path === "/workspaces/new" ? "new" : `workspace:${current}`;
+}
+
 // The outer rail, as the Mac's: the Inbox (every workspace's) at the top, the workspaces, a + for a new one; at the foot
 // the accounts' usage and Settings. One bar at its edge marks where the window is, sliding from item to item.
 export function Rail() {
@@ -66,15 +80,7 @@ export function Rail() {
   const [failed, setFailed] = useState<string | null>(null);
   const failure = useZero((s) => s.failure);
   const menu = useWorkspaceMenu(setFailed);
-  const marked = path.startsWith("/inbox")
-    ? "inbox"
-    : path.startsWith("/settings")
-      ? "settings"
-      : path === "/agents"
-        ? "agents"
-        : path === "/workspaces/new"
-          ? "new"
-          : `workspace:${current}`;
+  const marked = markedAt(path, current);
 
   // A workspace picked: the task the user last had open in it, else New task (lib/places).
   const show = usePick();
@@ -183,13 +189,15 @@ export function Rail() {
   // The colour of the place the bar is at, which it takes with its place: changed a render before (with `marked`), it
   // would still fade while the bar jumps.
   const draft = useDraft();
-  const color = bar?.marked.startsWith("workspace:")
-    ? workspaceColors[
+  let color: string | undefined;
+  if (bar?.marked.startsWith("workspace:")) {
+    color =
+      workspaceColors[
         workspaces.find((w) => `workspace:${w.id}` === bar.marked)?.color ?? ""
-      ]
-    : bar?.marked === "new"
-      ? workspaceColors[draft?.color ?? ""]
-      : undefined;
+      ];
+  } else if (bar?.marked === "new") {
+    color = workspaceColors[draft?.color ?? ""];
+  }
 
   return (
     <Sidebar

@@ -221,13 +221,8 @@ export function Composer({
     }
     const large = all.find((file) => file.size > LARGEST);
     if (all.length) {
-      setRefused(
-        all.some((file) => !takes(file.type))
-          ? ONLY
-          : large
-            ? tooLarge(large.name)
-            : null
-      );
+      const tooBig = large ? tooLarge(large.name) : null;
+      setRefused(all.some((file) => !takes(file.type)) ? ONLY : tooBig);
     }
     const taken = all.filter(
       (file) => file.size <= LARGEST && takes(file.type)
@@ -286,6 +281,9 @@ export function Composer({
   const mac =
     typeof navigator !== "undefined" &&
     MAC_IPHONE_IPAD.test(navigator.userAgent);
+  const sendTip = onQueue
+    ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
+    : `Send ${mac ? "↩" : "Enter"}`;
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -425,6 +423,7 @@ export function Composer({
     queue: !!onQueue,
     off: disabled ? placeholder : offline,
   });
+  const tip = disabled ? button.label : sendTip;
 
   async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
@@ -512,25 +511,7 @@ export function Composer({
               key={a.id}
               title={a.error ?? a.file.name}
             >
-              {kindOf(a.file.type) === "File" ? (
-                // A draft's, by its path: no size to say.
-                <FileTile name={a.file.name} size={a.file.size || undefined} />
-              ) : kindOf(a.file.type) === "Video" ? (
-                <VideoTile src={a.preview} />
-              ) : // Not come yet (a draft's, by its path): its place kept, no broken image.
-              a.preview ? (
-                <img
-                  alt={a.file.name}
-                  className="border-stroke size-full rounded-[10px] border object-cover"
-                  src={a.preview}
-                />
-              ) : (
-                <span
-                  aria-label={a.file.name}
-                  className="border-stroke bg-selected block size-full rounded-[10px] border"
-                  role="img"
-                />
-              )}
+              <AttachedTile attached={a} />
               {!(a.path || a.error) && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
                   <Icon
@@ -731,13 +712,7 @@ export function Composer({
                 name="paper-plane"
               />
             </TooltipTrigger>
-            <TooltipContent>
-              {disabled
-                ? button.label
-                : onQueue
-                  ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now`
-                  : `Send ${mac ? "↩" : "Enter"}`}
-            </TooltipContent>
+            <TooltipContent>{tip}</TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -815,18 +790,50 @@ const byPath = (path: string, preview?: string): Attached => {
   };
 };
 
+// An attachment's tile: a file's name and size, a video, else its picture.
+function AttachedTile({ attached: a }: { attached: Attached }) {
+  const kind = kindOf(a.file.type);
+  if (kind === "File") {
+    // A draft's, by its path: no size to say.
+    return <FileTile name={a.file.name} size={a.file.size || undefined} />;
+  }
+  if (kind === "Video") {
+    return <VideoTile src={a.preview} />;
+  }
+  // Not come yet (a draft's, by its path): its place kept, no broken image.
+  return a.preview ? (
+    <img
+      alt={a.file.name}
+      className="border-stroke size-full rounded-[10px] border object-cover"
+      src={a.preview}
+    />
+  ) : (
+    <span
+      aria-label={a.file.name}
+      className="border-stroke bg-selected block size-full rounded-[10px] border"
+      role="img"
+    />
+  );
+}
+
 // Which ends of the picks row hide a pick: those fade.
 type Cut = "none" | "start" | "end" | "both";
+function cutAt(start: boolean, end: boolean): Cut {
+  if (start) {
+    return end ? "both" : "start";
+  }
+  return end ? "end" : "none";
+}
 function cutOf(row: HTMLElement): Cut {
   const start = row.scrollLeft > 1;
   const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
-  return start && end ? "both" : start ? "start" : end ? "end" : "none";
+  return cutAt(start, end);
 }
 // The same for the words' box, top and bottom: 14 px, as the Mac's.
 const edgesOf = (el: HTMLElement): Cut => {
   const start = el.scrollTop > 1;
   const end = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-  return start && end ? "both" : start ? "start" : end ? "end" : "none";
+  return cutAt(start, end);
 };
 const edgeFades: Record<Cut, string> = {
   none: "",

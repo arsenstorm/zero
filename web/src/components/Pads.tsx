@@ -170,6 +170,90 @@ export function PadsPage({
   const trail = folder
     ? folder.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/"))
     : [];
+  // The list, or what stands in for it: none yet, why Zero couldn't list them, or nothing while it isn't asked.
+  let listed: ReactNode = null;
+  if (bare) {
+    listed = (
+      <EmptyState
+        detail="Notes you and your agents share: copy a pad's link to hand it to one."
+        fill
+        title="No scratchpads yet"
+      />
+    );
+  } else if (failed) {
+    listed = (
+      <p className="text-red text-sm" role="alert">
+        Zero couldn't list them: {failed}
+      </p>
+    );
+  } else if (here || kept) {
+    listed = (
+      <Skeleton
+        data={here ?? null}
+        label="Loading the scratchpads"
+        sample={sampleList}
+      >
+        {(list) => {
+          const folders = words
+            ? []
+            : list.folders.filter((f) => parentOf(f) === folder);
+          const pads = (
+            words
+              ? list.pads.filter((p) =>
+                  `${p.title}\n${p.folder}`.toLowerCase().includes(words)
+                )
+              : list.pads.filter((p) => p.folder === folder)
+          ).sort(byTitle);
+          // A folder the address names that isn't there (renamed, or its last pad moved out): said as gone.
+          const gone =
+            !!folder &&
+            !list.folders.some((f) => within(f, folder)) &&
+            !list.pads.some((p) => within(p.folder, folder));
+          if (!(folders.length || pads.length)) {
+            return (
+              <p className="text-faint pt-6 text-center text-sm">
+                {emptySaid(!!words, gone, !!folder)}
+              </p>
+            );
+          }
+          return (
+            <ul aria-label="Scratchpads" className={look.list}>
+              {folders.map((f) => {
+                const count = list.pads.filter((p) =>
+                  within(p.folder, f)
+                ).length;
+                return (
+                  <li className={look.item} key={f}>
+                    <Icon className={look.icon} name="folder" />
+                    <span className={look.title}>{nameOf(f)}</span>
+                    <span className={look.foot}>
+                      {count === 1 ? "1 scratchpad" : `${count} scratchpads`}
+                    </span>
+                    <button
+                      aria-label={`Open ${nameOf(f)}`}
+                      className={look.cover}
+                      data-cover
+                      onClick={() => open(f)}
+                      type="button"
+                    />
+                  </li>
+                );
+              })}
+              {pads.map((p) => (
+                <PadCard
+                  folders={list.folders}
+                  key={p.id}
+                  look={look}
+                  pad={p}
+                  withFolder={!!words}
+                />
+              ))}
+            </ul>
+          );
+        }}
+      </Skeleton>
+    );
+  }
   return (
     <Problem.Provider value={setProblem}>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -289,90 +373,7 @@ export function PadsPage({
               </button>
             </p>
           ) : null}
-          {bare ? (
-            <EmptyState
-              detail="Notes you and your agents share: copy a pad's link to hand it to one."
-              fill
-              title="No scratchpads yet"
-            />
-          ) : failed ? (
-            <p className="text-red text-sm" role="alert">
-              Zero couldn't list them: {failed}
-            </p>
-          ) : here || kept ? (
-            <Skeleton
-              data={here ?? null}
-              label="Loading the scratchpads"
-              sample={sampleList}
-            >
-              {(list) => {
-                const folders = words
-                  ? []
-                  : list.folders.filter((f) => parentOf(f) === folder);
-                const pads = (
-                  words
-                    ? list.pads.filter((p) =>
-                        `${p.title}\n${p.folder}`.toLowerCase().includes(words)
-                      )
-                    : list.pads.filter((p) => p.folder === folder)
-                ).sort(byTitle);
-                // A folder the address names that isn't there (renamed, or its last pad moved out): said as gone.
-                const gone =
-                  !!folder &&
-                  !list.folders.some((f) => within(f, folder)) &&
-                  !list.pads.some((p) => within(p.folder, folder));
-                if (!(folders.length || pads.length)) {
-                  return (
-                    <p className="text-faint pt-6 text-center text-sm">
-                      {words
-                        ? "No scratchpads match"
-                        : gone
-                          ? "No such folder"
-                          : folder
-                            ? "This folder is empty"
-                            : "No scratchpads here"}
-                    </p>
-                  );
-                }
-                return (
-                  <ul aria-label="Scratchpads" className={look.list}>
-                    {folders.map((f) => {
-                      const count = list.pads.filter((p) =>
-                        within(p.folder, f)
-                      ).length;
-                      return (
-                        <li className={look.item} key={f}>
-                          <Icon className={look.icon} name="folder" />
-                          <span className={look.title}>{nameOf(f)}</span>
-                          <span className={look.foot}>
-                            {count === 1
-                              ? "1 scratchpad"
-                              : `${count} scratchpads`}
-                          </span>
-                          <button
-                            aria-label={`Open ${nameOf(f)}`}
-                            className={look.cover}
-                            data-cover
-                            onClick={() => open(f)}
-                            type="button"
-                          />
-                        </li>
-                      );
-                    })}
-                    {pads.map((p) => (
-                      <PadCard
-                        folders={list.folders}
-                        key={p.id}
-                        look={look}
-                        pad={p}
-                        withFolder={!!words}
-                      />
-                    ))}
-                  </ul>
-                );
-              }}
-            </Skeleton>
-          ) : null}
+          {listed}
           {!(words || folder) && trash.length > 0 && (
             <section aria-label="Trash" className="flex flex-col gap-3">
               <button
@@ -411,6 +412,17 @@ export function PadsPage({
 }
 
 // A card's ⋯: its items, which a right-click on the card (RowMenu) shows too.
+// An empty list's line: nothing matches the search, the folder is gone or empty, or there are none here.
+function emptySaid(searching: boolean, gone: boolean, inFolder: boolean) {
+  if (searching) {
+    return "No scratchpads match";
+  }
+  if (gone) {
+    return "No such folder";
+  }
+  return inFolder ? "This folder is empty" : "No scratchpads here";
+}
+
 function Dots({
   label,
   items,

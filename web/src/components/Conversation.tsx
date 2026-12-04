@@ -5,6 +5,7 @@ import {
   lazy,
   memo,
   type ReactNode,
+  type Ref,
   type RefObject,
   Suspense,
   useContext,
@@ -54,6 +55,7 @@ import {
   rightToLeft,
   rows,
   stepWords,
+  type Cell,
   tableCell,
   took,
   toolArgs,
@@ -85,7 +87,7 @@ import { MessageRail } from "./MessageRail";
 import { Linked, Prose } from "./Prose";
 import { StatePill } from "./StateIcon";
 import { Anchor } from "./ui/anchor";
-import { Icon } from "./ui/icon";
+import { Icon, type IconName } from "./ui/icon";
 import { hit } from "./ui/look";
 
 const SLUG = /^[\w-]+$/u;
@@ -189,9 +191,8 @@ export function Conversation({
         b.item.kind.type === "user" &&
         !from(b.item.kind.text))
   );
-  const lastId = sending.length
-    ? undefined
-    : lastMessage?.type === "work"
+  const lastId =
+    sending.length || lastMessage?.type === "work"
       ? undefined
       : lastMessage?.item.id;
   // The last message of anyone's: the turns before it fold.
@@ -756,36 +757,13 @@ export function Conversation({
           ref={page}
           style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
         >
-          {earlier > 0 && earlierError ? (
-            // One height with the spinner: nothing under it moves.
-            <p
-              className="text-muted flex h-6 items-center justify-center gap-2 text-sm"
-              role="alert"
-            >
-              <span className="truncate">
-                Zero couldn't load earlier messages: {earlierError}
-              </span>
-              <button
-                className="text-ink relative shrink-0 font-medium before:absolute before:-inset-2"
-                onClick={() => setEarlierError(null)}
-                type="button"
-              >
-                Try again
-              </button>
-            </p>
-          ) : earlier > 0 ? (
-            // Nothing while idle, said only while a page comes in: one height either way.
-            <div
-              className="text-muted flex h-6 items-center justify-center gap-2 text-[12px]"
+          {earlier > 0 ? (
+            <Earlier
+              error={earlierError}
+              loading={loadingEarlier}
+              onRetry={() => setEarlierError(null)}
               ref={top}
-            >
-              {loadingEarlier ? (
-                <>
-                  <Icon className="size-3 animate-spin" name="loader" />
-                  Loading earlier…
-                </>
-              ) : null}
-            </div>
+            />
           ) : null}
           <Machine.Provider value={conversation.device}>
             <Turn.Provider value={task}>
@@ -1225,6 +1203,55 @@ function Thinking({
   );
 }
 
+// Above the messages held while earlier ones are left: a row that says so only while a page comes in, or why it
+// couldn't load in its place.
+function Earlier({
+  error,
+  loading,
+  onRetry,
+  ref,
+}: {
+  error: string | null;
+  loading: boolean;
+  onRetry: () => void;
+  ref: Ref<HTMLDivElement>;
+}) {
+  if (error) {
+    // One height with the spinner: nothing under it moves.
+    return (
+      <p
+        className="text-muted flex h-6 items-center justify-center gap-2 text-sm"
+        role="alert"
+      >
+        <span className="truncate">
+          Zero couldn't load earlier messages: {error}
+        </span>
+        <button
+          className="text-ink relative shrink-0 font-medium before:absolute before:-inset-2"
+          onClick={onRetry}
+          type="button"
+        >
+          Try again
+        </button>
+      </p>
+    );
+  }
+  // Nothing while idle, said only while a page comes in: one height either way.
+  return (
+    <div
+      className="text-muted flex h-6 items-center justify-center gap-2 text-[12px]"
+      ref={ref}
+    >
+      {loading ? (
+        <>
+          <Icon className="size-3 animate-spin" name="loader" />
+          Loading earlier…
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 // A step's state, one size whatever the state, on its first line (the Mac's StatusIcon): done needs no colour.
 function Mark({
   status,
@@ -1235,23 +1262,37 @@ function Mark({
 }) {
   return (
     <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-      {status === "running" ? (
-        <Icon className="size-3 animate-spin" label="Running" name="loader" />
-      ) : status === "failed" ? (
-        <Icon
-          className="text-red size-3.5"
-          label="Failed"
-          name="circle-xmark"
-        />
-      ) : status === "declined" ? (
-        <Icon className="text-orange size-3.5" label="Declined" name="ban" />
-      ) : (
-        <Icon
-          className={icon ? "size-3.5" : "text-faint size-[13px]"}
-          name={icon ?? "check"}
-        />
-      )}
+      <MarkIcon icon={icon} status={status} />
     </span>
+  );
+}
+function MarkIcon({
+  status,
+  icon,
+}: {
+  status: Item["status"];
+  icon?: "brain" | "graduation-cap";
+}) {
+  if (status === "running") {
+    return (
+      <Icon className="size-3 animate-spin" label="Running" name="loader" />
+    );
+  }
+  if (status === "failed") {
+    return (
+      <Icon className="text-red size-3.5" label="Failed" name="circle-xmark" />
+    );
+  }
+  if (status === "declined") {
+    return (
+      <Icon className="text-orange size-3.5" label="Declined" name="ban" />
+    );
+  }
+  return (
+    <Icon
+      className={icon ? "size-3.5" : "text-faint size-[13px]"}
+      name={icon ?? "check"}
+    />
   );
 }
 
@@ -1380,9 +1421,30 @@ function Given({ item }: { item: Item }) {
   return <Bubble images={item.kind.images} item={item} text={item.kind.text} />;
 }
 
+// An outcome's words in its tone's colour.
+const toneText = { red: "text-red", orange: "text-orange" };
+
 // What opens, as properties have it: medium weight on a dashed underline.
 const dashed =
   "font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink";
+
+// A followed thing's title: opening it where it has a link.
+function GroupTitle({ title, url }: { title: string; url?: string }) {
+  if (!url) {
+    return (
+      <span className="text-ink min-w-0 truncate font-medium">{title}</span>
+    );
+  }
+  return (
+    <Anchor
+      className={`${dashed} min-w-0 truncate`}
+      href={url}
+      title={`Open ${url}`}
+    >
+      {title}
+    </Anchor>
+  );
+}
 
 // Words Zero gave the task, not the user's (the Mac's GivenMessage): a worker's report to its lead, another task's
 // message, Zero's own note. One quiet line: who it is from (its name opens that task) and its first line; a click opens
@@ -1400,13 +1462,14 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
     zeros || text.startsWith("Worker ")
       ? ""
       : taskName(sender, board, tasks, "");
-  const named = went
-    ? { name: went.name, id: went.id }
-    : reported
-      ? { name: reported.name, id: sender }
-      : known
-        ? { name: known, id: sender }
-        : null;
+  let named: { name: string; id: string } | null = null;
+  if (went) {
+    named = { name: went.name, id: went.id };
+  } else if (reported) {
+    named = { name: reported.name, id: sender };
+  } else if (known) {
+    named = { name: known, id: sender };
+  }
   const line = (reported?.says ?? text.split("\n")[0])
     .replaceAll("**", "")
     .replaceAll("`", "")
@@ -1416,11 +1479,10 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
     : "";
   const opens = !went && (!!rest || !!known);
   const events = zeros && open ? followedEvents(report) : [];
-  const icon = zeros
-    ? text.startsWith("Scheduled: ")
-      ? "clock"
-      : "circle-info"
-    : "robot";
+  let icon: IconName = "robot";
+  if (zeros) {
+    icon = text.startsWith("Scheduled: ") ? "clock" : "circle-info";
+  }
   return (
     <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <div className="flex min-w-0 items-start gap-2">
@@ -1466,19 +1528,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
               <p className="flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0">{group.name}</span>
                 {group.title ? (
-                  group.url ? (
-                    <Anchor
-                      className={`${dashed} min-w-0 truncate`}
-                      href={group.url}
-                      title={`Open ${group.url}`}
-                    >
-                      {group.title}
-                    </Anchor>
-                  ) : (
-                    <span className="text-ink min-w-0 truncate font-medium">
-                      {group.title}
-                    </span>
-                  )
+                  <GroupTitle title={group.title} url={group.url} />
                 ) : null}
               </p>
               {group.events.map((event, n) => (
@@ -1556,7 +1606,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
           {notice.name}
         </span>
         <span
-          className={`${notice.command ? "shrink-0" : "max-w-[50%] truncate"} ${notice.tone === "red" ? "text-red" : notice.tone === "orange" ? "text-orange" : ""}`}
+          className={`${notice.command ? "shrink-0" : "max-w-[50%] truncate"} ${notice.tone ? toneText[notice.tone] : ""}`}
         >
           · {notice.outcome}
         </span>
@@ -1663,15 +1713,7 @@ function Bubble({
                 last={last === item.id}
               />
             )}
-            {waiting && turn ? (
-              <Queued
-                provider={turn.provider}
-                session={turn.id}
-                waiting={waiting}
-              />
-            ) : said ? (
-              <Delivered said={said} />
-            ) : null}
+            <Fault said={said} turn={turn} waiting={waiting} />
           </div>
         ) : null}
         {notAnswered ? (
@@ -1770,6 +1812,32 @@ function Queued({
   );
 }
 
+// A message's fault, when it has one: held behind a step in the CLI's queue, else what came of it.
+function Fault({
+  waiting,
+  turn,
+  said,
+}: {
+  waiting: Waiting | null;
+  turn: Task | null;
+  said: Said[] | undefined;
+}) {
+  if (waiting && turn) {
+    return (
+      <Queued provider={turn.provider} session={turn.id} waiting={waiting} />
+    );
+  }
+  return said ? <Delivered said={said} /> : null;
+}
+
+// Where a piece of the line opens: its pad, or the item it names.
+function saidHref(part: Said) {
+  if (part.pad) {
+    return padHref(part.pad);
+  }
+  return part.item ? `#${part.item}` : null;
+}
+
 // Once the model has it, or never got it: one line, each count of what the task wrote through Zero opening it.
 function Delivered({ said }: { said: Said[] }) {
   return (
@@ -1778,11 +1846,7 @@ function Delivered({ said }: { said: Said[] }) {
       title={said.map((p) => p.text).join("")}
     >
       {said.map((part, n) => {
-        const href = part.pad
-          ? padHref(part.pad)
-          : part.item
-            ? `#${part.item}`
-            : null;
+        const href = saidHref(part);
         // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one line, in its order.
         if (!href) {
           return <Fragment key={n}>{part.text}</Fragment>;
@@ -1903,6 +1967,33 @@ function Answer({
 // the panel with a hairline between, bled out so its words line up with the page's. A cell that is a state reads as
 // the board's pill, a risk as its grade (the gaps behind it on hover), the rest as words with their links and code.
 const risks = { low: "text-green", medium: "text-orange", high: "text-red" };
+// A cell as its column reads it: a merge risk's pill, a state's, a dash for nothing, else its words.
+function TableCell({ cell }: { cell: Cell }) {
+  if (cell.type === "risk") {
+    return (
+      <span
+        className={`inline-flex h-[22px] items-center gap-1.5 rounded-full bg-current/12 pr-2 pl-2 text-[12px] font-medium ${risks[cell.level]}`}
+        title={cell.gaps || undefined}
+      >
+        <span className="size-[7px] rounded-full bg-current" />
+        <span className="text-ink">
+          {cell.level[0].toUpperCase() + cell.level.slice(1)}
+        </span>
+      </span>
+    );
+  }
+  if (cell.type === "state") {
+    return <StatePill state={cell.state as BoardState} />;
+  }
+  if (cell.type === "empty") {
+    return <span className="text-faint">–</span>;
+  }
+  return (
+    <div className="prose-zero [&_a]:![text-decoration-style:solid]">
+      <Prose text={cell.text} />
+    </div>
+  );
+}
 function Table({
   title,
   columns,
@@ -1948,25 +2039,7 @@ function Table({
                   return (
                     // biome-ignore lint/suspicious/noArrayIndexKey: cells in their columns' order.
                     <div className="min-w-0" key={c}>
-                      {cell.type === "risk" ? (
-                        <span
-                          className={`inline-flex h-[22px] items-center gap-1.5 rounded-full bg-current/12 pr-2 pl-2 text-[12px] font-medium ${risks[cell.level]}`}
-                          title={cell.gaps || undefined}
-                        >
-                          <span className="size-[7px] rounded-full bg-current" />
-                          <span className="text-ink">
-                            {cell.level[0].toUpperCase() + cell.level.slice(1)}
-                          </span>
-                        </span>
-                      ) : cell.type === "state" ? (
-                        <StatePill state={cell.state as BoardState} />
-                      ) : cell.type === "empty" ? (
-                        <span className="text-faint">–</span>
-                      ) : (
-                        <div className="prose-zero [&_a]:![text-decoration-style:solid]">
-                          <Prose text={cell.text} />
-                        </div>
-                      )}
+                      <TableCell cell={cell} />
                     </div>
                   );
                 })}
@@ -2052,13 +2125,15 @@ function Work({
   const speaking = block.live && !worked && last?.kind.type === "agent";
   const since = (end?: number | null) =>
     block.start && end ? (end - block.start) / 1000 : undefined;
-  const label = speaking
-    ? took("Thought", since(last?.at))
-    : block.live
-      ? worked
-        ? took("Working", since(now), true)
-        : null
-      : took(worked ? "Worked" : "Thought", since(block.end));
+  let label: string | null = took(
+    worked ? "Worked" : "Thought",
+    since(block.end)
+  );
+  if (speaking) {
+    label = took("Thought", since(last?.at));
+  } else if (block.live) {
+    label = worked ? took("Working", since(now), true) : null;
+  }
   // Folded, what it has said shows (and a failure, as said), not its steps: while it works, until its answer comes;
   // over, when it ended with no answer to stand in for them (the Mac's showsNotes).
   const notes =
@@ -2082,6 +2157,7 @@ function Work({
       ? last
       : null;
 
+  const stepsTitle = open ? "Hide the steps" : "Show every step";
   return (
     <div className="flex flex-col gap-2.5" data-work>
       <button
@@ -2092,13 +2168,7 @@ function Work({
         // About to open: its diffs' code view read now, so they draw at once.
         onFocus={readAhead}
         onPointerEnter={readAhead}
-        title={
-          steps.length
-            ? open
-              ? "Hide the steps"
-              : "Show every step"
-            : undefined
-        }
+        title={steps.length ? stepsTitle : undefined}
         type="button"
       >
         {label ?? <Thinking />}
@@ -2274,16 +2344,11 @@ function OneLine({ item }: { item: Item }) {
   const words = stepWords(item);
   const advisor = useAdvisor();
   const consulting = item.kind.type === "tool" && isAdvisor(item.kind.name);
+  const consultIcon = consulting ? "graduation-cap" : undefined;
   return (
     <p className="text-muted flex min-w-0 items-center gap-2 text-[12px] leading-4">
       <Mark
-        icon={
-          item.kind.type === "reasoning"
-            ? "brain"
-            : consulting
-              ? "graduation-cap"
-              : undefined
-        }
+        icon={item.kind.type === "reasoning" ? "brain" : consultIcon}
         status={item.status}
       />
       <span className={`min-w-0 truncate ${words.mono ? "font-mono" : ""}`}>
@@ -2398,7 +2463,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
               {what.split("\n")[0]}
             </span>
             <span
-              className={`shrink-0 ${state.tone === "red" ? "text-red" : state.tone === "orange" ? "text-orange" : ""}`}
+              className={`shrink-0 ${state.tone ? toneText[state.tone] : ""}`}
             >
               · {state.words}
             </span>
@@ -2463,6 +2528,7 @@ function CommandStep({ item }: { item: Item }) {
   const opens = !!output || !!description || command.includes("\n");
   const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
   const lines = output.replace(TRAILING_NEWLINE, "").split("\n").length;
+  const copyWhat = output ? "Copy the output" : "Copy the command";
   const copy = () =>
     navigator.clipboard?.writeText(output || command).then(
       () => {
@@ -2551,16 +2617,10 @@ function CommandStep({ item }: { item: Item }) {
               </span>
             ) : null}
             <button
-              aria-label={
-                copied
-                  ? "Copied"
-                  : output
-                    ? "Copy the output"
-                    : "Copy the command"
-              }
+              aria-label={copied ? "Copied" : copyWhat}
               className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md transition-colors duration-150`}
               onClick={copy}
-              title={output ? "Copy the output" : "Copy the command"}
+              title={copyWhat}
               type="button"
             >
               <Icon className="size-[13px]" name={copied ? "check" : "copy"} />

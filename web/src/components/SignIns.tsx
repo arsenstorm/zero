@@ -1049,6 +1049,54 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
 // Claude Code's /login or setup-token, or Codex's device code, run by zerod (the last two under the name typed
 // first: a token has no email, and Codex's device sign-in keeps its name until zerod next starts). Done when its sign-in is no
 // longer pending; failed when it's gone from the list, saying why as zerod does (signIns' `failed`).
+// What each way of signing in does, in a line.
+const flowSays: Record<Flow, string> = {
+  login:
+    "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it.",
+  token:
+    "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it.",
+  codex:
+    "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it.",
+};
+
+// Where a sign-in stands once named: signed in, refused, or its CLI still starting (nothing once it has).
+function FlowState({
+  claude,
+  done,
+  failed,
+  started,
+}: {
+  claude: boolean;
+  done: boolean;
+  failed: string | null;
+  started: boolean;
+}) {
+  if (done) {
+    return (
+      <p className="flex items-center gap-2 text-sm" role="status">
+        <Icon className="text-green size-4" name="check" />
+        Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
+      </p>
+    );
+  }
+  if (failed) {
+    return (
+      <p className="text-red text-sm" role="alert">
+        {failed}
+      </p>
+    );
+  }
+  if (started) {
+    return null;
+  }
+  return (
+    <p className="text-muted flex items-center gap-2 text-sm" role="status">
+      <Icon className="size-4 animate-spin" name="loader" />
+      Starting {claude ? "Claude Code" : "Codex"}…
+    </p>
+  );
+}
+
 function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const claude = flow !== "codex";
   const [label, setLabel] = useState("");
@@ -1100,12 +1148,13 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     setRefused(null);
     const stale = () => closed.current || begun.current !== attempt;
     const name = label.trim() || undefined;
-    (flow === "login"
-      ? zero.claudeSignIn(name)
-      : flow === "token"
-        ? zero.claudeToken(name)
-        : zero.codexDevice(name)
-    )
+    const begin = () => {
+      if (flow === "login") {
+        return zero.claudeSignIn(name);
+      }
+      return flow === "token" ? zero.claudeToken(name) : zero.codexDevice(name);
+    };
+    begin()
       .then(async (answer) => {
         if (stale()) {
           try {
@@ -1183,13 +1232,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         <h4 className={sheetTitle}>
           {flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}
         </h4>
-        <p className={sheetSays}>
-          {flow === "login"
-            ? "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it."
-            : flow === "token"
-              ? "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it."
-              : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it."}
-        </p>
+        <p className={sheetSays}>{flowSays[flow]}</p>
       </div>
       {naming ? (
         <form
@@ -1211,20 +1254,13 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
             />
           </label>
         </form>
-      ) : done ? (
-        <p className="flex items-center gap-2 text-sm" role="status">
-          <Icon className="text-green size-4" name="check" />
-          Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
-        </p>
-      ) : failed ? (
-        <p className="text-red text-sm" role="alert">
-          {failed}
-        </p>
-      ) : started ? null : (
-        <p className="text-muted flex items-center gap-2 text-sm" role="status">
-          <Icon className="size-4 animate-spin" name="loader" />
-          Starting {claude ? "Claude Code" : "Codex"}…
-        </p>
+      ) : (
+        <FlowState
+          claude={claude}
+          done={done}
+          failed={failed}
+          started={!!started}
+        />
       )}
       {started && waiting ? (
         <ol className="flex flex-col gap-4 text-sm">
