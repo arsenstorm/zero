@@ -5,9 +5,11 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import {
+  type ChangeEvent,
   type ComponentProps,
   type FormEvent,
   type KeyboardEvent,
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
@@ -195,6 +197,15 @@ function SearchField({
   setQuery: (query: string) => void;
   onKeyDown: (e: KeyboardEvent) => void;
 }) {
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
+    [setQuery]
+  );
+  const key = useCallback(
+    (e: KeyboardEvent) => (e.key === "Escape" ? setQuery("") : onKeyDown(e)),
+    [setQuery, onKeyDown]
+  );
+  const clear = useCallback(() => setQuery(""), [setQuery]);
   return (
     <label className="bg-well text-muted flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 md:h-[30px]">
       <Icon className="size-[13px] shrink-0" name="magnifier" />
@@ -203,8 +214,8 @@ function SearchField({
         autoComplete="off"
         className="text-ink placeholder:text-muted min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
         data-1p-ignore
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => (e.key === "Escape" ? setQuery("") : onKeyDown(e))}
+        onChange={type}
+        onKeyDown={key}
         placeholder="Search"
         spellCheck={false}
         type="search"
@@ -214,7 +225,7 @@ function SearchField({
         <button
           aria-label="Clear"
           className="text-muted hover:text-ink flex size-5 items-center justify-center rounded transition-colors duration-150"
-          onClick={() => setQuery("")}
+          onClick={clear}
           title="Clear"
           type="button"
         >
@@ -238,33 +249,37 @@ function useSearch() {
   const found = search(query);
   const results = found.flatMap((f) => f.entries);
   const choice = results[Math.min(at, results.length - 1)];
-  const onKeyDown = (e: KeyboardEvent) => {
-    let step = 0;
-    if (pressed(e, keys.searchAfter.chord)) {
-      step = 1;
-    } else if (pressed(e, keys.searchBefore.chord)) {
-      step = -1;
-    }
-    if (step) {
-      setAt(
-        Math.max(
-          0,
-          Math.min(results.length - 1, results.indexOf(choice) + step)
-        )
-      );
-    } else if (pressed(e, keys.searchOpen.chord) && choice) {
-      navigate({ to: choice.page, hash: slug(choice.title) });
-    } else {
-      return;
-    }
-    e.preventDefault();
-  };
+  const onKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      let step = 0;
+      if (pressed(e, keys.searchAfter.chord)) {
+        step = 1;
+      } else if (pressed(e, keys.searchBefore.chord)) {
+        step = -1;
+      }
+      if (step) {
+        setAt(
+          Math.max(
+            0,
+            Math.min(results.length - 1, results.indexOf(choice) + step)
+          )
+        );
+      } else if (pressed(e, keys.searchOpen.chord) && choice) {
+        navigate({ to: choice.page, hash: slug(choice.title) });
+      } else {
+        return;
+      }
+      e.preventDefault();
+    },
+    [results, choice, navigate]
+  );
+  const ask = useCallback((q: string) => {
+    setQuery(q);
+    return setAt(0);
+  }, []);
   return {
     query,
-    setQuery: (q: string) => {
-      setQuery(q);
-      return setAt(0);
-    },
+    setQuery: ask,
     found,
     picked: choice,
     onKeyDown,
@@ -636,16 +651,35 @@ export function InlineName({
   }, []);
   // Once: Return ends it, and the field's blur as it goes would end it again.
   const ended = useRef(false);
-  const finish = (keep: boolean) => {
-    if (ended.current) {
-      return;
-    }
-    ended.current = true;
-    if (keep && name.trim() && name.trim() !== value) {
-      save(name.trim());
-    }
-    done();
-  };
+  const finish = useCallback(
+    (keep: boolean) => {
+      if (ended.current) {
+        return;
+      }
+      ended.current = true;
+      if (keep && name.trim() && name.trim() !== value) {
+        save(name.trim());
+      }
+      done();
+    },
+    [name, value, save, done]
+  );
+  const blur = useCallback(() => finish(true), [finish]);
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value),
+    []
+  );
+  const key = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        finish(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    },
+    [finish]
+  );
   return (
     <input
       aria-label={label}
@@ -653,16 +687,9 @@ export function InlineName({
       className={`${field} h-8! min-w-0 px-2! md:h-7!`}
       data-1p-ignore
       maxLength={max}
-      onBlur={() => finish(true)}
-      onChange={(e) => setName(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          finish(true);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          finish(false);
-        }
-      }}
+      onBlur={blur}
+      onChange={type}
+      onKeyDown={key}
       ref={input}
       value={name}
     />
@@ -683,6 +710,7 @@ export function Switch({
   disabled?: boolean;
   title?: string;
 }) {
+  const flip = useCallback(() => onChange(!on), [onChange, on]);
   return (
     <button
       aria-checked={on}
@@ -690,7 +718,7 @@ export function Switch({
       // A finger's 44 px around its 34 by 20, on touch.
       className="bg-stroke aria-checked:bg-knob relative h-5 w-[34px] shrink-0 rounded-full transition-colors duration-150 after:absolute after:-inset-x-[5px] after:-inset-y-3 disabled:opacity-40 md:after:hidden"
       disabled={disabled}
-      onClick={() => onChange(!on)}
+      onClick={flip}
       role="switch"
       title={title}
       type="button"
@@ -760,12 +788,16 @@ export function TextSetting({
   const [text, setText] = useState(kept);
   useEffect(() => setText(kept), [kept]);
   // Refused, what was typed stays in the field (the guess undone would put the kept value back over it), to send again.
-  const done = async () => {
+  const done = useCallback(async () => {
     const typed = text.trim();
     if (typed !== kept && !(await save(typed))) {
       setText(typed);
     }
-  };
+  }, [text, kept, save]);
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setText(e.target.value),
+    []
+  );
   return (
     <input
       aria-label={label}
@@ -773,14 +805,18 @@ export function TextSetting({
       className={`${field} h-11! w-36! shrink-0 rounded-lg! font-mono md:h-8! md:w-64!`}
       data-1p-ignore
       onBlur={done}
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onChange={type}
+      onKeyDown={blurOnEnter}
       placeholder={placeholder}
       spellCheck={false}
       value={text}
     />
   );
 }
+
+// Return leaves the field, which saves it.
+const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) =>
+  e.key === "Enter" && e.currentTarget.blur();
 
 // zerod's settings, read as a page opens, and a change sent: what it says when it can't is the page's error.
 export function useSettings() {
@@ -822,6 +858,14 @@ const connectionsSample: Integrations = {
 // Settings › Inbox: how long an answer can be taken back, and when an ask with no expiry of its own expires.
 export function InboxSettings() {
   const { settings, error, change, retry } = useSettings();
+  const saveTakeBack = useCallback(
+    (takeBack: number) => change({ takeBack }),
+    [change]
+  );
+  const saveTtl = useCallback(
+    (minutes: number) => change({ ttl: minutes * 60 }),
+    [change]
+  );
   return (
     <Frame error={error} retry={retry} title="Inbox">
       <NotificationsSection />
@@ -836,7 +880,7 @@ export function InboxSettings() {
                     s,
                   ])}
                   label="Undo an answer"
-                  onChange={(takeBack) => change({ takeBack })}
+                  onChange={saveTakeBack}
                   value={takeBackOf(loaded)}
                 />
               </Row>
@@ -847,7 +891,7 @@ export function InboxSettings() {
                     m,
                   ])}
                   label="Unanswered asks expire after"
-                  onChange={(minutes) => change({ ttl: minutes * 60 })}
+                  onChange={saveTtl}
                   value={ttlOf(loaded)}
                 />
               </Row>
@@ -873,13 +917,16 @@ function NotificationsSection() {
       "The browser blocks them for this page: allow them in its site settings, left of the address.",
     unsupported: "This browser can't show notifications.",
   };
-  const change = (on: boolean) => {
-    if (permission !== "ask") {
-      return turn(on);
-    }
-    setAsking(true);
-    allow().finally(() => setAsking(false));
-  };
+  const change = useCallback(
+    (on: boolean) => {
+      if (permission !== "ask") {
+        return turn(on);
+      }
+      setAsking(true);
+      allow().finally(() => setAsking(false));
+    },
+    [permission]
+  );
   return (
     <Section title="Notifications">
       <Row detail={detail[permission]} setting="notifications">
@@ -934,6 +981,41 @@ function Agents({
   const [thresholds, setThresholds] = useState(false);
   const stuck = stuckOf(settings);
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
+  const saveArchive = useCallback(
+    (archiveCompleted: number) => change({ archiveCompleted }),
+    [change]
+  );
+  const savePlain = useCallback(
+    (plainAnswers: boolean) => change({ plainAnswers }),
+    [change]
+  );
+  const saveWhen = useCallback(
+    (when: Stuck["when"]) => change({ stuck: { ...stuck, when } }),
+    [change, stuck]
+  );
+  const openThresholds = useCallback(() => setThresholds(true), []);
+  const closeThresholds = useCallback(() => setThresholds(false), []);
+  const saveStuck = useCallback(
+    (given: Stuck) => change({ stuck: given }),
+    [change]
+  );
+  const toggleAdvanced = useCallback(() => setAdvanced((open) => !open), []);
+  const saveSubagents = useCallback(
+    (subagents: boolean) => change({ subagents }),
+    [change]
+  );
+  const saveCompact = useCallback(
+    (compactWindow: number) => change({ compactWindow }),
+    [change]
+  );
+  const saveBuildCache = useCallback(
+    (buildCache: boolean) => change({ buildCache }),
+    [change]
+  );
+  const savePlaces = useCallback(
+    (places: string) => change({ places }),
+    [change]
+  );
   return (
     <div className="flex flex-col gap-8">
       <Section
@@ -948,7 +1030,7 @@ function Agents({
           <Choice
             choices={archiveChoices}
             label="Archive done tasks"
-            onChange={(archiveCompleted) => change({ archiveCompleted })}
+            onChange={saveArchive}
             value={archiveOf(settings)}
           />
         </Row>
@@ -956,24 +1038,20 @@ function Agents({
           <Switch
             label="Plain answers"
             on={settings.plainAnswers ?? true}
-            onChange={(plainAnswers) => change({ plainAnswers })}
+            onChange={savePlain}
           />
         </Row>
         <Row setting="stuckCommands">
           <Choice
             choices={stuckWhen}
             label="When a command looks stuck"
-            onChange={(when) => change({ stuck: { ...stuck, when } })}
+            onChange={saveWhen}
             value={stuck.when}
           />
         </Row>
         {stuck.when !== "never" && (
           <Row detail={thresholdsLine(stuck)} setting="stuckThresholds">
-            <button
-              className={control}
-              onClick={() => setThresholds(true)}
-              type="button"
-            >
+            <button className={control} onClick={openThresholds} type="button">
               Change
             </button>
           </Row>
@@ -988,7 +1066,7 @@ function Agents({
               aria-expanded={advanced}
               // Its focus ring inside it, with the card's corners where the row has them: the card clips one around it.
               className={`hover:bg-hover active:bg-hover flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
-              onClick={() => setAdvanced(!advanced)}
+              onClick={toggleAdvanced}
               type="button"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -1011,13 +1089,13 @@ function Agents({
                 <Switch
                   label="Let agents use their own subagents"
                   on={settings.subagents ?? false}
-                  onChange={(subagents) => change({ subagents })}
+                  onChange={saveSubagents}
                 />
               </Row>
               <Row setting="compactWindow">
                 <CompactWindow
                   kept={settings.compactWindow ?? 0}
-                  save={(compactWindow) => change({ compactWindow })}
+                  save={saveCompact}
                 />
               </Row>
               <Row setting="buildCache">
@@ -1033,7 +1111,7 @@ function Agents({
                 <Switch
                   label="Shared build cache"
                   on={settings.buildCache ?? false}
-                  onChange={(buildCache) => change({ buildCache })}
+                  onChange={saveBuildCache}
                 />
               </Row>
               <Row setting="placesCommand">
@@ -1041,7 +1119,7 @@ function Agents({
                   kept={settings.places ?? ""}
                   label="Task places command"
                   placeholder="Command"
-                  save={(places) => change({ places })}
+                  save={savePlaces}
                 />
               </Row>
             </>
@@ -1049,11 +1127,7 @@ function Agents({
         </ul>
       </section>
       {thresholds ? (
-        <Thresholds
-          kept={stuck}
-          onClose={() => setThresholds(false)}
-          save={(given) => change({ stuck: given })}
-        />
+        <Thresholds kept={stuck} onClose={closeThresholds} save={saveStuck} />
       ) : null}
     </div>
   );
@@ -1080,13 +1154,26 @@ function CompactWindow({
   }, [kept]);
   // Not a size: marked, with what one is, so it isn't taken for saved.
   const [wrong, setWrong] = useState(false);
-  const done = () => {
+  const done = useCallback(() => {
     const size = tokens(text);
     setWrong(!!text.trim() && !size);
     if (size && size !== kept) {
       save(size);
     }
-  };
+  }, [text, kept, save]);
+  const type = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setText(e.target.value);
+    setWrong(false);
+  }, []);
+  const choose = useCallback(
+    (chosen: number) => {
+      setOther(chosen === -1);
+      if (chosen !== -1) {
+        save(chosen);
+      }
+    },
+    [save]
+  );
   return (
     // With its field, under the row's name on a phone: beside it, the name is cut to a few letters.
     <div
@@ -1100,11 +1187,8 @@ function CompactWindow({
           className={`${field} aria-[invalid=true]:border-red h-11! w-24! rounded-lg! md:h-8!`}
           data-1p-ignore
           onBlur={done}
-          onChange={(e) => {
-            setText(e.target.value);
-            setWrong(false);
-          }}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onChange={type}
+          onKeyDown={blurOnEnter}
           placeholder="350k"
           title={
             wrong
@@ -1121,12 +1205,7 @@ function CompactWindow({
           ["Other", -1],
         ]}
         label="Summarise conversations at"
-        onChange={(chosen) => {
-          setOther(chosen === -1);
-          if (chosen !== -1) {
-            save(chosen);
-          }
-        }}
+        onChange={choose}
         value={typed ? -1 : kept}
       />
     </div>
@@ -1147,17 +1226,40 @@ function Thresholds({
   const [never, setNever] = useState(kept.never.join(", "));
   const minutes = (values: number[], prefix = "") =>
     values.map((m): [string, number] => [`${prefix}${m} min`, m]);
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    save({
-      ...stuck,
-      never: never
-        .split(",")
-        .map((p) => p.trim())
-        .filter(Boolean),
-    });
-    onClose();
-  }
+  const submit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      save({
+        ...stuck,
+        never: never
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean),
+      });
+      onClose();
+    },
+    [stuck, never, save, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !open && onClose(),
+    [onClose]
+  );
+  const setHung = useCallback(
+    (hungMinutes: number) => setStuck((was) => ({ ...was, hungMinutes })),
+    []
+  );
+  const setTimes = useCallback(
+    (times: number) => setStuck((was) => ({ ...was, times })),
+    []
+  );
+  const setFloor = useCallback(
+    (floorMinutes: number) => setStuck((was) => ({ ...was, floorMinutes })),
+    []
+  );
+  const typeNever = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setNever(e.target.value),
+    []
+  );
   const line = (title: string, detail: string, controlNode: ReactNode) => (
     <div className="flex items-center gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -1168,7 +1270,7 @@ function Thresholds({
     </div>
   );
   return (
-    <Dialog onOpenChange={(open) => !open && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={submit}>
           <DialogTitle>Stuck commands</DialogTitle>
@@ -1178,7 +1280,7 @@ function Thresholds({
             <Choice
               choices={minutes([1, 3, 5, 10, 15])}
               label="Hung after"
-              onChange={(hungMinutes) => setStuck({ ...stuck, hungMinutes })}
+              onChange={setHung}
               value={stuck.hungMinutes}
             />
           )}
@@ -1192,15 +1294,13 @@ function Thresholds({
                   t,
                 ])}
                 label="Times its usual time"
-                onChange={(times) => setStuck({ ...stuck, times })}
+                onChange={setTimes}
                 value={stuck.times}
               />
               <Choice
                 choices={minutes([1, 3, 5, 10, 30], "at least ")}
                 label="At least"
-                onChange={(floorMinutes) =>
-                  setStuck({ ...stuck, floorMinutes })
-                }
+                onChange={setFloor}
                 value={stuck.floorMinutes}
               />
             </div>
@@ -1210,7 +1310,7 @@ function Thresholds({
             <input
               className={field}
               data-1p-ignore
-              onChange={(e) => setNever(e.target.value)}
+              onChange={typeNever}
               placeholder="migrate, deploy"
               value={never}
             />
@@ -1264,20 +1364,20 @@ export function WorkspacesSettings() {
       return setError(`Zero couldn't list the projects: ${e.message}`);
     });
   }, [status]);
-  const run = (what: string, work: Promise<unknown>) =>
-    work.then(
-      () => setError(null),
-      (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`)
-    );
   // A project removed took its ⋯, and focus with it: on to the first project left, else to Add workspace.
-  const nextProject = () =>
-    requestAnimationFrame(() =>
-      (
-        document.querySelector<HTMLElement>(
-          "#projects button[aria-label^='More for']"
-        ) ?? document.querySelector<HTMLElement>("#in-the-rail a")
-      )?.focus()
-    );
+  const run = useCallback(
+    (what: string, work: Promise<unknown>) =>
+      work.then(
+        () => setError(null),
+        (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`)
+      ),
+    []
+  );
+  const removeProject = useCallback(
+    (p: Project) =>
+      run("remove it", zero.removeProjectFolder(p.path)).then(nextProject),
+    [run]
+  );
   return (
     <Frame error={error} title="Workspaces">
       <Skeleton
@@ -1333,49 +1433,9 @@ export function WorkspacesSettings() {
         >
           {(listed) => (
             <Section title="Projects">
-              {listed.map((p) => {
-                const items = (
-                  <DropdownMenuItem
-                    onClick={() =>
-                      run("remove it", zero.removeProjectFolder(p.path)).then(
-                        nextProject
-                      )
-                    }
-                    title="The folder itself stays"
-                  >
-                    <Icon name="trash" />
-                    Remove from Zero
-                  </DropdownMenuItem>
-                );
-                return (
-                  <RowMenu items={items} key={p.path}>
-                    <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate text-[15px] font-medium md:text-sm">
-                          {p.name}
-                        </span>
-                        <span
-                          className="text-muted truncate font-mono text-[13px] md:text-xs"
-                          title={p.path}
-                        >
-                          {p.path}
-                        </span>
-                      </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          aria-label={`More for ${p.name}`}
-                          className={more}
-                        >
-                          <Icon className="size-4" name="dots" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {items}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </li>
-                  </RowMenu>
-                );
-              })}
+              {listed.map((p) => (
+                <ProjectRow key={p.path} p={p} remove={removeProject} />
+              ))}
               {!listed.length && (
                 <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
                   None yet: add one in New task's folder pick
@@ -1389,6 +1449,59 @@ export function WorkspacesSettings() {
     </Frame>
   );
 }
+
+const nextProject = () =>
+  requestAnimationFrame(() =>
+    (
+      document.querySelector<HTMLElement>(
+        "#projects button[aria-label^='More for']"
+      ) ?? document.querySelector<HTMLElement>("#in-the-rail a")
+    )?.focus()
+  );
+
+// A project New task offers: its name and folder, and its menu's Remove (the folder itself stays).
+function ProjectLine({
+  p,
+  remove,
+}: {
+  p: Project;
+  remove: (p: Project) => unknown;
+}) {
+  const removeIt = useCallback(() => remove(p), [remove, p]);
+  const items = (
+    <DropdownMenuItem onClick={removeIt} title="The folder itself stays">
+      <Icon name="trash" />
+      Remove from Zero
+    </DropdownMenuItem>
+  );
+  return (
+    <RowMenu items={items}>
+      <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-[15px] font-medium md:text-sm">
+            {p.name}
+          </span>
+          <span
+            className="text-muted truncate font-mono text-[13px] md:text-xs"
+            title={p.path}
+          >
+            {p.path}
+          </span>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`More for ${p.name}`}
+            className={more}
+          >
+            <Icon className="size-4" name="dots" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        </DropdownMenu>
+      </li>
+    </RowMenu>
+  );
+}
+const ProjectRow = memo(ProjectLine);
 
 // Connections: who each is connected as (never a token), read as its page opens.
 function useConnections() {
@@ -1465,12 +1578,26 @@ function AgentWrites({
   const { settings, error, retry } = useSettings();
   const [told, setTold] = useState(false);
   // No error line of its own under the page's: a refusal goes to the Rail's (zero.fail), and no dialog follows it.
-  const change = (given: SettingsChange) =>
-    outcome(
-      zero.configure(given),
-      "save it",
-      (said) => said && zero.fail(said)
-    );
+  const change = useCallback(
+    (given: SettingsChange) =>
+      outcome(
+        zero.configure(given),
+        "save it",
+        (said) => said && zero.fail(said)
+      ),
+    []
+  );
+  const turnWrites = useCallback(
+    (on: boolean) =>
+      change({ [settingKey]: on }).then(
+        (saved) => saved && connected && setTold(true)
+      ),
+    [change, settingKey, connected]
+  );
+  const toldChange = useCallback(
+    (open: boolean) => !open && setTold(false),
+    []
+  );
   // The settings' read refused: said, with Try again, in place of a switch that can't say why it is off.
   if (retry) {
     return <Said error={error} retry={retry} />;
@@ -1482,15 +1609,11 @@ function AgentWrites({
           disabled={!settings}
           label={title}
           on={settings?.[settingKey] ?? false}
-          onChange={(on) =>
-            change({ [settingKey]: on }).then(
-              (saved) => saved && connected && setTold(true)
-            )
-          }
+          onChange={turnWrites}
         />
       </Row>
       {told ? (
-        <Dialog onOpenChange={(open) => !open && setTold(false)} open>
+        <Dialog onOpenChange={toldChange} open>
           <DialogContent className="w-[min(380px,calc(100vw-2rem))]">
             <div className="flex flex-col gap-1.5">
               <DialogTitle>Connect {service} again</DialogTitle>
@@ -1509,6 +1632,10 @@ function AgentWrites({
 export function GitHubSettings() {
   const { integrations, error, run, retry } = useConnections();
   const [checking, setChecking] = useState(false);
+  const check = useCallback(() => {
+    setChecking(true);
+    run("check", zero.loadIntegrations()).finally(() => setChecking(false));
+  }, [run]);
   return (
     <Frame error={error} retry={retry} title="GitHub">
       {!retry && (
@@ -1540,12 +1667,7 @@ export function GitHubSettings() {
                 <button
                   className={primary}
                   disabled={checking}
-                  onClick={() => {
-                    setChecking(true);
-                    run("check", zero.loadIntegrations()).finally(() =>
-                      setChecking(false)
-                    );
-                  }}
+                  onClick={check}
                   type="button"
                 >
                   {checking ? "Checking…" : "Check again"}
@@ -1558,6 +1680,8 @@ export function GitHubSettings() {
     </Frame>
   );
 }
+
+const disconnectLinear = () => zero.disconnectLinear();
 
 export function LinearSettings() {
   const { integrations, error, run, retry } = useConnections();
@@ -1580,7 +1704,7 @@ export function LinearSettings() {
       return clearTimeout(enough);
     };
   }, [waiting, integrations?.linear]);
-  async function connect() {
+  const connect = useCallback(async () => {
     if (waiting) {
       return openTab(waiting);
     }
@@ -1590,7 +1714,9 @@ export function LinearSettings() {
     }
     openTab(url);
     setWaiting(url);
-  }
+  }, [waiting, run]);
+  const askDisconnect = useCallback(() => setDisconnecting(true), []);
+  const stopDisconnecting = useCallback(() => setDisconnecting(false), []);
   return (
     <Frame error={error} retry={retry} title="Linear">
       {!retry && (
@@ -1638,7 +1764,7 @@ export function LinearSettings() {
         <DangerRow
           action="Disconnect"
           detail="Issue ids stop opening in Linear, and agents stop hearing its changes."
-          onClick={() => setDisconnecting(true)}
+          onClick={askDisconnect}
           title="Disconnect Linear"
         />
       ) : null}
@@ -1646,8 +1772,8 @@ export function LinearSettings() {
         <Confirm
           action="Disconnect"
           detail="Issue ids stop opening in Linear, and agents stop hearing its changes. To come back, connect it again."
-          onClose={() => setDisconnecting(false)}
-          run={() => zero.disconnectLinear()}
+          onClose={stopDisconnecting}
+          run={disconnectLinear}
           title="Disconnect Linear?"
         />
       ) : null}
@@ -1666,11 +1792,18 @@ export function SlackSettings() {
   const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(
     null
   );
+  const openConnect = useCallback(() => setConnecting(true), []);
+  const closeConnect = useCallback(() => setConnecting(false), []);
+  const stopDisconnecting = useCallback(() => setDisconnecting(null), []);
+  const runDisconnect = useCallback(
+    () => disconnecting && zero.disconnectSlack(disconnecting.id),
+    [disconnecting]
+  );
   const connect = (
     <button
       className={primary}
       disabled={relayed}
-      onClick={() => setConnecting(true)}
+      onClick={openConnect}
       title={relayed ? relayedToken : undefined}
       type="button"
     >
@@ -1692,7 +1825,7 @@ export function SlackSettings() {
                   <button
                     className={ghost}
                     disabled={relayed}
-                    onClick={() => setConnecting(true)}
+                    onClick={openConnect}
                     title={relayed ? relayedToken : undefined}
                     type="button"
                   >
@@ -1703,20 +1836,11 @@ export function SlackSettings() {
                 title="Workspaces"
               >
                 {listed.slack.map(({ team }) => (
-                  <Row
-                    detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}
+                  <SlackRow
+                    disconnect={setDisconnecting}
                     key={team.id}
-                    title={team.name}
-                  >
-                    <button
-                      aria-label={`Disconnect ${team.name}`}
-                      className={control}
-                      onClick={() => setDisconnecting(team)}
-                      type="button"
-                    >
-                      Disconnect
-                    </button>
-                  </Row>
+                    team={team}
+                  />
                 ))}
               </Section>
             ) : (
@@ -1737,19 +1861,43 @@ export function SlackSettings() {
         setting="slackPosts"
         title="Let agents post"
       />
-      {connecting ? (
-        <SlackConnect onClose={() => setConnecting(false)} />
-      ) : null}
+      {connecting ? <SlackConnect onClose={closeConnect} /> : null}
       {disconnecting ? (
         <Confirm
           action="Disconnect"
           detail="Its #channels and message links stop opening in Slack, and agents stop hearing its replies. To come back, connect it again with its token."
-          onClose={() => setDisconnecting(null)}
-          run={() => zero.disconnectSlack(disconnecting.id)}
+          onClose={stopDisconnecting}
+          run={runDisconnect}
           title={`Disconnect ${disconnecting.name}?`}
         />
       ) : null}
     </Frame>
+  );
+}
+
+// A Slack workspace connected: its domain, and Disconnect.
+function SlackRow({
+  team,
+  disconnect,
+}: {
+  team: SlackTeam["team"];
+  disconnect: (team: SlackTeam["team"]) => void;
+}) {
+  const click = useCallback(() => disconnect(team), [disconnect, team]);
+  return (
+    <Row
+      detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}
+      title={team.name}
+    >
+      <button
+        aria-label={`Disconnect ${team.name}`}
+        className={control}
+        onClick={click}
+        type="button"
+      >
+        Disconnect
+      </button>
+    </Row>
   );
 }
 
@@ -1760,20 +1908,31 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function connect(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await zero.connectSlack(token.trim());
-      onClose();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-      setBusy(false);
-    }
-  }
+  const connect = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try {
+        await zero.connectSlack(token.trim());
+        onClose();
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : String(failure));
+        setBusy(false);
+      }
+    },
+    [token, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setToken(e.target.value),
+    []
+  );
   return (
-    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={connect}>
           <div className="flex flex-col gap-1.5">
@@ -1805,7 +1964,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
               autoComplete="off"
               autoFocus
               className={`${field} font-mono`}
-              onChange={(e) => setToken(e.target.value)}
+              onChange={type}
               placeholder="xoxp-…"
               spellCheck={false}
               type="password"
