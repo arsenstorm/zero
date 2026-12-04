@@ -121,6 +121,27 @@ pub struct SignIns {
     failed: Mutex<std::collections::HashMap<String, (Provider, String, i64)>>,
 }
 
+/// What Codex loads from its home and runs: shared from the user's own, and written by no task (seatbelt.rs).
+/// ponytail: by name; a newer Codex that loads another file from its home runs that one from the account's own folder.
+pub const CODEX_LOADS: [&str; 9] =
+    ["config.toml", "hooks.json", "AGENTS.md", "AGENTS.override.md", "rules", "skills", "plugins", "prompts", "managed_config.toml"];
+
+/// The file of Codex thread `thread` in `folder` (its `sessions`, by date) or below.
+pub fn rollout(folder: &Path, thread: &str) -> Option<PathBuf> {
+    let suffix = format!("-{thread}.jsonl");
+    for entry in std::fs::read_dir(folder).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = rollout(&path, thread) {
+                return Some(found);
+            }
+        } else if path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&suffix)) {
+            return Some(path);
+        }
+    }
+    None
+}
+
 /// An account's turns by hour, by its id.
 pub type Activity = std::collections::BTreeMap<String, std::collections::BTreeMap<i64, u32>>;
 
@@ -620,9 +641,17 @@ impl SignIns {
         };
         let folder = self.home.join(format!("{}-homes", name(cli))).join(id);
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        // A Codex home shares only what Codex loads: its threads, state and sockets are its own (a home from before
+        // loses its links to the user's), as its tasks write them and the user's own Codex runs outside every profile.
+        let loads = |name: &std::ffi::OsStr| cli != Provider::Codex || CODEX_LOADS.iter().any(|l| name == *l);
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            if !loads(&entry.file_name()) && std::fs::read_link(entry.path()).is_ok_and(|to| to.starts_with(&shared)) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
         for entry in std::fs::read_dir(&shared).into_iter().flatten().flatten() {
             let entry_name = entry.file_name();
-            if entry_name == sign_in || folder.join(&entry_name).symlink_metadata().is_ok() {
+            if entry_name == sign_in || !loads(&entry_name) || folder.join(&entry_name).symlink_metadata().is_ok() {
                 continue;
             }
             #[cfg(unix)]
@@ -639,6 +668,26 @@ impl SignIns {
             write_private(&folder.join(".claude.json"), &serde_json::to_vec_pretty(&state).map_err(|e| e.to_string())?)?;
         }
         Ok(folder)
+    }
+
+    /// Codex thread `thread`'s latest record, in whichever Codex home (another account's, or the user's own Codex's) has
+    /// it, copied into `signin`'s where Codex looks for it, unless that one is the latest: Codex resumes a thread from its
+    /// file alone. None anywhere: nothing to do, Codex says so as it resumes.
+    pub fn carry_thread(&self, signin: &SignIn, thread: &str) -> Result<(), String> {
+        let target = self.folder(Provider::Codex, &signin.id)?;
+        let homes = std::fs::read_dir(self.home.join("codex-homes")).into_iter().flatten().flatten().map(|e| e.path());
+        let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        let latest = homes
+            .chain([self.codex.lock().unwrap().clone()])
+            .filter_map(|home| rollout(&home.join("sessions"), thread).map(|file| (home, file)))
+            .max_by_key(|(_, file)| modified(file));
+        let Some((home, file)) = latest.filter(|(home, _)| *home != target) else { return Ok(()) };
+        let into = target.join(file.strip_prefix(&home).map_err(|e| e.to_string())?);
+        if modified(&into) >= modified(&file) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(into.parent().unwrap_or(&target)).map_err(|e| e.to_string())?;
+        std::fs::copy(&file, &into).map(|_| ()).map_err(|e| format!("Couldn't take the thread to {}: {e}", signin.label))
     }
 
     /// MCP servers' sign-ins (their OAuth), which Claude Code keeps in each folder's Keychain item, made every Claude

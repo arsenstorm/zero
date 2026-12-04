@@ -231,6 +231,17 @@ const CODEX_NO_SUBAGENTS: &[&str] = &["-c", "features.multi_agent=false"];
 const CODEX_NO_BROWSER: &[&str] =
     &["-c", "plugins.chrome@openai-bundled.enabled=false", "-c", "plugins.browser@openai-bundled.enabled=false"];
 
+/// Codex's app-server as Zero runs it: its own browser off, its subagents as the user set, compaction at the user's size;
+/// under the profile, its servers' sign-ins kept in its home, as the profile closes the Keychain.
+pub fn codex_app_server(subagents: bool) -> Vec<String> {
+    let profiled: &[&str] = if crate::seatbelt::armed() { CODEX_IN_PROFILE } else { &[] };
+    let fixed = [&["codex", "app-server"][..], CODEX_NO_BROWSER, if subagents { &[] } else { CODEX_NO_SUBAGENTS }, profiled].concat();
+    fixed.into_iter().map(String::from).chain(codex_compact()).collect()
+}
+
+/// Codex under the profile: no Keychain, so its servers' sign-ins in its home.
+const CODEX_IN_PROFILE: &[&str] = &["-c", "mcp_oauth_credentials_store=\"file\""];
+
 /// `args` run through the user's login shell, so their PATH (nvm, ~/.local/bin, Homebrew) finds the provider's CLI.
 pub fn login_shell(args: &[&str]) -> Vec<String> {
     login_shell_with(crate::own::agent_env_file().as_deref(), args)
@@ -333,12 +344,14 @@ impl Provider {
         self, conversation: &Conversation, resume: bool, model: Option<&str>, effort: Option<&str>, subagents: bool,
     ) -> Vec<String> {
         match self {
+            // Under the profile in the standalone, as Claude's, its own sandbox off (codex::policy): one can't start inside
+            // another.
             Provider::Codex => {
-                let compact = codex_compact();
-                let compact: Vec<&str> = compact.iter().map(String::as_str).collect();
-                codex_in_shell(
-                    crate::own::agent_env_file().as_deref(),
-                    &[&["codex", "app-server"][..], CODEX_NO_BROWSER, if subagents { &[] } else { CODEX_NO_SUBAGENTS }, &compact].concat(),
+                let args = codex_app_server(subagents);
+                crate::seatbelt::codex_shell(
+                    &args.iter().map(String::as_str).collect::<Vec<_>>(),
+                    conversation.permissions,
+                    &conversation.id,
                 )
             }
             Provider::Claude => claude::command(conversation, resume, model, effort, subagents),
@@ -374,9 +387,15 @@ impl Provider {
                     "resume",
                     thread,
                     "--no-daemon",
-                    if unrestricted { "--dangerously-bypass-approvals-and-sandbox" } else { "--sandbox=workspace-write" },
+                    // Under the profile its own sandbox can't start: the profile is its limit, in either mode.
+                    if unrestricted || crate::seatbelt::armed() {
+                        "--dangerously-bypass-approvals-and-sandbox"
+                    } else {
+                        "--sandbox=workspace-write"
+                    },
                 ][..],
                 CODEX_NO_BROWSER,
+                if crate::seatbelt::armed() { CODEX_IN_PROFILE } else { &[] },
                 if subagents() { &[] } else { CODEX_NO_SUBAGENTS },
                 &compact.iter().map(String::as_str).collect::<Vec<_>>(),
             ]
@@ -396,12 +415,8 @@ impl Provider {
         }
         let own = if self == Provider::Claude { claude::terminal_tools(crate::own::tools()) } else { vec![] };
         args.extend(own.iter().map(String::as_str));
-        // The standalone's Claude and OpenCode agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
-        Ok(if self != Provider::Codex {
-            crate::seatbelt::login_shell(&args, conversation.permissions, &conversation.id)
-        } else {
-            login_shell(&args)
-        })
+        // The standalone's agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
+        Ok(crate::seatbelt::login_shell(&args, conversation.permissions, &conversation.id))
     }
 
     /// How the provider is named to the user.

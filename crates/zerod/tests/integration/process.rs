@@ -143,7 +143,7 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
         "its own limits, not none"
     );
     assert_eq!(limits(&task(Provider::Claude, Permissions::Auto), false), None, "the user's own watch, from their terminal");
-    assert_eq!(limits(&task(Provider::Codex, Permissions::Auto), true), None, "a task that has no profile");
+    assert_eq!(limits(&task(Provider::Codex, Permissions::Auto), true), Some(Permissions::Auto), "Codex's runs under one too");
     assert_eq!(limits(&task(Provider::Opencode, Permissions::Auto), true), Some(Permissions::Auto), "OpenCode's runs under one");
 
     // Under a profile, the command is started by sandbox-exec with that profile's file, after the user's shell set-up.

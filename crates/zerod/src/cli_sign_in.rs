@@ -27,12 +27,8 @@ impl Commands {
             setup_token: crate::adapter::login_shell(&["sh", "-c", "stty cols 400 rows 50 2>/dev/null; exec claude setup-token"]),
             // In a file in its home, never a keyring.
             device: crate::adapter::login_shell(&["codex", "-c", "cli_auth_credentials_store=\"file\"", "login", "--device-auth"]),
-            app_server: crate::model::Provider::Codex.command(
-                &crate::model::Conversation::new("", crate::model::Provider::Codex, ""),
-                false,
-                None,
-                None,
-            ),
+            // Under the profile where zerod has them, with the account's home its own (server/signins.rs `codex_in`).
+            app_server: crate::adapter::codex_in_shell(crate::own::agent_env_file().as_deref(), &["codex", "app-server"]),
         }
     }
 }

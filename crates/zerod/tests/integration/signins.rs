@@ -89,22 +89,67 @@ fn each_cli_gets_its_sign_in_the_way_it_reads_one() {
     );
 }
 
+/// A Codex account's home has the user's config linked in (what Codex loads: config, hooks, rules, skills, plugins,
+/// prompts, AGENTS.md), never their threads, state or sockets: its tasks write those, and the user's own Codex runs
+/// outside every profile. A home made before this keeps its links to what Codex loads and loses the rest.
 #[test]
-fn a_codex_account_has_a_home_of_its_own_sharing_everything_but_its_sign_in() {
+fn a_codex_account_has_a_home_of_its_own_sharing_only_what_codex_loads() {
     let home = temp_dir("signins-codex");
     let codex = home.join("dot-codex");
-    std::fs::create_dir_all(codex.join("sessions")).unwrap();
-    std::fs::write(codex.join("config.toml"), "model = \"gpt\"").unwrap();
-    std::fs::write(codex.join("auth.json"), "{\"personal\": true}").unwrap();
+    for folder in ["sessions", "ipc", "skills", "rules"] {
+        std::fs::create_dir_all(codex.join(folder)).unwrap();
+    }
+    for file in ["config.toml", "hooks.json", "AGENTS.md", "auth.json", "state_5.sqlite", "history.jsonl"] {
+        std::fs::write(codex.join(file), file).unwrap();
+    }
     let store = SignIns::open(&home);
     store.set_codex_dir(codex.clone());
     let account = store.save(signin(Provider::Codex, Kind::CodexHome, "c@example.com")).unwrap();
     let env = store.environment(&account).unwrap();
     assert_eq!(env[0].0, "CODEX_HOME");
     let own = std::path::PathBuf::from(&env[0].1);
-    assert_eq!(std::fs::read_to_string(own.join("config.toml")).unwrap(), "model = \"gpt\"", "the user's config, shared");
-    assert!(std::fs::symlink_metadata(own.join("sessions")).unwrap().file_type().is_symlink(), "threads resume under any account");
-    assert!(!own.join("auth.json").exists(), "its sign-in is its own, written by Codex's login there");
+    let linked = |name: &str| std::fs::symlink_metadata(own.join(name)).is_ok_and(|m| m.file_type().is_symlink());
+    for name in ["config.toml", "hooks.json", "AGENTS.md", "skills", "rules"] {
+        assert!(linked(name), "{name}: the user's, shared");
+    }
+    for name in ["sessions", "ipc", "state_5.sqlite", "history.jsonl", "auth.json"] {
+        assert!(!own.join(name).exists(), "{name}: the account's own, never the user's");
+    }
+    // A home from before: its links to the user's threads and state go, what Codex loads stays.
+    std::os::unix::fs::symlink(codex.join("sessions"), own.join("sessions")).unwrap();
+    std::os::unix::fs::symlink(codex.join("state_5.sqlite"), own.join("state_5.sqlite")).unwrap();
+    store.environment(&account).unwrap();
+    assert!(!own.join("sessions").exists() && !own.join("state_5.sqlite").exists() && linked("config.toml"));
+}
+
+/// A Codex thread is kept in its account's home: moved to another account (a usage limit, the user's choice) or taken in
+/// from the user's own Codex (`zero migrate`), its latest record goes with it, as Codex resumes a thread from its file.
+#[test]
+fn a_codex_thread_goes_with_its_task_to_another_account() {
+    let home = temp_dir("signins-codex-thread");
+    let codex = home.join("dot-codex");
+    let store = SignIns::open(&home);
+    store.set_codex_dir(codex.clone());
+    let a = store.save(signin(Provider::Codex, Kind::CodexHome, "a@example.com")).unwrap();
+    let b = store.save(signin(Provider::Codex, Kind::CodexHome, "b@example.com")).unwrap();
+    let (a_home, b_home) = (store.folder(Provider::Codex, &a.id).unwrap(), store.folder(Provider::Codex, &b.id).unwrap());
+    let day = "sessions/2026/12/04/rollout-2026-12-04T10-00-00-t1.jsonl";
+    std::fs::create_dir_all(a_home.join(day).parent().unwrap()).unwrap();
+    std::fs::write(a_home.join(day), "on a").unwrap();
+    store.carry_thread(&b, "t1").unwrap();
+    assert_eq!(std::fs::read_to_string(b_home.join(day)).unwrap(), "on a", "where Codex looks for it, by its date");
+    // Back to a after more turns on b: b's newer record goes, a's older one is replaced.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(b_home.join(day), "on a, then b").unwrap();
+    store.carry_thread(&a, "t1").unwrap();
+    assert_eq!(std::fs::read_to_string(a_home.join(day)).unwrap(), "on a, then b");
+    // The user's own Codex's thread, taken in.
+    let mine = "sessions/2026/11/30/rollout-2026-11-30T09-00-00-t2.jsonl";
+    std::fs::create_dir_all(codex.join(mine).parent().unwrap()).unwrap();
+    std::fs::write(codex.join(mine), "the user's").unwrap();
+    store.carry_thread(&a, "t2").unwrap();
+    assert_eq!(std::fs::read_to_string(a_home.join(mine)).unwrap(), "the user's");
+    assert!(store.carry_thread(&a, "nowhere").is_ok(), "a thread with no record anywhere: Codex says so as it resumes");
 }
 
 #[tokio::test]
@@ -872,6 +917,8 @@ mod standalone {
         for dir in [".zero/zerod/claude-homes/x", ".zero/zerod/codex-homes/x", ".claude", ".codex"] {
             std::fs::create_dir_all(home.join(dir)).unwrap();
             std::fs::write(home.join(dir).join("settings.json"), "{}").unwrap();
+            // What a Codex home shares: what Codex loads.
+            std::fs::write(home.join(dir).join("config.toml"), "").unwrap();
         }
         let child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["signins::standalone::a_zero_folder_is_never_what_its_accounts_share", "--exact", "--nocapture"])

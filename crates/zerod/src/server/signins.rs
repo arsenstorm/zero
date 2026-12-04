@@ -366,7 +366,7 @@ fn pending(zerod: &Zerod, cli: Provider, kind: crate::signins::Kind, label: &str
 
 /// Codex's app-server, run in a sign-in's home.
 fn codex_in(home: &std::path::Path) -> Result<(tokio::process::Child, tokio::process::ChildStdin, tokio::process::ChildStdout), String> {
-    let argv = crate::cli_sign_in::app_server();
+    let argv = crate::seatbelt::codex_own_run(crate::cli_sign_in::app_server(), home)?;
     let mut child = tokio::process::Command::new(&argv[0])
         .args(&argv[1..])
         .env("CODEX_HOME", home)

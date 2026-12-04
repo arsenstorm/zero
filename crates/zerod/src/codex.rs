@@ -15,8 +15,11 @@ use crate::session::{Session, Transport};
 /// The approval policy and sandbox for a session's permissions. Auto is Codex's own "auto": edit and run in the
 /// project, anything beyond it judged by Codex's reviewer (a subagent), not asked of the user command by command;
 /// unrestricted is its "full access".
+/// Under the standalone's profile (seatbelt.rs) Codex's own sandbox can't start (a profile can't be applied inside
+/// another), so it's off and nothing is asked: the task's profile, Auto's or Unrestricted's, is its limit.
 pub fn policy(permissions: Permissions) -> (&'static str, &'static str) {
     match permissions {
+        _ if crate::seatbelt::armed() => ("never", "danger-full-access"),
         Permissions::Auto => ("on-request", "workspace-write"),
         Permissions::Unrestricted | Permissions::Full => ("never", "danger-full-access"),
     }
@@ -25,8 +28,8 @@ pub fn policy(permissions: Permissions) -> (&'static str, &'static str) {
 /// Who judges a request beyond the sandbox: Codex's auto reviewer under Auto; none is made under full access.
 fn reviewer(permissions: Permissions) -> &'static str {
     match permissions {
-        Permissions::Auto => "auto_review",
-        Permissions::Unrestricted | Permissions::Full => "user",
+        Permissions::Auto if !crate::seatbelt::armed() => "auto_review",
+        _ => "user",
     }
 }
 

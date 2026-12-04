@@ -365,6 +365,9 @@ pub fn runner() -> Runner {
                         }
                     }
                     let argv = crate::adapter::login_shell(&args.iter().map(String::as_str).collect::<Vec<_>>());
+                    // Under the profile, with the account's home its own: it runs in the task's folder, which the task writes.
+                    let home = job.env.iter().find(|(name, _)| name == "CODEX_HOME").map(|(_, home)| std::path::PathBuf::from(home));
+                    let argv = crate::seatbelt::codex_own_run(argv, &home.unwrap_or_else(|| "/dev/null".into()))?;
                     let mut child = tokio::process::Command::new(&argv[0])
                         .args(&argv[1..])
                         .envs(job.env.iter().cloned())

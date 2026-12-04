@@ -514,14 +514,29 @@ impl Daemon {
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
         }
-        // A Claude or OpenCode task whose profile can't be written doesn't start: never with no limits in its place.
-        if conversation.provider != Provider::Codex && crate::seatbelt::on() {
+        // A task whose profile can't be written doesn't start: never with no limits in its place (Full access has none).
+        if crate::seatbelt::on() {
             crate::seatbelt::limits(conversation.permissions)?;
         }
-        let mut env = match signin {
-            Some(signin) => self.signins.task_environment(&signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
+        // Under the profile a Codex task runs on an account of Zero's: the user's own Codex sign-in is refused to tasks.
+        // Full access runs Codex as the user does.
+        if conversation.provider == Provider::Codex
+            && crate::seatbelt::armed()
+            && conversation.permissions != crate::model::Permissions::Full
+            && signin.is_none()
+        {
+            return Err("Codex runs in Zero on an account signed in to Zero: add one in Settings › Agents".into());
+        }
+        let mut env = match &signin {
+            Some(signin) => self.signins.task_environment(signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
             None => vec![],
         };
+        // A Codex thread is kept in its account's home: its latest record goes with it from another account's, or the user's.
+        if conversation.provider == Provider::Codex
+            && let (Some(signin), Some(thread)) = (signin.as_ref(), conversation.thread.as_deref())
+        {
+            self.signins.carry_thread(signin, thread)?;
+        }
         // The standalone's OpenCode tasks: OpenCode's folders of Zero's own, never the user's (seatbelt.rs).
         if conversation.provider == Provider::Opencode {
             env.extend(crate::seatbelt::opencode_environment(conversation.permissions));

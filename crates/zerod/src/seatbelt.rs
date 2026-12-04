@@ -214,7 +214,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     (deny file-read* file-write* (subpath {keychains}))))
 {opencode}{codex}"#,
         opencode = opencode_rules(&places.home),
-        codex = codex_rules(&places.home),
+        codex = codex_rules(&places.home, &places.beside),
         git_key = in_git("git-signing-key"),
         git_key_pub = in_git("git-signing-key.pub"),
         git_hooks = in_git("git-hooks"),
@@ -421,7 +421,7 @@ fn codex_folders(home: &Path) -> Vec<String> {
 /// The rules that keep a task, Auto or Unrestricted, from the user's own Codex, which runs outside every profile: its
 /// sign-in (a refresh token Codex rotates, so a copy also signs the user out), its app's socket folder, and the folders
 /// above them (none moved away, which would take the files out from under these paths). Last, so no allow opens them.
-fn codex_rules(home: &Path) -> String {
+fn codex_rules(home: &Path, beside: &Path) -> String {
     let folders = codex_folders(home);
     let mut secrets = vec![];
     let mut sockets = vec![];
@@ -433,12 +433,17 @@ fn codex_rules(home: &Path) -> String {
             above.insert(format!("(literal {})", quoted(&ancestor.to_string_lossy())));
         }
     }
+    let loads = crate::signins::CODEX_LOADS.iter().map(|name| regex_escaped(name)).collect::<Vec<_>>().join("|");
     format!(
         r#"; The user's own Codex runs outside every profile (codex_rules).
 (deny file-read* file-write* file-link file-clone {secrets})
 (deny file-write-unlink {above})
 (deny network-outbound {sockets})
+; What Codex loads from an account's home and runs, linked to the user's (signins.rs): no task writes it there, through
+; no link nor in its place. Every task on the account (Auto, Unrestricted) and zerod's own runs of Codex load it.
+(deny file-write* file-link file-clone (regex #"^{homes}/[^/]+/({loads})(/|$)"))
 "#,
+        homes = regex_escaped(&resolved(&beside.join("zerod/codex-homes"))),
         secrets = secrets.join(" "),
         sockets = sockets.join(" "),
         above = above.into_iter().collect::<Vec<_>>().join(" "),
@@ -493,7 +498,7 @@ pub fn own_of(id: &str) -> (PathBuf, bool) {
         return (PathBuf::from("/dev/null"), false);
     };
     let given = |name: &str| env.iter().find(|(n, _)| n == name).map(|(_, value)| value.clone());
-    if let Some(home) = given("ZERO_AGENT_HOME") {
+    if let Some(home) = given("ZERO_AGENT_HOME").or_else(|| given("CODEX_HOME")) {
         return (home.into(), false);
     }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
@@ -504,10 +509,43 @@ pub fn own_of(id: &str) -> (PathBuf, bool) {
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is), with `own` its own
 /// folder and the Keychain open or not (`own_of`).
 pub fn wrapped(file: &Path, own: &(PathBuf, bool), args: &[&str]) -> Vec<String> {
+    crate::adapter::login_shell(&under_profile(file, own, args).iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// `args` as START runs them under the profile in `file`, before the user's shell set-up is put round them.
+fn under_profile(file: &Path, own: &(PathBuf, bool), args: &[&str]) -> Vec<String> {
     let (file, folder) = (file.to_string_lossy(), own.0.to_string_lossy());
-    let mut all = vec!["/bin/sh", "-c", START, &file, &folder, if own.1 { "open" } else { "closed" }];
-    all.extend_from_slice(args);
-    crate::adapter::login_shell(&all)
+    let all = ["/bin/sh", "-c", START, &file, &folder, if own.1 { "open" } else { "closed" }];
+    all.iter().chain(args).map(|s| s.to_string()).collect()
+}
+
+/// A standalone Codex agent's command, for session `id`, as `login_shell` but through `adapter::codex_in_shell`: its
+/// commands keep the PATH the standalone's set-up gives.
+pub fn codex_shell(args: &[&str], permissions: Permissions, id: &str) -> Vec<String> {
+    let env = crate::own::agent_env_file();
+    match limits(permissions) {
+        Ok(Some(file)) => {
+            let all = under_profile(&file, &own_of(id), args);
+            crate::adapter::codex_in_shell(env.as_deref(), &all.iter().map(String::as_str).collect::<Vec<_>>())
+        }
+        Ok(None) => crate::adapter::codex_in_shell(env.as_deref(), args),
+        Err(why) => refusal(&why),
+    }
+}
+
+/// zerod's own run of Codex in account home `home` (a sign-in, who it is, its usage, a server's sign-in): under the Auto
+/// profile with that home its own, as its tasks run, since a task of the account's writes there. As given where this
+/// zerod has no profiles; refused where it has and can't write one.
+pub fn codex_own_run(argv: Vec<String>, home: &Path) -> Result<Vec<String>, String> {
+    match under(armed(), standalone_profile(Permissions::Auto))? {
+        Some(file) => Ok(wrapped(&file, &(home.to_path_buf(), false), &argv.iter().map(String::as_str).collect::<Vec<_>>())),
+        None => Ok(argv),
+    }
+}
+
+/// A command that only says why nothing runs: never with no limits where there should be some.
+fn refusal(why: &str) -> Vec<String> {
+    ["/bin/sh", "-c", "echo \"$1\" >&2; exit 78", "sh", why].map(String::from).to_vec()
 }
 
 /// A standalone Claude or OpenCode agent's command, for session `id`: under a profile written beside the standalone, made
@@ -516,9 +554,8 @@ pub fn login_shell(args: &[&str], permissions: Permissions, id: &str) -> Vec<Str
     match limits(permissions) {
         Ok(Some(file)) => wrapped(&file, &own_of(id), args),
         Ok(None) => crate::adapter::login_shell(args),
-        // Never with no limits where there should be some: a command that only says why (a start is refused before
-        // this, daemon/start.rs; this is for any path that isn't).
-        Err(why) => ["/bin/sh", "-c", "echo \"$1\" >&2; exit 78", "sh", &why].map(String::from).to_vec(),
+        // A start is refused before this (daemon/start.rs); this is for any path that isn't.
+        Err(why) => refusal(&why),
     }
 }
 

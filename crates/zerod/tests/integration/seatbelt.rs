@@ -678,8 +678,19 @@ fn wired() {
     let task = zerod::claude::command_with(&free, false, None, None, false, None);
     let terminal = Provider::Claude.terminal(&free).unwrap();
     assert!(names(&task, "/agent-unrestricted.sb") && names(&terminal, "/agent-unrestricted.sb"), "{task:?} {terminal:?}");
-    let codex = Provider::Codex.command_with(&conversation, false, None, None, false);
-    assert!(!inside(&codex), "{codex:?}");
+    // Codex inside the profile too, its own sandbox off (one can't start inside another): the profile is its limit.
+    let codex = Conversation { provider: Provider::Codex, ..conversation.clone() };
+    let task = Provider::Codex.command_with(&codex, false, None, None, false);
+    assert!(inside(&task) && names(&task, "/agent.sb") && task.iter().any(|a| a == "app-server"), "{task:?}");
+    assert!(task.iter().any(|a| a.contains("shell_environment_policy.set.PATH")), "its commands keep Zero's PATH: {task:?}");
+    assert!(task.iter().any(|a| a == "mcp_oauth_credentials_store=\"file\""), "no Keychain for its servers' sign-ins: {task:?}");
+    assert_eq!(zerod::codex::policy(zerod::model::Permissions::Auto), ("never", "danger-full-access"));
+    assert_eq!(zerod::codex::policy(zerod::model::Permissions::Unrestricted), ("never", "danger-full-access"));
+    let terminal = Provider::Codex.terminal(&codex).unwrap();
+    assert!(inside(&terminal) && terminal.iter().any(|a| a == "--dangerously-bypass-approvals-and-sandbox"), "{terminal:?}");
+    assert!(!terminal.iter().any(|a| a.contains("workspace-write")), "{terminal:?}");
+    let free = Conversation { permissions: zerod::model::Permissions::Unrestricted, ..codex };
+    assert!(names(&Provider::Codex.command(&free, false, None, None), "/agent-unrestricted.sb"));
     // OpenCode inside the profile too, in its task and its terminal, each on a server of its own.
     let opencode = Conversation { provider: Provider::Opencode, ..conversation.clone() };
     let task = Provider::Opencode.command(&opencode, false, None, None);
@@ -934,6 +945,38 @@ fn an_auto_task_in_home_writes_nothing_of_the_user_s_codex() {
     assert!(runs_in(&w, &w.home, "echo x > in-home.txt"), "its own folder is still its own");
 }
 
+/// A Codex account's home is its tasks' own folder (OWN), shared by its Auto and Unrestricted tasks and by zerod's own
+/// runs of Codex there: a task writes its threads and state, never what Codex loads and runs (its config, hooks, rules,
+/// skills, plugins, prompts, AGENTS.md), neither through zerod's links to the user's nor by putting its own in their place.
+#[test]
+fn a_codex_task_writes_its_threads_never_what_codex_loads() {
+    for (name, permissions) in [("cl", Permissions::Auto), ("cv", Permissions::Unrestricted)] {
+        let w = world_as(name, permissions);
+        let homes = w.beside.join("zerod/codex-homes");
+        let own = homes.join("a");
+        write(&w.home.join(".codex/config.toml"), "model = \"m\"");
+        write(&homes.join("b/auth.json"), "{\"tokens\":{}}");
+        std::fs::create_dir_all(&own).unwrap();
+        std::os::unix::fs::symlink(w.home.join(".codex/config.toml"), own.join("config.toml")).unwrap();
+        let run = |command: &str| {
+            let argv = wrapped(&w.file, &(own.clone(), false), &["/bin/sh", "-c", command]);
+            Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).status().unwrap().success()
+        };
+        let session = own.join("sessions/2026/12/04/rollout-t.jsonl");
+        assert!(run(&format!("mkdir -p \"$(dirname '{0}')\" && echo x > '{0}'", session.display())), "{name}: its own threads");
+        assert!(run(&format!("echo x > '{}'", own.join("state_5.sqlite").display())), "{name}: its own state");
+        assert!(run(&format!("echo x > '{}'", own.join("auth.json").display())), "{name}: its sign-in, which Codex refreshes");
+        assert!(run(&format!("cat '{}'", own.join("config.toml").display())), "{name}: the user's config, read");
+        for rest in ["config.toml", "hooks.json", "AGENTS.md", "rules/default.rules", "skills/s/SKILL.md", "plugins/p/x", "prompts/p.md"] {
+            let path = own.join(rest);
+            let wrote = run(&format!("rm -f '{0}'; mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
+            assert!(!wrote, "{name}: a task wrote {rest} in its Codex home");
+        }
+        assert!(own.join("config.toml").symlink_metadata().unwrap().file_type().is_symlink(), "{name}: the link stays");
+        assert!(!run(&format!("cat '{}'", homes.join("b/auth.json").display())), "{name}: another account's sign-in");
+    }
+}
+
 /// Every profile compiles: a mistake in its language would leave every task unable to start. Inside a profile (a
 /// task's own run of this test) sandbox-exec compiles it and is then refused applying it; anywhere else it runs.
 #[test]
@@ -1033,6 +1076,8 @@ fn an_agent_s_own_folder_and_keychain_are_zerod_s_word() {
     };
     set("own-opencode", &[("ZERO_AGENT_HOME", "/z/oc/a"), ("OPENCODE_API_KEY", "k")]);
     assert_eq!(zerod::seatbelt::own_of("own-opencode"), (PathBuf::from("/z/oc/a"), false), "OpenCode: never the Keychain");
+    set("own-codex", &[("CODEX_HOME", "/z/codex-homes/a")]);
+    assert_eq!(zerod::seatbelt::own_of("own-codex"), (PathBuf::from("/z/codex-homes/a"), false), "Codex: its home, never the Keychain");
     set("own-token", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/a"), ("CLAUDE_CODE_OAUTH_TOKEN", "t")]);
     assert_eq!(zerod::seatbelt::own_of("own-token"), (PathBuf::from("/z/claude-homes/a"), false));
     set("own-home", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/b")]);

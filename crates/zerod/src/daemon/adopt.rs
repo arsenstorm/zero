@@ -47,7 +47,7 @@ impl Daemon {
             return self.adopt(Provider::Claude, thread, &cwd, options);
         }
         let mut exported = None;
-        let (provider, (cwd, items)) = if let Some(file) = rollout(&user.join(".codex/sessions"), thread) {
+        let (provider, (cwd, items)) = if let Some(file) = crate::signins::rollout(&user.join(".codex/sessions"), thread) {
             let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
             let records: Vec<serde_json::Value> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
             (
@@ -286,21 +286,6 @@ impl Daemon {
 
 /// The folder a Claude Code session ran in, from the first of its records that says.
 /// Codex's rollout file for a thread, under its sessions' year/month/day folders: `rollout-<time>-<thread>.jsonl`.
-fn rollout(folder: &Path, thread: &str) -> Option<PathBuf> {
-    let suffix = format!("-{thread}.jsonl");
-    for entry in std::fs::read_dir(folder).ok()?.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if let Some(found) = rollout(&path, thread) {
-                return Some(found);
-            }
-        } else if path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&suffix)) {
-            return Some(path);
-        }
-    }
-    None
-}
-
 fn claude_cwd(file: &Path) -> Option<String> {
     use std::io::BufRead;
     std::io::BufReader::new(std::fs::File::open(file).ok()?)
