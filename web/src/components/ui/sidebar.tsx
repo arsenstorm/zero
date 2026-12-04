@@ -8,7 +8,7 @@ import { keys, pressed } from "../../lib/keys";
 
 // shadcn's Sidebar (base-nova, the shape of its sidebar-09 block: an icon rail beside a second sidebar), only the pieces
 // Zero uses, in the Mac's look rather than shadcn's: its provider, its rail to drag and its icon collapsing on a wider
-// screen, no sheet (a phone keeps its own places), Zero's tokens, its 31 px rows (44 to a finger), and one trailing column: a row's state, a group's action and
+// screen, no sheet (a phone keeps its own places), Zero's tokens, its 30 px rows (44 to a finger), and one trailing column: a row's state, a group's action and
 // a badge all in a 20 px box whose edge is 20 px in from the sidebar's (the group's 10 and the row's 10).
 
 type Render<T extends keyof React.JSX.IntrinsicElements> = useRender.ComponentProps<T> & React.ComponentProps<T>;
@@ -224,9 +224,8 @@ function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
 }
 
 function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
-  // Half a pixel between its rows, so two filled ones (hovered beside the current) read as two; a whole one where a
-  // screen can't draw half.
-  return <ul data-slot="sidebar-menu" className={cn("flex w-full min-w-0 flex-col gap-px [@media(min-resolution:2dppx)]:gap-[0.5px]", className)} {...props} />;
+  // A pixel between its rows, as the Mac's, so two filled ones (hovered beside the current) read as two.
+  return <ul data-slot="sidebar-menu" className={cn("flex w-full min-w-0 flex-col gap-px", className)} {...props} />;
 }
 
 function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
@@ -234,15 +233,15 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sizes = {
-  // A place or a list's row: 31 px with a mouse (the Mac's), 44 to a finger.
-  default: "h-11 md:h-[31px]",
-  // A task's row: on a phone two lines (its name, where it is).
-  task: "h-[60px] md:h-[31px]",
+  // A place or a list's row: 30 px with a mouse (the Mac's), 44 to a finger; 9 px from its icon to its word.
+  default: "h-11 md:h-[30px] md:gap-[9px]",
+  // A task's row: on a phone two lines (its name, where it is); 6 px between its name, its chevron and its state.
+  task: "h-[60px] md:h-[30px] md:gap-1.5",
 };
 // With its icons, a row is its 32 px icon alone: its words read out but drawn at no size, its name to the side.
 // Its focus ring is drawn inside it: the list it scrolls in clips one around it.
 const button =
-  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-selected data-active:bg-selected md:text-sm icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
+  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-row-hover active:bg-selected data-active:bg-selected data-popup-open:bg-row-hover md:text-[13px] icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
 // A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
 // it, as a row's: the workspaces scroll in a list that clips one around them.
 const rail = "relative flex size-8 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";

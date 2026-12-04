@@ -39,6 +39,9 @@
   --raised: oklch(0.965 0 0);
   --well: oklch(0.945 0 0);
   --hover: oklch(0 0 0 / 0.045);
+  /* A sidebar row under the pointer (the Mac's Theme.hover, 241 on the sidebar's 249): --hover there comes out at 238,
+     a level from the selected fill. */
+  --row-hover: rgb(241 241 241);
   /* A box sunk into its card (a command, its output); a number's key on a row; what dims the page under a dialog. */
   --sunk: oklch(0 0 0 / 0.03);
   --key: oklch(0 0 0 / 0.08);
@@ -91,6 +94,7 @@
   --raised: oklch(0.27 0 0);
   --well: oklch(0.31 0 0);
   --hover: oklch(1 0 0 / 0.05);
+  --row-hover: oklch(1 0 0 / 0.05);
   --sunk: oklch(0 0 0 / 0.35);
   --key: oklch(1 0 0 / 0.1);
   --scrim: oklch(0 0 0 / 0.5);
@@ -136,6 +140,7 @@
   --color-raised: var(--raised);
   --color-well: var(--well);
   --color-hover: var(--hover);
+  --color-row-hover: var(--row-hover);
   --color-sunk: var(--sunk);
   --color-key: var(--key);
   --color-scrim: var(--scrim);
