@@ -201,39 +201,39 @@ export function Sidebar() {
           {/* On a phone New task is the pill at the list's foot. */}
           <SidebarMenuItem className="max-md:hidden">
             <SidebarMenuButton tooltip="New task" render={<Link to="/new" />} className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected">
-              <Icon name="compose" className="size-[17px]" />
+              <Icon name="compose" className="size-[17px] md:mx-[1.5px] md:size-[15px]" />
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="All tasks" render={<Link to="/board" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
-              <Icon name="list-checkbox" className="size-[17px] max-md:size-6" />
+              <Icon name="list-checkbox" className="size-[15px] max-md:size-6 md:mx-[1.5px]" />
               All tasks
             </SidebarMenuButton>
           </SidebarMenuItem>
           {/* On a phone, which has no rail: the Inbox among the places. */}
           <SidebarMenuItem className="max-md:order-first md:hidden">
             <SidebarMenuButton render={<Link to="/inbox" />} className="max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
-              <Icon name="inbox" className="size-[17px] max-md:size-6" />
+              <Icon name="inbox" className="size-[15px] max-md:size-6 md:mx-[1.5px]" />
               Inbox
             </SidebarMenuButton>
             {asks > 0 && <SidebarMenuBadge>{asks}</SidebarMenuBadge>}
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="Later" render={<Link to="/later" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
-              <Icon name="bookmark" className="size-[17px] max-md:size-6" />
+              <Icon name="bookmark" className="size-[15px] max-md:size-6 md:mx-[1.5px]" />
               Later
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="Scratchpads" render={<Link to="/pads" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
-              <Icon name="note-3" className="size-[17px] max-md:size-6" />
+              <Icon name="note-3" className="size-[15px] max-md:size-6 md:mx-[1.5px]" />
               Scratchpads
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="Loops" render={<Link to="/loops" />} className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold">
-              <Icon name="repeat" className="size-[17px] max-md:size-6" />
+              <Icon name="repeat" className="size-[15px] max-md:size-6 md:mx-[1.5px]" />
               Loops
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -247,7 +247,7 @@ export function Sidebar() {
           rows={sorted.filter((row) => !elsewhere(row))}
           sort={sort}
           setSort={setSort}
-          className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 max-md:before:-inset-3 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
+          className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2 max-md:before:-inset-3 md:top-1 md:right-[15px] md:size-6 md:rounded-md hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
         />
       </SidebarGroup>
       <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className={fills}>
@@ -333,7 +333,8 @@ export function LinkLine() {
 // What floats at the phone list's foot: a pill, 52 px, over the list.
 const afloat = "pointer-events-auto flex h-[52px] items-center rounded-full shadow-lg transition-[scale] duration-150 active:scale-[0.97]";
 
-// A lead and, shown, its workers, a row each on a branch from under its title. `holder`: the worker row that holds a
+// A lead and, shown, its workers, a row each on a branch from under its title, with no gap between them: the branch
+// runs unbroken. `holder`: the worker row that holds a
 // worker's worker open (it has no row of its own).
 type Hover = {
   enter: (e: PointerEvent<HTMLElement>, id: string) => void;
@@ -368,14 +369,15 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
   return (
     <SidebarMenuItem className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "hidden" : undefined}>
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
-        <div className="relative" {...on(lead.session)}>
+        {/* Its menu open: the row stays lit, as under the pointer. */}
+        <div className="group/row relative" {...on(lead.session)}>
           <SidebarMenuButton
             size="task"
             render={<Link to="/t/$id" params={{ id: lead.session }} />}
-            className={`data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
+            className={`group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
           >
             <Name name={lead.task} said={said(seen(lead.session))} />
-            {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 icons:hidden" />}
+            {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 md:w-[18px] icons:hidden" />}
             <StateIcon state={shownState(lead)} why={plain(why(lead))} />
           </SidebarMenuButton>
           {workers.length > 0 && (
@@ -385,16 +387,16 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
               aria-label={shown ? `Hide ${lead.task}'s workers` : `Show ${lead.task}'s workers`}
               title={shown ? "Hide its workers" : "Show its workers"}
               onClick={toggle}
-              className="right-[42px]"
+              className="right-[42px] md:right-[29px]"
             >
-              <Icon name="chevron-down" className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} />
+              <Icon name="chevron-down" className={`size-3 transition-transform duration-150 md:size-2.5 ${shown ? "" : "-rotate-90"}`} />
             </SidebarMenuAction>
           )}
         </div>
       </TaskRowMenu>
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
       {shown && workers.length > 0 && (
-        <SidebarMenu aria-label={`${lead.task}'s workers`} className="icons:hidden">
+        <SidebarMenu aria-label={`${lead.task}'s workers`} className="gap-0 icons:hidden">
           {workers.map((worker, n) => {
             const member = lead.team?.find((m) => m.session === worker.id);
             return (
