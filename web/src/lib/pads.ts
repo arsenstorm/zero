@@ -1,4 +1,4 @@
-const L_N = /[\p{L}\p{N}_-]/u;
+const WORD_CHAR = /[\p{L}\p{N}_-]/u;
 const HEADING_MARK = /^#{1,6} /u;
 const TRAILING_HASHES = /#+$/u;
 const DIGITS = /^\d+$/u;
@@ -41,7 +41,7 @@ export interface PadList {
 // A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
 export function slugOf(title: string) {
   return [...title.toLowerCase()]
-    .flatMap((c) => (c === " " ? ["-"] : L_N.test(c) ? [c] : []))
+    .flatMap((c) => (c === " " ? ["-"] : WORD_CHAR.test(c) ? [c] : []))
     .join("");
 }
 

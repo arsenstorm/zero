@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { JSONContent } from "@tiptap/core";
 import { docOf, manager, textOf } from "./padDoc";
 
-const A_B_A_X = /^a\n\nb\n\n\| A.*\n\n```\nx\n\n\n\ny_z\n```\n$/su;
+const ROUND_TRIP_DOC = /^a\n\nb\n\n\| A.*\n\n```\nx\n\n\n\ny_z\n```\n$/su;
 
 const hard = `Intro with snake_case_name and 2 * 3 * 4, a [ref link][r] and <kbd>K</kbd>.
 
@@ -95,7 +95,7 @@ test("what's written: no marks it doesn't need, empty paragraphs left out", () =
       ...table,
       { type: "codeBlock", content: [{ type: "text", text: "x\n\n\n\ny_z" }] },
     ])
-  ).toMatch(A_B_A_X);
+  ).toMatch(ROUND_TRIP_DOC);
 });
 
 test("HTML is kept to the letter, in a block that is written again too", () => {

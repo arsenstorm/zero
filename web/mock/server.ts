@@ -19,19 +19,19 @@ const MARKDOWN = /markdown/iu;
 const LONG_COMMAND = /long command/iu;
 const SLOW = /slow/iu;
 const ASK_ME = /ask me/iu;
-const A_F = /^[0-9a-f]{16}$/u;
+const HEX_16 = /^[0-9a-f]{16}$/u;
 const ZERO_PAD = /^zero:\/\/pad\//u;
 const PATH_SEPARATOR = /[/\\]/u;
 const WHITESPACE = /\s+/u;
 const LEADING_AT = /^@/u;
 const ZEROD = /^zerod-/u;
-const A_Z = /^[a-z0-9-]{1,64}$/u;
+const ID_SLUG = /^[a-z0-9-]{1,64}$/u;
 const FROM = /^<!-- from: /u;
 const USERS_YOU_ZERO = /^\/Users\/you\/Zero\/[^/]+$/u;
-const CAN_T_UNQUEUE = /can't unqueue/iu;
-const A_Z_A_Z = /^[a-z0-9]+(?<part>-[a-z0-9]+)*$/u;
+const CANT_UNQUEUE = /can't unqueue/iu;
+const KEBAB_ID = /^[a-z0-9]+(?<part>-[a-z0-9]+)*$/u;
 const SLASHES_AFTER_CHAR = /(?<kept>.)\/+$/u;
-const F_F = /[\u0000-\u001f\u007f]/u;
+const CONTROL_CHAR = /[\u0000-\u001f\u007f]/u;
 const PRINTF = /printf '(?<text>[^']*)'/u;
 const AFTER_NEWLINE = /(?<=\n)/u;
 const SLEEP = /sleep (?<seconds>\d+)/u;
@@ -1871,7 +1871,7 @@ function callerId(id: unknown, valid: boolean, taken: boolean) {
 // from it), then 4 more.
 const sessionIdOk = (id: unknown) => {
   const off = Number.parseInt(String(id).slice(0, 12), 16) - Date.now();
-  return A_F.test(String(id)) && off >= -86_400_000 && off <= 300_000;
+  return HEX_16.test(String(id)) && off >= -86_400_000 && off <= 300_000;
 };
 
 function start(r: Json, parent?: string) {
@@ -4199,7 +4199,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (r.new) {
       callerId(
         w.id,
-        A_Z.test(String(w.id)),
+        ID_SLUG.test(String(w.id)),
         workspaces.some((x) => x.id === w.id)
       );
     }
@@ -4470,7 +4470,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       throw new Error("It isn't queued: Zero sent it on already");
     }
     // The mock's own: a message saying "can't unqueue" is refused for another reason, to see the strip say it.
-    if (CAN_T_UNQUEUE.test(gone.text)) {
+    if (CANT_UNQUEUE.test(gone.text)) {
       throw new Error("its agent isn't answering");
     }
     s.queue = s.queue.filter((q: Json) => q !== gone);
@@ -4531,7 +4531,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   loop: (_ws, r) => loopOf(findLoop(r.name)),
   saveLoop: (_ws, r) => {
     const name = String(r.name ?? "");
-    if (!A_Z_A_Z.test(name) || name.length > 60) {
+    if (!KEBAB_ID.test(name) || name.length > 60) {
       throw new Error(`${name} isn't a loop's name`);
     }
     let l = mockLoops.find((x) => x.name === name);
@@ -4896,7 +4896,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
-    if (!typed || typed.length > 2048 || F_F.test(typed)) {
+    if (!typed || typed.length > 2048 || CONTROL_CHAR.test(typed)) {
       throw new Error(
         "That isn't a sign-in code: paste the one line the page shows"
       );

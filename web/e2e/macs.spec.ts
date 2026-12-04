@@ -12,7 +12,7 @@ const SPLIT_CODE = /^\d{3} \d{3}$/u;
 const HELLO_FROM_B = /Hello from B/u;
 const OFFLINE_SINCE = /^Offline since/u;
 const WATCH = /Watch/u;
-const SEND_ISN_T_OPEN = /send isn't open to this device: its level is Watch/u;
+const SEND_ISNT_OPEN = /send isn't open to this device: its level is Watch/u;
 
 test.skip(!process.env.MAC_A, "only with two zerods (macs.sh)");
 test.describe.configure({ mode: "serial" });
@@ -232,7 +232,7 @@ test("B links A at Watch: A reads B's task; its message is refused with zerod's 
   ).toBeVisible();
   await a.getByLabel("Message").fill("Not at Watch");
   await a.getByLabel("Message").press("Enter");
-  await expect(a.getByText(SEND_ISN_T_OPEN)).toBeVisible({ timeout: 20_000 });
+  await expect(a.getByText(SEND_ISNT_OPEN)).toBeVisible({ timeout: 20_000 });
 });
 
 test("through the relay, A's page adds no Mac, and says why", async ({

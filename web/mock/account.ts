@@ -8,7 +8,7 @@ import { fields, fromBase64, message, toBase64 } from "../src/lib/signing";
 const HTTPS_CONSOLE_WITHZERO_DEV = /^https:\/\/console\.withzero\.dev$/u;
 const HTTP_LOCALHOST_ZERO_LOCALHOST =
   /^http:\/\/(?<host>localhost|127\.0\.0\.1|zero\.localhost):\d{1,5}$/u;
-const A_F = /^[0-9a-f]{64}$/u;
+const HEX_64 = /^[0-9a-f]{64}$/u;
 const EMAIL = /^[^\s@]+@[^\s@]+$/u;
 
 type Json = Record<string, unknown>;
@@ -91,7 +91,7 @@ function origin(r: Json) {
 }
 
 const hex64 = (v: unknown, what: string) => {
-  if (typeof v !== "string" || !A_F.test(v)) {
+  if (typeof v !== "string" || !HEX_64.test(v)) {
     throw new Error(`${what} isn't 64 hex`);
   }
   return v;

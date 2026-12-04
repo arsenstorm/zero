@@ -6,7 +6,7 @@ import { browserName } from "../src/lib/browser-name";
 
 const HTTPS = /https?:\/\/\S+/u;
 const Z1_ID = /^Z1-/u;
-const DIDN_T_TAKE_THAT = /didn't take that Secret Key/u;
+const DIDNT_TAKE_THAT = /didn't take that Secret Key/u;
 const SPLIT_CODE = /^\d{3} \d{3}$/u;
 const REFUSED_THIS_BROWSER = /refused this browser/u;
 const TYPE_THE_CODE_THE = /Type the code the browser's page shows/u;
@@ -117,7 +117,7 @@ test("by the Secret Key: a wrong one is refused, the right one joins, and nothin
   const key = page.getByRole("textbox", { name: "Secret Key" });
   await key.fill("Z1-222222-22222-22222-22222-22222");
   await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(DIDN_T_TAKE_THAT, {
+  await expect(page.getByRole("alert")).toHaveText(DIDNT_TAKE_THAT, {
     timeout: 20_000,
   });
   await key.fill(secretKey);

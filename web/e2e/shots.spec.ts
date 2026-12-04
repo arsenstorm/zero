@@ -40,7 +40,7 @@ const API_AUTH = /\/api\/auth\/(?<path>.*)$/u;
 const HTTP_CONSOLE_TEST_ACCOUNT =
   /^http:\/\/console\.test\/account(?<section>#in)?$/u;
 const THIS_PAGE_S_CODE = /This page's code can read your Secret Key/u;
-const THAT_ISN_T_A = /That isn't a Secret Key/u;
+const THAT_ISNT_A = /That isn't a Secret Key/u;
 
 const mock = `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 
@@ -1261,7 +1261,7 @@ test("join", async ({ browser, baseURL }) => {
   const key = page.getByRole("textbox", { name: "Secret Key" });
   await key.fill("Z1-ABC");
   await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(THAT_ISN_T_A);
+  await expect(page.getByRole("alert")).toHaveText(THAT_ISNT_A);
   await key.fill("Z1-222222-22222-22222-22222-22222");
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(

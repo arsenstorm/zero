@@ -11,8 +11,8 @@ import {
   privateKeyOf,
 } from "./remote-link";
 
-const COULDN_T_KEEP_THE = /couldn't keep the key it joined with/u;
-const COULDN_T_KEEP = /couldn't keep/u;
+const COULDNT_KEEP_THE = /couldn't keep the key it joined with/u;
+const COULDNT_KEEP = /couldn't keep/u;
 const DATACLONEERROR_THE_KEY_CAN = /DataCloneError: the key can't be read/u;
 const EXPORTKEY_RAW_PUBLICKEY = /^exportKey\("raw", [\w.]*publicKey\)$/u;
 
@@ -62,7 +62,7 @@ test("a pairing the browser's storage gives back empty, with no error, isn't kep
       await made(),
       store(() => undefined)
     )
-  ).toMatch(COULDN_T_KEEP_THE);
+  ).toMatch(COULDNT_KEEP_THE);
 });
 
 test("a pairing read back as another, or with a key that no longer works, isn't kept", async () => {
@@ -72,13 +72,13 @@ test("a pairing read back as another, or with a key that no longer works, isn't 
       await made(),
       store(() => other)
     )
-  ).toMatch(COULDN_T_KEEP);
+  ).toMatch(COULDNT_KEEP);
   expect(
     await keep(
       await made(),
       store((kept) => ({ ...kept, privateKey: {} as CryptoKey }))
     )
-  ).toMatch(COULDN_T_KEEP);
+  ).toMatch(COULDNT_KEEP);
 });
 
 test("a read that fails says why", async () => {
@@ -262,7 +262,7 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
         wrap: { ...kept.wrap!, wrapped: bent.buffer },
       }))
     )
-  ).toMatch(COULDN_T_KEEP);
+  ).toMatch(COULDNT_KEEP);
 });
 
 test("a pairing kept the old way still reads, its key as it was", async () => {

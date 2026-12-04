@@ -5,14 +5,15 @@ import { from, type Part, parts, spoken, stamp, toolName } from "./words";
 import type { Ask, Item } from "./zero";
 
 const ZERO_ASKED = /\[zero: asked[^\]]*\]\s*$/u;
-const L_FF_FB_D = /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
+const RIGHT_TO_LEFT_START =
+  /^[^\p{L}]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/u;
 const ZERO_UNIT = / 0[sm]$/u;
 const TRAILING_FENCE = /```\n(?<code>[\s\S]*?)\n?```\s*$/u;
 const IT_FAILED_WITH_EXIT = /It FAILED with exit (?<code>-?\d+)/u;
 const LEADING_PUNCTUATION = /^[\s:,.]+/u;
 const LEADING_COLON = /^: /u;
 const ZERO_RUN_ASK_APPROVE = /\bzero (?<command>run|ask|approve)\b/u;
-const ASK_A_Z = /ask (?<ask>[a-z0-9]{6})/u;
+const ASK_ID_IN_TEXT = /ask (?<ask>[a-z0-9]{6})/u;
 const CD_PREFIX = /^cd\s+\S+\s*&&\s*/u;
 const HTTPS_PULL_ISSUES =
   /^https?:\/\/[^/]+\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/(?:pull|issues)\/(?<number>\d+)$/u;
@@ -136,7 +137,7 @@ const heldWords = (item: Item) =>
     : null;
 
 // Whether words run right to left, by their first strong letter (the Mac's Bidi.rightToLeft).
-export const rightToLeft = (text: string) => L_FF_FB_D.test(text);
+export const rightToLeft = (text: string) => RIGHT_TO_LEFT_START.test(text);
 
 // A step as one line, for the live turn's latest (the Mac's StepLine): what it is, on one line whatever its kind.
 // `strong`: its first words, drawn medium (a tool's name).
@@ -399,7 +400,7 @@ export function askOf(item: Item, own: Ask[]): Ask | null {
   if (kind.type !== "command" || !ZERO_RUN_ASK_APPROVE.test(kind.command)) {
     return null;
   }
-  const id = ASK_A_Z.exec(kind.output)?.[1];
+  const id = ASK_ID_IN_TEXT.exec(kind.output)?.[1];
   const named = id
     ? own.find((a) => a.id === id || a.id.startsWith(`${id}@`))
     : undefined;

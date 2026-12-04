@@ -1,4 +1,4 @@
-const EDG_E_A_IOS = /Edg(?<variant>e|A|iOS)?\//u;
+const EDGE = /Edg(?<variant>e|A|iOS)?\//u;
 const OPERA = /OPR\//u;
 const FIREFOX_FXIOS = /Firefox\/|FxiOS\//u;
 const CHROME_CRIOS = /Chrome\/|CriOS\//u;
@@ -13,7 +13,7 @@ const LINUX = /Linux/u;
 // What this browser is called in zerod's Devices: "Browser on System", from the user agent. No version and no other
 // detail, so the name says what it is and nothing that tells one person's browser from another's.
 export function browserName(agent: string): string {
-  const browser = EDG_E_A_IOS.test(agent)
+  const browser = EDGE.test(agent)
     ? "Edge"
     : OPERA.test(agent)
       ? "Opera"

@@ -5,11 +5,11 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
-const ASSETS_NEW_JS_SRC =
+const NEW_PAGE_CHUNK =
   /\/(?<chunk>assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/u;
 const NEW_PATH = /\/new$/u;
 const TASK_PATH = /\/t\//u;
-const ISN_T_RIGHT = /isn't right/u;
+const ISNT_RIGHT = /isn't right/u;
 const SECRET_KEY = /secret|key/iu;
 const YES = /Yes/u;
 const OF = / of /u;
@@ -29,7 +29,7 @@ const WAIT = /Wait/u;
 const S_WORKERS = /'s workers$/u;
 const SHOW_HIDE = /^(?<verb>Show|Hide) /u;
 const TRAILING_SLASH = /\/$/u;
-const AP_M_WORKER = /\d{1,2}:\d{2}(?<meridiem> [AP]M)? · 1 worker/u;
+const WORKER_TIME = /\d{1,2}:\d{2}(?<meridiem> [AP]M)? · 1 worker/u;
 const A_SLOW_REPLY_WORD = /A slow reply: word1/u;
 const PRINTF_OOPS = /printf 'oops/u;
 const TRY_THE_BROKEN_ONE = /Try the broken one|printf 'oops/u;
@@ -44,8 +44,8 @@ const SHIP_CHECK = /@ship-check/u;
 const NIGHTLY_SWEEP = /@nightly-sweep/u;
 const THE_END = /the end\./u;
 const ACCOUNT = /^Account/u;
-const M_OF_A_LONG = /^m1 of a long one$/u;
-const READ_THE_RELAY_S = /Read the relay's logs/u;
+const M1_LONG = /^m1 of a long one$/u;
+const READ_RELAY_LOGS = /Read the relay's logs/u;
 const ANSWER_THE_RELAY_QUESTION = /Answer the relay question/u;
 const LATER = /\/later$/u;
 const GONE_FROM_ANOTHER_WINDOW = /Gone from another window/u;
@@ -63,7 +63,7 @@ const TRY_AGAIN_FOR_A = /\. Try again for a new page and code\.$/u;
 const CLAUDE = /^Claude/u;
 const MORE_FOR = /^More for /u;
 const YOU_HOME_EXAMPLE = /^you@home\.example/u;
-const RESETS_IN_M = /^Resets in 4\dm$/u;
+const RESETS_IN_MINUTES = /^Resets in 4\dm$/u;
 const HOME = /^Home/u;
 const MYTHOS = /Mythos 5\.2/u;
 const SETTINGS_AGENTS = /\/settings\/agents$/u;
@@ -71,14 +71,14 @@ const ADVANCED = /^Advanced/u;
 const WORKSPACES_NEW = /\/workspaces\/new$/u;
 const LINEAR_EXAMPLE = /linear\.example/u;
 const MANIFEST_JSON = /manifest_json=/u;
-const ISN_T_ON_A = /isn't on a relay/u;
+const ISNT_ON_A = /isn't on a relay/u;
 const WORD_ON_WORD = /\S+ on \S+/u;
 const TURNS_BY_DAY = /^Turns by day: /u;
 const TURNS_SINCE_COUNTED_FROM = /turns? since|Counted from today/u;
 const TURNS_BY_DAY_TURNS = /^Turns by day: \d+ turns since /u;
 const TURNS_YOU_WORK_EXAMPLE =
   /^\d+ turns? · .+\n(?<line>.+\n)?you@work\.example: \d+/u;
-const H_USED_RESETS_WEEK =
+const USAGE_LINES =
   /^5 h · 31% used · resets .+\nWeek · 86% used · resets .+$/u;
 const ENDS_IN = /^Ends in [45]:\d\d$/u;
 const ON_THE_MACHINE_ITSELF = /on the machine itself/u;
@@ -101,8 +101,8 @@ const ITS_FILE_GOES_FILES =
 const ARCHIVED = /\/archived$/u;
 const NEWS_EXAMPLE = /^news\.example$/u;
 const CHROME_ON_THIS_MAC = /Chrome on this Mac.*Default/su;
-const CHROME_ON_M_DEFAULT = /Chrome on M1.*Default/su;
-const T_S = /\/t\/s-/u;
+const CHROME_ON_M1 = /Chrome on M1.*Default/su;
+const SESSION_TASK_PATH = /\/t\/s-/u;
 
 const mock = `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 
@@ -138,7 +138,7 @@ test.beforeAll(async ({ browser }) => {
       time: (await (await fetch(`${mock}/now`)).json()).now,
     });
   }
-  await page.route(ASSETS_NEW_JS_SRC, async (route) => {
+  await page.route(NEW_PAGE_CHUNK, async (route) => {
     await held;
     await route.continue();
   });
@@ -195,7 +195,7 @@ async function pairWithCode(tasks: Locator) {
   }
   await field.fill("000000");
   await page.getByRole("button", { name: "Pair" }).click();
-  await expect(page.getByRole("alert")).toContainText(ISN_T_RIGHT);
+  await expect(page.getByRole("alert")).toContainText(ISNT_RIGHT);
   await field.fill(code);
   await page.getByRole("button", { name: "Pair" }).click();
   await expect(tasks).toBeVisible();
@@ -1001,7 +1001,7 @@ test("archive a task and bring it back", async () => {
   const list = page.getByRole("list", { name: "Archived tasks" });
   const archived = list.getByRole("listitem").filter({ hasText: name }).first();
   // When it went, today's time (zerod's milliseconds read as such), and the worker that went with it.
-  await expect(archived).toContainText(AP_M_WORKER);
+  await expect(archived).toContainText(WORKER_TIME);
   await archived.getByRole("button", { name: `Unarchive ${name}` }).click();
   await expect(row).toBeVisible();
   await expect(fold).toBeVisible();
@@ -1823,7 +1823,7 @@ test("a long conversation's earlier messages load above, without a jump", async 
     page.getByRole("main").getByText("Fake reply to: m26 of a long one")
   ).toBeVisible();
   const first = page.locator("main .bg-bubble", {
-    hasText: M_OF_A_LONG,
+    hasText: M1_LONG,
   });
   await expect(first).toHaveCount(0);
 
@@ -1916,9 +1916,7 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   const tasks = page.getByRole("navigation", { name: "Tasks" });
   await tasks.getByRole("link", { name: "Later" }).click();
   const list = page.getByRole("list", { name: "Later" });
-  await expect(
-    list.getByRole("link", { name: READ_THE_RELAY_S })
-  ).toBeVisible();
+  await expect(list.getByRole("link", { name: READ_RELAY_LOGS })).toBeVisible();
   // Saved while the list is open: there with no reload.
   await save({ note: "Answer the relay question", asked: true });
   await expect(
@@ -1926,7 +1924,7 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   ).toBeVisible();
   await shot(page, "later");
 
-  await list.getByRole("link", { name: READ_THE_RELAY_S }).click();
+  await list.getByRole("link", { name: READ_RELAY_LOGS }).click();
   const item = page.getByRole("article", { name: "Read the relay's logs" });
   await expect(
     item.getByRole("heading", { name: "Read the relay's logs" })
@@ -1963,7 +1961,7 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   ).toHaveCSS("background-color", await fill("bg-red"));
   await asking.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page).toHaveURL(LATER);
-  await expect(list.getByRole("link", { name: READ_THE_RELAY_S })).toHaveCount(
+  await expect(list.getByRole("link", { name: READ_RELAY_LOGS })).toHaveCount(
     0
   );
   // One deleted elsewhere while it's open: said gone, not shown as it was.
@@ -2398,7 +2396,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   await expect(home.getByText("Last 5 hours")).toBeVisible();
   await expect(home.getByText("This week")).toBeVisible();
   await expect(home.getByText("100%", { exact: true })).toBeVisible();
-  await expect(home.getByText(RESETS_IN_M)).toBeVisible();
+  await expect(home.getByText(RESETS_IN_MINUTES)).toBeVisible();
   await opener.click();
   await expect(home.getByText("Last 5 hours")).toHaveCount(0);
 
@@ -2780,7 +2778,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   if (process.env.ZERO_URL) {
     // Started without --relay: hello says so, and Add is off from the start with zerod's words.
     await expect(add).toBeDisabled();
-    await expect(add).toHaveAttribute("title", ISN_T_ON_A);
+    await expect(add).toHaveAttribute("title", ISNT_ON_A);
     // Paired with its browser's name; renamed here, zerod keeps the new one and its devices event shows it.
     await expect(rows.first()).toContainText(WORD_ON_WORD);
     await rows.first().getByRole("button", { name: MORE_FOR }).click();
@@ -2876,7 +2874,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await add.click();
   await expect(page.getByRole("alert")).toContainText("isn't on a relay");
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAttribute("title", ISN_T_ON_A);
+  await expect(add).toHaveAttribute("title", ISNT_ON_A);
   // Known from hello at once: Add is off from the start, before any link is asked for.
   await page.reload();
   await expect(rows.first()).toContainText("This browser");
@@ -2941,7 +2939,7 @@ test("Settings › Accounts: activity and usage", async () => {
     .filter({ hasText: "you@work.example" });
   await expect(work.locator('span[title^="5 h"]')).toHaveAttribute(
     "title",
-    H_USED_RESETS_WEEK
+    USAGE_LINES
   );
   const home = page
     .locator('ul[aria-label="Claude Code accounts"] li')
@@ -3809,7 +3807,7 @@ test("a task's browser: the order, New task's choice", async () => {
     await page.getByRole("menuitem", { name: item }).click();
   };
   await menu("Chrome on M1", "Make default");
-  await expect(first).toContainText(CHROME_ON_M_DEFAULT);
+  await expect(first).toContainText(CHROME_ON_M1);
 
   // Moved down a place, the first connected one is the default again.
   await page.goto("/settings/browsers");
@@ -3823,7 +3821,7 @@ test("a task's browser: the order, New task's choice", async () => {
   await page.getByRole("option", { name: "Chrome on build box" }).click();
   await page.getByLabel("First message").fill("Open the dashboard");
   await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(T_S);
+  await expect(page).toHaveURL(SESSION_TASK_PATH);
 });
 
 // The task page's browser strip (job 5): while a browser drives the task (the mock's switch: Chrome on this Mac drives

@@ -1,5 +1,5 @@
 const LEADING_COLONS = /^[: ]+/u;
-const L_N = /[^\p{L}\p{N}-]+/u;
+const NOT_WORD_CHARS = /[^\p{L}\p{N}-]+/u;
 const GITHUB_COM_PULL =
   /github\.com\/[\w.-]+\/(?<repo>[\w.-]+)\/pull\/(?<number>\d+)/u;
 const HTTPS = /^https?:\/\//u;
@@ -142,7 +142,7 @@ function about(f: Followed, ticket: string) {
   if (source(f) !== "github") {
     return false;
   }
-  return (f.name || f.summary).split(L_N).includes(ticket);
+  return (f.name || f.summary).split(NOT_WORD_CHARS).includes(ticket);
 }
 
 // A GitHub pull request as "repo#123", another link without its scheme, words as they are.

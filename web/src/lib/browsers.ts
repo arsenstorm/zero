@@ -1,6 +1,6 @@
 import type { Device } from "./settings";
 
-const A_Z_A_Z = /^[a-z][a-z0-9+.-]*:\/\//u;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//u;
 const WILDCARD_HOST = /^\*\./u;
 const PATH_END = /[/?#]/u;
 const HOST_PORT = /^[^\s:@]+(?<port>:\d+)?$/u;
@@ -58,7 +58,7 @@ export function siteOf(typed: string): string | null {
   const site = typed
     .trim()
     .toLowerCase()
-    .replace(A_Z_A_Z, "")
+    .replace(URL_SCHEME, "")
     .replace(WILDCARD_HOST, "")
     .split(PATH_END)[0];
   return HOST_PORT.test(site) ? site : null;

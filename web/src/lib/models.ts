@@ -3,7 +3,7 @@
 import type { Provider } from "./zero";
 
 const WORD_BREAKS = /[-_\s]+/u;
-const A_Z = /^[a-z]{1,3}$/u;
+const SHORT_LOWER = /^[a-z]{1,3}$/u;
 const LOWER_WORD = /^[a-z]+$/u;
 const LEADING_DIGIT = /^\d/u;
 const UPPER_WORD = /^[A-Z]+$/u;
@@ -201,7 +201,7 @@ export function guessName(id: string) {
     .reduce((name, part, i) => {
       // A short first word is a family's initials (gpt, glm), and its version hangs on it by a hyphen.
       const word =
-        i === 0 && A_Z.test(part)
+        i === 0 && SHORT_LOWER.test(part)
           ? part.toUpperCase()
           : LOWER_WORD.test(part)
             ? capital(part)

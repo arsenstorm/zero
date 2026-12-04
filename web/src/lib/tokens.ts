@@ -1,6 +1,5 @@
-const IMAGE_PNG_JPEG_GIF =
-  /^image\/(?<type>png|jpeg|gif|webp|heic|heif|tiff)$/u;
-const A_F = /^[0-9a-f]{8}-/u;
+const PICTURE_TYPE = /^image\/(?<type>png|jpeg|gif|webp|heic|heif|tiff)$/u;
+const UUID_START = /^[0-9a-f]{8}-/u;
 
 // "[Image #n]" in a message (the Mac's ImageToken): what attaching an image leaves in the words at the caret, so a
 // sentence can name its image. zerod puts image n (counting from 1) right after its token (images.rs). A video's
@@ -11,7 +10,7 @@ export type Kind = "Image" | "Video" | "File";
 // An image only of the types zerod inlines, by its file's extension (a HEIC, HEIF or TIFF made a JPEG first); an SVG
 // goes as a file.
 export const kindOf = (type: string): Kind =>
-  IMAGE_PNG_JPEG_GIF.test(type)
+  PICTURE_TYPE.test(type)
     ? "Image"
     : type.startsWith("video/")
       ? "Video"
@@ -20,7 +19,7 @@ export const kindOf = (type: string): Kind =>
 // A file kept on the Mac, known by its path alone (a draft's, one given back): its name without the characters zerod
 // puts before it (device_ops.rs kept_upload), and a type its extension gives.
 export const nameOf = (path: string) =>
-  (path.split("/").pop() ?? "").replace(A_F, "") || "file";
+  (path.split("/").pop() ?? "").replace(UUID_START, "") || "file";
 export function typeOf(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (["png", "jpeg", "gif", "webp", "heic", "heif", "tiff"].includes(ext)) {

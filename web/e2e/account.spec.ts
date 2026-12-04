@@ -3,15 +3,15 @@ import { expect, type Page, test } from "@playwright/test";
 const HTTPS = /https?:\/\/\S+/u;
 const SETTINGS_ACCOUNT = /\/settings\/account$/u;
 const ACCOUNT_VERIFY = /\/account#verify=/u;
-const Z_A_HJ_NP =
+const SECRET_KEY =
   /^Z1-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 const THIS_PAGE_S_CODE = /This page's code can read your Secret Key/u;
-const BUILD_A_F = /build [0-9a-f]{7,}/u;
-const ZB_A_HJ_NP =
+const BUILD_HASH = /build [0-9a-f]{7,}/u;
+const BACKUP_CODE =
   /^ZB-[2-9A-HJ-NP-TV-Z]{6}(?<group>-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
 const ZB_ID = /^ZB-/u;
 const ALLOW_THIS_IN_ZERO = /Allow this in Zero on the machine itself\./u;
-const IT_WASN_T_ALLOWED = /It wasn't allowed on the machine\./u;
+const IT_WASNT_ALLOWED = /It wasn't allowed on the machine\./u;
 const Z1_ID = /^Z1-/u;
 const ZERO_ACCOUNT_NOT_SIGNED = /Zero account|Not signed in/u;
 
@@ -222,11 +222,11 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   );
   await add.click();
   const shown = account().getByLabel("Secret Key");
-  await expect(shown).toHaveText(Z_A_HJ_NP);
+  await expect(shown).toHaveText(SECRET_KEY);
   const key = (await shown.textContent())!;
   expect(attaches).toHaveLength(1);
   await shots("secret-key");
-  await expect(account().getByText(THIS_PAGE_S_CODE)).toContainText(BUILD_A_F);
+  await expect(account().getByText(THIS_PAGE_S_CODE)).toContainText(BUILD_HASH);
   // Nothing to type back: "I kept it" waits until the kit is saved (or printed, or the key copied).
   await expect(
     account().getByRole("button", { name: "I kept it" })
@@ -257,7 +257,7 @@ test("then a passkey; the first shows the backup code once", async () => {
     .getByRole("button", { name: "Add passkey or security key" })
     .click();
   const shown = account().getByLabel("Backup code");
-  await expect(shown).toHaveText(ZB_A_HJ_NP);
+  await expect(shown).toHaveText(BACKUP_CODE);
   backupCode = (await shown.textContent())!;
   await shots("backup-code");
   await expect(
@@ -354,7 +354,7 @@ test("a new Secret Key: the Mac must allow it, and it can't be dropped", async (
   await expect(line.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   await shots("new-key-waiting");
   await onMac("refuse");
-  await expect(line).toHaveText(IT_WASN_T_ALLOWED);
+  await expect(line).toHaveText(IT_WASNT_ALLOWED);
   await shots("allow-refused");
   await line.getByRole("button", { name: "Try again" }).click();
   await onMac("allow");

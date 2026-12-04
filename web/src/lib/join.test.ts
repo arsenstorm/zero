@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { joinByAsk, joinByKey, WAIT } from "./join";
 import { makeSecretKey } from "./secret-key";
 
-const DIDN_T_ANSWER = /didn't answer/u;
-const WOULDN_T_LINK_TO = /wouldn't link to that machine/u;
-const CHECK_THIS_DEVICE_S = /check this device's connection/u;
+const DIDNT_ANSWER = /didn't answer/u;
+const WOULDNT_LINK_TO = /wouldn't link to that machine/u;
+const CHECK_CONNECTION = /check this device's connection/u;
 const CANCEL_ABORT = /Cancel|abort/iu;
-const ISN_T_THE_ONE = /isn't the one your account lists/u;
+const ISNT_THE_ONE = /isn't the one your account lists/u;
 
 // A relay that takes the socket and then says nothing (a machine stuck, a stalled link): the join ends saying so, never
 // "Joining…" for good.
@@ -46,7 +46,7 @@ test("a join no machine answers ends with why, so it can be tried again", async 
   };
   try {
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
-      DIDN_T_ANSWER
+      DIDNT_ANSWER
     );
   } finally {
     globalThis.WebSocket = real;
@@ -107,12 +107,12 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
       return new Response(null);
     });
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
-      WOULDN_T_LINK_TO
+      WOULDNT_LINK_TO
     );
     expect(asked).toEqual(["https://relay.example/status"]);
     stub(() => Promise.reject(new TypeError("Failed to fetch")));
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
-      CHECK_THIS_DEVICE_S
+      CHECK_CONNECTION
     );
   } finally {
     Object.assign(globalThis, { WebSocket: real.socket, fetch: real.fetch });
@@ -196,7 +196,7 @@ test("a machine listed with a key that is no key ends at once, saying so", async
         },
         makeSecretKey()
       )
-    ).rejects.toThrow(ISN_T_THE_ONE);
+    ).rejects.toThrow(ISNT_THE_ONE);
     expect(Date.now() - began).toBeLessThan(250);
   } finally {
     globalThis.WebSocket = real;
