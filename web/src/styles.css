@@ -487,14 +487,6 @@ textarea {
 
 /* A pad's skeleton waits 150 ms before it shows: a pad is most often read sooner, and bones in a sample's shape for a
    frame or two read as the text jumping. */
-/* A workspace's tile while its list loads: the skeleton's own fill, not the workspace's colour. */
-[skullet-loading] [data-tile] {
-  background: none !important;
-}
-[skullet-loading] [data-tile] > * {
-  visibility: hidden;
-}
-
 .pad-wait [skullet-loading] {
   animation: pad-wait 150ms step-end;
 }

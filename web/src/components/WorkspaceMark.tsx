@@ -1,3 +1,4 @@
+import { SkeletonBox } from "skullet/react";
 import type { Workspace } from "../lib/zero";
 import { Logo } from "./Logo";
 import { Icon, isIcon } from "./ui/icon";
@@ -106,9 +107,6 @@ export function WorkspaceMark({
           ? "text-white"
           : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
       }`}
-      data-tile=""
-      // Loading, the tile is one bone like the others: no colour, no glyph's box in it (styles.css).
-      skullet-block=""
       style={tint ? { backgroundColor: tint } : undefined}
     >
       {tint ? (
@@ -125,3 +123,7 @@ export function WorkspaceMark({
     </span>
   );
 }
+// Loading, the tile is one bone like the others: no colour, no glyph's box in it.
+WorkspaceMark.Skeleton = () => (
+  <SkeletonBox height={30} radius={8} width={30} />
+);

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { together } from "skullet";
-import { SkulletProvider } from "skullet/react";
+import { SkeletonBox, SkulletProvider } from "skullet/react";
 import {
   type ActivityAnswer,
   activityOf,
@@ -127,7 +127,7 @@ function Graph({
             </span>
           ))}
         </div>
-        {/* Elements, not a drawing: Skullet draws one block for a drawing, and a block for each cell marked for it. */}
+        {/* Elements, not a drawing: Skullet draws one block for a drawing, and a block for each day (Day.Skeleton). */}
         <SkulletProvider reveal={shown}>
           <Skeleton
             data={held ? null : answer}
@@ -146,10 +146,9 @@ function Graph({
                     >
                       {col.map((day) =>
                         day > today ? null : (
-                          <span
-                            className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-ink/35 ring-1 ring-inset" : ""}`}
+                          <Day
+                            className={`${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-ink/35 ring-1 ring-inset" : ""}`}
                             key={dayKey(day)}
-                            skullet-block=""
                             title={tip(activity, day)}
                           />
                         )
@@ -165,6 +164,12 @@ function Graph({
     </div>
   );
 }
+
+// A day's square in the graph: loading, one block of its size.
+function Day({ className, title }: { className: string; title: string }) {
+  return <span className={`size-3 rounded-[3px] ${className}`} title={title} />;
+}
+Day.Skeleton = () => <SkeletonBox height={12} radius={3} width={12} />;
 
 // An account's usage in its row, left of •••: its rings (the rail's), its figures in words on hover. Nothing for an
 // account with nothing to show yet, in a slot that keeps its place.
