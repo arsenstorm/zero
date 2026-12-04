@@ -4,6 +4,7 @@ import { machineName, onMac, useMacNames } from "../lib/network";
 import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./OnMac";
+import { LinkLine } from "./Sidebar";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { TaskLinkMenu } from "./TaskMenu";
@@ -48,6 +49,7 @@ export function InboxSidebar() {
     <Sidebar collapsible="icon" render={<nav aria-label="Inbox" />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Inbox</h1>
+        <LinkLine />
       </SidebarHeader>
       <SidebarGroup>
         <SidebarMenu>

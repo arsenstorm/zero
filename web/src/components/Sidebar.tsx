@@ -66,9 +66,6 @@ export function Sidebar() {
   const tasks = useZero((s) => s.tasks);
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
-  const status = useZero((s) => s.status);
-  const lost = useZero(linkLost);
-  const join = useZero(joinAgain);
   const read = useRead();
   const asks = useInboxCount();
   const devices = useMacNames();
@@ -194,24 +191,7 @@ export function Sidebar() {
             </DropdownMenu>
           )}
         </Skeleton>
-        {lost ? (
-          <span className="ml-auto flex items-center gap-1 text-[13px] text-muted">
-            Can't reach your machine ·
-            <button type="button" onClick={() => zero.retryNow()} className="font-medium text-ink">
-              Retry
-            </button>
-            {join && (
-              <>
-                ·
-                <Link to="/account" className="font-medium text-ink">
-                  Join again
-                </Link>
-              </>
-            )}
-          </span>
-        ) : (
-          status === "offline" && <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>
-        )}
+        <LinkLine />
       </SidebarHeader>
       <SidebarGroup>
         <SidebarMenu>
@@ -318,6 +298,32 @@ export function Sidebar() {
       </div>
       {peek && peeked && <Peek seen={peeked} top={peek.top} />}
     </Column>
+  );
+}
+
+// The link to the machine, at the end of a sidebar's header while it is down: Reconnecting… for a blip; past that,
+// that it can't be reached, with Retry (and Join again on the console). On one line, short, so the header's name keeps
+// its room; the whole of it on hover.
+export function LinkLine() {
+  const status = useZero((s) => s.status);
+  const lost = useZero(linkLost);
+  const join = useZero(joinAgain);
+  if (!lost) return status === "offline" ? <span className="ml-auto shrink-0 text-[13px] whitespace-nowrap text-muted icons:hidden">Reconnecting…</span> : null;
+  return (
+    <span role="status" title="Can't reach your machine" className="ml-auto flex shrink-0 items-center gap-1 text-[13px] whitespace-nowrap text-muted icons:hidden">
+      Can't reach ·
+      <button type="button" onClick={() => zero.retryNow()} className="font-medium text-ink">
+        Retry
+      </button>
+      {join && (
+        <>
+          ·
+          <Link to="/account" className="font-medium text-ink">
+            Join again
+          </Link>
+        </>
+      )}
+    </span>
   );
 }
 
