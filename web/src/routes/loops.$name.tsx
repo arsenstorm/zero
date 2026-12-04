@@ -1,5 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { copyName } from "../components/Loops";
 import { PhoneBar } from "../components/PhoneBar";
 import { StatePill } from "../components/StateIcon";
@@ -46,9 +52,13 @@ function LoopView({ name }: { name: string }) {
   const typed = useRef({ description: "", text: "" });
   const writing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const unsaved = () =>
-    typed.current.description !== saved.current.description ||
-    typed.current.text !== saved.current.text;
+  // Reads only refs: one function for the page's life.
+  const unsaved = useCallback(
+    () =>
+      typed.current.description !== saved.current.description ||
+      typed.current.text !== saved.current.text,
+    []
+  );
 
   const took = (got: Loop) => {
     saved.current = { description: got.description, text: got.body };
@@ -62,7 +72,7 @@ function LoopView({ name }: { name: string }) {
     if (loop?.workspace && loop.workspace !== zero.state.workspace) {
       zero.showWorkspace(loop.workspace);
     }
-  }, [loop?.name, loop?.workspace]);
+  }, [loop?.workspace]);
 
   // Read on the first "ready", again on each `loops` event and after a reconnect. Its fields are taken only when
   // nothing here is unsaved and they say something else than what's typed: zerod trims a description, and taking its
@@ -83,19 +93,23 @@ function LoopView({ name }: { name: string }) {
       (e) => setMissing(errorText(e))
     );
   const loaded = useRef(false);
-  useEffect(() => {
-    if (status !== "ready") {
-      return;
-    }
+  // Connected: read, and what waits written. Run as the link comes back, with what this page holds then.
+  const connected = useEffectEvent(() => {
     read();
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
     if (loaded.current && unsaved()) {
       write();
     }
+  });
+  useEffect(() => {
+    if (status === "ready") {
+      connected();
+    }
   }, [status]);
+  const changed = useEffectEvent(read);
   useEffect(() => {
     if (seen && loaded.current) {
-      read();
+      changed();
     }
   }, [seen]);
 
@@ -149,7 +163,7 @@ function LoopView({ name }: { name: string }) {
       removeEventListener("pagehide", flush);
       return flush();
     };
-  }, [name]);
+  }, [name, unsaved]);
 
   if (missing && !loop) {
     return (

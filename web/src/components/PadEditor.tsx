@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Extension, InputRule } from "@tiptap/core";
 import { TaskItem } from "@tiptap/extension-list";
 import type { Node as DocNode } from "@tiptap/pm/model";
-import { Plugin } from "@tiptap/pm/state";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
   type Editor,
@@ -16,7 +16,13 @@ import {
   ReactNodeViewRenderer,
   useEditor,
 } from "@tiptap/react";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { linkOf, openTab } from "../lib/links";
 import { docOf, PadImage, padNodes, textOf } from "../lib/padDoc";
 import { address, mention, slugOf } from "../lib/pads";
@@ -56,10 +62,17 @@ function PictureView({ node }: NodeViewProps) {
   );
 }
 
+// What it's drawn with beside the text: the folded title, and the loops' names (none until read).
+interface Beside {
+  folded: string;
+  loops?: { name: string }[];
+}
+const besideKey = new PluginKey<Beside>("padBeside");
+
 // What the text shows that isn't written in it: a heading's anchor (as pads.rs numbers them, after the folded title's),
 // a code block's language, a bare pad address as a link, a loop's @name as a token, and the empty pad's prompt.
 // ponytail: found again over the whole text at every key; kept per block if a long pad types slowly.
-function shown(doc: DocNode, folded: string) {
+function shown(doc: DocNode, { folded, loops }: Beside) {
   const found: Decoration[] = [];
   const slugs = folded ? [slugOf(folded)] : [];
   doc.descendants((node, pos, parent) => {
@@ -95,7 +108,7 @@ function shown(doc: DocNode, folded: string) {
       );
     }
     for (const m of node.text.matchAll(new RegExp(mention, "gu"))) {
-      if (zero.state.loops?.some((l) => l.name === m[0].slice(1))) {
+      if (loops?.some((l) => l.name === m[0].slice(1))) {
         found.push(
           Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
             class: "font-medium text-token",
@@ -192,9 +205,19 @@ export default function PadEditor(props: PadEditorProps) {
           ];
         },
         addProseMirrorPlugins: () => [
-          new Plugin({
+          new Plugin<Beside>({
+            key: besideKey,
+            // Given again by the page as either changes (a transaction that carries them).
+            state: {
+              init: () => ({
+                folded: on.current.folded,
+                loops: zero.state.loops,
+              }),
+              apply: (tr, was) => tr.getMeta(besideKey) ?? was,
+            },
             props: {
-              decorations: (state) => shown(state.doc, on.current.folded),
+              decorations: (state) =>
+                shown(state.doc, besideKey.getState(state) ?? { folded: "" }),
             },
           }),
         ],
@@ -323,14 +346,23 @@ export default function PadEditor(props: PadEditorProps) {
   // The loops' names, for the @names in the text: asked for once if the text has one, drawn as they come.
   const loops = useZero((s) => s.loops);
   const live = useZero((s) => s.status === "ready");
-  useEffect(() => {
-    if (live && !zero.state.loops && mention.test(text)) {
+  // The text as it is once connected: a name typed later doesn't ask again.
+  const askLoops = useEffectEvent(() => {
+    if (!zero.state.loops && mention.test(text)) {
       zero.loopsList().catch(() => undefined);
     }
-  }, [live]);
+  });
   useEffect(() => {
-    editor?.view.dispatch(editor.state.tr);
-  }, [loops, props.folded, editor]);
+    if (live) {
+      askLoops();
+    }
+  }, [live]);
+  const { folded } = props;
+  useEffect(() => {
+    editor?.view.dispatch(
+      editor.state.tr.setMeta(besideKey, { folded, loops } satisfies Beside)
+    );
+  }, [loops, folded, editor]);
 
   return <EditorContent editor={editor} />;
 }

@@ -10,6 +10,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -124,10 +125,8 @@ function PadView({ id }: { id: string }) {
       (e: Error) => setProblem(`Zero couldn't put it back: ${e.message}`)
     );
 
-  useEffect(() => {
-    if (status !== "ready") {
-      return;
-    }
+  // Connected: read, and what waits written. Run as the link comes back, with what this page holds then.
+  const connected = useEffectEvent(() => {
     read().then(
       // Not over a write since, nor over what's typed on the hover's copy.
       (got) =>
@@ -149,6 +148,11 @@ function PadView({ id }: { id: string }) {
     if (revision.current && typed.current !== saved.current) {
       write();
     }
+  });
+  useEffect(() => {
+    if (status === "ready") {
+      connected();
+    }
   }, [status]);
 
   // Changed elsewhere (a `pads` event, or a file changed outside Zero, read every 30 s while the page is shown, as the
@@ -161,10 +165,7 @@ function PadView({ id }: { id: string }) {
     );
     return () => clearInterval(again);
   }, []);
-  useEffect(() => {
-    if (!((seen || polled) && revision.current) || writing.current) {
-      return;
-    }
+  const changed = useEffectEvent(() =>
     read().then(
       (got) => {
         if (
@@ -190,7 +191,12 @@ function PadView({ id }: { id: string }) {
           // The trash unread: the page says the pad is missing all the same.
         }
       }
-    );
+    )
+  );
+  useEffect(() => {
+    if ((seen || polled) && revision.current && !writing.current) {
+      changed();
+    }
   }, [seen, polled]);
 
   async function write(force = false) {
@@ -298,8 +304,9 @@ function PadView({ id }: { id: string }) {
   // A section's link: its heading at the top once the text is drawn, flashed, as the Mac's. Once per link (not again
   // on a write).
   const jumped = useRef("");
+  const drawn = !!pad;
   useEffect(() => {
-    if (!(hash && pad) || jumped.current === hash) {
+    if (!(hash && drawn) || jumped.current === hash) {
       return;
     }
     jumped.current = hash;
@@ -311,7 +318,7 @@ function PadView({ id }: { id: string }) {
       { backgroundColor: ["var(--selected)", "transparent"] },
       { duration: 1200, easing: "ease-out" }
     );
-  }, [hash, pad?.revision, !!editor]);
+  }, [hash, drawn]);
 
   // A new pad opens to be written in.
   const fresh = useRef(takeWriteNext(id));

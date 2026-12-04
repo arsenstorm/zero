@@ -178,9 +178,6 @@ function App() {
   }, []);
   // The focus fallen off the page (the button that opened a dialog went with its page, a row was deleted): Tab goes on
   // from the page, not from the rail again. As a page comes, and as a dialog or a menu is taken out of the document.
-  const path = useRouterState({
-    select: (s) => s.resolvedLocation?.pathname ?? s.location.pathname,
-  });
   // Only once something on the page has had the focus: a page just loaded starts at its first stop, the skip link.
   const held = useRef(false);
   useEffect(() => {
@@ -193,16 +190,22 @@ function App() {
   useEffect(() => {
     const land = () =>
       setTimeout(() => held.current && focusFell(document) && toPage(), 100);
-    const timer = land();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const came = router.subscribe("onResolved", (e) => {
+      if (e.pathChanged) {
+        timer = land();
+      }
+    });
     const closed = new MutationObserver(
       (changes) => changes.some((c) => c.removedNodes.length) && land()
     );
     closed.observe(document.body, { childList: true });
     return () => {
       clearTimeout(timer);
+      came();
       return closed.disconnect();
     };
-  }, [path]);
+  }, [router]);
   if (!mounted) {
     return null;
   }
