@@ -699,7 +699,7 @@ async fn a_mac_that_sent_its_days_budget_through_the_relay_streams_no_more_that_
 }
 
 // Fakes an older Zero by B keeping A as a phone, which the standalone never serves.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_mac_that_doesnt_say_it_honours_cap_is_never_forwarded_to() {
     let (a, b) = (mac("federation-36").await, mac("federation-37").await);
@@ -784,7 +784,7 @@ async fn a_download_from_the_other_mac_never_limits_its_tasks() {
 
 /// A task's folder reads go to another Mac (FORWARD) for the standalone, but a Mac of Zero's own reads none of a task's
 /// folder for another: refused there as for any device (devices::FILES, isolated builds only).
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_tasks_files_asked_from_another_mac_are_refused_on_zero() {
     let (a, b, _plug, _, theirs) = steered("federation-files").await;

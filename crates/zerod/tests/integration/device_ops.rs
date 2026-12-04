@@ -2,7 +2,7 @@
 //! the Mac's name and folders. No app is attached in these tests.
 // Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
-#![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
+#![cfg_attr(feature = "standalone", allow(unused_imports, dead_code))]
 
 use std::path::{Path, PathBuf};
 
@@ -92,7 +92,7 @@ async fn only_images_and_videos_under_zero_and_the_tasks_folders_are_read() {
 }
 
 // A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn the_macs_name_and_folders_come_from_zerod() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-3", "watch").await;
@@ -208,7 +208,7 @@ async fn the_apps_state_is_the_apps_to_tell() {
 }
 
 // A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_phone_has_the_apps_state_with_the_app_closed_and_after_a_restart() {
     let (zero, socket, mut device, relay) = mac_and_phone("device-ops-7", "work").await;
@@ -229,7 +229,7 @@ async fn a_phone_has_the_apps_state_with_the_app_closed_and_after_a_restart() {
 }
 
 // A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_phone_lists_the_mcp_servers_without_their_values() {
     let (_zero, socket, mut device, _relay) = mac_and_phone("device-ops-8", "owner").await;

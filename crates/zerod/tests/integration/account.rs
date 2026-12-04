@@ -2,7 +2,7 @@
 //! account, and the Secret Key's public half kept with its endorsement. Only a paired browser asks them, on the
 //! loopback bridge or over the relay; never an agent, never the local socket. A sign-in method's change is the
 //! website's: this Mac signs none (standalone.rs, this_mac_signs_no_change_of_a_sign_in_method).
-#![cfg(feature = "beta")]
+#![cfg(feature = "standalone")]
 
 use std::sync::Arc;
 

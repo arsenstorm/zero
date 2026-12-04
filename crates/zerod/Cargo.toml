@@ -11,7 +11,7 @@ description = "Zero's daemon: runs agent sessions and keeps them, whether or not
 dev = []
 # The standalone: the zerod that is Zero since the cut, on ~/.zero, serving the web UI (own.rs, web.rs). Built only
 # into build-beta/ (make beta). Never in one of the Mac app's releases.
-beta = []
+standalone = []
 
 [dependencies]
 libc = "0.2"

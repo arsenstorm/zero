@@ -12,7 +12,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let mut files = vec![];
     // Only a standalone build watches web/dist: any other never rebuilds for the UI.
-    if std::env::var_os("CARGO_FEATURE_BETA").is_some() {
+    if std::env::var_os("CARGO_FEATURE_STANDALONE").is_some() {
         println!("cargo:rerun-if-changed={}", dist.display());
         // A standalone with no pages serves nothing: one built for running (release, `make beta`) is refused. A
         // check's (debug) is told, as its tests and `--web DIR` runs don't need them.
@@ -51,7 +51,7 @@ fn extension() {
     println!("cargo:rerun-if-env-changed=ZERO_EXTENSION_ZIP");
     let zip = std::env::var_os("ZERO_EXTENSION_ZIP").map(PathBuf::from).unwrap_or_else(|| root.join("build-beta/chrome.zip"));
     println!("cargo:rerun-if-changed={}", zip.display());
-    let embedded = match (std::env::var_os("CARGO_FEATURE_BETA").is_some(), zip.canonicalize()) {
+    let embedded = match (std::env::var_os("CARGO_FEATURE_STANDALONE").is_some(), zip.canonicalize()) {
         (true, Ok(zip)) => format!("Some(include_bytes!({zip:?}))"),
         _ => "None".into(),
     };

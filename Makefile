@@ -129,14 +129,14 @@ BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
 beta:
 	cd web && bun run build
 	bash apps/chrome-beta/build.sh
-	$(BETA_CARGO) build --release -p zerod -p zero --features zerod/beta
+	$(BETA_CARGO) build --release -p zerod -p zero --features zerod/standalone
 	cp build-beta/cargo/release/zerod build-beta/zero-beta
 	mkdir -p build-beta/bin
 	cp build-beta/cargo/release/zero build-beta/bin/
 
 # A terminal's default of 256 open files is too few for the suite's daemons (each test starts one).
 beta-test:
-	ulimit -n 10240 2>/dev/null; $(BETA_CARGO) test -p zerod --features beta
+	ulimit -n 10240 2>/dev/null; $(BETA_CARGO) test -p zerod --features standalone
 
 # The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*.
 extension-test:

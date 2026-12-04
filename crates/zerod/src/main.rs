@@ -46,7 +46,7 @@ async fn main() {
     let zero = zerod::own::zero_home();
     let mut args = std::env::args().skip(1).peekable();
     // `zerod serve [--port N] [--web DIR] [--fake-agent]`: the web UI and its bridge too (web.rs).
-    let serve = zerod::own::ON && args.next_if_eq("serve").is_some();
+    let serve = zerod::own::STANDALONE && args.next_if_eq("serve").is_some();
     // `zerod mcp`: the MCP server on stdio, for an agent, talking to the running zerod.
     let mcp = args.next_if_eq("mcp").is_some();
     // Started by Chrome as Zero for Chrome's native host (its origin first, then Chrome's own arguments), or by Firefox
@@ -106,7 +106,7 @@ async fn main() {
         }
     }
     // The standalone's Claude agents call the `zero` built from source in `bin` beside it (own::agent_env).
-    if zerod::own::ON {
+    if zerod::own::STANDALONE {
         // Beside its own file, not a link's (macOS names the program by the path it was started as).
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize());
         let bin = exe.ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
@@ -270,14 +270,14 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let (home, beside) = (&args.home, &args.beside);
     let (vault, mesh) = zerod::vault::for_home(home, own);
     // The standalone joins no network tonight: no mesh node, no relay.
-    let mesh = Arc::new(if zerod::own::ON { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
+    let mesh = Arc::new(if zerod::own::STANDALONE { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
-    if cfg!(feature = "dev") && !zerod::own::ON {
+    if cfg!(feature = "dev") && !zerod::own::STANDALONE {
         zerod::mesh::links::dev_relay(home, &integrations);
     }
     // The standalone has no app: the user acts through the browser (a device, web.rs), and nothing on its socket is them.
-    let peers: zerod::server::Peers = match (zerod::own::ON, own) {
+    let peers: zerod::server::Peers = match (zerod::own::STANDALONE, own) {
         (true, _) => Arc::new(|_| false),
         (false, true) => Arc::new(zerod::peer::is_zero_app),
         (false, false) => Arc::new(|_| true),
@@ -290,7 +290,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let browsers = open_browsers(home);
     browsers.follow(daemon.clone(), inbox.clone());
     // Who on its socket may attach as a browser (browser::gate_for), and in the standalone each task kept on its browser.
-    zerod::browser::set_up(&browsers, zerod::own::ON, own, &integrations);
+    zerod::browser::set_up(&browsers, zerod::own::STANDALONE, own, &integrations);
     let places = Arc::new(zerod::board::Places::default());
     tokio::spawn(places.clone().follow(home.clone()));
     let zerod = zerod::server::Zerod {
@@ -358,7 +358,7 @@ impl Args {
                 ("--relay", Some(value), Some(web)) => web.relay = Some(value),
                 _ => {
                     eprintln!("usage: zerod [mcp] [--home DIR] [--socket PATH] [--cli-socket PATH] [--asks FILE]");
-                    if zerod::own::ON {
+                    if zerod::own::STANDALONE {
                         eprintln!(
                             "       zerod serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [--relay URL] [the flags above]"
                         );
@@ -517,7 +517,7 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     }
     let files = match &web.folder {
         Some(folder) => zerod::web::Files::Folder(folder.clone()),
-        None => match zerod::web::published().filter(|_| zerod::own::ON) {
+        None => match zerod::web::published().filter(|_| zerod::own::STANDALONE) {
             Some(folder) => zerod::web::Files::Published(folder, zerod::web::BUILT),
             None => zerod::web::Files::Built(zerod::web::BUILT),
         },

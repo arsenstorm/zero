@@ -3,7 +3,7 @@
 // Checks: a pair link in the address pairs and leaves the address; the key isn't extractable; two tabs share one
 // link and get their own answers; a reload links again without a code; the used link is refused and forgotten.
 //
-//   sh web/noise/build.sh; cargo build -p zerod --features beta
+//   sh web/noise/build.sh; cargo build -p zerod --features standalone
 //   ZEROD=<that zerod> [RELAY=wss://relay.withzero.dev] node web/noise/browser/transport.mjs
 // Exits 1 if any check fails.
 
@@ -17,7 +17,7 @@ import { chromium } from "playwright";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features beta");
+if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features standalone");
 const [relayPort, inspectorPort, vitePort] = [48711, 48712, 48720];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });

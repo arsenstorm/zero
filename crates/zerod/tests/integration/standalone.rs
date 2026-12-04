@@ -1046,7 +1046,7 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
 }
 
 /// Over the socket: the workspaces and the settings, made by the browser.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_browser_changes_workspaces_and_settings_in_the_standalone() {
     let (port, daemon, _) = served("web-owner").await;
@@ -1084,7 +1084,7 @@ impl zerod::integrations::Fetcher for Slack {
 /// listens on loopback only and checks Host and Origin, so a value typed in its page never leaves this machine: a paired
 /// browser types an API key and a Slack token there. Each is kept where its use reads it, in a file only the user
 /// reads, and is in no answer, event or error any browser is sent, nor in the sign-ins' own list.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge() {
     use std::os::unix::fs::PermissionsExt;
@@ -1366,7 +1366,7 @@ fn the_standalone_dials_no_address_a_hello_gave() {
 }
 
 /// The isolation, as a standalone build has it.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 pub(crate) mod isolated {
     use super::*;
     use crate::common::{FAKE_TOKEN, stand_ins};

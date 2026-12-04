@@ -1,7 +1,7 @@
 //! Zero for Chrome's link build as a device of the standalone (build-dev/web/remote-browser.md, job 1): paired by a link the
 //! page on this machine makes, linked by Noise over a WebSocket on loopback (`/link`), and making only the ops a
 //! browser extension needs. An agent's socket attaches no browser.
-#![cfg(feature = "beta")]
+#![cfg(feature = "standalone")]
 
 use std::time::Duration;
 

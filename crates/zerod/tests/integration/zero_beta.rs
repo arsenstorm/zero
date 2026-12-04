@@ -46,8 +46,8 @@ fn without_one_its_agents_reach_no_zero() {
     assert!(!ran && !said.contains("installed"), "refused, never the installed one: {said}");
 }
 
-/// In a beta build, every session's environment names that file.
-#[cfg(feature = "beta")]
+/// In a standalone build, every session's environment names that file.
+#[cfg(feature = "standalone")]
 #[test]
 fn its_sessions_are_given_the_file() {
     let home = temp_dir("beta-agent-env");

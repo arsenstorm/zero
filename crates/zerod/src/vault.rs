@@ -42,7 +42,7 @@ const NO_KEYCHAIN: &str = "Zero keeps nothing in the Keychain";
 impl Vault {
     pub fn read(&self) -> Result<Option<Vec<u8>>, String> {
         match self {
-            Vault::Keychain(..) if crate::own::ON => Err(NO_KEYCHAIN.into()),
+            Vault::Keychain(..) if crate::own::STANDALONE => Err(NO_KEYCHAIN.into()),
             Vault::Keychain(keychain, account) => keychain_read(keychain.as_deref(), account),
             Vault::File(file) => match std::fs::read(file) {
                 Ok(data) => Ok(Some(data)),
@@ -54,7 +54,7 @@ impl Vault {
 
     pub fn write(&self, data: &[u8]) -> Result<(), String> {
         match self {
-            Vault::Keychain(..) if crate::own::ON => Err(NO_KEYCHAIN.into()),
+            Vault::Keychain(..) if crate::own::STANDALONE => Err(NO_KEYCHAIN.into()),
             Vault::Keychain(keychain, account) => keychain_write(keychain.as_deref(), account, data),
             Vault::File(file) => crate::integrations::write_private(file, data),
         }

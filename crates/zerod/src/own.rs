@@ -1,4 +1,4 @@
-//! The standalone: zerod built with the `beta` feature (build-dev/web/DIRECTION.md), which is Zero since the cut. It
+//! The standalone: zerod built with the `standalone` feature (build-dev/web/DIRECTION.md), which is Zero since the cut. It
 //! keeps to ~/.zero and its own sockets, keeps its secrets in files there, and never touches the Keychain, launchd or
 //! the devices' port. `zerod serve` adds the web UI and its WebSocket bridge (web.rs).
 
@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// This build is the standalone.
-pub const ON: bool = cfg!(feature = "beta");
+pub const STANDALONE: bool = cfg!(feature = "standalone");
 
 /// A build beside the user's Zero (Zero Dev's or the standalone): nothing of the user's own, no Keychain, no LaunchAgent,
 /// no devices' port.
 pub const fn isolated() -> bool {
-    cfg!(feature = "dev") || ON
+    cfg!(feature = "dev") || STANDALONE
 }
 
 /// Zero's folder in `home` for this build: ~/.zero, or Zero Dev's ~/.zero-dev. The standalone build is Zero now and keeps

@@ -295,7 +295,7 @@ fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
 /// SwiftPM sandboxes its manifests with `sandbox-exec`, which can't start inside the profile: the standalone's `swift`, first
 /// on agents' PATH, builds without it. The standalone's alone: other builds start no agent under the profile, so write no
 /// wrapper.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[test]
 fn an_agent_builds_a_swift_package() {
     let w = world("swift");
@@ -393,7 +393,7 @@ fn a_keychain_sign_in_is_named_and_refused_once_the_switch_is_on() {
 
 /// T2: started without `--code-file`, the standalone writes its pairing code into no file of its folder: it is only in its
 /// output (where the user's own launch may send it, into the folder the profile refuses).
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn without_a_code_file_the_code_is_in_no_file() {
     use tokio::io::AsyncBufReadExt;
@@ -435,7 +435,7 @@ async fn without_a_code_file_the_code_is_in_no_file() {
 
 /// A standalone Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
 /// program of its own: the standalone's agent environment is set once per program, and other tests set their own.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[test]
 fn a_standalone_claude_agent_starts_inside_the_profile() {
     let output = Command::new(std::env::current_exe().unwrap())
@@ -446,7 +446,7 @@ fn a_standalone_claude_agent_starts_inside_the_profile() {
     assert!(output.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&output.stderr));
 }
 
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[test]
 #[ignore = "run by a_standalone_claude_agent_starts_inside_the_profile, in a program of its own"]
 fn wired() {

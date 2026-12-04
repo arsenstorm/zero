@@ -7,7 +7,7 @@
 // no third message.
 //
 //   CARGO_TARGET_DIR=… cargo build --release --target wasm32-unknown-unknown   (in web/noise)
-//   cargo build -p zerod --features beta                                      (zerod)
+//   cargo build -p zerod --features standalone                                      (zerod)
 //   ZEROD=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://relay.withzero.dev] node web/noise/browser/remote.mjs
 // Exits 1 if any check fails.
 
@@ -24,7 +24,7 @@ const root = join(here, "../../..");
 const target = process.env.CARGO_TARGET_DIR ?? join(here, "../target");
 const wasm = readFileSync(join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")).toString("base64");
 const zerod = process.env.ZEROD;
-if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features beta");
+if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features standalone");
 const [relayPort, inspectorPort] = [48711, 48712];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });

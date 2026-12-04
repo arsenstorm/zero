@@ -3,7 +3,7 @@
 //! app's own device ops.
 // Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
-#![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
+#![cfg_attr(feature = "standalone", allow(unused_imports, dead_code))]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -437,7 +437,7 @@ async fn a_spent_or_wrong_code_and_a_stranger_are_refused() {
 
 /// A key the standalone doesn't know is told so once the handshake is done, sealed, then closed: its page forgets its
 /// pairing on that word alone. Nothing is said before the handshake ends, and a known key is never told.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn an_unknown_key_is_told_it_is_forgotten_sealed_after_the_handshake() {
     let (dir, relay) = (temp_dir("tunnel-forgotten"), relay().await);
@@ -468,7 +468,7 @@ async fn an_unknown_key_is_told_it_is_forgotten_sealed_after_the_handshake() {
 }
 
 /// Zero keeps the bare close its apps expect: an unknown key is told nothing.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn zero_closes_an_unknown_key_with_nothing_said() {
     let (dir, relay) = (temp_dir("tunnel-bare-close"), relay().await);
@@ -479,7 +479,7 @@ async fn zero_closes_an_unknown_key_with_nothing_said() {
 
 /// Zero's own build serves no join (join.rs is the standalone's): message 1's payload is ignored as before, so message 2
 /// says nothing, and a join's message 3, even with a code on offer, is closed with nothing added.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn zero_serves_no_join() {
     let (dir, relay) = (temp_dir("tunnel-join"), relay().await);
@@ -518,7 +518,7 @@ fn codes_expire_and_wrong_tries_burn_them() {
 }
 
 // A phone's own: the standalone serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_phone_gets_only_its_level_and_its_push_token_is_kept() {
     let (dir, relay) = (temp_dir("tunnel-3"), relay().await);
@@ -619,7 +619,7 @@ async fn a_cancel_on_either_mac_saves_nothing() {
 }
 
 // The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn the_direct_path_closes_strangers_and_serves_devices() {
     let (dir, relay) = (temp_dir("tunnel-9"), relay().await);
@@ -663,7 +663,7 @@ fn only_private_and_tailscale_addresses_reach_the_port() {
 }
 
 // A phone's own: the standalone serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_push_is_sealed_for_each_phone() {
     let (dir, relay) = (temp_dir("tunnel-10"), relay().await);
@@ -694,7 +694,7 @@ async fn a_push_is_sealed_for_each_phone() {
 }
 
 // Zero.app answering a phone's ops: the standalone has no app, and serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn the_apps_own_device_ops_go_to_the_app_and_are_kept_for_when_it_is_closed() {
     let (dir, relay) = (temp_dir("tunnel-11"), relay().await);
@@ -794,7 +794,7 @@ async fn a_silent_direct_connection_is_closed_and_each_address_gets_four() {
 }
 
 // The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test(start_paused = true)]
 async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
     let (zerod, mac) = direct_only("tunnel-13");
@@ -821,7 +821,7 @@ async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
 
 /// Someone on the café's Wi-Fi holding handshakes open on the direct path: the phones through the relay still get in.
 // The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn silent_direct_handshakes_leave_the_relays_phones_their_own() {
     let (dir, relay) = (temp_dir("tunnel-14"), relay().await);
@@ -851,7 +851,7 @@ async fn a_message_of_two_lines_is_refused_whole() {
 }
 
 // The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test(start_paused = true)]
 async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
     let (zerod, mac) = direct_only("tunnel-16");
@@ -887,7 +887,7 @@ async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
 }
 
 // The standalone starts no direct path (main.rs: outside isolated builds only).
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test(start_paused = true)]
 async fn a_device_that_reads_nothing_is_dropped() {
     let (zerod, mac) = direct_only("tunnel-17");
@@ -915,7 +915,7 @@ async fn a_device_that_reads_nothing_is_dropped() {
 }
 
 // A phone's own: the standalone serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_known_phone_with_a_new_code_pairs_again_at_its_level() {
     let (dir, relay) = (temp_dir("tunnel-18"), relay().await);

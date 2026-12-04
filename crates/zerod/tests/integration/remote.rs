@@ -289,7 +289,7 @@ async fn a_browser_over_the_relay_sets_a_tasks_permissions() {
     assert!(taken, "the browser's pick is the task's");
 }
 
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn the_standalone_pairs_browsers_only() {
     let relay = relay().await;
@@ -311,7 +311,7 @@ async fn the_standalone_pairs_browsers_only() {
 /// The built the standalone, `serve --relay` on a home of its own: its pair link printed, a browser paired through the
 /// relay that starts a task, reads the reply and answers its ask; started again without the flag, no relay socket;
 /// with it again, the same id and key (kept in its home). Zero's own relay stops it at once.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
     use tokio::io::AsyncBufReadExt;
@@ -413,7 +413,7 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
 
 /// However its relay is changed (setRelay, adoptTunnel: the app's, never a device's), the standalone dials only a relay
 /// `allowed_relay` allows.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn the_standalone_dials_no_relay_but_its_own_whatever_sets_it() {
     let relay = relay().await;
@@ -427,7 +427,7 @@ async fn the_standalone_dials_no_relay_but_its_own_whatever_sets_it() {
 
 /// Over the relay a browser reads a task's changes and hears its files change, as on the loopback bridge
 /// (standalone::isolated::a_browser_reads_a_tasks_changes_folder_and_files).
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_browser_over_the_relay_reads_and_watches_a_tasks_files() {
     let relay = relay().await;
@@ -458,7 +458,7 @@ async fn a_browser_over_the_relay_reads_and_watches_a_tasks_files() {
 /// An MCP server's value typed in a page (an env var's, a header's) goes only the loopback bridge's way. Over the
 /// relay, the tunnel refuses MCP servers' saves and deletes whole (tunnel::MAC_ONLY), with or without a value: nothing
 /// typed is kept, and a value kept before stays.
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
     let relay = relay().await;
@@ -501,7 +501,7 @@ async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
 /// joining by approval lands (standalone::isolated::a_device_is_added_in_the_standalones_page_on_its_own_machine_only has the
 /// page on this machine). Never another Mac: not listed. A device is given its name, kind, level and state, nothing
 /// it told this Mac (a push token, a relay).
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 #[tokio::test]
 async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_only_itself() {
     let relay = relay().await;

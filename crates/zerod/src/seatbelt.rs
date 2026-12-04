@@ -190,7 +190,7 @@ pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
 /// A standalone Claude agent's command: under a profile written beside the standalone, made fresh for its web port. Any other
 /// build's, or where the profile can't be written, as before.
 pub fn login_shell(args: &[&str]) -> Vec<String> {
-    match beta_profile() {
+    match standalone_profile() {
         Some(file) => wrapped(&file, args),
         None => crate::adapter::login_shell(args),
     }
@@ -220,10 +220,10 @@ pub fn keychain_check(signin: Option<&crate::signins::SignIn>, refused: bool) ->
 
 /// Whether this zerod starts its Claude agents under the profile: the standalone on macOS, unless `ZERO_NO_SEATBELT` is set.
 pub fn on() -> bool {
-    crate::own::ON && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
+    crate::own::STANDALONE && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
 }
 
-fn beta_profile() -> Option<PathBuf> {
+fn standalone_profile() -> Option<PathBuf> {
     if !on() {
         return None;
     }

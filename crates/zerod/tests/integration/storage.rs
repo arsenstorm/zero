@@ -1,6 +1,6 @@
 //! Settings › Storage (job 35): what the standalone keeps on disk, by kind, and a kind cleared from its page on its own
 //! machine. A clear never takes what a live task needs, nor a snapshot another Zero on this Mac may own.
-#![cfg(feature = "beta")]
+#![cfg(feature = "standalone")]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

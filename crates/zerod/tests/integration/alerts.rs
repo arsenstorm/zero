@@ -2,7 +2,7 @@
 //! tests, case by case, then who is told (the phones, when the user is away) and when.
 // Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
-#![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
+#![cfg_attr(feature = "standalone", allow(unused_imports, dead_code))]
 
 use std::collections::HashMap;
 
@@ -382,7 +382,7 @@ async fn pushes_after(relay: &Relay, wait: Duration) -> Vec<serde_json::Value> {
 }
 
 // Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each_phone() {
     let (_socket, zerod, mac, relay, phones, id) = mac_with_phones("alerts-1").await;
@@ -412,7 +412,7 @@ async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each
 }
 
 // Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has_leaves_it_to_zerod() {
     let (socket, zerod, _mac, relay, _phones, id) = mac_with_phones("alerts-2").await;
@@ -437,7 +437,7 @@ async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has
 }
 
 // Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_phone_looking_at_a_task_clears_its_push_from_the_others() {
     let (_socket, zerod, _mac, relay, mut phones, id) = mac_with_phones("alerts-3").await;
@@ -492,7 +492,7 @@ fn a_newer_push_for_a_task_replaces_its_older_retry() {
 }
 
 // Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
-#[cfg(not(feature = "beta"))]
+#[cfg(not(feature = "standalone"))]
 #[tokio::test]
 async fn a_push_the_relay_refuses_goes_again_later() {
     let (_socket, zerod, _mac, relay, _phones, id) = mac_with_phones("alerts-5").await;

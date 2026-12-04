@@ -840,7 +840,7 @@ fn turns_from_before_counting_began_are_counted_from_the_transcripts_once() {
 }
 
 /// A standalone build's sign-ins (`make beta-test`).
-#[cfg(feature = "beta")]
+#[cfg(feature = "standalone")]
 mod standalone {
     use super::*;
     use std::path::{Path, PathBuf};
