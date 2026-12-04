@@ -305,6 +305,31 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     return () => keep.disconnect();
   }, []);
   useEffect(giveBack, [conversation.id]);
+  // Read up the page, what's read stays put as the page changes size above it (a picture coming in, its placeholder
+  // shorter than it): the first row in view put back where it was, before the frame is drawn. zerod's image op gives
+  // no size to hold its room with.
+  const reading = useRef<{ row: Element; top: number } | null>(null);
+  const mark = () => {
+    const el = scroller.current;
+    const view = el?.getBoundingClientRect().top ?? 0;
+    // The first row starting in view: one cut by the view's top may be what grows (a picture above what's read).
+    const rows = [...(page.current?.children ?? [])].filter((r) => r !== top.current);
+    const row = rows.find((r) => r.getBoundingClientRect().top >= view) ?? rows.findLast((r) => r.getBoundingClientRect().top < view);
+    reading.current = row ? { row, top: row.getBoundingClientRect().top } : null;
+  };
+  useEffect(() => {
+    const el = scroller.current;
+    const at = page.current;
+    if (!el || !at) return;
+    const watch = new ResizeObserver(() => {
+      // As a page comes in or goes, its own row is the one kept.
+      const was = kept.current ?? (pinned.current || lifting.current ? null : reading.current);
+      if (was?.row.isConnected) el.scrollTop += was.row.getBoundingClientRect().top - was.top;
+      mark();
+    });
+    watch.observe(at);
+    return () => watch.disconnect();
+  }, []);
   // Live and at its end, the page never gets shorter (lib/timeline `liveFloor`): the words above go up as rows come,
   // and never come back down for the frames a live line is taller than what it becomes.
   useLayoutEffect(() => {
@@ -392,6 +417,7 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
         const el = e.currentTarget;
         const below = el.scrollHeight - el.scrollTop - el.clientHeight;
         pinned.current = below < 40 && !later;
+        mark();
         onBelow?.(Math.max(0, below));
         // While a message just sent slides to the top, the end is a page away for a moment: no way down, its room kept.
         if (lifting.current) return;
