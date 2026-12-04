@@ -176,14 +176,23 @@ function fromLink(hash: string): Step | null {
 }
 
 // /account opened from a mail, outside the app's frame (no rail, no sidebar): one centred column under Zero's mark.
-function Alone({ title, error, children }: { title: string; error?: string | null; back?: unknown; children: ReactNode }) {
+function Alone({ title, error, back, children }: { title: string; error?: string | null; back?: { to: string; label: string }; children: ReactNode }) {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-[560px] flex-col gap-8 px-4 pt-[max(24px,12vh)] pb-10">
-        <h1 className="flex items-center gap-3 text-[28px] leading-tight font-semibold">
-          <Logo className="size-7" />
-          {title}
-        </h1>
+        <div className="flex flex-col gap-2">
+          {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
+          {back && (
+            <Link to={back.to} className="flex h-11 items-center gap-1 self-start text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-7">
+              <Icon name="chevron-right" className="size-3.5 rotate-180" />
+              {back.label}
+            </Link>
+          )}
+          <h1 className="flex items-center gap-3 text-[28px] leading-tight font-semibold">
+            <Logo className="size-7" />
+            {title}
+          </h1>
+        </div>
         {error && (
           <p role="alert" className="text-sm text-red">
             {error}
@@ -219,10 +228,27 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   }, [served, hash]);
   const back = standalone ? { to: "/", label: "Zero" } : undefined;
   const Shell = standalone ? Alone : Frame;
+  // No account server, or one this browser couldn't reach (accountServed answers no for both): told apart by whether
+  // anything answers at its address.
+  const [unreached, setUnreached] = useState(false);
+  useEffect(() => {
+    if (served === false) fetch("/api/auth/ok", { cache: "no-store" }).then(() => setUnreached(false), () => setUnreached(true));
+  }, [served]);
   if (served === false)
     return (
       <Shell title={accountPage.title} back={back}>
-        <p className="text-sm text-muted">This page has no account server: open Zero's console to sign up.</p>
+        {unreached ? (
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="text-sm text-pretty text-red">
+              Zero couldn't reach the account server. Check this device's connection, then try again.
+            </p>
+            <button type="button" onClick={() => location.reload()} className={button}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">This page has no account server: open Zero's console to sign up.</p>
+        )}
       </Shell>
     );
   // After a sign-in the server took: the session read. None kept (cookies refused) is said, with the form usable again;
@@ -423,7 +449,15 @@ function Verify({ token, done }: { token: string; done: (note?: string) => void 
   useEffect(() => {
     if (changing) run(confirmEmail(token), "Confirmed. If you changed your e-mail, open the link sent to the new address next.");
   }, []);
-  if (changing) return <Alert said={error} />;
+  // An e-mail change confirms at once: a line while it does, so the page isn't blank.
+  if (changing)
+    return error ? (
+      <Alert said={error} />
+    ) : (
+      <p role="status" className="text-sm text-muted">
+        Confirming your e-mail…
+      </p>
+    );
   return (
     <form
       onSubmit={(e) => (e.preventDefault(), setBusy(true), setError(null), run(confirmEmail(token, String(new FormData(e.currentTarget).get("password")))))}
