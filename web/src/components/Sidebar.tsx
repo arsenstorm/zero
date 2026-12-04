@@ -1,14 +1,18 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { UpdateCard } from "./UpdatePill";
 import {
+  type ComponentProps,
   type FocusEvent,
   lazy,
+  memo,
   type PointerEvent,
   type ReactNode,
   type RefObject,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -45,6 +49,7 @@ import {
   stateTitle,
   useInboxCount,
   useZero,
+  type Workspace,
   workersOf,
   zero,
 } from "../lib/zero";
@@ -196,31 +201,6 @@ export function Sidebar() {
   const bones = Number(
     useShape(`tasks:${current}`, read || rows.length ? here : null, "4")
   );
-  const toggle = toggleOpened;
-  // A machine's label folds its tasks: its name first and whole, its state beside it cut to the room left (the whole
-  // on hover). With the sidebar's icons, the short line alone.
-  const machineLabel = (key: string, label: string, state?: string | null) => (
-    <SidebarGroupLabel
-      className="text-ink hover:bg-hover icons:pointer-events-none mt-3 h-11 w-full gap-1.5 rounded-md font-medium transition-colors duration-150 md:h-8"
-      render={
-        <button
-          aria-expanded={!folded.has(key)}
-          onClick={() => toggleFolded(key)}
-          type="button"
-        />
-      }
-      title={state ? `${label} · ${state}` : undefined}
-    >
-      <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{label}</span>
-      {state ? (
-        <span className="text-muted min-w-0 truncate font-normal">{state}</span>
-      ) : null}
-      <Icon
-        className={`text-muted icons:hidden ml-auto size-3 shrink-0 transition-transform duration-150 ${folded.has(key) ? "-rotate-90" : ""}`}
-        name="chevron-down"
-      />
-    </SidebarGroupLabel>
-  );
   const awayLine = (mac: (typeof others)[number]) => {
     if (mac.away) {
       return mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline";
@@ -240,41 +220,48 @@ export function Sidebar() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The row's name, when it is cut, glides to its end meanwhile (lib/marquee.ts).
   const gliding = useRef<() => void>(() => undefined);
-  const hover = {
-    enter: (e: PointerEvent<HTMLElement>, id: string) => {
-      if (e.pointerType !== "mouse") {
-        return;
-      }
-      gliding.current();
-      gliding.current = glide(
-        e.currentTarget.querySelector<HTMLElement>("[data-name]")
-      );
-      clearTimeout(timer.current);
-      const { top } = e.currentTarget.getBoundingClientRect();
-      if (peek) {
-        setPeek({ id, top });
-      } else {
-        timer.current = setTimeout(() => setPeek({ id, top }), 450);
-      }
-    },
-    leave: () => {
-      gliding.current();
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setPeek(null), 200);
-    },
-    press: () => {
-      gliding.current();
-      clearTimeout(timer.current);
-      setPeek(null);
-    },
-    focus: (e: FocusEvent<HTMLElement>, id: string) => {
-      if (!(e.target as HTMLElement).matches(":focus-visible")) {
-        return;
-      }
-      clearTimeout(timer.current);
-      setPeek({ id, top: e.currentTarget.getBoundingClientRect().top });
-    },
-  };
+  // Read by `enter` as it runs, so the rows' handlers stay the same while a card comes and goes.
+  const peeking = useRef(peek);
+  peeking.current = peek;
+  const press = useCallback(() => {
+    gliding.current();
+    clearTimeout(timer.current);
+    setPeek(null);
+  }, []);
+  const hover = useMemo<Hover>(
+    () => ({
+      enter: (e, id) => {
+        if (e.pointerType !== "mouse") {
+          return;
+        }
+        gliding.current();
+        gliding.current = glide(
+          e.currentTarget.querySelector<HTMLElement>("[data-name]")
+        );
+        clearTimeout(timer.current);
+        const { top } = e.currentTarget.getBoundingClientRect();
+        if (peeking.current) {
+          setPeek({ id, top });
+        } else {
+          timer.current = setTimeout(() => setPeek({ id, top }), 450);
+        }
+      },
+      leave: () => {
+        gliding.current();
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setPeek(null), 200);
+      },
+      press,
+      focus: (e, id) => {
+        if (!(e.target as HTMLElement).matches(":focus-visible")) {
+          return;
+        }
+        clearTimeout(timer.current);
+        setPeek({ id, top: e.currentTarget.getBoundingClientRect().top });
+      },
+    }),
+    [press]
+  );
   // The task open, however it was opened (a link, the Inbox, a workspace picked): its row brought into view, no
   // further than needed and clear of the list's soft ends (the rows' scroll margins). A worker's worker has no row: the worker that holds it.
   // Once its row is drawn: the list read (not its samples), and its workspace the one shown (another Mac's rows always
@@ -292,8 +279,19 @@ export function Sidebar() {
         ?.scrollIntoView({ block: "nearest" });
     }
   }, [openRow, rowShown]);
-  const seen = (id: string) => seenOf(id, rows, tasks);
+  const seen = useCallback(
+    (id: string) => seenOf(id, rows, tasks),
+    [rows, tasks]
+  );
   const peeked = peek && seen(peek.id);
+  const peekId = peek?.id;
+  const holdPeek = useCallback(() => clearTimeout(timer.current), []);
+  const openPeek = useCallback(() => {
+    press();
+    if (peekId) {
+      navigate({ to: "/t/$id", params: { id: peekId } });
+    }
+  }, [press, navigate, peekId]);
   const leadRow = (
     row: BoardRow,
     isElsewhere: boolean,
@@ -311,8 +309,8 @@ export function Sidebar() {
       lead={row}
       seen={seen}
       shown={opened.has(row.session) || at?.lead === row.session}
-      toggle={() => toggle(row.session)}
-      workers={workersOf(tasks, row.session)}
+      tasks={tasks}
+      toggle={toggleOpened}
     />
   );
 
@@ -371,24 +369,13 @@ export function Sidebar() {
                 className="max-h-[60dvh] w-[calc(100vw-1.5rem)] max-w-80 overflow-y-auto"
               >
                 {workspaces.map((w) => (
-                  <DropdownMenuItem key={w.id} onClick={() => pick(w.id)}>
-                    <WorkspaceGlyph
-                      className="text-menu-icon size-4 shrink-0"
-                      fill="glyph"
-                      glyph={w.glyph}
-                    />
-                    <span className="truncate">{w.name}</span>
-                    {needsYouIn(rows, w.id) && (
-                      <span
-                        aria-label="Needs you"
-                        className="bg-blue size-2 shrink-0 rounded-full"
-                        role="img"
-                      />
-                    )}
-                    {w.id === current && (
-                      <Icon className="ml-auto" name="check" />
-                    )}
-                  </DropdownMenuItem>
+                  <WorkspaceItem
+                    current={w.id === current}
+                    key={w.id}
+                    needsYou={needsYouIn(rows, w.id)}
+                    pick={pick}
+                    workspace={w}
+                  />
                 ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem render={<Link to="/workspaces/new" />}>
@@ -518,7 +505,11 @@ export function Sidebar() {
                   {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
                   {others.length > 0 && (
                     <li className="icons:hidden">
-                      {machineLabel("here", "This machine")}
+                      <MachineLabel
+                        folded={folded.has("here")}
+                        foldKey="here"
+                        label="This machine"
+                      />
                     </li>
                   )}
                   {list.map((lead) =>
@@ -544,7 +535,12 @@ export function Sidebar() {
                   {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
                   {others.map((mac) => (
                     <li key={mac.key}>
-                      {machineLabel(mac.key, mac.name, awayLine(mac))}
+                      <MachineLabel
+                        folded={folded.has(mac.key)}
+                        foldKey={mac.key}
+                        label={mac.name}
+                        state={awayLine(mac)}
+                      />
                       <SidebarMenu
                         aria-label={mac.name}
                         className={
@@ -556,7 +552,7 @@ export function Sidebar() {
                             <li key={place.workspace}>
                               <SidebarGroupLabel
                                 className="icons:hidden h-7 gap-1.5 pl-5 text-xs"
-                                render={(props) => <h3 {...props} />}
+                                render={placeHeading}
                               >
                                 {place.space?.glyph ? (
                                   <WorkspaceGlyph
@@ -624,12 +620,9 @@ export function Sidebar() {
       {peek && peeked ? (
         <Suspense fallback={null}>
           <Peek
-            onEnter={() => clearTimeout(timer.current)}
-            onLeave={hover.press}
-            onOpen={() => {
-              hover.press();
-              navigate({ to: "/t/$id", params: { id: peek.id } });
-            }}
+            onEnter={holdPeek}
+            onLeave={press}
+            onOpen={openPeek}
             seen={peeked}
             top={peek.top}
           />
@@ -776,6 +769,13 @@ function glideLeads(
 // The link to the machine, at the end of a sidebar's header while it is down: Reconnecting… for a blip; past that,
 // that it can't be reached, with Retry (and Join again on the console). On one line, short, so the header's name keeps
 // its room; the whole of it on hover.
+function retry() {
+  zero.retryNow();
+}
+
+// Another Mac's workspace, as a heading over its tasks.
+const placeHeading = (props: ComponentProps<"h3">) => <h3 {...props} />;
+
 export function LinkLine() {
   const status = useZero((s) => s.status);
   const lost = useZero(linkLost);
@@ -801,11 +801,7 @@ export function LinkLine() {
         "Can't reach"
       )}{" "}
       ·
-      <button
-        className="text-ink font-medium"
-        onClick={() => zero.retryNow()}
-        type="button"
-      >
+      <button className="text-ink font-medium" onClick={retry} type="button">
         Retry
       </button>
       {join && (
@@ -834,12 +830,13 @@ interface Hover {
   focus: (e: FocusEvent<HTMLElement>, id: string) => void;
 }
 
-function Lead({
+// Memoized: the list's rows draw again only when their own props change (not as a card comes and goes).
+const Lead = memo(function LeadRow({
   lead,
   elsewhere,
   hide,
   away,
-  workers,
+  tasks,
   shown,
   holder,
   holding,
@@ -853,16 +850,19 @@ function Lead({
   hide: boolean;
   // Its Mac is away: muted, as last seen.
   away: boolean;
-  workers: Summary[];
+  tasks: Summary[];
   shown: boolean;
   holder: string | null;
   // One of its workers is open: with the sidebar's icons (workers hidden), the lead shows it.
   holding: boolean;
-  toggle: () => void;
+  toggle: (lead: string) => void;
   hover: Hover;
   seen: (id: string) => Seen | null;
 }) {
   const navigate = useNavigate();
+  const workers = workersOf(tasks, lead.session);
+  const { session } = lead;
+  const toggleWorkers = useCallback(() => toggle(session), [toggle, session]);
   const on = (id: string) => ({
     onPointerEnter: (e: PointerEvent<HTMLElement>) => hover.enter(e, id),
     onPointerLeave: hover.leave,
@@ -922,7 +922,7 @@ function Lead({
                   : `Show ${lead.task}'s workers`
               }
               className="right-[42px] md:right-[29px]"
-              onClick={toggle}
+              onClick={toggleWorkers}
               title={shown ? "Hide its workers" : "Show its workers"}
             >
               <Icon
@@ -965,6 +965,72 @@ function Lead({
         </SidebarMenu>
       )}
     </SidebarMenuItem>
+  );
+});
+
+// A machine's label folds its tasks: its name first and whole, its state beside it cut to the room left (the whole
+// on hover). With the sidebar's icons, the short line alone.
+function MachineLabel({
+  foldKey,
+  label,
+  state,
+  folded,
+}: {
+  foldKey: string;
+  label: string;
+  state?: string | null;
+  folded: boolean;
+}) {
+  const fold = useCallback(() => toggleFolded(foldKey), [foldKey]);
+  return (
+    <SidebarGroupLabel
+      className="text-ink hover:bg-hover icons:pointer-events-none mt-3 h-11 w-full gap-1.5 rounded-md font-medium transition-colors duration-150 md:h-8"
+      render={<button aria-expanded={!folded} onClick={fold} type="button" />}
+      title={state ? `${label} · ${state}` : undefined}
+    >
+      <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{label}</span>
+      {state ? (
+        <span className="text-muted min-w-0 truncate font-normal">{state}</span>
+      ) : null}
+      <Icon
+        className={`text-muted icons:hidden ml-auto size-3 shrink-0 transition-transform duration-150 ${folded ? "-rotate-90" : ""}`}
+        name="chevron-down"
+      />
+    </SidebarGroupLabel>
+  );
+}
+
+// A workspace in the phone's picker at the list's head: a tap shows it.
+function WorkspaceItem({
+  workspace: w,
+  current,
+  needsYou,
+  pick,
+}: {
+  workspace: Workspace;
+  current: boolean;
+  needsYou: boolean;
+  pick: (workspace: string) => void;
+}) {
+  const { id } = w;
+  const choose = useCallback(() => pick(id), [pick, id]);
+  return (
+    <DropdownMenuItem onClick={choose}>
+      <WorkspaceGlyph
+        className="text-menu-icon size-4 shrink-0"
+        fill="glyph"
+        glyph={w.glyph}
+      />
+      <span className="truncate">{w.name}</span>
+      {needsYou ? (
+        <span
+          aria-label="Needs you"
+          className="bg-blue size-2 shrink-0 rounded-full"
+          role="img"
+        />
+      ) : null}
+      {current ? <Icon className="ml-auto" name="check" /> : null}
+    </DropdownMenuItem>
   );
 }
 
