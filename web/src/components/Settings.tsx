@@ -422,10 +422,14 @@ export function Choice<T extends string | number>({ label, value, choices, onCha
 }
 
 // A text setting, saved when Return is pressed or the field is left, and only when it changed.
-export function TextSetting({ label, kept, placeholder, save }: { label: string; kept: string; placeholder?: string; save: (text: string) => void }) {
+export function TextSetting({ label, kept, placeholder, save }: { label: string; kept: string; placeholder?: string; save: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState(kept);
   useEffect(() => setText(kept), [kept]);
-  const done = () => text.trim() !== kept && save(text.trim());
+  // Refused, what was typed stays in the field (the guess undone would put the kept value back over it), to send again.
+  const done = async () => {
+    const typed = text.trim();
+    if (typed !== kept && !(await save(typed))) setText(typed);
+  };
   return (
     <input data-1p-ignore
       aria-label={label}
@@ -539,7 +543,7 @@ export function AgentDefaults() {
 // The folded rows, by anchor: a search result for one of them opens the fold.
 const advancedRows = (["subagents", "compactWindow", "buildCache", "placesCommand"] as const).map((id) => slug(setting(id).title));
 
-function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<unknown> }) {
+function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<boolean> }) {
   const [advanced, setAdvanced] = useState(false);
   const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
