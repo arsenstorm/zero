@@ -39,14 +39,14 @@ async fn main() {
     more_descriptors();
     // An isolated zerod's Keychain calls fail rather than show the user a dialog (it keeps no items; this is for any
     // missed).
-    if zerod::beta::isolated() {
+    if zerod::own::isolated() {
         zerod::vault::no_prompts();
     }
     // Zero Dev's zerod and the standalone keep to a folder of their own, so nothing of the user's Zero is shared.
-    let zero = zerod::beta::zero_home();
+    let zero = zerod::own::zero_home();
     let mut args = std::env::args().skip(1).peekable();
     // `zerod serve [--port N] [--web DIR] [--fake-agent]`: the web UI and its bridge too (web.rs).
-    let serve = zerod::beta::ON && args.next_if_eq("serve").is_some();
+    let serve = zerod::own::ON && args.next_if_eq("serve").is_some();
     // `zerod mcp`: the MCP server on stdio, for an agent, talking to the running zerod.
     let mcp = args.next_if_eq("mcp").is_some();
     // Started by Chrome as Zero for Chrome's native host (its origin first, then Chrome's own arguments), or by Firefox
@@ -90,31 +90,31 @@ async fn main() {
     tokio::task::spawn_blocking(|| zerod::adapter::login_path().len());
     // Under the agents' profile (seatbelt.rs), zerod's agents speak to it on a socket of their own, as their task (F1).
     let agents = zerod::seatbelt::on().then(|| args.socket.with_file_name("agents.sock"));
-    if zerod::beta::isolated() {
+    if zerod::own::isolated() {
         let theirs = agents.as_deref().unwrap_or(&args.socket);
         // And ask on one of their own (asks.sock), which answers a task only: their profile refuses zero.sock too.
         let asks = agents.as_ref().map(|agents| agents.with_file_name("asks.sock"));
-        zerod::beta::set_sockets(asks.as_deref().unwrap_or(&args.cli_socket), theirs);
+        zerod::own::set_sockets(asks.as_deref().unwrap_or(&args.cli_socket), theirs);
         if agents.is_some() {
-            zerod::beta::set_own_sockets(&[&args.socket, &args.cli_socket]);
+            zerod::own::set_own_sockets(&[&args.socket, &args.cli_socket]);
         }
         // Its Claude agents' Zero tools from this binary on this socket, never the plugin's (the user's Zero's).
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).unwrap_or_default();
-        match zerod::beta::tools_in(&args.beside, &exe, theirs) {
-            Ok(tools) => zerod::beta::set_tools(tools),
+        match zerod::own::tools_in(&args.beside, &exe, theirs) {
+            Ok(tools) => zerod::own::set_tools(tools),
             Err(error) => eprintln!("zerod: couldn't write its agents' plugin folder: {error}"),
         }
     }
-    // The standalone's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
-    if zerod::beta::ON {
+    // The standalone's Claude agents call the `zero` built from source in `bin` beside it (own::agent_env).
+    if zerod::own::ON {
         // Beside its own file, not a link's (macOS names the program by the path it was started as).
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize());
         let bin = exe.ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
         if !bin.join("zero").is_file() {
             eprintln!("zerod: no zero built from source in {}: its agents' `zero` refuses", bin.display())
         }
-        match zerod::beta::agent_env(&args.beside, &bin) {
-            Ok(file) => zerod::beta::set_agent_env(&file),
+        match zerod::own::agent_env(&args.beside, &bin) {
+            Ok(file) => zerod::own::set_agent_env(&file),
             Err(error) => eprintln!("zerod: couldn't write its agents' environment: {error}"),
         }
     }
@@ -149,7 +149,7 @@ async fn main() {
     tokio::spawn(zerod::left::follow(daemon.clone()));
     // The tunnel's direct path, for the user's own zerod only (a test's or Zero Dev's would take its port). Devices
     // on the LAN or the tailnet reach it without the relay; macOS's firewall may ask once.
-    if own && !zerod::beta::isolated() {
+    if own && !zerod::own::isolated() {
         let listening = zerod.clone();
         tokio::spawn(async move {
             // Tried again until it binds: in a graceful restart the zerod before may hold the port a moment longer.
@@ -177,7 +177,7 @@ async fn main() {
     tokio::spawn(zerod::server::follow_usage(daemon.clone(), notices.clone()));
     tokio::spawn(async move { zerod::server::name_accounts(&named, &notices).await });
     let mesh = zerod.mesh.clone();
-    if zerod::beta::isolated() {
+    if zerod::own::isolated() {
         let zerod = zerod.clone();
         tokio::spawn(async move {
             loop {
@@ -270,14 +270,14 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let (home, beside) = (&args.home, &args.beside);
     let (vault, mesh) = zerod::vault::for_home(home, own);
     // The standalone joins no network tonight: no mesh node, no relay.
-    let mesh = Arc::new(if zerod::beta::ON { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
+    let mesh = Arc::new(if zerod::own::ON { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
-    if cfg!(feature = "dev") && !zerod::beta::ON {
+    if cfg!(feature = "dev") && !zerod::own::ON {
         zerod::mesh::links::dev_relay(home, &integrations);
     }
     // The standalone has no app: the user acts through the browser (a device, web.rs), and nothing on its socket is them.
-    let peers: zerod::server::Peers = match (zerod::beta::ON, own) {
+    let peers: zerod::server::Peers = match (zerod::own::ON, own) {
         (true, _) => Arc::new(|_| false),
         (false, true) => Arc::new(zerod::peer::is_zero_app),
         (false, false) => Arc::new(|_| true),
@@ -290,7 +290,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let browsers = open_browsers(home);
     browsers.follow(daemon.clone(), inbox.clone());
     // Who on its socket may attach as a browser (browser::gate_for), and in the standalone each task kept on its browser.
-    zerod::browser::set_up(&browsers, zerod::beta::ON, own, &integrations);
+    zerod::browser::set_up(&browsers, zerod::own::ON, own, &integrations);
     let places = Arc::new(zerod::board::Places::default());
     tokio::spawn(places.clone().follow(home.clone()));
     let zerod = zerod::server::Zerod {
@@ -341,7 +341,7 @@ impl Args {
         let (mut home, mut socket) = (zero.join("zerod"), zero.join("zerod.sock"));
         let (mut cli_socket, mut asks_log): (Option<PathBuf>, Option<PathBuf>) = (None, None);
         let mut web =
-            serve.then_some(WebArgs { port: zerod::beta::WEB_PORT, folder: None, fake_agent: false, code_file: None, relay: None });
+            serve.then_some(WebArgs { port: zerod::own::WEB_PORT, folder: None, fake_agent: false, code_file: None, relay: None });
         while let Some(arg) = args.next() {
             if let Some(web) = web.as_mut().filter(|_| arg == "--fake-agent") {
                 web.fake_agent = true;
@@ -358,7 +358,7 @@ impl Args {
                 ("--relay", Some(value), Some(web)) => web.relay = Some(value),
                 _ => {
                     eprintln!("usage: zerod [mcp] [--home DIR] [--socket PATH] [--cli-socket PATH] [--asks FILE]");
-                    if zerod::beta::ON {
+                    if zerod::own::ON {
                         eprintln!(
                             "       zerod serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [--relay URL] [the flags above]"
                         );
@@ -477,7 +477,7 @@ fn open_browsers(home: &Path) -> Arc<zerod::browser::Browsers> {
     }
     // Zero Dev's zerod has Zero Browser alone, the standalone none: neither opens or drives the user's Chrome, Firefox or
     // Safari. Nor does a zerod off macOS: it finds and opens them the Mac's way.
-    if zerod::beta::isolated() || !cfg!(target_os = "macos") {
+    if zerod::own::isolated() || !cfg!(target_os = "macos") {
         return browsers;
     }
     browsers.set_launcher(zerod::browser::Browsers::chrome());
@@ -512,12 +512,12 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(web.port);
     // Where the user's Zero reads it, so its browser tools keep off this console too (browser::consoles).
-    if let Err(error) = std::fs::write(zerod::beta::web_port_file(args.home.parent().unwrap_or(&args.home)), port.to_string()) {
+    if let Err(error) = std::fs::write(zerod::own::web_port_file(args.home.parent().unwrap_or(&args.home)), port.to_string()) {
         eprintln!("zerod: couldn't note the port in {}: {error}", args.home.display())
     }
     let files = match &web.folder {
         Some(folder) => zerod::web::Files::Folder(folder.clone()),
-        None => match zerod::web::published().filter(|_| zerod::beta::ON) {
+        None => match zerod::web::published().filter(|_| zerod::own::ON) {
             Some(folder) => zerod::web::Files::Published(folder, zerod::web::BUILT),
             None => zerod::web::Files::Built(zerod::web::BUILT),
         },

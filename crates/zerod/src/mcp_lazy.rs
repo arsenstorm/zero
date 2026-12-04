@@ -35,7 +35,7 @@ struct Kept {
 impl Kept {
     fn read(command: &str, args: &[String]) -> Kept {
         let key = key(command, args);
-        let file = crate::beta::zero_home().join("mcp-cache").join(format!("{:016x}.json", hash(&key)));
+        let file = crate::own::zero_home().join("mcp-cache").join(format!("{:016x}.json", hash(&key)));
         let mut kept = Kept { file, key, ..Default::default() };
         let read: Option<Value> = std::fs::read(&kept.file).ok().and_then(|data| serde_json::from_slice(&data).ok());
         if let Some(read) = read.filter(|r| r["key"] == kept.key.as_str()) {

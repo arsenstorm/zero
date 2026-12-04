@@ -233,16 +233,16 @@ const CODEX_NO_BROWSER: &[&str] =
 
 /// `args` run through the user's login shell, so their PATH (nvm, ~/.local/bin, Homebrew) finds the provider's CLI.
 pub fn login_shell(args: &[&str]) -> Vec<String> {
-    login_shell_with(crate::beta::agent_env_file().as_deref(), args)
+    login_shell_with(crate::own::agent_env_file().as_deref(), args)
 }
 
-/// As `login_shell`, `env_file` run after the user's set-up: a standalone's (beta::agent_env), so its agents' `zero` is
+/// As `login_shell`, `env_file` run after the user's set-up: a standalone's (own::agent_env), so its agents' `zero` is
 /// the one built beside it whichever CLI they are.
 pub fn login_shell_with(env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<String> {
     let (shell, flags) = shell();
     let name = shell.rsplit('/').next().unwrap_or(shell);
     let run = match env_file {
-        Some(file) => format!(". {}; exec \"$@\"", crate::beta::quoted(file)),
+        Some(file) => format!(". {}; exec \"$@\"", crate::own::quoted(file)),
         None => "exec \"$@\"".into(),
     };
     [shell, flags, &run, name].iter().chain(args).map(|s| s.to_string()).collect()
@@ -327,7 +327,7 @@ impl Provider {
                 let compact = codex_compact();
                 let compact: Vec<&str> = compact.iter().map(String::as_str).collect();
                 codex_in_shell(
-                    crate::beta::agent_env_file().as_deref(),
+                    crate::own::agent_env_file().as_deref(),
                     &[&["codex", "app-server"][..], CODEX_NO_BROWSER, if subagents { &[] } else { CODEX_NO_SUBAGENTS }, &compact].concat(),
                 )
             }
@@ -350,7 +350,7 @@ impl Provider {
                 if unrestricted { "bypassPermissions" } else { "auto" },
                 "--no-chrome",
                 "--settings",
-                claude::settings(crate::beta::tools()),
+                claude::settings(crate::own::tools()),
                 claude::disallowed(subagents()),
             ][..]]
             .concat(),
@@ -381,7 +381,7 @@ impl Provider {
         {
             args.extend(["--advisor", advisor])
         }
-        let own = if self == Provider::Claude { claude::terminal_tools(crate::beta::tools()) } else { vec![] };
+        let own = if self == Provider::Claude { claude::terminal_tools(crate::own::tools()) } else { vec![] };
         args.extend(own.iter().map(String::as_str));
         // The standalone's Claude agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
         Ok(if self == Provider::Claude { crate::seatbelt::login_shell(&args) } else { login_shell(&args) })

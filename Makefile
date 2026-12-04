@@ -122,7 +122,7 @@ gallery:
 # zero-beta (build-dev/web/DIRECTION.md): the zerod that is Zero after the cut (scripts/switch-to-beta.sh), on ~/.zero,
 # serving the web UI built into it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
 BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
-# Its agents' `zero`, built from source into build-beta/bin (beta::agent_env): the installed one writes into ~/.zero.
+# Its agents' `zero`, built from source into build-beta/bin (own::agent_env): the installed one writes into ~/.zero.
 # The Rust one (crates/zero), so it builds wherever zero-beta does.
 # The web UI first: a release zero-beta without web/dist/index.html is refused (crates/zerod/build.rs). Then the beta
 # extension and its zip, which zero-beta builds in (build.rs) for its page to hand out.

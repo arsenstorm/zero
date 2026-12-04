@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use zerod::devices::{Kind, Level, grants_on};
 use zerod::model::Provider;
 
-use crate::beta::isolated::{on_relay, task_repo, through_relay};
-use crate::beta::{Socket, paired, served_with};
+use crate::standalone::isolated::{on_relay, task_repo, through_relay};
+use crate::standalone::{Socket, paired, served_with};
 
 /// The ops' answer once no walk runs: what the page shows when it settles.
 async fn settled(local: &mut Socket, op: &str) -> Value {

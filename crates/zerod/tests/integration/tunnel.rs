@@ -92,7 +92,7 @@ pub(crate) async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zer
     let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});
     assert_eq!(call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.unwrap()["adopted"], true);
     // The standalone's tunnel runs only once started on a relay it may use (`serve --relay`): this one, on this machine.
-    if zerod::beta::isolated() {
+    if zerod::own::isolated() {
         zerod::tunnel::start_remote(&zerod, &relay.url).unwrap();
     }
     until(&socket, |s| s["status"] == "connected").await;
@@ -377,7 +377,7 @@ impl Phone {
 /// A pair link for the device the tests pair through the relay: a phone in Zero, a browser in the standalone, which serves
 /// no phone (`hello`).
 pub(crate) async fn code(socket: &Path, level: &str) -> Invite {
-    let args = match zerod::beta::isolated() {
+    let args = match zerod::own::isolated() {
         true => json!({"level": level, "kind": "browser"}),
         false => json!({"level": level}),
     };
@@ -387,7 +387,7 @@ pub(crate) async fn code(socket: &Path, level: &str) -> Invite {
 
 /// That device's hello with `code`: a browser says so in the standalone.
 pub(crate) fn hello(name: &str, code: &str) -> Value {
-    match zerod::beta::isolated() {
+    match zerod::own::isolated() {
         true => json!({"name": name, "code": code, "kind": "browser"}),
         false => json!({"name": name, "code": code}),
     }
@@ -395,7 +395,7 @@ pub(crate) fn hello(name: &str, code: &str) -> Value {
 
 /// The kind that device is kept as.
 pub(crate) fn kind() -> &'static str {
-    if zerod::beta::isolated() { "browser" } else { "phone" }
+    if zerod::own::isolated() { "browser" } else { "phone" }
 }
 
 pub(crate) fn device<'a>(devices: &'a Value, key: &Key) -> Option<&'a Value> {

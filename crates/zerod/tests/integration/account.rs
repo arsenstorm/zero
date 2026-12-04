@@ -1,7 +1,7 @@
 //! The standalone's side of the Zero account (build-dev/web/brief-accounts-2.md): a statement that attaches this Mac to an
 //! account, and the Secret Key's public half kept with its endorsement. Only a paired browser asks them, on the
 //! loopback bridge or over the relay; never an agent, never the local socket. A sign-in method's change is the
-//! website's: this Mac signs none (beta.rs, this_mac_signs_no_change_of_a_sign_in_method).
+//! website's: this Mac signs none (standalone.rs, this_mac_signs_no_change_of_a_sign_in_method).
 #![cfg(feature = "beta")]
 
 use std::sync::Arc;
@@ -246,7 +246,7 @@ async fn account_secret_key_keeps_a_pair_whose_endorsement_checks_and_posts_the_
     assert_eq!(zerod::account::kept_account(&home).as_deref(), Some("user@example.com"));
     assert_eq!(notices(&zerod), ["A new Secret Key was set for this Mac. The one before it no longer admits anyone."]);
 
-    // A second replaces it: through the relay only with the user's Allow on this machine (beta.rs isolated).
+    // A second replaces it: through the relay only with the user's Allow on this machine (standalone.rs isolated).
 }
 
 /// The vector's endorsement names the vector's network: on a Mac with another signing key it doesn't check.

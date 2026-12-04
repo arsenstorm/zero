@@ -181,7 +181,7 @@ pub async fn usage(command: &[String], env: &[(String, String)]) -> Result<crate
 pub fn models_environment(signin: Option<Vec<(String, String)>>, home: &std::path::Path) -> Vec<(String, String)> {
     match signin {
         Some(env) => env,
-        None if crate::beta::isolated() => vec![
+        None if crate::own::isolated() => vec![
             ("CLAUDE_CONFIG_DIR".into(), home.join("claude-signed-out").to_string_lossy().into_owned()),
             ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC".into(), "1".into()),
         ],

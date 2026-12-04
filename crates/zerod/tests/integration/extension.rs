@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
-use crate::beta::{Socket, paired, served_with};
+use crate::standalone::{Socket, paired, served_with};
 use crate::tunnel::Phone;
 
 const NAME: &str = "Chrome on macOS";

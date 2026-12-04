@@ -19,7 +19,7 @@ impl Daemon {
     pub fn spawn_as(&self, lead: &str, provider: Provider, prompt: &str, mut options: Options, own: bool) -> Result<String, String> {
         let parent = self.get(lead).ok_or_else(|| format!("No session {lead} to lead it"))?;
         // The standalone's agents run on Claude: a worker on a CLI with no sign-in here would only fail once started.
-        if crate::beta::isolated() && provider != Provider::Claude && !self.signins.list().iter().any(|s| s.cli == provider) {
+        if crate::own::isolated() && provider != Provider::Claude && !self.signins.list().iter().any(|s| s.cli == provider) {
             return Err(format!("{} isn't set up in this Zero: start the worker with Claude", provider.title()));
         }
         options.cwd = options.cwd.or(Some(parent.cwd.clone()));

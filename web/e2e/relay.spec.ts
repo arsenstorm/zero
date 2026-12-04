@@ -1,6 +1,6 @@
 // The page through a relay on this machine (relay.sh): zerod's pair link opened here, so every op goes through
 // the relay. What the page keeps for zerod's own machine is off, its reason on hover; zerod refuses the same ops
-// through the relay (beta.rs the_pages_relay_gates_have_zerods_refusal_behind_each).
+// through the relay (standalone.rs the_pages_relay_gates_have_zerods_refusal_behind_each).
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";

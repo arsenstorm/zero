@@ -25,7 +25,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
     // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and the standalone's have no devices' tunnel.
-    if !crate::beta::isolated() {
+    if !crate::own::isolated() {
         tokio::spawn(crate::tunnel::run(zerod.clone()));
         tokio::spawn(crate::alerts::run(zerod.clone()));
     }
@@ -244,7 +244,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     break;
                 }
                 // In an isolated build for now: Zero itself tells its devices nothing new.
-                if !crate::beta::isolated() {
+                if !crate::own::isolated() {
                     continue;
                 }
                 // Only what `devices` lists to this device: a browser's browsers and phones, and Macs on the page on this
@@ -361,7 +361,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 continue;
             }
             // The standalone tells its page from the start whether it's on a relay and whether this is the loopback bridge.
-            if request.op == "hello" && crate::beta::isolated() {
+            if request.op == "hello" && crate::own::isolated() {
                 let relay = zerod.integrations.tunnel.keys().is_some();
                 let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed});
                 let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
@@ -449,7 +449,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 request.permissions = None;
             }
             // The standalone has no Zero.app: a browser approves one in the page on this machine, as it pairs a browser.
-            let page_here = kind == crate::devices::Kind::Browser && crate::beta::isolated();
+            let page_here = kind == crate::devices::Kind::Browser && crate::own::isolated();
             if level < crate::devices::Level::Owner && !(page_here && sealed) {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
                 if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {

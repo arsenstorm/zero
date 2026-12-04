@@ -46,7 +46,7 @@ pub fn kickstart() -> bool {
 /// The user's own zerod (~/.zero/zerod) on macOS, the only one launchd starts: never a test's, nor any elsewhere.
 pub fn is_default_home(home: &Path) -> bool {
     cfg!(target_os = "macos")
-        && !crate::beta::isolated()
+        && !crate::own::isolated()
         && std::env::var_os("HOME").is_some_and(|h| home == Path::new(&h).join(".zero/zerod"))
 }
 

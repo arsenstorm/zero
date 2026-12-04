@@ -3,7 +3,7 @@
 //! signs in as it always does; Zero never reads or holds its credentials. The message shapes are those of the
 //! SDK's control protocol (`@anthropic-ai/claude-agent-sdk`'s sdk.d.ts), checked against recordings.
 
-use crate::beta::Tools;
+use crate::own::Tools;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ pub struct Claude {
 /// Claude compacts an idle conversation before its prompt cache expires: a cache write saved, the conversation lost to a
 /// summary. Off for Zero's runs only, on top of the user's own settings.
 pub const NO_IDLE_COMPACTION: &str = r#"{"idleCompaction":false}"#;
-/// The standalone's: the plugin `zero@zero` off too, as its MCP server is the user's Zero's (beta::tools).
+/// The standalone's: the plugin `zero@zero` off too, as its MCP server is the user's Zero's (own::tools).
 const OWN_TOOLS_SETTINGS: &str = r#"{"idleCompaction":false,"enabledPlugins":{"zero@zero":false}}"#;
 
 /// The settings Zero's Claude runs take, with the standalone's own tools or without.
@@ -88,7 +88,7 @@ pub fn disallowed(subagents: bool) -> &'static str {
 }
 
 pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, effort: Option<&str>, subagents: bool) -> Vec<String> {
-    command_with(conversation, resume, model, effort, subagents, crate::beta::tools())
+    command_with(conversation, resume, model, effort, subagents, crate::own::tools())
 }
 
 /// As `command`, with the standalone's own Zero tools given (none: Zero's).
@@ -153,7 +153,7 @@ pub fn command_with(
 /// Zero's MCP servers as `--mcp-config` takes them, for a sign-in's run of the CLI alone (mcp_auth.rs), which runs no
 /// agent: each value a `${…}` that Claude expands from that run's environment, where the pairs given back go.
 pub fn mcp_config(servers: &[crate::mcp_servers::Resolved]) -> Option<(String, Vec<(String, String)>)> {
-    let tools = crate::beta::tools();
+    let tools = crate::own::tools();
     if servers.is_empty() && tools.is_none() {
         return None;
     }
@@ -170,7 +170,7 @@ pub fn mcp_config(servers: &[crate::mcp_servers::Resolved]) -> Option<(String, V
 /// Zero's MCP servers as `mcp_set_servers` takes them, over stdin, as the CLI starts and whenever they change: the
 /// values themselves, since Claude expands no `${…}` there. A server given the same values as before isn't restarted.
 pub fn mcp_servers(servers: &[crate::mcp_servers::Resolved]) -> Value {
-    mcp_servers_with(servers, crate::beta::tools())
+    mcp_servers_with(servers, crate::own::tools())
 }
 
 /// As `mcp_servers`, with the standalone's own Zero server given (none: Zero's): kept when the user's change.

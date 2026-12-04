@@ -57,7 +57,7 @@ pub fn resolve(folder: &Path, home: &Path, path: &str) -> Option<PathBuf> {
 /// A task's folder as a device may read in it: one that exists, not the whole disk, not a Zero folder.
 fn root(folder: &Path) -> Option<PathBuf> {
     let root = folder.canonicalize().ok().filter(|r| r.is_dir())?;
-    (root.parent().is_some() && !crate::beta::in_a_zero_folder(&root)).then_some(root)
+    (root.parent().is_some() && !crate::own::in_a_zero_folder(&root)).then_some(root)
 }
 
 /// Whether `inside` (a path in `root`, as git or the disk names it) is a device's to read. The whole path is judged,
@@ -69,7 +69,7 @@ fn allowed(root: &Path, home: &Path, inside: &Path) -> bool {
             .to_str()
             .is_none_or(|name| name.eq_ignore_ascii_case(".git") || CREDENTIALS.iter().any(|n| name.eq_ignore_ascii_case(n)))
     };
-    if crate::beta::in_a_zero_folder(&full) || full.components().any(named) {
+    if crate::own::in_a_zero_folder(&full) || full.components().any(named) {
         return false;
     }
     // In the home: none of its hidden folders, nor its Library (a task in ~/.codex/worktrees too, for now).
@@ -82,7 +82,7 @@ fn allowed(root: &Path, home: &Path, inside: &Path) -> bool {
 
 /// The task's folder, and the snapshot of its last message that has one (its id and commit).
 fn task(zerod: &Zerod, session: Option<&str>) -> Result<(PathBuf, Option<(String, String)>), String> {
-    if !crate::beta::isolated() {
+    if !crate::own::isolated() {
         return Err("A task's files are read in Zero's page only, for now".into());
     }
     let conversation = zerod.daemon.get(session.ok_or("Which session?")?).ok_or("No such task")?;

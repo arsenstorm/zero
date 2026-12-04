@@ -279,7 +279,7 @@ pub const OWN_OPS: [&str; 28] = [
 /// it was.
 pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
     let fresh = op == "restart" && args.is_some_and(|a| a["fresh"] == true);
-    (fresh && crate::beta::isolated()).then_some("A device restarts Zero as it was started, never fresh")
+    (fresh && crate::own::isolated()).then_some("A device restarts Zero as it was started, never fresh")
 }
 
 /// A task's folder read (files.rs): a browser at Work or above, in an isolated build only for now (the direction
@@ -318,9 +318,9 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
         || (matches!(kind, Kind::Phone | Kind::Browser) && beyond_work && PHONE.contains(&op))
         || (kind == Kind::Browser
             && beyond_work
-            && crate::beta::isolated()
+            && crate::own::isolated()
             && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op) || FILES.contains(&op)))
-        || (kind == Kind::Mac && beyond_work && crate::beta::isolated() && FILES.contains(&op) && crate::federation::FORWARD.contains(&op))
+        || (kind == Kind::Mac && beyond_work && crate::own::isolated() && FILES.contains(&op) && crate::federation::FORWARD.contains(&op))
 }
 
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),
@@ -349,7 +349,7 @@ pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
 pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
     if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op) || PAGE_CLEARS.contains(&op))
     {
-        return sealed && level >= Work && level != Never && crate::beta::isolated();
+        return sealed && level >= Work && level != Never && crate::own::isolated();
     }
     grants(kind, level, op)
 }

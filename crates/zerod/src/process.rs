@@ -44,9 +44,9 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
     env.extend(crate::build_cache::environment());
     env.extend(SESSION_ENV.lock().unwrap().get(id).cloned().unwrap_or_default());
     // An isolated zerod's own sockets, so its agents' `zero` reaches it, never the user's Zero.
-    env.extend(crate::beta::sockets());
-    // And a standalone's Claude agents, the `zero` built beside it (beta::agent_env).
-    env.extend(crate::beta::agent_env_variable());
+    env.extend(crate::own::sockets());
+    // And a standalone's Claude agents, the `zero` built beside it (own::agent_env).
+    env.extend(crate::own::agent_env_variable());
     env
 }
 

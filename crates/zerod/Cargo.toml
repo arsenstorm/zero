@@ -9,7 +9,7 @@ description = "Zero's daemon: runs agent sessions and keeps them, whether or not
 # Zero Dev: a zerod for testing beside the user's own. Its own Keychain names, and only Zero Dev passes the
 # app-only check. Never in a release.
 dev = []
-# The standalone: the zerod that is Zero since the cut, on ~/.zero, serving the web UI (beta.rs, web.rs). Built only
+# The standalone: the zerod that is Zero since the cut, on ~/.zero, serving the web UI (own.rs, web.rs). Built only
 # into build-beta/ (make beta). Never in one of the Mac app's releases.
 beta = []
 

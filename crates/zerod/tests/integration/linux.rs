@@ -28,7 +28,7 @@ fn the_users_own_zerod_keeps_its_secrets_in_files_and_never_calls_a_keychain() {
 #[test]
 fn the_users_own_zerod_keeps_its_secrets_in_its_keychain_items_and_any_other_in_files() {
     let home = temp_dir("mac-vault");
-    let expected_own = !zerod::beta::isolated();
+    let expected_own = !zerod::own::isolated();
     assert_eq!(matches!(zerod::vault::for_home(&home, true), (Vault::Keychain(None, _), Vault::Keychain(None, _))), expected_own);
     assert!(matches!(zerod::vault::for_home(&home, false), (Vault::File(_), Vault::File(_))));
 }

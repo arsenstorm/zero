@@ -132,12 +132,12 @@ impl SignIns {
         // An isolated build started from an agent's shell has that agent's account folder in Zero's: never shared with
         // its own accounts, whose CLIs would write through the links into it.
         let shared = |variable: &str| {
-            std::env::var_os(variable).map(PathBuf::from).filter(|dir| !(crate::beta::isolated() && crate::beta::in_a_zero_folder(dir)))
+            std::env::var_os(variable).map(PathBuf::from).filter(|dir| !(crate::own::isolated() && crate::own::in_a_zero_folder(dir)))
         };
         let codex = shared("CODEX_HOME").unwrap_or_else(|| user.join(".codex"));
         let claude = shared("CLAUDE_CONFIG_DIR").unwrap_or_else(|| user.join(".claude"));
         let activity = std::fs::read(home.join(ACTIVITY)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
-        let values_in_file = crate::beta::isolated() || !cfg!(target_os = "macos");
+        let values_in_file = crate::own::isolated() || !cfg!(target_os = "macos");
         let (secrets, store): (Secrets, Option<Store>) = if values_in_file {
             let (read, write) = values_in(home.join(VALUES));
             (read, Some(write))

@@ -970,7 +970,7 @@ impl Browsers {
                     state.waiting.insert(session.to_string());
                 }
                 // The standalone opens no Chrome: one pairs its extension with it.
-                if crate::beta::ON {
+                if crate::own::ON {
                     return Err("Zero for Chrome isn't connected to Zero. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero extension paired (Zero's Settings › Devices › Add a browser extension).".into());
                 }
                 return Err("Zero for Chrome isn't connected, though Zero opened Chrome (its extension may be off, or Chrome hasn't finished starting). End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to check Chrome has the Zero extension on (Zero's Settings › Browsers).".into());
@@ -1202,9 +1202,9 @@ fn default_port(scheme: &str) -> &'static str {
 /// Zero's hosted ones, subdomains too. `home` is the user's HOME.
 // ponytail: one port file, so two standalones on other ports at once protect only the last; a registry if that happens.
 pub fn consoles(home: &Path) -> Vec<String> {
-    let mut ports = vec![crate::beta::WEB_PORT];
-    let written = std::fs::read_to_string(crate::beta::web_port_file(&crate::beta::zero_dir(home))).unwrap_or_default();
-    ports.extend(written.trim().parse::<u16>().ok().filter(|p| *p != crate::beta::WEB_PORT));
+    let mut ports = vec![crate::own::WEB_PORT];
+    let written = std::fs::read_to_string(crate::own::web_port_file(&crate::own::zero_dir(home))).unwrap_or_default();
+    ports.extend(written.trim().parse::<u16>().ok().filter(|p| *p != crate::own::WEB_PORT));
     let mut consoles = vec!["console.withzero.dev".to_string()];
     for port in ports {
         consoles.extend([format!("127.0.0.1:{port}"), format!("localhost:{port}")]);

@@ -395,13 +395,13 @@ pub async fn run(zerod: Zerod) {
     let mut changed = tunnel.changed.subscribe();
     // The standalone's tunnel serves browsers and the standalones linked in its page (job 24); never the mesh (remote.md).
     tokio::spawn(peers(zerod.clone()));
-    if !crate::beta::isolated() {
+    if !crate::own::isolated() {
         tokio::spawn(crate::mesh::links::keep(zerod.clone()));
     }
     loop {
         changed.borrow_and_update();
         // The standalone's, only a relay allowed_relay allows, however it was set.
-        let allowed = |k: &Keys| !k.relay.is_empty() && (!crate::beta::isolated() || allowed_relay(&k.relay).is_ok());
+        let allowed = |k: &Keys| !k.relay.is_empty() && (!crate::own::isolated() || allowed_relay(&k.relay).is_ok());
         let Some(keys) = tunnel.keys().filter(allowed) else {
             tunnel.say("off");
             if changed.changed().await.is_err() {
@@ -511,7 +511,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
 /// Zero.app pairs two Macs (pairCode for a Mac, pairWith, pairConfirm beside the check code both pages show), each
 /// at Watch or Work, never Owner (the old lead, job 24); `tunnel` only the pairings waiting on the user.
 pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -> Result<Value, String> {
-    if !sealed || !crate::beta::isolated() {
+    if !sealed || !crate::own::isolated() {
         return Err("Link a Mac in Zero's page on its own machine".into());
     }
     let level = || match serde_json::from_value(args["level"].clone()).unwrap_or(Level::Work) {
@@ -570,7 +570,7 @@ pub fn start_remote(zerod: &Zerod, relay: &str) -> Result<(), String> {
         };
         integrations.adopt_tunnel(keys, vec![])?;
     }
-    if crate::beta::isolated() {
+    if crate::own::isolated() {
         tokio::spawn(run(zerod.clone()));
     }
     Ok(())
@@ -881,7 +881,7 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
 /// Whether a Mac's link is dialled straight to `address`: only one on the user's own networks (a hello's addresses
 /// could point anywhere), and never in the standalone, which dials its relay alone (remote.md).
 pub fn direct(address: IpAddr) -> bool {
-    !crate::beta::isolated() && near(address)
+    !crate::own::isolated() && near(address)
 }
 
 /// Whether an address is on a network of the user's own: the LAN (private and link-local) or Tailscale
@@ -1060,7 +1060,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     }
     // A browser joining by the Secret Key or a member's approval (join.rs): the standalone's only. Zero's own build ignores
     // message 1's payload, as before.
-    if crate::beta::isolated()
+    if crate::own::isolated()
         && let Some(way) = crate::join::way(&opening)
     {
         let shook = match tunnel.key() {
@@ -1103,12 +1103,12 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
     let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
     // The standalone serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
-    let allowed = |kind: Kind| !crate::beta::isolated() || kind != Kind::Phone;
+    let allowed = |kind: Kind| !crate::own::isolated() || kind != Kind::Phone;
     let Some((level, meant)) = offer else {
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
             crate::join::seen(&zerod, &device);
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
-        } else if crate::beta::isolated() && !devices.list().iter().any(|d| d.key == device) {
+        } else if crate::own::isolated() && !devices.list().iter().any(|d| d.key == device) {
             // A key the standalone doesn't know is told so, sealed, after its handshake: its page forgets its pairing on
             // this word alone, never on a bare close. A device kept but refused (Never, a phone) isn't told, and Zero
             // keeps the bare close its apps expect.
@@ -1422,7 +1422,7 @@ async fn dial(
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let mut tried = String::from("No way through");
     // The standalone dials only a relay allowed_relay allows (remote.md).
-    if crate::beta::isolated() {
+    if crate::own::isolated() {
         allowed_relay(relay)?;
     }
     let addresses = addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).filter(|a| direct(a.ip()));

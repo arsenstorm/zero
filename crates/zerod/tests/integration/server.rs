@@ -70,7 +70,7 @@ fn runtime(seen: Arc<Mutex<Vec<Seen>>>, commands: Arc<Mutex<Vec<Vec<String>>>>) 
 /// The standalone spawns no worker on a CLI with no sign-in kept (sessions.rs's spawn, job 29): a stand-in Codex key there,
 /// for a test about something else that spawns a Codex worker.
 fn codex_kept(h: &Harness) {
-    if zerod::beta::isolated() {
+    if zerod::own::isolated() {
         h.daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
         let codex = serde_json::from_value(json!({"cli": "codex", "kind": "apiKey", "label": "Codex", "variable": "X"})).unwrap();
         h.daemon.signins.save(codex).unwrap();

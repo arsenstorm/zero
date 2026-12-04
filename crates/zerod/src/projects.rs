@@ -39,7 +39,7 @@ pub fn add(home: &Path, path: &str, name: Option<&str>) -> Result<Vec<Project>, 
     if folder.parent().is_none() {
         return Err("Not the whole disk: a project is a folder in it".into());
     }
-    if crate::beta::in_a_zero_folder(&folder) {
+    if crate::own::in_a_zero_folder(&folder) {
         return Err("Zero's own folder isn't a project".into());
     }
     let own = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

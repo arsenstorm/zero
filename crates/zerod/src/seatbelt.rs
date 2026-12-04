@@ -220,20 +220,20 @@ pub fn keychain_check(signin: Option<&crate::signins::SignIn>, refused: bool) ->
 
 /// Whether this zerod starts its Claude agents under the profile: the standalone on macOS, unless `ZERO_NO_SEATBELT` is set.
 pub fn on() -> bool {
-    crate::beta::ON && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
+    crate::own::ON && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
 }
 
 fn beta_profile() -> Option<PathBuf> {
     if !on() {
         return None;
     }
-    let beside = crate::beta::agent_env_file()?.parent()?.to_path_buf();
+    let beside = crate::own::agent_env_file()?.parent()?.to_path_buf();
     let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).ok()?;
     let bin = exe.parent()?.join("bin");
     let home = PathBuf::from(std::env::var_os("HOME")?);
-    let port = std::fs::read_to_string(crate::beta::web_port_file(&beside)).ok().and_then(|p| p.trim().parse().ok());
+    let port = std::fs::read_to_string(crate::own::web_port_file(&beside)).ok().and_then(|p| p.trim().parse().ok());
     let file = beside.join("agent.sb");
-    let refused = crate::beta::own_sockets().to_vec();
+    let refused = crate::own::own_sockets().to_vec();
     let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, refused });
     let temporary = beside.join(format!("agent.sb.{}", std::process::id()));
     std::fs::write(&temporary, text).and_then(|_| std::fs::rename(&temporary, &file)).ok()?;

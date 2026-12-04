@@ -369,8 +369,8 @@ async fn saving_one_browser_setting_keeps_the_others() {
 fn zeros_own_consoles_are_matched_by_host_and_port() {
     let home = temp_dir("zero-consoles");
     let defaults = zerod::browser::consoles(&home);
-    std::fs::create_dir_all(zerod::beta::zero_dir(&home)).unwrap();
-    std::fs::write(zerod::beta::web_port_file(&zerod::beta::zero_dir(&home)), "47302\n").unwrap();
+    std::fs::create_dir_all(zerod::own::zero_dir(&home)).unwrap();
+    std::fs::write(zerod::own::web_port_file(&zerod::own::zero_dir(&home)), "47302\n").unwrap();
     let consoles = zerod::browser::consoles(&home);
     for (url, console) in [
         ("http://127.0.0.1:47300/", true),

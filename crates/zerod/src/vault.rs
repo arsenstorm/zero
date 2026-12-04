@@ -29,7 +29,7 @@ pub enum Vault {
 /// Where a zerod on `home` keeps its tokens and its mesh keys: the user's own (`own`) in its Keychain items; any other
 /// (a test's, an isolated build's, any on a system without a Keychain) in files in its home, readable by the user alone.
 pub fn for_home(home: &Path, own: bool) -> (Vault, Vault) {
-    if own && KEYCHAIN && !crate::beta::isolated() {
+    if own && KEYCHAIN && !crate::own::isolated() {
         (Vault::Keychain(None, TOKENS), Vault::Keychain(None, MESH))
     } else {
         (Vault::File(home.join("secrets.json")), Vault::File(home.join("mesh.json")))
@@ -42,7 +42,7 @@ const NO_KEYCHAIN: &str = "Zero keeps nothing in the Keychain";
 impl Vault {
     pub fn read(&self) -> Result<Option<Vec<u8>>, String> {
         match self {
-            Vault::Keychain(..) if crate::beta::ON => Err(NO_KEYCHAIN.into()),
+            Vault::Keychain(..) if crate::own::ON => Err(NO_KEYCHAIN.into()),
             Vault::Keychain(keychain, account) => keychain_read(keychain.as_deref(), account),
             Vault::File(file) => match std::fs::read(file) {
                 Ok(data) => Ok(Some(data)),
@@ -54,7 +54,7 @@ impl Vault {
 
     pub fn write(&self, data: &[u8]) -> Result<(), String> {
         match self {
-            Vault::Keychain(..) if crate::beta::ON => Err(NO_KEYCHAIN.into()),
+            Vault::Keychain(..) if crate::own::ON => Err(NO_KEYCHAIN.into()),
             Vault::Keychain(keychain, account) => keychain_write(keychain.as_deref(), account, data),
             Vault::File(file) => crate::integrations::write_private(file, data),
         }

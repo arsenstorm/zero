@@ -94,7 +94,7 @@ impl Asks {
 
 /// A known device linked again: a joined browser among them is no longer waiting.
 pub fn seen(zerod: &Zerod, key: &str) {
-    if !crate::beta::isolated() {
+    if !crate::own::isolated() {
         return;
     }
     let home = zerod.daemon.home();

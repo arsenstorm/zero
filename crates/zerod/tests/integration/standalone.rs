@@ -1,4 +1,4 @@
-//! The standalone (beta.rs, web.rs, fake_agent.rs): the web bridge's pairing and its refusals, and the fake agent, in every
+//! The standalone (own.rs, web.rs, fake_agent.rs): the web bridge's pairing and its refusals, and the fake agent, in every
 //! build; the isolation itself only in a standalone build (`make beta-test`).
 
 use std::sync::Arc;
@@ -549,7 +549,7 @@ async fn a_browser_has_a_phones_grant_and_never_the_apps() {
     // Not restart: made, it would restart the test (a_device_restarts_the_standalone_only_as_it_was_started has its grant).
     for op in ["configure", "saveSignIn", "saveWorkspace", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
         let answer = socket.call(op, json!({})).await;
-        let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::TYPED.contains(&op)) && zerod::beta::isolated();
+        let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::TYPED.contains(&op)) && zerod::own::isolated();
         let refused = answer["error"].as_str().unwrap_or_default().contains("isn't open to this device");
         assert_eq!(refused, !own, "{op}: {answer}");
     }
@@ -832,7 +832,7 @@ async fn a_worker_on_an_agent_with_no_sign_in_is_refused_at_once() {
         for own in [false, true] {
             let before = daemon.list().len();
             let spawned = daemon.spawn_as(&lead, provider, "fix it", options(), own);
-            if zerod::beta::isolated() {
+            if zerod::own::isolated() {
                 assert_eq!(spawned, Err(format!("{name} isn't set up in this Zero: start the worker with Claude")));
                 assert_eq!(daemon.list().len(), before, "no {name} task made");
             } else {
@@ -962,7 +962,7 @@ fn with_no_sign_in_an_isolated_build_lists_a_fresh_claude_codes_models() {
     let home = temp_dir("claude-models-fresh");
     let env = zerod::claude_login::models_environment(None, &home);
     let value = |name: &str| env.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
-    if zerod::beta::isolated() {
+    if zerod::own::isolated() {
         let folder = value("CLAUDE_CONFIG_DIR").expect("a folder of its own");
         assert!(std::path::Path::new(&folder).starts_with(&home), "{folder}");
         assert_eq!(value("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC").as_deref(), Some("1"));
@@ -1011,17 +1011,17 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
     ];
     // A task's files (files.rs) as well: a browser's, and a linked standalone's for its page (job 24); no phone.
     for op in day.into_iter().chain(zerod::devices::FILES) {
-        assert_eq!(grants(Kind::Browser, Level::Work, op), zerod::beta::isolated(), "{op}");
+        assert_eq!(grants(Kind::Browser, Level::Work, op), zerod::own::isolated(), "{op}");
         assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
         assert!(!grants(Kind::Phone, Level::Work, op), "{op} for a phone");
-        let files = zerod::federation::FORWARD.contains(&op) && zerod::devices::FILES.contains(&op) && zerod::beta::isolated();
+        let files = zerod::federation::FORWARD.contains(&op) && zerod::devices::FILES.contains(&op) && zerod::own::isolated();
         assert_eq!(grants(Kind::Mac, Level::Work, op), files, "{op} for a Mac");
         assert!(!grants(Kind::Mac, Level::Watch, op), "{op} for a Mac at watch");
     }
     // Linking a Mac: the page on this machine alone (grants_on, sealed), never by the grant.
     for op in zerod::devices::MAC_LINK {
         assert!(!grants(Kind::Browser, Level::Owner, op), "{op}");
-        assert_eq!(zerod::devices::grants_on(Kind::Browser, Level::Work, op, true), zerod::beta::isolated(), "{op} sealed");
+        assert_eq!(zerod::devices::grants_on(Kind::Browser, Level::Work, op, true), zerod::own::isolated(), "{op} sealed");
         assert!(!zerod::devices::grants_on(Kind::Browser, Level::Owner, op, false), "{op} through the relay");
         assert!(!zerod::devices::grants_on(Kind::Browser, Level::Watch, op, true), "{op} at watch");
         assert!(!zerod::devices::grants_on(Kind::Mac, Level::Owner, op, true), "{op} for a Mac");
@@ -1293,7 +1293,7 @@ fn a_device_restarts_the_standalone_only_as_it_was_started() {
     use zerod::devices::refused_args;
     assert_eq!(refused_args("restart", Some(&json!({}))), None);
     assert_eq!(refused_args("restart", None), None);
-    assert_eq!(refused_args("restart", Some(&json!({"fresh": true}))).is_some(), zerod::beta::isolated(), "Zero itself as it was");
+    assert_eq!(refused_args("restart", Some(&json!({"fresh": true}))).is_some(), zerod::own::isolated(), "Zero itself as it was");
     assert_eq!(refused_args("list", Some(&json!({"fresh": true}))), None);
 }
 
@@ -1360,7 +1360,7 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
 #[test]
 fn the_standalone_dials_no_address_a_hello_gave() {
     for address in ["192.168.1.5", "10.0.0.2", "100.64.0.1", "fe80::1"] {
-        assert_eq!(zerod::tunnel::direct(address.parse().unwrap()), !zerod::beta::isolated(), "{address}");
+        assert_eq!(zerod::tunnel::direct(address.parse().unwrap()), !zerod::own::isolated(), "{address}");
     }
     assert!(!zerod::tunnel::direct("127.0.0.1".parse().unwrap()) && !zerod::tunnel::direct("8.8.8.8".parse().unwrap()));
 }
@@ -1375,15 +1375,15 @@ pub(crate) mod isolated {
 
     #[test]
     fn its_folder_is_its_own() {
-        assert!(zerod::beta::isolated());
-        assert!(zerod::beta::zero_home().ends_with(".zero"));
+        assert!(zerod::own::isolated());
+        assert!(zerod::own::zero_home().ends_with(".zero"));
     }
 
     /// Its home is the user's own now (~/.zero/zerod), and still nothing of the retired Zero's is its: its tokens and
     /// mesh keys are files in its home, never the Keychain items; launchd's rules for the app's zerod aren't its.
     #[test]
     fn on_the_users_own_home_it_still_keeps_out_of_the_keychain() {
-        let home = zerod::beta::zero_home().join("zerod");
+        let home = zerod::own::zero_home().join("zerod");
         let (tokens, mesh) = zerod::vault::for_home(&home, true);
         assert!(matches!(tokens, zerod::vault::Vault::File(file) if file == home.join("secrets.json")));
         assert!(matches!(mesh, zerod::vault::Vault::File(file) if file == home.join("mesh.json")));
@@ -1402,7 +1402,7 @@ pub(crate) mod isolated {
     #[test]
     fn its_agents_reach_its_own_sockets() {
         let home = temp_dir("served-env");
-        zerod::beta::set_sockets(&home.join("zero.sock"), &home.join("zerod.sock"));
+        zerod::own::set_sockets(&home.join("zero.sock"), &home.join("zerod.sock"));
         let user = std::env::var("HOME").unwrap();
         let login = [("ZERO_SOCKET".to_string(), format!("{user}/.zero/zero.sock")), ("HOME".into(), user.clone())];
         let env = zerod::process::environment(login.into_iter(), "s1");
@@ -1420,7 +1420,7 @@ pub(crate) mod isolated {
     fn its_claude_agents_get_its_own_zero_tools_never_the_plugins() {
         use zerod::model::{Conversation, Provider};
         let home = temp_dir("served-tools");
-        let tools = zerod::beta::tools_in(&home, std::path::Path::new(env!("CARGO_BIN_EXE_zerod")), &home.join("zerod.sock")).unwrap();
+        let tools = zerod::own::tools_in(&home, std::path::Path::new(env!("CARGO_BIN_EXE_zerod")), &home.join("zerod.sock")).unwrap();
         let server = json!({"command": tools.exe, "args": ["mcp", "--socket", home.join("zerod.sock")]});
         let conversation = Conversation { thread: Some("t".into()), ..Conversation::new("s1", Provider::Claude, "/work/project") };
         let after = |command: &[String], flag: &str| command.iter().position(|a| a == flag).map(|i| command[i + 1].clone());
@@ -1534,7 +1534,7 @@ pub(crate) mod isolated {
         }
         // The port, noted in its Zero folder (its zerod home's parent) where the user's Zero reads it, so their
         // browser tools keep off this console.
-        assert_eq!(std::fs::read_to_string(zerod::beta::web_port_file(&home)).unwrap(), port.to_string());
+        assert_eq!(std::fs::read_to_string(zerod::own::web_port_file(&home)).unwrap(), port.to_string());
         // Its own socket answers no one as the user: there's no app.
         let (read, mut write) = listening(&home.join("zerod.sock")).await.into_split();
         write.write_all(b"{\"id\":1,\"op\":\"choose\",\"ask\":\"x\",\"option\":0}\n").await.unwrap();

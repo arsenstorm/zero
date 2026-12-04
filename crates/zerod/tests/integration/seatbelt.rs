@@ -299,7 +299,7 @@ fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
 #[test]
 fn an_agent_builds_a_swift_package() {
     let w = world("swift");
-    let file = zerod::beta::agent_env(&w.beside, &w.home.parent().unwrap().join("build/bin")).unwrap();
+    let file = zerod::own::agent_env(&w.beside, &w.home.parent().unwrap().join("build/bin")).unwrap();
     let command = format!(". '{}' && swift package init --type library --name Probe >/dev/null && swift build -q", file.display());
     assert!(runs(&w, &command), "an agent couldn't build a Swift package");
 }
@@ -453,7 +453,7 @@ fn wired() {
     use zerod::model::{Conversation, Provider};
     let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-wired");
     let _ = std::fs::remove_dir_all(&home);
-    zerod::beta::set_agent_env(&zerod::beta::agent_env(&home.join("zero"), &home.join("bin")).unwrap());
+    zerod::own::set_agent_env(&zerod::own::agent_env(&home.join("zero"), &home.join("bin")).unwrap());
     let conversation = Conversation { thread: Some("t".into()), ..Conversation::new("s1", Provider::Claude, "/work/project") };
     let inside = |argv: &[String]| argv.iter().any(|a| a.contains(zerod::seatbelt::SANDBOX_EXEC));
     let task = zerod::claude::command_with(&conversation, false, None, None, false, None);

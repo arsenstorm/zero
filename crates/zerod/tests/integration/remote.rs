@@ -81,7 +81,7 @@ async fn a_browser_pairs_through_the_relay_with_a_code_made_for_a_browser() {
     // hello's relay and bridge are the standalone's alone: Zero itself answers as it did.
     let said = browser.call(json!({"op": "hello"})).await.unwrap();
     let flags = (said.get("relay").is_some(), said.get("bridge").is_some());
-    assert_eq!(flags, (zerod::beta::isolated(), zerod::beta::isolated()), "{said}");
+    assert_eq!(flags, (zerod::own::isolated(), zerod::own::isolated()), "{said}");
     let devices = call(&socket, json!({"op": "devices"})).await.unwrap();
     let saved = device(&devices, &key).expect("saved as one of zerod's devices");
     assert_eq!((saved["kind"].as_str(), saved["level"].as_str()), (Some("browser"), Some("work")));
@@ -200,7 +200,7 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
     assert!(browser.call(json!({"op": "list"})).await.is_ok());
     assert!(browser.call(json!({"op": "workspaces"})).await.is_ok());
     // A task's files too (devices::FILES): read in isolated builds only, refused to every device in Zero itself.
-    // Not restart: made, it would restart the test (beta::a_device_restarts_the_standalone_only_as_it_was_started).
+    // Not restart: made, it would restart the test (standalone::a_device_restarts_the_standalone_only_as_it_was_started).
     let ops = [
         "configure",
         "saveWorkspace",
@@ -217,7 +217,7 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
     ];
     for op in ops.into_iter().chain(zerod::devices::FILES) {
         let answer = browser.call(json!({"op": op})).await;
-        let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::FILES.contains(&op)) && zerod::beta::isolated();
+        let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::FILES.contains(&op)) && zerod::own::isolated();
         let refused = answer.as_ref().is_err_and(|e| e.contains("isn't open to this device"));
         assert_eq!(refused, !own, "{op}: {answer:?}");
     }
@@ -243,7 +243,7 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
         })
         .unwrap();
     let code = browser.call(json!({"op": "signInCode", "signin": {"id": login.id, "code": "good-code"}})).await;
-    let refused = if zerod::beta::isolated() { "only in Zero's page" } else { "isn't open to this device" };
+    let refused = if zerod::own::isolated() { "only in Zero's page" } else { "isn't open to this device" };
     assert!(code.as_ref().is_err_and(|e| e.contains(refused)), "{code:?}");
     let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Typed", "value": "sk-ant-remote-marker"}});
     let answer = browser.call(key).await;
@@ -271,7 +271,7 @@ async fn a_browser_over_the_relay_gets_the_bridges_device_ops_only() {
     }
 }
 
-/// A paired browser is the user: over the relay too it sets a task's permissions (beta::a_browser_sets_a_tasks_…
+/// A paired browser is the user: over the relay too it sets a task's permissions (standalone::a_browser_sets_a_tasks_…
 /// has the bridge, and an agent's `zero` refused).
 #[tokio::test]
 async fn a_browser_over_the_relay_sets_a_tasks_permissions() {
@@ -426,13 +426,13 @@ async fn the_standalone_dials_no_relay_but_its_own_whatever_sets_it() {
 }
 
 /// Over the relay a browser reads a task's changes and hears its files change, as on the loopback bridge
-/// (beta::isolated::a_browser_reads_a_tasks_changes_folder_and_files).
+/// (standalone::isolated::a_browser_reads_a_tasks_changes_folder_and_files).
 #[cfg(feature = "beta")]
 #[tokio::test]
 async fn a_browser_over_the_relay_reads_and_watches_a_tasks_files() {
     let relay = relay().await;
     let (socket, _zerod, mac, theirs) = remote("remote-files", &relay).await;
-    let repo = crate::beta::isolated::task_repo("remote-files-repo");
+    let repo = crate::standalone::isolated::task_repo("remote-files-repo");
     let invite = browser_code(&socket).await;
     let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
     let started = browser.call(json!({"op": "start", "provider": "claude", "prompt": "hello", "workspace": "zero", "cwd": repo})).await;
@@ -498,7 +498,7 @@ async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
 }
 
 /// Over the relay a browser lists the standalone's browsers and phones, but adds none and removes none but itself, until
-/// joining by approval lands (beta::isolated::a_device_is_added_in_the_standalones_page_on_its_own_machine_only has the
+/// joining by approval lands (standalone::isolated::a_device_is_added_in_the_standalones_page_on_its_own_machine_only has the
 /// page on this machine). Never another Mac: not listed. A device is given its name, kind, level and state, nothing
 /// it told this Mac (a push token, a relay).
 #[cfg(feature = "beta")]

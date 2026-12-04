@@ -313,7 +313,7 @@ const SECURITY_LINE: usize = 4032;
 /// Whether this zerod may touch a Keychain item: none in a dev build, which runs on a home of its own where the
 /// Keychain finds no keychain (a write there asks the user, offering to reset theirs), and mustn't read the user's.
 fn own_item(_service: &str) -> bool {
-    crate::vault::KEYCHAIN && !crate::beta::isolated()
+    crate::vault::KEYCHAIN && !crate::own::isolated()
 }
 
 /// Whether `keychain_write` can give the Keychain this value: on one line of `security -i`, as it's quoted there.

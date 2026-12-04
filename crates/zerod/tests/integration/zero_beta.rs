@@ -17,7 +17,7 @@ fn program(path: &Path, says: &str) {
 fn agents_zero(home: &Path, bin: &Path, shell: &str) -> (String, bool) {
     let installed = home.join("local-bin");
     program(&installed.join("zero"), "installed");
-    let file = zerod::beta::agent_env(&home.join("zero"), bin).unwrap();
+    let file = zerod::own::agent_env(&home.join("zero"), bin).unwrap();
     let output = std::process::Command::new(shell)
         .args(["-f", "-c", ". \"$CLAUDE_ENV_FILE\"; zero"])
         .env_clear()
@@ -51,8 +51,8 @@ fn without_one_its_agents_reach_no_zero() {
 #[test]
 fn its_sessions_are_given_the_file() {
     let home = temp_dir("beta-agent-env");
-    let file = zerod::beta::agent_env(&home.join("zero"), &home.join("bin")).unwrap();
-    zerod::beta::set_agent_env(&file);
+    let file = zerod::own::agent_env(&home.join("zero"), &home.join("bin")).unwrap();
+    zerod::own::set_agent_env(&file);
     let env = zerod::process::environment([("CLAUDE_ENV_FILE".to_string(), "/elsewhere".to_string())].into_iter(), "s1");
     let given: Vec<_> = env.iter().filter(|(k, _)| k == "CLAUDE_ENV_FILE").map(|(_, v)| v.clone()).collect();
     assert_eq!(given.last(), Some(&file.to_string_lossy().to_string()), "the last one set wins: {given:?}");
@@ -65,7 +65,7 @@ fn codex_agents_zero(home: &Path, bin: &Path) -> (String, bool) {
     let installed = home.join("local-bin");
     program(&installed.join("zero"), "installed");
     std::fs::write(home.join(".zshrc"), format!("export PATH='{}':\"$PATH\"\n", installed.display())).unwrap();
-    let file = zerod::beta::agent_env(&home.join("zero"), bin).unwrap();
+    let file = zerod::own::agent_env(&home.join("zero"), bin).unwrap();
     let argv = zerod::adapter::login_shell_with(Some(&file), &["sh", "-c", "zero"]);
     let output =
         std::process::Command::new(&argv[0]).args(&argv[1..]).env_clear().env("HOME", home).env("PATH", "/usr/bin:/bin").output().unwrap();
@@ -213,7 +213,7 @@ fn a_beta_codex_is_given_the_path_with_its_zero_first() {
     std::fs::write(home.join(".zshrc"), format!("export PATH='{}':\"$PATH\"\n", installed.display())).unwrap();
     let bin = home.join("it's bin");
     program(&bin.join("zero"), "source");
-    let file = zerod::beta::agent_env(&home.join("zero"), &bin).unwrap();
+    let file = zerod::own::agent_env(&home.join("zero"), &bin).unwrap();
     let given = |file: Option<&Path>| {
         let argv = zerod::adapter::codex_in_shell(file, &["codex", "app-server", "-c", "features.multi_agent=false"]);
         let output = std::process::Command::new(&argv[0])

@@ -1,5 +1,5 @@
 //! A browser's join through the exports as the page calls them, against a Mac answering as zerod's join.rs does, and
-//! the known-answer vector zerod's tests check too (beta.rs `the_join_vector_is_the_pages`). One session test: the
+//! the known-answer vector zerod's tests check too (standalone.rs `the_join_vector_is_the_pages`). One session test: the
 //! exports keep one session, so its steps run in order.
 
 use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
