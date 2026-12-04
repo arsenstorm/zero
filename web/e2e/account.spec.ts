@@ -152,7 +152,7 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build [0-9a-f]{7,}/);
   // Nothing to type back: "I kept it" waits until the kit is saved (or printed, or the key copied).
   await expect(account().getByRole("button", { name: "I kept it" })).toBeDisabled();
-  const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save as file" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save Emergency Kit" }).click()]);
   const kit = await (await download.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString());
   expect(kit).toContain(`Secret Key: ${key}`);
   expect(kit).toContain(`Account: ${email}`);

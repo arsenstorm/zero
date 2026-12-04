@@ -159,7 +159,7 @@ type Step =
   | { kind: "check"; email: string; why: "up" | "reset" }
   | { kind: "verify"; token: string }
   | { kind: "reset"; token: string }
-  | { kind: "code"; code: string; email: string }
+  | { kind: "code"; code: string; email: string; noKey?: boolean }
   | { kind: "key"; key: string; email: string; after: "passkey" | "in" }
   | { kind: "passkey"; email: string }
   | { kind: "in"; who: Session; note?: string }
@@ -244,7 +244,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
             {step.kind === "check" && <CheckMail email={step.email} why={step.why} back={() => setStep({ kind: "out", mode: "in" })} />}
             {step.kind === "verify" && <Verify token={step.token} done={(note) => refresh(note)} />}
             {step.kind === "reset" && <Reset token={step.token} done={() => setStep({ kind: "out", mode: "in", note: "Your password is set, and every session is signed out. Sign in with it." })} />}
-            {step.kind === "code" && <ShowCode code={step.code} email={step.email} done={signedIn} />}
+            {step.kind === "code" && <ShowCode code={step.code} email={step.email} noKey={step.noKey} done={signedIn} />}
             {step.kind === "key" && (
               <ShowKey secretKey={step.key} email={step.email} done={() => (step.after === "in" ? refresh() : setStep({ kind: "passkey", email: step.email }))} />
             )}
@@ -257,7 +257,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                 note={step.note}
                 out={() => setStep({ kind: "out", mode: "in" })}
                 newKey={(key, after) => setStep({ kind: "key", key, email: step.who.user.email, after })}
-                newCode={(code) => setStep({ kind: "code", code, email: step.who.user.email })}
+                newCode={(code, noKey) => setStep({ kind: "code", code, email: step.who.user.email, noKey })}
                 join={(machine) => setStep({ kind: "join", who: step.who, machine })}
               />
             )}
@@ -465,26 +465,10 @@ function Reset({ token, done }: { token: string; done: () => void }) {
   );
 }
 
-// Something shown once, to keep: Copy, Save or Print, then "I kept it" (none asks the user to type it back).
-function ShownOnce({
-  title,
-  detail,
-  label,
-  value,
-  file,
-  kit,
-  footer,
-  done,
-}: {
-  title: string;
-  detail: string;
-  label: string;
-  value: string;
-  file: string;
-  kit: string;
-  footer?: ReactNode;
-  done: () => void;
-}) {
+// Something shown once, to keep, then "I kept it" (none asks the user to type it back). The two are drawn apart on
+// purpose (the user took a backup code for the Secret Key, 2026-12-04): each says what it does in its title, the Secret
+// Key in a large box with Copy as the main action, the backup code as a small line with an icon to copy it.
+function useKept(kit: string, file: string) {
   const [kept, setKept] = useState(false);
   const [copied, setCopied] = useState(false);
   function save() {
@@ -496,45 +480,20 @@ function ShownOnce({
     // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }
-  return (
-    <div className="flex max-w-lg flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        <p className="text-sm text-pretty text-muted">{detail}</p>
-      </div>
-      <output aria-label={label} onCopy={() => setKept(true)} className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all">
-        {value}
-      </output>
-      <div className="flex flex-wrap gap-2">
-        {/* First: most keep it in a password manager. The icon turns to a check, so the row doesn't shift. */}
-        <button type="button" onClick={() => navigator.clipboard.writeText(value).then(() => (setKept(true), setCopied(true)))} className={ghost}>
-          <Icon name={copied ? "check" : "copy"} className="size-4" />
-          Copy
-        </button>
-        <button type="button" onClick={save} className={ghost}>
-          Save as file
-        </button>
-        <button type="button" onClick={() => (window.print(), setKept(true))} className={ghost}>
-          Print
-        </button>
-      </div>
-      <div>
-        <button type="button" disabled={!kept} title={kept ? undefined : "Save, print or copy it first"} onClick={done} className={primary}>
-          I kept it
-        </button>
-      </div>
-      {footer}
-      {createPortal(
-        <pre id="emergency-kit" className="hidden">
-          {kit}
-        </pre>,
-        document.body,
-      )}
-    </div>
+  const copy = (value: string) => navigator.clipboard.writeText(value).then(() => (setKept(true), setCopied(true)));
+  const print = () => (window.print(), setKept(true));
+  // What Print prints (emergency-kit.css): the kit alone.
+  const page = createPortal(
+    <pre id="emergency-kit" className="hidden">
+      {kit}
+    </pre>,
+    document.body,
   );
+  return { kept, setKept, copied, save, copy, print, page };
 }
 
-// The Secret Key, once: made here, never sent. A new machine joins with it.
+// The Secret Key, once: made here, never sent. A browser joins the account's machines with it. Copy gives the key
+// itself and is the main action; the Emergency Kit (a text file with the key) is a second way to keep it.
 function ShowKey({ secretKey, email, done }: { secretKey: string; email: string; done: () => void }) {
   const kit = [
     "Zero Emergency Kit",
@@ -543,27 +502,51 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
     `Console: ${location.origin}`,
     `Secret Key: ${secretKey}`,
     "",
-    "A new machine joins your network with this Secret Key. Signing in to your account alone never does.",
+    "A browser joins your machines with this Secret Key. Signing in to your account alone never does.",
     "Zero keeps no copy of the Secret Key and can't show it again. Keep this page where only you can reach it.",
     "This is not your backup code (ZB-...): that one only signs you in to your account.",
   ].join("\n");
+  const k = useKept(kit, "Zero Emergency Kit.txt");
   return (
-    <ShownOnce
-      title="Your Secret Key"
-      detail="A new machine joins your machines with it. Zero shows it only now and keeps no copy."
-      label="Secret Key"
-      value={secretKey}
-      file="Zero Emergency Kit.txt"
-      kit={kit}
-      footer={<Statement />}
-      done={done}
-    />
+    <div className="flex max-w-lg flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-[15px] font-semibold">Secret Key: joins a browser to your machines</h2>
+        <p className="text-sm text-pretty text-muted">
+          A browser joins your machines with this key. Signing in to your account never does. Zero shows it only now and keeps no copy: keep it in your password
+          manager.
+        </p>
+      </div>
+      <output aria-label="Secret Key" onCopy={() => k.setKept(true)} className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all">
+        {secretKey}
+      </output>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* The icon turns to a check, so the row doesn't shift. */}
+        <button type="button" onClick={() => k.copy(secretKey)} className={`${primary} flex items-center gap-1.5`}>
+          <Icon name={k.copied ? "check" : "copy"} className="size-4" />
+          Copy Secret Key
+        </button>
+        <button type="button" onClick={k.save} title="A text file with this key, your e-mail and this page's address" className={ghost}>
+          Save Emergency Kit
+        </button>
+        <button type="button" onClick={k.print} className={ghost}>
+          Print
+        </button>
+      </div>
+      <div>
+        <button type="button" disabled={!k.kept} title={k.kept ? undefined : "Copy, save or print it first"} onClick={done} className={button}>
+          I kept it
+        </button>
+      </div>
+      <Statement />
+      {k.page}
+    </div>
   );
 }
 
 // The backup code, once: the way back into an account with a passkey (reset by e-mail is off there). The server
-// keeps only its hash; it signs in once, and a new one is shown then.
-function ShowCode({ code, email, done }: { code: string; email: string; done: () => void }) {
+// keeps only its hash; it signs in once, and a new one is shown then. `noKey`: the account has no machine yet, so no
+// Secret Key was made: said, so this code isn't taken for it.
+function ShowCode({ code, email, noKey, done }: { code: string; email: string; noKey?: boolean; done: () => void }) {
   const kit = [
     "Zero backup code",
     "",
@@ -572,18 +555,46 @@ function ShowCode({ code, email, done }: { code: string; email: string; done: ()
     `Backup code: ${code}`,
     "",
     "If you lose your passkeys, sign in with your e-mail and this code. It works once: a new one is shown then.",
-    "It reaches no machine: your Secret Key does that.",
+    "It joins no machine: your Secret Key (Z1-...) does that.",
   ].join("\n");
+  const k = useKept(kit, "Zero backup code.txt");
   return (
-    <ShownOnce
-      title="Your backup code"
-      detail="If you lose your passkeys, it signs you in once. Your account has a passkey, so a reset by e-mail is off. Zero shows it only now."
-      label="Backup code"
-      value={code}
-      file="Zero backup code.txt"
-      kit={kit}
-      done={done}
-    />
+    <div className="flex max-w-lg flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-[15px] font-semibold">Backup code: signs you in if you lose your passkey</h2>
+        <p className="text-sm text-pretty text-muted">
+          It does not join a machine: only your Secret Key does, and that one starts with Z1-. This code works once, and a new one is shown then. Your account has a
+          passkey, so a reset by e-mail is off. Zero shows the code only now.
+        </p>
+        {noKey && <p className="text-sm text-pretty text-muted">Your account has no Secret Key yet: it is made and shown when you add your first machine.</p>}
+      </div>
+      <div className="flex items-center gap-1 self-start rounded-lg bg-well py-1 pr-1 pl-3">
+        <output aria-label="Backup code" onCopy={() => k.setKept(true)} className="min-w-0 py-1 font-mono text-[13px] break-all select-all">
+          {code}
+        </output>
+        <button
+          type="button"
+          aria-label="Copy backup code"
+          title={k.copied ? "Copied" : "Copy backup code"}
+          onClick={() => k.copy(code)}
+          className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
+        >
+          <Icon name={k.copied ? "check" : "copy"} className="size-4" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!k.kept} title={k.kept ? undefined : "Copy, save or print it first"} onClick={done} className={primary}>
+          I kept it
+        </button>
+        <button type="button" onClick={k.save} className={ghost}>
+          Save as file
+        </button>
+        <button type="button" onClick={k.print} className={ghost}>
+          Print
+        </button>
+      </div>
+      {k.page}
+    </div>
   );
 }
 
@@ -671,7 +682,7 @@ function SignedIn({
   note?: string;
   out: () => void;
   newKey: (key: string, after: "passkey" | "in") => void;
-  newCode: (code: string) => void;
+  newCode: (code: string, noKey?: boolean) => void;
   join: (machine: Machine) => void;
 }) {
   const ready = useZero((s) => s.status) === "ready";
@@ -712,7 +723,7 @@ function SignedIn({
     setAdding(stop);
     sensitive.run(
       () => adding_(stop),
-      (r) => (r.backupCode ? newCode(r.backupCode) : load()),
+      (r) => (r.backupCode ? newCode(r.backupCode, listed?.machines.length === 0) : load()),
       (e) => stop.signal.aborted || setError(e.message),
     );
   }
@@ -919,7 +930,7 @@ function SignedIn({
           detail="The one you kept stops working."
           action="Make new code"
           onClose={() => setAsk(null)}
-          run={async () => sensitive.run(newBackupCode, (r) => newCode(r.code))}
+          run={async () => sensitive.run(newBackupCode, (r) => newCode(r.code, listed?.machines.length === 0))}
         />
       )}
       {ask === "delete" && (
