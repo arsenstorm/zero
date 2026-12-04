@@ -51,7 +51,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             let version = crate::browser::EXTENSION_VERSION;
             Ok(json!({
                 "name": format!("zero-chrome-{version}.zip"),
-                "id": crate::browser::BETA_EXTENSION,
+                "id": crate::browser::LINK_EXTENSION,
                 "version": version,
                 "data": crate::images::base64(zip),
             }))

@@ -15,7 +15,7 @@ use crate::tunnel::Phone;
 const NAME: &str = "Chrome on macOS";
 
 fn extension_origin() -> String {
-    format!("Origin: chrome-extension://{}", zerod::browser::BETA_EXTENSION)
+    format!("Origin: chrome-extension://{}", zerod::browser::LINK_EXTENSION)
 }
 
 /// The standalone with its page paired, and no relay.
@@ -612,7 +612,7 @@ async fn the_standalone_gives_its_extension_over_a_paired_link_and_tells_the_ext
     match zerod::browser::EXTENSION_ZIP {
         Some(zip) => {
             let got = got.unwrap_or_else(|error| panic!("the zip through the relay: {error}"));
-            assert_eq!((&got["id"], &got["version"]), (&json!(zerod::browser::BETA_EXTENSION), &json!(zerod::browser::EXTENSION_VERSION)));
+            assert_eq!((&got["id"], &got["version"]), (&json!(zerod::browser::LINK_EXTENSION), &json!(zerod::browser::EXTENSION_VERSION)));
             assert_eq!(zerod::images::unbase64(got["data"].as_str().unwrap()).unwrap(), zip);
         }
         None => assert!(got.as_ref().is_err_and(|e| e.contains("make beta")), "{got:?}"),

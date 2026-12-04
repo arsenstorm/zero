@@ -256,7 +256,7 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         ("GET", "/pair") => respond(&mut stream, "200 OK", "application/json", web.again.to_string().as_bytes()).await,
         ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
         // Zero for Chrome's link build on this Mac, and nothing else: no page, no other extension.
-        ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::BETA_EXTENSION).as_str()) => {
+        ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::LINK_EXTENSION).as_str()) => {
             refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await
         }
         ("GET", "/link") => link(web, stream, &head, early).await,
