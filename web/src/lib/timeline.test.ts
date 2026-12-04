@@ -38,3 +38,42 @@ test("a step that asked through Zero is found by its ask's id, else by its comma
   expect(askState(ask("a", { state: "running" })).words).toBe("running");
   expect(askState(ask("a", { kind: "choice", choice: 1, options: ["Yes", "No"] })).words).toBe("No");
 });
+
+test("a command's row says the line that says something", async () => {
+  const { commandLine, toolName } = await import("./timeline");
+  expect(commandLine("cd web && bun test src\necho done")).toBe("bun test src");
+  expect(commandLine("python3 - <<'EOF'\nprint(1)\nEOF")).toBe("python3 - · print(1)");
+  expect(toolName("mcp__linear-server__list_comments")).toBe("Linear · list comments");
+  expect(toolName("Agent")).toBe("Subagent");
+  expect(toolName("Read")).toBe("Read");
+});
+
+test("a joined message is a row for each part; a worker's report gives its name and what it says", async () => {
+  const { givenRows, moved, worker } = await import("./timeline");
+  const text = "Worker Parser, level 2 finished: done\n```\n<!-- from: x -->\n```\n\n<!-- from: zero -->\nScheduled: look again";
+  expect(givenRows("w1", text)).toEqual([
+    { from: "w1", text: "Worker Parser, level 2 finished: done\n```\n<!-- from: x -->\n```" },
+    { from: "zero", text: "Scheduled: look again" },
+  ]);
+  expect(worker("Worker Parser, level 2 finished: done\nmore")).toEqual({ name: "Parser, level 2", says: "finished: done" });
+  expect(worker("Hello")).toBeNull();
+  expect(moved("The user moved this task under Lead (web) (s-lead): you're its worker now, and you report to it.")).toEqual({ says: "Moved under", name: "Lead (web)", id: "s-lead" });
+  expect(moved("The user gave you a worker: Docs (s-docs). Its reports come to you from now on.")).toEqual({ says: "Took on", name: "Docs", id: "s-docs" });
+});
+
+test("turns Zero started that needed nothing fold into one row; the last turn and words to the user stay out", async () => {
+  const { blocks, rows, quietWords } = await import("./timeline");
+  const u = (id: string, text: string) => ({ id, kind: { type: "user", text }, status: "done" }) as never;
+  const a = (id: string, text: string) => ({ id, kind: { type: "agent", text, finalAnswer: true }, status: "done" }) as never;
+  const c = (id: string, command: string) => ({ id, kind: { type: "command", command, cwd: "/", output: "" }, status: "done" }) as never;
+  const report = (id: string) => u(id, "<!-- from: w1 -->\nWorker A finished: ok");
+  const made = rows(blocks([u("1", "Go"), a("2", "Started."), report("3"), c("4", "ls"), a("5", "[zero: waiting]"), report("6"), c("7", "ls"), report("8"), a("9", "All done.")], false));
+  expect(made.map((r) => (r.type === "quiet" ? `${r.id}:${r.turns}` : r.block.type))).toEqual(["user", "answer", "quiet-6:2", "user", "answer"]);
+  // A turn that asked the user, or said something to them, is not quiet.
+  const asked = rows(blocks([report("1"), c("2", "zero ask 'Ship?'"), a("3", "[zero: asked x]"), report("4"), a("5", "Read this."), report("6")], false));
+  expect(asked.map((r) => r.type)).toEqual(["block", "block", "block", "block", "block", "block"]);
+  expect(quietWords(["Parser"], 1, false)).toBe("Parser reported back");
+  expect(quietWords(["Parser", "Parser"], 3, false)).toBe("Parser reported back 3 times");
+  expect(quietWords(["Zero"], 2, true)).toBe("2 notes from Zero");
+  expect(quietWords(["A", "B", "C"], 4, false)).toBe("4 updates from A and others");
+});

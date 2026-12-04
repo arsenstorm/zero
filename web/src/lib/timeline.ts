@@ -46,12 +46,17 @@ export function blocks(items: Item[], working: boolean): Block[] {
 
 const at = (item: Item) => item.at ?? undefined;
 
+// "2m 37s", "45s", "1h 3m" (the Mac's Took.length).
+export function lasted(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
 // "Worked for 2m 37s"; finished, a zero tail is dropped ("8m"); live, both parts kept so the width holds.
 export function took(verb: string, seconds: number | undefined, live = false) {
   if (seconds === undefined) return verb;
   if (seconds < 1) return `${verb} for a moment`;
-  const s = Math.floor(seconds);
-  const said = s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  const said = lasted(seconds);
   return `${verb} for ${live ? said : said.replace(/ 0[sm]$/, "")}`;
 }
 
@@ -181,4 +186,145 @@ export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
   if (ask.status === "stopped") return { words: "stopped" };
   if (ask.status === "timeout") return { words: "timed out" };
   return ask.exitCode ? { words: `ran, exited ${ask.exitCode}`, tone: "red" } : { words: "ran" };
+}
+
+// A command as its step's row says it (the Mac's CommandText.line): the line that says something. A leading
+// `cd somewhere &&` is where, not what; a heredoc's first line is only its interpreter, so its body's first line goes
+// with it.
+const heredoc = /\s*<<-?\s*['"]?\w+['"]?/;
+export function commandLine(command: string) {
+  const lines = command.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return "";
+  const first = lines[0].replace(/^cd\s+\S+\s*&&\s*/, "");
+  if (!heredoc.test(first)) return first;
+  const head = first.replace(heredoc, "");
+  return lines.length > 1 ? `${head} · ${lines[1]}` : head;
+}
+
+// A tool as people say it (the Mac's ToolNames.name): "mcp__linear-server__list_comments" is "Linear · list comments".
+export function toolName(raw: string) {
+  if (raw === "Agent" || raw === "Task") return "Subagent";
+  if (!raw.startsWith("mcp__")) return raw;
+  const parts = raw.slice(5).split("__");
+  if (parts.length < 2) return raw;
+  const server = parts[0].replace("-server", "").split(/[_-]/).filter(Boolean).pop() ?? parts[0];
+  return `${server[0].toUpperCase()}${server.slice(1).toLowerCase()} · ${parts.slice(1).join(" ").replaceAll("_", " ")}`;
+}
+
+// A given message in its parts (the Mac's ConversationItem.parts): zerod joins the reports that waited, each with its
+// own from-line; split at every such line outside a fence, each part keeping its sender.
+export type Part = { from: string; text: string };
+export function parts(first: string, text: string): Part[] {
+  const pieces: { from: string; lines: string[] }[] = [{ from: first, lines: [] }];
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("```")) fenced = !fenced;
+    const sender = fenced ? null : /^<!-- from: (.+?) -->/.exec(line);
+    if (sender) pieces.push({ from: sender[1], lines: [] });
+    else pieces[pieces.length - 1].lines.push(line);
+  }
+  const kept = pieces.map((p) => ({ from: p.from, text: p.lines.join("\n").trim() })).filter((p) => p.text);
+  return kept.length ? kept : [{ from: first, text }];
+}
+
+// A given message as the conversation shows it, a row each: its parts, Zero's own split into its notices.
+export const givenRows = (first: string, text: string): Part[] =>
+  parts(first, text).flatMap((p) => (p.from === "zero" ? notices(p.text).map((n) => ({ from: "zero", text: n })) : [p]));
+
+// A worker's report line (heard.rs) as its name and what it says after it, split at the earliest state named.
+const states = [
+  " is waiting on the user's answer", " is waiting on a background run", " is waiting:", " finished:", " failed:", " looks stuck:",
+  " hit a usage limit", " is blocked:", " stopped: its process ended", " stopped without an answer",
+];
+export function worker(text: string): { name: string; says: string } | null {
+  if (!text.startsWith("Worker ")) return null;
+  const line = text.split("\n")[0];
+  const at = Math.min(...states.map((s) => line.indexOf(s)).filter((i) => i >= 0));
+  return Number.isFinite(at) ? { name: line.slice(7, at), says: line.slice(at + 1) } : null;
+}
+
+// Zero's word that the task moved under a lead, or that a lead took a worker on (adopt.rs): what to say, the other
+// task's name and id.
+export function moved(text: string): { says: string; name: string; id: string } | null {
+  const named = (says: string, task: string) => {
+    const open = task.lastIndexOf(" (");
+    return open < 0 ? null : { says, name: task.slice(0, open), id: task.slice(open + 2) };
+  };
+  const took = text.indexOf(") took this task on: you're its worker now");
+  if (took >= 0) return named("Moved under", text.slice(0, took));
+  const under = text.indexOf(" moved this task under ");
+  const end = text.indexOf("): you're its worker now");
+  if (under >= 0 && end > under) return named("Moved under", text.slice(under + 23, end));
+  const gave = text.indexOf(" gave you a worker: ");
+  const from = gave < 0 ? -1 : text.indexOf("). Its reports come to you from now on", gave);
+  return from < 0 ? null : named("Took on", text.slice(gave + 20, from));
+}
+
+// A row of the conversation (the Mac's TimelineRow): a block, or turns Zero started that changed nothing for the user,
+// folded into one.
+export type Row = { type: "block"; block: Block } | { type: "quiet"; id: string; blocks: Block[]; turns: number };
+const idOf = (b: Block) => (b.type === "work" ? b.id : b.item.id);
+const givenOf = (b: Block) => (b.type === "user" && b.item.kind.type === "user" ? from(b.item.kind.text) : null);
+const says = (b: Block) => b.type === "answer" && b.item.kind.type === "agent" && !!spoken(b.item.kind.text).trim();
+const changes = /\bzero (run|ask|approve|issue)\b|\bzero_(run|ask|approve|issue)\b|\[zero: asked/;
+
+// A turn a worker's report or an event started that asked the user nothing and set no issue row.
+function quiet(turn: Block[]) {
+  const given = turn[0] && givenOf(turn[0]);
+  if (!given) return false;
+  const own = givenRows(given.from, given.text);
+  // The user's own answer to an ask, passed on by Zero, and a worker taken on: theirs to see, bare.
+  if (own.some((r) => r.from === "zero" && (askNotice(r.text) || r.text.includes(" gave you a worker: ")))) return false;
+  if (turn.some((b) => b.type === "work" && b.live)) return false;
+  const items = turn.slice(1).flatMap((b) => (b.type === "work" ? b.items : [b.item]));
+  return !items.some((i) => {
+    const k = i.kind;
+    return k.type === "table" || changes.test(k.type === "command" ? k.command : k.type === "tool" ? k.name : k.type === "agent" ? k.text : "");
+  });
+}
+
+// Consecutive quiet turns fold together, so what changed for the user stands out. The last turn, being read, never
+// folds; what the agent said to the user stays out, where it was, and the group ends before it.
+export function rows(blocks: Block[]): Row[] {
+  const turns: Block[][] = [[]];
+  for (const b of blocks) {
+    if (b.type === "user" && turns[turns.length - 1].length) turns.push([]);
+    turns[turns.length - 1].push(b);
+  }
+  const out: Row[] = [];
+  let folded: Block[][] = [];
+  const fold = () => {
+    const shown = (t: Block[]) => Math.max(1, (givenOf(t[0]) ? givenRows(givenOf(t[0])!.from, givenOf(t[0])!.text) : []).length);
+    const count = folded.reduce((n, t) => n + shown(t), 0);
+    const last = folded.at(-1)?.[0];
+    // One turn, one notice alone: shown bare.
+    if (count === 1 && folded.length === 1 && folded[0].length === 1) out.push({ type: "block", block: folded[0][0] });
+    // Named by its last turn: older pages coming in above add turns at its start, and it stays the same row.
+    else if (last) out.push({ type: "quiet", id: `quiet-${idOf(last)}`, blocks: folded.flat(), turns: count });
+    folded = [];
+  };
+  turns.forEach((turn, index) => {
+    if (index < turns.length - 1 && quiet(turn)) {
+      const words = turn.findIndex(says);
+      if (words < 0) return void folded.push(turn);
+      folded.push(turn.slice(0, words));
+      fold();
+      out.push(...turn.slice(words).map((block): Row => ({ type: "block", block })));
+      return;
+    }
+    fold();
+    out.push(...turn.map((block): Row => ({ type: "block", block })));
+  });
+  fold();
+  return out;
+}
+
+// Who a quiet row's turns were from, as an event in the conversation (the Mac's QuietTurns.from). `names`: each
+// sender's name ("Zero" for zero, "A task" for one unknown), in order.
+export function quietWords(names: string[], turns: number, zeroOnly: boolean) {
+  const each = [...new Set(names)];
+  if (!each.length) return turns === 1 ? "An update" : `${turns} updates`;
+  if (each.length === 1 && zeroOnly) return turns === 1 ? "A note from Zero" : `${turns} notes from Zero`;
+  if (each.length === 1) return `${each[0]} reported back${turns === 1 ? "" : ` ${turns} times`}`;
+  return `${turns} updates from ${each[0]} and ${each.length === 2 ? each[1] : "others"}`;
 }
