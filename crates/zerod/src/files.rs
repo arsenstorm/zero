@@ -106,10 +106,173 @@ pub async fn op(zerod: &Zerod, op: &str, asked: Asked<'_>) -> Result<Value, Stri
         "taskChanges" => Ok(changes(&folder, &home, snapshot)),
         "fileDiff" => file_diff(&folder, &home, &path, base.as_deref(), snapshot),
         "folder" => list(&folder, &home, &path, ignored, at),
+        "commands" => Ok(json!(commands(&home.join(".claude"), &folder))),
+        "files" => Ok(json!(file_list(&folder, FILES_MOST))),
         _ => file(&folder, &home, &path, at),
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The most files "@" is offered.
+const FILES_MOST: usize = 20_000;
+
+/// Claude Code's own slash commands, offered after "/" with skills and custom commands.
+const BUILT_IN: [(&str, &str); 24] = [
+    ("add-dir", "Add a working directory"),
+    ("agents", "Manage subagents"),
+    ("clear", "Clear the conversation"),
+    ("compact", "Summarise the conversation to free context"),
+    ("config", "Open settings"),
+    ("context", "Show context use"),
+    ("cost", "Show usage and cost"),
+    ("doctor", "Check the installation"),
+    ("effort", "Set reasoning effort"),
+    ("export", "Export the conversation"),
+    ("help", "List commands"),
+    ("hooks", "Manage hooks"),
+    ("init", "Write a CLAUDE.md"),
+    ("login", "Sign in"),
+    ("logout", "Sign out"),
+    ("mcp", "Manage MCP servers"),
+    ("memory", "Edit memory files"),
+    ("model", "Switch model"),
+    ("permissions", "Manage permissions"),
+    ("plugin", "Manage plugins"),
+    ("resume", "Resume an earlier session"),
+    ("review", "Review a pull request"),
+    ("rewind", "Rewind the conversation"),
+    ("status", "Show status"),
+];
+
+/// What "/" offers for a task in `folder`: Claude Code's own commands, then the skills and custom commands of the
+/// user's Claude folder (`claude`), of the folder's own `.claude`, and of installed plugins as `plugin:name`. Each
+/// `{name, description?, source}`, a name once (the first wins). Files are read, never run.
+pub fn commands(claude: &Path, folder: &Path) -> Vec<Value> {
+    let mut all: Vec<Value> =
+        BUILT_IN.iter().map(|(name, description)| json!({"name": name, "description": description, "source": "builtin"})).collect();
+    for (root, source) in [(claude.to_path_buf(), "user"), (folder.join(".claude"), "project")] {
+        all.extend(skills(&root.join("skills"), "", source));
+        all.extend(custom(&root.join("commands"), "", source));
+    }
+    let installed: Option<Value> =
+        std::fs::read(claude.join("plugins/installed_plugins.json")).ok().and_then(|data| serde_json::from_slice(&data).ok());
+    let plugins = installed.as_ref().and_then(|i| i["plugins"].as_object());
+    let mut keys: Vec<&String> = plugins.into_iter().flat_map(|plugins| plugins.keys()).collect();
+    keys.sort();
+    for key in keys {
+        let Some(path) = plugins.and_then(|p| p[key][0]["installPath"].as_str()) else { continue };
+        let prefix = format!("{}:", key.split('@').next().unwrap_or(key));
+        all.extend(skills(&Path::new(path).join("skills"), &prefix, "plugin"));
+        all.extend(custom(&Path::new(path).join("commands"), &prefix, "plugin"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    all.retain(|command| seen.insert(command["name"].as_str().unwrap_or_default().to_string()));
+    all
+}
+
+/// The names in `dir`, in order; none if it can't be read.
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> =
+        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+    names.sort();
+    names
+}
+
+/// The start of a text file (a skill's or a command's frontmatter is at its top); none past a megabyte or unreadable.
+fn top_of(file: &Path) -> Option<String> {
+    let size = std::fs::metadata(file).ok().filter(|m| m.is_file())?.len();
+    (size <= 1 << 20).then(|| std::fs::read_to_string(file).ok()).flatten()
+}
+
+fn skills(dir: &Path, prefix: &str, source: &str) -> Vec<Value> {
+    let skill = |name: String| {
+        let meta = frontmatter(&top_of(&dir.join(&name).join("SKILL.md"))?);
+        let named = meta.get("name").cloned().unwrap_or(name);
+        Some(
+            json!({"name": format!("{prefix}{named}"), "description": meta.get("description").map(|d| first_sentence(d)), "source": source}),
+        )
+    };
+    names(dir).into_iter().filter_map(skill).collect()
+}
+
+fn custom(dir: &Path, prefix: &str, source: &str) -> Vec<Value> {
+    let command = |file: String| {
+        let name = file.strip_suffix(".md")?;
+        let meta = frontmatter(&top_of(&dir.join(&file)).unwrap_or_default());
+        Some(
+            json!({"name": format!("{prefix}{name}"), "description": meta.get("description").map(|d| first_sentence(d)), "source": source}),
+        )
+    };
+    names(dir).into_iter().filter_map(command).collect()
+}
+
+/// A Markdown file's frontmatter as keys and values: quotes taken off, a folded or literal block (`>-`, `|`) joined
+/// from its indented lines. Not YAML in full: what a skill's `name` and `description` need.
+fn frontmatter(text: &str) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    if !text.starts_with("---") {
+        return found;
+    }
+    let mut folding: Option<String> = None;
+    for line in text.lines().skip(1) {
+        if line.starts_with("---") {
+            break;
+        }
+        if let Some(key) = folding.as_ref().filter(|_| line.starts_with([' ', '\t'])) {
+            let value: &mut String = found.entry(key.clone()).or_default();
+            if !value.is_empty() {
+                value.push(' ')
+            }
+            value.push_str(line.trim());
+            continue;
+        }
+        folding = None;
+        let Some((key, value)) = line.split_once(':') else { continue };
+        let (key, mut value) = (key.trim().to_string(), value.trim());
+        if [">", ">-", "|", "|-"].contains(&value) {
+            found.insert(key.clone(), String::new());
+            folding = Some(key);
+            continue;
+        }
+        if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
+            value = &value[1..value.len() - 1]
+        }
+        found.insert(key, value.to_string());
+    }
+    found
+}
+
+/// A description's first sentence, 90 characters at most.
+fn first_sentence(text: &str) -> String {
+    let cut = text.split_once(". ").map_or(text, |(first, _)| first);
+    if cut.chars().count() > 90 { cut.chars().take(89).collect::<String>() + "…" } else { cut.to_string() }
+}
+
+/// What "@" offers for a task in `folder`: its files by their paths in it, `most` at most. git's view in a
+/// repository (tracked and new, none ignored), else a walk that leaves hidden and build folders out and follows no link.
+pub fn file_list(folder: &Path, most: usize) -> Vec<String> {
+    if let Some(listed) = git(folder, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) {
+        return listed.split('\0').filter(|path| !path.is_empty()).take(most).map(String::from).collect();
+    }
+    const SKIPPED: [&str; 7] = ["node_modules", ".build", "build", "dist", "DerivedData", "Pods", "vendor"];
+    let (mut files, mut folders) = (vec![], vec![PathBuf::new()]);
+    while let Some(inside) = folders.pop() {
+        for name in names(&folder.join(&inside)).into_iter().rev() {
+            if name.starts_with('.') || SKIPPED.contains(&name.as_str()) {
+                continue;
+            }
+            let path = inside.join(&name);
+            match std::fs::symlink_metadata(folder.join(&path)) {
+                Ok(entry) if entry.is_dir() => folders.push(path),
+                Ok(entry) if entry.is_file() => files.push(path.to_string_lossy().into_owned()),
+                _ => {}
+            }
+        }
+    }
+    files.sort();
+    files.truncate(most);
+    files
 }
 
 /// git in `dir`, taking no lock the agent's git could meet, reading pathspecs as they are and no filters of the

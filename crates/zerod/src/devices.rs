@@ -298,7 +298,7 @@ pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
 
 /// A task's folder read (files.rs): a browser at Work or above, in an isolated build only for now (the direction
 /// task, 2026-12-01); LEVELS has them at Never, so no other build gives them.
-pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watchFiles", "unwatchFiles"];
+pub const FILES: [&str; 8] = ["taskChanges", "fileDiff", "folder", "file", "watchFiles", "unwatchFiles", "commands", "files"];
 
 /// What Zero for Chrome's link build makes (build-dev/web/remote-browser.md), and nothing else: attaching as the
 /// browser tasks call and answering their calls, `hello` (its keepalive), the open tasks a tab can be given to (their
@@ -474,6 +474,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("taskChanges", Never),
     ("fileDiff", Never),
     ("folder", Never),
+    ("commands", Never),
+    ("files", Never),
     ("file", Never),
     ("watchFiles", Never),
     ("unwatchFiles", Never),

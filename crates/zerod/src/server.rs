@@ -799,7 +799,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "adoptTunnel" | "tunnel" | "setRelay" | "pairCode" | "pairWith" | "pairConfirm" | "push" | "tellDevices" | "appState"
         | "presence" | "trustDevice" => crate::tunnel::op(zerod, &request.op, request.args.unwrap_or_default()).await,
         "mcpSignIn" => mcp_sign_in(zerod, request).await,
-        "taskChanges" | "fileDiff" | "folder" | "file" => {
+        "taskChanges" | "fileDiff" | "folder" | "file" | "commands" | "files" => {
             let asked = crate::files::Asked {
                 session: request.session.as_deref(),
                 path: request.path.as_deref(),

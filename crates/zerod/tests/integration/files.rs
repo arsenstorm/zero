@@ -116,3 +116,69 @@ fn a_path_in_another_case_is_refused_as_its_own() {
     }
     assert_eq!(resolve(&home.join(".SSH"), &home, "id_ed25519"), None);
 }
+
+/// What "/" offers in a task: Claude Code's own commands, then the skills and custom commands of the user's Claude
+/// folder, of the task's folder, and of installed plugins (as `plugin:name`), each by its name and the first sentence
+/// of its description; a name once. As the Mac app listed them.
+#[test]
+fn a_tasks_slash_commands_are_the_users_the_folders_and_the_plugins() {
+    let home = home("commands");
+    let (claude, folder, plugin) = (home.join(".claude"), home.join("work/project"), home.join("plugins-cache/zero"));
+    let write = |path: PathBuf, text: &str| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(claude.join("skills/commit/SKILL.md"), "---\nname: commit\ndescription: Write commit messages. One line each.\n---\nbody\n");
+    write(claude.join("skills/folded/SKILL.md"), "---\ndescription: >-\n  A long one,\n  folded over lines. And more.\n---\n");
+    write(claude.join("skills/not-a-skill/README.md"), "no skill here");
+    write(claude.join("commands/ship.md"), "---\ndescription: \"Ship it\"\n---\nDo it.\n");
+    write(folder.join(".claude/skills/local/SKILL.md"), "---\nname: local\ndescription: The project's own.\n---\n");
+    write(folder.join(".claude/commands/ship.md"), "the project's ship, the same name: once\n");
+    write(folder.join(".claude/commands/plain.md"), "no frontmatter\n");
+    write(plugin.join("skills/zero/SKILL.md"), "---\nname: zero\ndescription: Reach the user through Zero.\n---\n");
+    write(plugin.join("commands/sync.md"), "---\ndescription: Sync.\n---\n");
+    let installed = serde_json::json!({"plugins": {"zero@zero": [{"installPath": plugin}], "gone@x": [{"installPath": "/nowhere"}]}});
+    write(claude.join("plugins/installed_plugins.json"), &installed.to_string());
+
+    let all = zerod::files::commands(&claude, &folder);
+    let of = |name: &str| all.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no /{name} in {all:?}"));
+    assert_eq!(of("compact")["source"], "builtin", "Claude Code's own come first");
+    assert_eq!(all[0]["source"], "builtin");
+    assert_eq!((of("commit")["description"].as_str(), of("commit")["source"].as_str()), (Some("Write commit messages"), Some("user")));
+    assert_eq!(of("folded")["description"], "A long one, folded over lines", "a folded value, its first sentence");
+    assert_eq!(of("ship")["description"], "Ship it");
+    assert_eq!(all.iter().filter(|c| c["name"] == "ship").count(), 1, "a name once: the user's before the folder's");
+    assert_eq!(of("local")["source"], "project");
+    assert!(of("plain")["description"].is_null(), "no description, none said");
+    assert_eq!((of("zero:zero")["source"].as_str(), of("zero:sync")["description"].as_str()), (Some("plugin"), Some("Sync.")));
+    assert!(!all.iter().any(|c| c["name"] == "not-a-skill"));
+}
+
+/// What "@" offers: the folder's files as git lists them (tracked and new, none ignored), or with no repository a
+/// walk that leaves hidden and build folders out; 20,000 at most; zerod's git the walled one.
+#[test]
+fn a_tasks_files_are_gits_or_a_walk_and_none_ignored() {
+    let home = home("file-list");
+    let folder = home.join("work/project");
+    let write = |path: &str, text: &str| {
+        let path = folder.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    for file in ["src/main.rs", "README.md", "node_modules/x/index.js", ".hidden/secret", "build/out.o", "docs/a b.md"] {
+        write(file, "x")
+    }
+    let walked = zerod::files::file_list(&folder, 20_000);
+    assert_eq!(walked, ["README.md", "docs/a b.md", "src/main.rs"], "no repository: a walk, hidden and build folders left out");
+    assert_eq!(zerod::files::file_list(&folder, 2).len(), 2, "capped");
+
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(&folder).output().unwrap().status.success());
+    git(&["init", "-q"]);
+    write(".gitignore", "node_modules/\nbuild/\n");
+    git(&["add", "README.md"]);
+    let listed = zerod::files::file_list(&folder, 20_000);
+    for file in ["README.md", "src/main.rs", "docs/a b.md", ".gitignore", ".hidden/secret"] {
+        assert!(listed.iter().any(|f| f == file), "{file} is tracked or new: {listed:?}");
+    }
+    assert!(!listed.iter().any(|f| f.starts_with("node_modules") || f.starts_with("build")), "ignored: {listed:?}");
+}
