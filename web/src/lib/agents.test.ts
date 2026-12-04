@@ -34,3 +34,17 @@ test("an agent can be started only with its CLI found and an account signed in",
   expect(startable({ accounts: { signins: [account("claude"), account("codex", true)] }, models: { claude: models, codex: models } })).toEqual(["claude"]);
   expect(startable({ accounts: { signins: [account("claude"), account("codex")] }, models: { claude: models, codex: [] } })).toEqual(["claude"]);
 });
+
+test("zerod's word on the CLIs it found is taken over the models' guess; an older zerod's guess stays", () => {
+  const account = (cli: string) => ({ id: cli, cli, kind: "token", label: cli });
+  const signins = [account("claude"), account("codex"), account("opencode")];
+  const models = [{ id: "m" }];
+  // Codex ran here once (its models are cached) and its CLI is gone; OpenCode is installed and never listed models.
+  const state = { models: { claude: models, codex: models, opencode: [] } };
+  expect(startable({ ...state, accounts: { signins, found: { claude: true, codex: false, opencode: true } } })).toEqual(["claude", "opencode"]);
+  // A CLI zerod doesn't name is not found; an account is still needed.
+  expect(startable({ ...state, accounts: { signins, found: {} } })).toEqual([]);
+  expect(startable({ ...state, accounts: { signins: [account("claude")], found: { claude: true, opencode: true } } })).toEqual(["claude"]);
+  // No `found`: the guess.
+  expect(startable({ ...state, accounts: { signins } })).toEqual(["claude", "codex"]);
+});

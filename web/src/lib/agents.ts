@@ -20,9 +20,10 @@ export const agents: Provider[] = ["claude", "codex", "opencode"];
 // The agents this machine can really start a task with, in that order: its CLI found AND an account of it signed in.
 // The one answer for every place that offers another agent (a task's selector, "Continue with …"). Unknown until both
 // are read: none.
-// ponytail: zerod reports no installed CLIs, so "found" is read from the agent's models: Codex's come from the cache
-// its CLI writes, OpenCode's from the CLI itself, Claude Code's from `claude`; none listed, not found. Upgrade: have
-// zerod's signIns answer name the CLIs it found, and read that here.
-export function startable(state: { accounts?: Pick<Accounts, "signins">; models: Partial<Record<Provider, unknown[]>> }): Provider[] {
-  return agents.filter((p) => !!state.models[p]?.length && !!state.accounts?.signins.some((s) => s.cli === p && !s.pending));
+// "Found" is zerod's word (`found` in its signIns answer). A zerod from before it says none: then the agent's models
+// are read as before (Codex's come from the cache its CLI writes, OpenCode's from the CLI itself, Claude Code's are
+// built in), none listed, not found.
+export function startable(state: { accounts?: Pick<Accounts, "signins" | "found">; models: Partial<Record<Provider, unknown[]>> }): Provider[] {
+  const found = state.accounts?.found;
+  return agents.filter((p) => (found ? !!found[p] : !!state.models[p]?.length) && !!state.accounts?.signins.some((s) => s.cli === p && !s.pending));
 }

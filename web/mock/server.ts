@@ -1007,6 +1007,7 @@ const browserDriving = new Map<string, { browser: string; held: boolean; stopped
 // A zerod from before c2a09bef (`mockOld`, on: true): no `browsers` event, no `found` in signIns, and branchNow,
 // openTargets and openIn refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
 let old = false;
+const found: Record<string, boolean> = { claude: true, codex: true, opencode: true };
 const newOps = ["branchNow", "openTargets", "openIn"];
 // zerod's notice that what `browsers` answers changed (browser.rs on_change).
 const browsersChanged = () => old || everyone({ event: "browsers" });
@@ -1373,6 +1374,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mockOld: (_ws, r) => ((old = r.on === true), signins(), null),
+  // A CLI gone from the machine, or back: curl -d '{"op":"mockFound","cli":"codex","on":false}' 127.0.0.1:5198/op
+  mockFound: (_ws, r) => ((found[String(r.cli)] = r.on !== false), signins(), null),
   mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
   // zerod's `memory`: null while memory is fine. A check's switch, and `make web`'s (curl -d '{"op":"mockMemory","short":true}'
   // 127.0.0.1:5198/op): short, as a busy Mac is.
@@ -1942,7 +1945,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     // The Claude accounts signed in by /login keep their sign-in in the Keychain (zerod's sandbox says so).
     const note = { reason: "Its sign-in is in the Keychain, so its tasks can read the Keychain.", cure: "Run claude setup-token and add the token." };
     const keychainOpen = { signins: Object.fromEntries(accounts.filter((a) => a.kind === "claudeHome" && !a.pending).map((a) => [a.id, note])) };
-    return { signins: accounts, defaults, usage, refused, lastTurn, failed, keychainOpen };
+    // As zerod's `found` (signins.rs clis_found): each CLI on the PATH or not; a check takes one away (mockFound).
+    return { signins: accounts, defaults, usage, refused, lastTurn, failed, keychainOpen, ...(old ? {} : { found }) };
   },
   // As server/signins.rs, with stand-in values: Claude's setup-token takes "good-code"; Codex's device code is finished
   // by the checks (finishCodex, as the user on ChatGPT's page). No token is ever in an answer or event.

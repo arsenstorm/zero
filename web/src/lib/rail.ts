@@ -32,6 +32,8 @@ export type Accounts = {
   /** zerod with its sandbox on: the Claude accounts whose sign-in is in the Keychain, so their tasks can read it,
    *  each with why and what to do; `fallback` when Claude has no account and its tasks run on the user's own. */
   keychainOpen?: { signins?: Record<string, KeychainNote>; fallback?: KeychainNote };
+  /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
+  found?: Partial<Record<string, boolean>>;
 };
 export type KeychainNote = { reason: string; cure: string };
 
@@ -44,6 +46,7 @@ export const accountsOf = (answer: Partial<Accounts> | null | undefined): Accoun
   lastTurn: answer?.lastTurn ?? {},
   failed: answer?.failed ?? {},
   keychainOpen: answer?.keychainOpen,
+  found: answer?.found,
 });
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.
