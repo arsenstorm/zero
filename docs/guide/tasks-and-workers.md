@@ -37,6 +37,12 @@ In both modes, Zero's own files stay closed to the task: the folders in your hom
 
 For an **Unrestricted** task, these limits guard against accidents only. The task can write files that run later outside the sandbox, such as a shell start-up file. Give the mode to work you trust. Only you set it: an agent in an **Auto** task can't give it to itself or to a task it starts.
 
+### Installs and the network
+
+The sandbox doesn't limit the network. A task reaches every host your Mac reaches, except Zero's own page and sockets. If one host fails while others work, such as with a TLS error or a refused connection, your Mac's own set-up causes it: its hosts file, a proxy, a filter, or a mirror that a package manager must use. The same command fails in Terminal too.
+
+An install works when it writes where the task can write: a Python virtual environment in the task's folder, a project's own `node_modules`, and the package managers' caches. In **Auto**, an install that writes elsewhere is refused, such as `pip install --user`, `npm install -g` or `cargo install`. Homebrew doesn't install inside a task in either mode: it starts a sandbox of its own, and macOS doesn't allow a sandbox inside another. For these installs, the agent asks you to run the command with `zero run`.
+
 Zero keeps what you write on this page as a draft until you send it, and remembers the provider and project you used last, and each provider's model and effort. For accounts and models, see [Accounts and models](/docs/accounts-and-models).
 
 ## Find your tasks in the sidebar
