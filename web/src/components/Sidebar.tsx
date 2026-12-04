@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useShape } from "../lib/shape";
 import { Icon } from "./ui/icon";
-import { type FocusEvent, lazy, type PointerEvent, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, lazy, type PointerEvent, type ReactNode, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { machines, useMacNames } from "../lib/network";
 import { stamp } from "../lib/words";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
@@ -13,7 +13,7 @@ import type { Seen } from "./Peek";
 import { glide } from "../lib/marquee";
 import { plain } from "../lib/plain";
 import { shownState } from "../lib/board";
-import { why, workerState } from "../lib/sidebar";
+import { glidePlan, why, workerState } from "../lib/sidebar";
 import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
 import { TasksMenu } from "./TasksMenu";
@@ -99,14 +99,16 @@ export function Sidebar() {
   const nameBone = useShape("workspace", read || workspaces.length ? name : null, "A workspace");
   const bones = Number(useShape(`tasks:${current}`, read || rows.length ? here : null, "4"));
   const toggle = toggleOpened;
-  // A machine's label folds its tasks: its name, its state beside it. With the sidebar's icons, the short line alone.
+  // A machine's label folds its tasks: its name first and whole, its state beside it cut to the room left (the whole
+  // on hover). With the sidebar's icons, the short line alone.
   const machineLabel = (key: string, name: string, state?: string | null) => (
     <SidebarGroupLabel
       render={<button type="button" aria-expanded={!folded.has(key)} onClick={() => toggleFolded(key)} />}
+      title={state ? `${name} · ${state}` : undefined}
       className="mt-3 h-11 w-full gap-1.5 rounded-md font-medium text-ink md:h-8 transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
     >
-      <span className="min-w-0 truncate">{name}</span>
-      {state && <span className="shrink-0 font-normal text-muted">{state}</span>}
+      <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{name}</span>
+      {state && <span className="min-w-0 truncate font-normal text-muted">{state}</span>}
       <Icon name="chevron-down" className={`ml-auto size-3 shrink-0 text-muted transition-transform duration-150 icons:hidden ${folded.has(key) ? "-rotate-90" : ""}`} />
     </SidebarGroupLabel>
   );
@@ -155,8 +157,6 @@ export function Sidebar() {
   useEffect(() => {
     if (openRow) document.querySelector(`nav[aria-label="Tasks"] a[href="/t/${CSS.escape(openRow)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [openRow, current, read]);
-  const leadsList = useRef<HTMLUListElement>(null);
-  useGlide(leadsList, current);
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
   const leadRow = (row: BoardRow, elsewhere: boolean, hide = false, away = false) => (
@@ -278,7 +278,9 @@ export function Sidebar() {
       </SidebarGroup>
       <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current, bones)} label="Loading the tasks" className="shrink-0">
         {(list) => (
-        <SidebarMenu ref={leadsList} aria-label="Tasks" className="px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
+        <Gliding space={current}>
+        {(glided) => (
+        <SidebarMenu ref={glided} aria-label="Tasks" className="relative px-2.5 pb-9 max-md:pb-[calc(84px+env(safe-area-inset-bottom))]">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
           {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This machine")}</li>}
           {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
@@ -308,6 +310,8 @@ export function Sidebar() {
             </li>
           ))}
         </SidebarMenu>
+        )}
+        </Gliding>
         )}
       </Skeleton>
       </div>
@@ -344,24 +348,50 @@ export function Sidebar() {
   );
 }
 
+// The leads' list with its glide: a component of its own, so the glide measures the list as it mounts (Skullet swaps
+// its sample rows for the real ones without the sidebar drawing again), and each copy Skullet draws has its own ref.
+function Gliding({ space, children }: { space: string; children: (list: RefObject<HTMLUListElement | null>) => ReactNode }) {
+  const list = useRef<HTMLUListElement>(null);
+  useGlide(list, space);
+  return children(list);
+}
+
 // Tasks coming and going move the rest smoothly, as the Mac's list: a lead whose place among the others changed glides
-// there in 250 ms, one that arrives fades in from above. Never when the whole list changes (a workspace picked, the
-// first load), nor when a lead only folds or unfolds, nor under reduced motion. A row that leaves goes at once.
+// there in 250 ms, one that arrives fades in from above, one that leaves fades out where it was (a copy of it, drawn
+// over the list, the rows below gliding up under it). Never when the whole list changes (a workspace picked, the first
+// load), nor when a lead only folds or unfolds, nor under reduced motion. The layout is read only when the leads' ids,
+// their shown state or their workers' rows changed: a board tick that changed none of them reads nothing.
+// ponytail: the key misses a row's own height changing (it has none today); add it to `key` if rows ever wrap.
 function useGlide(list: RefObject<HTMLElement | null>, space: string) {
-  const was = useRef<{ space: string; order: string; tops: Map<string, number> } | null>(null);
+  const was = useRef<{ space: string; key: string; order: string; tops: Map<string, number>; rows: Map<string, HTMLElement>; left: number; width: number } | null>(null);
   useLayoutEffect(() => {
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>(":scope > li[data-lead]") ?? [])].filter((r) => r.offsetParent);
-    const tops = new Map(rows.map((r) => [r.dataset.lead!, r.offsetTop]));
+    const ul = list.current;
+    const all = [...(ul?.querySelectorAll<HTMLElement>(":scope > li[data-lead]") ?? [])];
+    const key = all.map((r) => `${r.dataset.lead} ${r.className} ${r.getElementsByTagName("li").length}`).join();
     const before = was.current;
+    if (before?.space === space && before.key === key) return;
+    const rows = all.filter((r) => r.offsetParent);
+    const tops = new Map(rows.map((r) => [r.dataset.lead!, r.offsetTop]));
     const order = [...tops.keys()].join();
-    was.current = { space, order, tops };
-    if (!before || before.space !== space || before.order === order || !rows.some((r) => before.tops.has(r.dataset.lead!))) return;
+    was.current = { space, key, order, tops, rows: new Map(rows.map((r) => [r.dataset.lead!, r])), left: rows[0]?.offsetLeft ?? 0, width: rows[0]?.offsetWidth ?? 0 };
+    if (!ul || !before || before.space !== space || before.order === order || ![...tops.keys()].some((id) => before.tops.has(id))) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const glide = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
-    for (const row of rows) {
-      const from = before.tops.get(row.dataset.lead!);
-      if (from === undefined) row.animate([{ opacity: 0, transform: "translateY(-12px)" }, { opacity: 1, transform: "none" }], glide);
-      else if (from !== row.offsetTop) row.animate([{ transform: `translateY(${from - row.offsetTop}px)` }, { transform: "none" }], glide);
+    const plan = glidePlan(before.tops, tops);
+    const row = (id: string) => was.current!.rows.get(id)!;
+    for (const id of plan.arrive) row(id).animate([{ opacity: 0, transform: "translateY(-12px)" }, { opacity: 1, transform: "none" }], glide);
+    for (const [id, by] of plan.move) row(id).animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], glide);
+    for (const id of plan.leave) {
+      const gone = before.rows.get(id);
+      if (!gone) continue;
+      const ghost = gone.cloneNode(true) as HTMLElement;
+      ghost.removeAttribute("data-lead");
+      ghost.className = "";
+      ghost.inert = true;
+      ghost.setAttribute("aria-hidden", "true");
+      Object.assign(ghost.style, { position: "absolute", top: `${before.tops.get(id)}px`, left: `${before.left}px`, width: `${before.width}px`, pointerEvents: "none" });
+      ul.append(ghost);
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], glide).finished.then(() => ghost.remove(), () => ghost.remove());
     }
   });
 }

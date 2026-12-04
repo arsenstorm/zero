@@ -41,3 +41,18 @@ export function workerState(lead: BoardRow, member: Member | undefined, task?: P
   if (!member) return task?.status === "working" || task?.status === "starting" ? "working" : task?.status === "offline" ? "offline" : "idle";
   return shownState({ ...lead, own: member.state });
 }
+
+/**
+ * How the leads' list moves from one layout to the next (Sidebar's useGlide): rows new to it arrive, rows that moved
+ * glide by their change of top, rows gone leave from where they were. `before` and `now`: each row's top by its id.
+ */
+export function glidePlan(before: Map<string, number>, now: Map<string, number>) {
+  const arrive: string[] = [];
+  const move: [string, number][] = [];
+  for (const [id, top] of now) {
+    const from = before.get(id);
+    if (from === undefined) arrive.push(id);
+    else if (from !== top) move.push([id, from - top]);
+  }
+  return { arrive, move, leave: [...before.keys()].filter((id) => !now.has(id)) };
+}

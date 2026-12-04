@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { why, workerState } from "./sidebar";
+import { glidePlan, why, workerState } from "./sidebar";
 import type { BoardRow } from "./zero";
 
 const row = (more: Partial<BoardRow>): BoardRow => ({ session: "s", task: "A task", state: "idle", asks: [], ...more });
@@ -37,4 +37,10 @@ test("a worker's state: its own, Offline with a lead that isn't running, its tas
   expect(workerState(lead, undefined, { status: "starting" })).toBe("working");
   expect(workerState(lead, undefined, { status: "idle" })).toBe("idle");
   expect(why(lead, { session: "w", state: "working" })).toBe("Offline");
+});
+
+test("the list's glide: new rows arrive, moved rows glide by their change, gone rows leave", () => {
+  const before = new Map([["a", 0], ["b", 31], ["c", 62]]);
+  expect(glidePlan(before, new Map([["a", 0], ["c", 31], ["d", 62]]))).toEqual({ arrive: ["d"], move: [["c", 31]], leave: ["b"] });
+  expect(glidePlan(before, before)).toEqual({ arrive: [], move: [], leave: [] });
 });
