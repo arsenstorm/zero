@@ -87,6 +87,12 @@ asks.push({
   state: "running", output: "== 20261130 RenameBillingTables: migrating ==\n-- rename_table(:invoices, :billing_invoices)\n   -> 0.0123s\n",
   agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(1)),
 });
+// One that prints, takes a while and fails: a run's whole life, and its line in the conversation once it ends.
+asks.push({
+  id: "ask-slow", kind: "run", title: "Run a command", body: "To see the suite fail before the fix.",
+  command: "printf 'lint ok\\nunit ok\\nsystem: 1 failure\\n  checkout_spec.rb:41\\n' && sleep 6 && exit 1", options: ["Run", "Reject", "Something else…"],
+  state: "waiting", output: "", agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(1)),
+});
 // Written while it works: for after its turn.
 sessions.get("s-spec")!.queue = [{ id: "q-pr", text: "Then open a PR against main,\nand link it in the ticket." }];
 session("s-migrate", "Add the appearance column", "waiting", [
@@ -1993,6 +1999,13 @@ async function run(ask: Json) {
   if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "stopped", answeredAt: iso(now()) });
   else Object.assign(ask, { state: "answered", answer: "Run", answeredAt: iso(now()), exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
   everyone({ event: "ask", ask });
+  // zerod's word to the task on how it ended (inbox.rs `delivery`): the conversation's line for it.
+  const printed = ask.output.trim() ? `Last of its output:\n\`\`\`\n${ask.output.trim()}\n\`\`\`` : "It printed nothing.";
+  const told = ask.stopped
+    ? `The user stopped your command ${ask.id} (\`${ask.command}\`) while it ran. ${printed}`
+    : `The user ran your command ${ask.id} (\`${ask.command}\`). ${ask.exitCode ? `It FAILED with exit ${ask.exitCode}.` : "It succeeded (exit 0)."} ${printed}`;
+  const s = sessions.get(askTask(ask));
+  if (s) change(s, { type: "item", item: user(`g-${now()}`, `<!-- from: zero -->\n${told}`, now()) });
 }
 
 type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge: string; key?: string };
