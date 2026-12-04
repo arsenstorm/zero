@@ -73,6 +73,7 @@ import { kindOf, nameOf, typeOf } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import { from, spoken, stamp, toolName } from "../lib/words";
 import {
+  type Ask,
   askTask,
   type BoardState,
   errorText,
@@ -185,19 +186,7 @@ export function Conversation({
     });
   }, [conversation.items, working]);
   const shown = useMemo(() => rows(made), [made]);
-  const lastMessage = made.findLast(
-    (b) =>
-      (b.type === "answer" &&
-        b.item.kind.type === "agent" &&
-        !!spoken(b.item.kind.text)) ||
-      (b.type === "user" &&
-        b.item.kind.type === "user" &&
-        !from(b.item.kind.text))
-  );
-  const lastId =
-    sending.length || lastMessage?.type === "work"
-      ? undefined
-      : lastMessage?.item.id;
+  const lastId = lastMessageId(made, sending);
   // The last message of anyone's: the turns before it fold.
   const lastUser = shown.findLastIndex(
     (r) => r.type === "block" && r.block.type === "user"
@@ -855,11 +844,9 @@ export function Conversation({
         </div>
       </div>
       {away ? (
-        // 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
-        // above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
-        <button
-          aria-label={back ? undefined : "Go to the latest"}
-          className={`arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+        <WayDown
+          back={back}
+          docked={!!endRoom}
           onClick={async () => {
             const el = scroller.current;
             if (!el) {
@@ -879,16 +866,7 @@ export function Conversation({
                   : "smooth",
             });
           }}
-          style={{ bottom: endRoom ? 58 : 12 }}
-          title={back ? undefined : "Go to the latest"}
-          type="button"
-        >
-          <Icon
-            className={`rotate-180 ${back ? "size-3" : "size-3.5"}`}
-            name="arrow-up"
-          />
-          {back ? "Back to the ask" : null}
-        </button>
+        />
       ) : null}
       <ReplyChip scroller={scroller} />
       <MessageRail
@@ -904,6 +882,51 @@ export function Conversation({
 // Words selected in a message (the Mac's ReplyChip): "Reply", its right edge at the first selected line's end, 4 px
 // above it; a click quotes them into the composer. Gone as the selection goes or the page scrolls. With a mouse only:
 // under a finger the system's own selection menu is there.
+// The conversation's last message, the user's or an answer: none while one is on its way.
+function lastMessageId(made: Block[], sending: Sending[]) {
+  const lastMessage = made.findLast(
+    (b) =>
+      (b.type === "answer" &&
+        b.item.kind.type === "agent" &&
+        !!spoken(b.item.kind.text)) ||
+      (b.type === "user" &&
+        b.item.kind.type === "user" &&
+        !from(b.item.kind.text))
+  );
+  return sending.length || lastMessage?.type === "work"
+    ? undefined
+    : lastMessage?.item.id;
+}
+
+// 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
+// above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
+function WayDown({
+  back,
+  docked,
+  onClick,
+}: {
+  back: boolean;
+  docked: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-label={back ? undefined : "Go to the latest"}
+      className={`arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+      onClick={onClick}
+      style={{ bottom: docked ? 58 : 12 }}
+      title={back ? undefined : "Go to the latest"}
+      type="button"
+    >
+      <Icon
+        className={`rotate-180 ${back ? "size-3" : "size-3.5"}`}
+        name="arrow-up"
+      />
+      {back ? "Back to the ask" : null}
+    </button>
+  );
+}
+
 function ReplyChip({
   scroller,
 }: {
@@ -1425,36 +1448,9 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
   const [open, setOpen] = useState(false);
   const board = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
-  const zeros = sender === "zero";
-  const [report] = text.split("\n\n(It is session ");
-  const reported = zeros ? null : worker(text);
-  const went = zeros ? moved(text) : null;
-  // Another task's message, not a worker's report (which says whose it is): the task's name.
-  const known =
-    zeros || text.startsWith("Worker ")
-      ? ""
-      : taskName(sender, board, tasks, "");
-  let named: { name: string; id: string } | null = null;
-  if (went) {
-    named = { name: went.name, id: went.id };
-  } else if (reported) {
-    named = { name: reported.name, id: sender };
-  } else if (known) {
-    named = { name: known, id: sender };
-  }
-  const line = (reported?.says ?? text.split("\n")[0])
-    .replaceAll("**", "")
-    .replaceAll("`", "")
-    .replace(TRAILING_COLON, "");
-  const rest = report.includes("\n")
-    ? report.slice(report.indexOf("\n")).trim()
-    : "";
-  const opens = !went && (!!rest || !!known);
+  const { zeros, report, went, known, named, line, rest, opens, icon } =
+    givenParts(sender, text, board, tasks);
   const events = zeros && open ? followedEvents(report) : [];
-  let icon: IconName = "robot";
-  if (zeros) {
-    icon = text.startsWith("Scheduled: ") ? "clock" : "circle-info";
-  }
   return (
     <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <div className="flex min-w-0 items-start gap-2">
@@ -1547,6 +1543,45 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
       )}
     </div>
   );
+}
+
+// A given message's parts: who it's from and their task, its first line and the rest, and its icon.
+function givenParts(
+  sender: string,
+  text: string,
+  board: Parameters<typeof taskName>[1],
+  tasks: Parameters<typeof taskName>[2]
+) {
+  const zeros = sender === "zero";
+  const [report] = text.split("\n\n(It is session ");
+  const reported = zeros ? null : worker(text);
+  const went = zeros ? moved(text) : null;
+  // Another task's message, not a worker's report (which says whose it is): the task's name.
+  const known =
+    zeros || text.startsWith("Worker ")
+      ? ""
+      : taskName(sender, board, tasks, "");
+  let named: { name: string; id: string } | null = null;
+  if (went) {
+    named = { name: went.name, id: went.id };
+  } else if (reported) {
+    named = { name: reported.name, id: sender };
+  } else if (known) {
+    named = { name: known, id: sender };
+  }
+  const line = (reported?.says ?? text.split("\n")[0])
+    .replaceAll("**", "")
+    .replaceAll("`", "")
+    .replace(TRAILING_COLON, "");
+  const rest = report.includes("\n")
+    ? report.slice(report.indexOf("\n")).trim()
+    : "";
+  const opens = !went && (!!rest || !!known);
+  let icon: IconName = "robot";
+  if (zeros) {
+    icon = text.startsWith("Scheduled: ") ? "clock" : "circle-info";
+  }
+  return { zeros, report, went, known, named, line, rest, opens, icon };
 }
 
 // What came of an ask, where its card was until it ended: its kind's icon, the command's first line (monospaced) or
@@ -2093,19 +2128,7 @@ function Work({
   const worked = steps.some(
     (i) => i.kind.type !== "reasoning" && i.kind.type !== "agent"
   );
-  // Answering with no steps, its words streaming in: the heading it ends with already.
-  const speaking = block.live && !worked && last?.kind.type === "agent";
-  const since = (end?: number | null) =>
-    block.start && end ? (end - block.start) / 1000 : undefined;
-  let label: string | null = took(
-    worked ? "Worked" : "Thought",
-    since(block.end)
-  );
-  if (speaking) {
-    label = took("Thought", since(last?.at));
-  } else if (block.live) {
-    label = worked ? took("Working", since(now), true) : null;
-  }
+  const label = workLabel(block, worked, now);
   // Folded, what it has said shows (and a failure, as said), not its steps: while it works, until its answer comes;
   // over, when it ended with no answer to stand in for them (the Mac's showsNotes).
   const notes =
@@ -2184,6 +2207,25 @@ function Work({
 }
 
 // The task's advisor as people say it ("Fable"): what its steps say they asked.
+// The turn's line: how long it worked or thought, or how long it has worked so far; none while it only thinks.
+function workLabel(
+  block: Extract<Block, { type: "work" }>,
+  worked: boolean,
+  now: number
+) {
+  const last = block.items.at(-1);
+  const since = (end?: number | null) =>
+    block.start && end ? (end - block.start) / 1000 : undefined;
+  // Answering with no steps, its words streaming in: the heading it ends with already.
+  if (block.live && !worked && last?.kind.type === "agent") {
+    return took("Thought", since(last.at));
+  }
+  if (block.live) {
+    return worked ? took("Working", since(now), true) : null;
+  }
+  return took(worked ? "Worked" : "Thought", since(block.end));
+}
+
 function useAdvisor() {
   const advisor = useContext(Turn)?.advisor;
   return advisor ? readable(advisor) : "its advisor";
@@ -2414,35 +2456,7 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
         </pre>
       );
     case "command":
-      if (asked) {
-        // The agent asking the user through Zero: that ask in the step's place, as the Mac's ("Asked to run … · ran").
-        const state = askState(asked);
-        const what =
-          asked.kind === "run" ? (asked.command ?? asked.title) : asked.title;
-        return (
-          <p className="text-muted flex items-center gap-2 text-[12px] leading-4">
-            <Icon
-              className="size-3.5 shrink-0"
-              name={asked.kind === "run" ? "terminal" : "circle-question"}
-            />
-            <span className="shrink-0 font-medium">
-              {asked.kind === "run" ? "Asked to run" : "Asked"}
-            </span>
-            <span
-              className={`min-w-0 truncate ${asked.kind === "run" && asked.command ? "font-mono" : ""}`}
-              title={what}
-            >
-              {what.split("\n")[0]}
-            </span>
-            <span
-              className={`shrink-0 ${state.tone ? toneText[state.tone] : ""}`}
-            >
-              · {state.words}
-            </span>
-          </p>
-        );
-      }
-      return <CommandStep item={item} />;
+      return asked ? <AskedStep asked={asked} /> : <CommandStep item={item} />;
     case "tool":
       return isAdvisor(kind.name) ? (
         <AdvisorStep item={item} />
@@ -2479,6 +2493,33 @@ const did = {
   done: "circle-check",
   blocked: "ban",
 } as const;
+// The agent asking the user through Zero: that ask in the step's place, as the Mac's ("Asked to run … · ran").
+function AskedStep({ asked }: { asked: Ask }) {
+  const state = askState(asked);
+  const run = asked.kind === "run";
+  const what = run ? (asked.command ?? asked.title) : asked.title;
+  return (
+    <p className="text-muted flex items-center gap-2 text-[12px] leading-4">
+      <Icon
+        className="size-3.5 shrink-0"
+        name={run ? "terminal" : "circle-question"}
+      />
+      <span className="shrink-0 font-medium">
+        {run ? "Asked to run" : "Asked"}
+      </span>
+      <span
+        className={`min-w-0 truncate ${run && asked.command ? "font-mono" : ""}`}
+        title={what}
+      >
+        {what.split("\n")[0]}
+      </span>
+      <span className={`shrink-0 ${state.tone ? toneText[state.tone] : ""}`}>
+        · {state.words}
+      </span>
+    </p>
+  );
+}
+
 function CommandStep({ item }: { item: Item }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -2489,18 +2530,8 @@ function CommandStep({ item }: { item: Item }) {
   }
   const { command, output, exitCode, description = "" } = item.kind;
   const ran = running && item.at ? (now - item.at) / 1000 : null;
-  const latest =
-    ran !== null && ran !== undefined && ran >= 3
-      ? output
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .at(-1)
-      : undefined;
   const opens = !!output || !!description || command.includes("\n");
   const named = item.status === "done" && !exitCode ? zeroStep(command) : null;
-  const lines = output.replace(TRAILING_NEWLINE, "").split("\n").length;
-  const copyWhat = output ? "Copy the output" : "Copy the command";
   const copy = () =>
     navigator.clipboard?.writeText(output || command).then(
       () => {
@@ -2519,40 +2550,14 @@ function CommandStep({ item }: { item: Item }) {
         type="button"
       >
         {named ? (
-          // An agent's own `zero` step, once it went through: named for what it did.
-          <>
-            <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
-              <Icon className="size-3.5" name={did[named.did]} />
-            </span>
-            <span className="shrink-0">{named.words}</span>
-            {named.detail ? (
-              <span className="text-faint min-w-0 truncate">
-                {named.detail}
-              </span>
-            ) : null}
-          </>
+          <NamedStep named={named} />
         ) : (
-          <>
-            <Mark status={item.status} />
-            {description ? (
-              <span className="max-w-[60%] shrink-0 truncate">
-                {description}
-              </span>
-            ) : null}
-            <span
-              className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`}
-              title={command}
-            >
-              {description || latest ? (
-                (latest ?? commandLine(command))
-              ) : (
-                <>
-                  <span className="text-faint">$ </span>
-                  {commandLine(command)}
-                </>
-              )}
-            </span>
-          </>
+          <CommandLine
+            command={command}
+            description={description}
+            latest={lastLine(output, ran)}
+            status={item.status}
+          />
         )}
         {opens ? (
           <Chevron
@@ -2577,39 +2582,129 @@ function CommandStep({ item }: { item: Item }) {
         )}
       </button>
       {open && opens ? (
-        <div className="border-stroke bg-sunk ml-[22px] overflow-hidden rounded-[10px] border">
-          <div className="flex items-start gap-2 py-1.5 pr-1.5 pl-3">
-            <pre className="text-ink min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap">
-              <span className="text-faint">$ </span>
-              {command}
-            </pre>
-            {output ? (
-              <span className="text-faint shrink-0 py-0.5 text-xs tabular-nums">
-                {lines === 1 ? "1 line" : `${lines} lines`}
-              </span>
-            ) : null}
-            <button
-              aria-label={copied ? "Copied" : copyWhat}
-              className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md transition-colors duration-150`}
-              onClick={copy}
-              title={copyWhat}
-              type="button"
-            >
-              <Icon className="size-[13px]" name={copied ? "check" : "copy"} />
-            </button>
-          </div>
-          {output ? (
-            <figure aria-label="Output">
-              {/* Focusable, so a keyboard scrolls it too. */}
-              <pre
-                className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
-                tabIndex={0}
-              >
-                {output.replace(TRAILING_NEWLINE, "")}
-              </pre>
-            </figure>
-          ) : null}
-        </div>
+        <CommandOutput
+          command={command}
+          copied={copied}
+          copy={copy}
+          output={output}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// Running 3 s or more: the last line it printed, in place of the command.
+function lastLine(output: string, ran: number | null) {
+  if (ran === null || ran === undefined || ran < 3) {
+    return;
+  }
+  return output
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1);
+}
+
+// An agent's own `zero` step, once it went through: named for what it did.
+function NamedStep({
+  named,
+}: {
+  named: NonNullable<ReturnType<typeof zeroStep>>;
+}) {
+  return (
+    <>
+      <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+        <Icon className="size-3.5" name={did[named.did]} />
+      </span>
+      <span className="shrink-0">{named.words}</span>
+      {named.detail ? (
+        <span className="text-faint min-w-0 truncate">{named.detail}</span>
+      ) : null}
+    </>
+  );
+}
+
+// A command's line: its mark, what it's for, and the command (or the last line it printed).
+function CommandLine({
+  command,
+  description,
+  latest,
+  status,
+}: {
+  command: string;
+  description: string;
+  latest?: string;
+  status: Item["status"];
+}) {
+  return (
+    <>
+      <Mark status={status} />
+      {description ? (
+        <span className="max-w-[60%] shrink-0 truncate">{description}</span>
+      ) : null}
+      <span
+        className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`}
+        title={command}
+      >
+        {description || latest ? (
+          (latest ?? commandLine(command))
+        ) : (
+          <>
+            <span className="text-faint">$ </span>
+            {commandLine(command)}
+          </>
+        )}
+      </span>
+    </>
+  );
+}
+
+// A command opened: the whole of it, how many lines it printed, Copy, and what it printed.
+function CommandOutput({
+  command,
+  output,
+  copied,
+  copy,
+}: {
+  command: string;
+  output: string;
+  copied: boolean;
+  copy: () => void;
+}) {
+  const lines = output.replace(TRAILING_NEWLINE, "").split("\n").length;
+  const copyWhat = output ? "Copy the output" : "Copy the command";
+  return (
+    <div className="border-stroke bg-sunk ml-[22px] overflow-hidden rounded-[10px] border">
+      <div className="flex items-start gap-2 py-1.5 pr-1.5 pl-3">
+        <pre className="text-ink min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap">
+          <span className="text-faint">$ </span>
+          {command}
+        </pre>
+        {output ? (
+          <span className="text-faint shrink-0 py-0.5 text-xs tabular-nums">
+            {lines === 1 ? "1 line" : `${lines} lines`}
+          </span>
+        ) : null}
+        <button
+          aria-label={copied ? "Copied" : copyWhat}
+          className={`${hit} text-muted hover:bg-hover hover:text-ink flex size-[22px] shrink-0 items-center justify-center rounded-md transition-colors duration-150`}
+          onClick={copy}
+          title={copyWhat}
+          type="button"
+        >
+          <Icon className="size-[13px]" name={copied ? "check" : "copy"} />
+        </button>
+      </div>
+      {output ? (
+        <figure aria-label="Output">
+          {/* Focusable, so a keyboard scrolls it too. */}
+          <pre
+            className="border-stroke text-muted max-h-[300px] overflow-auto overscroll-contain border-t px-3 py-2.5 font-mono text-[11.5px] leading-[1.45] whitespace-pre"
+            tabIndex={0}
+          >
+            {output.replace(TRAILING_NEWLINE, "")}
+          </pre>
+        </figure>
       ) : null}
     </div>
   );
