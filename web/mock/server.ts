@@ -149,6 +149,20 @@ session("s-rows", "Conversation rows", "working", [
   agent("w25", "Building now; it prints as it goes.", minutes(2), false),
   cmd("w26", "bun run build", minutes(1), { description: "Build the site", output: "vite v7 building for production...\ntransforming (412) src/routes/t.$id.tsx\n" }, "running"),
 ]);
+// A task in trouble (model.rs `failure`, `usage`, `stalled`, `stuck`): a turn that failed, a usage limit, a stall.
+Object.assign(session("s-failed", "Failed: push the branch", "idle", [
+  user("t1", "Push the branch and open the pull request.", minutes(7)),
+  cmd("t2", "git push -u origin fix/cart-total", minutes(6), { exitCode: 128, output: "fatal: unable to access: Could not resolve host\n" }, "failed"),
+  { id: "t3", kind: { type: "notice", text: "The turn failed: the network dropped while Claude Code was answering, see [the status page](https://status.example.com/incidents/a-very-long-address-that-never-shows).", error: true }, status: "done", at: minutes(6) },
+]), { failure: { kind: "network", message: "the network dropped while Claude Code was answering", again: "Zero tries again in a minute." } });
+Object.assign(session("s-limit", "Limited: write the release notes", "idle", [
+  user("u1", "Write the release notes for 2.4 from the merged pull requests.", minutes(5)),
+  cmd("u2", "gh pr list --state merged --limit 40", minutes(4), { output: "#151 Fix the cart total\n" }),
+]), { usage: { limited: true, resetsAt: Math.floor(minutes(-90) / 1000), windows: [{ name: "5 hours", used: 1, resetsAt: Math.floor(minutes(-90) / 1000) }] }, failure: { kind: "limit", message: "You hit your limit" } });
+Object.assign(session("s-stuck", "Stuck: run the system specs", "working", [
+  user("v1", "Run the system specs.", minutes(40)),
+  cmd("v2", "bin/rspec spec/system", minutes(39), { output: "Capybara starting Puma...\n" }, "running"),
+]), { stalled: "A command has run for 30 minutes without printing anything.", stuck: "v2" });
 session("s-readme", "Tidy the README", "idle", [
   withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one:", minutes(90)), "/Users/you/Zero/screenshot.png"),
   command("r2", "wc -l README.md", minutes(89)),
