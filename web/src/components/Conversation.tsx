@@ -15,6 +15,7 @@ import { MessageActions, MessageRowMenu, Quoting } from "./MessageMenu";
 import { askTask, type BoardState, errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, taskName, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Linked, Prose } from "./Prose";
+import { tokened } from "../lib/token-links";
 import { MessageRail } from "./MessageRail";
 import { looking } from "../lib/notify";
 import { hit } from "./ui/look";
@@ -62,6 +63,10 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
   const deliveries = useMemo(() => delivered(conversation.items), [conversation.items]);
   // Well above the end: a way back down.
   const [away, setAway] = useState(false);
+  // Come from an ask's About (AskCard gives the ask in the link's state): until the way back is taken.
+  const fromAsk = useRouterState({ select: (s) => (s.location.state as { ask?: string } | undefined)?.ask });
+  const [left, setLeft] = useState<string | null>(null);
+  const back = !!fromAsk && fromAsk !== left;
   const [picked, setPicked] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("both");
   const mine = yours(conversation.items).map((i) => i.id);
@@ -236,6 +241,23 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
     return () => keep.disconnect();
   }, []);
   useEffect(giveBack, [conversation.id]);
+  // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
+  // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
+  const hadRoom = useRef(endRoom);
+  useLayoutEffect(() => {
+    const drop = hadRoom.current - endRoom;
+    hadRoom.current = endRoom;
+    const el = scroller.current;
+    if (!page.current || !el || !drop) return;
+    if (drop > 0 && pinned.current) {
+      room.current += drop;
+      page.current.style.minHeight = `${page.current.offsetHeight + drop}px`;
+      el.scrollTop = el.scrollHeight;
+    } else if (drop < 0 && room.current) {
+      room.current += drop;
+      if (room.current <= 0) giveBack();
+    }
+  }, [endRoom]);
 
   // The rail's jump: to a message loaded, smoothly; to one not yet, its items loaded first and straight there.
   const go = async (id: string) => {
@@ -338,20 +360,24 @@ export function Conversation({ conversation, sending, rewinds, endRoom = 0, onBe
       </div>
     </div>
     {away && (
-      // 12 px over what's docked under the page, as the Mac's WayDown.
+      // 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
+      // above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
       <button
         type="button"
-        aria-label="Go to the latest"
-        title="Go to the latest"
+        aria-label={back ? undefined : "Go to the latest"}
+        title={back ? undefined : "Go to the latest"}
+        style={{ bottom: endRoom ? 58 : 12 }}
         onClick={() => {
           const el = scroller.current;
           if (!el) return;
+          setLeft(fromAsk ?? null);
           pinned.current = true;
           el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         }}
-        className="arrive absolute bottom-3 left-1/2 z-10 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-stroke bg-card text-ink transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover"
+        className={`arrive absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-stroke bg-card text-[12px] font-medium whitespace-nowrap text-ink transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover ${back ? "pr-3 pl-2.5" : "w-8"}`}
       >
-        <Icon name="arrow-up" className="size-3.5 rotate-180" />
+        <Icon name="arrow-up" className={`rotate-180 ${back ? "size-3" : "size-3.5"}`} />
+        {back && "Back to the ask"}
       </button>
     )}
     <ReplyChip scroller={scroller} />
@@ -729,7 +755,7 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
         {text && (
           // As an answer reads: links that open and code as code; each line of the user's own stays a line.
           <div className="prose-zero max-w-full rounded-2xl bg-bubble px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
-            <Prose text={text} />
+            <Prose text={tokened(text)} />
           </div>
         )}
         {text && (
@@ -829,7 +855,15 @@ function Picture({ path, src }: { path?: string; src?: string }) {
   return shown ? (
     <img src={shown} alt={name} className="h-[200px] w-auto max-w-[320px] rounded-[10px] border border-stroke object-cover" />
   ) : (
-    <span role="img" aria-label={failed ? `${name} can't be shown` : name} title={failed ? "Zero can't show this image" : undefined} className="block size-[200px] rounded-[10px] border border-stroke bg-selected" />
+    // Said in its box when it can't be read, as a pad's image is.
+    <span role="img" aria-label={failed ? `${name} can't be shown` : name} className="flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border border-stroke bg-selected px-3 text-center text-[13px] text-muted">
+      {failed && (
+        <>
+          <Icon name="image" className="size-[18px]" />
+          Zero can't show this image
+        </>
+      )}
+    </span>
   );
 }
 

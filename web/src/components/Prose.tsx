@@ -5,13 +5,22 @@ import { loopMentions, type PadSection, padAddresses, padHref } from "../lib/pad
 import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
+import { TOKEN } from "../lib/token-links";
 
 type Hast = { tagName?: string; properties?: Record<string, unknown>; children?: Hast[]; position?: { start: { line: number } } };
 type Node = { node?: Hast };
 
 // Where a link opens is Anchor's to say (lib/links): a pad or a page of Zero's here, another site in a new tab.
-const ProseLink = ({ node: _, ...rest }: ComponentProps<"a"> & Node) => <Anchor {...rest} />;
-
+// An attachment's token in a sent message ("[Image #2]", linked by `tokened`): a pill, as the composer showed it.
+function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
+  if (!rest.href?.startsWith(TOKEN)) return <Anchor {...rest} />;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-ink/10 px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
+      <Icon name={rest.href.endsWith("v") ? "media-play" : "image"} className="size-[1em]" />
+      {rest.children}
+    </span>
+  );
+}
 // A pad's headings by their line, as zerod read them: a heading takes its section's anchor, so #section reaches it.
 // Only the ones zerod counts get one (a setext heading or one in a quote has none), so none drifts.
 // A pad's first line "# <its title>" is folded away, as the Mac does: the page's title says it already.
