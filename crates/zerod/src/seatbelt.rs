@@ -96,8 +96,8 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
 ; And what the user's OpenCode service, outside every profile, loads and runs: its config (plugins, MCP servers) and its
-; data (sessions, automations).
-(deny file-write* {opencode_later})
+; data (sessions, automations) and its cache (the packages it installs), by no hard link or clone either.
+(deny file-write* file-link file-clone {opencode_later})
 ; The standalone's folder, its home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
@@ -125,7 +125,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             claude_hooks = at(".claude/hooks"),
             claude_plugins = at(".claude/plugins"),
             claude_skills = at(".claude/skills"),
-            opencode_later = opencode_folders(&places.home, &[("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share")])
+            opencode_later = opencode_folders(&places.home, &OPENCODE_LOADS)
                 .iter()
                 .map(|folder| format!("(subpath {})", quoted(folder)))
                 .collect::<Vec<_>>()
@@ -223,14 +223,34 @@ fn resolved(path: &Path) -> String {
     out.to_string_lossy().into_owned()
 }
 
+/// OpenCode's folders its service loads from: its config, data and cache.
+const OPENCODE_LOADS: [(&str, &str); 3] = [("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache")];
+
+/// An XDG variable as the user's login shell sets it, which OpenCode sees and zerod (a LaunchAgent) may not: read once.
+fn login_variable(name: &str) -> Option<PathBuf> {
+    static SET: std::sync::LazyLock<Vec<(String, String)>> = std::sync::LazyLock::new(|| {
+        let names = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
+        let script = names.iter().map(|n| format!("printf '%s\\n' \"${n}\"")).collect::<Vec<_>>().join("; ");
+        let (shell, flags) = crate::adapter::shell();
+        let said = std::process::Command::new(shell).args([flags, &script]).stdin(std::process::Stdio::null()).output();
+        let said = said.map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default();
+        let lines: Vec<&str> = said.lines().collect();
+        // The last four lines: a .zshrc may print before them.
+        let values = &lines[lines.len().saturating_sub(names.len())..];
+        names.iter().zip(values).filter(|(_, v)| !v.is_empty()).map(|(n, v)| (n.to_string(), v.to_string())).collect()
+    });
+    SET.iter().find(|(n, _)| n == name).map(|(_, v)| PathBuf::from(v))
+}
+
 /// OpenCode's `opencode` folder in each of its XDG roots (`roots`: the variable, and HOME's folder when it's unset), by
 /// both the default and the variable zerod was given, each as named and as resolved: one path the profile misses is a
 /// door.
 fn opencode_folders(home: &Path, roots: &[(&str, &str)]) -> Vec<String> {
     let mut folders = std::collections::BTreeSet::new();
     for (variable, default) in roots {
-        let given = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
-        for root in [Some(home.join(default)), given].into_iter().flatten() {
+        let given = [std::env::var_os(variable).map(PathBuf::from), login_variable(variable)];
+        let given = given.into_iter().flatten().filter(|p| p.is_absolute());
+        for root in [home.join(default)].into_iter().chain(given) {
             let folder = root.join("opencode");
             folders.insert(folder.to_string_lossy().into_owned());
             folders.insert(resolved(&folder));
@@ -257,7 +277,8 @@ fn opencode_rules(home: &Path) -> String {
     }
     let bins: Vec<String> = cache.iter().map(|folder| format!("(subpath {})", quoted(&format!("{folder}/bin")))).collect();
     let mut above = std::collections::BTreeSet::new();
-    for folder in config.iter().chain(&state).chain(&cache) {
+    let data = opencode_folders(home, &[("XDG_DATA_HOME", ".local/share")]);
+    for folder in config.iter().chain(&state).chain(&cache).chain(&data) {
         for ancestor in Path::new(folder).ancestors().filter(|a| a.parent().is_some()) {
             above.insert(format!("(literal {})", quoted(&ancestor.to_string_lossy())));
         }

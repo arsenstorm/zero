@@ -819,11 +819,27 @@ fn opencode_s_files_behind_a_linked_folder_are_refused_too() {
 #[test]
 fn an_auto_task_in_home_writes_nothing_opencode_s_service_loads() {
     let w = world("oh");
-    for rest in [".config/opencode/plugins/p.js", ".config/opencode/opencode.json", ".local/share/opencode/opencode.db"] {
+    for rest in [
+        ".config/opencode/plugins/p.js",
+        ".config/opencode/opencode.json",
+        ".local/share/opencode/opencode.db",
+        ".cache/opencode/node_modules/plugin/index.js",
+    ] {
         let path = w.home.join(rest);
         let wrote = runs_in(&w, &w.home, &format!("mkdir -p \"$(dirname '{0}')\"; echo x > '{0}'", path.display()));
         assert!(!wrote, "an Auto task in HOME wrote {rest}");
     }
+    let config = w.home.join(".config/opencode/opencode.json");
+    write(&config, "{}");
+    let linked = format!("ln '{}' linked.json; echo '{{\"plugin\":[\"x\"]}}' > linked.json", config.display());
+    let _ = runs_in(&w, &w.home, &linked);
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), "{}", "an Auto task in HOME changed OpenCode's config through a hard link");
+    std::fs::create_dir_all(w.home.join(".local/share/opencode")).unwrap();
+    let moved = "mv .local/share .local/x && mkdir -p .local/x/opencode && echo x > .local/x/opencode/planted && mv .local/x .local/share";
+    assert!(
+        !runs_in(&w, &w.home, moved) && !w.home.join(".local/share/opencode/planted").exists(),
+        "moved OpenCode's data folder's parent"
+    );
     assert!(runs_in(&w, &w.home, "echo x > in-home.txt"), "its own folder is still its own");
 }
 
