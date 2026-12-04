@@ -58,7 +58,12 @@ const TRASH = "zero.pads.trashOpen";
 
 // What went wrong with a change, said once at the list's top (the Mac's toast).
 const Problem = createContext<(said: string) => void>(() => {});
-const tried = (fail: (said: string) => void, work: Promise<unknown>) => work.catch((e: Error) => fail(e.message));
+// A refusal said in the page's words; the next change that goes through takes the line away.
+const tried = (fail: (said: string) => void, work: Promise<unknown>) =>
+  work.then(
+    () => fail(""),
+    (e: Error) => fail(`Zero couldn't do that: ${e.message}`),
+  );
 
 // A new pad, "Untitled", in a folder of the workspace shown, opened to be written in.
 let writeNext: string | null = null;
