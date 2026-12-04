@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { must } from "./must";
 import { layout, pointAt } from "./outline";
 
 test("a tick a message, 10 px apart, centred", () => {
@@ -58,8 +59,10 @@ test("the kept outline extended from the items held: the last mark's answer, the
   });
   // Cut as zerod cuts, by characters.
   expect(
-    extend({ marks: [{ id: "m", text: "" }] }, [said("m", "😀".repeat(301))])!
-      .marks[0].text
+    must(
+      extend({ marks: [{ id: "m", text: "" }] }, [said("m", "😀".repeat(301))]),
+      "The cut outline"
+    ).marks[0].text
   ).toBe("😀".repeat(300));
   // A mark held twice (a rewind back past the last one): read again.
   expect(extend({ marks, closed: true }, [said("m1", "first")])).toBeNull();
@@ -79,24 +82,32 @@ test("a task Zero and its workers drive: no message of the user's held, still ex
     answered("w2a", "noted again"),
   ];
   // As read: a message after the last mark is held, so its turn has ended; the answers after it aren't its.
-  const kept = extend({ marks }, tail, true)!;
+  const kept = must(extend({ marks }, tail, true), "The outline read");
   expect(kept).toEqual({ marks, closed: true });
   // More reports and answers: nothing to read, nothing changes.
   expect(
     extend(kept, [...tail.slice(2), wake("w3"), answered("w3a", "and again")])
   ).toEqual(kept);
   // The user writes: a new mark, and its answer when it comes.
-  expect(extend(kept, [...tail, said("m3", "stop")])!.marks.at(-1)).toEqual({
+  expect(
+    must(
+      extend(kept, [...tail, said("m3", "stop")]),
+      "The new mark's outline"
+    ).marks.at(-1)
+  ).toEqual({
     id: "m3",
     text: "stop",
     answer: null,
   });
   // A long turn of the last mark's, still going: its answer is its own when it comes.
-  const long = extend({ marks, closed: false }, [
-    answered("s1", "step", false),
-    answered("f", "done"),
-  ])!;
-  expect(long.marks.at(-1)!.answer).toBe("done");
+  const long = must(
+    extend({ marks, closed: false }, [
+      answered("s1", "step", false),
+      answered("f", "done"),
+    ]),
+    "The long turn's outline"
+  );
+  expect(long.marks.at(-1)?.answer).toBe("done");
   // Not known whether its turn ended, and a final answer comes: read again, rather than guess.
   expect(extend({ marks }, [answered("s1", "step", false)], true)).toEqual({
     marks,

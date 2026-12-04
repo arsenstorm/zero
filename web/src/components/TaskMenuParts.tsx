@@ -293,8 +293,9 @@ export function TaskItems({
             {!!projects?.length && <DropdownMenuSeparator />}
             <DropdownMenuItem
               onClick={() =>
+                conversation &&
                 zero
-                  .addProjectFolder(conversation!.cwd)
+                  .addProjectFolder(conversation.cwd)
                   .catch((e) =>
                     fail(`Zero couldn't make it a project: ${errorText(e)}`)
                   )

@@ -43,6 +43,7 @@ import {
   thisMachine,
 } from "../lib/account";
 import { codeProblem, keyProblem } from "../lib/join";
+import { must } from "../lib/must";
 import { pairing } from "../lib/remote-link";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
@@ -1330,7 +1331,7 @@ function SignedIn({
         // The first machine makes the Secret Key: the Mac keeps its public half, so the key the user saves admits.
         if (made.current.first) {
           await keepSecretKey(
-            symbolsOf(made.current.key)!,
+            must(symbolsOf(made.current.key), "The new Secret Key's symbols"),
             made.current.network,
             email,
             hold
@@ -1351,8 +1352,9 @@ function SignedIn({
         });
       },
       (e) => {
-        if (again(e)) {
-          return sensitive.setAsking({ mode: again(e)!, retry: attach });
+        const mode = again(e);
+        if (mode) {
+          return sensitive.setAsking({ mode, retry: attach });
         }
         setError(
           otherAccount(e.message)
@@ -1364,10 +1366,12 @@ function SignedIn({
   }
   function renew() {
     const key = makeSecretKey();
+    const symbols = must(symbolsOf(key), "The new Secret Key's symbols");
+    const signing = must(network, "This machine's network");
     setActing("key");
     setError(null);
     allow.run(
-      (hold) => keepSecretKey(symbolsOf(key)!, network!, email, hold),
+      (hold) => keepSecretKey(symbols, signing, email, hold),
       () => newKey(key, "in"),
       (e) => setError(e.message)
     );
@@ -1375,13 +1379,15 @@ function SignedIn({
   // The account's Secret Key, typed: E for this Mac's network. Through the relay a first one is kept at once.
   function set(typed: string) {
     const problem = keyProblem(typed);
-    if (problem) {
+    const symbols = symbolsOf(typed);
+    if (problem || !symbols) {
       return setError(problem);
     }
+    const signing = must(network, "This machine's network");
     setActing("set");
     setError(null);
     allow.run(
-      (hold) => keepSecretKey(symbolsOf(typed)!, network!, email, hold),
+      (hold) => keepSecretKey(symbols, signing, email, hold),
       () => {
         setHere((h) => h && { ...h, secretKey: true });
         return setSaid(

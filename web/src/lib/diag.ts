@@ -2,6 +2,7 @@
 // passkey abilities, each one line with its error text as the browser said it. Throwaway keys only, nothing secret,
 // no account, no Mac: the page is safe to screenshot. Its own database (zero-diag), never the pairing's.
 
+import { must } from "./must";
 import {
   committed,
   keepsPlain,
@@ -141,7 +142,7 @@ async function use(kind: Kind, kept: Kept) {
   }
   const pub = await crypto.subtle.importKey(
     "raw",
-    kept.pub!,
+    must(kept.pub, "The X25519 key's public half"),
     { name: "X25519" },
     false,
     []
@@ -261,12 +262,12 @@ export async function inIndexedDB(): Promise<Line[]> {
           )
         );
         const wrong = back(read);
-        if (wrong) {
+        if (wrong || !read) {
           lines.push({ name, ok: false, said: wrong });
           continue;
         }
         step = "use";
-        await use(kind, read!);
+        await use(kind, read);
         lines.push({ name, ok: true, said: "kept, read back and used" });
       } catch (e) {
         lines.push({ name, ok: false, said: `${step}: ${said(e)}` });
@@ -276,7 +277,7 @@ export async function inIndexedDB(): Promise<Line[]> {
   let step = "make";
   try {
     const { publicKey, kept, privateKey } = await newKey(false);
-    const wrap = kept.wrap!;
+    const wrap = must(kept.wrap, "The wrapped key");
     const other = (await crypto.subtle.generateKey({ name: "X25519" }, false, [
       "deriveBits",
     ])) as CryptoKeyPair;
@@ -297,7 +298,8 @@ export async function inIndexedDB(): Promise<Line[]> {
     const read = await late(
       idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED))
     );
-    const wrong = (await wrappedUsed(read)) || (await sameSecret(read!));
+    const wrong =
+      (await wrappedUsed(read)) || (read ? await sameSecret(read) : "");
     lines.push({
       name: `IndexedDB: ${WRAPPED}`,
       ok: !wrong,
@@ -484,9 +486,8 @@ export async function inWorkers(): Promise<Line[]> {
           5000
         );
       }
-      lines.push(
-        ...(await heldBy("Service worker", (m) => ask(registration.active!, m)))
-      );
+      const active = must(registration.active, "The active service worker");
+      lines.push(...(await heldBy("Service worker", (m) => ask(active, m))));
     } catch (e) {
       lines.push({ name: "Service worker", ok: false, said: said(e) });
     }

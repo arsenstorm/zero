@@ -508,9 +508,9 @@ function useLit(anchor: string | undefined, also?: string[]) {
   );
   const lit = !!anchor && (hash === anchor || !!also?.includes(hash));
   useEffect(() => {
-    if (lit) {
+    if (lit && anchor) {
       document
-        .querySelector<HTMLElement>(`#${CSS.escape(anchor!)}`)
+        .querySelector<HTMLElement>(`#${CSS.escape(anchor)}`)
         ?.scrollIntoView({ block: "center" });
     }
   }, [lit, anchor]);
@@ -726,9 +726,12 @@ export function Choice<T extends string | number>({
   return (
     <Select
       items={items}
-      onValueChange={picked((v) =>
-        onChange(choices.find(([, c]) => String(c) === v)![1])
-      )}
+      onValueChange={picked((v) => {
+        const choice = choices.find(([, c]) => String(c) === v);
+        if (choice) {
+          onChange(choice[1]);
+        }
+      })}
       value={String(value)}
     >
       <SelectTrigger

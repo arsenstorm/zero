@@ -628,14 +628,13 @@ export function rows(list: Block[]): Row[] {
   const out: Row[] = [];
   let folded: Block[][] = [];
   const fold = () => {
-    const shown = (t: Block[]) =>
-      Math.max(
+    const shown = (t: Block[]) => {
+      const given = givenOf(t[0]);
+      return Math.max(
         1,
-        (givenOf(t[0])
-          ? givenRows(givenOf(t[0])!.from, givenOf(t[0])!.text)
-          : []
-        ).length
+        (given ? givenRows(given.from, given.text) : []).length
       );
+    };
     const count = folded.reduce((n, t) => n + shown(t), 0);
     const last = folded.at(-1)?.[0];
     // One turn, one notice alone: shown bare.

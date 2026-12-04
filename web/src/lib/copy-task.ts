@@ -126,15 +126,11 @@ export async function whole(session: string): Promise<Conversation> {
   const held = zero.state.newer[session]
     ? undefined
     : zero.state.conversations[session];
-  const fresh = held ? null : await read();
-  const start = held ?? fresh!.conversation;
+  const { conversation: start, earlier } = held
+    ? { conversation: held, earlier: zero.state.earlier[session] }
+    : await read();
   let { items } = start;
-  for (
-    let left = held
-      ? (zero.state.earlier[session] ?? 0)
-      : (fresh!.earlier ?? 0);
-    left > 0 && items[0];
-  ) {
+  for (let left = earlier ?? 0; left > 0 && items[0]; ) {
     const known = new Set(items.map((i) => i.id));
     const older = (
       ((await zero.call("items", {

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { must } from "./must";
 import {
   canKeep,
   committed,
@@ -42,7 +43,7 @@ const store = (
     put: async (value: Pairing) => {
       kept = value;
     },
-    read: async () => back(kept!),
+    read: async () => (kept ? back(kept) : undefined),
   };
 };
 
@@ -121,7 +122,7 @@ const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
     put: async (value: Pairing) => {
       kept = value;
     },
-    read: async () => back(kept!),
+    read: async () => (kept ? back(kept) : undefined),
     remove: async () => {
       s.removed = true;
     },
@@ -176,7 +177,7 @@ const dh = async (key: CryptoKey, publicKey: string) =>
 
 test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-GCM key and ciphertext", async () => {
   const { publicKey, kept, privateKey } = await newKey(false);
-  const wrap = kept.wrap!;
+  const wrap = must(kept.wrap, "The wrapped key");
   expect(kept.privateKey).toBeUndefined();
   expect(wrap.aes.extractable).toBe(false);
   expect(wrap.aes.algorithm.name).toBe("AES-GCM");
@@ -207,7 +208,9 @@ test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-G
     await dh(unwrapped, peerPublic)
   );
   // Each key its own IV.
-  expect((await newKey(false)).kept.wrap!.iv).not.toEqual(wrap.iv);
+  expect(
+    must((await newKey(false)).kept.wrap, "The second wrapped key").iv
+  ).not.toEqual(wrap.iv);
 });
 
 // A scratch store for the probe: `back` as the read gives it.
@@ -217,7 +220,7 @@ const probing = (back: (kept: Pairing) => Pairing | undefined) => {
     put: async (value: Pairing) => {
       kept = value;
     },
-    read: async () => back(kept!),
+    read: async () => (kept ? back(kept) : undefined),
     remove: async () => undefined,
   };
 };
@@ -252,14 +255,16 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
       store((key) => key)
     )
   ).toBeNull();
-  const bent = new Uint8Array(kept.wrap!.wrapped.slice(0));
+  const bent = new Uint8Array(
+    must(kept.wrap, "The wrapped key").wrapped.slice(0)
+  );
   bent[0] = (bent[0] + 1) % 256;
   expect(
     await keep(
       pairing,
       store((key) => ({
         ...key,
-        wrap: { ...key.wrap!, wrapped: bent.buffer },
+        wrap: { ...must(key.wrap, "The kept wrap"), wrapped: bent.buffer },
       }))
     )
   ).toMatch(COULDNT_KEEP);
@@ -267,7 +272,9 @@ test("a wrapped pairing kept and read back is kept; one whose ciphertext comes b
 
 test("a pairing kept the old way still reads, its key as it was", async () => {
   const old = await made();
-  expect(await privateKeyOf(old)).toBe(old.privateKey!);
+  expect(await privateKeyOf(old)).toBe(
+    must(old.privateKey, "The old pairing's key")
+  );
   expect(
     await keep(
       old,

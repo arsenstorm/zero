@@ -957,10 +957,11 @@ function ReplyChip({
         !(
           el &&
           box &&
+          picked &&
           range &&
           text &&
-          within(picked!.anchorNode) &&
-          el.contains(picked!.focusNode)
+          within(picked.anchorNode) &&
+          el.contains(picked.focusNode)
         )
       ) {
         return setAt(null);

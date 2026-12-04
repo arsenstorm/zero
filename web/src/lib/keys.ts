@@ -1,3 +1,5 @@
+import { must } from "./must";
+
 const DIGIT = /^Digit(?<digit>[1-9])$/u;
 const DIGIT_KEY = /^(?<kind>Digit|Key)/u;
 
@@ -143,7 +145,9 @@ const names: Record<string, [string, string]> = {
 
 // A chord's keys as the platform writes them: ⌘⇧X on a Mac, Ctrl+Shift+X elsewhere.
 export function chordKeys(chord: Chord, isMac = mac): string[] {
-  const base = chord.code ? chord.code.replace(DIGIT_KEY, "") : chord.key!;
+  const base = chord.code
+    ? chord.code.replace(DIGIT_KEY, "")
+    : must(chord.key, "A chord's key or code");
   const name = names[base.toLowerCase()]?.[isMac ? 0 : 1] ?? base.toUpperCase();
   const held = [
     chord.mod && (isMac ? "⌘" : "Ctrl"),
@@ -154,7 +158,9 @@ export function chordKeys(chord: Chord, isMac = mac): string[] {
 }
 
 export const shortcutKeys = (s: Shortcut, isMac = mac) =>
-  s.label ? s.label.split(" ") : chordKeys(s.chord!, isMac);
+  s.label
+    ? s.label.split(" ")
+    : chordKeys(must(s.chord, `The chord of "${s.does}"`), isMac);
 
 // Whether a card's first control takes the focus an answer from the keyboard left behind (AskCard's carry). Never
 // one that approves: a second Enter would allow what nobody read. That is a provider's approval (a command, a file

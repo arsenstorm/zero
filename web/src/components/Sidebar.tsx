@@ -677,17 +677,21 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
     if (before?.space === space && before.key === key) {
       return;
     }
-    const rows = all.filter((r) => r.offsetParent);
-    const tops = new Map(rows.map((r) => [r.dataset.lead!, r.offsetTop]));
+    const rows = all.flatMap((r) => {
+      const id = r.dataset.lead;
+      return r.offsetParent && id ? [{ id, r }] : [];
+    });
+    const byId = new Map(rows.map(({ id, r }) => [id, r]));
+    const tops = new Map(rows.map(({ id, r }) => [id, r.offsetTop]));
     const order = [...tops.keys()].join();
     was.current = {
       space,
       key,
       order,
       tops,
-      rows: new Map(rows.map((r) => [r.dataset.lead!, r])),
-      left: rows[0]?.offsetLeft ?? 0,
-      width: rows[0]?.offsetWidth ?? 0,
+      rows: byId,
+      left: rows[0]?.r.offsetLeft ?? 0,
+      width: rows[0]?.r.offsetWidth ?? 0,
     };
     if (
       !(ul && before) ||
@@ -702,9 +706,8 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
     }
     const easing = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
     const plan = glidePlan(before.tops, tops);
-    const row = (id: string) => was.current!.rows.get(id)!;
     for (const id of plan.arrive) {
-      row(id).animate(
+      byId.get(id)?.animate(
         [
           { opacity: 0, transform: "translateY(-12px)" },
           { opacity: 1, transform: "none" },
@@ -713,10 +716,12 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
       );
     }
     for (const [id, by] of plan.move) {
-      row(id).animate(
-        [{ transform: `translateY(${by}px)` }, { transform: "none" }],
-        easing
-      );
+      byId
+        .get(id)
+        ?.animate(
+          [{ transform: `translateY(${by}px)` }, { transform: "none" }],
+          easing
+        );
     }
     for (const id of plan.leave) {
       const gone = before.rows.get(id);

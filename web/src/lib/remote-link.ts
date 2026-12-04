@@ -5,6 +5,7 @@
 // events go to every tab.
 
 import { browserName } from "./browser-name";
+import { must } from "./must";
 
 const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
 const THROUGH_THE_RELAY_ARE = /through the relay are used: .* after 00:00 UTC/u;
@@ -440,8 +441,13 @@ class Link {
     private readonly tell: (message: FromLink, to?: MessagePort) => void
   ) {}
 
+  // The Noise session, there from open() on: every call below runs after it.
+  private get noise(): Exports {
+    return must(this.x, "The Noise session");
+  }
+
   private put(data: Uint8Array) {
-    const x = this.x!;
+    const x = this.noise;
     const at = x.alloc(Math.max(data.length, 1));
     new Uint8Array(x.memory.buffer, at, data.length).set(data);
     return [at, data.length] as const;
@@ -451,11 +457,8 @@ class Link {
     if (len < 0) {
       return null;
     }
-    return new Uint8Array(
-      this.x!.memory.buffer,
-      this.x!.noise_out(),
-      len
-    ).slice();
+    const x = this.noise;
+    return new Uint8Array(x.memory.buffer, x.noise_out(), len).slice();
   }
 
   // `bare`: the hello without the code, by the key alone (a second try, below).
@@ -496,7 +499,13 @@ class Link {
       const [publicKey] = this.put(bytes(kept.publicKey));
       const [ephemeral] = this.put(crypto.getRandomValues(new Uint8Array(32)));
       const [pinned] = this.put(bytes(kept.macKey));
-      socket.send(this.out(this.x!.noise_start(publicKey, ephemeral, pinned))!);
+      const first = this.out(
+        this.noise.noise_start(publicKey, ephemeral, pinned)
+      );
+      if (!first) {
+        return socket.close();
+      }
+      socket.send(first);
     };
     socket.onmessage = async (event) => {
       // The relay's word, never zerod's: its limit ends the link, before or after up; any other isn't for Noise.
@@ -510,7 +519,7 @@ class Link {
       const frame = new Uint8Array(event.data as ArrayBuffer);
       if (step === 0) {
         step = 1;
-        const re = this.out(this.x!.noise_second(...this.put(frame)));
+        const re = this.out(this.noise.noise_second(...this.put(frame)));
         if (!re) {
           return this.down(
             "That isn't the Zero this browser paired with",
@@ -531,9 +540,13 @@ class Link {
             256
           )
         );
-        socket.send(
-          this.out(this.x!.noise_third(this.put(se)[0], ...this.put(hello)))!
+        const third = this.out(
+          this.noise.noise_third(this.put(se)[0], ...this.put(hello))
         );
+        if (!third) {
+          return socket.close();
+        }
+        socket.send(third);
         // Paired once zerod answers: it closes a link it won't serve without a word.
         step = 2;
         return this.say({ id: 0, op: "hello" });
@@ -541,7 +554,7 @@ class Link {
       if (!frame.length) {
         return;
       }
-      const n = this.x!.noise_open(...this.put(frame));
+      const n = this.noise.noise_open(...this.put(frame));
       if (n === -2) {
         return;
       }
@@ -624,7 +637,7 @@ class Link {
 
   private say(request: Record<string, unknown>) {
     const all = this.out(
-      this.x!.noise_seal(
+      this.noise.noise_seal(
         ...this.put(new TextEncoder().encode(JSON.stringify(request)))
       )
     );

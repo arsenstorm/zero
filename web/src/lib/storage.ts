@@ -14,6 +14,12 @@ export type StorageKind = Amount & {
   clear: (Amount & { loses?: string }) | null;
   keeps: Amount & { why: string };
 };
+// A kind zerod clears.
+export type Clearable = StorageKind & {
+  clear: NonNullable<StorageKind["clear"]>;
+};
+export const clearable = (row: StorageKind): row is Clearable =>
+  row.clear !== null;
 export interface Storage {
   kinds: StorageKind[];
   walkedAt?: number;
@@ -65,8 +71,8 @@ export const amount = (a: Amount, kind: string) =>
   a.size === null ? counted(a.count, kind) : bytes(a.size);
 
 // The confirm for a clear: what goes and its size, what it costs, what stays.
-export function clearConfirm(row: StorageKind) {
-  const clear = row.clear!;
+export function clearConfirm(row: Clearable) {
+  const { clear } = row;
   const name = counted(clear.count, row.kind);
   return {
     title:
@@ -86,7 +92,7 @@ export function clearConfirm(row: StorageKind) {
 
 // The confirm for a worktree's removal: its folder and size go; the branch, with its commits, stays.
 export function removeConfirm(w: Worktree) {
-  const name = w.branch ?? w.path.split("/").pop()!;
+  const name = w.branch ?? w.path.slice(w.path.lastIndexOf("/") + 1);
   const branch = w.branch
     ? `The branch ${w.branch} stays, with its commits.`
     : "Its commits stay in the repository until git cleans it.";

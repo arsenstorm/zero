@@ -339,6 +339,8 @@ function AddCard({
     claude: { flow: "key", cli: "claude" },
     opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
   };
+  const key = keyed[agent];
+  const login = signIn[agent];
   return (
     // A way's own form has its Cancel, which also ends a sign-in under way.
     <Sheet
@@ -387,21 +389,21 @@ function AddCard({
           </div>
           {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
           <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
-            {keyed[agent] ? (
+            {key ? (
               <button
-                className={signIn[agent] ? button : primary}
+                className={login ? button : primary}
                 disabled={relayed}
-                onClick={() => setPicked({ cli: agent, way: keyed[agent]! })}
+                onClick={() => setPicked({ cli: agent, way: key })}
                 title={relayed ? relayedKey : undefined}
                 type="button"
               >
                 Use an API key
               </button>
             ) : null}
-            {signIn[agent] ? (
+            {login ? (
               <button
                 className={primary}
-                onClick={() => setPicked({ cli: agent, way: signIn[agent]! })}
+                onClick={() => setPicked({ cli: agent, way: login })}
                 type="button"
               >
                 Sign in
@@ -1168,7 +1170,8 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   }
 
   const name = claude ? "Claude" : "ChatGPT";
-  const waiting = started?.page && !failed && !done;
+  // The sign-in page while the user is still to sign in there.
+  const waiting = failed || done ? undefined : started?.page;
   const naming = attempt === 0;
   return (
     <>
@@ -1219,7 +1222,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
           Starting {claude ? "Claude Code" : "Codex"}…
         </p>
       )}
-      {waiting ? (
+      {started && waiting ? (
         <ol className="flex flex-col gap-4 text-sm">
           <li className="flex flex-col gap-1.5">
             <span className="text-muted">
@@ -1227,7 +1230,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                 ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
                 : `1. Sign in on ${name}'s page, in a new tab.`}
             </span>
-            <Anchor className={`self-start ${link}`} href={started.page!}>
+            <Anchor className={`self-start ${link}`} href={waiting}>
               Open {name}'s sign-in page
             </Anchor>
           </li>

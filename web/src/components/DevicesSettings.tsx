@@ -324,13 +324,9 @@ function DeviceLine({
   done: () => void;
   remove: (d: Device) => void;
 }) {
-  const items = row.device && !row.pairing && (
-    <DeviceItems
-      d={row.device}
-      relayed={relayed}
-      remove={remove}
-      rename={rename}
-    />
+  const { device, pairing } = row;
+  const items = device && !pairing && (
+    <DeviceItems d={device} relayed={relayed} remove={remove} rename={rename} />
   );
   const line = (
     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
@@ -347,13 +343,11 @@ function DeviceLine({
         }
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {renaming ? (
+        {renaming && device ? (
           <InlineName
             done={done}
-            label={
-              row.device!.you ? "This browser's name" : `${row.name}'s name`
-            }
-            save={(name) => save(row.device!, name)}
+            label={device.you ? "This browser's name" : `${row.name}'s name`}
+            save={(name) => save(device, name)}
             value={row.name}
           />
         ) : (
@@ -368,10 +362,10 @@ function DeviceLine({
           {row.detail ?? (row.device ? detail(row.device) : "")}
         </span>
       </div>
-      {row.pairing ? (
+      {pairing ? (
         <button
           className={control}
-          onClick={() => check(row.pairing!)}
+          onClick={() => check(pairing)}
           type="button"
         >
           Check
@@ -590,7 +584,8 @@ function Offer({
                       className={`${ghost} -ml-2.5 self-start`}
                       disabled={!pair || ended}
                       onClick={() =>
-                        put(pair!.link).then(
+                        pair &&
+                        put(pair.link).then(
                           () => setCopied(true),
                           (e: Error) => zero.fail(e.message)
                         )

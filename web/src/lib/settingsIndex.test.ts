@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { keys } from "./keys";
+import { must } from "./must";
 import {
   href,
   rank,
@@ -10,7 +11,11 @@ import {
   shortcutGroups,
 } from "./settingsIndex";
 
-const entry = (id: string) => settingsIndex.find((e) => e.id === id)!;
+const entry = (id: string) =>
+  must(
+    settingsIndex.find((e) => e.id === id),
+    `The settings entry ${id}`
+  );
 
 test("a word typed finds a title first, then a section, page or keyword, then a line", () => {
   expect(rank(entry("terminalApp"), "term")).toBe(0);

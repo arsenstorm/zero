@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { must } from "./must";
 import { stamp } from "./words";
 
 const OCT_PM = /^Oct 7\D+5:39 PM$/u;
@@ -549,7 +550,7 @@ test("a window keeps whole turns: the newest at the end, the oldest reading up, 
   ];
   expect(kept(items, true, { most: 6, keep: 3 })).toBeNull();
   expect(kept(items.slice(0, 11), true, { most: 4, keep: 2 })).toEqual([7, 11]);
-  const end = kept(items, true, { most: 5, keep: 3 })!;
+  const end = must(kept(items, true, { most: 5, keep: 3 }), "The end kept");
   expect(items.slice(...end).map((i) => i.id)).toEqual([
     "u3",
     "a3",
@@ -558,7 +559,10 @@ test("a window keeps whole turns: the newest at the end, the oldest reading up, 
     "u5",
     "a5",
   ]);
-  const start = kept(items, false, { most: 5, keep: 3 })!;
+  const start = must(
+    kept(items, false, { most: 5, keep: 3 }),
+    "The start kept"
+  );
   expect(items.slice(...start).map((i) => i.id)).toEqual([
     "tail",
     "u0",

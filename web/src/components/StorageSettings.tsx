@@ -4,11 +4,12 @@ import { useShape } from "../lib/shape";
 import {
   amount,
   byProject,
+  type Clearable,
+  clearable,
   clearConfirm,
   kindNames,
   removeConfirm,
   type Storage,
-  type StorageKind,
   type Worktree,
   type Worktrees,
 } from "../lib/storage";
@@ -132,9 +133,9 @@ const sampleStorage: Storage = {
 export function StorageSettings() {
   const relayed = useZero((s) => s.relayed) ?? false;
   const { data, error, change } = useWalk<Storage>("storage");
-  const [clearing, setClearing] = useState<StorageKind | null>(null);
-  const clear = (row: StorageKind) => {
-    const gone = row.clear!;
+  const [clearing, setClearing] = useState<Clearable | null>(null);
+  const clear = (row: Clearable) => {
+    const gone = row.clear;
     const less = (a: number | null, b: number | null) =>
       a === null || b === null ? a : Math.max(0, a - b);
     change(
@@ -179,7 +180,7 @@ export function StorageSettings() {
                 <span className="text-muted shrink-0 text-sm tabular-nums">
                   {amount(row, row.kind)}
                 </span>
-                {row.clear && !relayed && (
+                {clearable(row) && !relayed && (
                   <button
                     aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`}
                     className={control}

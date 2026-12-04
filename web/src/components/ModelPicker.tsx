@@ -313,7 +313,7 @@ function Details({
                 aria-checked={a.id === advised}
                 className="text-muted hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap transition-colors duration-150 aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
                 key={a.id}
-                onClick={() => a.id !== advised && pickAdvisor!(row, a.id)}
+                onClick={() => a.id !== advised && pickAdvisor?.(row, a.id)}
                 role="radio"
                 type="button"
               >

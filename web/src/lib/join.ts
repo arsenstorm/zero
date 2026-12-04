@@ -5,6 +5,7 @@
 
 import type { Machine } from "./account";
 import { browserName } from "./browser-name";
+import { must } from "./must";
 import { JOINED } from "./remote";
 import { keep, newKey, session } from "./remote-link";
 import { symbolsOf } from "./secret-key";
@@ -64,7 +65,7 @@ export async function joinByKey(
 ): Promise<void> {
   const symbols = symbolsOf(typed);
   if (!symbols) {
-    throw new Error(keyProblem(typed)!);
+    throw new Error(keyProblem(typed) ?? "That isn't a Secret Key");
   }
   if (checks()) {
     const { code } = await mock<{ code: string }>("mockJoin", {
@@ -105,7 +106,7 @@ export async function joinByAsk(
         { ask }
       );
       if (state.state === "admitted") {
-        return zero.pair(state.code!);
+        return zero.pair(must(state.code, "The admitted join's code"));
       }
       if (state.state === "refused") {
         throw new Error("The machine refused this browser");
@@ -292,7 +293,11 @@ async function dial(
             then.shown ? then.refused : silent
           );
           if (then.shown) {
-            then.shown(new TextDecoder().decode(out(x.noise_join_code())!));
+            const code = out(x.noise_join_code());
+            if (!code) {
+              return end(new Error("The machine's join code couldn't be read"));
+            }
+            then.shown(new TextDecoder().decode(code));
           }
           return;
         }
