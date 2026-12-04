@@ -1,7 +1,10 @@
 /// <reference types="vite/client" />
-import { createRootRoute, HeadContent, Outlet, Scripts, useRouter, useRouterState } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter, useRouterState } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { EmptyState } from "../components/EmptyState";
 import { InboxSidebar } from "../components/InboxSidebar";
+import { PhoneBar } from "../components/PhoneBar";
+import { primary } from "../components/ui/look";
 import { SavedForLater } from "../components/Notice";
 import { Rail } from "../components/Rail";
 import { Sidebar } from "../components/Sidebar";
@@ -30,7 +33,22 @@ export const Route = createRootRoute({
   loader: ({ location }) => (location.pathname === "/" ? undefined : laterIcons),
   shellComponent: Shell,
   component: Root,
+  notFoundComponent: NoPage,
 });
+
+// An address no page has (a link mistyped, a page since removed): said in the page's place, with the way on.
+function NoPage() {
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title="No such page" />
+      <EmptyState fill ghost={false} title="No such page" detail="Nothing in Zero is at this address.">
+        <Link to="/" className={`${primary} flex items-center`}>
+          Go to the tasks
+        </Link>
+      </EmptyState>
+    </div>
+  );
+}
 
 function Shell({ children }: { children: ReactNode }) {
   return (
