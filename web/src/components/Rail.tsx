@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -136,8 +137,8 @@ export function Rail() {
   // The tile just let go: back to its place at once, not by the others' transition, so the bar reads it where it
   // lands (a tile still sliding from above the column reads as out of it, and the bar would stay hidden).
   const [dropped, setDropped] = useState<string | null>(null);
-  const dragOn = (id: string, from: number) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+  const pressAt = useCallback(
+    (id: string, e: React.PointerEvent<HTMLElement>) => {
       if (e.pointerType !== "mouse" || e.button !== 0) {
         return;
       }
@@ -146,7 +147,10 @@ export function Rail() {
       // The pointer is the tile's from the press: a move that leaves its 32 px before it counts is still its own.
       e.currentTarget.setPointerCapture(e.pointerId);
     },
-    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+    []
+  );
+  const moveTo = useCallback(
+    (id: string, from: number, e: React.PointerEvent<HTMLElement>) => {
       const at = press.current;
       if (!at || at.id !== id) {
         return;
@@ -158,42 +162,57 @@ export function Rail() {
       moved.current = { id, from, dy };
       setDrag(moved.current);
     },
-    onPointerUp: () => {
-      const moving = moved.current;
-      press.current = null;
-      moved.current = null;
-      if (!moving) {
-        return;
-      }
-      const to = dropAt(moving.from, moving.dy, workspaces.length);
-      dragged.current = true;
-      setTimeout(() => {
-        dragged.current = false;
-      }, 300);
-      setDropped(moving.id);
-      setDrag(null);
-      if (to !== moving.from) {
-        zero
-          .reorderWorkspaces(
-            movedTo(
-              workspaces.map((w) => w.id),
-              moving.from,
-              to
-            )
+    []
+  );
+  const release = useCallback(() => {
+    const moving = moved.current;
+    press.current = null;
+    moved.current = null;
+    if (!moving) {
+      return;
+    }
+    const to = dropAt(moving.from, moving.dy, workspaces.length);
+    dragged.current = true;
+    setTimeout(() => {
+      dragged.current = false;
+    }, 300);
+    setDropped(moving.id);
+    setDrag(null);
+    if (to !== moving.from) {
+      zero
+        .reorderWorkspaces(
+          movedTo(
+            workspaces.map((w) => w.id),
+            moving.from,
+            to
           )
-          .catch((e) => setFailed(`Zero couldn't move it: ${errorText(e)}`));
-      }
-    },
-    onPointerCancel: () => {
-      press.current = null;
-      moved.current = null;
-      setDrag(null);
-    },
-  });
+        )
+        .catch((e) => setFailed(`Zero couldn't move it: ${errorText(e)}`));
+    }
+  }, [workspaces]);
+  const cancel = useCallback(() => {
+    press.current = null;
+    moved.current = null;
+    setDrag(null);
+  }, []);
+  // A tile's click: not the release that ends its drag.
+  const open = useCallback(
+    (id: string) => !dragged.current && showRef.current(id),
+    []
+  );
+  const openFromMenu = useCallback((id: string) => showRef.current(id), []);
   const dropping = drag ? dropAt(drag.from, drag.dy, workspaces.length) : -1;
 
   const rail = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const listed = useCallback((el: HTMLUListElement | null) => {
+    list.current = el;
+    return fades(el);
+  }, []);
+  const clearFailed = useCallback(() => {
+    setFailed(null);
+    zero.fail(null);
+  }, []);
   const bar = useBar(rail, list, marked);
   // The colour of the place the bar is at, which it takes with its place: changed a render before (with `marked`), it
   // would still fade while the bar jumps.
@@ -235,61 +254,30 @@ export function Rail() {
         label="Loading the workspaces"
         sample={railSample.slice(0, bones)}
       >
-        {(listed) => (
+        {(tiles) => (
           <SidebarMenu
             aria-label="Workspaces"
             className="fades -my-1 min-h-0 [scrollbar-width:none] items-center gap-1.5 overflow-y-auto py-1 [@media(min-resolution:2dppx)]:gap-1.5"
-            ref={(el) => {
-              list.current = el;
-              return fades(el);
-            }}
+            ref={listed}
           >
-            {listed.map((w, n) => {
-              const marking = marked === `workspace:${w.id}`;
-              return (
-                <SidebarMenuItem
-                  className={`shrink-0 ${drag?.id === w.id || dropped === w.id ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
-                  key={w.id}
-                  style={
-                    drag
-                      ? {
-                          translate: `0 ${drag.id === w.id ? drag.dy : makesWay(n, drag.from, dropping)}px`,
-                        }
-                      : undefined
-                  }
-                >
-                  <RowMenu
-                    items={
-                      <>
-                        <DropdownMenuItem onClick={() => show(w.id)}>
-                          <Icon name="arrow-up-right" />
-                          Open
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => menu.edit(w)}>
-                          <Icon name="pen" />
-                          Edit workspace
-                        </DropdownMenuItem>
-                      </>
-                    }
-                  >
-                    <SidebarMenuButton
-                      aria-current={marking ? "page" : undefined}
-                      aria-label={w.name}
-                      data-mark={`workspace:${w.id}`}
-                      onClick={() => !dragged.current && show(w.id)}
-                      size="rail"
-                      tooltip={mac && n < 9 ? `${w.name}  ⌥${n + 1}` : w.name}
-                      {...dragOn(w.id, n)}
-                      // Every tile its own fill: the pointer's would sit behind it.
-                      className="scroll-my-4 hover:bg-transparent"
-                    >
-                      <WorkspaceMark selected={marking} workspace={w} />
-                      {needsYouIn(rows, w.id) && <Dot />}
-                    </SidebarMenuButton>
-                  </RowMenu>
-                </SidebarMenuItem>
-              );
-            })}
+            {tiles.map((w, n) => (
+              <RailTile
+                cancel={cancel}
+                drop={release}
+                edit={menu.edit}
+                index={n}
+                key={w.id}
+                lifted={drag?.id === w.id || dropped === w.id}
+                marking={marked === `workspace:${w.id}`}
+                move={moveTo}
+                needsYou={needsYouIn(rows, w.id)}
+                open={open}
+                openFromMenu={openFromMenu}
+                press={pressAt}
+                translate={shiftOf(drag, w.id, n, dropping)}
+                workspace={w}
+              />
+            ))}
           </SidebarMenu>
         )}
       </Skeleton>
@@ -341,16 +329,110 @@ export function Rail() {
         />
       )}
       {menu.dialogs}
-      <Failed
-        onClose={() => {
-          setFailed(null);
-          zero.fail(null);
-        }}
-        said={failed ?? failure ?? null}
-      />
+      <Failed onClose={clearFailed} said={failed ?? failure ?? null} />
     </Sidebar>
   );
 }
+
+// Where a drag has a tile: the dragged one under the pointer, the others making way; none without a drag.
+function shiftOf(
+  drag: { id: string; from: number; dy: number } | null,
+  id: string,
+  n: number,
+  dropping: number
+) {
+  if (!drag) {
+    return null;
+  }
+  if (drag.id === id) {
+    return drag.dy;
+  }
+  return makesWay(n, drag.from, dropping);
+}
+
+// A workspace's tile: a click shows it, a drag moves it (the rail holds the drag), a right-click its menu. `translate`:
+// where the drag has it; `lifted`: dragged or just let go, so it moves with no transition.
+const RailTile = memo(function WorkspaceTile({
+  workspace: w,
+  index,
+  marking,
+  needsYou,
+  translate,
+  lifted,
+  open,
+  openFromMenu,
+  edit,
+  press,
+  move,
+  drop,
+  cancel,
+}: {
+  workspace: Workspace;
+  index: number;
+  marking: boolean;
+  needsYou: boolean;
+  translate: number | null;
+  lifted: boolean;
+  open: (id: string) => void;
+  openFromMenu: (id: string) => void;
+  edit: (w: Workspace) => void;
+  press: (id: string, e: React.PointerEvent<HTMLElement>) => void;
+  move: (id: string, from: number, e: React.PointerEvent<HTMLElement>) => void;
+  drop: () => void;
+  cancel: () => void;
+}) {
+  const { id } = w;
+  const show = useCallback(() => open(id), [open, id]);
+  const showFromMenu = useCallback(() => openFromMenu(id), [openFromMenu, id]);
+  const editIt = useCallback(() => edit(w), [edit, w]);
+  const down = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => press(id, e),
+    [press, id]
+  );
+  const moving = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => move(id, index, e),
+    [move, id, index]
+  );
+  return (
+    <SidebarMenuItem
+      className={`shrink-0 ${lifted ? "z-10" : "transition-[translate] duration-200 ease-out motion-reduce:transition-none"}`}
+      style={translate === null ? undefined : { translate: `0 ${translate}px` }}
+    >
+      <RowMenu
+        items={
+          <>
+            <DropdownMenuItem onClick={showFromMenu}>
+              <Icon name="arrow-up-right" />
+              Open
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={editIt}>
+              <Icon name="pen" />
+              Edit workspace
+            </DropdownMenuItem>
+          </>
+        }
+      >
+        <SidebarMenuButton
+          aria-current={marking ? "page" : undefined}
+          aria-label={w.name}
+          data-mark={`workspace:${id}`}
+          onClick={show}
+          onPointerCancel={cancel}
+          onPointerDown={down}
+          onPointerMove={moving}
+          onPointerUp={drop}
+          size="rail"
+          tooltip={mac && index < 9 ? `${w.name}  ⌥${index + 1}` : w.name}
+          // Every tile its own fill: the pointer's would sit behind it.
+          className="scroll-my-4 hover:bg-transparent"
+        >
+          <WorkspaceMark selected={marking} workspace={w} />
+          {needsYou ? <Dot /> : null}
+        </SidebarMenuButton>
+      </RowMenu>
+    </SidebarMenuItem>
+  );
+});
 
 const railSample: Workspace[] = Array.from({ length: 12 }, (_, i) => i + 1).map(
   (n) => ({ id: `sample-${n}`, name: "A workspace" })
@@ -454,14 +536,20 @@ function RailUsage() {
     }
   }, [status]);
   const rows = accounts ? shown(accounts, now) : [];
-  const hover = (on: boolean) => {
+  const enter = useCallback(() => {
     clearTimeout(closing.current);
-    if (on) {
-      setOpen(true);
-    } else {
-      closing.current = setTimeout(() => setOpen(false), 120);
-    }
-  };
+    setOpen(true);
+  }, []);
+  const leave = useCallback(() => {
+    clearTimeout(closing.current);
+    closing.current = setTimeout(() => setOpen(false), 120);
+  }, []);
+  const close = useCallback(() => setOpen(false), []);
+  const focused = useCallback(
+    (e: React.FocusEvent<HTMLAnchorElement>) =>
+      e.currentTarget.matches(":focus-visible") && setOpen(true),
+    []
+  );
   if (!rows.length) {
     return <span aria-hidden className="size-8 shrink-0" data-mark="agents" />;
   }
@@ -470,17 +558,15 @@ function RailUsage() {
     <div
       className="relative size-8 shrink-0"
       data-mark="agents"
-      onPointerEnter={() => hover(true)}
-      onPointerLeave={() => hover(false)}
+      onPointerEnter={enter}
+      onPointerLeave={leave}
     >
       <Link
         aria-label="Agents"
         className={`flex size-8 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
-        onBlur={() => setOpen(false)}
-        onClick={() => setOpen(false)}
-        onFocus={(e) =>
-          e.currentTarget.matches(":focus-visible") && setOpen(true)
-        }
+        onBlur={close}
+        onClick={close}
+        onFocus={focused}
         to="/agents"
       >
         <UsageRing cli={first.signin.cli} now={now} usage={first.usage} />
