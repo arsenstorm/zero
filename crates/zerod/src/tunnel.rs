@@ -300,13 +300,16 @@ impl Tunnel {
     }
 
     /// The relay link's state for the user's own reading (`relayStatus`): none of the keys, this Mac's id on the
-    /// relay or a pairing's check code, which `status` has for the app.
+    /// relay or a pairing's check code, which `status` has for the app. The linked Macs as how many are reached
+    /// each way, never who: a device that isn't the machine's own page is shown no Mac.
     pub fn link_status(&self) -> Value {
+        let links = self.links.lock().unwrap();
+        let reached = |how: &str| links.values().filter(|way| **way == how).count();
         json!({
             "adopted": self.keys().is_some(),
             "relay": self.keys().map(|k| k.relay),
             "status": *self.status.lock().unwrap(),
-            "links": *self.links.lock().unwrap(),
+            "links": {"direct": reached("direct"), "relay": reached("relay")},
             "port": *self.port.lock().unwrap(),
         })
     }

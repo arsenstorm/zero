@@ -1062,6 +1062,7 @@ async fn the_relay_links_state_is_read_without_its_keys_and_each_change_is_logge
         assert!(status.get(kept).is_none(), "{kept} is not for reading here: {status}");
     }
     assert!(!status.to_string().contains("mac-status"), "nor this Mac's id on the relay anywhere in it: {status}");
+    assert_eq!(status["links"], json!({"direct": 0, "relay": 0}), "the linked Macs as a count each way, never their keys");
     let _ = socket;
 
     let line = zerod::tunnel::link_change;
