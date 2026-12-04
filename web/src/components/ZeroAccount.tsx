@@ -36,7 +36,7 @@ import {
   thisMachine,
 } from "../lib/account";
 import { pairing } from "../lib/remote-link";
-import { keyProblem } from "../lib/join";
+import { codeProblem, keyProblem } from "../lib/join";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
@@ -309,7 +309,11 @@ function SignedOut({
     if (mode === "up") return run(async () => (await signUp(email, secret), check(email, "up")));
     if (mode === "in") return run(async () => (await signIn(email, secret), signedIn()));
     if (mode === "forgot") return run(async () => (await askReset(email), check(email, "reset")));
-    run(async () => code((await backupSignIn(email, String(form.get("code")))).code, email));
+    // A Secret Key typed here never leaves the page (lib/join codeProblem).
+    const typed = String(form.get("code"));
+    const wrong = codeProblem(typed);
+    if (wrong) return setError(wrong);
+    run(async () => code((await backupSignIn(email, typed)).code, email));
   }
   return (
     <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
@@ -541,6 +545,7 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
     "",
     "A new machine joins your network with this Secret Key. Signing in to your account alone never does.",
     "Zero keeps no copy of the Secret Key and can't show it again. Keep this page where only you can reach it.",
+    "This is not your backup code (ZB-...): that one only signs you in to your account.",
   ].join("\n");
   return (
     <ShownOnce

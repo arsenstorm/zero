@@ -13,7 +13,20 @@ import { zero } from "./zero";
 
 /** The Secret Key as typed, checked for its shape before anything is dialled. */
 export const keyProblem = (typed: string) =>
-  symbolsOf(typed) ? null : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
+  symbolsOf(typed)
+    ? null
+    : starts(typed, "ZB")
+      ? // The account's other secret, in the same shape (apps/account newCode): said as what it is, with the way on.
+        "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Emergency Kit. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
+      : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
+const starts = (typed: string, mark: string) => typed.toUpperCase().replace(/[\s-]/g, "").startsWith(mark);
+
+/** A Secret Key typed where the backup code goes: stopped here, as the account server must never have one. Anything
+ *  else is the server's to check. */
+export const codeProblem = (typed: string) =>
+  starts(typed, "Z1")
+    ? "That is your Secret Key (Z1-). It joins a machine, and never signs you in. Your backup code starts with ZB- and is in the file Zero backup code."
+    : null;
 
 // The checks' switch, in a dev build only (as zero.checks.relayed): the join answered by the mock's ops (`mockJoin`,
 // `mockJoinState`), then paired by the mock's code. A production build drops it.

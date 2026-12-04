@@ -67,3 +67,19 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
     Object.assign(globalThis, { WebSocket: real.socket, fetch: real.fetch });
   }
 });
+
+test("a backup code typed as the Secret Key, and the reverse: each says which secret it is and what to do", async () => {
+  const { codeProblem, keyProblem } = await import("./join");
+  const key = "Z1-23456A-BCDEF-GHJKL-MNPQR-STVWX";
+  const code = "ZB-23456A-BCDEF-GHJKL-MNPQR-STVWX";
+  expect(keyProblem(key)).toBeNull();
+  expect(keyProblem("hello")).toStartWith("That isn't a Secret Key");
+  for (const typed of [code, " zb 23456a", "ZB-"]) {
+    expect(keyProblem(typed)).toStartWith("That is your backup code");
+    expect(keyProblem(typed)).toContain("Z1-");
+    expect(keyProblem(typed)).toContain("New Secret Key");
+  }
+  expect(codeProblem(code)).toBeNull();
+  expect(codeProblem("anything else")).toBeNull();
+  for (const typed of [key, "z1 23456a"]) expect(codeProblem(typed)).toStartWith("That is your Secret Key");
+});
