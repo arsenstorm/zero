@@ -9,6 +9,7 @@ import { primary } from "./ui/look";
 
 // Its own chunk: the sidebar is on every page's first load.
 const LeftRunning = lazy(() => import("./LeftRunning"));
+const ArchivedDialog = lazy(() => import("./Archived"));
 
 
 // The Tasks heading's menu, as the Mac's (TasksSidebar `taskMenuRows`): how they're sorted, pausing the tasks shown
@@ -17,6 +18,7 @@ const LeftRunning = lazy(() => import("./LeftRunning"));
 export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]; sort: Sort; setSort: (sort: Sort) => void; className: string }) {
   const left = useZero((s) => s.left) ?? {};
   const [showing, setShowing] = useState(false);
+  const [archive, setArchive] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const running = rows.filter((r) => (r.own ?? r.state) !== "paused").map((r) => r.session);
@@ -66,8 +68,13 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
               <span className="ml-auto pl-4 text-muted tabular-nums">{things}</span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem render={<Link to="/archived" />}>
-            <Icon name="box-archive" />
+          {/* Over the page, as the Mac's; a phone has no room for it, and opens the page. */}
+          <DropdownMenuItem onClick={() => setArchive(true)} className="max-md:hidden">
+            <Icon name="layers" />
+            Archived tasks
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/archived" />} className="md:hidden">
+            <Icon name="layers" />
             Archived tasks
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -81,6 +88,11 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
           </div>
         </DialogContent>
       </Dialog>
+      {archive && (
+        <Suspense fallback={null}>
+          <ArchivedDialog finalFocus={trigger} onClose={() => setArchive(false)} />
+        </Suspense>
+      )}
       {showing && (
         <Suspense fallback={null}>
           <LeftRunning finalFocus={trigger} onClose={() => setShowing(false)} tasks={settled} />
