@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 import AddMenu from "./AddMenu";
+import { compact, namedIn, naming, removed, shifted, tokenOf } from "../lib/tokens";
 import { keys, pressed } from "../lib/keys";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
@@ -50,7 +51,8 @@ export function Composer({
   // Off in place, its placeholder saying why (no line of its own: nothing moves).
   disabled?: boolean;
 }) {
-  const [text, setTextHere] = useState(() => draft?.get() ?? "");
+  // A draft's images each have their token in its words (one kept before the tokens gets them).
+  const [text, setTextHere] = useState(() => naming(draft?.get() ?? "", draft?.images?.().length ?? 0));
   const setText = (next: string) => {
     setTextHere(next);
     draft?.set(next);
@@ -108,13 +110,20 @@ export function Composer({
       return { id, file, preview: URL.createObjectURL(file), kept };
     });
     setFiles((all) => [...all, ...added]);
+    // Each leaves its token in the words at the caret: the sentence there is about it.
+    insert(added.map((a, i) => tokenOf(files.length + i + 1, a.file.type.startsWith("video/"))).join(" "));
     return true;
   }
   function remove(id: string) {
     const gone = files.find((a) => a.id === id);
     if (gone) URL.revokeObjectURL(gone.preview);
     setFiles((all) => all.filter((a) => a.id !== id));
+    const at = files.findIndex((a) => a.id === id);
+    if (at >= 0) setText(removed(text, at + 1));
   }
+  // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
+  const named = namedIn(text);
+  const shown = files.flatMap((a, i) => (named.has(i + 1) ? [a] : []));
   const failed = files.find((a) => a.error);
   const problem = error ?? (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
@@ -156,32 +165,38 @@ export function Composer({
     return () => removeEventListener("keydown", key);
   }, [stoppable]);
 
+  // The words as `put` last left them (its images' tokens added): what `take` takes back.
+  const given = useRef("");
   useImperativeHandle(ref, () => ({
     put(words, images) {
-      setText(givenBack(words, text));
       const back = images.map(({ path, preview }) => byPath(path, preview));
+      // Their images before those attached here: these tokens count on from them.
+      const put = givenBack(naming(words, back.length), shifted(text, back.length));
+      given.current = put;
+      setText(put);
       setFiles((all) => [...back, ...all]);
       box.current?.focus();
     },
     focus: () => box.current?.focus(),
     take(words) {
-      if (text !== words) return;
+      if (text !== words && text !== given.current) return;
       setText("");
       setFiles([]);
     },
   }));
 
-  const button = sendButton({ text, files: files.length, sending, queue: !!onQueue, off: disabled ? placeholder : undefined });
+  const button = sendButton({ text, files: shown.length, sending, queue: !!onQueue, off: disabled ? placeholder : undefined });
 
   async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
     const go = onQueue && !now ? onQueue : onSend;
-    const words = text.trim();
-    if ((!words && !files.length) || sending || disabled) return;
+    // As sent: the attachments the words still name, numbered from 1; one whose token was deleted stays behind.
+    const { text: words, kept } = compact(text.trim(), files.length);
+    if ((!words && !kept.length) || sending || disabled) return;
     if (confirm && !(await confirm())) return void box.current?.focus();
     setSending(true);
     setError(null);
-    const sent = files;
+    const sent = kept.map((i) => files[i]);
     let emptied = false;
     try {
       // The words and images stay in the box until every image is kept on the Mac, so they go together.
@@ -195,7 +210,7 @@ export function Composer({
       // Before what was typed and attached while it was out, never over it; failed before the box let them go (an
       // image not kept), the box is as it was.
       if (emptied) {
-        setText(afterRefusal(words, box.current?.value ?? "", emptied));
+        setText(afterRefusal(words, shifted(box.current?.value ?? "", sent.length), emptied));
         setFiles((now) => keptWith(sent, now));
       }
       setError(e instanceof Error ? e.message : String(e));
@@ -217,9 +232,9 @@ export function Composer({
       }}
       className="relative flex flex-col rounded-3xl bg-composer shadow-card"
     >
-      {files.length > 0 && (
+      {shown.length > 0 && (
         <ul aria-label="Attached" className="flex gap-2 overflow-x-auto px-4 pt-4">
-          {files.map((a) => (
+          {shown.map((a) => (
             <li key={a.id} className="group/tile relative size-[72px] shrink-0" title={a.error ?? a.file.name}>
               {a.file.type.startsWith("video/") ? (
                 <video src={a.preview} muted playsInline preload="metadata" className="size-full rounded-[10px] border border-stroke object-cover" />
@@ -312,7 +327,7 @@ export function Composer({
           )}
           {children}
         </div>
-        {onStop && !text.trim() && !files.length ? (
+        {onStop && !text.trim() && !shown.length ? (
           <Tooltip>
             <TooltipTrigger
               type="button"
