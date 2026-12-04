@@ -1,5 +1,5 @@
 import { Anchor } from "./ui/anchor";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { argsLine, argsOf, blankServer, invoked, type McpServer, type McpValue, outcome, toSave } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 
@@ -30,6 +30,10 @@ export function McpSettings() {
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
   const [signing, setSigning] = useState<{ name: string; page: string } | null>(null);
+  // Where focus goes as the sheet closes, or once a server is deleted (its ⋯ went with it): Add server. Found on the
+  // page: Skullet's Skeleton rewrites the elements it is handed, and a ref on one is lost.
+  const add = useRef<HTMLElement | null>(null);
+  const toAdd = () => requestAnimationFrame(() => ((add.current = document.querySelector<HTMLElement>("#zero-s-servers button")), add.current?.focus()));
   const read = () => void outcome(zero.loadMcpServers(), "read its MCP servers", setError);
   useEffect(() => {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
@@ -133,7 +137,7 @@ export function McpSettings() {
         </Section>
       )}
       </Skeleton>}
-      {editing && <EditServer kept={editing} onClose={() => setEditing(null)} saved={() => zero.loadMcpServers().catch(() => {})} />}
+      {editing && <EditServer kept={editing} finalFocus={add} onClose={() => (setEditing(null), toAdd())} saved={() => zero.loadMcpServers().catch(() => {})} />}
       {signing && <SignIn {...signing} relayed={relayed} onClose={() => (setSigning(null), void zero.loadMcpServers().catch(() => {}))} />}
       {deleting && (
         <Confirm
@@ -142,7 +146,10 @@ export function McpSettings() {
           action="Delete"
           onClose={() => setDeleting(null)}
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
-          run={async () => void zero.deleteMcpServer(deleting.id).then(() => zero.loadMcpServers(), (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`))}
+          run={async () => {
+            void zero.deleteMcpServer(deleting.id).then(() => zero.loadMcpServers(), (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+            toAdd();
+          }}
         />
       )}
     </Frame>
@@ -150,7 +157,7 @@ export function McpSettings() {
 }
 
 // A server added or changed: what runs it, its values, and where agents get it.
-function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => void; saved: () => void }) {
+function EditServer({ kept, finalFocus, onClose, saved }: { kept: McpServer; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; saved: () => void }) {
   const workspaces = useZero((s) => s.workspaces);
   const [server, setServer] = useState(kept);
   const [remote, setRemote] = useState(!!kept.url);
@@ -178,7 +185,7 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
   const chip = `${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`;
   return (
     // Left by Cancel or Save alone: Esc or a click outside would lose what was typed.
-    <Sheet title={kept.id ? `Edit ${kept.name}` : "Add an MCP server"} locked width="w-[min(480px,calc(100vw-2rem))]" onClose={onClose}>
+    <Sheet title={kept.id ? `Edit ${kept.name}` : "Add an MCP server"} locked width="w-[min(480px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
         <form onSubmit={save} className={`${panel} flex min-h-0 flex-1 flex-col gap-4 p-4`}>
           <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
           {/* A kept server's name is its id: in the title, not a field. */}
