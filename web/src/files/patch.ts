@@ -28,3 +28,12 @@ export function headed(patch: string, path: string): string {
   if (/^--- /m.test(text) && /^\+\+\+ /m.test(text)) return text;
   return `--- ${path}\n+++ ${path}\n${text}`;
 }
+
+// The lines a change adds and removes, for its row: a patch's own marks; a file added whole, every line.
+export function counts({ kind, diff }: Change) {
+  if (!diff) return { added: 0, removed: 0 };
+  const lines = diff.replace(/\n$/, "").split("\n");
+  const marked = (mark: RegExp) => lines.filter((l) => mark.test(l)).length;
+  if ((kind === "add" || kind === "create") && !lines.some((l) => l.startsWith("@@"))) return { added: lines.length, removed: 0 };
+  return { added: marked(/^\+(?!\+\+ )/), removed: marked(/^-(?!-- )/) };
+}

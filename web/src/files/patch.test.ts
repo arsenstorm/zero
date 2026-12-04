@@ -21,3 +21,10 @@ test("an added file is all new, a deleted one all gone", () => {
   expect(diffInput({ path: "n.md", kind: "add", diff: "# Hi\n" })).toMatchObject({ old: { contents: "" }, new: { contents: "# Hi\n" }, snippet: false });
   expect(diffInput({ path: "n.md", kind: "delete", diff: "# Hi\n" })).toMatchObject({ old: { contents: "# Hi\n" }, new: { contents: "" } });
 });
+
+test("a change's row counts the lines it adds and removes", async () => {
+  const { counts } = await import("./patch");
+  expect(counts({ path: "a.ts", kind: "update", diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d\n" })).toEqual({ added: 2, removed: 1 });
+  expect(counts({ path: "a.ts", kind: "add", diff: "one\ntwo\nthree\n" })).toEqual({ added: 3, removed: 0 });
+  expect(counts({ path: "a.ts", kind: "delete", diff: "" })).toEqual({ added: 0, removed: 0 });
+});
