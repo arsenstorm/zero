@@ -10,6 +10,7 @@ import { fades } from "./fades";
 import { needsYouIn } from "../lib/rail";
 import { usePick } from "../lib/places";
 import { Peek, type Seen } from "./Peek";
+import { glide } from "../lib/marquee";
 import { plain } from "../lib/plain";
 import { shownState } from "../lib/board";
 import { why, workerState } from "../lib/sidebar";
@@ -113,19 +114,25 @@ export function Sidebar() {
   // pressed. A row reached by the keyboard shows it at once.
   const [peek, setPeek] = useState<{ id: string; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The row's name, when it is cut, glides to its end meanwhile (lib/marquee.ts).
+  const gliding = useRef(() => {});
   const hover = {
     enter: (e: PointerEvent<HTMLElement>, id: string) => {
       if (e.pointerType !== "mouse") return;
+      gliding.current();
+      gliding.current = glide(e.currentTarget.querySelector<HTMLElement>("[data-name]"));
       clearTimeout(timer.current);
       const top = e.currentTarget.getBoundingClientRect().top;
       if (peek) setPeek({ id, top });
       else timer.current = setTimeout(() => setPeek({ id, top }), 450);
     },
     leave: () => {
+      gliding.current();
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setPeek(null), 200);
     },
     press: () => {
+      gliding.current();
       clearTimeout(timer.current);
       setPeek(null);
     },
@@ -480,7 +487,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
 function Name({ name, said }: { name: string; said: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col icons:sr-only">
-      <span className="truncate">{plain(name)}</span>
+      <span data-name className="truncate">{plain(name)}</span>
       <span className="truncate text-[13px] text-muted md:sr-only">{plain(said)}</span>
     </span>
   );
