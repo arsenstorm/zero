@@ -171,10 +171,20 @@ import wandSparkleGlyph from "virtual:nucleo/wand-sparkle-glyph";
 import wandSparkle from "virtual:nucleo/wand-sparkle-outline";
 import xmark from "virtual:nucleo/xmark-outline";
 import type { LucideIcon } from "lucide-react";
-import { createContext, useContext, useSyncExternalStore } from "react";
+import {
+  createContext,
+  createElement,
+  type ReactElement,
+  useContext,
+  useSyncExternalStore,
+} from "react";
 import type { icons as more } from "./icons-later";
 
 const SIZE = /(?<before>^|\s|:)size-/u;
+
+// A Nucleo icon as the plugin gives it, drawn: its children as arguments, as written, so they need no keys.
+const drawn = ([tag, props, ...children]: NucleoShape): ReactElement =>
+  createElement(tag, props, ...children.map(drawn));
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].
@@ -245,7 +255,10 @@ const icons = {
   "wand-sparkle": [WandSparkles, wandSparkle, wandSparkleGlyph],
   xmark: [X, xmark, null],
   loader: [LoaderCircle, loader, null],
-} satisfies Record<string, [LucideIcon, string | null, string | null]>;
+} satisfies Record<
+  string,
+  [LucideIcon, NucleoShape | null, NucleoShape | null]
+>;
 
 // The rest, as the app starts: the root route waits for them on any page but home, and a menu opens later than this.
 let later: typeof more | null = null;
@@ -308,8 +321,9 @@ export function Icon({
       <span
         {...said}
         className={`inline-block shrink-0 [&>svg]:size-full ${size} ${className}`}
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
+      >
+        {drawn(svg)}
+      </span>
     );
   }
   const Lucide = first?.[0] ?? rest?.[0];

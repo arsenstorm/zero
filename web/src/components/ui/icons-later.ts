@@ -194,4 +194,7 @@ export const icons = {
   github: [GitPullRequest, null, githubGlyph],
   plug: [Plug, plug, plugGlyph],
   slack: [Hash, null, slackGlyph],
-} satisfies Record<string, [LucideIcon | null, string | null, string | null]>;
+} satisfies Record<
+  string,
+  [LucideIcon | null, NucleoShape | null, NucleoShape | null]
+>;

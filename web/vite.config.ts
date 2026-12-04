@@ -46,9 +46,9 @@ const door: Plugin = {
   },
 };
 
-// `virtual:nucleo/<name>-<fill>`: one of Nucleo's icons as SVG, from the private zero-private repo beside this one, as
-// the apps take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't
-// read the var() it carries.
+// `virtual:nucleo/<name>-<fill>`: one of Nucleo's icons, from the private zero-private repo beside this one, as the apps
+// take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't read the
+// var() it carries. As the elements React draws (ui/icon.tsx): [tag, its attributes by React's names, ...children].
 const icons =
   process.env.ZERO_PRIVATE ??
   fileURLToPath(new URL("../../zero-private/icons/macos", import.meta.url));
@@ -73,6 +73,41 @@ const version: Plugin = {
   },
 };
 
+type Shape = [string, Record<string, string>, ...Shape[]];
+const TAG = /<(?<close>\/?)(?<tag>[a-zA-Z]+)(?<attrs>[^>]*?)(?<alone>\/?)>/gu;
+const ATTR = /(?<name>[\w:-]+)="(?<value>[^"]*)"/gu;
+const CASED = /[-:](?<letter>\w)/gu;
+const reactName = (name: string) => {
+  if (name === "class") {
+    return "className";
+  }
+  return name.startsWith("data-") || name.startsWith("aria-")
+    ? name
+    : name.replace(CASED, (_, letter: string) => letter.toUpperCase());
+};
+export function shapeOf(svg: string): Shape | null {
+  const top: Shape[] = [];
+  const open: Shape[] = [];
+  for (const { groups } of svg.matchAll(TAG)) {
+    if (!groups) {
+      continue;
+    }
+    if (groups.close) {
+      open.pop();
+      continue;
+    }
+    const attrs = [...groups.attrs.matchAll(ATTR)].map(
+      ([, name, value]) => [reactName(name), value] as const
+    );
+    const shape: Shape = [groups.tag, Object.fromEntries(attrs)];
+    (open.at(-1) ?? top).push(shape);
+    if (!groups.alone) {
+      open.push(shape);
+    }
+  }
+  return top[0] ?? null;
+}
+
 const nucleo: Plugin = {
   name: "nucleo",
   resolveId: (id) => (id.startsWith("virtual:nucleo/") ? `\0${id}` : undefined),
@@ -82,9 +117,11 @@ const nucleo: Plugin = {
     }
     const file = `${icons}/${id.slice("\0virtual:nucleo/".length)}.svg`;
     const svg = existsSync(file)
-      ? readFileSync(file, "utf8").replaceAll(
-          "var(--nucleo-stroke-width, 1.5)",
-          "1.5"
+      ? shapeOf(
+          readFileSync(file, "utf8").replaceAll(
+            "var(--nucleo-stroke-width, 1.5)",
+            "1.5"
+          )
         )
       : null;
     return `export default ${JSON.stringify(svg)};`;
