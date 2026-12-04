@@ -14,7 +14,7 @@ export function useShape(
       first
   );
   useEffect(() => {
-    if (now != null && now !== "" && now !== 0) {
+    if (now !== null && now !== undefined && now !== "" && now !== 0) {
       localStorage.setItem(key, String(now));
     }
   }, [now, key]);
@@ -31,7 +31,7 @@ export function useCount(name: string, now: number | null | undefined): number {
     return Number(kept) || 0;
   });
   useEffect(() => {
-    if (now != null) {
+    if (now !== null && now !== undefined) {
       localStorage.setItem(key, String(now));
     }
   }, [now, key]);

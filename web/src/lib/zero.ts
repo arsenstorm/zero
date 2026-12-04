@@ -2972,7 +2972,7 @@ export function apply(
       return {
         ...c,
         attributes:
-          change.value == null
+          change.value === null || change.value === undefined
             ? rest
             : { ...rest, [change.name]: change.value },
       };
@@ -3125,7 +3125,11 @@ export const answersHere = (
     return true;
   }
   const asked = Date.parse(ask.createdAt ?? "") / 1000;
-  return s.pairedAt != null && s.pairedAt < Math.floor(asked);
+  return (
+    s.pairedAt !== null &&
+    s.pairedAt !== undefined &&
+    s.pairedAt < Math.floor(asked)
+  );
 };
 // An ask that waits on the user's answer: not a note or a message, which only tell.
 // A run under way, or one picked here and about to start: its card shows its output. Ended (ran, failed, stopped,

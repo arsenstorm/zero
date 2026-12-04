@@ -390,7 +390,7 @@ async function heldBy(
   const lines: Line[] = [];
   try {
     const { held } = await late(talk({}));
-    if (held == null) {
+    if (held === null || held === undefined) {
       lines.push({
         name: `After reload, ${name}`,
         ok: null,

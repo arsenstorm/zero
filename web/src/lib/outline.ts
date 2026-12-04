@@ -38,7 +38,7 @@ export function extend(
     return null;
   }
   const open =
-    !last || last.answer != null
+    !last || (last.answer !== null && last.answer !== undefined)
       ? false
       : kept.closed === undefined
         ? undefined

@@ -106,7 +106,7 @@ export function used(usage: Usage, now: number) {
 export function stale(usage: Usage, now: number): string | null {
   const reads = usage.windows
     .map((w) => w.readAt)
-    .filter((r): r is number => r != null);
+    .filter((r): r is number => r !== null && r !== undefined);
   if (!reads.length) {
     return null;
   }

@@ -227,7 +227,10 @@ const shapeOf = (list: Worktree[]) => {
         ...w,
         path: `${project}${masked(inside)}${n}`,
         project,
-        branch: w.branch == null ? w.branch : masked(w.branch),
+        branch:
+          w.branch === null || w.branch === undefined
+            ? w.branch
+            : masked(w.branch),
         tasks: [],
       };
     })

@@ -65,8 +65,8 @@ export function held(item: Step, items: Step[]): Held | null {
   const delivery = item.kind.type === "user" ? item.kind.delivery : undefined;
   if (
     !delivery ||
-    delivery.received != null ||
-    delivery.lost != null ||
+    (delivery.received !== null && delivery.received !== undefined) ||
+    (delivery.lost !== null && delivery.lost !== undefined) ||
     item.kind.text?.startsWith("<!-- from: ")
   ) {
     return null;
@@ -182,7 +182,7 @@ export function delivered(items: Step[]): Record<string, Said[]> {
       item.kind.type === "user" && !item.kind.text?.startsWith("<!-- from: ")
         ? item.kind.delivery
         : undefined;
-    if (delivery?.lost != null) {
+    if (delivery?.lost !== null && delivery?.lost !== undefined) {
       lines[item.id] = [{ text: "The model never got this message" }];
     }
   }

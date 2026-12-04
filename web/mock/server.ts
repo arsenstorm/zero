@@ -3140,7 +3140,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       (i) =>
         i.kind.type === "user" &&
         i.kind.delivery &&
-        i.kind.delivery.received == null
+        (i.kind.delivery.received === null ||
+          i.kind.delivery.received === undefined)
     );
     for (const i of held) {
       change(s, {
@@ -3173,7 +3174,11 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   rewind: (_ws, r) => {
     const s = task(r.session);
     const { at, item } = yourMessage(s, r.message);
-    if (r.messages != null && r.messages !== going(s, at)) {
+    if (
+      r.messages !== null &&
+      r.messages !== undefined &&
+      r.messages !== going(s, at)
+    ) {
       throw new Error(
         "The conversation went on since: look at what rewinding removes again"
       );

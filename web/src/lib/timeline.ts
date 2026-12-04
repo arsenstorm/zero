@@ -422,7 +422,9 @@ export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
   if (ask.kind !== "run") {
     return {
       words:
-        (ask.choice == null ? null : ask.options[ask.choice]) ??
+        (ask.choice === null || ask.choice === undefined
+          ? null
+          : ask.options[ask.choice]) ??
         ask.answer ??
         "answered",
     };
@@ -672,7 +674,7 @@ export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
   if (c.usage?.limited || c.failure?.kind === "limit") {
     return "limited";
   }
-  if (c.stalled != null) {
+  if (c.stalled !== null && c.stalled !== undefined) {
     return "stuck";
   }
   return c.failure ? "failed" : null;

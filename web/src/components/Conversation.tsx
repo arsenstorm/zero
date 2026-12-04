@@ -1614,7 +1614,7 @@ function Bubble({
           // happens (never got, or held a while behind a step). On a phone the fault takes a line of its own.
           <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
             <MessageActions rewind={rewind} text={text} />
-            {item?.at != null && (
+            {item?.at !== null && item?.at !== undefined && (
               <Sent
                 at={item.at}
                 className="pl-1"
@@ -1838,7 +1838,7 @@ function Answer({
         <div className="prose-zero text-[14.5px] [&_a]:![text-decoration-style:solid]">
           <Prose text={running ? streaming(text) : text} />
         </div>
-        {at != null && (
+        {at !== null && at !== undefined && (
           // Kept while it streams, so nothing moves when the time comes.
           <div
             className={`mt-[3px] flex h-7 min-w-0 items-center md:h-4 ${atEnd ? "flex-row-reverse" : ""}`}
@@ -2266,11 +2266,11 @@ function Thought({
   until?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const counting = at != null && until === undefined;
+  const counting = at !== null && at !== undefined && until === undefined;
   const now = useNow(counting);
   const label = took(
     "Thought",
-    at == null ? undefined : ((until ?? now) - at) / 1000,
+    at === null || at === undefined ? undefined : ((until ?? now) - at) / 1000,
     counting
   );
   return (
@@ -2409,7 +2409,7 @@ function CommandStep({ item }: { item: Item }) {
   const { command, output, exitCode, description = "" } = item.kind;
   const ran = running && item.at ? (now - item.at) / 1000 : null;
   const latest =
-    ran != null && ran >= 3
+    ran !== null && ran !== undefined && ran >= 3
       ? output
           .split("\n")
           .map((l) => l.trim())
@@ -2485,7 +2485,7 @@ function CommandStep({ item }: { item: Item }) {
             ran, exited {exitCode}
           </span>
         )}
-        {ran != null && (
+        {ran !== null && ran !== undefined && (
           <span className="text-faint shrink-0 text-xs tabular-nums">
             {lasted(ran)}
           </span>
