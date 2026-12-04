@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ops } from "../../mock/server";
+import { ops, tell } from "../../mock/server";
 
 const TS_FILE = /\.tsx?$/u;
 const TEST_TSX = /\.test\.tsx?$/u;
@@ -88,4 +88,40 @@ test("each file that sends an op from a variable is listed with how its callers 
     .filter(({ text }) => named(variable, text).length)
     .map(({ file }) => file);
   expect(places.filter((file) => !helpers[file]).sort()).toEqual([]);
+});
+
+// As zerod's quiet subscriber (connection.rs): a task not opened comes as its summary, once per change beyond its seq;
+// opened (`recent`), whole; left, a summary again. hello says so; an archived change comes whole either way.
+test("the mock's quiet subscriber sends summaries of tasks not opened", () => {
+  const heard: Record<string, unknown>[] = [];
+  const ws = {
+    data: { subscribed: false },
+    send: (line: string) => heard.push(JSON.parse(line)),
+  } as never;
+  expect(ops.hello(null, {})).toMatchObject({
+    events: ["browsers", "summary"],
+  });
+  ops.subscribe(ws, { summaries: true });
+  heard.length = 0;
+  const [first] = ops.list(null, {}) as { id: string }[];
+  const s = (ops.recent(null, { session: first.id }) as { conversation: never })
+    .conversation as { id: string; seq: number; title?: string };
+  const item = { type: "status", status: "working" } as never;
+  tell(ws, s as never, item);
+  tell(ws, { ...s, seq: s.seq + 1 } as never, item);
+  tell(ws, { ...s, title: "Renamed" } as never, item);
+  expect(heard.map((m) => m.event)).toEqual(["summary", "summary"]);
+  ops.recent(ws, { session: s.id });
+  tell(ws, s as never, item);
+  ops.leave(ws, { session: s.id });
+  tell(ws, s as never, { type: "archived" } as never);
+  expect(heard.map((m) => m.event)).toEqual([
+    "summary",
+    "summary",
+    "change",
+    "change",
+  ]);
+  ops.mockSummaries(null, { on: false });
+  expect(ops.hello(null, {})).toMatchObject({ events: ["browsers"] });
+  ops.mockSummaries(null, { on: true });
 });

@@ -1789,7 +1789,32 @@ function change(s: Session, event: Change) {
     default:
       break;
   }
-  everyone({ event: "change", session: s.id, seq: s.seq, change: event });
+  for (const ws of sockets) {
+    if (ws.data.subscribed) {
+      tell(ws, s, event);
+    }
+  }
+}
+
+// One change as a subscriber hears it: whole, or (summaries asked, the task not opened) as its summary, only when
+// that changed beyond its seq (connection.rs subscribe). Archived is said whole either way.
+export function tell(ws: ServerWebSocket<Socket>, s: Session, event: Change) {
+  const { quiet } = ws.data;
+  if (!quiet || quiet.opened.has(s.id) || event.type === "archived") {
+    return send(ws, {
+      event: "change",
+      session: s.id,
+      seq: s.seq,
+      change: event,
+    });
+  }
+  const { seq: _seq, ...said } = summary(s);
+  const latest = JSON.stringify(said);
+  if (quiet.said.get(s.id) === latest) {
+    return;
+  }
+  quiet.said.set(s.id, latest);
+  send(ws, { event: "summary", conversation: summary(s) });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -1800,6 +1825,37 @@ let shot: string | undefined;
 let hugeStreaming = false;
 let hugePace = 20;
 let hugeLoop = false;
+// Many tasks replying at once (`mockStreams`, for the bytes a page hears: e2e/quiet.measure.ts): each a turn after
+// another, its answer a word every `pace` ms, until `on: false`.
+let streams = false;
+async function streamTurn(s: Session, pace: number, t = 0): Promise<void> {
+  if (!streams) {
+    return;
+  }
+  const id = `${s.id}-t${t}`;
+  change(s, { type: "status", status: "working" });
+  change(s, {
+    type: "item",
+    item: {
+      id,
+      kind: { type: "agent", text: "", finalAnswer: true },
+      status: "running",
+      at: now(),
+    },
+  });
+  await inTurn(
+    Array.from({ length: 40 }, (_, w) => w),
+    async (w) => {
+      await sleep(pace);
+      if (streams) {
+        change(s, { type: "delta", item: id, text: `word${w} ` });
+      }
+    }
+  );
+  change(s, { type: "status", status: "idle" });
+  return streamTurn(s, pace, t + 1);
+}
+
 // Turn after turn into the huge task while its stream is on: a message, its command's output by line, its answer by word.
 async function streamHuge(s: Session) {
   if (hugeLoop) {
@@ -3110,6 +3166,9 @@ const browserDriving = new Map<
 // A zerod from before c2a09bef (`mockOld`, on: true): no `browsers` event, no `found` in signIns, and branchNow,
 // openTargets and openIn refused as ops it doesn't know. curl -d '{"op":"mockOld","on":true}' 127.0.0.1:5198/op
 let old = false;
+// A zerod from before 20703991 (`mockSummaries`, on: false): no `summary` event, `summaries` and `leave` unknown, so a
+// subscriber hears every change. curl -d '{"op":"mockSummaries","on":false}' 127.0.0.1:5198/op
+let summaries = true;
 const openTargets = [
   { id: "finder", name: "Finder", kind: "finder" },
   { id: "com.todesktop.230313mzl4w4u92", name: "Cursor", kind: "editor" },
@@ -3970,6 +4029,10 @@ export const ops: Record<
     return null;
   },
   mockOpened: () => opened,
+  mockSummaries: (_ws, r) => {
+    summaries = r.on !== false;
+    return null;
+  },
   mockOld: (_ws, r) => {
     old = r.on === true;
     signins();
@@ -4002,6 +4065,20 @@ export const ops: Record<
     }
     board();
     return { items: task("s-huge").items.length };
+  },
+  mockStreams: (_ws, r) => {
+    const count = Number(r.count ?? 50);
+    streams = r.on !== false;
+    if (streams) {
+      for (const n of Array.from({ length: count }, (_, i) => i)) {
+        streamTurn(
+          session(`s-stream-${n}`, `Streaming ${n}`, "idle", []),
+          Number(r.pace ?? 50)
+        );
+      }
+      board();
+    }
+    return { count };
   },
   mockClock: (_ws, r) => {
     ahead += Number(r.ms ?? 0);
@@ -4355,7 +4432,13 @@ export const ops: Record<
     }
     return data;
   },
-  hello: () => ({ version: 1, relay: relayed, bridge: true }),
+  // `events`: what this zerod sends that an older one didn't (server.rs EVENTS).
+  hello: () => ({
+    version: 1,
+    relay: relayed,
+    bridge: true,
+    events: [...(old ? [] : ["browsers"]), ...(summaries ? ["summary"] : [])],
+  }),
   board: () => leads().map(row),
   list: (_ws, r) => [
     ...[...sessions.values()].filter((s) => !s.device).map(summary),
@@ -4572,6 +4655,10 @@ export const ops: Record<
     const first = !ws.data.subscribed;
     ws.data.subscribed = true;
     ws.data.macs = r.macs === true;
+    ws.data.quiet =
+      summaries && r.summaries === true
+        ? { opened: new Set(), said: new Map() }
+        : undefined;
     if (!first) {
       return null;
     }
@@ -4620,11 +4707,17 @@ export const ops: Record<
     });
     return null;
   },
-  recent: (_ws, r) => {
+  // A task the page left: a summary again (connection.rs `leave`).
+  leave: (ws, r) => {
+    ws?.data.quiet?.opened.delete(textOf(r, "session"));
+    return null;
+  },
+  recent: (ws, r) => {
     const s = sessions.get(textOf(r, "session"));
     if (!s) {
       throw new Error("No such task");
     }
+    ws?.data.quiet?.opened.add(s.id);
     return {
       conversation: { ...s, items: s.items.slice(-40) },
       earlier: Math.max(0, s.items.length - 40),
@@ -5570,6 +5663,8 @@ export interface Socket {
   macs?: boolean;
   origin: string;
   proved: boolean;
+  // Subscribed with `summaries`: the tasks it opened (`recent`) and not left, and each other's summary as last sent.
+  quiet?: { opened: Set<string>; said: Map<string, string> };
   subscribed: boolean;
 }
 
@@ -5771,6 +5866,9 @@ const served = import.meta.main
             return refuse(`The mock has no ${op} (mock/server.ts)`);
           }
           if (old && newOps.includes(op)) {
+            return refuse(`Unknown op ${op}`);
+          }
+          if (!summaries && op === "leave") {
             return refuse(`Unknown op ${op}`);
           }
           const away = awayFor(r);
