@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import * as Bun from "bun";
 
 const BUDGET = 345;
 // bun test sets NODE_ENV=test, which would build React for development.

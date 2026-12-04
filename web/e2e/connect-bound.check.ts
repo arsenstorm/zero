@@ -2,6 +2,7 @@
 // lost line with its Retry, never Connecting (skeletons) for good. Bun, no browser, no server needed: the read never
 // gets as far as a socket. Run: bun test ./e2e/connect-bound.check.ts
 import { expect, test } from "bun:test";
+import * as Bun from "bun";
 import { installPage } from "./fake-browser";
 
 const until = async (done: () => boolean, ms: number) => {

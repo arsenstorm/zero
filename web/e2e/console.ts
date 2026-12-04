@@ -4,6 +4,7 @@
 // Run by e2e/console.sh, which builds the console into a folder of its own first.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import * as Bun from "bun";
 
 const [given, port = "5293"] = process.argv.slice(2);
 const dist = resolve(given);

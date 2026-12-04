@@ -196,8 +196,8 @@ try {
 
   check("the first tab is linked", (await page.evaluate(socket)) === "authed");
   const list = await page.evaluate(async () => {
-    zeroProbe.s.send(JSON.stringify({ op: "list", id: 7 }));
-    return zeroProbe.until((l) => l.id === 7);
+    window.zeroProbe.s.send(JSON.stringify({ op: "list", id: 7 }));
+    return window.zeroProbe.until((l) => l.id === 7);
   });
   check("its request is answered with its own id", list?.ok, list);
 
@@ -210,11 +210,11 @@ try {
   const both = await Promise.all(
     [page, second].map((p, n) =>
       p.evaluate(async (index) => {
-        zeroProbe.s.send(JSON.stringify({ op: "workspaces", id: 1 }));
-        const answer = await zeroProbe.until((l) => l.id === 1);
+        window.zeroProbe.s.send(JSON.stringify({ op: "workspaces", id: 1 }));
+        const answer = await window.zeroProbe.until((l) => l.id === 1);
         return {
           n: index,
-          answers: zeroProbe.lines.filter((l) => l.id === 1).length,
+          answers: window.zeroProbe.lines.filter((l) => l.id === 1).length,
           ok: answer?.ok,
         };
       }, n)
@@ -226,12 +226,12 @@ try {
     both
   );
   const started = await second.evaluate(async () => {
-    await zeroProbe.s.send(JSON.stringify({ op: "subscribe", id: 2 }));
-    await zeroProbe.until((l) => l.id === 2);
+    await window.zeroProbe.s.send(JSON.stringify({ op: "subscribe", id: 2 }));
+    await window.zeroProbe.until((l) => l.id === 2);
     return true;
   });
   const event = await page.evaluate(() =>
-    zeroProbe.until(
+    window.zeroProbe.until(
       (l) => typeof l.event === "string" && l.event !== "authed",
       3000
     )

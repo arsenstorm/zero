@@ -2,6 +2,7 @@
 // (mockSilent) runs load() once more, then shows the link as lost with its Retry; a call waiting on a socket that is
 // replaced is refused, not left waiting. Run: bun test ./e2e/stuck.check.ts
 import { afterAll, expect, test } from "bun:test";
+import * as Bun from "bun";
 import { installPage } from "./fake-browser";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;

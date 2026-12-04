@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import * as Bun from "bun";
 
 // The page's modules load in any order without reading an import before it is set: each order in a bun of its own
 // (load-order.tsx), as a module registry is shared within one. The root route first is the page's own order;

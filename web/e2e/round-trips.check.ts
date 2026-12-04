@@ -1,6 +1,7 @@
 // What the page asks of zerod, counted against the mock in bun (no browser): the round trips from the key's proof
 // to the first screen and to ready, and the outline read once, then extended. Run: bun test ./e2e/round-trips.check.ts
 import { afterAll, expect, test } from "bun:test";
+import * as Bun from "bun";
 import { installPage } from "./fake-browser";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;

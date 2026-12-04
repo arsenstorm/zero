@@ -2,7 +2,7 @@
 // and relay (run by wrapped-join.sh; no browser). This bun's IndexedDB gives a plain X25519 key back as null, as WebKit
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
-
+import * as Bun from "bun";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
 
 const idb = webkitIndexedDB();

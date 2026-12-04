@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import * as Bun from "bun";
 import { SKULLET_CSS } from "skullet/internal";
 
 // Skullet's React part adds its sheet inline (React 19's <style precedence>); the console's CSP allows that one sheet

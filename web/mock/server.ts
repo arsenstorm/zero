@@ -1,6 +1,7 @@
 // A stand-in for zerod while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 
+import * as Bun from "bun";
 import { sectionsOf } from "../src/lib/pads";
 import {
   accountOps,

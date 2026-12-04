@@ -2,6 +2,7 @@
 // while it's lost reads linkLost (the list's line, the phone bar, the composer off with its words kept in it); this
 // drives that state through zero.ts as the page does. Run: bun test ./e2e/link-lost.check.ts
 import { afterAll, expect, test } from "bun:test";
+import * as Bun from "bun";
 import { installPage } from "./fake-browser";
 
 const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
