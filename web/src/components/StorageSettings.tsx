@@ -133,8 +133,18 @@ export function StorageSettings() {
 // Only their shape: letters and digits as "x", so no path or branch name stays in the browser's storage, and the
 // words still break where the real ones do.
 const masked = (text: string) => text.replace(/[\p{L}\p{N}]/gu, "x");
-const shapeOf = (list: Worktree[]) =>
-  JSON.stringify(list.map((w) => ({ ...w, path: masked(w.path), project: masked(w.project), branch: w.branch == null ? w.branch : masked(w.branch), tasks: [] })));
+// Masked, two projects (or two paths) of one length would be one: each project keeps its number at its end, each path
+// its row's, so the bones have a section for each project and a row for each worktree.
+const shapeOf = (list: Worktree[]) => {
+  const projects = [...new Set(list.map((w) => w.project))];
+  return JSON.stringify(
+    list.map((w, n) => {
+      const project = `${masked(w.project)}${projects.indexOf(w.project)}`;
+      const inside = w.path.startsWith(`${w.project}/`) ? w.path.slice(w.project.length) : `/${w.path}`;
+      return { ...w, path: `${project}${masked(inside)}${n}`, project, branch: w.branch == null ? w.branch : masked(w.branch), tasks: [] };
+    }),
+  );
+};
 const firstShape = shapeOf([1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "An active task uses it" })));
 function sampleWorktrees(shape: string): Worktrees {
   const read = (kept: string) => JSON.parse(kept) as Worktree[];
