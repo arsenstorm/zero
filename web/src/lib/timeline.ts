@@ -328,3 +328,52 @@ export function quietWords(names: string[], turns: number, zeroOnly: boolean) {
   if (each.length === 1) return `${each[0]} reported back${turns === 1 ? "" : ` ${turns} times`}`;
   return `${turns} updates from ${each[0]} and ${each.length === 2 ? each[1] : "others"}`;
 }
+
+// What's wrong with a task, as zerod's `Conversation::attention` orders it (the Mac's `attention`, its trouble only):
+// waiting on the user comes first, then a usage limit, a stall, a failure.
+type Troubled = {
+  approvals?: unknown[];
+  usage?: { limited: boolean; resetsAt?: number | null } | null;
+  failure?: { kind: string; message: string; again?: string } | null;
+  stalled?: string | null;
+  items: Item[];
+};
+export function trouble(c: Troubled): "limited" | "stuck" | "failed" | null {
+  if (c.approvals?.length) return null;
+  if (c.usage?.limited || c.failure?.kind === "limit") return "limited";
+  if (c.stalled != null) return "stuck";
+  return c.failure ? "failed" : null;
+}
+
+// The user's own last message, when its turn failed or a limit stopped it and nothing answered it since (the Mac's
+// `unanswered`): its id, why, and what Zero does next. `time` says a moment as the page does.
+export function unanswered(c: Troubled, time: (at: number) => string = (at) => stamp(at)): { id: string; what: string; again?: string } | null {
+  const why = trouble(c);
+  if (why !== "failed" && why !== "limited") return null;
+  for (const item of c.items.toReversed()) {
+    const k = item.kind;
+    if (k.type === "agent" && k.finalAnswer) return null;
+    if (k.type !== "user" || from(k.text)) continue;
+    if (why === "failed") return { id: item.id, what: c.failure?.message ?? "the turn failed", again: c.failure?.again };
+    // At a limit: when it resets, Zero carries it on a minute later (zerod's after_reset).
+    const reset = c.usage?.resetsAt;
+    return { id: item.id, what: "the usage limit is reached", again: reset ? `Zero carries it on once it resets, at ${time((reset + 60) * 1000)}.` : undefined };
+  }
+  return null;
+}
+
+// Stuck or out of usage, said at the end of the work (the Mac's `health`): the callout's label and words.
+export function health(c: Troubled, time: (at: number) => string = (at) => stamp(at)): { label: string; text: string } | null {
+  const why = trouble(c);
+  if (why === "stuck") return { label: "Stuck", text: c.stalled || "It has stopped making progress." };
+  if (why !== "limited") return null;
+  const reset = c.usage?.resetsAt;
+  return { label: "Usage limit", text: `The provider's usage limit is reached.${reset ? ` Resets ${time(reset * 1000)}.` : ""}` };
+}
+
+// A callout's label and words: a notice that names itself ("Blocked: the words") gives the label; the rest say Error.
+export function labelled(text: string): [string, string] {
+  const colon = text.indexOf(":");
+  if (colon >= 0 && colon <= 24 && !text.slice(0, colon).includes("\n") && text[colon + 1] === " ") return [text.slice(0, colon), text.slice(colon + 1).trim()];
+  return ["Error", text];
+}

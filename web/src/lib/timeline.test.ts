@@ -77,3 +77,22 @@ test("turns Zero started that needed nothing fold into one row; the last turn an
   expect(quietWords(["Zero"], 2, true)).toBe("2 notes from Zero");
   expect(quietWords(["A", "B", "C"], 4, false)).toBe("4 updates from A and others");
 });
+
+test("a failed or limited turn's last message is not answered; stuck and limited say so at the end", async () => {
+  const { health, labelled, trouble, unanswered } = await import("./timeline");
+  const u = (id: string, text: string) => ({ id, kind: { type: "user", text }, status: "done" }) as never;
+  const a = (id: string) => ({ id, kind: { type: "agent", text: "ok", finalAnswer: true }, status: "done" }) as never;
+  const failure = { kind: "network", message: "the network dropped", again: "Zero tries again in a minute." };
+  const items = [u("1", "Go"), a("2"), u("3", "Again"), u("4", "<!-- from: zero -->\nCarry on")];
+  expect(unanswered({ items, failure })).toEqual({ id: "3", what: "the network dropped", again: "Zero tries again in a minute." });
+  expect(unanswered({ items: [...items, a("5")], failure })).toBeNull();
+  expect(unanswered({ items, failure, approvals: [{}] })).toBeNull();
+  const usage = { limited: true, resetsAt: 1000 };
+  expect(unanswered({ items, usage }, (at) => `T${at}`)).toEqual({ id: "3", what: "the usage limit is reached", again: "Zero carries it on once it resets, at T1060000." });
+  expect(health({ items, usage }, (at) => `T${at}`)).toEqual({ label: "Usage limit", text: "The provider's usage limit is reached. Resets T1000000." });
+  expect(trouble({ items, usage, stalled: "x", failure })).toBe("limited");
+  expect(health({ items, stalled: "" })).toEqual({ label: "Stuck", text: "It has stopped making progress." });
+  expect(health({ items, failure })).toBeNull();
+  expect(labelled("Blocked: no token")).toEqual(["Blocked", "no token"]);
+  expect(labelled("The turn failed after a long while: see the log")).toEqual(["Error", "The turn failed after a long while: see the log"]);
+});
