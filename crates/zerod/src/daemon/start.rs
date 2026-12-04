@@ -508,13 +508,19 @@ impl Daemon {
         // The standalone's Claude tasks: one that would reach the Keychain is refused once that's switched on (seatbelt.rs).
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
-            // And one whose profile can't be written doesn't start: never with no limits in its place.
+        }
+        // A Claude or OpenCode task whose profile can't be written doesn't start: never with no limits in its place.
+        if conversation.provider != Provider::Codex && crate::seatbelt::on() {
             crate::seatbelt::under(crate::seatbelt::armed(), crate::seatbelt::profile_for(conversation.permissions))?;
         }
-        let env = match signin {
+        let mut env = match signin {
             Some(signin) => self.signins.task_environment(&signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
             None => vec![],
         };
+        // The standalone's OpenCode tasks: OpenCode's folders of Zero's own, never the user's (seatbelt.rs).
+        if conversation.provider == Provider::Opencode {
+            env.extend(crate::seatbelt::opencode_environment(conversation.permissions));
+        }
         let mut all = crate::process::SESSION_ENV.lock().unwrap();
         if env.is_empty() {
             all.remove(&conversation.id);

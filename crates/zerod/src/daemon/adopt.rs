@@ -46,6 +46,7 @@ impl Daemon {
             let cwd = claude_cwd(&file).ok_or_else(|| format!("Claude Code session {thread} doesn't say its folder"))?;
             return self.adopt(Provider::Claude, thread, &cwd, options);
         }
+        let mut exported = None;
         let (provider, (cwd, items)) = if let Some(file) = rollout(&user.join(".codex/sessions"), thread) {
             let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
             let records: Vec<serde_json::Value> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
@@ -66,6 +67,7 @@ impl Daemon {
                 .find('{')
                 .and_then(|at| serde_json::from_str(&text[at..]).ok())
                 .ok_or_else(|| format!("No Claude Code, Codex or OpenCode session {thread}"))?;
+            exported = text.find('{').map(|at| text[at..].to_string());
             (
                 Provider::Opencode,
                 crate::handoff::from_opencode_export(&export).ok_or_else(|| format!("OpenCode session {thread} doesn't say its folder"))?,
@@ -75,6 +77,9 @@ impl Daemon {
         };
         if !Path::new(&cwd).is_dir() {
             return Err(format!("{cwd} isn't a folder any more"));
+        }
+        if let Some(export) = exported {
+            import_opencode(thread, &cwd, &user, &export)?;
         }
         let mut conversation = Conversation::new(&own_id(&self.home)?, provider, &cwd);
         conversation.thread = Some(thread.into());
@@ -302,4 +307,30 @@ fn claude_cwd(file: &Path) -> Option<String> {
         .lines()
         .map_while(Result::ok)
         .find_map(|line| serde_json::from_str::<serde_json::Value>(&line).ok()?["cwd"].as_str().map(String::from))
+}
+
+/// The standalone's OpenCode tasks keep their sessions in OpenCode folders of Zero's own (seatbelt::opencode_environment):
+/// a session migrated from the user's own OpenCode is copied in there, by its own id, so a message resumes it under the
+/// profile. Run by zerod itself, under no profile, with OpenCode's own server (`--standalone`: the user's background
+/// service would import it into theirs). Nothing to do in a build that runs no profiles.
+fn import_opencode(thread: &str, cwd: &str, user: &Path, export: &str) -> Result<(), String> {
+    let env = crate::seatbelt::opencode_environment(crate::model::Permissions::Auto);
+    let Some(home) = env.iter().find(|(name, _)| name == "ZERO_AGENT_HOME").map(|(_, home)| std::path::PathBuf::from(home)) else {
+        return Ok(());
+    };
+    // The export holds the whole conversation: in Zero's own folder, gone once imported.
+    let file = home.join(format!("import-{thread}.json"));
+    std::fs::write(&file, export).map_err(|e| e.to_string())?;
+    let argv = crate::adapter::login_shell(&["opencode", "session", "import", "--standalone", "--directory", cwd, &file.to_string_lossy()]);
+    let imported = std::process::Command::new(&argv[0]).args(&argv[1..]).current_dir(user).envs(env.iter().cloned()).output();
+    let _ = std::fs::remove_file(&file);
+    let imported = imported.map_err(|e| format!("OpenCode didn't run: {e}"))?;
+    let said = [&imported.stdout[..], &imported.stderr[..]].concat();
+    match imported.status.success() && String::from_utf8_lossy(&said).contains(thread) {
+        true => Ok(()),
+        false => Err(format!(
+            "OpenCode didn't take session {thread} into Zero's own folder: {}",
+            String::from_utf8_lossy(&imported.stderr).trim()
+        )),
+    }
 }

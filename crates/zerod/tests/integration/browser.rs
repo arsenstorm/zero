@@ -206,7 +206,8 @@ fn in_auto_mode_a_new_site_gets_a_reviewers_opinion_first() {
     assert!(claude.starts_with("claude -p --model haiku ") && claude.ends_with("'Is it fine?'"), "{claude}");
     assert!(review_command(Provider::Codex, "it's").starts_with("codex exec --skip-git-repo-check "));
     assert!(review_command(Provider::Codex, "it's").ends_with("'it'\\''s'"), "quoted for the shell");
-    assert!(review_command(Provider::Opencode, "x").starts_with("opencode run "));
+    // A server of its own, never the user's background service, which runs outside every profile.
+    assert!(review_command(Provider::Opencode, "x").starts_with("opencode run --standalone "));
     // Its verdict is its last ALLOW or DENY line.
     assert_eq!(verdict("Thinking…\nALLOW: the task's own docs"), Ok("the task's own docs".to_string()));
     assert_eq!(verdict("DENY: a bank, nothing to do with the task\n"), Err("a bank, nothing to do with the task".to_string()));

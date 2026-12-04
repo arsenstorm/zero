@@ -632,6 +632,9 @@ fn the_profile_follows_the_task_s_permissions() {
         assert!(text.contains(&format!("(equal? (param \"HOOKS\") \"{}\")", root.join("home/.zero/zerod/git-hooks").display())), "{text}");
     }
     assert!(free.contains("Library/LaunchDaemons"), "{free}");
+    // Zero's OpenCode folder is shared by its OpenCode tasks, but an Auto one reads nothing of an Unrestricted one's state.
+    let unrestricted = format!("(subpath \"{}\")", root.join("home/.zero/zerod/opencode/unrestricted").display());
+    assert!(auto.contains(&unrestricted) && !free.contains(&unrestricted), "{auto}");
 }
 
 /// A standalone Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
@@ -671,6 +674,27 @@ fn wired() {
     assert!(names(&task, "/agent-unrestricted.sb") && names(&terminal, "/agent-unrestricted.sb"), "{task:?} {terminal:?}");
     let codex = Provider::Codex.command_with(&conversation, false, None, None, false);
     assert!(!inside(&codex), "{codex:?}");
+    // OpenCode inside the profile too, in its task and its terminal, each on a server of its own.
+    let opencode = Conversation { provider: Provider::Opencode, ..conversation.clone() };
+    let task = Provider::Opencode.command(&opencode, false, None, None);
+    assert!(inside(&task) && names(&task, "/agent.sb") && task.iter().any(|a| a == "acp"), "{task:?}");
+    let terminal = Provider::Opencode.terminal(&opencode).unwrap();
+    assert!(inside(&terminal) && terminal.iter().any(|a| a == "--standalone"), "{terminal:?}");
+    let free = Conversation { permissions: zerod::model::Permissions::Unrestricted, ..opencode };
+    assert!(names(&Provider::Opencode.command(&free, false, None, None), "/agent-unrestricted.sb"));
+    // Its folders are Zero's own, never the user's: sessions shared, state and the terminals' socket per mode.
+    let env = |permissions| -> std::collections::HashMap<String, String> {
+        zerod::seatbelt::opencode_environment(permissions).into_iter().collect()
+    };
+    let (auto, unrestricted) = (env(zerod::model::Permissions::Auto), env(zerod::model::Permissions::Unrestricted));
+    let folder = home.join("zero/zerod/opencode").display().to_string();
+    assert_eq!(auto["ZERO_AGENT_HOME"], folder);
+    assert_eq!(auto["XDG_DATA_HOME"], unrestricted["XDG_DATA_HOME"], "one place for its sessions");
+    assert!(auto["XDG_STATE_HOME"].ends_with("/auto/state") && unrestricted["XDG_STATE_HOME"].ends_with("/unrestricted/state"));
+    assert!(auto["OPENCODE_PTY_SOCKET_DIR"].ends_with("/auto/p"), "{auto:?}");
+    for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"] {
+        assert!(auto[name].starts_with(&folder) && Path::new(&auto[name]).is_dir(), "{name}: {auto:?}");
+    }
 }
 
 /// Writes the profile for the real HOME to `$SEATBELT_OUT`, the standalone's folder `$SEATBELT_BESIDE`, to run work under it
@@ -934,4 +958,24 @@ fn a_task_reads_the_user_s_uploads_and_writes_none() {
         let unchanged = std::fs::read_dir(uploads.join("dev1")).unwrap().count();
         assert_eq!(unchanged, 1, "{name}: nothing added");
     }
+}
+
+/// An OpenCode task's own folder (ZERO_AGENT_HOME, zerod's, as its start gives it) is its own as a Claude task's account
+/// folder is: it writes there, Auto or not; an Auto one reads nothing of an Unrestricted one's state there; and the
+/// Keychain is closed to it, its key being in its environment.
+#[test]
+fn an_opencode_task_has_its_own_folder_and_no_keychain() {
+    let w = world("oc");
+    let folder = w.beside.join("zerod/opencode");
+    write(&folder.join("unrestricted/state/opencode/pty/x/service.json"), "{\"token\":\"unrestricted\"}");
+    std::fs::create_dir_all(folder.join("data")).unwrap();
+    let keychain = w.home.join("Library/Keychains/login.keychain-db");
+    write(&keychain, "the user's keys");
+    let mine = [("ZERO_AGENT_HOME", folder.to_str().unwrap())];
+    let run = |command: &str| output_of(&w, &w.repo, &mine, command).status.success();
+    assert!(run(&format!("echo x > '{}'", folder.join("data/opencode.db").display())), "its own sessions");
+    let token = folder.join("unrestricted/state/opencode/pty/x/service.json");
+    assert!(!run(&format!("cat '{}'", token.display())), "an Auto task read an Unrestricted one's terminals' token");
+    assert!(!run(&format!("cat '{}'", keychain.display())), "an OpenCode task read the Keychain's files");
+    assert!(!run(&format!("cat '{}'", w.own.join(".claude.json").display())), "an OpenCode task read a Claude account's folder");
 }

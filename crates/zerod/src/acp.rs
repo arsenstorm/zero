@@ -1,7 +1,8 @@
 //! Agents that speak the Agent Client Protocol (agentclientprotocol.com): JSON-RPC 2.0 over stdio, with
 //! `session/update` notifications for what the agent does and `session/request_permission` for what it asks.
-//! OpenCode first, through `opencode acp`, which hands the work to OpenCode's own background service: sessions
-//! outlive the process, and OpenCode signs in and applies its own permission rules.
+//! OpenCode first, through `opencode acp`, which runs the work in a server of its own it starts (`opencode serve --stdio`,
+//! never the user's background service): sessions are kept in OpenCode's folders and outlive the process, and OpenCode
+//! applies its own permission rules.
 
 use std::collections::HashMap;
 

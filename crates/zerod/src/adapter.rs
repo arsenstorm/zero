@@ -342,7 +342,9 @@ impl Provider {
                 )
             }
             Provider::Claude => claude::command(conversation, resume, model, effort, subagents),
-            Provider::Opencode => login_shell(&["opencode", "acp"]),
+            // Under the profile in the standalone, as Claude's: `opencode acp` runs its tools in a server of its own it
+            // starts (never the user's background service, which runs outside every profile).
+            Provider::Opencode => crate::seatbelt::login_shell(&["opencode", "acp"], conversation.permissions),
         }
     }
 
@@ -379,7 +381,8 @@ impl Provider {
                 &compact.iter().map(String::as_str).collect::<Vec<_>>(),
             ]
             .concat(),
-            Provider::Opencode => vec!["opencode", "--session", thread],
+            // A server of its own, as `opencode acp` starts: not the user's background service, outside every profile.
+            Provider::Opencode => vec!["opencode", "--standalone", "--session", thread],
         };
         if self != Provider::Opencode
             && let Some(model) = conversation.model.as_deref()
@@ -393,8 +396,8 @@ impl Provider {
         }
         let own = if self == Provider::Claude { claude::terminal_tools(crate::own::tools()) } else { vec![] };
         args.extend(own.iter().map(String::as_str));
-        // The standalone's Claude agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
-        Ok(if self == Provider::Claude { crate::seatbelt::login_shell(&args, conversation.permissions) } else { login_shell(&args) })
+        // The standalone's Claude and OpenCode agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
+        Ok(if self != Provider::Codex { crate::seatbelt::login_shell(&args, conversation.permissions) } else { login_shell(&args) })
     }
 
     /// How the provider is named to the user.

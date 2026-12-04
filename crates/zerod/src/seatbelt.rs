@@ -108,7 +108,11 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 ; The standalone's folder, its home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
+; Zero's OpenCode tasks share their folder (OWN), but not an Unrestricted one's state: its terminals' service token
+; would run an Auto task's commands with Unrestricted's limits.
+(deny file-read* file-write* file-link file-clone (subpath {opencode_unrestricted}))
 "#,
+            opencode_unrestricted = quoted(&real(&opencode_folder(&places.beside).join("unrestricted"))),
             claude = at(".claude"),
             claude_json = at(".claude.json"),
             claude_json_more = regex_escaped(&format!("{home}/.claude.json")),
@@ -232,6 +236,51 @@ fn resolved(path: &Path) -> String {
     let mut out = at.canonicalize().unwrap_or_else(|_| at.to_path_buf());
     out.extend(rest.iter().rev());
     out.to_string_lossy().into_owned()
+}
+
+/// Zero's own OpenCode folder beside the standalone's (its `zerod` folder, as the Claude accounts' are): inside Zero's,
+/// so no other task reads its sessions or its terminals' service tokens, and outside the user's own OpenCode, whose
+/// background service runs outside every profile.
+pub fn opencode_folder(beside: &Path) -> PathBuf {
+    beside.join("zerod/opencode")
+}
+
+/// An OpenCode task's environment in the standalone (none in any other build): its own folder (ZERO_AGENT_HOME, which
+/// START makes its own), OpenCode's XDG folders inside it (sessions and cache shared, state and the terminals'
+/// service's socket per mode), and its config as the user's `opencode.json` linked in (read, never written: the profile
+/// refuses writes to the user's OpenCode config). Made as it starts.
+/// ponytail: the socket's path is ~95 characters for a short user name; the kernel's limit is 104.
+pub fn opencode_environment(permissions: Permissions) -> Vec<(String, String)> {
+    let Some(beside) = crate::own::agent_env_file().and_then(|file| file.parent().map(Path::to_path_buf)).filter(|_| armed()) else {
+        return vec![];
+    };
+    let home = opencode_folder(&beside);
+    let mode = home.join(match permissions {
+        Permissions::Auto => "auto",
+        Permissions::Unrestricted => "unrestricted",
+    });
+    let folders = [
+        ("XDG_DATA_HOME", home.join("data")),
+        ("XDG_CONFIG_HOME", home.join("config")),
+        ("XDG_CACHE_HOME", home.join("cache")),
+        ("XDG_STATE_HOME", mode.join("state")),
+        ("OPENCODE_PTY_SOCKET_DIR", mode.join("p")),
+    ];
+    for (_, folder) in &folders {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let config = home.join("config/opencode/opencode.json");
+    if let Some(user) = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config/opencode/opencode.json"))
+        && user.is_file()
+        && config.symlink_metadata().is_err()
+    {
+        let _ = std::fs::create_dir_all(config.parent().unwrap_or(&home));
+        #[cfg(unix)]
+        let _ = std::os::unix::fs::symlink(user, &config);
+    }
+    std::iter::once(("ZERO_AGENT_HOME".to_string(), home.to_string_lossy().into_owned()))
+        .chain(folders.into_iter().map(|(name, folder)| (name.to_string(), folder.to_string_lossy().into_owned())))
+        .collect()
 }
 
 /// OpenCode's folders its service loads from: its config, data and cache.
@@ -361,9 +410,11 @@ fn regex_escaped(text: &str) -> String {
 /// zerod's environment and the user's global config aren't. A task given a token or a key in its environment (its
 /// sign-in: Claude Code takes it over a Keychain one) gets the Keychain closed. Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:
 /// it forces Claude Code's permission mode to default (and its name patterns match GH_TOKEN, zerod's git helper's).
-/// ZERO_SANDBOXED tells the agent's commands they run inside the profile (own.rs's `brew`).
+/// ZERO_SANDBOXED tells the agent's commands they run inside the profile (own.rs's `brew`). An agent with a folder of its
+/// own that zerod named (ZERO_AGENT_HOME, never the login shell's: process::environment) has that folder as its own, and
+/// keeps no sign-in in the Keychain (OpenCode: its key is in its environment).
 const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
-own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
+own="${ZERO_AGENT_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
 top="$(pwd -P)"; while [ "$top" != / ] && [ ! -e "$top/.git" ]; do top="$(dirname "$top")"; done
 if [ -e "$top/.git" ]; then mine="$top/.git"; else mine="$(pwd -P)"; fi
@@ -372,7 +423,7 @@ if [ "$git" != "$mine" ]; then tree=; for f in "$git"/worktrees/*/gitdir; do [ "
 conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
 helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"
-keychain=open; if [ -n "$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_API_KEY" ]; then keychain=closed; fi
+keychain=open; if [ -n "$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_API_KEY$ZERO_AGENT_HOME" ]; then keychain=closed; fi
 export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
 
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is).

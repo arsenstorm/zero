@@ -82,7 +82,8 @@ pub fn review_command(provider: crate::model::Provider, prompt: &str) -> String 
     match provider {
         crate::model::Provider::Claude => format!("claude -p --model haiku {quoted}"),
         crate::model::Provider::Codex => format!("codex exec --skip-git-repo-check {quoted}"),
-        crate::model::Provider::Opencode => format!("opencode run {quoted}"),
+        // A server of its own: the user's background service runs outside every profile.
+        crate::model::Provider::Opencode => format!("opencode run --standalone {quoted}"),
     }
 }
 
