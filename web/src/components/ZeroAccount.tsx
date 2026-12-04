@@ -197,16 +197,16 @@ function AllowLine({ held }: { held: Held }) {
       {"waiting" in held ? (
         (held.allow || held.cancel) && (
           <span className="flex shrink-0">
-            {held.allow && (
+            {held.allow ? (
               <button className={ghost} onClick={held.allow} type="button">
                 Allow
               </button>
-            )}
-            {held.cancel && (
+            ) : null}
+            {held.cancel ? (
               <button className={ghost} onClick={held.cancel} type="button">
                 Cancel
               </button>
-            )}
+            ) : null}
           </span>
         )
       ) : (
@@ -281,7 +281,7 @@ function Alone({
       <div className="mx-auto flex max-w-[560px] flex-col gap-8 px-4 pt-[max(24px,12vh)] pb-10">
         <div className="flex flex-col gap-2">
           {/* The way out, whatever the page shows under it: a dead link's error, a page with no account server. */}
-          {back && (
+          {back ? (
             <Link
               className="text-muted hover:text-ink flex h-11 items-center gap-1 self-start text-[13px] transition-colors duration-150 md:h-7"
               to={back.to}
@@ -289,17 +289,17 @@ function Alone({
               <Icon className="size-3.5 rotate-180" name="chevron-right" />
               {back.label}
             </Link>
-          )}
+          ) : null}
           <h1 className="flex items-center gap-3 text-[28px] leading-tight font-semibold">
             <Logo className="size-7" />
             {title}
           </h1>
         </div>
-        {error && (
+        {error ? (
           <p className="text-red text-sm" role="alert">
             {error}
           </p>
-        )}
+        ) : null}
         {children}
       </div>
     </div>
@@ -578,7 +578,7 @@ function SignedOut({
   }
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
-      {note && <p className="text-sm text-pretty">{note}</p>}
+      {note ? <p className="text-sm text-pretty">{note}</p> : null}
       <p className="text-muted text-sm text-pretty">{intro[mode]}</p>
       <input
         aria-label="E-mail"
@@ -1035,12 +1035,12 @@ function ShowCode({
           Your account has a passkey, so a reset by e-mail is off. Zero shows
           the code only now.
         </p>
-        {noKey && (
+        {noKey ? (
           <p className="text-muted text-sm text-pretty">
             Your account has no Secret Key yet: it is made and shown when you
             add your first machine.
           </p>
-        )}
+        ) : null}
       </div>
       <div className="bg-well flex items-center gap-1 self-start rounded-lg py-1 pr-1 pl-3">
         <output
@@ -1184,7 +1184,7 @@ function OfferPasskey({
           Not now
         </button>
       </div>
-      {sensitive.asking && (
+      {sensitive.asking ? (
         <Again
           email={email}
           {...sensitive.asking}
@@ -1194,7 +1194,7 @@ function OfferPasskey({
           }}
           passkey={false}
         />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1394,11 +1394,11 @@ function SignedIn({
     who.session.method === "passkey" || who.session.method === "backup";
   return (
     <>
-      {said && (
+      {said ? (
         <p className="text-sm text-pretty" role="status">
           {said}
         </p>
-      )}
+      ) : null}
       <Alert said={error} />
       {/* What this browser has and lacks, in words (lib/account standing): nobody has to guess the next step. */}
       {listed && paired !== null && (
@@ -1522,7 +1522,7 @@ function SignedIn({
                         Set Secret Key
                       </button>
                     ))}
-                  {joinable && (
+                  {joinable ? (
                     <button
                       className={primary}
                       onClick={() => join(m)}
@@ -1530,10 +1530,10 @@ function SignedIn({
                     >
                       Join
                     </button>
-                  )}
+                  ) : null}
                 </Row>
               ))}
-              {canAttach && (
+              {canAttach ? (
                 <Row
                   detail={`Paired with this browser, not in your account yet.${loaded.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
                   title="This machine"
@@ -1549,7 +1549,7 @@ function SignedIn({
                     </button>
                   )}
                 </Row>
-              )}
+              ) : null}
               {!(loaded.machines.length || canAttach) && (
                 <Row
                   detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then."
@@ -1631,7 +1631,7 @@ function SignedIn({
           }}
         />
       )}
-      {sensitive.asking && (
+      {sensitive.asking ? (
         <Again
           email={email}
           {...sensitive.asking}
@@ -1642,7 +1642,7 @@ function SignedIn({
           }}
           passkey={keysCount > 0}
         />
-      )}
+      ) : null}
       {ask === "password" && (
         <FormDialog
           action="Change password"
@@ -1962,7 +1962,7 @@ function Again({
             <DialogClose className={button} disabled={busy} type="button">
               Cancel
             </DialogClose>
-            {(strong || passkey) && (
+            {strong || passkey ? (
               <button
                 className={strong ? primary : button}
                 disabled={busy}
@@ -1971,7 +1971,7 @@ function Again({
               >
                 Use a passkey
               </button>
-            )}
+            ) : null}
             {!strong && (
               <button className={primary} disabled={busy} type="submit">
                 Continue

@@ -130,12 +130,12 @@ export function TaskLinkMenu({
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
-      {more && (
+      {more ? (
         <>
           <DropdownMenuSeparator />
           {more}
         </>
-      )}
+      ) : null}
     </>
   );
   return <RowMenu items={items}>{children}</RowMenu>;
@@ -158,7 +158,7 @@ function useTaskDialogs(
   );
   const shown = (
     <>
-      {asking && (
+      {asking ? (
         <Suspense fallback={null}>
           <TaskDialogs
             asking={asking}
@@ -170,7 +170,7 @@ function useTaskDialogs(
             workers={workers}
           />
         </Suspense>
-      )}
+      ) : null}
       <Failed back={back} onClose={() => setFailed(null)} said={failed} />
     </>
   );

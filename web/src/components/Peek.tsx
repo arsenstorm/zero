@@ -59,9 +59,9 @@ export default function Peek({
           <span className="truncate text-[13px] font-semibold" ref={title}>
             {plain(seen.title)}
           </span>
-          {seen.calling && (
+          {seen.calling ? (
             <span className="text-muted text-[12px]">{seen.calling}</span>
-          )}
+          ) : null}
         </div>
         <StatePill state={seen.state} />
       </div>
@@ -71,16 +71,16 @@ export default function Peek({
         </p>
       ) : (
         <>
-          {seen.now && (
+          {seen.now ? (
             <p className="text-muted line-clamp-3 text-[13px]">
               {plain(seen.now)}
             </p>
-          )}
-          {seen.needs && (
+          ) : null}
+          {seen.needs ? (
             <Line glyph icon="hand-holding-box">
               For you: {plain(seen.needs)}
             </Line>
-          )}
+          ) : null}
         </>
       )}
       {seen.asks.slice(0, 3).map((ask) => (

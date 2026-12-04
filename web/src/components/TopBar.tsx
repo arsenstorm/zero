@@ -62,17 +62,19 @@ export function TopBar({
                 />
               </span>
             ))}
-            {icon && <span className="flex shrink-0">{icon}</span>}
+            {icon ? <span className="flex shrink-0">{icon}</span> : null}
             <Name heading={heading} text={plain(name)} />
-            {menu && <span className="-ml-0.5 flex shrink-0">{menu}</span>}
+            {menu ? (
+              <span className="-ml-0.5 flex shrink-0">{menu}</span>
+            ) : null}
           </nav>
         )}
       </Skeleton>
-      {trail && (
+      {trail ? (
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {trail}
         </div>
-      )}
+      ) : null}
     </header>
   );
 }

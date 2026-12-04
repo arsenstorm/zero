@@ -292,7 +292,7 @@ export function NewTask({ home }: { home?: boolean }) {
                 value={permissions}
               />
               {/* Last: it comes once zerod's list is read, and moves nothing then. */}
-              {offered && <Pick {...browserPick} />}
+              {offered ? <Pick {...browserPick} /> : null}
               <Folded
                 picks={[
                   ...(workspaces.length > 0 ? [workspacePick] : []),
@@ -303,9 +303,9 @@ export function NewTask({ home }: { home?: boolean }) {
           </div>
         </div>
       </div>
-      {home && (
+      {home ? (
         <SavedForLater className="absolute bottom-6 left-1/2 -translate-x-1/2 max-md:hidden" />
-      )}
+      ) : null}
     </div>
   );
 }

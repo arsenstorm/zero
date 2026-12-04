@@ -63,11 +63,11 @@ export function Suggestions({
                 name={item.kind === "loop" ? "repeat" : "command"}
               />
               <span className="shrink-0">{item.insert}</span>
-              {item.detail && (
+              {item.detail ? (
                 <span className="text-muted min-w-0 truncate text-[12px] pointer-coarse:text-[13px]">
                   {item.detail}
                 </span>
-              )}
+              ) : null}
             </div>
           ))}
     </div>

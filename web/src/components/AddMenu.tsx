@@ -39,8 +39,8 @@ export default function AddMenu({
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col" ref={rows}>
       <p className="text-muted px-2 pt-1 pb-1.5 text-[12px]">Add</p>
-      {images &&
-        (FILES ? (
+      {images ? (
+        FILES ? (
           <Row
             detail="Any file from this device"
             icon="arrow-up"
@@ -54,15 +54,16 @@ export default function AddMenu({
             onClick={images}
             title="Images and videos"
           />
-        ))}
-      {session && (
+        )
+      ) : null}
+      {session ? (
         <Row
           detail="From the task's folder, as its path"
           icon="file-content"
           onClick={() => setPage("files")}
           title="Files and folders"
         />
-      )}
+      ) : null}
       <Row
         detail="Point the agent at one of your pads"
         icon="note-3"
@@ -92,11 +93,11 @@ function Row({
     <button className={`${row} ${keyed}`} onClick={onClick} type="button">
       <Icon name={icon} />
       <span className="truncate">{title}</span>
-      {detail && (
+      {detail ? (
         <span className="text-muted min-w-0 truncate text-[12.5px]">
           {detail}
         </span>
-      )}
+      ) : null}
     </button>
   );
 }
@@ -168,7 +169,7 @@ function Files({
         >
           {path ? path.slice(path.lastIndexOf("/") + 1) : "The task's folder"}
         </span>
-        {path && (
+        {path ? (
           <button
             className="hover:bg-menu-hover h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium"
             onClick={() => insert(mentionOf(path))}
@@ -176,15 +177,15 @@ function Files({
           >
             Add this folder
           </button>
-        )}
+        ) : null}
       </Header>
       <ul
         aria-label="Files"
         className="h-[264px] overflow-y-auto overscroll-contain"
       >
-        {problem && (
+        {problem ? (
           <li className="text-red px-2 py-2 text-[13px]">{problem}</li>
-        )}
+        ) : null}
         {!(at || problem) && (
           <li className="text-faint px-2 py-2 text-[13px]">Loading…</li>
         )}
@@ -277,11 +278,11 @@ function Pads({
             >
               <Icon name="note-3" />
               <span className="truncate">{p.title}</span>
-              {p.folder && (
+              {p.folder ? (
                 <span className="text-muted min-w-0 truncate text-[12.5px]">
                   {p.folder}
                 </span>
-              )}
+              ) : null}
             </button>
           </li>
         ))}

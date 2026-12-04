@@ -60,7 +60,7 @@ export function MessageActions({
   return (
     <>
       <span className="flex items-center opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-        {rewind && (
+        {rewind ? (
           <button
             aria-label="Rewind to here"
             className={tile}
@@ -70,7 +70,7 @@ export function MessageActions({
           >
             <Icon className="size-[13px]" name="undo" />
           </button>
-        )}
+        ) : null}
         <button
           aria-label={copied ? "Copied" : "Copy message"}
           className={tile}
@@ -106,11 +106,11 @@ export function MessageActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </span>
-      {said && (
+      {said ? (
         <span className="text-muted truncate text-[13px]" role="status">
           {said}
         </span>
-      )}
+      ) : null}
     </>
   );
 }
@@ -136,18 +136,18 @@ export function MessageRowMenu({
         <Icon name="copy" />
         Copy message
       </DropdownMenuItem>
-      {link && (
+      {link ? (
         <DropdownMenuItem onClick={() => copy(link)}>
           <Icon name="link" />
           Copy link to message
         </DropdownMenuItem>
-      )}
-      {rewind && (
+      ) : null}
+      {rewind ? (
         <DropdownMenuItem onClick={rewind}>
           <Icon name="undo" />
           Rewind to here
         </DropdownMenuItem>
-      )}
+      ) : null}
     </>
   );
   return (

@@ -111,12 +111,12 @@ export function WorkspaceMark({
       skullet-block=""
       style={tint ? { backgroundColor: tint } : undefined}
     >
-      {tint && (
+      {tint ? (
         <span
           aria-hidden
           className="absolute inset-0 rounded-lg bg-linear-to-b from-white/18 to-transparent"
         />
-      )}
+      ) : null}
       <WorkspaceGlyph
         className="relative size-[17px]"
         fill={selected ? "glyph" : "outline"}

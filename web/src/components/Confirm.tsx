@@ -48,11 +48,11 @@ export function Confirm({
           </DialogTitle>
           <DialogDescription>{detail}</DialogDescription>
         </div>
-        {error && (
+        {error ? (
           <p className="text-red text-sm" role="alert">
             {error}
           </p>
-        )}
+        ) : null}
         <div className="flex justify-end gap-2">
           <DialogClose className={button} disabled={busy} ref={cancel}>
             Cancel

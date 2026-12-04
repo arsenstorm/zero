@@ -50,12 +50,12 @@ export function PhoneBar({
         className="flex min-w-0 flex-1 text-[15px] font-semibold"
         title={title === null ? undefined : lead ? `${lead} › ${title}` : title}
       >
-        {lead && (
+        {lead ? (
           <span className="text-muted flex max-w-[40%] shrink-0 font-normal">
             <span className="min-w-0 truncate">{plain(lead)}</span>
             {"\u00a0›\u00a0"}
           </span>
-        )}
+        ) : null}
         <Skeleton
           className="min-w-0"
           data={title}
@@ -98,11 +98,11 @@ export function PhoneBar({
       )}
       {actions}
       {/* A 44 px slot, as the back button's at the other end, so its icon sits as far in. */}
-      {children && (
+      {children ? (
         <span className="flex size-11 shrink-0 items-center justify-center">
           {children}
         </span>
-      )}
+      ) : null}
     </header>
   );
 }

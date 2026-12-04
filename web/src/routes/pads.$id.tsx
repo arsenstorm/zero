@@ -367,11 +367,11 @@ function PadView({ id }: { id: string }) {
             Zero can't open this scratchpad: {missing}
           </p>
         )}
-        {problem && (
+        {problem ? (
           <p className="text-red px-6 pb-6 text-center text-sm" role="alert">
             {problem}
           </p>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -386,13 +386,13 @@ function PadView({ id }: { id: string }) {
           Edited {stamp(p.updated * 1000)}
         </p>
       </header>
-      {problem && (
+      {problem ? (
         <p className="text-red text-sm" role="alert">
           {problem}
         </p>
-      )}
+      ) : null}
       {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
-      {pad && inTrash && (
+      {pad && inTrash ? (
         <p
           className="bg-well text-muted flex items-center gap-2 rounded-lg px-3 py-2 text-[13px]"
           role="status"
@@ -408,7 +408,7 @@ function PadView({ id }: { id: string }) {
             Put back
           </button>
         </p>
-      )}
+      ) : null}
       {pad ? (
         <Toolbar
           editor={editor}
@@ -479,7 +479,7 @@ function PadView({ id }: { id: string }) {
             {page}
           </Skeleton>
         )}
-        {theirs && (
+        {theirs ? (
           <div
             className="border-stroke bg-raised shadow-float sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border px-4 py-3"
             role="alert"
@@ -495,7 +495,7 @@ function PadView({ id }: { id: string }) {
               Take theirs
             </button>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -697,11 +697,11 @@ function Toolbar({
                 </TooltipTrigger>
                 <TooltipContent>
                   {tool.name}
-                  {tool.keys && (
+                  {tool.keys ? (
                     <span className="text-faint ml-1.5">
                       {keysFor(tool.keys)}
                     </span>
-                  )}
+                  ) : null}
                 </TooltipContent>
               </Tooltip>
             ) : (
@@ -789,14 +789,14 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   const link = `zero://pad/${pad.id}`;
   const items = (
     <>
-      {section && (
+      {section ? (
         <DropdownMenuItem
           onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}
         >
           <Icon name="link" />
           Copy link to “{section.title}”
         </DropdownMenuItem>
-      )}
+      ) : null}
       <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
         <Icon name="link" />
         Copy link to scratchpad

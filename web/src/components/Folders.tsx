@@ -247,11 +247,11 @@ function AddFolder({
             )}
           </ul>
         </div>
-        {error && (
+        {error ? (
           <p className="text-red text-sm" role="alert">
             {error}
           </p>
-        )}
+        ) : null}
         <div className="flex justify-end gap-2">
           <DialogClose
             className="hover:bg-hover relative h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:h-8 md:after:hidden"

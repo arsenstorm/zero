@@ -210,19 +210,20 @@ export function DevicesSettings() {
                 </button>
               </li>
             )}
-            {oldOpen &&
-              old.map((device) =>
-                line({
-                  id: `device:${device.key}`,
-                  name: device.name,
-                  kind: device.kind,
-                  device,
-                })
-              )}
+            {oldOpen
+              ? old.map((device) =>
+                  line({
+                    id: `device:${device.key}`,
+                    name: device.name,
+                    kind: device.kind,
+                    device,
+                  })
+                )
+              : null}
           </Section>
         )}
       </Skeleton>
-      {adding && (
+      {adding ? (
         <AddDevice
           checking={checking}
           here={!relayed}
@@ -235,8 +236,8 @@ export function DevicesSettings() {
           relayed={relayed}
           setChecking={setChecking}
         />
-      )}
-      {removing && (
+      ) : null}
+      {removing ? (
         <Confirm
           action="Remove"
           detail={
@@ -272,8 +273,8 @@ export function DevicesSettings() {
             removing.you ? "Remove this browser?" : `Remove ${removing.name}?`
           }
         />
-      )}
-      {removingOld && (
+      ) : null}
+      {removingOld ? (
         <Confirm
           action="Remove all"
           detail="None of them was seen for 30 days. They can't reach Zero until you add them again."
@@ -297,7 +298,7 @@ export function DevicesSettings() {
               : `Remove ${removingOld.length} devices?`
           }
         />
-      )}
+      ) : null}
     </Frame>
   );
 }
@@ -603,7 +604,7 @@ function Offer({
                       {copied ? "Copied" : "Copy link"}
                     </button>
                     {/* Not once it ended: a code that pairs nothing. Its line kept, so nothing moves. */}
-                    {pair && (
+                    {pair ? (
                       <span
                         aria-hidden={ended || undefined}
                         className={`text-muted ${ended ? "invisible" : ""}`}
@@ -613,7 +614,7 @@ function Offer({
                           {pair.code}
                         </span>
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 <div className="flex h-8 items-center justify-between gap-2">
@@ -627,15 +628,15 @@ function Offer({
                         : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
                       : ""}
                   </span>
-                  {ended && (
+                  {ended ? (
                     <button className={button} onClick={make} type="button">
                       New link
                     </button>
-                  )}
+                  ) : null}
                 </div>
               </>
             )}
-            {macs && <AddMac took={took} />}
+            {macs ? <AddMac took={took} /> : null}
             {here ? <AddExtension /> : <ExtensionElsewhere />}
           </div>
         </div>
@@ -679,11 +680,11 @@ function AddExtension() {
         <Icon className="size-4" name={copied ? "check" : "copy"} />
         {copied ? "Copied" : "Copy link"}
       </button>
-      {error && (
+      {error ? (
         <span className="text-red text-[13px]" role="alert">
           {error}
         </span>
-      )}
+      ) : null}
     </section>
   );
 }

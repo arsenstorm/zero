@@ -102,11 +102,11 @@ function FileRow({
           />
         )}
       </button>
-      {open && opens && (
+      {open && opens ? (
         <div className="ml-[22px]">
           <Box change={change} cwd={cwd} />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

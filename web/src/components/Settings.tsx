@@ -209,7 +209,7 @@ function SearchField({
         type="search"
         value={query}
       />
-      {query && (
+      {query ? (
         <button
           aria-label="Clear"
           className="text-muted hover:text-ink flex size-5 items-center justify-center rounded transition-colors duration-150"
@@ -219,7 +219,7 @@ function SearchField({
         >
           <Icon className="size-3" name="xmark" />
         </button>
-      )}
+      ) : null}
     </label>
   );
 }
@@ -578,11 +578,11 @@ export function Row({
         <span className="text-[15px] font-medium text-pretty max-md:wrap-anywhere md:truncate md:text-sm">
           {name}
         </span>
-        {line && (
+        {line ? (
           <span className="text-muted text-[13px] leading-[18px] text-pretty md:text-xs md:leading-4">
             {line}
           </span>
-        )}
+        ) : null}
       </div>
       {children}
     </li>
@@ -1005,7 +1005,7 @@ function Agents({
               />
             </button>
           </li>
-          {advanced && (
+          {advanced ? (
             <>
               <Row setting="subagents">
                 <Switch
@@ -1045,16 +1045,16 @@ function Agents({
                 />
               </Row>
             </>
-          )}
+          ) : null}
         </ul>
       </section>
-      {thresholds && (
+      {thresholds ? (
         <Thresholds
           kept={stuck}
           onClose={() => setThresholds(false)}
           save={(given) => change({ stuck: given })}
         />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1092,7 +1092,7 @@ function CompactWindow({
     <div
       className={`flex shrink-0 items-center gap-1.5 ${typed ? "max-md:basis-full max-md:justify-end max-md:pt-2" : ""}`}
     >
-      {typed && (
+      {typed ? (
         <input
           aria-invalid={wrong}
           aria-label="Context size"
@@ -1113,7 +1113,7 @@ function CompactWindow({
           }
           value={text}
         />
-      )}
+      ) : null}
       <Choice
         choices={[
           ["CLI's default", 0],
@@ -1486,7 +1486,7 @@ function AgentWrites({
           }
         />
       </Row>
-      {told && (
+      {told ? (
         <Dialog onOpenChange={(open) => !open && setTold(false)} open>
           <DialogContent className="w-[min(380px,calc(100vw-2rem))]">
             <div className="flex flex-col gap-1.5">
@@ -1498,7 +1498,7 @@ function AgentWrites({
             </div>
           </DialogContent>
         </Dialog>
-      )}
+      ) : null}
     </Section>
   );
 }
@@ -1631,15 +1631,15 @@ export function LinearSettings() {
         setting="linearChanges"
         title="Let agents make changes"
       />
-      {integrations?.linear && (
+      {integrations?.linear ? (
         <DangerRow
           action="Disconnect"
           detail="Issue ids stop opening in Linear, and agents stop hearing its changes."
           onClick={() => setDisconnecting(true)}
           title="Disconnect Linear"
         />
-      )}
-      {disconnecting && (
+      ) : null}
+      {disconnecting ? (
         <Confirm
           action="Disconnect"
           detail="Issue ids stop opening in Linear, and agents stop hearing its changes. To come back, connect it again."
@@ -1647,7 +1647,7 @@ export function LinearSettings() {
           run={() => zero.disconnectLinear()}
           title="Disconnect Linear?"
         />
-      )}
+      ) : null}
     </Frame>
   );
 }
@@ -1734,8 +1734,10 @@ export function SlackSettings() {
         setting="slackPosts"
         title="Let agents post"
       />
-      {connecting && <SlackConnect onClose={() => setConnecting(false)} />}
-      {disconnecting && (
+      {connecting ? (
+        <SlackConnect onClose={() => setConnecting(false)} />
+      ) : null}
+      {disconnecting ? (
         <Confirm
           action="Disconnect"
           detail="Its #channels and message links stop opening in Slack, and agents stop hearing its replies. To come back, connect it again with its token."
@@ -1743,7 +1745,7 @@ export function SlackSettings() {
           run={() => zero.disconnectSlack(disconnecting.id)}
           title={`Disconnect ${disconnecting.name}?`}
         />
-      )}
+      ) : null}
     </Frame>
   );
 }
@@ -1807,11 +1809,11 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
               value={token}
             />
           </label>
-          {error && (
+          {error ? (
             <p className="text-red text-sm" role="alert">
               {error}
             </p>
-          )}
+          ) : null}
           <div className="flex justify-end gap-2">
             <DialogClose className={button} disabled={busy} type="button">
               Cancel

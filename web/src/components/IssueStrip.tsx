@@ -69,7 +69,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
               opened={opened}
               toggle={toggle}
             />
-            {opened && (
+            {opened ? (
               <div className="border-stroke max-h-[calc(60vh-36px)] overflow-y-auto border-t">
                 <div
                   aria-hidden
@@ -99,7 +99,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
                   />
                 ))}
               </div>
-            )}
+            ) : null}
           </>
         )}
       </section>
@@ -249,22 +249,22 @@ function Row({
               lines={1}
               text={issue.text}
             />
-            {issue.needs && (
+            {issue.needs ? (
               <span className="min-w-0 flex-1 truncate font-medium md:hidden">
                 {issue.needs}
               </span>
-            )}
-            {issue.pr && (
+            ) : null}
+            {issue.pr ? (
               <span className="max-md:hidden">
                 <Pr url={issue.pr} />
               </span>
-            )}
-            {issue.needs && (
+            ) : null}
+            {issue.needs ? (
               <span className="flex max-w-[220px] min-w-0 items-baseline gap-1.5 max-md:hidden">
                 <span className="text-muted shrink-0">Needs you</span>
                 <span className="truncate font-medium">{issue.needs}</span>
               </span>
-            )}
+            ) : null}
             {fields.map((f) => (
               <span
                 className="shrink-0 max-md:hidden"
@@ -285,11 +285,11 @@ function Row({
               lines={3}
               text={issue.text}
             >
-              {issue.needs && (
+              {issue.needs ? (
                 <span className="block font-medium md:hidden">
                   Needs you: {issue.needs}
                 </span>
-              )}
+              ) : null}
             </Words>
             <span className="line-clamp-3 font-medium max-md:hidden">
               {issue.needs || <None />}
@@ -305,7 +305,7 @@ function Row({
           {age(issue.since, now)}
         </span>
       </div>
-      {open && <Steps issue={issue} solo={solo} />}
+      {open ? <Steps issue={issue} solo={solo} /> : null}
     </div>
   );
 }
@@ -368,6 +368,7 @@ const None = () => <span className="text-faint">–</span>;
 // Its pull request as repo#number: a link in properties, medium on a dashed underline.
 function Pr({ url }: { url: string }) {
   const [, repo, number] = url.match(PULL) ?? [];
+  const label = repo ? `${repo}#${number}` : url;
   return (
     <Anchor
       className="decoration-muted shrink-0 truncate font-medium underline decoration-dashed underline-offset-[3px]"
@@ -375,7 +376,7 @@ function Pr({ url }: { url: string }) {
       onClick={(e) => e.stopPropagation()}
       title={url}
     >
-      {repo ? `${repo}#${number}` : url}
+      {label}
     </Anchor>
   );
 }

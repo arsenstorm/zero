@@ -287,10 +287,10 @@ function Allow({
           </h2>
           {pager}
         </div>
-        {reason && <Why text={reason} />}
+        {reason ? <Why text={reason} /> : null}
       </div>
       <div className="flex min-h-0 flex-col gap-2 empty:hidden">
-        {approval.command && <Folded text={approval.command} />}
+        {approval.command ? <Folded text={approval.command} /> : null}
         <ApprovalChanges changes={approval.changes} cwd={approval.cwd} />
       </div>
       <ol className="flex shrink-0 flex-col gap-1.5 pointer-coarse:gap-2">
@@ -308,11 +308,11 @@ function Allow({
           </li>
         ))}
       </ol>
-      {error && (
+      {error ? (
         <p className="text-red shrink-0 text-sm" role="alert">
           {error}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -358,14 +358,14 @@ function Folded({ title, text }: { title?: string; text: string }) {
   useLayoutEffect(measure, [text, all]);
   return (
     <div className="border-stroke bg-sunk flex min-h-0 flex-col gap-1.5 rounded-xl border py-2.5">
-      {title && (
+      {title ? (
         <p
           className="shrink-0 truncate px-3 text-[13px] font-medium"
           title={title}
         >
           {title}
         </p>
-      )}
+      ) : null}
       <pre
         className="min-h-0 overflow-auto overscroll-contain px-3 font-mono text-[13px] leading-relaxed whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
         data-more={more || undefined}
@@ -503,7 +503,7 @@ export function One({
 
   const state = (
     <>
-      {live && <RunPill ask={ask} />}
+      {live ? <RunPill ask={ask} /> : null}
       {left !== null && (
         <span
           className="text-muted w-[86px] shrink-0 pt-0.5 text-right text-[13px] tabular-nums"
@@ -572,7 +572,7 @@ export function One({
               {pager}
             </span>
           </div>
-          {body && <Why text={body} />}
+          {body ? <Why text={body} /> : null}
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -582,25 +582,26 @@ export function One({
             </h2>
             {state}
           </div>
-          {task && <p className="text-muted truncate text-sm">{task}</p>}
+          {task ? <p className="text-muted truncate text-sm">{task}</p> : null}
           {about}
-          {body && (
+          {body ? (
             <p className="text-muted text-sm leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap">
               <Linked text={body} />
             </p>
-          )}
+          ) : null}
         </div>
       )}
       {live ? (
         <Run ask={ask} docked={docked} />
       ) : (
         <>
-          {ask.command &&
-            (ask.kind === "run" ? (
+          {ask.command ? (
+            ask.kind === "run" ? (
               <Whole docked={docked} text={ask.command} />
             ) : (
               <Folded text={ask.command} />
-            ))}
+            )
+          ) : null}
           {!docked && ask.kind === "run" && ask.terms && (
             <p className="bg-well flex items-start gap-3 rounded-xl px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
               <span
@@ -612,7 +613,7 @@ export function One({
               {ask.terms}
             </p>
           )}
-          {ask.output && <Folded text={ask.output} title="Output" />}
+          {ask.output ? <Folded text={ask.output} title="Output" /> : null}
         </>
       )}
       {ask.state === "waiting" ? (
@@ -719,11 +720,11 @@ export function One({
           </p>
         )
       ) : null}
-      {error && (
+      {error ? (
         <p className="text-red text-sm" role="alert">
           {error}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -753,7 +754,7 @@ function Why({ text }: { text: string }) {
       >
         <Linked text={text} />
       </p>
-      {(cut || all) && (
+      {cut || all ? (
         <button
           aria-expanded={all}
           className="text-muted hover:text-ink relative shrink-0 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2"
@@ -762,7 +763,7 @@ function Why({ text }: { text: string }) {
         >
           {all ? "Less" : "More"}
         </button>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -869,14 +870,14 @@ function Stop({ ask, quiet }: { ask: Ask; quiet?: boolean }) {
   }
   return (
     <>
-      {error && (
+      {error ? (
         <p
           className={`text-red text-[13px] ${quiet ? "shrink-0" : "-mt-2"}`}
           role="alert"
         >
           Zero couldn't stop it: {error}
         </p>
-      )}
+      ) : null}
       <button
         // aria-disabled, not disabled: a disabled button drops the focus.
         aria-disabled={stopping || undefined}
@@ -923,7 +924,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
         chosen ? "bg-knob text-on-knob" : "bg-key text-ink"
       }`}
     >
-      {chosen ? <Icon className="size-3" name="check" /> : number}
+      {chosen ? <Icon className="size-3" name="check" /> : String(number)}
     </span>
   );
 }
@@ -951,7 +952,7 @@ function Words({
       className="bg-selected flex items-center gap-3 rounded-xl py-1.5 pr-1.5 pl-3"
       onSubmit={submit}
     >
-      {number && <Key chosen={false} number={number} />}
+      {number ? <Key chosen={false} number={number} /> : null}
       <input
         aria-label={placeholder.replace(ELLIPSIS_END, "")}
         // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where

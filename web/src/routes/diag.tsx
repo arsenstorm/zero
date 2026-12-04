@@ -140,14 +140,14 @@ function Diag() {
           </div>
           {Array.isArray(prf) && <Lines lines={prf} />}
         </section>
-        {last && (
+        {last ? (
           <details className="text-sm">
             <summary className="text-muted cursor-default">
               Last run's lines ({new Date(last.at).toLocaleTimeString()})
             </summary>
             <Lines lines={last.lines} />
           </details>
-        )}
+        ) : null}
       </div>
     </main>
   );

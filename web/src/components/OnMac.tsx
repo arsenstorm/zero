@@ -15,9 +15,9 @@ export function OnMac({
   return (
     <span className={`flex min-w-0 ${className}`}>
       <span className="min-w-0 truncate">{plain(name)}</span>
-      {mac && (
+      {mac ? (
         <span className={`shrink-0 whitespace-pre ${quiet}`}> · {mac}</span>
-      )}
+      ) : null}
     </span>
   );
 }

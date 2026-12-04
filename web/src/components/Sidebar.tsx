@@ -213,9 +213,9 @@ export function Sidebar() {
       title={state ? `${label} · ${state}` : undefined}
     >
       <span className="max-w-[calc(100%-18px)] shrink-0 truncate">{label}</span>
-      {state && (
+      {state ? (
         <span className="text-muted min-w-0 truncate font-normal">{state}</span>
-      )}
+      ) : null}
       <Icon
         className={`text-muted icons:hidden ml-auto size-3 shrink-0 transition-transform duration-150 ${folded.has(key) ? "-rotate-90" : ""}`}
         name="chevron-down"
@@ -552,13 +552,13 @@ export function Sidebar() {
                                 className="icons:hidden h-7 gap-1.5 pl-5 text-xs"
                                 render={<h3 />}
                               >
-                                {place.space?.glyph && (
+                                {place.space?.glyph ? (
                                   <WorkspaceGlyph
                                     className="size-3.5"
                                     fill="outline"
                                     glyph={place.space.glyph}
                                   />
-                                )}
+                                ) : null}
                                 {place.name}
                               </SidebarGroupLabel>
                               <SidebarMenu
@@ -614,7 +614,7 @@ export function Sidebar() {
           </Link>
         </div>
       </div>
-      {peek && peeked && (
+      {peek && peeked ? (
         <Suspense fallback={null}>
           <Peek
             onEnter={() => clearTimeout(timer.current)}
@@ -627,7 +627,7 @@ export function Sidebar() {
             top={peek.top}
           />
         </Suspense>
-      )}
+      ) : null}
     </Column>
   );
 }

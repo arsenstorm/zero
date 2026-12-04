@@ -60,7 +60,9 @@ export default function LeftRunning({
             >
               <div className="flex items-center gap-2">
                 <h3 className="truncate font-medium">{l.task}</h3>
-                {l.archived && <span className="text-muted">Archived</span>}
+                {l.archived ? (
+                  <span className="text-muted">Archived</span>
+                ) : null}
                 <button
                   className={`${textAction} ml-auto shrink-0`}
                   onClick={() => stop(session)}
@@ -82,11 +84,11 @@ export default function LeftRunning({
             </section>
           ))}
         </div>
-        {failed && (
+        {failed ? (
           <p className="text-red text-sm" role="alert">
             Zero couldn't stop it: {failed}
           </p>
-        )}
+        ) : null}
         <div className="flex justify-end">
           <DialogClose className={primary} ref={done}>
             Done

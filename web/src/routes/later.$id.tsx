@@ -141,7 +141,7 @@ function Item({ id }: { id: string }) {
                       {done && !shown.resume && (
                         <span className={pill}>Done</span>
                       )}
-                      {waiting && <span className={pill}>Task</span>}
+                      {waiting ? <span className={pill}>Task</span> : null}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

@@ -42,7 +42,7 @@ export function PermissionsPick({
             : "What the agent may do without asking"
         }
       >
-        {pending && <Next />}
+        {pending ? <Next /> : null}
         <Icon
           className="size-3.5"
           name={value === "auto" ? "wand-sparkle" : "bolt-lightning"}

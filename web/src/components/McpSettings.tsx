@@ -150,7 +150,7 @@ export function McpSettings() {
                       <Icon name="pen" />
                       Edit
                     </DropdownMenuItem>
-                    {s.command && s.enabled && (
+                    {s.command && s.enabled ? (
                       <DropdownMenuItem
                         onClick={() =>
                           run("reload it", zero.reloadMcpServer(s.id))
@@ -160,14 +160,14 @@ export function McpSettings() {
                         <Icon name="arrow-rotate-clockwise" />
                         Reload in running tasks
                       </DropdownMenuItem>
-                    )}
+                    ) : null}
                     {/* Only where Zero knows of a sign-in: started on a server that has none, it would wait for one for good. */}
-                    {(s.signedIn || needs) && (
+                    {s.signedIn || needs ? (
                       <DropdownMenuItem onClick={() => signIn(s)}>
                         <Icon name="key" />
                         {s.signedIn ? "Reauthenticate" : "Sign in"}
                       </DropdownMenuItem>
-                    )}
+                    ) : null}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => setDeleting(s)}>
                       <Icon name="trash" />
@@ -196,7 +196,7 @@ export function McpSettings() {
                             >
                               {where(s)}
                             </span>
-                            {needs && (
+                            {needs ? (
                               <span
                                 className="bg-orange/12 text-orange shrink-0 rounded-full px-2 py-px text-xs font-medium"
                                 title={
@@ -207,11 +207,11 @@ export function McpSettings() {
                               >
                                 Sign-in required
                               </span>
-                            )}
+                            ) : null}
                           </span>
                         </span>
                       </div>
-                      {needs && (
+                      {needs ? (
                         <button
                           className={`${ghost} max-md:hidden`}
                           onClick={() => signIn(s)}
@@ -219,7 +219,7 @@ export function McpSettings() {
                         >
                           Sign in
                         </button>
-                      )}
+                      ) : null}
                       <Switch
                         label={`${s.name} on`}
                         on={s.enabled}
@@ -251,7 +251,7 @@ export function McpSettings() {
           )}
         </Skeleton>
       )}
-      {editing && (
+      {editing ? (
         <EditServer
           finalFocus={add}
           kept={editing}
@@ -261,8 +261,8 @@ export function McpSettings() {
           }}
           saved={() => zero.loadMcpServers().catch(() => undefined)}
         />
-      )}
-      {signing && (
+      ) : null}
+      {signing ? (
         <SignIn
           {...signing}
           onClose={() => {
@@ -271,8 +271,8 @@ export function McpSettings() {
           }}
           relayed={relayed}
         />
-      )}
-      {deleting && (
+      ) : null}
+      {deleting ? (
         <Confirm
           action="Delete"
           detail="Agents get it no more, from each task's next start."
@@ -287,7 +287,7 @@ export function McpSettings() {
           }}
           title={`Delete ${deleting.name}?`}
         />
-      )}
+      ) : null}
     </Frame>
   );
 }
@@ -476,11 +476,11 @@ function EditServer({
             </div>
           </fieldset>
         </div>
-        {error && (
+        {error ? (
           <p className="text-red text-sm" role="alert">
             {error}
           </p>
-        )}
+        ) : null}
         <div className="flex shrink-0 justify-end gap-2">
           <button
             className={button}

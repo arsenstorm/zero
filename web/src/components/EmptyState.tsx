@@ -74,15 +74,15 @@ export function EmptyState({
       : "";
   return (
     <div className={`flex flex-col ${shape} ${className}`}>
-      {ghost && (fill ? pages : rows)}
+      {ghost ? (fill ? pages : rows) : null}
       <div className="flex flex-col items-center gap-3 text-center">
         <div className="flex flex-col items-center gap-0.5">
           <h2 className="text-[15px] font-medium md:text-sm">{title}</h2>
-          {detail && (
+          {detail ? (
             <p className="text-muted max-w-[320px] text-[13px] text-pretty">
               {detail}
             </p>
-          )}
+          ) : null}
         </div>
         {children}
       </div>

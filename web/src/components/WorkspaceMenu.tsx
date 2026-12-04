@@ -61,14 +61,14 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
   };
   const dialogs = (
     <>
-      {editing && (
+      {editing ? (
         <EditWorkspace
           onClose={() => setEditing(null)}
           save={(w) => run("save it", zero.saveWorkspace(w))}
           workspace={editing}
         />
-      )}
-      {deleting && (
+      ) : null}
+      {deleting ? (
         <Confirm
           action="Delete"
           detail="Its tasks are Zero's again."
@@ -79,7 +79,7 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
           }}
           title={`Delete ${deleting.name}?`}
         />
-      )}
+      ) : null}
     </>
   );
   return { items, edit: setEditing, dialogs };

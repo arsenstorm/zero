@@ -273,7 +273,7 @@ export function PadsPage({
               </button>
             </div>
           </div>
-          {problem && (
+          {problem ? (
             <p
               className="bg-well text-red flex items-start gap-2 rounded-lg px-3 py-2 text-[13px]"
               role="alert"
@@ -288,7 +288,7 @@ export function PadsPage({
                 <Icon className="size-3" name="xmark" />
               </button>
             </p>
-          )}
+          ) : null}
           {bare ? (
             <EmptyState
               detail="Notes you and your agents share: copy a pad's link to hand it to one."
@@ -388,24 +388,24 @@ export function PadsPage({
                 Trash
                 <span className="tabular-nums">{trash.length}</span>
               </button>
-              {trashOpen && (
+              {trashOpen ? (
                 <ul aria-label="Trash" className={look.list}>
                   {trash.map((p) => (
                     <Trashed key={p.id} look={look} pad={p} />
                   ))}
                 </ul>
-              )}
+              ) : null}
             </section>
           )}
         </div>
       </div>
-      {naming && (
+      {naming ? (
         <NewFolder
           made={open}
           onClose={() => setNaming(false)}
           parent={folder}
         />
-      )}
+      ) : null}
     </Problem.Provider>
   );
 }
@@ -682,7 +682,7 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
           items={items}
           label={name}
         />
-        {purging && (
+        {purging ? (
           <Confirm
             action="Delete"
             detail="It can't be put back."
@@ -697,7 +697,7 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
             }}
             title={`Delete “${name}” forever?`}
           />
-        )}
+        ) : null}
       </li>
     </RowMenu>
   );

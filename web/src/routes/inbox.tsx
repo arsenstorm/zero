@@ -291,7 +291,7 @@ function Table({
       aria-label={label}
       className="border-stroke mt-6 overflow-hidden rounded-2xl border max-md:mt-0 md:-mx-4"
     >
-      {header && (
+      {header ? (
         <div
           aria-hidden
           className={`border-stroke text-muted grid h-[29px] items-center gap-4 border-b px-4 text-[13px] max-md:hidden md:text-xs ${columns}`}
@@ -300,7 +300,7 @@ function Table({
           <span>Agent</span>
           <span>When</span>
         </div>
-      )}
+      ) : null}
       <ul className="divide-stroke divide-y">{children}</ul>
     </section>
   );

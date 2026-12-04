@@ -268,7 +268,7 @@ export function TaskItems({
           </DropdownMenuSub>
         )
       )}
-      {movable && (
+      {movable ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Icon name="folder" />
@@ -305,7 +305,7 @@ export function TaskItems({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuSub>
-      )}
+      ) : null}
       {others && (
         <DropdownMenuItem onClick={() => ask({ kind: "pair" })}>
           <Icon name="link" />
@@ -396,18 +396,18 @@ export function TaskItems({
             <Icon name="file-content" />
             Copy conversation as Markdown
           </DropdownMenuItem>
-          {ticket && (
+          {ticket ? (
             <DropdownMenuItem onClick={() => copy(ticket)}>
               <Icon name="ticket" />
               Copy ticket
             </DropdownMenuItem>
-          )}
-          {branch && (
+          ) : null}
+          {branch ? (
             <DropdownMenuItem onClick={() => copy(branch)}>
               <Icon name="code-branch" />
               Copy branch name
             </DropdownMenuItem>
-          )}
+          ) : null}
           <DropdownMenuItem
             onClick={() =>
               copyLater(
@@ -448,12 +448,12 @@ export function TaskItems({
                 {t.name}
               </DropdownMenuItem>
             ))}
-            {path && (
+            {path ? (
               <DropdownMenuItem onClick={() => copy(path)}>
                 <Icon name="copy" />
                 Copy path
               </DropdownMenuItem>
-            )}
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenuSub>
       )}
@@ -697,7 +697,7 @@ export function TaskDialogs({
               </ul>
             </div>
           )}
-          {error && (
+          {error ? (
             <p className="text-red text-sm" role="alert">
               Zero couldn't{" "}
               {kind === "move"
@@ -707,7 +707,7 @@ export function TaskDialogs({
                   : "archive it"}
               : {error}
             </p>
-          )}
+          ) : null}
           <div className="flex justify-end gap-2">
             <DialogClose className={button} disabled={busy} ref={cancel}>
               Cancel
@@ -816,11 +816,11 @@ function PairDialog({
             </button>
           ))}
         </div>
-        {error && (
+        {error ? (
           <p className="text-red text-sm" role="alert">
             Zero couldn't introduce them: {error}
           </p>
-        )}
+        ) : null}
         <div className="flex justify-end gap-2">
           <DialogClose className={button} disabled={busy}>
             Cancel

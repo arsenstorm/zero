@@ -221,11 +221,11 @@ function PasteLink({ cant }: { cant: boolean }) {
           Pair
         </button>
       </div>
-      {wrong && (
+      {wrong ? (
         <p className="text-red text-sm" role="alert">
           That isn't a pair link: it starts with zero://pair?
         </p>
-      )}
+      ) : null}
     </form>
   );
 }
@@ -318,7 +318,7 @@ function WithCode() {
         {/* Below the button: they come a moment after the page. Their room is kept from the first paint (two lines
             and two commands), as the form is centred: nothing above them moves when they come. */}
         <div className="text-muted flex min-h-[150px] flex-col gap-2 text-sm">
-          {again && (
+          {again ? (
             <>
               <p className="text-pretty">
                 No code, or it expired? Restart Zero:
@@ -336,7 +336,7 @@ function WithCode() {
                 <p>Then type the new code it prints.</p>
               )}
             </>
-          )}
+          ) : null}
         </div>
       </form>
     </main>

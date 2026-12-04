@@ -225,12 +225,12 @@ function useLaterMenu(
           Start a task from this
         </DropdownMenuItem>
       )}
-      {item.suggested && (
+      {item.suggested ? (
         <DropdownMenuItem onClick={edit("keep it", { keep: true })}>
           <Icon name="bookmark" />
           Keep
         </DropdownMenuItem>
-      )}
+      ) : null}
       {!(waiting || item.suggested) && (
         <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}>
           <Icon name="circle-check" />

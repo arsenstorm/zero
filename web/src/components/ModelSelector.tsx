@@ -192,7 +192,9 @@ export function ModelSelector({
         </span>
       )}
       {/* Kept for the next turn: the Mac's clock after the words. */}
-      {pending && <Icon className="text-muted size-[11px]!" name="clock" />}
+      {pending ? (
+        <Icon className="text-muted size-[11px]!" name="clock" />
+      ) : null}
       <Icon
         className="size-3.5 max-md:in-data-picks:hidden"
         name="chevron-down"

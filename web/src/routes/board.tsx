@@ -54,7 +54,7 @@ function Board() {
             </Skeleton>
           )}
           {/* No tasks at all: the table's shape, empty, where it would be. */}
-          {empty && (
+          {empty ? (
             <EmptyState
               detail="Each task is an agent at work on one thing you asked."
               title="No tasks yet"
@@ -63,7 +63,7 @@ function Board() {
                 New task
               </Link>
             </EmptyState>
-          )}
+          ) : null}
           {offline.length > 0 && (
             <Table
               head={!running.length}
@@ -150,11 +150,11 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
                 </span>
               ) : null}
             </span>
-            {places && (
+            {places ? (
               <span className="text-muted truncate text-[12px]">
                 {placeLine(row) || " "}
               </span>
-            )}
+            ) : null}
           </span>
           <span className="flex" title={needs ?? undefined}>
             <StatePill state={state} />

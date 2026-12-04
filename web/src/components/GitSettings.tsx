@@ -64,7 +64,7 @@ export function GitSection({
           onChange={(enabled) => save({ enabled })}
         />
       </Row>
-      {git.enabled && (
+      {git.enabled ? (
         <Row
           detail={
             git.email
@@ -81,8 +81,8 @@ export function GitSection({
             {git.login ? "Change" : "Choose"}
           </button>
         </Row>
-      )}
-      {git.enabled && (
+      ) : null}
+      {git.enabled ? (
         <Row
           detail={
             key
@@ -104,14 +104,14 @@ export function GitSection({
             </span>
           )}
         </Row>
-      )}
-      {choosing && (
+      ) : null}
+      {choosing ? (
         <Account
           kept={git.login}
           onClose={() => setChoosing(false)}
           use={use}
         />
-      )}
+      ) : null}
     </Section>
   );
 }

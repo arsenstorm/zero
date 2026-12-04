@@ -196,7 +196,7 @@ export default function RewindBar({
           <span className="text-faint">Looking at what changed</span>
         )}
       </p>
-      {listed && (
+      {listed ? (
         <ul
           aria-label="Files that go back"
           className="border-line max-h-[182px] overflow-y-auto border-y"
@@ -218,7 +218,7 @@ export default function RewindBar({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
       <div
         className={`flex flex-wrap items-center gap-2 px-2 pb-2 ${listed ? "pt-2" : ""}`}
       >

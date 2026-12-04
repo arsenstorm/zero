@@ -404,7 +404,7 @@ function TaskPage() {
           lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
           title={title}
         >
-          {state && <StateIcon state={state} />}
+          {state ? <StateIcon state={state} /> : null}
         </PhoneBar>
         <TopBar
           crumbs={crumbs}
@@ -532,7 +532,7 @@ function TaskPage() {
                   working={busy}
                 />
               )}
-              {undoable && (
+              {undoable ? (
                 <div
                   className="relative"
                   onBlur={() => setHolding(false)}
@@ -547,7 +547,7 @@ function TaskPage() {
                     text="Rewound"
                   />
                 </div>
-              )}
+              ) : null}
               {conversation?.terminal ? (
                 <InTerminal conversation={conversation} machine={macName} />
               ) : (
@@ -611,14 +611,14 @@ function TaskPage() {
                   )}
                 </Composer>
               )}
-              {asking && (
+              {asking ? (
                 <Suspense>
                   <ResumeDialog
                     choose={asking}
                     focus={() => composer.current?.focus()}
                   />
                 </Suspense>
-              )}
+              ) : null}
             </div>
           </div>
         )}

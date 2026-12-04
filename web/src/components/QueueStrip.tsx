@@ -55,7 +55,7 @@ export function QueueStrip({
           name={paused ? "circle-pause" : held ? "media-stop" : "clock"}
         />
         <h2>{title}</h2>
-        {action && (
+        {action ? (
           <button
             className="text-ink hover:bg-hover relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 transition-colors duration-150 md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
             onClick={action.run}
@@ -64,7 +64,7 @@ export function QueueStrip({
           >
             {action.name}
           </button>
-        )}
+        ) : null}
       </div>
       {queued.length > 0 && (
         <ul className="bg-raised overflow-hidden rounded-t-2xl pb-3">

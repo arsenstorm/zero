@@ -152,20 +152,20 @@ export function LoopsPage() {
           </Skeleton>
         ) : null}
       </div>
-      {naming && (
+      {naming ? (
         <NewLoop
           loops={all ?? []}
           made={(name) => navigate({ to: "/loops/$name", params: { name } })}
           onClose={() => setNaming(false)}
         />
-      )}
-      {deleting && (
+      ) : null}
+      {deleting ? (
         <DeleteLoop
           gone={() => undefined}
           name={deleting}
           onClose={() => setDeleting(null)}
         />
-      )}
+      ) : null}
     </div>
   );
 }

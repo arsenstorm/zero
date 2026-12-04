@@ -186,7 +186,9 @@ function Listed({
             <span className="flex-1 text-left">Suggested by agents</span>
             <span className="tabular-nums">{suggested.length}</span>
           </button>
-          {unfolded && <Items items={suggested} label="Suggested by agents" />}
+          {unfolded ? (
+            <Items items={suggested} label="Suggested by agents" />
+          ) : null}
         </section>
       )}
     </div>

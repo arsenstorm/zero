@@ -85,11 +85,11 @@ function Part({
       className="flex scroll-mt-6 flex-col gap-4"
       id={id}
     >
-      {title && (
+      {title ? (
         <h2 className={partTitle} id={`${id}-title`}>
           {title}
         </h2>
-      )}
+      ) : null}
       {children}
     </section>
   );

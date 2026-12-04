@@ -545,9 +545,9 @@ export function Composer({
                   />
                 </span>
               )}
-              {a.error && (
+              {a.error ? (
                 <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
-              )}
+              ) : null}
               <button
                 aria-label={`Remove ${a.file.name}`}
                 className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
@@ -641,16 +641,16 @@ export function Composer({
         rows={1}
         value={text}
       />
-      {problem && (
+      {problem ? (
         <p className="text-red -mt-2 text-sm" role="alert">
           {problem}
         </p>
-      )}
-      {offline && text && (
+      ) : null}
+      {offline && text ? (
         <p className="text-faint -mt-2 text-sm" role="status">
           {offline}
         </p>
-      )}
+      ) : null}
       <div className="flex items-center gap-1.5">
         {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
         <div
@@ -686,7 +686,7 @@ export function Composer({
               </Suspense>
             </PopoverContent>
           </Popover>
-          {upload && (
+          {upload ? (
             <input
               accept={FILES ? undefined : "image/*,video/*"}
               hidden
@@ -698,7 +698,7 @@ export function Composer({
               ref={picker}
               type="file"
             />
-          )}
+          ) : null}
           {children}
         </div>
         {onStop && !text.trim() && !shown.length ? (
@@ -744,7 +744,7 @@ export function Composer({
           </Tooltip>
         )}
       </div>
-      {suggesting && (
+      {suggesting ? (
         <Suggestions
           hover={setSelected}
           id={listId}
@@ -753,7 +753,7 @@ export function Composer({
           pick={pick}
           selected={at}
         />
-      )}
+      ) : null}
       {dropping > 0 && (
         <span className="bg-composer/90 text-blue ring-blue dark:text-ink dark:ring-ink pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] text-[13px] font-medium ring-[1.5px] ring-inset">
           Drop to attach

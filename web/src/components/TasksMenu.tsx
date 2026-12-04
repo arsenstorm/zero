@@ -132,15 +132,15 @@ export function TasksMenu({
           </div>
         </DialogContent>
       </Dialog>
-      {archive && (
+      {archive ? (
         <Suspense fallback={null}>
           <ArchivedDialog
             finalFocus={trigger}
             onClose={() => setArchive(false)}
           />
         </Suspense>
-      )}
-      {showing && (
+      ) : null}
+      {showing ? (
         <Suspense fallback={null}>
           <LeftRunning
             finalFocus={trigger}
@@ -148,7 +148,7 @@ export function TasksMenu({
             tasks={settled}
           />
         </Suspense>
-      )}
+      ) : null}
     </>
   );
 }

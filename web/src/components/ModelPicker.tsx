@@ -155,11 +155,11 @@ export function Picker({
                           <span className="min-w-0 flex-1 truncate">
                             {row.name}
                           </span>
-                          {row.model?.provider && (
+                          {row.model?.provider ? (
                             <span className="text-muted shrink-0 text-[12px]">
                               {row.model.provider}
                             </span>
-                          )}
+                          ) : null}
                           <Combobox.ItemIndicator className="text-menu-icon ml-2 shrink-0">
                             <Icon className="size-4" name="check" />
                           </Combobox.ItemIndicator>
@@ -252,21 +252,21 @@ function Details({
       <p className="text-muted flex items-center gap-1.5 text-[12px]">
         <Mark className="size-3" provider={row.provider} />
         {providerName[row.provider] ?? row.provider}
-        {row.model?.provider && (
+        {row.model?.provider ? (
           <>
             <span aria-hidden>·</span>
             {row.model.provider}
           </>
-        )}
+        ) : null}
       </p>
-      {row.model?.detail && (
+      {row.model?.detail ? (
         <p className="text-menu-text mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-pretty">
           {row.model.detail}
         </p>
-      )}
-      {row.model?.context && (
+      ) : null}
+      {row.model?.context ? (
         <p className="text-muted text-[12px]">{row.model.context}</p>
-      )}
+      ) : null}
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <div className={`${line} mx-[-16px] mt-3`} />
       )}
@@ -323,7 +323,7 @@ function Details({
           </div>
         </div>
       )}
-      {showAccounts && (
+      {showAccounts ? (
         <div className="mt-2.5 flex flex-col gap-1">
           <span aria-hidden className="text-menu-text text-[13px]">
             Account
@@ -353,9 +353,9 @@ function Details({
               >
                 <span className="min-w-0 flex-1 truncate">
                   {a.label}
-                  {a.plan && (
+                  {a.plan ? (
                     <span className="text-muted capitalize"> · {a.plan}</span>
-                  )}
+                  ) : null}
                 </span>
                 {a.id === signin && (
                   <Icon className="text-menu-icon size-3.5" name="check" />
@@ -364,7 +364,7 @@ function Details({
             ))}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

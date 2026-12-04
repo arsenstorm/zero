@@ -156,7 +156,7 @@ export default function FilesPanel({
         </button>
       </div>
 
-      {showing && (
+      {showing ? (
         <button
           className="border-line text-muted hover:text-ink flex h-9 shrink-0 items-center gap-1 border-b px-3 text-left text-[13px] pointer-coarse:h-11"
           onClick={() => {
@@ -169,7 +169,7 @@ export default function FilesPanel({
             {tab === "changes" ? "All changes" : "All files"}
           </span>
         </button>
-      )}
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
         {problem ? (
@@ -204,7 +204,7 @@ export default function FilesPanel({
           )
         ) : (
           <>
-            {showing && (
+            {showing ? (
               <Guarded key={showing} path={showing}>
                 <FileView
                   fresh={fresh}
@@ -217,7 +217,7 @@ export default function FilesPanel({
                   session={session}
                 />
               </Guarded>
-            )}
+            ) : null}
             {/* Kept while a file is open, so going back finds the folders as they were left. */}
             <div hidden={!!showing}>
               <Tree
@@ -230,7 +230,7 @@ export default function FilesPanel({
         )}
       </div>
 
-      {selection && (
+      {selection ? (
         <div className="border-line flex shrink-0 justify-end border-t p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
           <button
             className="bg-knob text-on-knob relative h-9 rounded-full px-4 text-[13px] font-medium after:absolute after:inset-x-0 after:-inset-y-1 md:after:hidden"
@@ -243,7 +243,7 @@ export default function FilesPanel({
             to the task
           </button>
         </div>
-      )}
+      ) : null}
     </aside>
   );
 }
@@ -331,11 +331,11 @@ function ChangeList({
           </li>
         );
       })}
-      {changes.more && (
+      {changes.more ? (
         <li className="text-faint px-3 py-2 text-[13px]">
           Zero lists the first 2000 changed files.
         </li>
-      )}
+      ) : null}
     </ul>
   );
 }
@@ -584,7 +584,7 @@ function Tree({
               name={dir ? "chevron-right" : "code"}
             />
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-            {entry.status && <Mark status={entry.status} />}
+            {entry.status ? <Mark status={entry.status} /> : null}
           </button>
           {dir && expanded.has(full) && <ul>{rows(full, depth + 1)}</ul>}
         </li>

@@ -55,11 +55,11 @@ export function NameDialog({
             placeholder={placeholder}
             value={name}
           />
-          {error && (
+          {error ? (
             <p className="text-red text-sm" role="alert">
               {error}
             </p>
-          )}
+          ) : null}
           <div className="flex justify-end gap-2">
             <DialogClose className={button} type="button">
               Cancel

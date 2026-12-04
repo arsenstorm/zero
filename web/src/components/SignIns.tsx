@@ -167,14 +167,14 @@ export function Accounts() {
           Add account
         </button>
       </div>
-      {adding && (
+      {adding ? (
         <AddCard finalFocus={opener} onClose={() => setAdding(false)} />
-      )}
-      {error && (
+      ) : null}
+      {error ? (
         <p className="text-red text-sm" role="alert">
           {error}
         </p>
-      )}
+      ) : null}
       {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
       <Skeleton
         data={accounts ?? (error ? accountsOf(null) : null)}
@@ -235,7 +235,7 @@ export function Accounts() {
         )}
       </Skeleton>
 
-      {removing && (
+      {removing ? (
         <RemoveAccount
           finalFocus={opener}
           onClose={() => setRemoving(null)}
@@ -245,15 +245,15 @@ export function Accounts() {
           }}
           signin={removing}
         />
-      )}
-      {renaming && (
+      ) : null}
+      {renaming ? (
         <RenameAccount
           finalFocus={opener}
           onClose={() => setRenaming(null)}
           run={said("rename it")}
           signin={renaming}
         />
-      )}
+      ) : null}
     </>
   );
 }
@@ -298,7 +298,7 @@ export function Sheet({
         finalFocus={finalFocus}
       >
         <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
-          {mark && <Mark className="size-4" provider={mark} />}
+          {mark ? <Mark className="size-4" provider={mark} /> : null}
           <DialogTitle className="min-w-0 flex-1 truncate text-sm">
             {title}
           </DialogTitle>
@@ -387,7 +387,7 @@ function AddCard({
           </div>
           {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
           <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
-            {keyed[agent] && (
+            {keyed[agent] ? (
               <button
                 className={signIn[agent] ? button : primary}
                 disabled={relayed}
@@ -397,8 +397,8 @@ function AddCard({
               >
                 Use an API key
               </button>
-            )}
-            {signIn[agent] && (
+            ) : null}
+            {signIn[agent] ? (
               <button
                 className={primary}
                 onClick={() => setPicked({ cli: agent, way: signIn[agent]! })}
@@ -406,7 +406,7 @@ function AddCard({
               >
                 Sign in
               </button>
-            )}
+            ) : null}
           </div>
         </>
       )}
@@ -623,14 +623,14 @@ export function Models() {
           }}
         </Skeleton>
       )}
-      {adding && (
+      {adding ? (
         <AddModel
           added={added}
           finalFocus={opener}
           onClose={() => setAdding(false)}
         />
-      )}
-      {removing && (
+      ) : null}
+      {removing ? (
         <RemoveModel
           added={added ?? []}
           finalFocus={opener}
@@ -641,7 +641,7 @@ export function Models() {
           model={removing}
           onClose={() => setRemoving(null)}
         />
-      )}
+      ) : null}
     </>
   );
 }
@@ -693,11 +693,11 @@ function ModelRow({
           >
             {model.id}
           </span>
-          {note && (
+          {note ? (
             <span className="text-muted text-[13px] text-pretty md:text-xs">
               {note}
             </span>
-          )}
+          ) : null}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -816,11 +816,11 @@ function AddModel({
               value={name}
             />
           </label>
-          {error && (
+          {error ? (
             <p className="text-red text-sm" role="alert">
               {error}
             </p>
-          )}
+          ) : null}
         </div>
         <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
           <button
@@ -956,16 +956,16 @@ function FormDialog({
             <DialogTitle className="line-clamp-2 wrap-anywhere">
               {title}
             </DialogTitle>
-            {description && (
+            {description ? (
               <DialogDescription>{description}</DialogDescription>
-            )}
+            ) : null}
           </div>
           {children}
-          {error && (
+          {error ? (
             <p className="text-red text-sm" role="alert">
               {error}
             </p>
-          )}
+          ) : null}
           <div className="flex justify-end gap-2">
             <DialogClose className={button} disabled={busy} type="button">
               Cancel
@@ -1219,7 +1219,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
           Starting {claude ? "Claude Code" : "Codex"}…
         </p>
       )}
-      {waiting && (
+      {waiting ? (
         <ol className="flex flex-col gap-4 text-sm">
           <li className="flex flex-col gap-1.5">
             <span className="text-muted">
@@ -1290,11 +1290,11 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                     Send
                   </button>
                 </div>
-                {refused && (
+                {refused ? (
                   <span className="text-red" role="alert">
                     {refused}
                   </span>
-                )}
+                ) : null}
                 {(sent || flow === "login") && (
                   <span
                     className="text-muted flex items-center gap-2"
@@ -1310,7 +1310,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
             </li>
           )}
         </ol>
-      )}
+      ) : null}
       <div className="flex justify-end gap-2">
         {done ? (
           <button autoFocus className={primary} onClick={onClose} type="button">
@@ -1326,7 +1326,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
                 Continue
               </button>
             )}
-            {failed && (
+            {failed ? (
               <button
                 className={primary}
                 onClick={() => {
@@ -1337,7 +1337,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
               >
                 Try again
               </button>
-            )}
+            ) : null}
           </>
         )}
       </div>
@@ -1391,7 +1391,7 @@ function KeyForm({
           Zero keeps it on its machine and never shows it again.
         </p>
       </div>
-      {provider && (
+      {provider ? (
         <div
           aria-label="Provider"
           className="flex flex-wrap gap-1.5"
@@ -1409,7 +1409,7 @@ function KeyForm({
             </button>
           ))}
         </div>
-      )}
+      ) : null}
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Name
         <input
@@ -1432,11 +1432,11 @@ function KeyForm({
           value={key}
         />
       </label>
-      {error && (
+      {error ? (
         <p className="text-red text-sm" role="alert">
           {error}
         </p>
-      )}
+      ) : null}
       <div className="flex justify-end gap-2">
         <button
           className={button}

@@ -157,9 +157,9 @@ export function StorageSettings() {
   };
   return (
     <Frame error={error} title="Storage">
-      {relayed && (
+      {relayed ? (
         <OnlyThere what="Clear these in Zero on the machine itself: they aren't cleared through the relay." />
-      )}
+      ) : null}
       <Skeleton
         data={data?.kinds.length ? data : undefined}
         label="Counting what Zero keeps"
@@ -196,14 +196,14 @@ export function StorageSettings() {
           </Section>
         )}
       </Skeleton>
-      {clearing && (
+      {clearing ? (
         <Confirm
           {...clearConfirm(clearing)}
           action="Clear"
           onClose={() => setClearing(null)}
           run={async () => clear(clearing)}
         />
-      )}
+      ) : null}
     </Frame>
   );
 }
@@ -290,9 +290,9 @@ export function WorktreesSettings() {
   );
   return (
     <Frame error={error} title="Worktrees">
-      {relayed && (
+      {relayed ? (
         <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />
-      )}
+      ) : null}
       <Skeleton
         data={shown}
         label="Finding the worktrees"
@@ -323,9 +323,9 @@ export function WorktreesSettings() {
                       >
                         {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
                         <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
-                          {w.dirty && (
+                          {w.dirty ? (
                             <span className={state}>Uncommitted</span>
-                          )}
+                          ) : null}
                           {!!w.unpushed && (
                             <span className={state}>{w.unpushed} unpushed</span>
                           )}
@@ -359,7 +359,7 @@ export function WorktreesSettings() {
           )
         }
       </Skeleton>
-      {removing && (
+      {removing ? (
         <Confirm
           {...removeConfirm(removing)}
           action="Remove"
@@ -374,7 +374,7 @@ export function WorktreesSettings() {
             );
           }}
         />
-      )}
+      ) : null}
     </Frame>
   );
 }

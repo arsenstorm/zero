@@ -776,12 +776,12 @@ export function Conversation({
               className="text-muted flex h-6 items-center justify-center gap-2 text-[12px]"
               ref={top}
             >
-              {loadingEarlier && (
+              {loadingEarlier ? (
                 <>
                   <Icon className="size-3 animate-spin" name="loader" />
                   Loading earlier…
                 </>
-              )}
+              ) : null}
             </div>
           ) : null}
           <Machine.Provider value={conversation.device}>
@@ -863,15 +863,15 @@ export function Conversation({
           {sending.map((s) => (
             <Bubble fresh images={s.images} key={s.id} text={s.text} />
           ))}
-          {starting && (
+          {starting ? (
             <Thinking
               text={`Starting ${providerName[conversation.provider] ?? "the agent"}…`}
             />
-          )}
+          ) : null}
           <Health conversation={conversation} />
         </div>
       </div>
-      {away && (
+      {away ? (
         // 12 px over what's docked under the page, as the Mac's WayDown: over a docked card's top (it keeps 46 px
         // above the composer while sunk) when one is there. Gone to a passage from an ask: the way back to it, said so.
         <button
@@ -904,9 +904,9 @@ export function Conversation({
             className={`rotate-180 ${back ? "size-3" : "size-3.5"}`}
             name="arrow-up"
           />
-          {back && "Back to the ask"}
+          {back ? "Back to the ask" : null}
         </button>
-      )}
+      ) : null}
       <ReplyChip scroller={scroller} />
       <MessageRail
         go={go}
@@ -1063,7 +1063,7 @@ function Quiet({
         <span className="shrink-0"> · nothing needed</span>
         <Chevron open={open} />
       </button>
-      {open && (
+      {open ? (
         <div className="mt-3.5 flex flex-col gap-3">
           {row.blocks.map((block) => (
             <BlockView
@@ -1074,7 +1074,7 @@ function Quiet({
             />
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1167,7 +1167,7 @@ function Health({ conversation: c }: { conversation: Held }) {
               Continue with {providerName[other] ?? other}
             </button>
           ))}
-          {stuck && (
+          {stuck ? (
             <button
               className={act}
               onClick={() => {
@@ -1180,10 +1180,10 @@ function Health({ conversation: c }: { conversation: Held }) {
             >
               Stop it
             </button>
-          )}
+          ) : null}
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error ? <p role="alert">{error}</p> : null}
     </Callout>
   );
 }
@@ -1421,8 +1421,8 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
     <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">
       <div className="flex min-w-0 items-start gap-2">
         <Icon className="size-3.5 shrink-0 translate-y-px" name={icon} />
-        {went && <span className="shrink-0">{went.says}</span>}
-        {named && (
+        {went ? <span className="shrink-0">{went.says}</span> : null}
+        {named ? (
           <Anchor
             className={`${hit} text-ink max-w-[360px] shrink-0 truncate font-medium max-md:max-w-[45%]`}
             href={`/t/${named.id}`}
@@ -1430,7 +1430,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
           >
             {named.name}
           </Anchor>
-        )}
+        ) : null}
         {!went && (
           <button
             aria-expanded={opens ? open : undefined}
@@ -1446,7 +1446,7 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                 {line}
               </span>
             )}
-            {opens && <Chevron className="mt-[3px]" open={open} />}
+            {opens ? <Chevron className="mt-[3px]" open={open} /> : null}
           </button>
         )}
       </div>
@@ -1461,8 +1461,8 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
             >
               <p className="flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0">{group.name}</span>
-                {group.title &&
-                  (group.url ? (
+                {group.title ? (
+                  group.url ? (
                     <Anchor
                       className={`${dashed} min-w-0 truncate`}
                       href={group.url}
@@ -1474,7 +1474,8 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                     <span className="text-ink min-w-0 truncate font-medium">
                       {group.title}
                     </span>
-                  ))}
+                  )
+                ) : null}
               </p>
               {group.events.map((event, n) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: events as zerod listed them.
@@ -1484,13 +1485,13 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                     <span className="line-clamp-2 min-w-0 wrap-anywhere">
                       {event.summary}
                     </span>
-                    {event.mine && (
+                    {event.mine ? (
                       <span className="text-muted shrink-0">
                         Possibly yours
                       </span>
-                    )}
+                    ) : null}
                     <span className="flex-1" />
-                    {event.url && (
+                    {event.url ? (
                       <Anchor
                         className={`${dashed} ${hit} shrink-0`}
                         href={event.url}
@@ -1498,13 +1499,13 @@ function GivenRow({ from: sender, text }: { from: string; text: string }) {
                       >
                         View
                       </Anchor>
-                    )}
+                    ) : null}
                   </p>
-                  {event.body && (
+                  {event.body ? (
                     <p className="line-clamp-6 pl-[13px] wrap-anywhere whitespace-pre-wrap">
                       {event.body}
                     </p>
-                  )}
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -1563,14 +1564,14 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
             {stamp(at)}
           </time>
         ) : null}
-        {output && (
+        {output ? (
           <Icon
             className={`size-4 shrink-0 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`}
             name="chevron-right"
           />
-        )}
+        ) : null}
       </button>
-      {open && output && (
+      {open && output ? (
         // Focusable, so a keyboard scrolls it too.
         <pre
           aria-label={notice.command ? "Output" : undefined}
@@ -1579,7 +1580,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
         >
           {output}
         </pre>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -1639,13 +1640,13 @@ function Bubble({
         {pictures?.length ? (
           <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div>
         ) : null}
-        {text && (
+        {text ? (
           // As an answer reads: links that open and code as code; each line of the user's own stays a line.
           <div className="prose-zero bg-bubble max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
             <Prose text={tokened(text)} />
           </div>
-        )}
-        {text && (
+        ) : null}
+        {text ? (
           // Its row, 11 px under the words: Rewind, Copy and More, then when it was sent; a fault only when one
           // happens (never got, or held a while behind a step). On a phone the fault takes a line of its own.
           <div className="mt-[3px] flex min-h-7 max-w-full flex-wrap items-center justify-end md:h-4 md:min-h-0 md:flex-nowrap">
@@ -1668,8 +1669,8 @@ function Bubble({
               <Delivered said={said} />
             ) : null}
           </div>
-        )}
-        {notAnswered && (
+        ) : null}
+        {notAnswered ? (
           <div
             className="mt-2 flex max-w-full flex-col items-end gap-0.5 text-right text-[12px] leading-4"
             role="alert"
@@ -1680,11 +1681,11 @@ function Bubble({
                 Not answered: {notAnswered.what}
               </span>
             </p>
-            {notAnswered.again && (
+            {notAnswered.again ? (
               <p className="text-muted">{notAnswered.again}</p>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
       </div>
     </MessageRowMenu>
   );
@@ -1712,7 +1713,7 @@ function Sent({
       dateTime={new Date(at).toISOString()}
     >
       {stamp(at)}
-      {dot && <span className="whitespace-pre max-md:hidden"> · </span>}
+      {dot ? <span className="whitespace-pre max-md:hidden"> · </span> : null}
     </time>
   );
 }
@@ -1747,7 +1748,7 @@ function Queued({
         <span className="whitespace-pre max-md:hidden"> · </span>
         {error ?? words}
       </span>
-      {waiting.command && (
+      {waiting.command ? (
         <button
           className={`${hit} hover:text-ink shrink-0 font-medium transition-colors duration-150`}
           onClick={() =>
@@ -1760,7 +1761,7 @@ function Queued({
         >
           Stop it
         </button>
-      )}
+      ) : null}
     </span>
   );
 }
@@ -1827,12 +1828,12 @@ function Picture({ path }: { path: string }) {
       className="border-stroke bg-selected text-muted flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border px-3 text-center text-[13px]"
       role="img"
     >
-      {failed && (
+      {failed ? (
         <>
           <Icon className="size-[18px]" name="image" />
           Zero can't show this image
         </>
-      )}
+      ) : null}
     </span>
   );
 }
@@ -1913,7 +1914,7 @@ function Table({
   };
   return (
     <div className="flex flex-col gap-2">
-      {title && <p className="pb-0.5 text-sm font-semibold">{title}</p>}
+      {title ? <p className="pb-0.5 text-sm font-semibold">{title}</p> : null}
       <div className="bg-raised -mx-4 overflow-x-auto rounded-xl p-0.5">
         <div className="min-w-fit">
           <div
@@ -2124,11 +2125,11 @@ function Work({
           <StepLine item={item} />
         </div>
       ))}
-      {latest && (
+      {latest ? (
         <div className="flex h-[22px] items-center">
           <OneLine item={latest} />
         </div>
-      )}
+      ) : null}
       {block.live && !open && !writing && worked && (
         <Thinking hidden={last?.status === "running"} />
       )}
@@ -2158,7 +2159,7 @@ function StepRow({
   return (
     <div className="group/step relative flex w-full min-w-0 items-start gap-2 text-left">
       {children}
-      {opens && (
+      {opens ? (
         <button
           aria-expanded={open}
           aria-label={open ? "Hide it" : "Show all of it"}
@@ -2175,7 +2176,7 @@ function StepRow({
             open={open}
           />
         </button>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -2210,20 +2211,20 @@ function ToolStep({ item }: { item: Item }) {
           words
         )}
       </StepRow>
-      {open && detail && (
+      {open && detail ? (
         <dl className="border-stroke bg-sunk flex flex-col gap-2.5 rounded-lg border px-3 py-2.5">
           {toolArgs(detail).map((arg) => (
             <div className="flex flex-col gap-[3px]" key={arg.key}>
-              {arg.key && (
+              {arg.key ? (
                 <dt className="text-faint text-xs font-medium">{arg.key}</dt>
-              )}
+              ) : null}
               <dd className="font-mono text-[11.5px] leading-[1.45] wrap-anywhere whitespace-pre-wrap">
                 {arg.value}
               </dd>
             </div>
           ))}
         </dl>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -2248,7 +2249,7 @@ function AdvisorStep({ item }: { item: Item }) {
         <span className="shrink-0 font-medium">Asked {advisor}</span>
         <span className="text-faint min-w-0 truncate">{detail}</span>
       </StepRow>
-      {open && detail && (
+      {open && detail ? (
         <div className="border-stroke bg-sunk flex flex-col gap-[3px] rounded-lg border px-3 py-2.5">
           <p className="text-faint text-xs font-medium">
             {name === "advisor-took"
@@ -2259,7 +2260,7 @@ function AdvisorStep({ item }: { item: Item }) {
             {detail}
           </p>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -2282,11 +2283,11 @@ function OneLine({ item }: { item: Item }) {
         status={item.status}
       />
       <span className={`min-w-0 truncate ${words.mono ? "font-mono" : ""}`}>
-        {words.strong && (
+        {words.strong ? (
           <span className="font-medium">
             {consulting ? `Asked ${advisor}` : words.strong}{" "}
           </span>
-        )}
+        ) : null}
         <span className={words.strong ? "text-faint" : ""}>{words.text}</span>
       </span>
     </p>
@@ -2332,9 +2333,9 @@ function Thought({
           open={open}
         />
       </button>
-      {open && (
+      {open ? (
         <p className="pl-[22px] wrap-anywhere whitespace-pre-wrap">{text}</p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -2482,20 +2483,20 @@ function CommandStep({ item }: { item: Item }) {
               <Icon className="size-3.5" name={did[named.did]} />
             </span>
             <span className="shrink-0">{named.words}</span>
-            {named.detail && (
+            {named.detail ? (
               <span className="text-faint min-w-0 truncate">
                 {named.detail}
               </span>
-            )}
+            ) : null}
           </>
         ) : (
           <>
             <Mark status={item.status} />
-            {description && (
+            {description ? (
               <span className="max-w-[60%] shrink-0 truncate">
                 {description}
               </span>
-            )}
+            ) : null}
             <span
               className={`min-w-0 truncate font-mono ${description || latest ? "text-faint" : ""}`}
               title={command}
@@ -2511,7 +2512,7 @@ function CommandStep({ item }: { item: Item }) {
             </span>
           </>
         )}
-        {opens && (
+        {opens ? (
           <Chevron
             className={
               open
@@ -2520,7 +2521,7 @@ function CommandStep({ item }: { item: Item }) {
             }
             open={open}
           />
-        )}
+        ) : null}
         <span className="flex-1" />
         {!!exitCode && (
           <span className="text-red shrink-0 text-xs">
@@ -2533,18 +2534,18 @@ function CommandStep({ item }: { item: Item }) {
           </span>
         )}
       </button>
-      {open && opens && (
+      {open && opens ? (
         <div className="border-stroke bg-sunk ml-[22px] overflow-hidden rounded-[10px] border">
           <div className="flex items-start gap-2 py-1.5 pr-1.5 pl-3">
             <pre className="text-ink min-w-0 flex-1 py-0.5 font-mono text-[11.5px] leading-normal wrap-anywhere whitespace-pre-wrap">
               <span className="text-faint">$ </span>
               {command}
             </pre>
-            {output && (
+            {output ? (
               <span className="text-faint shrink-0 py-0.5 text-xs tabular-nums">
                 {lines === 1 ? "1 line" : `${lines} lines`}
               </span>
-            )}
+            ) : null}
             <button
               aria-label={
                 copied
@@ -2561,7 +2562,7 @@ function CommandStep({ item }: { item: Item }) {
               <Icon className="size-[13px]" name={copied ? "check" : "copy"} />
             </button>
           </div>
-          {output && (
+          {output ? (
             // Focusable, so a keyboard scrolls it too.
             <pre
               aria-label="Output"
@@ -2570,9 +2571,9 @@ function CommandStep({ item }: { item: Item }) {
             >
               {output.replace(TRAILING_NEWLINE, "")}
             </pre>
-          )}
+          ) : null}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -122,12 +122,12 @@ export function RowMenu({
         style={text ? { WebkitTouchCallout: "inherit" } : undefined}
       />
       <Content>
-        {content && (
+        {content ? (
           <>
             <ContentItems content={content} />
             <DropdownMenuSeparator />
           </>
-        )}
+        ) : null}
         {items}
       </Content>
     </Primitive.Root>
@@ -190,13 +190,13 @@ function ContentItems({ content }: { content: Offered }) {
   const { text, href, image } = content;
   return (
     <>
-      {text && (
+      {text ? (
         <DropdownMenuItem onClick={() => copy(text)}>
           <Icon name="copy" />
           Copy
         </DropdownMenuItem>
-      )}
-      {href && (
+      ) : null}
+      {href ? (
         <>
           <DropdownMenuItem onClick={() => openTab(href)}>
             <Icon name="arrow-up-right" />
@@ -207,8 +207,8 @@ function ContentItems({ content }: { content: Offered }) {
             Copy link
           </DropdownMenuItem>
         </>
-      )}
-      {image && (
+      ) : null}
+      {image ? (
         <>
           <DropdownMenuItem onClick={() => copyImage(image.src)}>
             <Icon name="image" />
@@ -219,7 +219,7 @@ function ContentItems({ content }: { content: Offered }) {
             Save image
           </DropdownMenuItem>
         </>
-      )}
+      ) : null}
     </>
   );
 }

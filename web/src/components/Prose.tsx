@@ -213,12 +213,12 @@ export function Picture({
       data-picture
       role="img"
     >
-      {failed && (
+      {failed ? (
         <>
           <Icon className="size-[18px]" name="image" />
           Zero can't show this image
         </>
-      )}
+      ) : null}
     </span>
   );
 }
@@ -259,11 +259,11 @@ function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
   ).slice(9);
   return (
     <pre {...rest} className={pad && language ? "relative" : undefined}>
-      {pad && language && (
+      {pad && language ? (
         <span className="text-faint absolute top-2 right-3 font-sans text-xs select-none">
           {language}
         </span>
-      )}
+      ) : null}
       {children}
     </pre>
   );

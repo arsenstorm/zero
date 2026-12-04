@@ -201,11 +201,11 @@ export function MessageRail({
           <p className="truncate text-[13.5px] font-semibold">
             {plain(firstLine(mark.text))}
           </p>
-          {mark.answer && (
+          {mark.answer ? (
             <p className="text-muted line-clamp-3 text-[13px]">
               {plain(mark.answer.replace(/\n/gu, " "))}
             </p>
-          )}
+          ) : null}
         </div>
       )}
     </div>

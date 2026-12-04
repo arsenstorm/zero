@@ -203,13 +203,13 @@ function Folded({
         />
         {title}
       </button>
-      {open && (
+      {open ? (
         <ul className="divide-stroke border-stroke divide-y border-t pl-5">
           {workers.map((w) => (
             <Row key={w.id} ops={ops} task={w} />
           ))}
         </ul>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -251,7 +251,7 @@ function Row({
           >
             {task.quiet && task.quietAt
               ? `${task.quiet} · ${stamp(task.quietAt)}`
-              : details}
+              : details || null}
           </span>
         )}
       </div>

@@ -460,7 +460,7 @@ function RailUsage() {
       >
         <UsageRing cli={first.signin.cli} now={now} usage={first.usage} />
       </Link>
-      {open && (
+      {open ? (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
         <div className="absolute bottom-0 left-8 z-40 pl-4">
           <div className="border-menu-stroke bg-menu text-menu-text shadow-float flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 rounded-xl border p-3">
@@ -485,7 +485,7 @@ function RailUsage() {
             ))}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

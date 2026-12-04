@@ -316,7 +316,7 @@ function Use({ use }: { use: LoopUse }) {
         <span className="text-muted shrink-0 text-[12px]">{use.role}</span>
       </span>
       <span className="w-[120px] shrink-0 max-md:hidden">
-        {state && <StatePill state={state} />}
+        {state ? <StatePill state={state} /> : null}
       </span>
       <span className="text-muted shrink-0 text-[12px] tabular-nums">
         {stamp(use.at)}
