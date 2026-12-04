@@ -1,7 +1,7 @@
 //! The devices' tunnel ended in zerod (tunnel.rs): phones and other Macs through a stand-in relay (plain ws://, the
 //! relay protocol of apps/relay), pairing with codes, both Macs saying Pair, the direct path, sealed pushes, and the
 //! app's own device ops.
-// Its tests of what zero-beta lacks (phones, the direct path, the mesh, alerts) are left out of a beta build, and
+// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
 
@@ -91,7 +91,7 @@ pub(crate) async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zer
     let key = Key::random();
     let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});
     assert_eq!(call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.unwrap()["adopted"], true);
-    // zero-beta's tunnel runs only once started on a relay it may use (`serve --relay`): this one, on this machine.
+    // The standalone's tunnel runs only once started on a relay it may use (`serve --relay`): this one, on this machine.
     if zerod::beta::isolated() {
         zerod::tunnel::start_remote(&zerod, &relay.url).unwrap();
     }
@@ -374,7 +374,7 @@ impl Phone {
 }
 
 /// A code on offer, as its invite.
-/// A pair link for the device the tests pair through the relay: a phone in Zero, a browser in zero-beta, which serves
+/// A pair link for the device the tests pair through the relay: a phone in Zero, a browser in the standalone, which serves
 /// no phone (`hello`).
 pub(crate) async fn code(socket: &Path, level: &str) -> Invite {
     let args = match zerod::beta::isolated() {
@@ -385,7 +385,7 @@ pub(crate) async fn code(socket: &Path, level: &str) -> Invite {
     Invite::parse(offered["link"].as_str().unwrap()).expect("a pair link")
 }
 
-/// That device's hello with `code`: a browser says so in zero-beta.
+/// That device's hello with `code`: a browser says so in the standalone.
 pub(crate) fn hello(name: &str, code: &str) -> Value {
     match zerod::beta::isolated() {
         true => json!({"name": name, "code": code, "kind": "browser"}),
@@ -435,7 +435,7 @@ async fn a_spent_or_wrong_code_and_a_stranger_are_refused() {
     assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
 }
 
-/// A key zero-beta doesn't know is told so once the handshake is done, sealed, then closed: its page forgets its
+/// A key the standalone doesn't know is told so once the handshake is done, sealed, then closed: its page forgets its
 /// pairing on that word alone. Nothing is said before the handshake ends, and a known key is never told.
 #[cfg(feature = "beta")]
 #[tokio::test]
@@ -477,7 +477,7 @@ async fn zero_closes_an_unknown_key_with_nothing_said() {
     assert_eq!(stranger.line().await, None, "closed, nothing said");
 }
 
-/// Zero's own build serves no join (join.rs is zero-beta's): message 1's payload is ignored as before, so message 2
+/// Zero's own build serves no join (join.rs is the standalone's): message 1's payload is ignored as before, so message 2
 /// says nothing, and a join's message 3, even with a code on offer, is closed with nothing added.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
@@ -517,7 +517,7 @@ fn codes_expire_and_wrong_tries_burn_them() {
     assert_eq!(codes.take(&code, 4001), Some(Level::Work), "a new code after them works");
 }
 
-// A phone's own: zero-beta serves no phone.
+// A phone's own: the standalone serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_gets_only_its_level_and_its_push_token_is_kept() {
@@ -562,7 +562,7 @@ async fn the_tunnel_is_adopted_once() {
 pub(crate) async fn pair(
     a: &Path, b: &Path, a_level: &str, b_level: &str, a_says: bool, b_says: bool,
 ) -> (Result<Value, String>, Result<Value, String>) {
-    // A code for any kind, as Zero.app makes one for a Mac (`code` makes a browser's in zero-beta).
+    // A code for any kind, as Zero.app makes one for a Mac (`code` makes a browser's in the standalone).
     let offered = call(a, json!({"op": "pairCode", "args": {"level": a_level}})).await.unwrap();
     let invite = Invite::parse(offered["link"].as_str().unwrap()).expect("a pair link");
     let started = call(b, json!({"op": "pairWith", "args": {"link": invite.link(), "level": b_level}})).await.unwrap();
@@ -618,7 +618,7 @@ async fn a_cancel_on_either_mac_saves_nothing() {
     }
 }
 
-// zero-beta starts no direct path (main.rs: outside isolated builds only).
+// The standalone starts no direct path (main.rs: outside isolated builds only).
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn the_direct_path_closes_strangers_and_serves_devices() {
@@ -662,7 +662,7 @@ fn only_private_and_tailscale_addresses_reach_the_port() {
     }
 }
 
-// A phone's own: zero-beta serves no phone.
+// A phone's own: the standalone serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_push_is_sealed_for_each_phone() {
@@ -693,7 +693,7 @@ async fn a_push_is_sealed_for_each_phone() {
     }
 }
 
-// Zero.app answering a phone's ops: zero-beta has no app, and serves no phone.
+// Zero.app answering a phone's ops: the standalone has no app, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn the_apps_own_device_ops_go_to_the_app_and_are_kept_for_when_it_is_closed() {
@@ -793,7 +793,7 @@ async fn a_silent_direct_connection_is_closed_and_each_address_gets_four() {
     assert!(closed_after(&mut later, again).await >= Duration::from_secs(10), "closed, they no longer count");
 }
 
-// zero-beta starts no direct path (main.rs: outside isolated builds only).
+// The standalone starts no direct path (main.rs: outside isolated builds only).
 #[cfg(not(feature = "beta"))]
 #[tokio::test(start_paused = true)]
 async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
@@ -820,7 +820,7 @@ async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
 }
 
 /// Someone on the café's Wi-Fi holding handshakes open on the direct path: the phones through the relay still get in.
-// zero-beta starts no direct path (main.rs: outside isolated builds only).
+// The standalone starts no direct path (main.rs: outside isolated builds only).
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn silent_direct_handshakes_leave_the_relays_phones_their_own() {
@@ -850,7 +850,7 @@ async fn a_message_of_two_lines_is_refused_whole() {
     assert!(!servers.to_string().contains("sneaky"), "{servers}");
 }
 
-// zero-beta starts no direct path (main.rs: outside isolated builds only).
+// The standalone starts no direct path (main.rs: outside isolated builds only).
 #[cfg(not(feature = "beta"))]
 #[tokio::test(start_paused = true)]
 async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
@@ -886,7 +886,7 @@ async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
     drop(write);
 }
 
-// zero-beta starts no direct path (main.rs: outside isolated builds only).
+// The standalone starts no direct path (main.rs: outside isolated builds only).
 #[cfg(not(feature = "beta"))]
 #[tokio::test(start_paused = true)]
 async fn a_device_that_reads_nothing_is_dropped() {
@@ -914,7 +914,7 @@ async fn a_device_that_reads_nothing_is_dropped() {
     assert!(started.elapsed() < Duration::from_secs(120), "{:?}", started.elapsed());
 }
 
-// A phone's own: zero-beta serves no phone.
+// A phone's own: the standalone serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_known_phone_with_a_new_code_pairs_again_at_its_level() {
@@ -1030,7 +1030,7 @@ async fn a_code_pairs_only_the_kind_it_was_made_for_and_nothing_pairs_as_a_mac_b
         assert_eq!(device.call(json!({"op": "list"})).await, Err("closed".into()), "{hello}");
     }
     assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap(), json!([]));
-    // Its own kind's code pairs it: a phone's in Zero, a browser's in zero-beta.
+    // Its own kind's code pairs it: a phone's in Zero, a browser's in the standalone.
     let mut paired = phone(&relay, "m-kinds", mac.public(), &Key::random(), hello("Phone", &offer(Some(kind())).await)).await.unwrap();
     paired.call(json!({"op": "list"})).await.expect("a phone's code pairs a phone");
 }

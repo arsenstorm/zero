@@ -1,5 +1,5 @@
-//! zero-beta (beta.rs, web.rs, fake_agent.rs): the web bridge's pairing and its refusals, and the fake agent, in every
-//! build; the isolation itself only in a beta build (`make beta-test`).
+//! The standalone (beta.rs, web.rs, fake_agent.rs): the web bridge's pairing and its refusals, and the fake agent, in every
+//! build; the isolation itself only in a standalone build (`make beta-test`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -88,18 +88,18 @@ fn the_handshake_answers_as_rfc_6455_says() {
 }
 
 /// zerod on a home of its own, its agents the fake, its web bridge on a free port with code 123456 and `ui` as its files.
-async fn beta(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox::Inbox>) {
-    let (port, zerod) = beta_with(name, Arc::new(zerod::integrations::Commands::default())).await;
+async fn served(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox::Inbox>) {
+    let (port, zerod) = served_with(name, Arc::new(zerod::integrations::Commands::default())).await;
     (port, zerod.daemon, zerod.inbox)
 }
 
 /// The same, its integrations' calls made by `fetcher`, with all it serves.
-pub(crate) async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
+pub(crate) async fn served_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
     let home = temp_dir(name);
     let cli = home.join("zero.sock");
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
     inbox.configure(Duration::ZERO, 3600);
-    // zerod's home inside a Zero folder of the test's own, as ~/.zero-beta/zerod: uploads go beside it.
+    // zerod's home inside a Zero folder of the test's own, as ~/.zero/zerod: uploads go beside it.
     let daemon =
         zerod::daemon::Daemon::open(&home.join("zerod"), zerod::fake_agent::runtime(cli.clone(), Duration::from_millis(1))).unwrap();
     daemon.place(&home);
@@ -291,7 +291,7 @@ pub(crate) async fn paired(port: u16) -> Socket {
 
 #[tokio::test]
 async fn the_ui_is_served_to_its_own_host_only() {
-    let (port, _, _) = beta("web-files").await;
+    let (port, _, _) = served("web-files").await;
     assert_eq!(http(port, "GET", "/", &[&host(port)], "").await, (200, "<p>Zero</p>".into()));
     assert_eq!(http(port, "GET", "/assets/app.js", &[&host(port)], "").await.1, "go()");
     assert_eq!(http(port, "GET", "/tasks/abc", &[&host(port)], "").await.1, "<p>Zero</p>", "a client route is the app's page");
@@ -304,7 +304,7 @@ async fn the_ui_is_served_to_its_own_host_only() {
 /// bridge to zerod's own checks.
 #[tokio::test]
 async fn the_page_names_what_it_makes() {
-    let (port, daemon, _) = beta("page-names").await;
+    let (port, daemon, _) = served("page-names").await;
     let mut local = paired(port).await;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
     let task = format!("{now:012x}0001");
@@ -318,12 +318,12 @@ async fn the_page_names_what_it_makes() {
     assert_eq!(made["result"]["id"], "pad234", "{made}");
 }
 
-/// A page published beside zero-beta (`web::published`) is served while it has an index.html, read afresh each time,
+/// A page published beside the standalone (`web::published`) is served while it has an index.html, read afresh each time,
 /// with the same headers; else the built one. Nothing outside the folder, through `..` or a link.
 #[tokio::test]
 async fn a_published_page_is_served_over_the_built_one_while_it_has_an_index() {
     static BUILT: &[(&str, &[u8])] = &[("index.html", b"<p>built</p>"), ("assets/old.js", b"old()")];
-    let (_, zerod) = beta_with("web-published", Arc::new(zerod::integrations::Commands::default())).await;
+    let (_, zerod) = served_with("web-published", Arc::new(zerod::integrations::Commands::default())).await;
     let home = zerod.daemon.home().parent().unwrap().to_path_buf();
     let published = home.join("share/web");
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -374,7 +374,7 @@ async fn a_published_page_is_served_over_the_built_one_while_it_has_an_index() {
 /// one, a look-alike, a trailing dot, another port.
 #[tokio::test]
 async fn the_page_has_one_name_zero_localhost() {
-    let (port, _, _) = beta("web-name").await;
+    let (port, _, _) = served("web-name").await;
     async fn answer(port: u16, method: &str, path: &str, headers: Vec<String>) -> String {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let headers: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
@@ -415,12 +415,12 @@ async fn the_page_has_one_name_zero_localhost() {
     proved(port, &browser).await;
 }
 
-/// A pair code is made only when zero-beta starts (one use, 10 minutes). An unpaired page reads how to get a new one:
-/// the exact restart, on zero-beta's own socket, and where the new code is. The answer never holds a code, and asking
+/// A pair code is made only when the standalone starts (one use, 10 minutes). An unpaired page reads how to get a new one:
+/// the exact restart, on the standalone's own socket, and where the new code is. The answer never holds a code, and asking
 /// makes none: a code made on a request would be wider than today, as any process here can send one.
 #[tokio::test]
 async fn an_unpaired_page_reads_how_to_get_a_new_code_never_a_code() {
-    let (port, daemon, _) = beta("web-again").await;
+    let (port, daemon, _) = served("web-again").await;
     let home = daemon.home().parent().unwrap().to_path_buf();
     let (status, body) = http(port, "GET", "/pair", &[&host(port)], "").await;
     assert_eq!(status, 200, "{body}");
@@ -435,16 +435,16 @@ async fn an_unpaired_page_reads_how_to_get_a_new_code_never_a_code() {
     assert_eq!(pair(port, "123456", &Browser::new()).await.0, 410);
     assert_eq!(http(port, "GET", "/pair", &[&host(port)], "").await.1, body, "the same steps once it's spent");
 
-    // With no code file, the code is in zero-beta's output; a path a shell would split is quoted.
-    let spaced = std::path::Path::new("/tmp/zero beta/zerod.sock");
+    // With no code file, the code is in the standalone's output; a path a shell would split is quoted.
+    let spaced = std::path::Path::new("/tmp/my zero/zerod.sock");
     let said = zerod::web::again(spaced, None);
-    assert_eq!(said["restart"], r#"echo '{"op":"restart"}' | nc -U '/tmp/zero beta/zerod.sock'"#);
+    assert_eq!(said["restart"], r#"echo '{"op":"restart"}' | nc -U '/tmp/my zero/zerod.sock'"#);
     assert_eq!(said["code"], Value::Null);
     let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
-    let said = zerod::web::again(&home.join(".zero-beta/zerod.sock"), Some(&home.join(".zero-beta/code")));
+    let said = zerod::web::again(&home.join(".zero/zerod.sock"), Some(&home.join(".zero/code")));
     assert_eq!(
         (&said["restart"], &said["code"]),
-        (&json!(r#"echo '{"op":"restart"}' | nc -U ~/.zero-beta/zerod.sock"#), &json!("cat ~/.zero-beta/code"))
+        (&json!(r#"echo '{"op":"restart"}' | nc -U ~/.zero/zerod.sock"#), &json!("cat ~/.zero/code"))
     );
 }
 
@@ -452,7 +452,7 @@ async fn an_unpaired_page_reads_how_to_get_a_new_code_never_a_code() {
 /// where a check of the tab's address can't see it): every answer forbids it, the old way and the new.
 #[tokio::test]
 async fn no_page_may_frame_the_console() {
-    let (port, _, _) = beta("web-frames").await;
+    let (port, _, _) = served("web-frames").await;
     for (method, path, headers, body) in [
         ("GET", "/", vec![host(port)], ""),
         ("GET", "/t/abc", vec![host(port)], ""),
@@ -474,7 +474,7 @@ async fn no_page_may_frame_the_console() {
 
 #[tokio::test]
 async fn pairing_refuses_a_wrong_code_a_burnt_one_and_a_foreign_page() {
-    let (port, _, _) = beta("web-pair").await;
+    let (port, _, _) = served("web-pair").await;
     let foreign = http(port, "POST", "/pair", &[&host(port), "Origin: http://evil.example"], r#"{"code":"123456"}"#).await;
     assert_eq!(foreign.0, 403, "another site's page can't pair");
     let missing = http(port, "POST", "/pair", &[&host(port)], r#"{"code":"123456"}"#).await;
@@ -495,7 +495,7 @@ async fn pairing_refuses_a_wrong_code_a_burnt_one_and_a_foreign_page() {
 
 #[tokio::test]
 async fn a_malformed_key_spends_no_try() {
-    let (port, _, _) = beta("web-pair-key").await;
+    let (port, _, _) = served("web-pair-key").await;
     for _ in 0..zerod::web::TRIES + 1 {
         assert_eq!(pair_with(port, "123456", "bm90IGEga2V5").await.0, 400);
     }
@@ -504,7 +504,7 @@ async fn a_malformed_key_spends_no_try() {
 
 #[tokio::test]
 async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
-    let (port, _, _) = beta("web-proof").await;
+    let (port, _, _) = served("web-proof").await;
     let (browser, stranger) = (Browser::new(), Browser::new());
     assert_eq!(pair(port, "123456", &browser).await.0, 200);
     assert_eq!(pair(port, "123456", &stranger).await.0, 410, "a code pairs one browser");
@@ -539,14 +539,14 @@ async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
 
 #[tokio::test]
 async fn a_browser_has_a_phones_grant_and_never_the_apps() {
-    let (port, _, _) = beta("web-grant").await;
+    let (port, _, _) = served("web-grant").await;
     let mut socket = paired(port).await;
     assert_eq!(socket.call("list", json!({})).await["ok"], true);
     assert_eq!(socket.call("workspaces", json!({})).await["ok"], true);
     assert_eq!(socket.call("signIns", json!({})).await["ok"], true, "a phone's: its accounts' use");
-    // The app's own ops above Work, and what no device makes. In zero-beta the day's own ops are the browser's too
-    // (a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs).
-    // Not restart: made, it would restart the test (a_device_restarts_zero_beta_only_as_it_was_started has its grant).
+    // The app's own ops above Work, and what no device makes. In the standalone the day's own ops are the browser's too
+    // (a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs).
+    // Not restart: made, it would restart the test (a_device_restarts_the_standalone_only_as_it_was_started has its grant).
     for op in ["configure", "saveSignIn", "saveWorkspace", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
         let answer = socket.call(op, json!({})).await;
         let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::TYPED.contains(&op)) && zerod::beta::isolated();
@@ -557,7 +557,7 @@ async fn a_browser_has_a_phones_grant_and_never_the_apps() {
 
 #[tokio::test]
 async fn a_browser_starts_a_task_reads_the_reply_and_answers_its_ask() {
-    let (port, _, _) = beta("web-task").await;
+    let (port, _, _) = served("web-task").await;
     let mut socket = paired(port).await;
     assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
     assert_eq!(socket.call("inbox", json!({})).await["ok"], true);
@@ -584,7 +584,7 @@ async fn a_browser_starts_a_task_reads_the_reply_and_answers_its_ask() {
 
 #[tokio::test]
 async fn a_browser_allows_or_denies_what_the_agent_asks_to_run() {
-    let (port, _, _) = beta("web-approve").await;
+    let (port, _, _) = served("web-approve").await;
     let mut socket = paired(port).await;
     socket.call("subscribe", json!({"lazy": true})).await;
     let started = socket.call("start", json!({"provider": "claude", "prompt": "approve me", "workspace": "zero"})).await;
@@ -611,7 +611,7 @@ async fn a_browser_allows_or_denies_what_the_agent_asks_to_run() {
 
 #[tokio::test]
 async fn an_interrupt_stops_a_slow_reply_mid_way() {
-    let (port, _, _) = beta("web-interrupt").await;
+    let (port, _, _) = served("web-interrupt").await;
     let mut socket = paired(port).await;
     socket.call("subscribe", json!({"lazy": true})).await;
     let started = socket.call("start", json!({"provider": "claude", "prompt": "be slow", "workspace": "zero"})).await;
@@ -633,7 +633,7 @@ async fn an_interrupt_stops_a_slow_reply_mid_way() {
 /// message, and reads a message's image back, through the ops a phone uses on the tunnel (device_ops.rs).
 #[tokio::test]
 async fn a_browser_sends_an_image_and_reads_it_back() {
-    let (port, daemon, _) = beta("web-images").await;
+    let (port, daemon, _) = served("web-images").await;
     let mut socket = paired(port).await;
     let png = b"\x89PNG\r\n\x1a\nnot really a picture".to_vec();
     let uploaded = socket.call("upload", json!({"name": "shot.png", "data": zerod::images::base64(&png)})).await;
@@ -684,7 +684,7 @@ async fn a_browser_sends_an_image_and_reads_it_back() {
 /// folder and the tasks' own, a way out by `..`, a part larger than a part or out of place, an upload by a path.
 #[tokio::test]
 async fn a_browser_reads_only_images_in_zeros_folder_and_the_tasks() {
-    let (port, daemon, _) = beta("web-images-refused").await;
+    let (port, daemon, _) = served("web-images-refused").await;
     let home = daemon.home().parent().unwrap().to_path_buf();
     let mut socket = paired(port).await;
     let outside = temp_dir("web-images-outside").join("elsewhere.png");
@@ -732,7 +732,7 @@ async fn a_browser_reads_only_images_in_zeros_folder_and_the_tasks() {
 /// disk nor anything in a Zero folder.
 #[tokio::test]
 async fn a_browser_keeps_new_tasks_project_folders() {
-    let (port, daemon, _) = beta("web-projects").await;
+    let (port, daemon, _) = served("web-projects").await;
     let home = daemon.home().parent().unwrap().to_path_buf();
     let mut socket = paired(port).await;
     assert_eq!(socket.call("projectFolders", json!({})).await["result"], json!([]));
@@ -808,7 +808,7 @@ fn the_project_picker_lists_folders_under_home_only() {
 async fn a_browser_walks_the_users_folders_for_a_project() {
     use zerod::devices::{Kind, Level, grants};
     assert!(grants(Kind::Browser, Level::Work, "browseFolders") && !grants(Kind::Browser, Level::Watch, "browseFolders"));
-    let (port, _, _) = beta("web-folders").await;
+    let (port, _, _) = served("web-folders").await;
     let mut socket = paired(port).await;
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).canonicalize().unwrap();
     let listed = socket.call("browseFolders", json!({})).await;
@@ -819,12 +819,12 @@ async fn a_browser_walks_the_users_folders_for_a_project() {
     assert!(refused["ok"] == false && refused["error"].as_str().unwrap_or_default().contains("home"), "{refused}");
 }
 
-/// zero-beta's agents run on Claude: a worker on Codex or OpenCode with no sign-in in this Zero is refused at once, in
+/// The standalone's agents run on Claude: a worker on Codex or OpenCode with no sign-in in this Zero is refused at once, in
 /// words the agent acts on, never started to fail later. With a sign-in it starts. Zero's own build spawns as before.
 #[tokio::test]
 async fn a_worker_on_an_agent_with_no_sign_in_is_refused_at_once() {
     use zerod::model::Provider;
-    let (_, daemon, _) = beta("beta-spawn-signin").await;
+    let (_, daemon, _) = served("served-spawn-signin").await;
     let cwd = daemon.home().to_string_lossy().into_owned();
     let options = || zerod::daemon::Options { cwd: Some(cwd.clone()), ..Default::default() };
     let lead = daemon.start(Provider::Claude, "lead them", options()).unwrap();
@@ -854,7 +854,7 @@ async fn a_worker_on_an_agent_with_no_sign_in_is_refused_at_once() {
 async fn a_browser_moves_a_task_to_another_account() {
     use zerod::devices::{Kind, Level, grants};
     assert!(grants(Kind::Browser, Level::Work, "switchAccount") && !grants(Kind::Browser, Level::Watch, "switchAccount"));
-    let (port, daemon, _) = beta("web-account").await;
+    let (port, daemon, _) = served("web-account").await;
     daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
     let account = |cli: &str, label: &str| {
         let signin = serde_json::from_value(json!({"cli": cli, "kind": "apiKey", "label": label, "variable": "X"})).unwrap();
@@ -932,7 +932,7 @@ fn codex_and_opencode_models_are_read_as_the_mac_reads_them() {
 /// The browser asks for them by provider; Claude's are `claudeModels`, a provider zerod doesn't run is refused.
 #[tokio::test]
 async fn a_browser_asks_for_an_agents_models() {
-    let (port, _, _) = beta("web-models").await;
+    let (port, _, _) = served("web-models").await;
     let mut socket = paired(port).await;
     let codex = socket.call("agentModels", json!({"provider": "codex"})).await;
     assert_eq!(codex["ok"], true, "open to a browser: {codex}");
@@ -946,7 +946,7 @@ async fn a_browser_asks_for_an_agents_models() {
 /// With the fake agent, Claude's models are a fixed list of Claude Code's shape: no Claude Code is started for them.
 #[tokio::test]
 async fn the_fake_agents_claude_models_are_a_fixed_list() {
-    let (port, _, _) = beta("web-claude-models").await;
+    let (port, _, _) = served("web-claude-models").await;
     let mut socket = paired(port).await;
     let models = socket.call("claudeModels", json!({})).await;
     assert_eq!(models["ok"], true, "{models}");
@@ -974,10 +974,10 @@ fn with_no_sign_in_an_isolated_build_lists_a_fresh_claude_codes_models() {
 }
 
 /// The ops a day of work needs that are the user's own (DIRECTION.md: in an isolated build the browser's key meets
-/// the bar): a paired browser makes them in zero-beta, a phone never, and the user's own Zero keeps a browser to a
+/// the bar): a paired browser makes them in the standalone, a phone never, and the user's own Zero keeps a browser to a
 /// phone's grant. What no device makes stays so.
 #[test]
-fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
+fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
     use zerod::devices::{Kind, Level, grants};
     let day = [
         "configure",
@@ -999,7 +999,7 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "gitTokenStatus",
         "mcpSignIn",
         "restart",
-        // Adding a browser without a restart, and the beta's browsers and phones (job 16).
+        // Adding a browser without a restart, and the standalone's browsers and phones (job 16).
         "pairBrowser",
         "devices",
         "removeDevice",
@@ -1009,7 +1009,7 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "accountSecretKey",
         "accountKept",
     ];
-    // A task's files (files.rs) as well: a browser's, and a linked zero-beta's for its page (job 24); no phone.
+    // A task's files (files.rs) as well: a browser's, and a linked standalone's for its page (job 24); no phone.
     for op in day.into_iter().chain(zerod::devices::FILES) {
         assert_eq!(grants(Kind::Browser, Level::Work, op), zerod::beta::isolated(), "{op}");
         assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
@@ -1048,8 +1048,8 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
 /// Over the socket: the workspaces and the settings, made by the browser.
 #[cfg(feature = "beta")]
 #[tokio::test]
-async fn a_browser_changes_workspaces_and_settings_in_zero_beta() {
-    let (port, daemon, _) = beta("web-owner").await;
+async fn a_browser_changes_workspaces_and_settings_in_the_standalone() {
+    let (port, daemon, _) = served("web-owner").await;
     let mut socket = paired(port).await;
     let workspace = json!({"id": "", "name": "Site", "glyph": "globe", "color": "teal"});
     let saved = socket.call("saveWorkspace", json!({"workspace": workspace})).await;
@@ -1080,7 +1080,7 @@ impl zerod::integrations::Fetcher for Slack {
     }
 }
 
-/// The direction task's ruling (2026-12-01): "sealed to the machine" is the path a value travels. zero-beta's bridge
+/// The direction task's ruling (2026-12-01): "sealed to the machine" is the path a value travels. The standalone's bridge
 /// listens on loopback only and checks Host and Origin, so a value typed in its page never leaves this machine: a paired
 /// browser types an API key and a Slack token there. Each is kept where its use reads it, in a file only the user
 /// reads, and is in no answer, event or error any browser is sent, nor in the sign-ins' own list.
@@ -1088,7 +1088,7 @@ impl zerod::integrations::Fetcher for Slack {
 #[tokio::test]
 async fn a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge() {
     use std::os::unix::fs::PermissionsExt;
-    let (port, zerod) = beta_with("web-typed", Arc::new(Slack)).await;
+    let (port, zerod) = served_with("web-typed", Arc::new(Slack)).await;
     let browser = Browser::new();
     assert_eq!(pair(port, "123456", &browser).await.0, 200);
     let mut typing = proved(port, &browser).await;
@@ -1168,7 +1168,7 @@ async fn a_typed_value_is_refused_off_the_loopback_bridge() {
     }
 
     use tokio::io::AsyncBufReadExt;
-    let (_, zerod) = beta_with("web-typed-off", Arc::new(Slack)).await;
+    let (_, zerod) = served_with("web-typed-off", Arc::new(Slack)).await;
     let key = "web-BOUNDELSEWHERE";
     let browser = zerod::devices::Device {
         key: key.into(),
@@ -1218,7 +1218,7 @@ async fn a_typed_value_is_refused_off_the_loopback_bridge() {
     assert!(zerod.daemon.signins.list().is_empty() && zerod.integrations.slack_state() == json!([]));
 }
 
-/// And never to what else reaches zero-beta: its zerod socket (where its agents' `zero` goes), nor the asks' socket.
+/// And never to what else reaches the standalone: its zerod socket (where its agents' `zero` goes), nor the asks' socket.
 #[tokio::test]
 async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
     use std::path::PathBuf;
@@ -1286,10 +1286,10 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
     }
 }
 
-/// A device restarts zero-beta as it was started, never "fresh": that leaves for launchd, which has no zero-beta, so
-/// zero-beta would end. The Mac's app still may.
+/// A device restarts the standalone as it was started, never "fresh": that leaves for launchd, which has no standalone, so
+/// The standalone would end. The Mac's app still may.
 #[test]
-fn a_device_restarts_zero_beta_only_as_it_was_started() {
+fn a_device_restarts_the_standalone_only_as_it_was_started() {
     use zerod::devices::refused_args;
     assert_eq!(refused_args("restart", Some(&json!({}))), None);
     assert_eq!(refused_args("restart", None), None);
@@ -1321,7 +1321,7 @@ async fn closes(stream: &mut TcpStream) -> bool {
 
 #[tokio::test]
 async fn a_huge_frame_before_the_proof_closes_the_socket() {
-    let (port, _, _) = beta("web-huge").await;
+    let (port, _, _) = served("web-huge").await;
     let mut stream = raw_socket(port).await;
     // A text frame's header saying 256 MB, masked, and nothing after it.
     let mut header = vec![0x81, 0x80 | 127];
@@ -1333,7 +1333,7 @@ async fn a_huge_frame_before_the_proof_closes_the_socket() {
 
 #[tokio::test]
 async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
-    let (port, _, _) = beta("web-fragments").await;
+    let (port, _, _) = served("web-fragments").await;
     let browser = Browser::new();
     pair(port, "123456", &browser).await;
     let mut stream = raw_socket(port).await;
@@ -1355,17 +1355,17 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
     assert!(closed || closes(&mut stream).await, "a message past the cap closes it");
 }
 
-/// zero-beta dials a linked Mac through its relay alone, never an address a hello gave (condition 6, job 24); Zero
+/// The standalone dials a linked Mac through its relay alone, never an address a hello gave (condition 6, job 24); Zero
 /// dials one on the user's own networks first.
 #[test]
-fn zero_beta_dials_no_address_a_hello_gave() {
+fn the_standalone_dials_no_address_a_hello_gave() {
     for address in ["192.168.1.5", "10.0.0.2", "100.64.0.1", "fe80::1"] {
         assert_eq!(zerod::tunnel::direct(address.parse().unwrap()), !zerod::beta::isolated(), "{address}");
     }
     assert!(!zerod::tunnel::direct("127.0.0.1".parse().unwrap()) && !zerod::tunnel::direct("8.8.8.8".parse().unwrap()));
 }
 
-/// The isolation, as a beta build has it.
+/// The isolation, as a standalone build has it.
 #[cfg(feature = "beta")]
 pub(crate) mod isolated {
     use super::*;
@@ -1401,7 +1401,7 @@ pub(crate) mod isolated {
 
     #[test]
     fn its_agents_reach_its_own_sockets() {
-        let home = temp_dir("beta-env");
+        let home = temp_dir("served-env");
         zerod::beta::set_sockets(&home.join("zero.sock"), &home.join("zerod.sock"));
         let user = std::env::var("HOME").unwrap();
         let login = [("ZERO_SOCKET".to_string(), format!("{user}/.zero/zero.sock")), ("HOME".into(), user.clone())];
@@ -1412,14 +1412,14 @@ pub(crate) mod isolated {
         assert!(env.iter().all(|(_, v)| !v.contains("/.zero/")), "nothing names the user's Zero: {env:?}");
     }
 
-    /// zero-beta's Claude agents get its own Zero tools (switch-audit.md 3.2, A1). The plugin `zero@zero` is off: its
+    /// The standalone's Claude agents get its own Zero tools (switch-audit.md 3.2, A1). The plugin `zero@zero` is off: its
     /// MCP server is the user's Zero's. In its place, this binary's `mcp` on this zerod's socket, kept when the user's
-    /// servers change mid-session; the plugin's skills come from a folder of zero-beta's with no hooks and no server.
+    /// servers change mid-session; the plugin's skills come from a folder of the standalone's with no hooks and no server.
     /// In a task and in its terminal alike. Zero's own runs are as before.
     #[test]
     fn its_claude_agents_get_its_own_zero_tools_never_the_plugins() {
         use zerod::model::{Conversation, Provider};
-        let home = temp_dir("beta-tools");
+        let home = temp_dir("served-tools");
         let tools = zerod::beta::tools_in(&home, std::path::Path::new(env!("CARGO_BIN_EXE_zerod")), &home.join("zerod.sock")).unwrap();
         let server = json!({"command": tools.exe, "args": ["mcp", "--socket", home.join("zerod.sock")]});
         let conversation = Conversation { thread: Some("t".into()), ..Conversation::new("s1", Provider::Claude, "/work/project") };
@@ -1451,11 +1451,11 @@ pub(crate) mod isolated {
         assert!(zerod::claude::terminal_tools(None).is_empty());
     }
 
-    /// The built zero-beta's own MCP server, as its agents start it (`<zero-beta> mcp --socket <its socket>`): a
-    /// scratchpad written through it lands in zero-beta's home, and serve wrote its agents' plugin folder there.
+    /// The built the standalone's own MCP server, as its agents start it (`<the standalone> mcp --socket <its socket>`): a
+    /// scratchpad written through it lands in the standalone's home, and serve wrote its agents' plugin folder there.
     #[tokio::test]
     async fn its_own_mcp_server_writes_pads_in_its_home() {
-        let home = temp_dir("beta-mcp");
+        let home = temp_dir("served-mcp");
         let mut serve = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
             .args(["serve", "--port", "0", "--fake-agent", "--code-file"])
             .arg(home.join("code"))
@@ -1474,22 +1474,21 @@ pub(crate) mod isolated {
             .arg("mcp")
             .arg("--socket")
             .arg(home.join("zerod.sock"))
-            .env("ZERO_SESSION", "a-beta-task")
+            .env("ZERO_SESSION", "a-standalone-task")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .unwrap();
         let mut stdin = mcp.stdin.take().unwrap();
-        let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "scratchpad_create", "arguments": {"title": "Beta's own pad", "content": "# Beta's own pad"}}});
+        let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "scratchpad_create", "arguments": {"title": "Its own pad", "content": "# Its own pad"}}});
         stdin.write_all(format!("{call}\n").as_bytes()).await.unwrap();
         let mut lines = tokio::io::BufReader::new(mcp.stdout.take().unwrap()).lines();
         let answer: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
         assert!(answer["result"]["isError"] != true && answer["error"].is_null(), "{answer}");
-        let written = walk(&home.join("scratchpads"))
-            .into_iter()
-            .any(|file| std::fs::read_to_string(file).is_ok_and(|t| t.contains("Beta's own pad")));
-        assert!(written, "the pad is in zero-beta's home: {answer}");
+        let written =
+            walk(&home.join("scratchpads")).into_iter().any(|file| std::fs::read_to_string(file).is_ok_and(|t| t.contains("Its own pad")));
+        assert!(written, "the pad is in the standalone's home: {answer}");
         drop(stdin);
         serve.kill().await.unwrap();
     }
@@ -1499,10 +1498,10 @@ pub(crate) mod isolated {
         entries.flatten().flat_map(|e| if e.path().is_dir() { walk(&e.path()) } else { vec![e.path()] }).collect()
     }
 
-    /// The built zero-beta, run as `serve` on a home of its own: it opens nothing in ~/.zero and leaves port 47120.
+    /// The built the standalone, run as `serve` on a home of its own: it opens nothing in ~/.zero and leaves port 47120.
     #[tokio::test]
-    async fn the_running_beta_keeps_out_of_the_users_zero() {
-        let home = temp_dir("beta-run");
+    async fn the_running_standalone_keeps_out_of_the_users_zero() {
+        let home = temp_dir("served-run");
         let code = home.join("code");
         let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
             .args(["serve", "--port", "0", "--fake-agent", "--code-file"])
@@ -1572,12 +1571,12 @@ pub(crate) mod isolated {
         child.kill().await.unwrap();
     }
 
-    /// Started through a link (an install's ~/.local/bin/zero-beta), its agents' `zero` is still the one in `bin`
+    /// Started through a link (an install's ~/.local/bin/zerod), its agents' `zero` is still the one in `bin`
     /// beside its own file, not beside the link: macOS names the program by the path it was started as.
     #[tokio::test]
     async fn through_a_link_its_agents_zero_is_beside_its_own_file() {
-        let home = temp_dir("beta-link");
-        let link = home.join("link").join("zero-beta");
+        let home = temp_dir("served-link");
+        let link = home.join("link").join("zerod");
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_zerod"), &link).unwrap();
         let mut child = tokio::process::Command::new(&link)
@@ -1607,12 +1606,12 @@ pub(crate) mod isolated {
         child.kill().await.unwrap();
     }
 
-    /// A key typed in the page, through the real zero-beta: kept in signins-secrets.json and in no other file of its
+    /// A key typed in the page, through the real standalone: kept in signins-secrets.json and in no other file of its
     /// home (logs, transcripts, state), not in what it printed (stdout, stderr: its log as `serve` runs), and in no
     /// frame either browser was sent, a task started as that account included.
     #[tokio::test]
     async fn a_typed_key_is_in_no_log_nor_any_browsers_frame() {
-        let home = temp_dir("beta-typed-log");
+        let home = temp_dir("served-typed-log");
         let (code, printed) = (home.join("code"), home.join("printed.txt"));
         let output = std::fs::File::create(&printed).unwrap();
         let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
@@ -1731,7 +1730,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_browser_makes_a_claude_token_that_never_reaches_it() {
         stand_ins();
-        let (port, daemon, _) = beta("web-claude-token").await;
+        let (port, daemon, _) = served("web-claude-token").await;
         let mut socket = paired(port).await;
         let mut seen = vec![];
         let started = call_seen(&mut socket, "claudeToken", json!({}), &mut seen).await;
@@ -1756,7 +1755,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_sign_in_code_goes_once_to_a_pending_sign_in() {
         stand_ins();
-        let (port, _, _) = beta("web-sign-in-code").await;
+        let (port, _, _) = served("web-sign-in-code").await;
         let mut socket = paired(port).await;
         let code = |id: &str, code: &str| json!({"signin": {"id": id, "code": code}});
         assert_eq!(socket.call("signInCode", code("nope", "good-code")).await["ok"], false, "no such sign-in");
@@ -1773,7 +1772,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_browser_signs_codex_in_by_device_code() {
         stand_ins();
-        let (port, daemon, _) = beta("web-codex-device").await;
+        let (port, daemon, _) = served("web-codex-device").await;
         let mut socket = paired(port).await;
         let mut seen = vec![];
         let started = call_seen(&mut socket, "codexSignIn", json!({"signin": {"device": true}}), &mut seen).await;
@@ -1794,7 +1793,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_failed_sign_in_says_why_in_zerods_words() {
         stand_ins();
-        let (port, _, _) = beta("web-sign-in-failed").await;
+        let (port, _, _) = served("web-sign-in-failed").await;
         let mut socket = paired(port).await;
         let id = socket.call("claudeToken", json!({})).await["result"]["id"].as_str().unwrap().to_string();
         assert_eq!(socket.call("signInCode", json!({"signin": {"id": id, "code": "wrong-code"}})).await["ok"], true);
@@ -1818,7 +1817,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn cancelling_a_pending_sign_in_stops_its_cli() {
         stand_ins();
-        let (port, daemon, _) = beta("web-sign-in-cancel").await;
+        let (port, daemon, _) = served("web-sign-in-cancel").await;
         let mut socket = paired(port).await;
         let id = socket.call("claudeToken", json!({})).await["result"]["id"].as_str().unwrap().to_string();
         let scratch = daemon.home().join("sign-ins").join(&id);
@@ -1844,7 +1843,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_token_or_device_sign_in_takes_its_name_at_start() {
         stand_ins();
-        let (port, _, _) = beta("web-sign-in-label").await;
+        let (port, _, _) = served("web-sign-in-label").await;
         let mut socket = paired(port).await;
         let mut seen = vec![];
         let started = call_seen(&mut socket, "claudeToken", json!({"signin": {"label": "Work Claude"}}), &mut seen).await;
@@ -1896,7 +1895,7 @@ pub(crate) mod isolated {
     /// level by level and a file in parts; nothing outside the task's folder.
     #[tokio::test]
     async fn a_browser_reads_a_tasks_changes_folder_and_files() {
-        let (port, _, _) = beta("web-task-files").await;
+        let (port, _, _) = served("web-task-files").await;
         let repo = task_repo("web-task-files");
         // Before the task: an edit, a new file, a move, a binary, something ignored.
         std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
@@ -2012,7 +2011,7 @@ pub(crate) mod isolated {
     /// A folder that isn't in git says so; its folder and files are still read.
     #[tokio::test]
     async fn a_task_outside_git_has_no_changes_but_its_files() {
-        let (port, _, _) = beta("web-task-plain").await;
+        let (port, _, _) = served("web-task-plain").await;
         let plain = crate::common::temp_dir("web-task-plain").join("plain");
         std::fs::create_dir_all(&plain).unwrap();
         std::fs::write(plain.join("notes.md"), "# Notes\n").unwrap();
@@ -2028,7 +2027,7 @@ pub(crate) mod isolated {
     /// A task the browser started in a folder of credentials reads none of it: the task's folder is held to the rule.
     #[tokio::test]
     async fn a_task_working_in_a_folder_of_credentials_shows_the_browser_none_of_it() {
-        let (port, _, _) = beta("web-task-keys").await;
+        let (port, _, _) = served("web-task-keys").await;
         let keys = crate::common::temp_dir("web-task-keys-folder").join("project/.ssh");
         std::fs::create_dir_all(&keys).unwrap();
         std::fs::write(keys.join("id_ed25519"), "private key").unwrap();
@@ -2046,7 +2045,7 @@ pub(crate) mod isolated {
         }
     }
 
-    /// zero-beta on a relay of this machine's: its id there and its key, once connected.
+    /// The standalone on a relay of this machine's: its id there and its key, once connected.
     pub(crate) async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) -> (String, [u8; 32]) {
         zerod::tunnel::start_remote(zerod, &relay.url).expect("a relay on this machine");
         for _ in 0..200 {
@@ -2060,13 +2059,13 @@ pub(crate) mod isolated {
         panic!("never connected to the relay")
     }
 
-    /// Adding a device is done in zero-beta's page on its own machine (the loopback bridge), until joining by
+    /// Adding a device is done in the standalone's page on its own machine (the loopback bridge), until joining by
     /// approval lands: a browser elsewhere neither makes a pair link nor removes another device, only itself. Every
     /// device hears one added or removed: its name, kind and when.
     #[tokio::test]
-    async fn a_device_is_added_in_zero_betas_page_on_its_own_machine_only() {
+    async fn a_device_is_added_in_the_standalones_page_on_its_own_machine_only() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-add-device", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-add-device", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let offered = local.call("pairBrowser", json!({})).await;
@@ -2169,7 +2168,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn this_mac_signs_no_change_of_a_sign_in_method() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-no-change", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-no-change", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut asker = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
@@ -2190,7 +2189,7 @@ pub(crate) mod isolated {
             tokio::time::sleep(Duration::from_millis(10)).await
         }
         let answer = crate::tunnel::call(&socket, asked).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains("Unknown op")), "zero-beta's socket: {answer:?}");
+        assert!(answer.as_ref().is_err_and(|e| e.contains("Unknown op")), "the standalone's socket: {answer:?}");
         let asks = zerod.inbox.asks();
         assert!(!asks.iter().any(|a| a.on_this_machine || a.title == "Your Zero account"), "nothing asked, nothing noted");
     }
@@ -2202,7 +2201,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn an_accounts_listing_alone_admits_no_device() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-wall", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-wall", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let statement = json!({"origin": ACCOUNT_ORIGIN, "email": "user@example.com", "challenge": CHALLENGE});
@@ -2315,7 +2314,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_browser_joins_by_the_secret_key_and_by_nothing_less() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-join-key", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-join-key", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
@@ -2396,7 +2395,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_joined_browser_never_seen_again_is_dropped() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-join-back", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-join-back", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
@@ -2477,7 +2476,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_browser_joins_by_a_members_approval_of_the_code_it_shows() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-join-ask", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-join-ask", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
@@ -2547,7 +2546,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_secret_key_and_another_account_through_the_relay_wait_for_the_users_allow() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-account-key", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-account-key", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut asker = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
@@ -2592,11 +2591,11 @@ pub(crate) mod isolated {
     }
 
     /// A browser is named at pairing by its page (its browser and system), kept as plain text of up to 64 characters;
-    /// renamed by itself, or, in zero-beta's page on its own machine, any browser or phone.
+    /// renamed by itself, or, in the standalone's page on its own machine, any browser or phone.
     #[tokio::test]
     async fn a_browser_is_named_at_pairing_and_renamed_by_itself_or_on_this_machine() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-names", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-names", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let browser = Browser::new();
         let body = json!({"code": "123456", "key": browser.public(), "name": "  Safari\u{7} on\n\u{202e}macOS  "}).to_string();
@@ -2657,7 +2656,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_paired_browser_keeps_scratchpads_on_either_way_in() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-pads", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-pads", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut away = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
@@ -2723,7 +2722,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn the_pages_relay_gates_have_zerods_refusal_behind_each() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-relay-gates", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-relay-gates", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
@@ -2748,13 +2747,13 @@ pub(crate) mod isolated {
         assert_eq!(zerod.integrations.devices.list().len(), 2, "nothing added or removed");
     }
 
-    /// An agent's proposed MCP server (`zero mcp add`): zero-beta has no Zero.app, so a browser at Work approves it in
-    /// zero-beta's page on its own machine (sealed), as it pairs a browser there. Through the relay it's refused, and
-    /// an agent on zero-beta's socket answers no ask at all (APP_ONLY).
+    /// An agent's proposed MCP server (`zero mcp add`): the standalone has no Zero.app, so a browser at Work approves it in
+    /// The standalone's page on its own machine (sealed), as it pairs a browser there. Through the relay it's refused, and
+    /// an agent on the standalone's socket answers no ask at all (APP_ONLY).
     #[tokio::test]
     async fn a_proposed_mcp_server_is_approved_only_in_the_page_on_this_machine() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-mcp-approve", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-mcp-approve", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
@@ -2825,7 +2824,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_run_is_approved_through_the_relay_at_work_and_never_below() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-run-approve", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-run-approve", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
@@ -2896,7 +2895,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_page_reads_whether_this_mac_keeps_a_secret_key() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-account-kept", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-account-kept", Arc::new(zerod::integrations::Commands::default())).await;
         let mut local = paired(port).await;
         let kept = local.call("accountKept", json!({})).await;
         assert_eq!(kept["result"], json!({"mac": null, "email": null, "secretKey": false}), "no relay, nothing kept: {kept}");
@@ -2928,13 +2927,13 @@ pub(crate) mod isolated {
         assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's: {answer:?}");
     }
 
-    /// An account renamed from a browser (renameSignIn): in zero-beta's page on its own machine only, its name alone
+    /// An account renamed from a browser (renameSignIn): in the standalone's page on its own machine only, its name alone
     /// changed (kind, variable and the kept value stay), every page told. Never through the relay, never an agent's,
     /// and the value never in the answer.
     #[tokio::test]
     async fn a_page_on_this_machine_renames_an_account_and_nothing_else() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-rename-signin", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-rename-signin", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
@@ -2987,11 +2986,11 @@ pub(crate) mod isolated {
         assert_eq!(signins.environment(&after).unwrap(), vec![("OPENCODE_API_KEY".to_string(), "sk-KEPT-value".to_string())]);
     }
 
-    /// `hello` tells a page from the start whether zero-beta is on a relay and whether its connection is the loopback
+    /// `hello` tells a page from the start whether the standalone is on a relay and whether its connection is the loopback
     /// bridge, so it shows what is off, and why, before it asks.
     #[tokio::test]
-    async fn hello_says_whether_zero_beta_has_a_relay_and_this_is_the_loopback_bridge() {
-        let (port, zerod) = beta_with("web-hello", Arc::new(zerod::integrations::Commands::default())).await;
+    async fn hello_says_whether_the_standalone_has_a_relay_and_this_is_the_loopback_bridge() {
+        let (port, zerod) = served_with("web-hello", Arc::new(zerod::integrations::Commands::default())).await;
         let mut local = paired(port).await;
         let said = local.call("hello", json!({})).await["result"].clone();
         assert_eq!((&said["relay"], &said["bridge"], &said["version"]), (&json!(false), &json!(true), &json!(1)), "{said}");
@@ -3004,14 +3003,14 @@ pub(crate) mod isolated {
         assert_eq!((&said["relay"], &said["bridge"]), (&json!(true), &json!(false)), "{said}");
     }
 
-    /// Paired browsers and phones stay paired when zero-beta restarts (gracefully, by `restart`) and when it's stopped
-    /// and started again (as its LaunchAgent does): the real zero-beta, on a home, socket and port of the test's own.
+    /// Paired browsers and phones stay paired when the standalone restarts (gracefully, by `restart`) and when it's stopped
+    /// and started again (as its LaunchAgent does): the real standalone, on a home, socket and port of the test's own.
     #[tokio::test]
     async fn paired_devices_stay_paired_across_a_restart_and_a_stop() {
         let dir = temp_dir("web-stays");
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let path = |name: &str| dir.join(name).to_string_lossy().to_string();
-        // Killed when dropped, so an assertion that fails leaves no zero-beta running.
+        // Killed when dropped, so an assertion that fails leaves no standalone running.
         struct Serving(std::process::Child);
         impl Drop for Serving {
             fn drop(&mut self) {
@@ -3046,16 +3045,16 @@ pub(crate) mod isolated {
                     }
                     tokio::time::sleep(Duration::from_millis(25)).await
                 }
-                panic!("zero-beta never came up: {}", std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default())
+                panic!("zerod never came up: {}", std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default())
             }
         };
-        // zero-beta's devices as it keeps them (main.rs zerod_for), read or written while it's stopped.
+        // The standalone's devices as it keeps them (main.rs zerod_for), read or written while it's stopped.
         let home = dir.join("home");
         let kept = || {
             let vault = zerod::vault::for_home(&home, false).0;
             zerod::integrations::Integrations::open_in(&home, Arc::new(zerod::integrations::Commands::default()), vault)
         };
-        // A phone, kept as a pairing keeps one, before zero-beta first starts.
+        // A phone, kept as a pairing keeps one, before the standalone first starts.
         std::fs::create_dir_all(&home).unwrap();
         let phone = zerod::devices::Device {
             key: "phone-key".into(),
@@ -3079,7 +3078,7 @@ pub(crate) mod isolated {
         let listed = socket.call("devices", json!({})).await;
         assert_eq!(listed["result"].as_array().map(Vec::len), Some(2), "the phone and this browser: {listed}");
 
-        // Answered, or closed unanswered: with nothing to hand over, zero-beta can replace itself before the answer
+        // Answered, or closed unanswered: with nothing to hand over, the standalone can replace itself before the answer
         // is written (its callers ignore it). The restart itself is what `up` waits on: a new code.
         let restarted = ask_socket(&dir.join("zerod.sock"), json!({"id": 1, "op": "restart"})).await;
         assert!(restarted.is_empty() || restarted.contains("\"restarting\":true"), "{restarted}");
@@ -3098,7 +3097,7 @@ pub(crate) mod isolated {
         assert_eq!(kinds, [zerod::devices::Kind::Phone, zerod::devices::Kind::Browser]);
     }
 
-    /// A zero-beta's socket once it takes connections: its file is there from the bind, a moment before it listens,
+    /// A standalone's socket once it takes connections: its file is there from the bind, a moment before it listens,
     /// and a busy machine's first connect then fails.
     async fn listening(socket: &std::path::Path) -> tokio::net::UnixStream {
         for _ in 0..200 {
@@ -3127,7 +3126,7 @@ pub(crate) mod isolated {
     /// A browser watching a task's folder hears which files changed, without asking again; until it stops watching.
     #[tokio::test]
     async fn a_browser_hears_a_tasks_files_change() {
-        let (port, _, _) = beta("web-task-watch").await;
+        let (port, _, _) = served("web-task-watch").await;
         let repo = task_repo("web-task-watch");
         let mut socket = paired(port).await;
         let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": repo})).await;
@@ -3153,13 +3152,13 @@ pub(crate) mod isolated {
         assert_eq!(socket.call("unwatchFiles", json!({"session": session})).await["ok"], true);
     }
 
-    /// Claude's own /login from the browser on the loopback bridge: a folder of the account's own under the beta's
+    /// Claude's own /login from the browser on the loopback bridge: a folder of the account's own under the standalone's
     /// home, its page back, the code typed in, the name given at start (else the email), and the login only in the
     /// folder, written by Claude Code: never in a frame.
     #[tokio::test]
     async fn a_browser_signs_claude_in_by_its_own_login() {
         stand_ins();
-        let (port, daemon, _) = beta("web-claude-login").await;
+        let (port, daemon, _) = served("web-claude-login").await;
         // The user's own Claude folder, as signed in on a machine with no Keychain: its login is never the account's.
         let user = daemon.home().parent().unwrap().join("dot-claude");
         std::fs::create_dir_all(&user).unwrap();
@@ -3191,7 +3190,7 @@ pub(crate) mod isolated {
     /// (seatbelt.rs), with what to do about it; a token never, and the user's own ~/.claude while it's what tasks use.
     #[tokio::test]
     async fn the_page_is_told_which_accounts_leave_the_keychain_open() {
-        let (port, daemon, _) = beta("web-keychain-open").await;
+        let (port, daemon, _) = served("web-keychain-open").await;
         let mut socket = paired(port).await;
         let open = |listed: &Value| listed["result"]["keychainOpen"].clone();
         let listed = socket.call("signIns", json!({})).await;
@@ -3210,7 +3209,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn removing_a_claude_login_signs_claude_code_out_of_its_folder_first() {
         stand_ins();
-        let (port, daemon, _) = beta("web-claude-logout").await;
+        let (port, daemon, _) = served("web-claude-logout").await;
         let mut socket = paired(port).await;
         let id = socket.call("claudeSignIn", json!({})).await["result"]["id"].as_str().unwrap().to_string();
         assert_eq!(socket.call("signInCode", json!({"signin": {"id": id, "code": "good-code"}})).await["ok"], true);
@@ -3235,7 +3234,7 @@ pub(crate) mod isolated {
     #[tokio::test]
     async fn a_claude_login_fails_in_zerods_words_or_is_cancelled_at_once() {
         stand_ins();
-        let (port, daemon, _) = beta("web-claude-login-ends").await;
+        let (port, daemon, _) = served("web-claude-login-ends").await;
         let mut socket = paired(port).await;
         let id = socket.call("claudeSignIn", json!({})).await["result"]["id"].as_str().unwrap().to_string();
         assert_eq!(socket.call("signInCode", json!({"signin": {"id": id, "code": "wrong-code"}})).await["ok"], true);
@@ -3267,12 +3266,12 @@ pub(crate) mod isolated {
         assert_eq!(code["ok"], false, "nothing waits for a code: {code}");
     }
 
-    /// In a beta build a browser has the sign-in ops, but gives no value but an API key over the loopback bridge
+    /// In a standalone build a browser has the sign-in ops, but gives no value but an API key over the loopback bridge
     /// (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge): saveSignIn takes nothing else, codexSignIn
     /// no key. Claude's /login starts a new account only: a token switched to a folder is Zero.app's.
     #[tokio::test]
     async fn a_browser_signs_in_but_gives_no_value() {
-        let (port, _, _) = beta("web-sign-in-grant").await;
+        let (port, _, _) = served("web-sign-in-grant").await;
         let mut socket = paired(port).await;
         let answer = socket.call("claudeSignIn", json!({"signin": "a-token-id"})).await;
         assert!(answer["error"].as_str().unwrap_or_default().contains("new account"), "{answer}");
@@ -3286,15 +3285,15 @@ pub(crate) mod isolated {
         }
     }
 
-    /// Linking another Mac is done in zero-beta's page on its own machine, as adding a device is: through the relay a
+    /// Linking another Mac is done in the standalone's page on its own machine, as adding a device is: through the relay a
     /// browser makes no Mac pair code, enters none, confirms none, reads no pending pairing (devices::MAC_LINK, refused
     /// at the grant as TYPED is), and lists or removes no Mac. On the
     /// page a code is for a Mac only (pairBrowser makes a browser's), and a Mac linked from it is at Watch or Work,
     /// never Owner. Agents' sockets make none of it (APP_ONLY).
     #[tokio::test]
-    async fn a_mac_is_linked_in_zero_betas_page_on_its_own_machine_only() {
+    async fn a_mac_is_linked_in_the_standalones_page_on_its_own_machine_only() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-mac-gate", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with("web-mac-gate", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
@@ -3340,7 +3339,7 @@ pub(crate) mod isolated {
         assert!(!made_link.contains("mk=") && !made_link.contains("mc="), "no mesh code: {made_link}");
         let answer = local.call("pairWith", json!({"args": {"link": made_link, "level": "owner"}})).await;
         assert!(answer["error"].as_str().unwrap_or_default().contains(owner), "{answer}");
-        // Only a beta relay is dialled: a link on Zero's own relay, or any other, is refused before anything goes out.
+        // Only the hosted relay is dialled: a link on Zero's own relay, or any other, is refused before anything goes out.
         for relay in ["wss://beta-relay.withzero.dev", "wss://example.com", "ws://10.0.0.2:8080"] {
             let other = zerod::tunnel::Invite { relay: relay.into(), mac: "m".into(), key: [9; 32], code: "123456".into() }.link();
             let answer = local.call("pairWith", json!({"args": {"link": other, "level": "work"}})).await;
@@ -3364,9 +3363,9 @@ pub(crate) mod isolated {
         assert!(zerod.integrations.devices.list().iter().any(|d| d.key == "mac-key"), "the Mac stays");
     }
 
-    /// The beta of a test's own, on the relay, with its page paired.
+    /// The standalone of a test's own, on the relay, with its page paired.
     async fn linkable(name: &str, relay: &crate::tunnel::Relay) -> (zerod::server::Zerod, Socket, String) {
-        let (port, zerod) = beta_with(name, Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = served_with(name, Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, _) = on_relay(&zerod, relay).await;
         (zerod.clone(), paired(port).await, mac)
     }
@@ -3395,12 +3394,12 @@ pub(crate) mod isolated {
         panic!("never listed as wanted")
     }
 
-    /// Two zero-betas link as two Macs do, each in its own page: A makes a Mac's code, B enters it, both pages show the
+    /// Two standalones link as two Macs do, each in its own page: A makes a Mac's code, B enters it, both pages show the
     /// same check code, and each user says Pair. Each keeps the other at Work. A's page then lists B's tasks, reads one's
     /// changes, and steers it at no more than B grants A; an ask only B's page answers stays B's. Removed on A, both
     /// forget each other, and B's tasks leave A.
     #[tokio::test]
-    async fn two_betas_link_in_their_pages_and_list_each_others_tasks() {
+    async fn two_standalones_link_in_their_pages_and_list_each_others_tasks() {
         let relay = crate::tunnel::relay().await;
         let (a, mut page_a, _) = linkable("web-mac-a", &relay).await;
         let (b, mut page_b, _) = linkable("web-mac-b", &relay).await;
@@ -3497,7 +3496,7 @@ pub(crate) mod isolated {
 /// nor on zerod's socket unbound (only Zero.app makes it there).
 #[tokio::test]
 async fn a_browser_sets_a_tasks_permissions_and_an_agents_zero_never_does() {
-    let (port, zerod) = beta_with("web-permissions", Arc::new(zerod::integrations::Commands::default())).await;
+    let (port, zerod) = served_with("web-permissions", Arc::new(zerod::integrations::Commands::default())).await;
     let home = std::env::temp_dir().join(format!("zerod-test-web-permissions-{}", std::process::id()));
     let mut socket = paired(port).await;
     assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
@@ -3531,10 +3530,10 @@ async fn a_browser_sets_a_tasks_permissions_and_an_agents_zero_never_does() {
 }
 
 /// The work Zero picks no browser for a task (its tasks use the first connected): a start that names one, from a page
-/// or forwarded by zero-beta, starts on the default rather than being refused. zero-beta's own pick: extension.rs.
+/// or forwarded by the standalone, starts on the default rather than being refused. The standalone's own pick: extension.rs.
 #[tokio::test]
 async fn the_work_zero_starts_a_task_named_a_browser_on_its_default() {
-    let (port, _, _) = beta("pick-work").await;
+    let (port, _, _) = served("pick-work").await;
     let mut page = paired(port).await;
     let start = |browser: Option<&str>| json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "browser": browser});
     let started = page.call("start", start(Some("Chrome on M1"))).await;

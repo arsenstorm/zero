@@ -481,7 +481,7 @@ async fn an_ask_on_b_answered_on_a_closes_on_both_and_only_once() {
 #[tokio::test]
 async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
     let (a, b, _plug, _, theirs) = steered("federation-22").await;
-    // A phone of A's at Watch (a browser in zero-beta, which serves no phone): refused on A, before anything goes to B.
+    // A phone of A's at Watch (a browser in the standalone, which serves no phone): refused on A, before anything goes to B.
     let watch = Key::random();
     let phone = json!({"key": base64(&watch.public()), "name": "iPhone", "kind": crate::tunnel::kind(), "level": "watch"});
     a.zerod.integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
@@ -698,7 +698,7 @@ async fn a_mac_that_sent_its_days_budget_through_the_relay_streams_no_more_that_
     listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["title"] == "Asked")).await;
 }
 
-// Fakes an older Zero by B keeping A as a phone, which zero-beta never serves.
+// Fakes an older Zero by B keeping A as a phone, which the standalone never serves.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_mac_that_doesnt_say_it_honours_cap_is_never_forwarded_to() {
@@ -782,7 +782,7 @@ async fn a_download_from_the_other_mac_never_limits_its_tasks() {
     assert!(devices[0].get("limitedUntil").is_none(), "a download isn't the mirror's: {devices}");
 }
 
-/// A task's folder reads go to another Mac (FORWARD) for zero-beta, but a Mac of Zero's own reads none of a task's
+/// A task's folder reads go to another Mac (FORWARD) for the standalone, but a Mac of Zero's own reads none of a task's
 /// folder for another: refused there as for any device (devices::FILES, isolated builds only).
 #[cfg(not(feature = "beta"))]
 #[tokio::test]

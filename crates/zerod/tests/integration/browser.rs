@@ -362,9 +362,9 @@ async fn saving_one_browser_setting_keeps_the_others() {
     assert_eq!(read["result"], json!({"blocked": ["bank.com"], "dialogs": true}));
 }
 
-/// Zero's own consoles (DIRECTION.md, the user's own ops): the browser tools never open, read or act on them. zero-beta's
-/// on 127.0.0.1 and localhost (zero.localhost too) by port, 47300 always and the one in ~/.zero-beta/web-port; Zero's hosted ones by name,
-/// subdomains too. Another port on localhost, or a site named like them, stays open to agents.
+/// Zero's own consoles (DIRECTION.md, the user's own ops): the browser tools never open, read or act on them. The
+/// standalone's on 127.0.0.1 and localhost (zero.localhost too) by port, 47300 always and the one in ~/.zero/web-port;
+/// Zero's hosted ones by name, subdomains too. Another port on localhost, or a site named like them, stays open to agents.
 #[test]
 fn zeros_own_consoles_are_matched_by_host_and_port() {
     let home = temp_dir("zero-consoles");
@@ -555,17 +555,17 @@ fn the_real_gate_refuses_a_process_no_browser_started() {
     assert!(zerod::peer::may_attach_browser(None).is_err());
 }
 
-/// Which gate zerod sets on its socket (main.rs): in zero-beta, none attaches, whoever asks; on the user's own zerod,
+/// Which gate zerod sets on its socket (main.rs): in the standalone, none attaches, whoever asks; on the user's own zerod,
 /// the peer gate (peer::may_attach_browser); on another home, none set, as with `peers`.
 #[cfg(target_os = "macos")]
 #[test]
-fn the_gate_zerod_sets_refuses_every_peer_in_zero_beta_and_checks_the_peer_otherwise() {
+fn the_gate_zerod_sets_refuses_every_peer_in_the_standalone_and_checks_the_peer_otherwise() {
     let (mine, _theirs) = std::os::unix::net::UnixStream::pair().unwrap();
     let token = zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&mine));
     for own in [true, false] {
-        let beta = zerod::browser::gate_for(true, own).expect("zero-beta sets a gate");
-        assert!(beta(token).unwrap_err().contains("attaches no browser"));
-        assert!(beta(None).is_err());
+        let gate = zerod::browser::gate_for(true, own).expect("the standalone sets a gate");
+        assert!(gate(token).unwrap_err().contains("attaches no browser"));
+        assert!(gate(None).is_err());
     }
     let users = zerod::browser::gate_for(false, true).expect("the user's own zerod sets the peer gate");
     assert!(users(token).unwrap_err().contains("Chrome or Firefox"), "this test's process is no browser's host");
@@ -644,7 +644,7 @@ async fn take_over_and_hand_back_are_typed_for_a_browser_that_drives_the_task() 
     assert!(closed.contains("closed tab 812"), "{closed}");
 }
 
-/// Stop, Take over and Hand back on the task page's strip are the user's: an agent on the socket (the work Zero's
+/// Stop, Take over and Hand back on the task page's strip are the user's: an agent on the socket (the app's Zero's
 /// agents share it) sends none of them, so it can't lift a Stop or hand back a tab the user holds. Zero.app's are taken.
 #[tokio::test]
 async fn browser_control_is_the_users_alone() {

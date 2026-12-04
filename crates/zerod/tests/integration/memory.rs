@@ -23,7 +23,7 @@ fn what_holds_memory_is_grouped_by_app_with_zeros_tasks_under_zerod() {
     let zerod = 100;
     let sample = |pid, ppid, path: &str, memory| Sample { pid, ppid, path: path.into(), memory };
     let samples = [
-        sample(100, 1, "/Users/u/.local/share/zero-beta/zero-beta", GB),
+        sample(100, 1, "/Users/u/.local/share/zero/zerod", GB),
         sample(101, 100, "/Users/u/.local/bin/claude", 2 * GB),
         sample(102, 101, "/usr/bin/node", GB),
         sample(200, 1, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", GB),
@@ -43,7 +43,7 @@ fn what_holds_memory_is_grouped_by_app_with_zeros_tasks_under_zerod() {
     let row = |name: &str| groups.iter().find(|g| g.name == name).unwrap_or_else(|| panic!("{name} in {groups:?}"));
     assert_eq!((row("Google Chrome").memory, row("Google Chrome").processes), (4 * GB, 2));
     assert_eq!((row(TASKS).memory, row(TASKS).processes, row(TASKS).tasks), (3 * GB, 2, true), "zerod's children, not zerod");
-    assert_eq!(row("zero-beta").memory, GB, "zerod itself by its name");
+    assert_eq!(row("zerod").memory, GB, "zerod itself by its name");
     assert_eq!(row("Simulator").memory, GB);
     assert_eq!(row("postgres").memory, GB / 2);
     assert!(!row("postgres").tasks);

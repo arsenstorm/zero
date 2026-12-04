@@ -67,7 +67,7 @@ fn runtime(seen: Arc<Mutex<Vec<Seen>>>, commands: Arc<Mutex<Vec<Vec<String>>>>) 
     })
 }
 
-/// zero-beta spawns no worker on a CLI with no sign-in kept (sessions.rs's spawn, job 29): a stand-in Codex key there,
+/// The standalone spawns no worker on a CLI with no sign-in kept (sessions.rs's spawn, job 29): a stand-in Codex key there,
 /// for a test about something else that spawns a Codex worker.
 fn codex_kept(h: &Harness) {
     if zerod::beta::isolated() {
@@ -429,7 +429,7 @@ async fn a_lead_spawns_names_waits_on_and_reads_a_worker_over_the_socket() {
     assert!(all["result"].as_array().unwrap().iter().any(|c| c["attention"] == "done"));
     let impatient = client.call(json!({"op": "wait", "sessions": [lead], "timeout": 0})).await;
     assert_eq!(impatient["ok"], false, "the lead is still working: {impatient}");
-    // A Claude worker needs no Claude sign-in kept, in zero-beta too: Claude Code runs on the user's own as it falls back.
+    // A Claude worker needs no Claude sign-in kept, in the standalone too: Claude Code runs on the user's own as it falls back.
     assert!(!h.daemon.signins.list().iter().any(|s| s.cli == Provider::Claude));
     let claude = client.call(json!({"op": "spawn", "session": lead, "provider": "claude", "prompt": "ls"})).await;
     assert_eq!(claude["ok"], true, "{claude}");

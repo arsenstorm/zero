@@ -1,4 +1,4 @@
-//! zero-beta's side of the Zero account (build-dev/web/brief-accounts-2.md): a statement that attaches this Mac to an
+//! The standalone's side of the Zero account (build-dev/web/brief-accounts-2.md): a statement that attaches this Mac to an
 //! account, and the Secret Key's public half kept with its endorsement. Only a paired browser asks them, on the
 //! loopback bridge or over the relay; never an agent, never the local socket. A sign-in method's change is the
 //! website's: this Mac signs none (beta.rs, this_mac_signs_no_change_of_a_sign_in_method).
@@ -32,7 +32,7 @@ fn signature(text: &str) -> [u8; 64] {
     unbase64(text).unwrap().try_into().unwrap()
 }
 
-/// A zero-beta on a relay of this machine's, and a browser paired with it over that relay; its home given the
+/// A standalone on a relay of this machine's, and a browser paired with it over that relay; its home given the
 /// vector's signing key first (as the mesh keeps it: signing key, then X25519 key) when `vector`.
 async fn browser(name: &str, vector: bool) -> (zerod::server::Zerod, std::path::PathBuf, Phone, crate::tunnel::Relay) {
     let relay = relay().await;

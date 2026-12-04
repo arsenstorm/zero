@@ -1,4 +1,4 @@
-//! Zero for Chrome's beta build as a device of zero-beta (build-dev/web/remote-browser.md, job 1): paired by a link the
+//! Zero for Chrome's link build as a device of the standalone (build-dev/web/remote-browser.md, job 1): paired by a link the
 //! page on this machine makes, linked by Noise over a WebSocket on loopback (`/link`), and making only the ops a
 //! browser extension needs. An agent's socket attaches no browser.
 #![cfg(feature = "beta")]
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
-use crate::beta::{Socket, beta_with, paired};
+use crate::beta::{Socket, paired, served_with};
 use crate::tunnel::Phone;
 
 const NAME: &str = "Chrome on macOS";
@@ -18,9 +18,9 @@ fn extension_origin() -> String {
     format!("Origin: chrome-extension://{}", zerod::browser::BETA_EXTENSION)
 }
 
-/// zero-beta with its page paired, and no relay.
-async fn zero_beta(name: &str) -> (u16, zerod::server::Zerod, Socket) {
-    let (port, zerod) = beta_with(name, std::sync::Arc::new(zerod::integrations::Commands::default())).await;
+/// The standalone with its page paired, and no relay.
+async fn served_page(name: &str) -> (u16, zerod::server::Zerod, Socket) {
+    let (port, zerod) = served_with(name, std::sync::Arc::new(zerod::integrations::Commands::default())).await;
     let page = paired(port).await;
     (port, zerod, page)
 }
@@ -58,14 +58,14 @@ async fn link_socket(port: u16, headers: &[String]) -> Option<(mpsc::UnboundedSe
     Some((frames_out, frames))
 }
 
-/// The extension's end of a link: the handshake with zero-beta's key pinned, `hello` in message 3.
+/// The extension's end of a link: the handshake with the standalone's key pinned, `hello` in message 3.
 async fn extension(port: u16, theirs: [u8; 32], key: &zerod::noise::Key, hello: Value) -> Option<Phone> {
     let (send, mut frames) = link_socket(port, &[extension_origin()]).await?;
     let mut handshake = zerod::noise::Handshake::new(true, key.clone());
     send.send(handshake.write(&[]).unwrap()).ok()?;
     let answer = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.ok()??;
     handshake.read(&answer).ok()?;
-    assert_eq!(handshake.remote(), Some(theirs), "zero-beta is the one in the link");
+    assert_eq!(handshake.remote(), Some(theirs), "the standalone is the one in the link");
     send.send(handshake.write(hello.to_string().as_bytes()).unwrap()).ok()?;
     Some(Phone::new(send, frames, handshake.split().unwrap()))
 }
@@ -95,7 +95,7 @@ async fn connected(zerod: &zerod::server::Zerod, id: &str) -> Value {
     panic!("{id} never connected: {}", zerod.browsers.list(None))
 }
 
-/// zero-beta's own socket served, as its agents reach it.
+/// The standalone's own socket served, as its agents reach it.
 async fn agents_socket(zerod: &zerod::server::Zerod) -> std::path::PathBuf {
     let socket = zerod.daemon.home().join("zerod.sock");
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
@@ -108,12 +108,12 @@ async fn agents_socket(zerod: &zerod::server::Zerod) -> std::path::PathBuf {
     socket
 }
 
-/// Finding 1: in zero-beta nothing attaches a browser through a socket (there's no native host), so an agent's
-/// `zero` can't stand in for Chrome and read the other tasks' browser calls, nor answer them. zero-beta's main.rs
+/// Finding 1: in the standalone nothing attaches a browser through a socket (there's no native host), so an agent's
+/// `zero` can't stand in for Chrome and read the other tasks' browser calls, nor answer them. The standalone's main.rs
 /// sets the gate that refuses every socket peer; the extension's link, a bound device, still attaches.
 #[tokio::test]
 async fn an_agents_socket_attaches_no_browser() {
-    let (port, zerod, mut page) = zero_beta("ext-agent-attach").await;
+    let (port, zerod, mut page) = served_page("ext-agent-attach").await;
     zerod.browsers.set_gate(std::sync::Arc::new(|_| Err("Zero attaches no browser on its socket".into())));
     let socket = agents_socket(&zerod).await;
     let attach = crate::tunnel::call(&socket, json!({"id": 1, "op": "browserAttach", "browser": {"id": "chrome-x"}})).await;
@@ -128,11 +128,11 @@ async fn an_agents_socket_attaches_no_browser() {
     connected(&zerod, &device).await;
 }
 
-/// The link is the page's to make, on this machine, and needs no relay: zero-beta makes its key for it. The page adds
+/// The link is the page's to make, on this machine, and needs no relay: the standalone makes its key for it. The page adds
 /// its own port (`local`), where the extension finds `/link`.
 #[tokio::test]
 async fn the_page_on_this_machine_makes_an_extensions_link_with_no_relay() {
-    let (_, zerod, mut page) = zero_beta("ext-link").await;
+    let (_, zerod, mut page) = served_page("ext-link").await;
     assert!(zerod.integrations.tunnel.keys().is_none(), "no relay, no key yet");
     let offered = page.call("pairExtension", json!({})).await;
     let result = &offered["result"];
@@ -149,11 +149,11 @@ async fn the_page_on_this_machine_makes_an_extensions_link_with_no_relay() {
     assert!(answer.is_err(), "{answer:?}");
 }
 
-/// `/link` takes Zero for Chrome's beta build alone: any page (zero-beta's own too), another extension, or none is
+/// `/link` takes Zero for Chrome's link build alone: any page (the standalone's own too), another extension, or none is
 /// refused before a byte of Noise.
 #[tokio::test]
-async fn the_link_takes_the_beta_extensions_origin_alone() {
-    let (port, _, _) = zero_beta("ext-origin").await;
+async fn the_link_takes_the_link_extensions_origin_alone() {
+    let (port, _, _) = served_page("ext-origin").await;
     for headers in [
         vec![format!("Origin: http://zero.localhost:{port}")],
         vec![format!("Origin: http://127.0.0.1:{port}")],
@@ -170,7 +170,7 @@ async fn the_link_takes_the_beta_extensions_origin_alone() {
 /// is good once; a browser's code pairs no extension, and an extension's no browser.
 #[tokio::test]
 async fn an_extension_pairs_by_the_link_and_comes_back_by_its_key() {
-    let (port, zerod, mut page) = zero_beta("ext-pair").await;
+    let (port, zerod, mut page) = served_page("ext-pair").await;
     let (link, key, device) = paired_extension(port, &mut page).await;
     let devices = page.call("devices", json!({})).await;
     let row = devices["result"].as_array().unwrap().iter().find(|d| d["key"] == device).unwrap_or_else(|| panic!("{devices}"));
@@ -207,7 +207,7 @@ async fn an_extension_pairs_by_the_link_and_comes_back_by_its_key() {
 /// The extension makes what a browser extension needs and nothing else: none of a page's, a phone's or the user's own.
 #[tokio::test]
 async fn an_extension_makes_only_its_own_ops() {
-    let (port, _, mut page) = zero_beta("ext-ops").await;
+    let (port, _, mut page) = served_page("ext-ops").await;
     let (mut link, _, _) = paired_extension(port, &mut page).await;
     for op in [
         "list",
@@ -246,7 +246,7 @@ async fn an_extension_makes_only_its_own_ops() {
 /// stays paired whatever the extension asks.
 #[tokio::test]
 async fn an_extension_unpairs_itself_and_no_other_device() {
-    let (port, zerod, mut page) = zero_beta("ext-unpair").await;
+    let (port, zerod, mut page) = served_page("ext-unpair").await;
     let other = named_extension(port, &mut page, "Other Chrome").await;
     let (mut link, _, device) = paired_extension(port, &mut page).await;
     let listed = page.call("devices", json!({})).await;
@@ -270,7 +270,7 @@ async fn an_extension_unpairs_itself_and_no_other_device() {
 /// itself, and its answer comes back. Removed in Devices, it's let go and no call reaches it.
 #[tokio::test]
 async fn a_tasks_call_reaches_the_extension_and_its_answer_comes_back() {
-    let (port, zerod, mut page) = zero_beta("ext-call").await;
+    let (port, zerod, mut page) = served_page("ext-call").await;
     let (mut link, _, device) = paired_extension(port, &mut page).await;
     link.call(json!({"op": "browserAttach", "browser": {"id": "page-said", "name": "Not me", "version": "9.9"}})).await.ok();
     let browser = connected(&zerod, &device).await;
@@ -308,7 +308,7 @@ async fn a_tasks_call_reaches_the_extension_and_its_answer_comes_back() {
 /// extension drives; a tab given tells the task in Zero's words, the page's title kept as plain text.
 #[tokio::test]
 async fn stop_and_a_given_tab_are_typed_and_worded_by_zerod() {
-    let (port, zerod, mut page) = zero_beta("ext-stop").await;
+    let (port, zerod, mut page) = served_page("ext-stop").await;
     let (mut link, _, device) = paired_extension(port, &mut page).await;
     link.call(json!({"op": "browserAttach", "browser": {}})).await.ok();
     connected(&zerod, &device).await;
@@ -347,12 +347,12 @@ async fn stop_and_a_given_tab_are_typed_and_worded_by_zerod() {
     assert!(answer.is_ok(), "a task it was given a tab of is its: {answer:?}");
 }
 
-/// zero-beta's page on its own machine saves the browser settings (blocked sites, dialogs), as Zero.app does on the
+/// The standalone's page on its own machine saves the browser settings (blocked sites, dialogs), as Zero.app does on the
 /// user's Mac; through the relay it can't: clearing blocked sites from afar would open those sites to agents.
 #[tokio::test]
 async fn the_page_on_this_machine_saves_the_browser_settings_and_the_relay_cant() {
     use zerod::devices::{Kind, Level, grants_on};
-    let (_, zerod, mut page) = zero_beta("ext-browser-settings").await;
+    let (_, zerod, mut page) = served_page("ext-browser-settings").await;
     let saved = page.call("saveBrowserSettings", json!({"browser": {"blocked": ["bank.example"], "dialogs": false}})).await;
     assert_eq!(saved["ok"], true, "{saved}");
     assert_eq!(zerod.browsers.settings()["blocked"], json!(["bank.example"]));
@@ -364,7 +364,7 @@ async fn the_page_on_this_machine_saves_the_browser_settings_and_the_relay_cant(
     assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings", true), "the extension itself");
 }
 
-// Which browser a task uses (remote-browser.md item 2, job 3): in zero-beta a task keeps the browser of its first call,
+// Which browser a task uses (remote-browser.md item 2, job 3): in the standalone a task keeps the browser of its first call,
 // never moved to another machine's Chrome; the default is the first in the user's order; a worker takes its lead's.
 
 /// An extension paired by the page's link under `name`: its device key.
@@ -377,9 +377,9 @@ async fn named_extension(port: u16, page: &mut Socket, name: &str) -> String {
     zerod::images::base64(&key.public())
 }
 
-/// zero-beta with its browsers as main.rs sets them, and two extensions paired: their keys.
+/// The standalone with its browsers as main.rs sets them, and two extensions paired: their keys.
 async fn two_chromes(name: &str, first: &str, second: &str) -> (zerod::server::Zerod, Socket, String, String) {
-    let (port, zerod, mut page) = zero_beta(name).await;
+    let (port, zerod, mut page) = served_page(name).await;
     zerod::browser::set_up(&zerod.browsers, true, false, &zerod.integrations);
     let a = named_extension(port, &mut page, first).await;
     let b = named_extension(port, &mut page, second).await;
@@ -458,7 +458,7 @@ async fn browser_select_takes_a_name_refuses_a_shared_one_and_opens_nothing() {
     select(&b).await.expect("by its id");
     assert_eq!(served(&zerod, "s1", "s1").await, Ok(b.clone()));
     for word in ["zero", "firefox", "chrome"] {
-        assert!(select(word).await.is_err(), "{word}: zero-beta opens no browser");
+        assert!(select(word).await.is_err(), "{word}: the standalone opens no browser");
     }
     let (zerod, _page, a, _) = two_chromes("pick-name", "Chrome on M4", "Chrome on M1").await;
     chrome(&zerod, &a);
@@ -552,7 +552,7 @@ async fn a_task_started_with_a_browser_uses_it_from_its_first_call() {
     assert_eq!(zerod.daemon.list().len(), before);
 }
 
-/// zero-beta on a relay of this machine's: its id there and its key, once connected.
+/// The standalone on a relay of this machine's: its id there and its key, once connected.
 async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) -> (String, [u8; 32]) {
     zerod::tunnel::start_remote(zerod, &relay.url).expect("a relay on this machine");
     for _ in 0..200 {
@@ -571,7 +571,7 @@ async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) ->
 #[tokio::test]
 async fn a_chrome_elsewhere_pairs_and_attaches_through_the_relay() {
     let relay = crate::tunnel::relay().await;
-    let (_, zerod, mut page) = zero_beta("ext-relay").await;
+    let (_, zerod, mut page) = served_page("ext-relay").await;
     let (mac, theirs) = on_relay(&zerod, &relay).await;
     let invite = link_from(&mut page).await;
     assert_eq!((invite.relay.as_str(), invite.mac.as_str()), (relay.url.as_str(), mac.as_str()), "the link names the relay");
@@ -595,12 +595,12 @@ async fn a_chrome_elsewhere_pairs_and_attaches_through_the_relay() {
     assert_eq!(wrong.call(json!({"op": "hello"})).await, Err("closed".into()));
 }
 
-/// Job 4: zero-beta hands out the extension it was built with as a file over a paired link only (its page here, or a
+/// Job 4: the standalone hands out the extension it was built with as a file over a paired link only (its page here, or a
 /// browser through the relay, where the other machine's Chrome gets it), and tells the extension which version it has.
 #[tokio::test]
-async fn zero_beta_gives_its_extension_over_a_paired_link_and_tells_the_extension_its_version() {
+async fn the_standalone_gives_its_extension_over_a_paired_link_and_tells_the_extension_its_version() {
     let relay = crate::tunnel::relay().await;
-    let (port, zerod, mut page) = zero_beta("ext-zip").await;
+    let (port, zerod, mut page) = served_page("ext-zip").await;
     let (mac, theirs) = on_relay(&zerod, &relay).await;
     let offered = page.call("pairBrowser", json!({})).await;
     let code = zerod::tunnel::Invite::parse(offered["result"]["link"].as_str().unwrap()).unwrap().code;
@@ -617,7 +617,7 @@ async fn zero_beta_gives_its_extension_over_a_paired_link_and_tells_the_extensio
         }
         None => assert!(got.as_ref().is_err_and(|e| e.contains("make beta")), "{got:?}"),
     }
-    assert!(!zerod::browser::EXTENSION_VERSION.is_empty(), "the version comes from the beta manifest");
+    assert!(!zerod::browser::EXTENSION_VERSION.is_empty(), "the version comes from the link manifest");
 
     // The extension itself asks for the version only.
     let (mut link, _, _) = paired_extension(port, &mut page).await;
@@ -642,7 +642,7 @@ async fn control(link: &mut Phone) -> Value {
 /// driving the task, refused with words when none does.
 #[tokio::test]
 async fn a_stop_ends_on_the_users_own_message_and_the_page_controls_the_tasks_browser() {
-    let (port, zerod, mut page) = zero_beta("ext-control").await;
+    let (port, zerod, mut page) = served_page("ext-control").await;
     let (mut link, _, device) = paired_extension(port, &mut page).await;
     link.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached");
     let cwd = zerod.daemon.home().parent().unwrap().to_str().unwrap().to_string();
@@ -671,7 +671,7 @@ async fn a_stop_ends_on_the_users_own_message_and_the_page_controls_the_tasks_br
 /// (its title as plain text), and whether the task is stopped. The page's resume clears the stop in zerod too.
 #[tokio::test]
 async fn the_strip_reads_driving_held_and_stopped_and_resume_clears_the_stop() {
-    let (port, zerod, mut page) = zero_beta("ext-strip").await;
+    let (port, zerod, mut page) = served_page("ext-strip").await;
     let (mut link, _, device) = paired_extension(port, &mut page).await;
     link.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached");
     let cwd = zerod.daemon.home().parent().unwrap().to_str().unwrap().to_string();

@@ -839,13 +839,13 @@ fn turns_from_before_counting_began_are_counted_from_the_transcripts_once() {
     assert_eq!(SignIns::open(&home).activity()["claude"], [(1_000, 2)].into(), "once: kept, and not counted again");
 }
 
-/// A beta build's sign-ins (`make beta-test`).
+/// A standalone build's sign-ins (`make beta-test`).
 #[cfg(feature = "beta")]
-mod beta {
+mod standalone {
     use super::*;
     use std::path::{Path, PathBuf};
 
-    /// Started from an agent's shell, zero-beta has CLAUDE_CONFIG_DIR (or CODEX_HOME) set to that agent's account
+    /// Started from an agent's shell, the standalone has CLAUDE_CONFIG_DIR (or CODEX_HOME) set to that agent's account
     /// folder in ~/.zero: it never shares it with its own accounts, whose CLIs would write through the links into Zero's
     /// folder. It shares the user's own (~/.claude, ~/.codex) instead. Run in a process of its own, with that HOME and
     /// those variables (setting them here would race the other tests).
@@ -860,7 +860,7 @@ mod beta {
                 .count()
         };
         if let Some(home) = std::env::var_os("ZERO_TEST_HOME").map(PathBuf::from) {
-            let store = SignIns::open(&home.join("beta"));
+            let store = SignIns::open(&home.join("standalone"));
             for cli in [Provider::Claude, Provider::Codex] {
                 let folder = store.folder(cli, "acct").unwrap();
                 assert_eq!(links_under(&folder, &home.join(".zero")), 0, "{cli:?}: nothing links into Zero's folder");
@@ -868,13 +868,13 @@ mod beta {
             }
             return;
         }
-        let home = temp_dir("signins-beta-shared");
+        let home = temp_dir("signins-served-shared");
         for dir in [".zero/zerod/claude-homes/x", ".zero/zerod/codex-homes/x", ".claude", ".codex"] {
             std::fs::create_dir_all(home.join(dir)).unwrap();
             std::fs::write(home.join(dir).join("settings.json"), "{}").unwrap();
         }
         let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["signins::beta::a_zero_folder_is_never_what_its_accounts_share", "--exact", "--nocapture"])
+            .args(["signins::standalone::a_zero_folder_is_never_what_its_accounts_share", "--exact", "--nocapture"])
             .env("ZERO_TEST_HOME", &home)
             .env("HOME", &home)
             .env("CLAUDE_CONFIG_DIR", home.join(".zero/zerod/claude-homes/x"))
@@ -885,11 +885,11 @@ mod beta {
         assert!(child.status.success() && said.contains("1 passed"), "{said}");
     }
 
-    /// A beta build (or a zerod off macOS) keeps a sign-in's value in a file of its home, the user's alone.
+    /// A standalone build (or a zerod off macOS) keeps a sign-in's value in a file of its home, the user's alone.
     #[test]
-    fn a_beta_keeps_sign_in_values_in_its_own_file() {
+    fn a_standalone_keeps_sign_in_values_in_its_own_file() {
         use std::os::unix::fs::PermissionsExt;
-        let home = temp_dir("signins-beta-values");
+        let home = temp_dir("signins-served-values");
         let store = SignIns::open(&home);
         assert!(store.values_in_file());
         let token = store.save(signin(Provider::Claude, Kind::Token, "a@example.com")).unwrap();

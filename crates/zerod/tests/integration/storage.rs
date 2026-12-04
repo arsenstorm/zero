@@ -1,4 +1,4 @@
-//! Settings › Storage (job 35): what zero-beta keeps on disk, by kind, and a kind cleared from its page on its own
+//! Settings › Storage (job 35): what the standalone keeps on disk, by kind, and a kind cleared from its page on its own
 //! machine. A clear never takes what a live task needs, nor a snapshot another Zero on this Mac may own.
 #![cfg(feature = "beta")]
 
@@ -11,7 +11,7 @@ use zerod::devices::{Kind, Level, grants_on};
 use zerod::model::Provider;
 
 use crate::beta::isolated::{on_relay, task_repo, through_relay};
-use crate::beta::{Socket, beta_with, paired};
+use crate::beta::{Socket, paired, served_with};
 
 /// The ops' answer once no walk runs: what the page shows when it settles.
 async fn settled(local: &mut Socket, op: &str) -> Value {
@@ -70,7 +70,7 @@ fn clearing_storage_is_a_browsers_on_this_machine_alone() {
 #[tokio::test]
 async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
     let relay = crate::tunnel::relay().await;
-    let (port, zerod) = beta_with("storage", Arc::new(zerod::integrations::Commands::default())).await;
+    let (port, zerod) = served_with("storage", Arc::new(zerod::integrations::Commands::default())).await;
     let (mac, theirs) = on_relay(&zerod, &relay).await;
     let mut local = paired(port).await;
     let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
@@ -179,7 +179,7 @@ async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
 #[tokio::test]
 async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
     let relay = crate::tunnel::relay().await;
-    let (port, zerod) = beta_with("worktrees", Arc::new(zerod::integrations::Commands::default())).await;
+    let (port, zerod) = served_with("worktrees", Arc::new(zerod::integrations::Commands::default())).await;
     let (mac, theirs) = on_relay(&zerod, &relay).await;
     let mut local = paired(port).await;
     let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;

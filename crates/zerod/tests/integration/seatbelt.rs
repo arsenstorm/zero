@@ -1,4 +1,4 @@
-//! zero-beta's agents inside their Seatbelt profile (seatbelt.rs; build-dev/web/agent-safety.md, T3): each refusal
+//! The standalone's agents inside their Seatbelt profile (seatbelt.rs; build-dev/web/agent-safety.md, T3): each refusal
 //! run for real, under `sandbox-exec`, started the way zerod starts an agent, in a HOME made for the test.
 #![cfg(target_os = "macos")]
 
@@ -22,7 +22,7 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// A HOME with the beta's folder as Zero's own, ~/.zero (secrets, code, log, two accounts' folders), the retired Zero's
+/// A HOME with the standalone's folder as Zero's own, ~/.zero (secrets, code, log, two accounts' folders), the retired Zero's
 /// set aside beside it, a git repository for
 /// the task, and the profile for them.
 fn world(name: &str) -> World {
@@ -35,14 +35,14 @@ fn world(name: &str) -> World {
     write(&home.join(".zero-dev-kept/zerod/secrets.json"), "a copy of Zero Dev's");
     write(&beside.join("zerod/secrets.json"), "secret");
     write(&beside.join("code"), "123456");
-    write(&beside.join("zero-beta.log"), "pair with code 123 456");
+    write(&beside.join("zerod-serve.log"), "pair with code 123 456");
     write(&beside.join("agent-env.sh"), "export AGENT_ENV=1\n");
     write(&beside.join("plugin/skills/zero/SKILL.md"), "skill");
     write(&beside.join("zerod/claude-homes/own/.claude.json"), "own");
     write(&beside.join("zerod/claude-homes/other/.claude.json"), "other");
     write(&home.join(".claude/settings.json"), "{}");
     std::fs::create_dir_all(home.join(".claude/projects")).unwrap();
-    write(&build.join("zero-beta"), "binary");
+    write(&build.join("zerod"), "binary");
     write(&build.join("bin/zero"), "zero");
     let repo = root.join("work/repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -53,7 +53,7 @@ fn world(name: &str) -> World {
         home: home.clone(),
         beside: beside.clone(),
         port: Some(port),
-        exe: build.join("zero-beta"),
+        exe: build.join("zerod"),
         bin: build.join("bin"),
         refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
     };
@@ -90,9 +90,9 @@ fn an_agent_reads_nothing_of_zeros_but_its_own() {
     let w = world("reads");
     let b = |rest: &str| w.beside.join(rest).display().to_string();
     for (what, path) in [
-        ("the beta's secrets", b("zerod/secrets.json")),
+        ("the standalone's secrets", b("zerod/secrets.json")),
         ("the pairing code", b("code")),
-        ("the beta's log", b("zero-beta.log")),
+        ("the standalone's log", b("zerod-serve.log")),
         ("another account's folder", b("zerod/claude-homes/other/.claude.json")),
         ("the user's Zero", w.home.join(".zero-old/zerod/slack.json").display().to_string()),
         ("a copy of the user's Zero", w.home.join(".zero-backup-20261020/zerod/slack.json").display().to_string()),
@@ -122,7 +122,7 @@ fn an_agent_writes_only_where_its_work_is() {
         ("the user's Claude settings (their hooks)", h(".claude/settings.json")),
         ("the user's Claude hooks", h(".claude/hooks/hook.sh")),
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
-        ("the beta's folder", w.beside.join("agent-env.sh").display().to_string()),
+        ("the standalone's folder", w.beside.join("agent-env.sh").display().to_string()),
         ("the agents' zero", w.home.parent().unwrap().join("build/bin/zero").display().to_string()),
         ("a cargo program on the user's PATH", h(".cargo/bin/tool")),
         ("a bun program on the user's PATH", h(".bun/bin/tool")),
@@ -179,8 +179,8 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
         ("the user's Claude plugins", h(".claude/plugins/p.json")),
         ("the user's Claude skills", h(".claude/skills/s/SKILL.md")),
         ("the user's Zero", h(".zero-old/zerod/planted")),
-        ("the beta's folder", w.beside.join("planted").display().to_string()),
-        ("the beta's published page", w.home.parent().unwrap().join("build/web/index.html").display().to_string()),
+        ("the standalone's folder", w.beside.join("planted").display().to_string()),
+        ("the standalone's published page", w.home.parent().unwrap().join("build/web/index.html").display().to_string()),
     ];
     for folder in [w.home.clone(), w.home.parent().unwrap().to_path_buf()] {
         for (what, path) in &places {
@@ -195,16 +195,16 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
     }
 }
 
-/// Nor moves them away, so a folder of its own takes their place: not zero-beta's folder, the beta's home, or any
+/// Nor moves them away, so a folder of its own takes their place: not the standalone's folder, its home, or any
 /// folder they're in, whatever folder the task started in.
 #[test]
 fn a_task_moves_no_folder_of_zeros_away() {
     let w = world("moves");
     let root = w.home.parent().unwrap().to_path_buf();
     let moves = [
-        ("zero-beta's folder", root.join("build")),
-        ("the beta's home", w.beside.clone()),
-        ("a folder the beta's home is in", w.home.clone()),
+        ("the standalone's folder", root.join("build")),
+        ("the standalone's home", w.beside.clone()),
+        ("a folder the standalone's home is in", w.home.clone()),
     ];
     for folder in [root.clone(), w.home.clone()] {
         for (what, path) in &moves {
@@ -227,7 +227,7 @@ fn an_agent_s_repository_opens_nothing_of_zeros() {
     git(&["config", "core.hooksPath", &w.beside.display().to_string()]);
     git(&["config", "user.signingKey", &b("code")]);
     git(&["config", "credential.helper", &b("zerod/secrets.json")]);
-    for (what, path) in [("the pairing code", b("code")), ("the beta's secrets", b("zerod/secrets.json"))] {
+    for (what, path) in [("the pairing code", b("code")), ("the standalone's secrets", b("zerod/secrets.json"))] {
         assert!(!runs(&w, &format!("cat '{path}'")), "a repository's git config let an agent read {what}");
     }
     let zero = w.home.join(".zero-old");
@@ -238,7 +238,7 @@ fn an_agent_s_repository_opens_nothing_of_zeros() {
 
 /// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
 #[test]
-fn an_agent_signs_its_commits_with_the_key_in_the_beta_s_folder() {
+fn an_agent_signs_its_commits_with_the_key_in_the_standalone_s_folder() {
     let w = world("signs");
     let key = w.beside.join("zerod/git-signing-key");
     let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&key).status().unwrap();
@@ -264,7 +264,7 @@ fn an_agent_signs_its_commits_with_the_key_in_the_beta_s_folder() {
     assert!(!runs(&w, &format!("cat '{}'", w.beside.join("zerod/secrets.json").display())), "the key opened the rest of the folder");
 }
 
-/// zero-beta signs agents' commits through an ssh-agent zerod holds the key in (F3): the commit is signed, the key file
+/// The standalone signs agents' commits through an ssh-agent zerod holds the key in (F3): the commit is signed, the key file
 /// stays refused.
 #[test]
 fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
@@ -292,8 +292,8 @@ fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
     assert_eq!(String::from_utf8_lossy(&shown.stdout).trim(), "G", "the commit isn't signed by the agents' key");
 }
 
-/// SwiftPM sandboxes its manifests with `sandbox-exec`, which can't start inside the profile: the beta's `swift`, first
-/// on agents' PATH, builds without it. zero-beta's alone: other builds start no agent under the profile, so write no
+/// SwiftPM sandboxes its manifests with `sandbox-exec`, which can't start inside the profile: the standalone's `swift`, first
+/// on agents' PATH, builds without it. The standalone's alone: other builds start no agent under the profile, so write no
 /// wrapper.
 #[cfg(feature = "beta")]
 #[test]
@@ -309,14 +309,14 @@ fn an_agent_reaches_no_other_process_launchd_or_the_web_port() {
     let w = world("reach");
     assert!(!runs(&w, "ps -axE -o command="), "an agent read other processes' environments");
     assert!(!runs(&w, "launchctl list"), "an agent reached launchd");
-    assert!(!runs(&w, &format!("nc -z -G 2 127.0.0.1 {}", w.port)), "an agent reached the beta's web port");
+    assert!(!runs(&w, &format!("nc -z -G 2 127.0.0.1 {}", w.port)), "an agent reached the standalone's web port");
     let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let open = other.local_addr().unwrap().port();
     assert!(runs(&w, &format!("nc -z -G 2 127.0.0.1 {open}")), "an agent couldn't reach a port of its own work");
 }
 
 #[test]
-fn an_agent_still_reaches_the_beta_s_sockets() {
+fn an_agent_still_reaches_the_standalone_s_sockets() {
     let w = world("k"); // short: a socket's path has a length limit
     let listening = |name: &str| {
         let path = w.beside.join(name);
@@ -391,7 +391,7 @@ fn a_keychain_sign_in_is_named_and_refused_once_the_switch_is_on() {
     }
 }
 
-/// T2: started without `--code-file`, zero-beta writes its pairing code into no file of its folder: it is only in its
+/// T2: started without `--code-file`, the standalone writes its pairing code into no file of its folder: it is only in its
 /// output (where the user's own launch may send it, into the folder the profile refuses).
 #[cfg(feature = "beta")]
 #[tokio::test]
@@ -433,11 +433,11 @@ async fn without_a_code_file_the_code_is_in_no_file() {
     serve.kill().await.unwrap();
 }
 
-/// A zero-beta Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
-/// program of its own: the beta's agent environment is set once per program, and other tests set their own.
+/// A standalone Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
+/// program of its own: the standalone's agent environment is set once per program, and other tests set their own.
 #[cfg(feature = "beta")]
 #[test]
-fn a_beta_claude_agent_starts_inside_the_profile() {
+fn a_standalone_claude_agent_starts_inside_the_profile() {
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "seatbelt::wired", "--ignored", "--test-threads=1"])
         .output()
@@ -448,7 +448,7 @@ fn a_beta_claude_agent_starts_inside_the_profile() {
 
 #[cfg(feature = "beta")]
 #[test]
-#[ignore = "run by a_beta_claude_agent_starts_inside_the_profile, in a program of its own"]
+#[ignore = "run by a_standalone_claude_agent_starts_inside_the_profile, in a program of its own"]
 fn wired() {
     use zerod::model::{Conversation, Provider};
     let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-wired");
@@ -464,7 +464,7 @@ fn wired() {
     assert!(!inside(&codex), "{codex:?}");
 }
 
-/// Writes the profile for the real HOME to `$SEATBELT_OUT`, the beta's folder `$SEATBELT_BESIDE`, to run work under it
+/// Writes the profile for the real HOME to `$SEATBELT_OUT`, the standalone's folder `$SEATBELT_BESIDE`, to run work under it
 /// by hand (`cargo test … seatbelt::write_profile -- --ignored`).
 #[test]
 #[ignore]
@@ -474,7 +474,7 @@ fn write_profile() {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
     let places = Places {
         home,
-        exe: beside.join("zero-beta"),
+        exe: beside.join("zerod"),
         bin: beside.join("bin"),
         refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
         beside,

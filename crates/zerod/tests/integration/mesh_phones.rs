@@ -1,6 +1,6 @@
 //! Phones as network members (build-dev/mesh/phase8.md): a phone's record says it's a phone (its first byte), so it
 //! never counts as a Mac. A phone signs only its record: every op it signs is refused. Only fake secrets.
-// Its tests of what zero-beta lacks (phones, the direct path, the mesh, alerts) are left out of a beta build, and
+// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
 
@@ -428,7 +428,7 @@ fn phone_rows(status: &Value) -> Vec<Value> {
     status["members"].as_array().unwrap().iter().filter(|m| m["kind"] == "phone").cloned().collect()
 }
 
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_scans_the_qr_and_is_a_member() {
@@ -454,7 +454,7 @@ async fn a_phone_scans_the_qr_and_is_a_member() {
     assert_eq!(node.log.members().len(), 1, "a phone is never a Mac");
 }
 
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn an_admission_refuses_a_wrong_code_a_macs_code_and_a_record_not_the_phones() {
@@ -487,7 +487,7 @@ async fn an_admission_refuses_a_wrong_code_a_macs_code_and_a_record_not_the_phon
     assert!(phone.scan(&relay, &scan_code(&a).await).await.is_some(), "a new code admits it");
 }
 
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_link_is_served_at_the_phones_grant_and_never_as_a_node() {
@@ -513,7 +513,7 @@ async fn a_phone_link_is_served_at_the_phones_grant_and_never_as_a_node() {
     assert_eq!(next(&mut frames).await, None);
 }
 
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn with_the_switch_off_or_a_mac_on_an_older_build_no_phone_is_admitted_or_served() {
@@ -561,7 +561,7 @@ async fn two(relay: &Relay, test: &str) -> ((PathBuf, Shared), (PathBuf, Shared)
 }
 
 /// Admitted on a: once their logs sync, b serves it too, and lists it; a beacon from a says it's linked there.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_admitted_on_one_mac_is_served_and_listed_on_the_other() {
@@ -586,7 +586,7 @@ async fn a_phone_admitted_on_one_mac_is_served_and_listed_on_the_other() {
 
 /// Removed on b: a's live link to it ends once a counts the removal, a's old tunnel pairing with it goes, and a
 /// new link is told it was removed.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_removed_on_one_mac_loses_every_mac() {
@@ -619,7 +619,7 @@ async fn a_phone_removed_on_one_mac_loses_every_mac() {
 /// refuses that Mac's answer. The removed Mac hasn't heard (it has the higher key, so it only answers, and no member
 /// dials it again): it still serves a phone not shown the removal, so the phone's own rule is what stops it. That
 /// rule's test is ZeroCore's too, where the app keeps it.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_shown_a_macs_removal_refuses_its_answer() {
@@ -648,7 +648,7 @@ async fn a_phone_shown_a_macs_removal_refuses_its_answer() {
 /// The phone, admitted before, hears only the removed one: by its word alone, that one is all the phone uses. Then the
 /// read-only dial: the other, which the phone no longer uses, read for its network and never told a word, shows its
 /// removal of the first. The phone uses neither, and says it needs adding again.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_that_heard_only_a_removed_mac_reads_the_other_and_is_out() {
@@ -822,7 +822,7 @@ fn a_record_with_a_key_of_small_order_is_never_a_macs() {
 }
 
 /// A live phone link has said its handshake: a flood of silent conns on the socket doesn't close it.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_live_phone_link_outlives_a_flood() {
@@ -841,7 +841,7 @@ async fn a_live_phone_link_outlives_a_flood() {
 }
 
 /// A phone with no old pairing, removed on the Mac its link is to: that link ends at once.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_live_phone_link_ends_at_its_removal() {
@@ -859,7 +859,7 @@ async fn a_live_phone_link_ends_at_its_removal() {
 
 /// The rollback: `mesh.phones` off on a Mac that admitted a phone. Its live link ends, a new one is closed without
 /// the word that it was removed (the phone would drop its keys), and it's no row. On again, it's served again.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn the_switch_off_after_an_admission_serves_and_lists_no_phone_and_tells_it_nothing() {
@@ -882,7 +882,7 @@ async fn the_switch_off_after_an_admission_serves_and_lists_no_phone_and_tells_i
 
 /// A removed phone's old pairing goes by its tunnel key, unless a phone the network has now holds that key: the same
 /// phone added again with new mesh keys keeps the pairing it made again.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_tunnel_key_a_phone_holds_now_is_never_revoked() {
@@ -913,7 +913,7 @@ async fn a_tunnel_key_a_phone_holds_now_is_never_revoked() {
 }
 
 /// A QR made for a phone at Watch adds no network member: a member phone is always at Work.
-// The mesh: zero-beta runs none, and serves no phone.
+// The mesh: the standalone runs none, and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_watch_qr_has_no_network_items() {

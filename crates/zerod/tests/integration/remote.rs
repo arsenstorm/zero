@@ -1,6 +1,6 @@
-//! A browser through the relay (build-dev/web/remote.md): zero-beta's tunnel on a relay of its own, a browser paired
+//! A browser through the relay (build-dev/web/remote.md): the standalone's tunnel on a relay of its own, a browser paired
 //! with a code made for one, Noise_XX from the browser's side, and what stays refused on that path. Run in both builds
-//! (`make beta-test` runs these too): in zero-beta the tunnel starts only through `start_remote`.
+//! (`make beta-test` runs these too): in the standalone the tunnel starts only through `start_remote`.
 
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use zerod::images::base64;
 use zerod::noise::{Handshake, Key};
 use zerod::tunnel::Invite;
 
-/// A zerod with its tunnel on `relay`, as `zero-beta serve --relay` starts it: its keys made here, its relay id its own.
+/// A zerod with its tunnel on `relay`, as `zerod serve --relay` starts it: its keys made here, its relay id its own.
 async fn remote(name: &str, relay: &crate::tunnel::Relay) -> (std::path::PathBuf, zerod::server::Zerod, String, [u8; 32]) {
     let (socket, zerod) = zerod_at(&temp_dir(name)).await;
     zerod::tunnel::start_remote(&zerod, &relay.url).expect("a relay on this machine");
@@ -35,7 +35,7 @@ pub(crate) fn hello(code: Option<&str>) -> Value {
 }
 
 #[test]
-fn zero_beta_reaches_only_a_relay_on_this_machine_or_its_own() {
+fn the_standalone_reaches_only_a_relay_on_this_machine_or_its_own() {
     for relay in ["ws://127.0.0.1:8787", "ws://localhost:9000/", "ws://[::1]:8787", "wss://relay.withzero.dev"] {
         assert_eq!(zerod::tunnel::beta_relay(relay), Ok(()), "{relay}");
     }
@@ -54,10 +54,10 @@ fn zero_beta_reaches_only_a_relay_on_this_machine_or_its_own() {
     }
 }
 
-/// zero-beta prints the hosted console's link beside its pair link: the same query as the page's fragment, for an
-/// invite on the beta relay only (the console's CSP reaches that relay alone).
+/// The standalone prints the hosted console's link beside its pair link: the same query as the page's fragment, for an
+/// invite on the hosted relay only (the console's CSP reaches that relay alone).
 #[test]
-fn the_console_link_carries_the_pair_link_for_the_beta_relay_only() {
+fn the_console_link_carries_the_pair_link_for_the_hosted_relay_only() {
     let invite = Invite { relay: "wss://relay.withzero.dev".into(), mac: "ab12".into(), key: [7; 32], code: "123456".into() };
     let link = invite.link();
     let query = link.strip_prefix("zero://pair?").unwrap();
@@ -78,7 +78,7 @@ async fn a_browser_pairs_through_the_relay_with_a_code_made_for_a_browser() {
     let key = Key::random();
     let mut browser = phone(&relay, &mac, theirs, &key, hello(Some(&invite.code))).await.unwrap();
     browser.call(json!({"op": "list"})).await.expect("a paired browser lists tasks");
-    // hello's relay and bridge are zero-beta's alone: Zero itself answers as it did.
+    // hello's relay and bridge are the standalone's alone: Zero itself answers as it did.
     let said = browser.call(json!({"op": "hello"})).await.unwrap();
     let flags = (said.get("relay").is_some(), said.get("bridge").is_some());
     assert_eq!(flags, (zerod::beta::isolated(), zerod::beta::isolated()), "{said}");
@@ -200,7 +200,7 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
     assert!(browser.call(json!({"op": "list"})).await.is_ok());
     assert!(browser.call(json!({"op": "workspaces"})).await.is_ok());
     // A task's files too (devices::FILES): read in isolated builds only, refused to every device in Zero itself.
-    // Not restart: made, it would restart the test (beta::a_device_restarts_zero_beta_only_as_it_was_started).
+    // Not restart: made, it would restart the test (beta::a_device_restarts_the_standalone_only_as_it_was_started).
     let ops = [
         "configure",
         "saveWorkspace",
@@ -256,7 +256,7 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
 }
 
 /// A browser's ops that the bridge answers itself (an image, a file's parts) are answered here too, not sent to an
-/// app zero-beta hasn't; the app's own (its sidebar, its models) are not a browser's.
+/// app the standalone hasn't; the app's own (its sidebar, its models) are not a browser's.
 #[tokio::test]
 async fn a_browser_over_the_relay_gets_the_bridges_device_ops_only() {
     let relay = relay().await;
@@ -291,7 +291,7 @@ async fn a_browser_over_the_relay_sets_a_tasks_permissions() {
 
 #[cfg(feature = "beta")]
 #[tokio::test]
-async fn zero_beta_pairs_browsers_only() {
+async fn the_standalone_pairs_browsers_only() {
     let relay = relay().await;
     let (socket, _zerod, mac, theirs) = remote("remote-only", &relay).await;
     let code = |kind: &'static str| {
@@ -308,12 +308,12 @@ async fn zero_beta_pairs_browsers_only() {
     assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap(), json!([]));
 }
 
-/// The built zero-beta, `serve --relay` on a home of its own: its pair link printed, a browser paired through the
+/// The built the standalone, `serve --relay` on a home of its own: its pair link printed, a browser paired through the
 /// relay that starts a task, reads the reply and answers its ask; started again without the flag, no relay socket;
 /// with it again, the same id and key (kept in its home). Zero's own relay stops it at once.
 #[cfg(feature = "beta")]
 #[tokio::test]
-async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
+async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
     use tokio::io::AsyncBufReadExt;
     let (home, relay) = (temp_dir("remote-run"), relay().await);
     // Its stderr read only when it's refused: a pipe no one reads fills and stops it.
@@ -362,7 +362,7 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await
     }
-    let mut browser = browser.expect("zero-beta is on the relay");
+    let mut browser = browser.expect("the standalone is on the relay");
     assert!(browser.call(json!({"op": "subscribe", "lazy": true})).await.is_ok());
     assert!(browser.call(json!({"op": "inbox"})).await.is_ok());
     let started = browser.call(json!({"op": "start", "provider": "claude", "prompt": "hello", "workspace": "zero"})).await.unwrap();
@@ -398,7 +398,7 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     let (_send, mut frames) = relay_conn(&relay, &invite.mac).await.unwrap();
     let nothing = tokio::time::timeout(Duration::from_secs(3), frames.recv()).await;
-    assert!(matches!(nothing, Ok(None)), "the relay has no zero-beta for that id: {nothing:?}");
+    assert!(matches!(nothing, Ok(None)), "the relay has no standalone for that id: {nothing:?}");
     child.kill().await.unwrap();
 
     let mut child = start(Some(&relay.url), std::process::Stdio::null());
@@ -411,11 +411,11 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("zero-beta reaches only"), "{refused:?}");
 }
 
-/// However its relay is changed (setRelay, adoptTunnel: the app's, never a device's), zero-beta dials only a relay
+/// However its relay is changed (setRelay, adoptTunnel: the app's, never a device's), the standalone dials only a relay
 /// `beta_relay` allows.
 #[cfg(feature = "beta")]
 #[tokio::test]
-async fn zero_beta_dials_no_relay_but_its_own_whatever_sets_it() {
+async fn the_standalone_dials_no_relay_but_its_own_whatever_sets_it() {
     let relay = relay().await;
     let (socket, _zerod, _, _) = remote("remote-dial", &relay).await;
     call(&socket, json!({"op": "setRelay", "args": {"relay": "wss://beta-relay.withzero.dev"}})).await.unwrap();
@@ -497,13 +497,13 @@ async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
     assert_eq!((servers[0].name.as_str(), servers[0].env[0].value.as_deref()), ("Tools", Some("kept-on-the-mac")));
 }
 
-/// Over the relay a browser lists the beta's browsers and phones, but adds none and removes none but itself, until
-/// joining by approval lands (beta::isolated::a_device_is_added_in_zero_betas_page_on_its_own_machine_only has the
+/// Over the relay a browser lists the standalone's browsers and phones, but adds none and removes none but itself, until
+/// joining by approval lands (beta::isolated::a_device_is_added_in_the_standalones_page_on_its_own_machine_only has the
 /// page on this machine). Never another Mac: not listed. A device is given its name, kind, level and state, nothing
 /// it told this Mac (a push token, a relay).
 #[cfg(feature = "beta")]
 #[tokio::test]
-async fn a_browser_over_the_relay_lists_the_beta_s_devices_and_removes_only_itself() {
+async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_only_itself() {
     let relay = relay().await;
     let (socket, zerod, mac, theirs) = remote("remote-pairing", &relay).await;
     let device = |key: &str, name: &str, kind| zerod::devices::Device {

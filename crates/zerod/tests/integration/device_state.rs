@@ -22,7 +22,7 @@ async fn a_phone_through_the_relay_is_online_then_offline_since_it_dropped() {
     let (socket, zerod, mac) = host(&dir, &relay, "mac-state-1").await;
     let invite = code(&socket, "work").await;
     let key = Key::random();
-    // A browser in zero-beta, which serves no phone: its state is kept the same way.
+    // A browser in the standalone, which serves no phone: its state is kept the same way.
     let mut paired = phone(&relay, "mac-state-1", mac.public(), &key, hello("iPhone", &invite.code)).await.unwrap();
     paired.call(json!({"op": "list"})).await.unwrap();
     let online = devices_until(&socket, |d| device(d, &key).is_some_and(|d| d["state"] == "online")).await;

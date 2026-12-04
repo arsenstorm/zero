@@ -94,13 +94,13 @@ fn no_zerod_is_the_launch_agents_and_no_zero_browser_starts() {
     assert_eq!(browser.ensure(|_| panic!("nothing to serve")), Err("Zero Browser runs only on macOS".to_string()));
 }
 
-/// A graceful restart after an install replaced zero-beta's file: Linux names the running program "<path> (deleted)",
+/// A graceful restart after an install replaced the standalone's file: Linux names the running program "<path> (deleted)",
 /// and the new build is at <path>.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn a_restart_finds_the_build_that_replaced_the_running_one() {
     let dir = temp_dir("linux-replaced");
-    let program = dir.join("zero-beta");
+    let program = dir.join("zerod");
     std::fs::copy("/bin/sh", &program).unwrap();
     let mut running = std::process::Command::new(&program).args(["-c", "sleep 30; true"]).spawn().unwrap();
     std::fs::copy("/bin/sh", dir.join("new")).unwrap();
@@ -108,7 +108,7 @@ fn a_restart_finds_the_build_that_replaced_the_running_one() {
     let named = std::fs::read_link(format!("/proc/{}/exe", running.id())).unwrap();
     running.kill().unwrap();
     running.wait().unwrap();
-    assert_eq!(named, dir.join("zero-beta (deleted)"));
+    assert_eq!(named, dir.join("zerod (deleted)"));
     assert_eq!(zerod::process::on_disk(named), program);
     assert_eq!(zerod::process::on_disk(program.clone()), program);
 }

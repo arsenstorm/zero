@@ -2,7 +2,7 @@
 //! direct port, beside the phones. A conn's first frame says which it is (link.rs's marker); the two share the
 //! socket's handshake budget, in which a flood of unfinished handshakes closes the oldest, never a member or a phone.
 //! Two zerods in one test, through the stand-in relay. Only fake secrets.
-// Its tests of what zero-beta lacks (phones, the direct path, the mesh, alerts) are left out of a beta build, and
+// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
 
@@ -99,7 +99,7 @@ pub(crate) async fn holds(node: &Shared, key: &str, value: &[u8]) {
 
 /// a dials b through the relay, on the socket b's phones reach it by: a link, and a's write reaches b. A phone pairs
 /// and is served on the same socket, as before.
-// The mesh: zero-beta runs none.
+// The mesh: the standalone runs none.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_member_links_through_the_relay_beside_a_phone() {
@@ -122,7 +122,7 @@ async fn a_member_links_through_the_relay_beside_a_phone() {
 }
 
 /// The same straight to b's direct port.
-// The mesh: zero-beta runs none.
+// The mesh: the standalone runs none.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_member_links_through_the_direct_port() {
@@ -140,7 +140,7 @@ async fn a_member_links_through_the_direct_port() {
 
 /// Past the socket's budget of handshakes under way, the oldest is closed for the new one: conns opened and left
 /// silent (the relay's path needs no credential) don't shut out a member's link or a phone.
-// The mesh: zero-beta runs none.
+// The mesh: the standalone runs none.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_flood_of_silent_conns_shuts_out_neither_a_member_nor_a_phone() {
@@ -178,7 +178,7 @@ fn reach_of(node: &mut Node, relay: &Relay, mac: &str) -> Vec<u8> {
 
 /// Two zerods, members of one network, each knowing where the other is reached: the one with the lower signing key
 /// dials, and the two sync both ways with no one's help.
-// The mesh: zero-beta runs none.
+// The mesh: the standalone runs none.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn two_members_link_on_their_own() {
@@ -198,7 +198,7 @@ async fn two_members_link_on_their_own() {
 
 /// Links switched off (`mesh.links`): today's zerod. A member's dial is answered as the tunnel's, which it can't read,
 /// no reach is written, and the phones are served as before.
-// The mesh: zero-beta runs none.
+// The mesh: the standalone runs none.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn switched_off_links_are_todays_tunnel() {

@@ -83,7 +83,7 @@ async fn a_peer_op_is_answered_over_a_macs_link_and_refused_over_a_phones() {
     let (socket, _zerod, key) = host(&temp_dir("peers-3"), &relay, "mac-peers-3").await;
     let (mac, iphone) = (Key::random(), Key::random());
     save(&socket, &mac, "mac", "owner").await;
-    // A phone in Zero, a browser in zero-beta (it serves no phone): either is refused a Mac's peer op.
+    // A phone in Zero, a browser in the standalone (it serves no phone): either is refused a Mac's peer op.
     save(&socket, &iphone, crate::tunnel::kind(), "owner").await;
     let mut link = phone(&relay, "mac-peers-3", key.public(), &mac, json!({"name": "Mac mini", "kind": "mac"})).await.unwrap();
     link.call(hello()).await.unwrap();

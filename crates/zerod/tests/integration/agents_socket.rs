@@ -1,4 +1,4 @@
-//! zero-beta's agents' socket (F1, build-dev/web/agent-safety.md): the one door its agents have to zerod once their
+//! The standalone's agents' socket (F1, build-dev/web/agent-safety.md): the one door its agents have to zerod once their
 //! profile refuses zerod.sock. A connection is answered as the task its peer runs inside (Daemon::peer_inside), with
 //! the ops agents' tools send and nothing else; a peer inside no task (a process that left its task's tree) gets nothing.
 

@@ -1,6 +1,6 @@
 //! What a task's change asks of the user, decided in zerod (alerts.rs): ported from ZeroCore's TaskAlerts with its
 //! tests, case by case, then who is told (the phones, when the user is away) and when.
-// Its tests of what zero-beta lacks (phones, the direct path, the mesh, alerts) are left out of a beta build, and
+// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
 
@@ -381,7 +381,7 @@ async fn pushes_after(relay: &Relay, wait: Duration) -> Vec<serde_json::Value> {
     relay.pushes.lock().unwrap().clone()
 }
 
-// Pushes to phones: zero-beta runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each_phone() {
@@ -411,7 +411,7 @@ async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each
     assert_eq!(quiet[0]["payload"]["clear"], json!([id]));
 }
 
-// Pushes to phones: zero-beta runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has_leaves_it_to_zerod() {
@@ -436,7 +436,7 @@ async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has
     drop((write, lines));
 }
 
-// Pushes to phones: zero-beta runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_looking_at_a_task_clears_its_push_from_the_others() {
@@ -491,7 +491,7 @@ fn a_newer_push_for_a_task_replaces_its_older_retry() {
     assert!(decider.retries(1_000_000).is_empty());
 }
 
-// Pushes to phones: zero-beta runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
+// Pushes to phones: the standalone runs no alerts (server/connection.rs, outside isolated builds only) and serves no phone.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_push_the_relay_refuses_goes_again_later() {

@@ -1,6 +1,6 @@
 //! What a device asks that zerod answers itself, with Zero.app closed (device_ops.rs): files up in parts and down, and
 //! the Mac's name and folders. No app is attached in these tests.
-// Its tests of what zero-beta lacks (phones, the direct path, the mesh, alerts) are left out of a beta build, and
+// Its tests of what the standalone lacks (phones, the direct path, the mesh, alerts) are left out of a standalone build, and
 // the helpers only they use with them.
 #![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
 
@@ -16,7 +16,7 @@ use zerod::noise::Key;
 const PART: usize = 4 * 47 * 1024;
 
 /// A Mac whose zerod lives in Zero's folder as the user's does (`<zero>/zerod`), and a phone paired at `level` (a
-/// browser in zero-beta, which serves no phone: the same ops).
+/// browser in the standalone, which serves no phone: the same ops).
 async fn mac_and_phone(name: &str, level: &str) -> (PathBuf, PathBuf, Phone, Relay) {
     let (zero, relay) = (temp_dir(name), relay().await);
     let home = zero.join("zerod");
@@ -91,7 +91,7 @@ async fn only_images_and_videos_under_zero_and_the_tasks_folders_are_read() {
     assert!(upload.unwrap_err().contains("level"), "a Watch device sends nothing");
 }
 
-// A phone's own answers (DeviceOps, the app's state): zero-beta serves no phone, and a browser's go to zerod's ops.
+// A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn the_macs_name_and_folders_come_from_zerod() {
@@ -207,7 +207,7 @@ async fn the_apps_state_is_the_apps_to_tell() {
     assert!(told.unwrap_err().contains("only Zero.app"), "an agent doesn't say what the app shows");
 }
 
-// A phone's own answers (DeviceOps, the app's state): zero-beta serves no phone, and a browser's go to zerod's ops.
+// A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_has_the_apps_state_with_the_app_closed_and_after_a_restart() {
@@ -228,7 +228,7 @@ async fn a_phone_has_the_apps_state_with_the_app_closed_and_after_a_restart() {
     assert_eq!(answers(&mut device).await, expected);
 }
 
-// A phone's own answers (DeviceOps, the app's state): zero-beta serves no phone, and a browser's go to zerod's ops.
+// A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.
 #[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_phone_lists_the_mcp_servers_without_their_values() {
