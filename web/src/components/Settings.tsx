@@ -431,7 +431,7 @@ export function TextSetting({ label, kept, placeholder, save }: { label: string;
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       autoComplete="off"
       spellCheck={false}
-      className={`${field} h-9! w-36! shrink-0 rounded-lg! font-mono md:h-8! md:w-64!`}
+      className={`${field} h-11! w-36! shrink-0 rounded-lg! font-mono md:h-8! md:w-64!`}
     />
   );
 }
@@ -642,7 +642,7 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
           onBlur={done}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           autoFocus={other}
-          className={`${field} h-9! w-24! rounded-lg! aria-[invalid=true]:border-red md:h-8!`}
+          className={`${field} h-11! w-24! rounded-lg! aria-[invalid=true]:border-red md:h-8!`}
         />
       )}
       <Choice
