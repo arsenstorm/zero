@@ -38,8 +38,8 @@ export function Rail() {
   // A workspace picked: the task the user last had open in it, else New task (lib/places).
   const show = usePick();
 
-  // ⌥1 to ⌥9 show the first nine workspaces, even while typing, as the Mac's (lib/keys.ts: on a Mac only;
-  // a character a layout types with ⌥ and a digit stays the field's).
+  // ⌥1 to ⌥9 show the first nine workspaces, on a Mac only (lib/keys.ts); never while a field has the
+  // focus: there ⌥ with a digit types a character.
   const showRef = useRef(show);
   showRef.current = show;
   useEffect(() => {
