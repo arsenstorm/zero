@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { button, danger } from "./ui/look";
 
@@ -6,6 +6,8 @@ import { button, danger } from "./ui/look";
 export function Confirm({ title, detail, action, run, onClose }: { title: string; detail: string; action: string; run: () => Promise<unknown>; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Opened on Cancel, by name and not by its place in the dialog: Return never does the destructive step unread.
+  const cancel = useRef<HTMLButtonElement>(null);
   async function go() {
     setBusy(true);
     try {
@@ -18,7 +20,7 @@ export function Confirm({ title, detail, action, run, onClose }: { title: string
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
+      <DialogContent initialFocus={cancel} className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2 wrap-anywhere">{title}</DialogTitle>
           <DialogDescription>{detail}</DialogDescription>
@@ -29,7 +31,7 @@ export function Confirm({ title, detail, action, run, onClose }: { title: string
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <DialogClose disabled={busy} className={button}>
+          <DialogClose ref={cancel} disabled={busy} className={button}>
             Cancel
           </DialogClose>
           <button type="button" disabled={busy} onClick={go} className={danger}>
