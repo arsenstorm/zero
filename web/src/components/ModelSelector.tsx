@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   advisorsFor,
   capital,
@@ -162,20 +162,27 @@ export function ModelSelector({
 
   const [open, setOpen] = useState(false);
 
-  const pickRow = (row: Row, level?: string) => {
-    if (row.key === current.key) {
-      return level && onEffort(level);
-    }
-    onModel(row.provider, row.id, level);
-  };
-  const pickAdvisor =
-    onAdvisor &&
-    ((row: Row, picked: string) => {
-      if (row.key !== current.key) {
-        onModel(row.provider, row.id);
+  // current.key is currentKey, found by it or made with it.
+  const pickRow = useCallback(
+    (row: Row, level?: string) => {
+      if (row.key === currentKey) {
+        return level && onEffort(level);
       }
-      onAdvisor(picked);
-    });
+      onModel(row.provider, row.id, level);
+    },
+    [currentKey, onEffort, onModel]
+  );
+  const pickAdvisor = useMemo(
+    () =>
+      onAdvisor &&
+      ((row: Row, picked: string) => {
+        if (row.key !== currentKey) {
+          onModel(row.provider, row.id);
+        }
+        onAdvisor(picked);
+      }),
+    [currentKey, onAdvisor, onModel]
+  );
   const advising = advisorOf(current, advisor);
 
   const trigger = {
@@ -214,16 +221,13 @@ export function ModelSelector({
   // Until the list's code is in (asked for once the first screen is drawn), the same button; a click before it opens
   // the list as it comes.
   const Picker = usePicker();
+  const openEarly = useCallback(() => {
+    setOpen(true);
+    loadPicker();
+  }, []);
   if (!Picker) {
     return (
-      <button
-        type="button"
-        {...trigger}
-        onClick={() => {
-          setOpen(true);
-          loadPicker();
-        }}
-      >
+      <button type="button" {...trigger} onClick={openEarly}>
         {face}
       </button>
     );

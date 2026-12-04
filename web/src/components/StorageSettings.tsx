@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { bytes } from "../lib/details";
 import { useShape } from "../lib/shape";
 import {
@@ -67,22 +67,21 @@ function useWalk<T extends { walking: boolean }>(op: string) {
       clearTimeout(timer);
     };
   }, [op, changing, ready]);
-  const change = (
-    guess: (d: T) => T,
-    run: Promise<unknown>,
-    failed: string
-  ) => {
-    // Over any change still landing, so a second one doesn't bring the first back.
-    const before = over.current;
-    over.current = before ? (d) => guess(before(d)) : guess;
-    setData((d) => d && guess(d));
-    setChanging(
-      run.catch((e) => {
-        over.current = null;
-        zero.fail(`${failed}: ${errorText(e)}`);
-      })
-    );
-  };
+  const change = useCallback(
+    (guess: (d: T) => T, run: Promise<unknown>, failed: string) => {
+      // Over any change still landing, so a second one doesn't bring the first back.
+      const before = over.current;
+      over.current = before ? (d) => guess(before(d)) : guess;
+      setData((d) => d && guess(d));
+      setChanging(
+        run.catch((e) => {
+          over.current = null;
+          zero.fail(`${failed}: ${errorText(e)}`);
+        })
+      );
+    },
+    []
+  );
   return { data, error, change };
 }
 
@@ -134,33 +133,74 @@ const sampleStorage: Storage = {
   })),
 };
 
+// One kind's row: its amount, and its Clear where zerod clears it.
+function KindLine({
+  row,
+  relayed,
+  onClear,
+}: {
+  row: Storage["kinds"][number];
+  relayed: boolean;
+  onClear: (row: Clearable) => void;
+}) {
+  const ask = useCallback(() => clearable(row) && onClear(row), [row, onClear]);
+  return (
+    <Row detail={row.keeps.why} title={kindNames[row.kind]?.[0] ?? row.kind}>
+      <span className="text-muted shrink-0 text-sm tabular-nums">
+        {amount(row, row.kind)}
+      </span>
+      {clearable(row) && !relayed && (
+        <button
+          aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`}
+          className={control}
+          disabled={!row.clear.count}
+          onClick={ask}
+          title={row.clear.count ? undefined : "Nothing to clear now"}
+          type="button"
+        >
+          Clear
+        </button>
+      )}
+    </Row>
+  );
+}
+const KindRow = memo(KindLine);
+
 // Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
 export function StorageSettings() {
   const relayed = useZero((s) => s.relayed) ?? false;
   const { data, error, change } = useWalk<Storage>("storage");
   const [clearing, setClearing] = useState<Clearable | null>(null);
-  const clear = (row: Clearable) => {
-    const gone = row.clear;
-    const less = (a: number | null, b: number | null) =>
-      a === null || b === null ? a : Math.max(0, a - b);
-    change(
-      (d) => ({
-        ...d,
-        kinds: d.kinds.map((k) =>
-          k.kind === row.kind
-            ? {
-                ...k,
-                count: Math.max(0, k.count - gone.count),
-                size: less(k.size, gone.size),
-                clear: { count: 0, size: gone.size === null ? null : 0 },
-              }
-            : k
-        ),
-      }),
-      zero.call("storageClear", { kind: row.kind }),
-      "Zero couldn't clear it"
-    );
-  };
+  const clear = useCallback(
+    (row: Clearable) => {
+      const gone = row.clear;
+      const less = (a: number | null, b: number | null) =>
+        a === null || b === null ? a : Math.max(0, a - b);
+      change(
+        (d) => ({
+          ...d,
+          kinds: d.kinds.map((k) =>
+            k.kind === row.kind
+              ? {
+                  ...k,
+                  count: Math.max(0, k.count - gone.count),
+                  size: less(k.size, gone.size),
+                  clear: { count: 0, size: gone.size === null ? null : 0 },
+                }
+              : k
+          ),
+        }),
+        zero.call("storageClear", { kind: row.kind }),
+        "Zero couldn't clear it"
+      );
+    },
+    [change]
+  );
+  const stopClearing = useCallback(() => setClearing(null), []);
+  const runClear = useCallback(
+    () => clearing && clear(clearing),
+    [clear, clearing]
+  );
   return (
     <Frame error={error} title="Storage">
       {relayed ? (
@@ -177,27 +217,12 @@ export function StorageSettings() {
             title="What Zero keeps"
           >
             {s.kinds.map((row) => (
-              <Row
-                detail={row.keeps.why}
+              <KindRow
                 key={row.kind}
-                title={kindNames[row.kind]?.[0] ?? row.kind}
-              >
-                <span className="text-muted shrink-0 text-sm tabular-nums">
-                  {amount(row, row.kind)}
-                </span>
-                {clearable(row) && !relayed && (
-                  <button
-                    aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`}
-                    className={control}
-                    disabled={!row.clear.count}
-                    onClick={() => setClearing(row)}
-                    title={row.clear.count ? undefined : "Nothing to clear now"}
-                    type="button"
-                  >
-                    Clear
-                  </button>
-                )}
-              </Row>
+                onClear={setClearing}
+                relayed={relayed}
+                row={row}
+              />
             ))}
           </Section>
         )}
@@ -206,8 +231,8 @@ export function StorageSettings() {
         <Confirm
           {...clearConfirm(clearing)}
           action="Clear"
-          onClose={() => setClearing(null)}
-          run={async () => clear(clearing)}
+          onClose={stopClearing}
+          run={runClear}
         />
       ) : null}
     </Frame>
@@ -270,23 +295,85 @@ function sampleWorktrees(shape: string): Worktrees {
 const state =
   "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted";
 
+// One worktree's row: its folder in its project, its states and size, and Remove where it can go.
+function WorktreeLine({
+  w,
+  project,
+  relayed,
+  onRemove,
+}: {
+  w: Worktree;
+  project: string;
+  relayed: boolean;
+  onRemove: (w: Worktree) => void;
+}) {
+  const ask = useCallback(() => onRemove(w), [w, onRemove]);
+  const folder = w.path.startsWith(`${project}/`)
+    ? w.path.slice(project.length + 1)
+    : w.path;
+  return (
+    <Row
+      detail={w.why ? `${folder} · ${w.why}` : folder}
+      title={w.branch ?? "Detached HEAD"}
+    >
+      {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
+      <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
+        {w.dirty ? <span className={state}>Uncommitted</span> : null}
+        {!!w.unpushed && <span className={state}>{w.unpushed} unpushed</span>}
+        {w.size !== null && (
+          <span className="text-muted shrink-0 text-sm tabular-nums">
+            {bytes(w.size)}
+          </span>
+        )}
+        {w.removable && !relayed && (
+          <button
+            aria-label={`Remove ${w.branch ?? folder}`}
+            className={control}
+            onClick={ask}
+            type="button"
+          >
+            Remove
+          </button>
+        )}
+      </span>
+    </Row>
+  );
+}
+const WorktreeRow = memo(WorktreeLine);
+
 // Settings › Worktrees: the linked worktrees of the repos Zero's tasks ran in, by project; an archived task's alone can go.
 export function WorktreesSettings() {
   const relayed = useZero((s) => s.relayed) ?? false;
   const { data, error, change } = useWalk<Worktrees>("worktrees");
   const [removing, setRemoving] = useState<Worktree | null>(null);
-  const remove = (w: Worktree) =>
-    change(
-      (d) => ({
-        ...d,
-        worktrees: d.worktrees.filter((o) => o.path !== w.path),
-      }),
-      zero.call("worktreeRemove", {
-        path: w.path,
-        force: w.force || w.unpushed === null,
-      }),
-      "Zero couldn't remove it"
+  const remove = useCallback(
+    (w: Worktree) =>
+      change(
+        (d) => ({
+          ...d,
+          worktrees: d.worktrees.filter((o) => o.path !== w.path),
+        }),
+        zero.call("worktreeRemove", {
+          path: w.path,
+          force: w.force || w.unpushed === null,
+        }),
+        "Zero couldn't remove it"
+      ),
+    [change]
+  );
+  const stopRemoving = useCallback(() => setRemoving(null), []);
+  const runRemove = useCallback(() => {
+    if (!removing) {
+      return;
+    }
+    remove(removing);
+    // Its row and its button go, and focus with them: on to the next worktree's Remove.
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>("button[aria-label^='Remove ']")
+        ?.focus()
     );
+  }, [remove, removing]);
   const shown =
     data && (data.worktrees.length || !data.walking) ? data : undefined;
   const shape = useShape(
@@ -317,43 +404,15 @@ export function WorktreesSettings() {
                   key={project}
                   title={project.split("/").pop() || project}
                 >
-                  {list.map((w) => {
-                    const folder = w.path.startsWith(`${project}/`)
-                      ? w.path.slice(project.length + 1)
-                      : w.path;
-                    return (
-                      <Row
-                        detail={w.why ? `${folder} · ${w.why}` : folder}
-                        key={w.path}
-                        title={w.branch ?? "Detached HEAD"}
-                      >
-                        {/* Under the row's words on a phone: beside them, the words are squeezed into a few letters a line. */}
-                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 max-md:basis-full max-md:pt-1.5">
-                          {w.dirty ? (
-                            <span className={state}>Uncommitted</span>
-                          ) : null}
-                          {!!w.unpushed && (
-                            <span className={state}>{w.unpushed} unpushed</span>
-                          )}
-                          {w.size !== null && (
-                            <span className="text-muted shrink-0 text-sm tabular-nums">
-                              {bytes(w.size)}
-                            </span>
-                          )}
-                          {w.removable && !relayed && (
-                            <button
-                              aria-label={`Remove ${w.branch ?? folder}`}
-                              className={control}
-                              onClick={() => setRemoving(w)}
-                              type="button"
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </span>
-                      </Row>
-                    );
-                  })}
+                  {list.map((w) => (
+                    <WorktreeRow
+                      key={w.path}
+                      onRemove={setRemoving}
+                      project={project}
+                      relayed={relayed}
+                      w={w}
+                    />
+                  ))}
                 </Section>
               ))}
             </div>
@@ -369,16 +428,8 @@ export function WorktreesSettings() {
         <Confirm
           {...removeConfirm(removing)}
           action="Remove"
-          onClose={() => setRemoving(null)}
-          run={() => {
-            remove(removing);
-            // Its row and its button go, and focus with them: on to the next worktree's Remove.
-            requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLElement>("button[aria-label^='Remove ']")
-                ?.focus()
-            );
-          }}
+          onClose={stopRemoving}
+          run={runRemove}
         />
       ) : null}
     </Frame>

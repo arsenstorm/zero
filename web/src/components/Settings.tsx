@@ -797,8 +797,11 @@ export function useSettings() {
     }
   }, [status, read]);
   /** Whether zerod took it: its refusal is the page's error. */
-  const change = (given: SettingsChange) =>
-    outcome(zero.configure(given), "save it", setError);
+  const change = useCallback(
+    (given: SettingsChange) =>
+      outcome(zero.configure(given), "save it", setError),
+    []
+  );
   // Refused, with nothing read before: no bones for what isn't coming, and `retry` reads again.
   return {
     settings,

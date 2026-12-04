@@ -1,4 +1,11 @@
-import { type FormEvent, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   type AgentGit,
   gitOf,
@@ -26,7 +33,7 @@ export function GitSection({
   settings: ZeroSettings;
   change: (given: SettingsChange) => Promise<boolean>;
 }) {
-  const git = gitOf(settings);
+  const git = useMemo(() => gitOf(settings), [settings]);
   const key = settings.gitPublicKey;
   const [choosing, setChoosing] = useState(false);
   // The key's title among the account's signing keys on GitHub: null when it isn't one, undefined until checked.
@@ -34,8 +41,16 @@ export function GitSection({
     undefined
   );
   // configure replaces git whole: the fields this page doesn't show go back as they were read.
-  const save = (given: Partial<AgentGit>) =>
-    change({ git: { ...git, ...given } });
+  const save = useCallback(
+    (given: Partial<AgentGit>) => change({ git: { ...git, ...given } }),
+    [git, change]
+  );
+  const saveEnabled = useCallback(
+    (enabled: boolean) => save({ enabled }),
+    [save]
+  );
+  const choose = useCallback(() => setChoosing(true), []);
+  const stopChoosing = useCallback(() => setChoosing(false), []);
   useEffect(() => {
     setKeyTitle(undefined);
     if (!(key && git.enabled && git.login)) {
@@ -44,14 +59,17 @@ export function GitSection({
     zero.gitCheck(git.login).then(setKeyTitle, () => setKeyTitle(undefined));
   }, [key, git.enabled, git.login]);
   // The lookup's refusal is the dialog's to say (it stays open on one); the save's, the page's.
-  async function use(login: string) {
-    const found = await zero.gitAccount(login);
-    await save({
-      login: found.login,
-      name: found.name ?? "",
-      email: found.email ?? "",
-    });
-  }
+  const use = useCallback(
+    async (login: string) => {
+      const found = await zero.gitAccount(login);
+      await save({
+        login: found.login,
+        name: found.name ?? "",
+        email: found.email ?? "",
+      });
+    },
+    [save]
+  );
   return (
     <Section hides={git.enabled ? undefined : ["Signing key"]} title="Git">
       <Row
@@ -61,7 +79,7 @@ export function GitSection({
         <Switch
           label="Agents commit as their own account"
           on={git.enabled}
-          onChange={(enabled) => save({ enabled })}
+          onChange={saveEnabled}
         />
       </Row>
       {git.enabled ? (
@@ -73,11 +91,7 @@ export function GitSection({
           }
           title={git.login || "Account"}
         >
-          <button
-            className={control}
-            onClick={() => setChoosing(true)}
-            type="button"
-          >
+          <button className={control} onClick={choose} type="button">
             {git.login ? "Change" : "Choose"}
           </button>
         </Row>
@@ -106,11 +120,7 @@ export function GitSection({
         </Row>
       ) : null}
       {choosing ? (
-        <Account
-          kept={git.login}
-          onClose={() => setChoosing(false)}
-          use={use}
-        />
+        <Account kept={git.login} onClose={stopChoosing} use={use} />
       ) : null}
     </Section>
   );
@@ -134,22 +144,33 @@ function Account({
   const [login, setLogin] = useState(kept);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await use(login.trim());
-      onClose();
-    } catch (failure) {
-      setError(
-        `Zero couldn't find it: ${failure instanceof Error ? failure.message : String(failure)}`
-      );
-      setBusy(false);
-    }
-  }
+  const submit = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      setBusy(true);
+      setError(null);
+      try {
+        await use(login.trim());
+        onClose();
+      } catch (failure) {
+        setError(
+          `Zero couldn't find it: ${failure instanceof Error ? failure.message : String(failure)}`
+        );
+        setBusy(false);
+      }
+    },
+    [use, login, onClose]
+  );
+  const openChange = useCallback(
+    (open: boolean) => !(open || busy) && onClose(),
+    [busy, onClose]
+  );
+  const type = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setLogin(e.target.value),
+    []
+  );
   return (
-    <Dialog onOpenChange={(open) => !(open || busy) && onClose()} open>
+    <Dialog onOpenChange={openChange} open>
       <DialogContent>
         <form className="flex flex-col gap-4" onSubmit={submit}>
           <div className="flex flex-col gap-1.5">
@@ -164,7 +185,7 @@ function Account({
             autoComplete="off"
             className={field}
             data-1p-ignore
-            onChange={(e) => setLogin(e.target.value)}
+            onChange={type}
             placeholder="login"
             spellCheck={false}
             value={login}

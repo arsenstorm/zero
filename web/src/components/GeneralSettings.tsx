@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   type Appearance,
   appearanceOf,
@@ -27,6 +27,22 @@ export function GeneralSettings() {
   const [appearance, setChosen] = useState<Appearance>(appearanceOf);
   const [restarting, setRestarting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const choose = useCallback((a: Appearance) => {
+    setAppearance(a);
+    setChosen(a);
+  }, []);
+  const saveTerminal = useCallback(
+    (terminal: string) => change({ terminal }),
+    [change]
+  );
+  const restart = useCallback(() => {
+    setRestarting(true);
+    setRefused(null);
+    zero
+      .restart()
+      .catch((e) => setRefused(restartRefused(e)))
+      .finally(() => setRestarting(false));
+  }, []);
   return (
     <Frame
       error={error ?? refused}
@@ -38,10 +54,7 @@ export function GeneralSettings() {
           <Choice
             choices={appearances}
             label={setting("theme").title}
-            onChange={(a) => {
-              setAppearance(a);
-              setChosen(a);
-            }}
+            onChange={choose}
             value={appearance}
           />
         </Row>
@@ -55,7 +68,7 @@ export function GeneralSettings() {
                   kept={loaded.terminal ?? ""}
                   label={setting("terminalApp").title}
                   placeholder={loaded.terminalApp}
-                  save={(terminal) => change({ terminal })}
+                  save={saveTerminal}
                 />
               </Row>
             </Section>
@@ -68,14 +81,7 @@ export function GeneralSettings() {
           <button
             className={control}
             disabled={restarting}
-            onClick={() => {
-              setRestarting(true);
-              setRefused(null);
-              zero
-                .restart()
-                .catch((e) => setRefused(restartRefused(e)))
-                .finally(() => setRestarting(false));
-            }}
+            onClick={restart}
             type="button"
           >
             Restart
