@@ -55,7 +55,8 @@ export interface OpenCodeListed {
   name: string;
   provider: string;
 }
-export type Permissions = "auto" | "unrestricted";
+// Full: as the user's own terminal, no limits at all; only the user grants it, never an agent (zerod).
+export type Permissions = "auto" | "unrestricted" | "full";
 
 export const providerName: Record<string, string> = {
   claude: "Claude Code",

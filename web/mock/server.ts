@@ -134,7 +134,7 @@ interface Session extends Omit<Conversation, "approvals"> {
 }
 const sessions = new Map<string, Session>();
 // zerod's ask, its agent's host as asks.rs keeps it.
-const PERMISSIONS: Permissions[] = ["auto", "unrestricted"];
+const PERMISSIONS: Permissions[] = ["auto", "unrestricted", "full"];
 const ISSUE_STATES: IssueState[] = [
   "you",
   "over",
