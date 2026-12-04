@@ -28,8 +28,15 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
     if (wrong) return setError({ way: "key", said: wrong });
     setBusy("key");
     setError(null);
-    joinByKey(machine, typed).then(into, (e: Error) => (setError({ way: "key", said: e.message }), setBusy(null)));
+    joinByKey(machine, typed).then(into, (e: Error) => (setError({ way: "key", said: e.message }), setBusy(null), setRefused((n) => n + 1)));
   }
+  // A key refused: the field was off while it was tried, which dropped focus to the page. Back in it, the key selected,
+  // once the field is on again.
+  const keyField = useRef<HTMLInputElement>(null);
+  const [refused, setRefused] = useState(0);
+  useEffect(() => {
+    if (refused) (keyField.current?.focus(), keyField.current?.select());
+  }, [refused]);
 
   function ask() {
     const stop = new AbortController();
@@ -74,6 +81,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
         <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
         <p className="text-sm text-pretty text-muted">It starts with Z1- and was shown once, when your first machine was added to your account. It is not your backup code (ZB-).</p>
         <input
+          ref={keyField}
           name="key"
           required
           autoComplete="off"
