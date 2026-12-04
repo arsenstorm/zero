@@ -432,9 +432,12 @@ export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D C
 /// An agent's own folder (OWN) and whether its profile leaves the Keychain open (KEYCHAIN), as zerod gave them to its
 /// session (process::SESSION_ENV): OpenCode's folder of Zero's own (`opencode_environment`), never the Keychain; a Claude
 /// account's folder, or the user's ~/.claude, the Keychain closed for a token or a key (Claude Code takes it over a
-/// Keychain one).
+/// Keychain one). A task that hasn't started since zerod did (a watch or a review run for it first) has none of it: no
+/// folder of its own and no Keychain, never another agent's defaults.
 pub fn own_of(id: &str) -> (PathBuf, bool) {
-    let env = crate::process::SESSION_ENV.lock().unwrap().get(id).cloned().unwrap_or_default();
+    let Some(env) = crate::process::SESSION_ENV.lock().unwrap().get(id).cloned() else {
+        return (PathBuf::from("/dev/null"), false);
+    };
     let given = |name: &str| env.iter().find(|(n, _)| n == name).map(|(_, value)| value.clone());
     if let Some(home) = given("ZERO_AGENT_HOME") {
         return (home.into(), false);

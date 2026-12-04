@@ -974,8 +974,11 @@ fn an_agent_s_own_folder_and_keychain_are_zerod_s_word() {
     assert_eq!(zerod::seatbelt::own_of("own-token"), (PathBuf::from("/z/claude-homes/a"), false));
     set("own-home", &[("CLAUDE_CONFIG_DIR", "/z/claude-homes/b")]);
     assert_eq!(zerod::seatbelt::own_of("own-home"), (PathBuf::from("/z/claude-homes/b"), true), "a Keychain sign-in");
+    set("own-user", &[]);
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    assert_eq!(zerod::seatbelt::own_of("own-none"), (home.join(".claude"), true), "the user's own ~/.claude");
+    assert_eq!(zerod::seatbelt::own_of("own-user"), (home.join(".claude"), true), "the user's own ~/.claude");
+    // Not started since zerod did (a watch run for it first): nothing of its own, no Keychain.
+    assert_eq!(zerod::seatbelt::own_of("own-none"), (PathBuf::from("/dev/null"), false));
     let argv = wrapped(Path::new("/z/agent.sb"), &(PathBuf::from("/z/opencode/auto"), false), &["opencode", "acp"]);
     let at = argv.iter().position(|a| a == "/z/agent.sb").unwrap();
     assert_eq!(&argv[at + 1..at + 3], ["/z/opencode/auto", "closed"], "{argv:?}");

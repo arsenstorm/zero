@@ -521,12 +521,8 @@ impl Daemon {
         if conversation.provider == Provider::Opencode {
             env.extend(crate::seatbelt::opencode_environment(conversation.permissions));
         }
-        let mut all = crate::process::SESSION_ENV.lock().unwrap();
-        if env.is_empty() {
-            all.remove(&conversation.id);
-        } else {
-            all.insert(conversation.id.clone(), env);
-        }
+        // Kept even empty: a task with none hasn't started since zerod did (seatbelt::own_of).
+        crate::process::SESSION_ENV.lock().unwrap().insert(conversation.id.clone(), env);
         Ok(servers)
     }
 }
