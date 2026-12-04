@@ -1,30 +1,13 @@
 // The link to zerod lost and back, against the mock (its mockLink switch), in bun: no browser. What the page shows
 // while it's lost reads linkLost (the list's line, the phone bar, the composer off with its words kept in it); this
 // drives that state through zero.ts as the page does. Run: bun test ./e2e/link-lost.check.ts
-import { afterAll, expect, test } from "bun:test";
-import { sleep, spawn } from "bun";
-import { must } from "../src/lib/must";
+import { expect, test } from "bun:test";
+import { sleep } from "bun";
 import { installPage } from "./fake-browser";
-import { pollUntil, readUntil } from "./wait";
+import { startMock } from "./mock-run";
+import { pollUntil } from "./wait";
 
-const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
-
-const port = 48_861;
-const page = `http://127.0.0.1:${port}`;
-const mock = spawn(["bun", "mock/server.ts"], {
-  cwd: `${import.meta.dir}/..`,
-  env: { ...process.env, MOCK_PORT: String(port) },
-  stdout: "pipe",
-  stderr: "inherit",
-});
-afterAll(() => mock.kill());
-
-async function pairingCode() {
-  const reader = mock.stdout.getReader();
-  const out = await readUntil(reader, (text) => PAIRING_CODE.test(text));
-  reader.releaseLock();
-  return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
-}
+const { page, code: mockCode } = await startMock();
 const op = (body: Record<string, unknown>) =>
   fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
     (r) => r.json()
@@ -33,7 +16,7 @@ const until = (done: () => boolean, ms: number) =>
   pollUntil(done, ms, { every: 50 });
 
 test("lost: said past a blip's tries, the message held; back by Retry, the message sends", async () => {
-  const code = await pairingCode();
+  const code = mockCode;
   installPage(page);
   const { linkLost, zero } = await import("../src/lib/zero");
   zero.connect();

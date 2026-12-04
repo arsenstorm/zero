@@ -1,31 +1,15 @@
 // What the page asks of zerod, counted against the mock in bun (no browser): the round trips from the key's proof
 // to the first screen and to ready, and the outline read once, then extended. Run: bun test ./e2e/round-trips.check.ts
-import { afterAll, expect, test } from "bun:test";
-import { sleep, spawn } from "bun";
+import { expect, test } from "bun:test";
+import { sleep } from "bun";
 import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import type { Conversation, Item } from "../src/lib/zero";
 import { installPage } from "./fake-browser";
-import { pollUntil, readUntil, upTo } from "./wait";
+import { startMock } from "./mock-run";
+import { pollUntil, upTo } from "./wait";
 
-const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
-
-const port = 48_862;
-const page = `http://127.0.0.1:${port}`;
-const mock = spawn(["bun", "mock/server.ts"], {
-  cwd: `${import.meta.dir}/..`,
-  env: { ...process.env, MOCK_PORT: String(port) },
-  stdout: "pipe",
-  stderr: "inherit",
-});
-afterAll(() => mock.kill());
-
-async function pairingCode() {
-  const reader = mock.stdout.getReader();
-  const out = await readUntil(reader, (text) => PAIRING_CODE.test(text));
-  reader.releaseLock();
-  return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
-}
+const { page, code: mockCode } = await startMock();
 const until = (done: () => boolean, ms: number) => pollUntil(done, ms);
 
 // Each op sent, with how many lines had come in by then: ops sent on the same count went out together, so the distinct
@@ -35,7 +19,7 @@ let heard = 0;
 let bytes = 0;
 
 test("load: one round trip to the first screen, two to ready, the board once", async () => {
-  const code = await pairingCode();
+  const code = mockCode;
   installPage(page);
   const { zero } = await import("../src/lib/zero");
   const Socket = globalThis.WebSocket;

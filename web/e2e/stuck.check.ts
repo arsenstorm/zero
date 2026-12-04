@@ -1,30 +1,14 @@
 // No skeletons for good, against the mock in bun (no browser): an answer that never comes after the link is back
 // (mockSilent) runs load() once more, then shows the link as lost with its Retry; a call waiting on a socket that is
 // replaced is refused, not left waiting. Run: bun test ./e2e/stuck.check.ts
-import { afterAll, expect, test } from "bun:test";
-import { sleep, spawn } from "bun";
+import { expect, test } from "bun:test";
+import { sleep } from "bun";
 import { must } from "../src/lib/must";
 import { installPage } from "./fake-browser";
-import { pollUntil, readUntil } from "./wait";
+import { startMock } from "./mock-run";
+import { pollUntil } from "./wait";
 
-const PAIRING_CODE = /Pairing code: (?<code>\d+)/u;
-
-const port = 48_864;
-const page = `http://127.0.0.1:${port}`;
-const mock = spawn(["bun", "mock/server.ts"], {
-  cwd: `${import.meta.dir}/..`,
-  env: { ...process.env, MOCK_PORT: String(port) },
-  stdout: "pipe",
-  stderr: "inherit",
-});
-afterAll(() => mock.kill());
-
-async function pairingCode() {
-  const reader = mock.stdout.getReader();
-  const out = await readUntil(reader, (text) => PAIRING_CODE.test(text));
-  reader.releaseLock();
-  return must(out.match(PAIRING_CODE), "The mock's pairing code")[1];
-}
+const { page, code: mockCode } = await startMock();
 const op = (body: Record<string, unknown>) =>
   fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then(
     (r) => r.json()
@@ -33,7 +17,7 @@ const until = (done: () => boolean, ms: number) => pollUntil(done, ms);
 let code = "";
 
 test("a call waiting on a socket that is replaced is refused", async () => {
-  code = await pairingCode();
+  code = mockCode;
   installPage(page);
   const { zero } = await import("../src/lib/zero");
   zero.connect();

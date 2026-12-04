@@ -3,8 +3,8 @@
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
 import { sleep } from "bun";
-import { inTurn } from "../src/lib/in-turn";
 import type { Machine } from "../src/lib/account";
+import { inTurn } from "../src/lib/in-turn";
 import { must } from "../src/lib/must";
 import type { FromLink } from "../src/lib/remote-link";
 import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";

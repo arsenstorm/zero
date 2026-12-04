@@ -5632,127 +5632,128 @@ async function version(req: Request, port: number | undefined) {
 }
 
 // Imported (lib/mock.test.ts), it serves nothing.
-if (import.meta.main) {
-  serve<Socket>({
-    port: Number(process.env.MOCK_PORT ?? 5198),
-    hostname: "127.0.0.1",
-    async fetch(req, server) {
-      const path = new URL(req.url).pathname;
-      // How to get a new code, as zerod answers it (web.rs `again`): never a code.
-      if (path === "/pair" && req.method === "GET") {
-        return Response.json({
-          restart: 'echo \'{"op":"restart"}\' | nc -U ~/.zero/zerod.sock',
-          code: "cat ~/.zero/code",
-        });
-      }
-      if (path === "/pair" && req.method === "POST") {
-        return pairBrowser(req);
-      }
-      if (path.startsWith("/api/auth/")) {
-        return accountServer(req, path.slice("/api/auth".length));
-      }
-      if (path === "/version.json") {
-        return version(req, server.port);
-      }
-      const challenge = Array.from(
-        crypto.getRandomValues(new Uint8Array(32)),
-        (b) => b.toString(16).padStart(2, "0")
-      ).join("");
-      // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
-      // its own socket. Answered as that socket answers.
-      if (path === "/now") {
-        return Response.json({ now: now(), epoch });
-      }
-      if (path === "/op" && req.method === "POST") {
-        const r: Json = await req.json();
-        try {
+// The port asked for, or (MOCK_PORT 0, as the checks ask) one the system picks, said on the line below.
+const served = import.meta.main
+  ? serve<Socket>({
+      port: Number(process.env.MOCK_PORT ?? 5198),
+      hostname: "127.0.0.1",
+      async fetch(req, server) {
+        const path = new URL(req.url).pathname;
+        // How to get a new code, as zerod answers it (web.rs `again`): never a code.
+        if (path === "/pair" && req.method === "GET") {
           return Response.json({
-            ok: true,
-            result: await ops[textOf(r, "op")](null, r),
+            restart: 'echo \'{"op":"restart"}\' | nc -U ~/.zero/zerod.sock',
+            code: "cat ~/.zero/code",
           });
-        } catch (e) {
-          return Response.json({ ok: false, error: String(e) });
         }
-      }
-      const origin = req.headers.get("origin") ?? "";
-      if (path === "/ws" && linkDown) {
-        return new Response("Zero isn't running", { status: 503 });
-      }
-      if (
-        path === "/ws" &&
-        server.upgrade(req, {
-          data: { proved: false, subscribed: false, origin, challenge },
-        })
-      ) {
-        return;
-      }
-      // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
-      const file = bunFile(`${import.meta.dir}/../dist${path}`);
-      return new Response(
-        path !== "/" && (await file.exists())
-          ? file
-          : bunFile(`${import.meta.dir}/../dist/index.html`)
-      );
-    },
-    websocket: {
-      open(ws) {
-        sockets.add(ws);
-        send(ws, { event: "challenge", challenge: ws.data.challenge });
-      },
-      close(ws) {
-        sockets.delete(ws);
-      },
-      async message(ws, raw) {
-        const r: Json = JSON.parse(String(raw));
-        const op = textOf(r, "op");
-        if (!ws.data.proved) {
-          if (await proves(r, ws.data)) {
-            ws.data.proved = true;
-            ws.data.key = maybeTextOf(r, "key");
-            return send(ws, { event: "authed" });
+        if (path === "/pair" && req.method === "POST") {
+          return pairBrowser(req);
+        }
+        if (path.startsWith("/api/auth/")) {
+          return accountServer(req, path.slice("/api/auth".length));
+        }
+        if (path === "/version.json") {
+          return version(req, server.port);
+        }
+        const challenge = Array.from(
+          crypto.getRandomValues(new Uint8Array(32)),
+          (b) => b.toString(16).padStart(2, "0")
+        ).join("");
+        // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
+        // its own socket. Answered as that socket answers.
+        if (path === "/now") {
+          return Response.json({ now: now(), epoch });
+        }
+        if (path === "/op" && req.method === "POST") {
+          const r: Json = await req.json();
+          try {
+            return Response.json({
+              ok: true,
+              result: await ops[textOf(r, "op")](null, r),
+            });
+          } catch (e) {
+            return Response.json({ ok: false, error: String(e) });
           }
-          send(ws, { event: "refused", error: "This browser isn't paired." });
-          return ws.close();
         }
-        const reply = (result: unknown) =>
-          send(ws, { id: r.id, ok: true, result });
-        const refuse = (error: string) =>
-          send(ws, { id: r.id, ok: false, error });
-        if (silent.has(op)) {
+        const origin = req.headers.get("origin") ?? "";
+        if (path === "/ws" && linkDown) {
+          return new Response("Zero isn't running", { status: 503 });
+        }
+        if (
+          path === "/ws" &&
+          server.upgrade(req, {
+            data: { proved: false, subscribed: false, origin, challenge },
+          })
+        ) {
           return;
         }
-        const handle = ops[op];
-        // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
-        if (!handle) {
-          return refuse(`The mock has no ${op} (mock/server.ts)`);
-        }
-        if (old && newOps.includes(op)) {
-          return refuse(`Unknown op ${op}`);
-        }
-        const away = awayFor(r);
-        if (away) {
-          return refuse(away);
-        }
-        // Some ops answer later (the account's, which sign): each is answered once it has.
-        (slow.ms
-          ? new Promise((ready) => setTimeout(ready, slow.ms))
-          : Promise.resolve()
-        )
-          .then(() => {
-            if (slow.fail.includes(op)) {
-              throw new Error(`The mock refused ${op}`);
-            }
-            return handle(ws, r);
-          })
-          .then(reply, (e) =>
-            refuse(e instanceof Error ? e.message : String(e))
-          );
+        // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
+        const file = bunFile(`${import.meta.dir}/../dist${path}`);
+        return new Response(
+          path !== "/" && (await file.exists())
+            ? file
+            : bunFile(`${import.meta.dir}/../dist/index.html`)
+        );
       },
-    },
-  });
-}
-if (import.meta.main) {
+      websocket: {
+        open(ws) {
+          sockets.add(ws);
+          send(ws, { event: "challenge", challenge: ws.data.challenge });
+        },
+        close(ws) {
+          sockets.delete(ws);
+        },
+        async message(ws, raw) {
+          const r: Json = JSON.parse(String(raw));
+          const op = textOf(r, "op");
+          if (!ws.data.proved) {
+            if (await proves(r, ws.data)) {
+              ws.data.proved = true;
+              ws.data.key = maybeTextOf(r, "key");
+              return send(ws, { event: "authed" });
+            }
+            send(ws, { event: "refused", error: "This browser isn't paired." });
+            return ws.close();
+          }
+          const reply = (result: unknown) =>
+            send(ws, { id: r.id, ok: true, result });
+          const refuse = (error: string) =>
+            send(ws, { id: r.id, ok: false, error });
+          if (silent.has(op)) {
+            return;
+          }
+          const handle = ops[op];
+          // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
+          if (!handle) {
+            return refuse(`The mock has no ${op} (mock/server.ts)`);
+          }
+          if (old && newOps.includes(op)) {
+            return refuse(`Unknown op ${op}`);
+          }
+          const away = awayFor(r);
+          if (away) {
+            return refuse(away);
+          }
+          // Some ops answer later (the account's, which sign): each is answered once it has.
+          (slow.ms
+            ? new Promise((ready) => setTimeout(ready, slow.ms))
+            : Promise.resolve()
+          )
+            .then(() => {
+              if (slow.fail.includes(op)) {
+                throw new Error(`The mock refused ${op}`);
+              }
+              return handle(ws, r);
+            })
+            .then(reply, (e) =>
+              refuse(e instanceof Error ? e.message : String(e))
+            );
+        },
+      },
+    })
+  : null;
+if (served) {
   console.log(
-    `Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`
+    `Zero's mock on http://127.0.0.1:${served.port}. Pairing code: ${CODE}`
   );
 }
