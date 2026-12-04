@@ -135,9 +135,13 @@ function PadView({ id }: { id: string }) {
           ? undefined
           : took(got),
       // Not there: the trash is read, in case that is where it is (said below, with Put back).
-      (e: Error) => {
+      async (e: Error) => {
         setMissing(e.message);
-        zero.padsList().catch(() => undefined);
+        try {
+          await zero.padsList();
+        } catch {
+          // The trash unread: the page says the pad is missing all the same.
+        }
       }
     );
     // Typed while the link was down: written now it's back, and the line that said it couldn't goes.
@@ -177,9 +181,13 @@ function PadView({ id }: { id: string }) {
         took(got);
       },
       // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
-      (e: Error) => {
+      async (e: Error) => {
         setMissing(e.message);
-        zero.padsList().catch(() => undefined);
+        try {
+          await zero.padsList();
+        } catch {
+          // The trash unread: the page says the pad is missing all the same.
+        }
       }
     );
   }, [seen, polled]);

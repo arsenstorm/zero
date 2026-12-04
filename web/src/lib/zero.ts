@@ -1435,7 +1435,7 @@ class Zero {
       keys.get(),
     ]);
     Promise.race([read, late]).then(
-      ([relay, key]) => {
+      async ([relay, key]) => {
         clearTimeout(timer);
         if (this.socket) {
           return;
@@ -1446,7 +1446,11 @@ class Zero {
           return this.set({ status: "pairing" });
         }
         this.key = key;
-        this.open().catch(() => undefined);
+        try {
+          await this.open();
+        } catch {
+          // A failed open is dealt with where it fails (the socket closing): nothing more here.
+        }
       },
       () => {
         clearTimeout(timer);

@@ -19,9 +19,9 @@ const WORKSPACE_ID = /^[a-z2-9]{6}$/u;
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
   const sent: [string, Record<string, unknown>][] = [];
-  zero.call = async (op, fields = {}) => {
+  zero.call = (op, fields = {}) => {
     sent.push([op, fields]);
-    return op === "start" ? { session: "s1" } : null;
+    return Promise.resolve(op === "start" ? { session: "s1" } : null);
   };
   const { id, started } = zero.startTask("Hi", null, "claude", {
     model: "opus",
@@ -157,7 +157,7 @@ test("zerod's own changes while a guess waits stay its own: a refusal undoes the
   expect(zero.state.rows[0]).toMatchObject({ task: "Old", own: "done" });
 });
 
-test("a worker paused on its lead's row; archived, a task and its workers leave the board", async () => {
+test("a worker paused on its lead's row; archived, a task and its workers leave the board", () => {
   truth({
     rows: [{ ...lead("Lead"), team: [{ session: "w1", state: "working" }] }],
     tasks: [

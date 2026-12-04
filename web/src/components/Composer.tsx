@@ -66,11 +66,7 @@ export function Composer({
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
-  onSend: (
-    text: string,
-    images: string[],
-    previews: string[]
-  ) => Promise<unknown>;
+  onSend: (text: string, images: string[], previews: string[]) => unknown;
   onQueue?: (
     text: string,
     images: string[],

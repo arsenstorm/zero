@@ -8,8 +8,9 @@ test("a copy goes to the clipboard and says nothing", async () => {
   let held = "";
   await copyWith(
     {
-      writeText: async (text) => {
+      writeText: (text) => {
         held = text;
+        return Promise.resolve();
       },
     },
     "zero://pad/p1",

@@ -40,8 +40,9 @@ const store = (
 ) => {
   let kept: Pairing | undefined;
   return {
-    put: async (value: Pairing) => {
+    put: (value: Pairing) => {
       kept = value;
+      return Promise.resolve();
     },
     read: async () => (kept ? back(kept) : undefined),
   };
@@ -119,12 +120,14 @@ const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
   let kept: Pairing | undefined;
   const s = {
     removed: false,
-    put: async (value: Pairing) => {
+    put: (value: Pairing) => {
       kept = value;
+      return Promise.resolve();
     },
     read: async () => (kept ? back(kept) : undefined),
-    remove: async () => {
+    remove: () => {
       s.removed = true;
+      return Promise.resolve();
     },
   };
   return s;
@@ -217,8 +220,9 @@ test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-G
 const probing = (back: (kept: Pairing) => Pairing | undefined) => {
   let kept: Pairing | undefined;
   return {
-    put: async (value: Pairing) => {
+    put: (value: Pairing) => {
       kept = value;
+      return Promise.resolve();
     },
     read: async () => (kept ? back(kept) : undefined),
     remove: async () => undefined,
@@ -322,11 +326,11 @@ test("a pairing kept on the retired beta relay is read on the production one", (
 test("the Noise wasm's fetch that failed is asked again: one blip isn't kept for good", async () => {
   const { askedOnce } = await import("./remote-link");
   let asked = 0;
-  const read = askedOnce(async () => {
+  const read = askedOnce(() => {
     asked += 1;
     return asked < 3
       ? Promise.reject(new TypeError("Failed to fetch"))
-      : "wasm";
+      : Promise.resolve("wasm");
   });
   await expect(read()).rejects.toThrow("Failed to fetch");
   await expect(read()).rejects.toThrow("Failed to fetch");

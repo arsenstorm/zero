@@ -2124,12 +2124,11 @@ function padTool(tool: string, args: Json) {
     case "create": {
       const folder = String(args.folder ?? "").replace(/^\/+|\/+$/gu, "");
       const base = String(args.title ?? "").trim() || "Untitled";
+      const titles = new Set(
+        pads.filter((p) => p.folder === folder).map((p) => p.title)
+      );
       let title = base;
-      for (
-        let n = 2;
-        pads.some((p) => p.folder === folder && p.title === title);
-        n += 1
-      ) {
+      for (let n = 2; titles.has(title); n += 1) {
         title = `${base} ${n}`;
       }
       const workspace =
@@ -3997,8 +3996,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           .toLowerCase()
           .replace(/[^a-z0-9]+/gu, "-")
           .replace(/^-|-$/gu, "") || "server";
+      const ids = new Set(mcpServers.map((s) => s.id));
       let [id, n] = [base, 2];
-      while (mcpServers.some((s) => s.id === id)) {
+      while (ids.has(id)) {
         id = `${base}-${n}`;
         n += 1;
       }
@@ -4229,8 +4229,9 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
           .toLowerCase()
           .replace(/[^\p{L}\p{N}]/gu, "-")
           .replace(/^-+|-+$/gu, "") || "workspace";
+      const ids = new Set(workspaces.map((x) => x.id));
       let [id, n] = [base, 2];
-      while (workspaces.some((x) => x.id === id)) {
+      while (ids.has(id)) {
         id = `${base}-${n}`;
         n += 1;
       }

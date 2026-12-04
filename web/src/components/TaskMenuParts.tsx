@@ -603,7 +603,7 @@ export function TaskDialogs({
           finalFocus={back}
           label="Rename"
           onClose={() => setAsking(null)}
-          save={async (label) => {
+          save={(label) => {
             zero
               .rename(id, label)
               .catch((e) => fail(`Zero couldn't rename it: ${errorText(e)}`));

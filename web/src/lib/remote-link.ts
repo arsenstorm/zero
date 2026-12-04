@@ -222,14 +222,14 @@ const unwrapped = ({ aes, iv, wrapped }: Wrapped) =>
   );
 
 /** The pairing's private key, not extractable: as kept, or unwrapped. */
-export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
+export function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
   if (kept.wrap) {
     return unwrapped(kept.wrap);
   }
   if (kept.privateKey instanceof CryptoKey) {
-    return kept.privateKey;
+    return Promise.resolve(kept.privateKey);
   }
-  throw new Error("This browser's pairing has no key");
+  return Promise.reject(new Error("This browser's pairing has no key"));
 }
 
 const KEEP =
@@ -277,7 +277,7 @@ async function tried(
 }
 
 /** Whether this browser keeps a plain non-extractable X25519 key (WebKit today doesn't): the probe newKey heeds. */
-export async function keepsPlain(
+export function keepsPlain(
   store: Scratch = scratch("plain-test")
 ): Promise<boolean> {
   return tried(store, async () => {

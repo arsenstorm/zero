@@ -18,7 +18,7 @@ export function NameDialog({
   placeholder?: string;
   finalFocus?: RefObject<HTMLElement | null>;
   onClose: () => void;
-  save: (name: string) => Promise<unknown>;
+  save: (name: string) => unknown;
 }) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string | null>(null);

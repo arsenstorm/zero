@@ -158,13 +158,16 @@ export function textOf(
   const lined = chunks.reduce((n, c) => n + c.nodes, 0) === was;
   // Whole chunks only: a chunk of two nodes is kept when both are as they were.
   const most = Math.min(was, now.length);
+  // `count` nodes from `from` (old) and `to` (new) on, each as it was.
+  const alike = (from: number, to: number, count: number, step: 1 | -1) =>
+    range(count).every((i) => same(from + step * i, to + step * i));
   let head = 1;
   let first = 0;
   while (
     lined &&
     head < chunks.length &&
     first + chunks[head].nodes <= most &&
-    range(chunks[head].nodes).every((i) => same(first + i, first + i))
+    alike(first, first, chunks[head].nodes, 1)
   ) {
     first += chunks[head].nodes;
     head += 1;
@@ -175,9 +178,7 @@ export function textOf(
     lined &&
     foot > head &&
     end + chunks[foot - 1].nodes <= most - first &&
-    range(chunks[foot - 1].nodes).every((i) =>
-      same(was - 1 - end - i, now.length - 1 - end - i)
-    )
+    alike(was - 1 - end, now.length - 1 - end, chunks[foot - 1].nodes, -1)
   ) {
     foot -= 1;
     end += chunks[foot].nodes;

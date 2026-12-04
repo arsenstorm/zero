@@ -110,9 +110,9 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
           : real.fetch(url, init)) as typeof fetch;
       return globalThis.fetch;
     };
-    stub(async (url) => {
+    stub((url) => {
       asked.push(url);
-      return new Response(null);
+      return Promise.resolve(new Response(null));
     });
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(
       WOULDNT_LINK_TO

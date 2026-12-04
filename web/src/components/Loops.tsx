@@ -239,7 +239,7 @@ function DeleteLoop({
       detail="It goes at once: a loop has no trash."
       onClose={onClose}
       // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
-      run={async () => {
+      run={() => {
         zero
           .deleteLoop(name)
           .catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));

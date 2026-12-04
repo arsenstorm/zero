@@ -254,7 +254,7 @@ export function DevicesSettings() {
           onClose={() => setRemoving(null)}
           // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
           // browser's own removal closes its connection, maybe before the answer: no refusal to say.
-          run={async () => {
+          run={() => {
             zero
               .removeDevice(removing.key)
               .catch(
@@ -280,7 +280,7 @@ export function DevicesSettings() {
           detail="None of them was seen for 30 days. They can't reach Zero until you add them again."
           onClose={() => setRemovingOld(null)}
           // Closes at once, as one row's Remove: each goes from the list; those refused come back, and the Rail says why.
-          run={async () => {
+          run={() => {
             Promise.allSettled(
               removingOld.map((d) => zero.removeDevice(d.key))
             ).then((ends) => {

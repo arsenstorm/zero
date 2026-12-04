@@ -1108,7 +1108,11 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     )
       .then(async (answer) => {
         if (stale()) {
-          zero.deleteSignIn(answer.id).catch(() => undefined);
+          try {
+            await zero.deleteSignIn(answer.id);
+          } catch {
+            // Gone already: nothing left to tidy.
+          }
           return;
         }
         // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.

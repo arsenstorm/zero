@@ -688,7 +688,7 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
             detail="It can't be put back."
             onClose={() => setPurging(false)}
             // Closes at once: it goes from the trash (zero.guess); refused, it comes back and the Rail says why.
-            run={async () => {
+            run={() => {
               zero
                 .call("padPurge", { args: { pad: pad.id } })
                 .catch((e) =>
@@ -717,7 +717,7 @@ function Rename({
     <NameDialog
       label="Rename"
       onClose={onClose}
-      save={async (title) => {
+      save={(title) => {
         tried(fail, zero.pad("rename", { pad: pad.id, title }));
       }}
       title="Rename"

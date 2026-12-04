@@ -811,16 +811,15 @@ export async function link(
     ["subscribe", { lazy: true, macs: true }],
     ["devices", {}],
   ];
+  const awaitBoard = (done: (v: number) => void) => {
+    board = done;
+    return board;
+  };
   for (const [op, fields] of ops) {
     const id = `diag-${op}`;
     const at = performance.now();
     const first =
-      op === "subscribe"
-        ? timed<number>(wait.board, (done) => {
-            board = done;
-            return board;
-          })
-        : null;
+      op === "subscribe" ? timed<number>(wait.board, awaitBoard) : null;
     const got = await timed<string>(wait.answer, (done) => {
       answers.set(id, done);
       return port.postMessage({

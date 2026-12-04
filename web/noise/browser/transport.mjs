@@ -195,7 +195,7 @@ try {
   );
 
   check("the first tab is linked", (await page.evaluate(socket)) === "authed");
-  const list = await page.evaluate(async () => {
+  const list = await page.evaluate(() => {
     window.zeroProbe.s.send(JSON.stringify({ op: "list", id: 7 }));
     return window.zeroProbe.until((l) => l.id === 7);
   });

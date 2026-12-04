@@ -19,7 +19,7 @@ export function Confirm({
   title: string;
   detail: string;
   action: string;
-  run: () => Promise<unknown>;
+  run: () => unknown;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);

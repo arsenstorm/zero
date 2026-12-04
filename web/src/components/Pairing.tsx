@@ -46,15 +46,14 @@ function WithLink() {
       4000
     );
     accountServed().then(async (served) => {
-      const email = served
-        ? (await session().catch(() => null))?.user.email
-        : undefined;
-      const none = email
-        ? await machines().then(
-            (m) => m.length === 0,
-            () => false
-          )
-        : false;
+      let email: string | undefined;
+      let none = false;
+      try {
+        email = served ? (await session())?.user.email : undefined;
+        none = email ? (await machines()).length === 0 : false;
+      } catch {
+        // Not signed in, or the account server didn't answer: no account to show.
+      }
       setAccount({ served, email, none });
     });
     return () => clearTimeout(late);

@@ -85,11 +85,13 @@ test("the Allow from this browser says zerod's refusal, or null once taken", asy
   const { allowFrom } = await import("./account");
   const { zero } = await import("./zero");
   const z = zero as unknown as { call?: unknown };
-  z.call = async (_op: string, fields: Record<string, unknown>) => {
+  z.call = (_op: string, fields: Record<string, unknown>) => {
     if (fields.ask === "no") {
-      throw new Error("Answer it in Zero's page on its own machine");
+      return Promise.reject(
+        new Error("Answer it in Zero's page on its own machine")
+      );
     }
-    return null;
+    return Promise.resolve(null);
   };
   expect(await allowFrom("no")()).toBe(
     "Answer it in Zero's page on its own machine"

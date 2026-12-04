@@ -187,7 +187,7 @@ export function NewTask({ home }: { home?: boolean }) {
               autoFocus
               draft={draft}
               label="First message"
-              onSend={async (text, images, previews) => {
+              onSend={(text, images, previews) => {
                 // A folder no longer listed is none: the task gets a new one in ~/Zero.
                 const cwd = startFolder(project, projects);
                 // An account no longer listed is none: the agent's default.

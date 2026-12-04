@@ -194,12 +194,12 @@ export const accountOps: Record<
     secretKey: !!kept.admit,
   }),
   // Mock only, for the checks: the user's answer on the Mac to the oldest open Allow ("allow", "refuse" or "expire").
-  accountAllow: async (_ws, r) => {
+  accountAllow: (_ws, r) => {
     const ask = open.shift();
     if (!ask) {
-      throw new Error("No Allow is open");
+      return Promise.reject(new Error("No Allow is open"));
     }
     ask.answer(String(r.answer));
-    return ask.what;
+    return Promise.resolve(ask.what);
   },
 };

@@ -1755,7 +1755,7 @@ function SignedIn({
           detail="It can't sign in to your Zero account any more."
           onClose={() => setAsk(null)}
           // Gone from the list at once; refused (or the sign-in again given up), the list is read again and says why.
-          run={async () => {
+          run={() => {
             const gone = ask.remove.id;
             setListed(
               (l) => l && { ...l, keys: l.keys.filter((k) => k.id !== gone) }

@@ -189,14 +189,15 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
         ? null
         : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice();
     // zerod prints its link before its relay socket is up: the relay refuses a phone side until then.
+    const opens = (socket) =>
+      new Promise((resolve) => {
+        socket.onopen = () => resolve(true);
+        socket.onerror = () => resolve(false);
+      });
     let ws;
     for (const until = Date.now() + 15_000; ; ) {
       ws = new WebSocket(`${theInvite.relay}/phone/${theInvite.mac}`);
-      const opened = await new Promise((resolve) => {
-        ws.onopen = () => resolve(true);
-        ws.onerror = () => resolve(false);
-        return ws.onerror;
-      });
+      const opened = await opens(ws);
       if (opened) {
         break;
       }
@@ -217,13 +218,16 @@ async function inPage({ wasm: wasmBase64, invite: theInvite, steps }) {
       closed = true;
       wake?.();
     };
+    // A frame, the socket closing, or 100 ms: whichever comes first.
+    const nap = () =>
+      new Promise((r) => {
+        wake = r;
+        setTimeout(r, 100);
+      });
     const frame = async (ms = 8000) => {
       const until = Date.now() + ms;
       while (!(frames.length || closed) && Date.now() < until) {
-        await new Promise((r) => {
-          wake = r;
-          return setTimeout(r, 100);
-        });
+        await nap();
       }
       return frames.shift() ?? null;
     };
