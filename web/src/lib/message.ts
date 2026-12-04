@@ -49,3 +49,19 @@ export const keptWith = <T>(back: T[], now: T[]) => [...back, ...now.filter((a) 
 
 // What the box holds after a send that failed: `emptied`, whether the box had let the words go before it failed.
 export const afterRefusal = (words: string, typed: string, emptied: boolean) => (emptied ? givenBack(words, typed) : typed);
+
+// A task's words typed and not sent, kept in this browser by task (the Mac keeps each task's box as it was): its box
+// starts from them after a switch to another task, a reload or a new deploy. Sent or cleared, nothing is kept.
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const draftKey = (task: string) => `zero.draft.${task}`;
+export const taskDraft = (task: string, store: Store | undefined = typeof localStorage === "undefined" ? undefined : localStorage) => ({
+  get: () => store?.getItem(draftKey(task)) ?? "",
+  set: (text: string) => {
+    try {
+      if (text) store?.setItem(draftKey(task), text);
+      else store?.removeItem(draftKey(task));
+    } catch {
+      // Storage full or off (private mode): the box still holds the words while its page is open.
+    }
+  },
+});

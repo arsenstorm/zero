@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { held, padTitle, quoted, sendButton, afterRefusal, givenBack, keptWith } from "./message";
+import { held, padTitle, quoted, sendButton, afterRefusal, givenBack, keptWith, taskDraft } from "./message";
 
 test("a quote puts each line after > and leaves room for the reply", () => {
   expect(quoted("One\n\nTwo")).toBe("> One\n> \n> Two\n\n");
@@ -51,4 +51,20 @@ test("a send that fails before the box is emptied (an image not kept) leaves the
   expect(afterRefusal("words", "words", false)).toBe("words");
   expect(afterRefusal("words", "", true)).toBe("words");
   expect(afterRefusal("words", "more", true)).toBe("words\n\nmore");
+});
+
+test("a task's unsent words are kept by task, and nothing once the box is empty", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  taskDraft("a", store).set("half a thought");
+  expect(taskDraft("a", store).get()).toBe("half a thought");
+  expect(taskDraft("b", store).get()).toBe("");
+  taskDraft("a", store).set("");
+  expect(taskDraft("a", store).get()).toBe("");
+  expect(kept.size).toBe(0);
+});
+
+test("a store that refuses a write loses no keystroke", () => {
+  const full = { getItem: () => null, setItem: () => { throw new Error("full"); }, removeItem: () => {} };
+  expect(() => taskDraft("a", full).set("words")).not.toThrow();
 });

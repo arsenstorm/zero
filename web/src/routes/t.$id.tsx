@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Composer } from "../components/Composer";
 import { InTerminal } from "../components/InTerminal";
@@ -20,6 +20,7 @@ import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
+import { taskDraft } from "../lib/message";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
 import {
@@ -106,6 +107,8 @@ function TaskPage() {
     });
     return Promise.resolve();
   }
+  // Its unsent words, kept by task: back in the box after another task was open, or a reload.
+  const draft = useMemo(() => taskDraft(id), [id]);
   const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void; focus: () => void }>(null);
   // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
   // out of the box if it's still as it came back.
@@ -301,6 +304,7 @@ function TaskPage() {
               <Composer
                 ref={composer}
                 key={id}
+                draft={draft}
                 label="Message"
                 placeholder={
                   lost
