@@ -239,7 +239,7 @@ function Mention({
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
     if (name && ready && !zero.state.loops) {
-      zero.loopsList().catch(() => {});
+      zero.loopsList().catch(() => undefined);
     }
   }, [name, ready]);
   return (

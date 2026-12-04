@@ -161,7 +161,7 @@ export function Composer({
               b.id === a.id && !b.preview ? { ...b, preview } : b
             )
           ),
-        () => {}
+        () => undefined
       );
     }
   }, [paths]);
@@ -579,7 +579,7 @@ export function Composer({
         }}
         // The list is read ahead, so it draws whole as "@" is typed.
         onFocus={() => {
-          !zero.state.loops && zero.loopsList().catch(() => {});
+          !zero.state.loops && zero.loopsList().catch(() => undefined);
         }}
         onKeyDown={(e) => {
           // The list's keys, as the Mac's: arrows move, Tab or Return takes, Esc closes it and keeps the words.

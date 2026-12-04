@@ -62,7 +62,7 @@ export function MessageRail({
     let live = true;
     zero.outline(session).then(
       (got) => live && setMarks(got),
-      () => {}
+      () => undefined
     );
     return () => {
       live = false;

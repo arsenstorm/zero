@@ -502,7 +502,7 @@ export const headingText = "text-sm font-semibold";
 function useLit(anchor: string | undefined, also?: string[]) {
   const router = useRouter({ warn: false });
   const hash = useSyncExternalStore(
-    (changed) => router?.subscribe("onResolved", changed) ?? (() => {}),
+    (changed) => router?.subscribe("onResolved", changed) ?? (() => undefined),
     () => router?.state.location.hash ?? "",
     () => ""
   );
@@ -1568,7 +1568,7 @@ export function LinearSettings() {
       return setWaiting(null);
     }
     const again = setInterval(
-      () => zero.loadIntegrations().catch(() => {}),
+      () => zero.loadIntegrations().catch(() => undefined),
       2000
     );
     const enough = setTimeout(() => setWaiting(null), 5 * 60_000);

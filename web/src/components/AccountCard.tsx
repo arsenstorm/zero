@@ -35,7 +35,7 @@ export function AccountCard() {
     if (served && !hidden) {
       session().then(
         (who) => setOut(!who),
-        () => {}
+        () => undefined
       );
     }
   }, [served, hidden]);

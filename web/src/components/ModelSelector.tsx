@@ -95,14 +95,14 @@ export function ModelSelector({
       }
     }
     if (ready && !zero.state.settings) {
-      zero.loadSettings().catch(() => {});
+      zero.loadSettings().catch(() => undefined);
     }
   }, [providers.join(), ready]);
   // The accounts, asked again each time it shows (one may have been added meanwhile).
   const accountable = !!account;
   useEffect(() => {
     if (ready && accountable) {
-      zero.signIns().catch(() => {});
+      zero.signIns().catch(() => undefined);
     }
   }, [ready, accountable]);
 

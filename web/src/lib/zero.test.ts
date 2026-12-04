@@ -851,14 +851,16 @@ test("a try after a failed one stays offline until the link is in", () => {
   const real = globalThis.WebSocket;
   z.url = () => "ws://zerod";
   globalThis.WebSocket = class {
-    close() {}
+    close() {
+      // Nothing to close.
+    }
   } as never;
   truth({ status: "offline", tries: 2 });
   z.relay = false;
-  z.open().catch(() => {});
+  z.open().catch(() => undefined);
   expect(zero.state.status).toBe("offline");
   truth({ status: "ready" });
-  z.open().catch(() => {});
+  z.open().catch(() => undefined);
   expect(zero.state.status).toBe("connecting");
   z.close();
   delete (z as { url?: unknown }).url;
@@ -1023,14 +1025,14 @@ test("signIns, settings and projectFolders asked together go out once each; afte
     zero.projectFolders(),
     zero.projectFolders(),
   ];
-  zero.call("recent", { session: "s1" }).catch(() => {});
+  zero.call("recent", { session: "s1" }).catch(() => undefined);
   all.push(zero.signIns());
   answer();
   await Promise.all(all);
   expect(sent).toEqual(["signIns", "settings", "projectFolders", "recent"]);
   sent.length = 0;
   const before = zero.loadSettings();
-  zero.call("configure", { theme: "dark" }).catch(() => {});
+  zero.call("configure", { theme: "dark" }).catch(() => undefined);
   const after = zero.loadSettings();
   const event = zero.signIns(true);
   const joined = zero.signIns();

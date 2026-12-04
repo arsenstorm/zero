@@ -53,7 +53,7 @@ function Item({ id }: { id: string }) {
       return;
     }
     if (!listed) {
-      zero.laterList().catch(() => {});
+      zero.laterList().catch(() => undefined);
     }
     zero.laterItem(id).then(
       (got) => {

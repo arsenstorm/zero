@@ -20,8 +20,12 @@ test("a join no machine answers ends with why, so it can be tried again", async 
     constructor() {
       setTimeout(() => this.onopen?.(), 0);
     }
-    send() {}
-    close() {}
+    send() {
+      // The fake socket sends nowhere.
+    }
+    close() {
+      // Nothing to close.
+    }
   }
   const real = globalThis.WebSocket;
   globalThis.WebSocket = Silent as unknown as typeof WebSocket;
@@ -69,8 +73,12 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
         this.onclose?.();
       }, 0);
     }
-    send() {}
-    close() {}
+    send() {
+      // The fake socket sends nowhere.
+    }
+    close() {
+      // Nothing to close.
+    }
   }
   const real = { socket: globalThis.WebSocket, fetch: globalThis.fetch };
   globalThis.WebSocket = Refused as unknown as typeof WebSocket;
@@ -144,8 +152,12 @@ test("an ask given up before it dials opens no socket", async () => {
     constructor() {
       opened += 1;
     }
-    close() {}
-    send() {}
+    close() {
+      // Nothing to close.
+    }
+    send() {
+      // The fake socket sends nowhere.
+    }
   }
   const real = globalThis.WebSocket;
   globalThis.WebSocket = Counted as unknown as typeof WebSocket;
@@ -160,7 +172,7 @@ test("an ask given up before it dials opens no socket", async () => {
           noise: "AAAA",
           signing: "AAAA",
         },
-        () => {},
+        () => undefined,
         stop.signal
       )
     ).rejects.toThrow(CANCEL_ABORT);
@@ -178,8 +190,12 @@ test("a machine listed with a key that is no key ends at once, saying so", async
     constructor() {
       setTimeout(() => this.onopen?.(), 0);
     }
-    send() {}
-    close() {}
+    send() {
+      // The fake socket sends nowhere.
+    }
+    close() {
+      // Nothing to close.
+    }
   }
   const real = globalThis.WebSocket;
   globalThis.WebSocket = Opens as unknown as typeof WebSocket;

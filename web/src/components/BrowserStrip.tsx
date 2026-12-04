@@ -43,7 +43,7 @@ export function BrowserStrip({
     const sent = Date.now();
     zero.call("browsers", { session }).then(
       (list) => sent > clicked.current && setRows(list as Row[]),
-      () => {}
+      () => undefined
     );
   }, session);
   const driving = rows.find((b) => b.driving);

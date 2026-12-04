@@ -135,7 +135,7 @@ export function RowMenu({
 }
 
 const copy = (text: string) =>
-  navigator.clipboard?.writeText(text).catch(() => {});
+  navigator.clipboard?.writeText(text).catch(() => undefined);
 
 // As PNG, the one image type every browser's clipboard takes. The promise handed over at once keeps the click's
 // permission while the image is drawn.
@@ -159,7 +159,7 @@ function copyImage(src: string) {
   });
   navigator.clipboard
     ?.write([new ClipboardItem({ "image/png": png })])
-    .catch(() => {});
+    .catch(() => undefined);
 }
 
 // Another site's image: fetched first, as the browser ignores `download` across origins and would leave the app for
@@ -396,7 +396,7 @@ export function PageMenu({ children }: { children: ReactNode }) {
                     inField(field, () =>
                       document.execCommand("insertText", false, text)
                     ),
-                  () => {}
+                  () => undefined
                 )
               }
             >

@@ -6,7 +6,9 @@
     let kept = null;
     try {
       kept = localStorage.getItem("zero.appearance");
-    } catch {}
+    } catch {
+      // Storage refused (a private window, a policy): the system's appearance.
+    }
     const theme =
       kept === "light" || kept === "dark"
         ? kept

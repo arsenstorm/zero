@@ -425,7 +425,7 @@ function RailUsage() {
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (status === "ready") {
-      zero.signIns().catch(() => {});
+      zero.signIns().catch(() => undefined);
     }
   }, [status]);
   const rows = accounts ? shown(accounts, now) : [];

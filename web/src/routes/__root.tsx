@@ -163,7 +163,7 @@ function App() {
     setMounted(true);
     zero.connect();
     // New task's code ahead of the click, so its page is there at once (NewTask carries words typed before it is).
-    router.preloadRoute({ to: "/new" }).catch(() => {});
+    router.preloadRoute({ to: "/new" }).catch(() => undefined);
   }, [router]);
   // One screen pixel in CSS pixels (0.8 at 125% zoom, 0.5 on a 2x screen), for what must sit on the screen's grid.
   useEffect(() => {

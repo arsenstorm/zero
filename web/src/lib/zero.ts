@@ -509,7 +509,7 @@ const keys = {
   remove: () =>
     keys
       .run<void>("readwrite", (store) => store.delete("browser"))
-      .catch(() => {}),
+      .catch(() => undefined),
 };
 
 // In slices: spreading a whole file's bytes into one call overflows the stack.
@@ -1425,7 +1425,7 @@ class Zero {
           return this.set({ status: "pairing" });
         }
         this.key = key;
-        this.open().catch(() => {});
+        this.open().catch(() => undefined);
       },
       () => {
         clearTimeout(timer);
@@ -1581,7 +1581,7 @@ class Zero {
     this.retries = 0;
     this.set({ status: "ready", tries: 0, limited: null });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
-    this.loadSettings().catch(() => {});
+    this.loadSettings().catch(() => undefined);
     this.reread();
   }
 
@@ -1603,19 +1603,19 @@ class Zero {
       });
     }
     if (this.truth.later) {
-      await this.laterList().catch(() => {});
+      await this.laterList().catch(() => undefined);
     }
     // Pads changed while away: the list again, and the open pad reads itself again.
     if (this.truth.pads) {
       await this.padsList().then(
         () => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }),
-        () => {}
+        () => undefined
       );
     }
     if (this.truth.loops) {
       await this.loopsList().then(
         () => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }),
-        () => {}
+        () => undefined
       );
     }
   }
@@ -1847,21 +1847,21 @@ class Zero {
       }
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        this.truth.accounts && this.signIns(true).catch(() => {});
+        this.truth.accounts && this.signIns(true).catch(() => undefined);
         return;
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
-        this.truth.later && this.laterList().catch(() => {});
+        this.truth.later && this.laterList().catch(() => undefined);
         return;
       case "mcp":
-        this.truth.mcpServers && this.loadMcpServers().catch(() => {});
+        this.truth.mcpServers && this.loadMcpServers().catch(() => undefined);
         return;
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) {
           this.relist();
         }
-        this.truth.devices && this.loadDevices().catch(() => {});
+        this.truth.devices && this.loadDevices().catch(() => undefined);
         return;
       case "browsers":
         return this.set({ browsersSeen: (this.truth.browsersSeen ?? 0) + 1 });
@@ -1873,11 +1873,11 @@ class Zero {
         return this.set({ followingSeen: (this.truth.followingSeen ?? 0) + 1 });
       case "pads":
         this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 });
-        this.truth.pads && this.padsList().catch(() => {});
+        this.truth.pads && this.padsList().catch(() => undefined);
         return;
       case "loops":
         this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 });
-        this.truth.loops && this.loopsList().catch(() => {});
+        this.truth.loops && this.loopsList().catch(() => undefined);
         return;
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
@@ -1893,13 +1893,13 @@ class Zero {
             notice,
           ],
         });
-        this.truth.devices && this.loadDevices().catch(() => {});
+        this.truth.devices && this.loadDevices().catch(() => undefined);
         return;
       }
       case "workspaces":
         this.call("workspaces").then(
           (w) => this.set(this.spaces(w)),
-          () => {}
+          () => undefined
         );
         return;
       case "session":
@@ -2059,7 +2059,7 @@ class Zero {
     }
     this.told.set(session, answer);
     // Refused (another Mac's task, as an older zerod answers), it isn't asked again for this answer.
-    this.call("seen", { session, answer }).catch(() => {});
+    this.call("seen", { session, answer }).catch(() => undefined);
     this.events.dispatchEvent(new CustomEvent("seen", { detail: session }));
   }
 
@@ -2167,7 +2167,7 @@ class Zero {
   leave(session: string) {
     this.outlines.delete(session);
     if (this.truth.newer[session]) {
-      this.toLatest(session).catch(() => {});
+      this.toLatest(session).catch(() => undefined);
       return;
     }
     const items = this.truth.conversations[session]?.items.length ?? 0;
@@ -2432,7 +2432,7 @@ class Zero {
       return;
     }
     if (!this.truth.devices) {
-      this.loadDevices().catch(() => {});
+      this.loadDevices().catch(() => undefined);
     }
     for (const key of keys.filter((k) => !this.truth.macSpaces?.[k])) {
       this.call("workspaces", { device: key }).then(
@@ -2443,7 +2443,7 @@ class Zero {
               [key]: (got as Workspace[]) ?? [],
             },
           }),
-        () => {}
+        () => undefined
       );
     }
   }
@@ -2457,7 +2457,7 @@ class Zero {
         this.set({ tasks: (tasks as Summary[]) ?? [] });
         return this.network();
       })
-      .catch(() => {})
+      .catch(() => undefined)
       .finally(() => {
         this.listing = null;
         // Changed again while it was asked: the list may have missed it.
@@ -2530,7 +2530,7 @@ class Zero {
     }
     this.held = null;
     this.putAway(ask);
-    this.call("takeBack", { ask }).catch(() => {});
+    this.call("takeBack", { ask }).catch(() => undefined);
     return true;
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });

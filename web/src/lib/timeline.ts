@@ -980,7 +980,9 @@ export function toolArgs(raw: string): { key: string; value: string }[] {
               : JSON.stringify(v),
       }));
     }
-  } catch {}
+  } catch {
+    // Not JSON: shown as the text it is, below.
+  }
   return raw ? [{ key: "", value: raw }] : [];
 }
 export const toolLink = (raw: string) =>

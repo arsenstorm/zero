@@ -10,7 +10,7 @@ export function NoAccount() {
   const accounts = useZero((s) => s.accounts);
   useEffect(() => {
     if (status === "ready") {
-      zero.signIns().catch(() => {});
+      zero.signIns().catch(() => undefined);
     }
   }, [status]);
   if (!accounts || accounts.signins.some((s) => !s.pending)) {

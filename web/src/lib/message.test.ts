@@ -140,7 +140,7 @@ test("a store that refuses a write loses no keystroke", () => {
     setItem: () => {
       throw new Error("full");
     },
-    removeItem: () => {},
+    removeItem: () => undefined,
   };
   expect(() => taskDraft("a", full).set("words")).not.toThrow();
 });

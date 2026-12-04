@@ -74,7 +74,7 @@ export function usePads() {
         zero.state.status === "ready" &&
         zero.padsList().then(
           () => setFailed(null),
-          () => {}
+          () => undefined
         ),
       30_000
     );
@@ -96,7 +96,7 @@ export function usePads() {
 const TRASH = "zero.pads.trashOpen";
 
 // What went wrong with a change, said once at the list's top (the Mac's toast).
-const Problem = createContext<(said: string) => void>(() => {});
+const Problem = createContext<(said: string) => void>(() => undefined);
 // A refusal said in the page's words; the next change that goes through takes the line away.
 const tried = (fail: (said: string) => void, work: Promise<unknown>) =>
   work.then(
@@ -485,7 +485,7 @@ function PadCard({
             readAhead.has(pad.id) ||
             (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then(
               (got) => readAhead.set(pad.id, got),
-              () => {}
+              () => undefined
             )
           }
           params={{ id: pad.id }}

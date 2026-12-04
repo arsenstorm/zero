@@ -249,7 +249,7 @@ function WithCode() {
   useEffect(() => {
     fetch("/pair")
       .then((r) => (r.ok ? (r.json() as Promise<Again>) : null))
-      .then(setAgain, () => {});
+      .then(setAgain, () => undefined);
   }, []);
 
   async function submit(event: FormEvent) {
@@ -361,7 +361,7 @@ function Command({ text, label }: { text: string; label: string }) {
               setCopied(true);
               return setTimeout(() => setCopied(false), 1500);
             })
-            .catch(() => {})
+            .catch(() => undefined)
         }
         title={copied ? "Copied" : "Copy"}
         type="button"

@@ -31,7 +31,7 @@ export function webkitIndexedDB() {
         const fresh = !stores.has(name);
         const db = {
           createObjectStore: () => stores.set(name, new Map()),
-          close: () => {},
+          close: () => undefined,
           transaction() {
             const tx: {
               oncomplete?: () => void;
@@ -115,8 +115,8 @@ export function installPage(origin: string) {
       search: "",
       hash: "",
     },
-    document: { visibilityState: "visible", addEventListener: () => {} },
-    window: { addEventListener: () => {} },
+    document: { visibilityState: "visible", addEventListener: () => undefined },
+    window: { addEventListener: () => undefined },
     fetch: (input: string | URL | Request, init?: RequestInit) =>
       real.fetch(
         typeof input === "string" && input.startsWith("/")

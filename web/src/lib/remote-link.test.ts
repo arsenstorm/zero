@@ -147,7 +147,7 @@ test("a browser whose storage fails can't", async () => {
       {
         put: () => Promise.reject(new Error("QuotaExceededError")),
         read: async () => undefined,
-        remove: async () => {},
+        remove: async () => undefined,
       },
       true
     )
@@ -218,7 +218,7 @@ const probing = (back: (kept: Pairing) => Pairing | undefined) => {
       kept = value;
     },
     read: async () => back(kept!),
-    remove: async () => {},
+    remove: async () => undefined,
   };
 };
 

@@ -50,7 +50,7 @@ export function ProjectPick({
   // An older zerod has no project folders: the pick then offers a new folder, and Add folder… says why it can't.
   useEffect(() => {
     if (ready) {
-      zero.projectFolders().catch(() => {});
+      zero.projectFolders().catch(() => undefined);
     }
   }, [ready]);
   const chosen = projects.find((p) => p.path === value);

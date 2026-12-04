@@ -111,11 +111,11 @@ export function useFiles(session: string, changed: (paths: string[]) => void) {
     zero.events.addEventListener("files", heard);
     zero.call("watchFiles", { session }).then(
       () => latest.current([]),
-      () => {}
+      () => undefined
     );
     return () => {
       zero.events.removeEventListener("files", heard);
-      zero.call("unwatchFiles", { session }).catch(() => {});
+      zero.call("unwatchFiles", { session }).catch(() => undefined);
     };
   }, [session, status]);
 }

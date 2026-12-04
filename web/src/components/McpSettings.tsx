@@ -91,7 +91,8 @@ export function McpSettings() {
   // A sign-in ends in its own tab, and zerod says nothing of it: the list is read again when this one is come back to.
   useEffect(() => {
     const read = () => {
-      zero.state.status === "ready" && zero.loadMcpServers().catch(() => {});
+      zero.state.status === "ready" &&
+        zero.loadMcpServers().catch(() => undefined);
     };
     addEventListener("focus", read);
     return () => removeEventListener("focus", read);
@@ -257,7 +258,7 @@ export function McpSettings() {
             setEditing(null);
             toAdd();
           }}
-          saved={() => zero.loadMcpServers().catch(() => {})}
+          saved={() => zero.loadMcpServers().catch(() => undefined)}
         />
       )}
       {signing && (
@@ -265,7 +266,7 @@ export function McpSettings() {
           {...signing}
           onClose={() => {
             setSigning(null);
-            zero.loadMcpServers().catch(() => {});
+            zero.loadMcpServers().catch(() => undefined);
           }}
           relayed={relayed}
         />
@@ -613,7 +614,9 @@ function ServerMark({
     if (asked && at?.protocol === "https:") {
       site = at.hostname.replace(MCP_API, "");
     }
-  } catch {}
+  } catch {
+    // Not a URL yet (still being typed): no site to show.
+  }
   return (
     <span
       aria-hidden

@@ -301,8 +301,8 @@ test("a refusal that comes back each time ends as the lost line", async () => {
       search: "",
       hash: "",
     },
-    document: { visibilityState: "visible", addEventListener: () => {} },
-    window: { addEventListener: () => {} },
+    document: { visibilityState: "visible", addEventListener: () => undefined },
+    window: { addEventListener: () => undefined },
   });
   Object.assign(PROBE, { ms: 200, inTab: null });
   const { linkLost, zero } = await import("../src/lib/zero");

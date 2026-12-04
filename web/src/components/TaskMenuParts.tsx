@@ -116,7 +116,7 @@ export function TaskItems({
   const projects = useZero((s) => s.projects);
   useEffect(() => {
     if (movable && !projects) {
-      zero.projectFolders().catch(() => {});
+      zero.projectFolders().catch(() => undefined);
     }
   }, [movable, projects]);
 

@@ -47,7 +47,9 @@ const stop = () => {
   for (const child of children) {
     try {
       process.kill(-child.pid, "SIGTERM");
-    } catch {}
+    } catch {
+      // Already gone.
+    }
   }
 };
 process.on("exit", stop);
@@ -466,7 +468,9 @@ async function freshInvite() {
     const gone = new Promise((resolve) => child.once("exit", resolve));
     try {
       process.kill(-child.pid, "SIGTERM");
-    } catch {}
+    } catch {
+      // Already gone: its exit is in.
+    }
     await gone;
   }
   const link = await start(

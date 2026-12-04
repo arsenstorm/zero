@@ -152,7 +152,7 @@ function TaskPage() {
   // Typing in it is doing something in it: its reply is seen; and a task whose agent has stopped is started (once a
   // minute at most, never a paused one), so the message goes the moment it's sent. As the Mac's `opened` and `warm`.
   const warmed = useRef(0);
-  const typed = useRef<(text: string) => void>(() => {});
+  const typed = useRef<(text: string) => void>(() => undefined);
   const draft = useMemo(() => {
     const kept = taskDraft(id);
     return {
@@ -337,7 +337,7 @@ function TaskPage() {
       return;
     }
     warmed.current = Date.now();
-    zero.call("resume", { session: id }).catch(() => {});
+    zero.call("resume", { session: id }).catch(() => undefined);
   };
   // A message of the user's its CLI holds, not yet read by the model: Stop lets it start the next turn.
   const waiting = !!conversation?.items.some((i) =>

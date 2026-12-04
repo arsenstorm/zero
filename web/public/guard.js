@@ -53,7 +53,7 @@ const GUARD_URL = /https?:\/\/\S+/gu;
     try {
       Promise.all(
         [location.href, ...files].map((file) =>
-          fetch(file, { cache: "reload" }).catch(() => {})
+          fetch(file, { cache: "reload" }).catch(() => undefined)
         )
       ).then(go, go);
     } catch {
@@ -128,7 +128,9 @@ const GUARD_URL = /https?:\/\/\S+/gu;
       new MutationObserver(show).observe(document.documentElement, {
         childList: true,
       });
-    } catch {}
+    } catch {
+      // No observer here: the page is shown once, as it is.
+    }
     button.focus();
   }
 
@@ -160,14 +162,18 @@ const GUARD_URL = /https?:\/\/\S+/gu;
       if (file && tag.sheet && tag.sheet.cssRules.length === 0) {
         failed([file]);
       }
-    } catch {}
+    } catch {
+      // Another origin's sheet can't be read: not one of the page's own.
+    }
   };
   // On the document: a tag's load event never reaches the window.
   document.addEventListener("load", (event) => hollow(event.target), true);
   // Those in before this script ran: React puts the stylesheet first in the head, and a script waits for it.
   try {
     document.querySelectorAll('link[rel="stylesheet"]').forEach(hollow);
-  } catch {}
+  } catch {
+    // Nothing to check before the first paint: the load listener above still hears them.
+  }
   // A lazy chunk (Vite's own event), and an import nobody caught.
   addEventListener("vite:preloadError", (event) =>
     failed(named(event.payload?.message))

@@ -302,7 +302,7 @@ export default function PadEditor(props: PadEditorProps) {
   const live = useZero((s) => s.status === "ready");
   useEffect(() => {
     if (live && !zero.state.loops && mention.test(text)) {
-      zero.loopsList().catch(() => {});
+      zero.loopsList().catch(() => undefined);
     }
   }, [live]);
   useEffect(() => {

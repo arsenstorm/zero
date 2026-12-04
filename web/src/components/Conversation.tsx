@@ -2451,7 +2451,7 @@ function CommandStep({ item }: { item: Item }) {
         setCopied(true);
         return setTimeout(() => setCopied(false), 1500);
       },
-      () => {}
+      () => undefined
     );
   return (
     <div className="text-muted flex flex-col gap-2 text-[12px] leading-4">

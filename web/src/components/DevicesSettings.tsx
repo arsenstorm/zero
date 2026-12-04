@@ -101,7 +101,7 @@ export function DevicesSettings() {
     if (zero.state.relayed) {
       return;
     }
-    const read = () => zero.loadMacPairings().catch(() => {});
+    const read = () => zero.loadMacPairings().catch(() => undefined);
     read();
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
@@ -937,7 +937,7 @@ function CheckCode({
   }
   const cancel = () => {
     if (!gone) {
-      zero.confirmMac(pairing.id, false).catch(() => {});
+      zero.confirmMac(pairing.id, false).catch(() => undefined);
     }
     onClose();
   };

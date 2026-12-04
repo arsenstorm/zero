@@ -39,7 +39,7 @@ function permission(): Permission {
 if (typeof navigator !== "undefined") {
   navigator.permissions?.query({ name: "notifications" }).then(
     (status) => status.addEventListener("change", changed),
-    () => {}
+    () => undefined
   );
 }
 export const usePermission = () =>

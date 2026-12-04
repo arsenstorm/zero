@@ -82,7 +82,7 @@ export function BrowsersSettings() {
     zero.call("browsers").then(
       (b) =>
         setAttached((b as Attached[]).filter((a) => a.connected !== false)),
-      () => {}
+      () => undefined
     );
   });
 

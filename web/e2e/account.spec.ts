@@ -32,7 +32,7 @@ let page: Page;
 // The Mac's first answer to accountSecretKey, refused once while this is set (a zerod that couldn't keep it).
 let refuseKeep = false;
 // The user's answer on the Mac to its oldest open Allow (the mock's accountAllow, sent beside the page's own asks).
-let toMac: (frame: string) => void = () => {};
+let toMac: (frame: string) => void = () => undefined;
 const answers = new Map<string, (r: { ok: boolean }) => void>();
 let asked = 0;
 async function onMac(answer: "allow" | "refuse" | "expire") {
@@ -431,7 +431,7 @@ test("adding a passkey shows Zero's own dialog; Cancel there adds none", async (
   const keys = account().getByRole("list", {
     name: "Passkeys and security keys",
   });
-  let release = () => {};
+  let release: () => void = () => undefined;
   await page.route(
     "**/api/auth/passkey/generate-register-options",
     async (route) => {

@@ -106,7 +106,7 @@ export function NewTask({ home }: { home?: boolean }) {
   useBrowsersRead(() => {
     zero.call("browsers").then(
       (b) => setBrowsers(b as typeof browsers),
-      () => {}
+      () => undefined
     );
   });
   const connected = browsers.filter((b) => b.connected);

@@ -137,7 +137,7 @@ export function Accounts() {
       (e: Error) => setError(`Zero couldn't list them: ${e.message}`)
     );
     // As the Mac's: each account's usage read now, not when next due.
-    zero.readUsage().catch(() => {});
+    zero.readUsage().catch(() => undefined);
   }, [status]);
   const now = Math.floor(Date.now() / 1000);
 
@@ -1106,7 +1106,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
     )
       .then(async (answer) => {
         if (stale()) {
-          zero.deleteSignIn(answer.id).catch(() => {});
+          zero.deleteSignIn(answer.id).catch(() => undefined);
           return;
         }
         // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
@@ -1126,7 +1126,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
   function drop() {
     if (started && listed?.pending) {
-      zero.deleteSignIn(started.id).catch(() => {});
+      zero.deleteSignIn(started.id).catch(() => undefined);
     }
   }
   function close() {

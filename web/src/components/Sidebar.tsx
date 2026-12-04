@@ -240,7 +240,7 @@ export function Sidebar() {
   const [peek, setPeek] = useState<{ id: string; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // The row's name, when it is cut, glides to its end meanwhile (lib/marquee.ts).
-  const gliding = useRef(() => {});
+  const gliding = useRef<() => void>(() => undefined);
   const hover = {
     enter: (e: PointerEvent<HTMLElement>, id: string) => {
       if (e.pointerType !== "mouse") {

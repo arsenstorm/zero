@@ -125,7 +125,7 @@ const shot = (page: Page, step: string) =>
 test.describe.configure({ mode: "serial" });
 let page: Page;
 // /new's code, held back until the first New task is half typed.
-let release = () => {};
+let release: () => void = () => undefined;
 const held = new Promise<void>((done) => {
   release = done;
   return release;

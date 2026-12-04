@@ -135,7 +135,9 @@ export const pairing = {
   put: (value: Pairing) =>
     run<void>("readwrite", (store) => store.put(value, STORE)),
   remove: () =>
-    run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
+    run<void>("readwrite", (store) => store.delete(STORE)).catch(
+      () => undefined
+    ),
 };
 
 /**
@@ -241,7 +243,9 @@ const scratch = (name: string) => ({
     run<void>("readwrite", (store) => store.put(value, name)),
   read: () => run<Pairing | undefined>("readonly", (store) => store.get(name)),
   remove: () =>
-    run<void>("readwrite", (store) => store.delete(name)).catch(() => {}),
+    run<void>("readwrite", (store) => store.delete(name)).catch(
+      () => undefined
+    ),
 });
 type Scratch = Pick<typeof pairing, "put" | "read" | "remove">;
 

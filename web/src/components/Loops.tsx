@@ -161,7 +161,7 @@ export function LoopsPage() {
       )}
       {deleting && (
         <DeleteLoop
-          gone={() => {}}
+          gone={() => undefined}
           name={deleting}
           onClose={() => setDeleting(null)}
         />

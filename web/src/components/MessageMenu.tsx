@@ -37,7 +37,7 @@ export function MessageActions({
         setCopied(true);
         return setTimeout(() => setCopied(false), 1500);
       },
-      () => {}
+      () => undefined
     );
   function save() {
     setSaid(null);
@@ -129,7 +129,7 @@ export function MessageRowMenu({
   children: ReactElement;
 }) {
   const copy = (words: string) =>
-    navigator.clipboard?.writeText(words).catch(() => {});
+    navigator.clipboard?.writeText(words).catch(() => undefined);
   const items = (
     <>
       <DropdownMenuItem onClick={() => copy(text)}>

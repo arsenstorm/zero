@@ -28,7 +28,7 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
       made[`on${name}`] = run;
       return made[`on${name}`];
     };
-    made.focus = () => {};
+    made.focus = () => undefined;
     return made;
   };
   const state = { reloads: 0 };
@@ -96,7 +96,9 @@ function page(kept: Record<string, string> | null = {}, links: any[] = []) {
     addEventListener,
     (run: () => void) => timers.push(run),
     class {
-      observe() {}
+      observe() {
+        // The test's page never changes.
+      }
     }
   );
   const fire = (name: string, event: any) =>

@@ -36,7 +36,7 @@ test("a task's targets are read once; a zerod without the op, or with no answer 
       throw new Error("Unknown op openTargets");
     }
     if (fields.session === "silent") {
-      return new Promise(() => {});
+      return new Promise(() => undefined);
     }
     return [finder, zed];
   };

@@ -136,7 +136,7 @@ function PadView({ id }: { id: string }) {
       // Not there: the trash is read, in case that is where it is (said below, with Put back).
       (e: Error) => {
         setMissing(e.message);
-        zero.padsList().catch(() => {});
+        zero.padsList().catch(() => undefined);
         return;
       }
     );
@@ -179,7 +179,7 @@ function PadView({ id }: { id: string }) {
       // Gone from where it was while open: the trash is read, in case it went there (said on the page, below).
       (e: Error) => {
         setMissing(e.message);
-        zero.padsList().catch(() => {});
+        zero.padsList().catch(() => undefined);
         return;
       }
     );

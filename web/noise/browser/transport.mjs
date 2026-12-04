@@ -32,7 +32,9 @@ process.on("exit", () => {
   for (const child of children) {
     try {
       process.kill(-child.pid, "SIGTERM");
-    } catch {}
+    } catch {
+      // Already gone.
+    }
   }
 });
 
