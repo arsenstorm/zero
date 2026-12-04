@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { defaultBrowser, extensions as inOrder, firstOf, moved } from "../lib/browsers";
 import type { Device } from "../lib/settings";
+import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Frame, Row, Section, Switch } from "./Settings";
 import { Icon } from "./ui/icon";
@@ -63,9 +64,12 @@ export function BrowsersSettings() {
 
   // Unread, nothing to change: saving a list never read would clear the blocked sites.
   const loaded = kept && extensions ? { kept, extensions } : null;
+  // As many rows as each list had the last time (kept in this browser): what loads lands where the bones were.
+  const bones = Number(useShape("browsers", extensions?.length, "1"));
+  const blockedBones = Number(useShape("blocked", kept?.blocked.length, "1"));
   return (
     <Frame title="Browsers" error={error}>
-      <Skeleton data={loaded} sample={{ kept: { blocked: ["bank.com"], dialogs: false }, extensions: [sample] }} label="Loading the browsers">
+      <Skeleton data={loaded} sample={{ kept: { blocked: Array.from({ length: blockedBones }, (_, n) => `bank-${n}.com`), dialogs: false }, extensions: Array.from({ length: bones }, (_, n) => ({ ...sample, key: `x${n}` })) }} label="Loading the browsers">
         {({ kept: k, extensions: list }) => (
           // Frame's gap between sections, as Skullet wraps them in its own box.
           <div className="flex flex-col gap-8">
