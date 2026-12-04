@@ -15,7 +15,10 @@ function useWalk<T extends { walking: boolean }>(op: string) {
   const [asked, setAsked] = useState(0);
   const over = useRef<((d: T) => T) | null>(null);
   const changing = useRef<Promise<unknown>>(Promise.resolve());
+  // Not before Zero is ready: a read sent then is refused, and said in red until the next one.
+  const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
+    if (!ready) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = () =>
@@ -39,7 +42,7 @@ function useWalk<T extends { walking: boolean }>(op: string) {
       live = false;
       clearTimeout(timer);
     };
-  }, [op, asked]);
+  }, [op, asked, ready]);
   const change = (guess: (d: T) => T, run: Promise<unknown>, failed: string) => {
     // Over any change still landing, so a second one doesn't bring the first back.
     const before = over.current;
