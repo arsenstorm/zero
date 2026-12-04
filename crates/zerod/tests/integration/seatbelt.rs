@@ -370,6 +370,13 @@ fn an_agent_builds_a_swift_package() {
     assert!(runs(&w, &command), "an agent couldn't build a Swift package");
 }
 
+/// An agent's commands know they run inside the profile (ZERO_SANDBOXED): the standalone's `brew` refuses only there.
+#[test]
+fn an_agent_knows_it_runs_inside_the_profile() {
+    let w = world("marked");
+    assert!(runs(&w, "[ \"$ZERO_SANDBOXED\" = 1 ]"), "an agent's command wasn't marked as inside the profile");
+}
+
 #[test]
 fn an_agent_reaches_no_other_process_launchd_or_the_web_port() {
     let w = world("reach");

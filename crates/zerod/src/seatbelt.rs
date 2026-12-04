@@ -222,6 +222,7 @@ fn regex_escaped(text: &str) -> String {
 /// zerod's environment and the user's global config aren't. A task given a token or a key in its environment (its
 /// sign-in: Claude Code takes it over a Keychain one) gets the Keychain closed. Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:
 /// it forces Claude Code's permission mode to default (and its name patterns match GH_TOKEN, zerod's git helper's).
+/// ZERO_SANDBOXED tells the agent's commands they run inside the profile (own.rs's `brew`).
 const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
 own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
@@ -233,7 +234,7 @@ conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
 helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"
 keychain=open; if [ -n "$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_API_KEY" ]; then keychain=closed; fi
-exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
+export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
 
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is).
 pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {

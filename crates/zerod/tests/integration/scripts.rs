@@ -545,8 +545,9 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
 
 /// Homebrew sandboxes every install with `sandbox-exec`, which can't start inside the task's profile, and it refuses to
 /// skip that in its default prefix: the standalone's `brew`, on agents' PATH, says to ask the user (`zero run`) instead
-/// of failing in a way that reads as no network. Its other commands are Homebrew's own.
-#[cfg(feature = "standalone")]
+/// of failing in a way that reads as no network. Only inside the profile (ZERO_SANDBOXED, from its start): Codex and
+/// OpenCode agents run the same env file outside it, where Homebrew installs. Its other commands are Homebrew's own.
+#[cfg(all(feature = "standalone", target_os = "macos"))]
 #[test]
 fn an_agent_s_brew_install_points_to_the_user() {
     let home = temp_dir("beta-agent-brew");
@@ -555,21 +556,32 @@ fn an_agent_s_brew_install_points_to_the_user() {
     std::fs::write(real.join("brew"), "#!/bin/sh\necho \"real $*\"\n").unwrap();
     std::fs::set_permissions(real.join("brew"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let file = zerod::own::agent_env(&home.join("zero"), &home.join("bin")).unwrap();
-    let brew = |args: &str| {
-        std::process::Command::new("/bin/zsh")
+    let brew = |args: &str, sandboxed: bool| {
+        let mut command = std::process::Command::new("/bin/zsh");
+        command
             .args(["-f", "-c", &format!(". \"$CLAUDE_ENV_FILE\"; brew {args}")])
             .env_clear()
             .env("PATH", format!("{}:/usr/bin:/bin", real.display()))
-            .env("CLAUDE_ENV_FILE", &file)
-            .output()
-            .unwrap()
+            .env("CLAUDE_ENV_FILE", &file);
+        if sandboxed {
+            command.env("ZERO_SANDBOXED", "1");
+        }
+        let output = command.output().unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+            String::from_utf8_lossy(&output.stderr).to_string(),
+        )
     };
-    for install in ["install pari", "reinstall pari", "upgrade"] {
-        let output = brew(install);
-        let said = String::from_utf8_lossy(&output.stderr);
-        assert!(!output.status.success() && said.contains("zero run"), "{install}: {said}");
-        assert!(!String::from_utf8_lossy(&output.stdout).contains("real"), "{install} reached Homebrew");
+    for install in ["install pari", "instal pari", "reinstall pari", "upgrade", "postinstall pari", "bundle"] {
+        let (code, out, said) = brew(install, true);
+        assert!(code == Some(69) && said.contains("zero run") && out.is_empty(), "{install}: {code:?} {out} {said}");
     }
-    let output = brew("--prefix");
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "real --prefix");
+    // The command it gives runs as typed: each word quoted where the shell needs it.
+    let (_, _, said) = brew(r#"install "a b" "it's""#, true);
+    assert!(said.contains(r#"zero run 'brew install '\''a b'\'' '\''it'\''\'\'''\''s'\''' --why"#), "{said}");
+    for through in ["--prefix", "install --dry-run pari", "install --help"] {
+        assert_eq!(brew(through, true).1, format!("real {through}"));
+    }
+    assert_eq!(brew("install pari", false), (Some(0), "real install pari".into(), String::new()), "outside the profile");
 }

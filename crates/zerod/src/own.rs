@@ -157,14 +157,19 @@ esac
 exec swift "$@"
 "#;
 
-/// `brew` for agents inside the profile: Homebrew sandboxes every install with `sandbox-exec` too, and refuses to skip it
-/// in its default prefix, so an install fails with a dump that reads as no network. It says what to do instead.
+/// `brew` for agents inside the profile (ZERO_SANDBOXED, from its start): Homebrew sandboxes its installs with
+/// `sandbox-exec` too, and refuses to skip that in its default prefix, so an install fails with a dump that reads as no
+/// network. It says what to do instead, with the command to give the user quoted as typed. Outside the profile (Codex and
+/// OpenCode run this env file too), and for a dry run or help, it's Homebrew's.
 const BREW: &str = r#"#!/bin/sh
 here=HERE
 PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
-case "$1" in
-  install|reinstall|upgrade)
-    echo "brew $1 can't run inside a Zero task: Homebrew starts a sandbox of its own, and macOS refuses a sandbox inside another. The network isn't the cause. Ask the user to run it on their Mac: zero run 'brew $*'" >&2
+q() { case "$1" in *[!A-Za-z0-9@%+=:,./_-]*|'') printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")" ;; *) printf %s "$1" ;; esac; }
+case "$ZERO_SANDBOXED:$1" in
+  1:install|1:instal|1:reinstall|1:upgrade|1:postinstall|1:post_install|1:bundle)
+    for a in "$@"; do case "$a" in -n|--dry-run|-h|--help) exec brew "$@" ;; esac; done
+    line=brew; for a in "$@"; do line="$line $(q "$a")"; done
+    echo "brew $1 can't run inside a Zero task: Homebrew starts a sandbox of its own, and macOS refuses a sandbox inside another. The network isn't the cause. Ask the user to run it on their Mac: zero run $(q "$line") --why 'Homebrew installs fail inside a task'" >&2
     exit 69 ;;
 esac
 exec brew "$@"
