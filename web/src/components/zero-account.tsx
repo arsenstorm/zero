@@ -64,7 +64,7 @@ import "./emergency-kit.css";
 import { stamp } from "../lib/words";
 import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
-import { host, into, Join } from "./join";
+import { into, Join } from "./join";
 import { Logo } from "./logo";
 import { PasskeyButton, secondWide } from "./passkey-first";
 import { Frame, Row, Section } from "./settings";
@@ -1674,7 +1674,10 @@ function SignedIn({
         ? "Your passkey unlocks it"
         : "Not joined from this browser";
     }
-    return keyless ? "No Secret Key on this machine" : host(m.relay);
+    const state = keyless
+      ? "No Secret Key on this machine"
+      : "Joined from this browser";
+    return here?.name ? `This machine · ${state}` : state;
   };
   const leave = useCallback(
     // Signed out whatever the server says (it ends every kind of session, and one already ended): never stranded.
@@ -1786,9 +1789,16 @@ function SignedIn({
               {loaded.machines.map((m) => (
                 <Row
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
-                  detail={`${m.mac.slice(0, 8)} · ${reach(m)}`}
+                  detail={reach(m)}
                   key={m.signing}
-                  title={m === thisMac ? "This machine" : "A machine"}
+                  // By its name where its zerod says it; its id on hover.
+                  title={
+                    <span title={m.mac}>
+                      {m === thisMac
+                        ? (here?.name ?? "This machine")
+                        : "A machine"}
+                    </span>
+                  }
                 >
                   {m === thisMac &&
                     keyless &&

@@ -400,10 +400,12 @@ export async function keepSecretKey(
 }
 
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
- *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. */
+ *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. `name`: the machine's
+ *  name (tunnel.rs mac_name), from a zerod that says it. */
 export interface Kept {
   email: string | null;
   mac: string | null;
+  name?: string | null;
   secretKey: boolean;
 }
 export const keptHere = () =>

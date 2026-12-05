@@ -199,6 +199,7 @@ export const accountOps: Record<
   // As account.rs: this Mac's id, the e-mail kept, and whether it keeps a Secret Key (none until a page sets one).
   accountKept: async () => ({
     mac,
+    name: "MacBook Pro",
     email: kept.email ?? null,
     secretKey: !!kept.admit,
   }),
