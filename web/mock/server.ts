@@ -78,6 +78,8 @@ const CODE = "483920";
 const keys = new Set<string>();
 const sockets = new Set<ServerWebSocket<Socket>>();
 let linkDown = false;
+// zerod's saved secrets unreadable (mockDamaged): each socket gets only the `damaged` frame, then a close.
+let damagedSecrets: string | null = null;
 let silent = new Set<string>();
 let memoryShort: Json | null = null;
 let tries = 0;
@@ -4133,6 +4135,18 @@ export const ops: Record<
     }
     return null;
   },
+  // `make web`'s (curl -d '{"op":"mockDamaged","on":true}' 127.0.0.1:5198/op): zerod's secrets don't parse.
+  mockDamaged: (_ws, r) => {
+    damagedSecrets = r.on
+      ? "Zero's secrets (/Users/you/.zero/zerod/secrets.json) don't parse (line 3, column 7), so Zero changes nothing and no browser can join. Fix or remove the file, then restart Zero."
+      : null;
+    if (damagedSecrets) {
+      for (const s of sockets) {
+        s.close();
+      }
+    }
+    return null;
+  },
   // `make web`'s (curl -d '{"op":"mockLimit","on":true}' 127.0.0.1:5198/op): the relay's daily limit, as RemoteSocket
   // tells zero.ts (its `limited` event, then the link closed), new links refused until `on` is false.
   mockLimit: (_ws, r) => {
@@ -5920,6 +5934,11 @@ const served = import.meta.main
       },
       websocket: {
         open(ws) {
+          if (damagedSecrets) {
+            send(ws, { event: "damaged", error: damagedSecrets });
+            ws.close();
+            return;
+          }
           sockets.add(ws);
           send(ws, { event: "challenge", challenge: ws.data.challenge });
         },

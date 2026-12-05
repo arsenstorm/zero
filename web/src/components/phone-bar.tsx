@@ -1,7 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
-import { joinAgain, linkLost, linkWord, useZero, zero } from "../lib/zero";
+import {
+  joinAgain,
+  linkLost,
+  linkWord,
+  lostLine,
+  lostWords,
+  useZero,
+  zero,
+} from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
@@ -29,7 +37,10 @@ export function PhoneBar({
   // The machine out of reach a while (the list's line, hidden here): said, with a Retry, in the bar's own height.
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
-  const limited = useZero((s) => s.limited?.text);
+  const limited = useZero(lostLine);
+  const lostWhole = useZero(lostWords);
+  // Its short line keeps its width: the workspace's name gives way, not the word.
+  const damaged = useZero((s) => !!s.damaged);
   const word = useZero((s) => linkWord(s.status));
   // Its tip: the whole of it, the lead's name first; none while it loads.
   let whole: string | undefined;
@@ -85,8 +96,8 @@ export function PhoneBar({
       )}
       {lost && (
         <span
-          className={`text-muted flex h-11 items-center px-2 text-[13px] whitespace-nowrap ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
-          title={limited ?? "Can't reach your machine"}
+          className={`text-muted flex h-11 items-center px-2 text-[13px] whitespace-nowrap ${limited && !damaged ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
+          title={lostWhole ?? "Can't reach your machine"}
         >
           {limited ? (
             <span className="min-w-0 truncate">{limited}</span>

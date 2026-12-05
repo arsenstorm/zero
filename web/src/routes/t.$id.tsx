@@ -49,6 +49,7 @@ import {
   type BoardState,
   inInbox,
   linkLost,
+  lostWords,
   MESSAGE_SIDE,
   type Member,
   nameOf,
@@ -354,7 +355,7 @@ function TaskPage() {
   // The link to the machine lost a while: off in place, the words typed kept in the box (and its draft).
   const lost = useZero(linkLost);
   // The relay's daily limit, in its words.
-  const limited = useZero((s) => s.limited?.text);
+  const limited = useZero(lostWords);
   const since = own?.since ? stamp(own.since * 1000) : null;
   const name = taskTitle(row, conversation, own);
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.

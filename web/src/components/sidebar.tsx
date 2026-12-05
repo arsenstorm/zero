@@ -43,6 +43,8 @@ import {
   joinAgain,
   linkLost,
   linkWord,
+  lostLine,
+  lostWords,
   nameOf,
   placeOf,
   type Summary,
@@ -780,7 +782,10 @@ export function LinkLine() {
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
   // The relay's daily limit: its own words in Can't reach's place, cut to the line, whole on hover.
-  const limited = useZero((s) => s.limited?.text);
+  const limited = useZero(lostLine);
+  const lostWhole = useZero(lostWords);
+  // Its short line keeps its width: the workspace's name gives way, not the word.
+  const damaged = useZero((s) => !!s.damaged);
   if (!lost) {
     const word = linkWord(status);
     return word ? (
@@ -794,9 +799,9 @@ export function LinkLine() {
   }
   return (
     <span
-      className={`text-muted icons:hidden ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
+      className={`text-muted icons:hidden ml-auto flex items-center gap-1 text-[13px] whitespace-nowrap ${limited && !damaged ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
       role="status"
-      title={limited ?? "Can't reach your machine"}
+      title={lostWhole ?? "Can't reach your machine"}
     >
       {limited ? (
         <span className="min-w-0 truncate">{limited}</span>

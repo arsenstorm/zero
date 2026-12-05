@@ -384,6 +384,9 @@ interface State {
   // taken over). A list of them reads itself again on each; unset, this zerod has sent none (lib/browsers.ts).
   browsersSeen?: number;
   conversations: Record<string, Conversation>;
+  // zerod can't read its saved secrets (the local /ws's only frame, then a close): its words in Can't reach's place,
+  // tried again every DAMAGED_RETRY until it's fixed and restarted.
+  damaged?: string | null;
   // The devices paired or removed lately (`device` events), the newest last.
   deviceNotices?: DeviceNotice[];
   // The browsers and phones paired with zerod (again on each `devices` event), once Settings › Devices asks.
@@ -708,8 +711,17 @@ const without = (state: State, id: string): Partial<State> => {
 // is (`load`: past it, it runs once more, then the link counts as lost).
 export const WAIT = { link: 20_000, load: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
-export const linkLost = (s: Pick<State, "status" | "tries" | "limited">) =>
-  s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited);
+export const linkLost = (
+  s: Pick<State, "status" | "tries" | "limited" | "damaged">
+) =>
+  s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited || !!s.damaged);
+/** What the lost line says in Can't reach's place: the relay's limit or zerod's damaged secrets, in their words. */
+export const lostWords = (s: Pick<State, "limited" | "damaged">) =>
+  s.limited?.text ?? s.damaged ?? undefined;
+/** The same, short enough for the sidebar's line beside the workspace's name; lostWords whole on hover. */
+export const lostLine = (s: Pick<State, "limited" | "damaged">) =>
+  s.limited?.text ?? (s.damaged ? "Secrets unreadable" : undefined);
+const DAMAGED_RETRY = 30_000;
 /** The link not in yet, short: a reload's kept list (lib/shown.ts) draws while "connecting", so the page says so. */
 export const linkWord = (status: Status) => {
   if (status === "connecting") {
@@ -1592,12 +1604,13 @@ class Zero {
         : null;
     this.retries += 1;
     this.set({ status: "offline", tries: this.retries, limited });
-    this.retry = setTimeout(
-      () => this.connect(),
-      limited
-        ? limited.until - Date.now()
-        : backoff(this.retries - 1, this.relay ?? false)
-    );
+    let wait = backoff(this.retries - 1, this.relay ?? false);
+    if (limited) {
+      wait = limited.until - Date.now();
+    } else if (this.truth.damaged) {
+      wait = DAMAGED_RETRY;
+    }
+    this.retry = setTimeout(() => this.connect(), wait);
   }
 
   // The code `zerod serve` printed, given with this browser's new public key: from now on it proves that key.
@@ -1738,7 +1751,7 @@ class Zero {
     await this.call("inbox", { macs: true });
     this.retries = 0;
     this.readOnce = true;
-    this.set({ status: "ready", tries: 0, limited: null });
+    this.set({ status: "ready", tries: 0, limited: null, damaged: null });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => undefined);
     this.reread();
@@ -1982,8 +1995,11 @@ class Zero {
 
   private event(message: Message) {
     switch (message.event) {
+      case "damaged":
+        return this.set({ damaged: String(message.error) });
       case "authed":
         this.proved = true;
+        this.set({ damaged: null });
         this.authed?.resolve();
         this.authed = null;
         return;
@@ -3399,6 +3415,7 @@ type Message =
         | "workspaces";
     }
   | { event: "limited"; text?: string }
+  | { event: "damaged"; error?: string }
   | { event: "refused"; error?: string }
   | { event: "forgot"; mac?: string }
   | { event: "board"; rows?: BoardRow[] }

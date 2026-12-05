@@ -6,6 +6,8 @@ import {
   backoff,
   inInbox,
   linkLost,
+  lostLine,
+  lostWords,
   markWaits,
   SUMMARIES,
   sessionId,
@@ -941,6 +943,18 @@ test("the link counts as lost only past a blip's few tries, and never once in", 
   expect(linkLost({ status: "connecting", tries: 4 })).toBe(true);
   expect(linkLost({ status: "offline", tries: 9 })).toBe(true);
   expect(linkLost({ status: "ready", tries: 9 })).toBe(false);
+});
+
+test("zerod's damaged secrets count as lost at once, its words in Can't reach's place", () => {
+  const damaged = "Zero's secrets don't parse";
+  expect(linkLost({ status: "offline", tries: 1, damaged })).toBe(true);
+  expect(linkLost({ status: "ready", tries: 0, damaged })).toBe(false);
+  expect(lostWords({ damaged })).toBe(damaged);
+  expect(lostWords({ limited: { text: "Limit", until: 1 }, damaged })).toBe(
+    "Limit"
+  );
+  expect(lostWords({})).toBeUndefined();
+  expect(lostLine({ damaged })).toBe("Secrets unreadable");
 });
 
 test("a workspace shown that the machine no longer lists gives way to Zero's own, else the first", async () => {
