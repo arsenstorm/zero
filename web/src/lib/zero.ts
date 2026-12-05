@@ -3179,8 +3179,9 @@ class Zero {
       code: string | null;
     };
   // Codex's own browser sign-in ("Sign in with ChatGPT"): its page answers localhost:1455 on zerod's machine.
-  codexSignIn = async (label?: string) =>
-    (await this.call("codexSignIn", { signin: { label } })) as {
+  // `replaces`: an account signed in again; once in, the new sign-in takes its place and tasks.
+  codexSignIn = async (label?: string, replaces?: string) =>
+    (await this.call("codexSignIn", { signin: { label, replaces } })) as {
       id: string;
       page: string | null;
     };

@@ -123,6 +123,10 @@ export function Accounts() {
   const add = useRef<HTMLButtonElement | null>(null);
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
+  const [again, setAgain] = useState<{
+    signin: SignIn;
+    tab: Window | null;
+  } | null>(null);
   useEffect(() => {
     if (status !== "ready") {
       return;
@@ -157,8 +161,14 @@ export function Accounts() {
     opener.current = el;
     setRenaming(signin);
   }, []);
+  // ChatGPT's page needs the tab opened on the click: one opened after zerod answers is a blocked pop-up.
+  const startAgain = useCallback((signin: SignIn, el: HTMLElement | null) => {
+    opener.current = el;
+    setAgain({ signin, tab: window.open("", "_blank") });
+  }, []);
   const stopRemoving = useCallback(() => setRemoving(null), []);
   const stopRenaming = useCallback(() => setRenaming(null), []);
+  const stopAgain = useCallback(() => setAgain(null), []);
   // A change that lands clears the line a refusal before it left.
   const runRemove = useCallback((work: Promise<unknown>) => {
     opener.current = add.current;
@@ -178,6 +188,9 @@ export function Accounts() {
         </button>
       </div>
       {adding ? <AddCard finalFocus={opener} onClose={closeAdd} /> : null}
+      {again ? (
+        <AgainCard again={again} finalFocus={opener} onClose={stopAgain} />
+      ) : null}
       {error ? (
         <p className="text-red text-sm" role="alert">
           {error}
@@ -218,6 +231,7 @@ export function Accounts() {
                         now={now}
                         remove={startRemove}
                         rename={startRename}
+                        signInAgain={startAgain}
                         signin={signin}
                         usage={listed.usage[signin.id]}
                       />
@@ -483,6 +497,7 @@ function AccountLine({
   makeDefault,
   rename,
   remove,
+  signInAgain,
 }: {
   signin: SignIn;
   isDefault: boolean;
@@ -491,6 +506,7 @@ function AccountLine({
   makeDefault: (signin: SignIn) => void;
   rename: (signin: SignIn, from: HTMLElement | null) => void;
   remove: (signin: SignIn, from: HTMLElement | null) => void;
+  signInAgain: (signin: SignIn, from: HTMLElement | null) => void;
 }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
@@ -508,6 +524,10 @@ function AccountLine({
     () => makeDefault(signin),
     [makeDefault, signin]
   );
+  const again = useCallback(
+    () => signInAgain(signin, more.current),
+    [signInAgain, signin]
+  );
   const items = (
     <>
       {!signin.pending && (
@@ -520,6 +540,12 @@ function AccountLine({
             <DropdownMenuItem onClick={makeItDefault}>
               <Icon name="circle-check" />
               Make default
+            </DropdownMenuItem>
+          )}
+          {signin.kind === "codexHome" && (
+            <DropdownMenuItem onClick={again}>
+              <Icon name="arrow-rotate-clockwise" />
+              Sign in again
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
@@ -1186,6 +1212,40 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   return <SignInFlow flow={way.flow} onClose={onClose} tab={way.tab} />;
 }
 
+// An account's sign-in made again (a plan changed since, a token gone stale): ChatGPT's page in the tab opened on the
+// click; once in, the new sign-in takes the old one's place, its tasks and name.
+function AgainCard({
+  again,
+  finalFocus,
+  onClose,
+}: {
+  again: { signin: SignIn; tab: Window | null };
+  finalFocus: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet
+      finalFocus={finalFocus}
+      locked
+      mark={again.signin.cli}
+      onClose={onClose}
+      title={`Sign in again: ${again.signin.label}`}
+      width="w-[min(660px,calc(100vw-2rem))]"
+    >
+      <div
+        className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}
+      >
+        <SignInFlow
+          flow="chatgpt"
+          onClose={onClose}
+          replaces={again.signin.id}
+          tab={again.tab}
+        />
+      </div>
+    </Sheet>
+  );
+}
+
 // Claude Code's /login or setup-token, or Codex's device code, run by zerod (the last two under the name typed
 // first: a token has no email, and Codex's device sign-in keeps its name until zerod next starts). Done when its sign-in is no
 // longer pending; failed when it's gone from the list, saying why as zerod does (signIns' `failed`).
@@ -1243,10 +1303,12 @@ function SignInFlow({
   flow,
   onClose,
   tab: opened,
+  replaces,
 }: {
   flow: Flow;
   onClose: () => void;
   tab?: Window | null;
+  replaces?: string;
 }) {
   const claude = flow === "login" || flow === "token";
   const browser = flow === "chatgpt";
@@ -1308,7 +1370,7 @@ function SignInFlow({
         return zero.claudeSignIn(name);
       }
       if (flow === "chatgpt") {
-        return zero.codexSignIn(name);
+        return zero.codexSignIn(name, replaces);
       }
       return flow === "token" ? zero.claudeToken(name) : zero.codexDevice(name);
     };
@@ -1345,7 +1407,7 @@ function SignInFlow({
         show(null);
         return !stale() && setProblem(e.message);
       });
-  }, [flow, attempt]);
+  }, [flow, attempt, replaces]);
 
   // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
   const drop = useCallback(() => {
