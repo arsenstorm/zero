@@ -969,3 +969,36 @@ describe("the Secret Key kept with a passkey", () => {
     expect((await passkeyIn(key, id)).body.wraps).toEqual({});
   });
 });
+
+// Signing out and in again always works, from any sign-in and whatever the server already did with the session: the
+// page ends signed out either way (the user, 2026-12-04: "I can't log out and sign back in").
+describe("sign out", () => {
+  test("ends every kind of sign-in, and signing in again works", async () => {
+    const { browser, email: address } = await signedUp();
+    const added = await addPasskey(browser);
+    expect(added.status).toBe(200);
+    const byPasskey = await passkeySignIn(added.key, added.id);
+    const byPassword = await signedIn(address);
+    for (const signedInBrowser of [browser, byPasskey, byPassword]) {
+      expect(
+        (await signedInBrowser.json("/sign-out", { body: {} })).status
+      ).toBe(200);
+      expect((await signedInBrowser.json("/get-session")).body).toBeNull();
+    }
+    expect(
+      (await (await signedIn(address)).json("/get-session")).body.user.email
+    ).toBe(address);
+  });
+
+  test("a session the server already ended still signs out", async () => {
+    const { email: address } = await signedUp();
+    const ended = await signedIn(address);
+    const other = await signedIn(address);
+    expect(
+      (await other.json("/revoke-other-sessions", { body: {} })).status
+    ).toBe(200);
+    expect((await ended.json("/get-session")).body).toBeNull();
+    const out = await ended.json("/sign-out", { body: {} });
+    expect(out.status).toBe(200);
+  });
+});
