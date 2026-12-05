@@ -17,6 +17,7 @@ import { endorsement, symbolsOf } from "./secret-key";
 import { forgetShown } from "./shown";
 import { zero } from "./zero";
 
+const TS_NET = /\.ts\.net$/u;
 const ZERO_LOCALHOST_LOCALHOST =
   /^(?<host>zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u;
 const CONSOLE_WITHZERO_DEV = /^console\.withzero\.dev$/u;
@@ -73,7 +74,8 @@ export const pairScreen = (
   hostname: string,
   account: { served: boolean; email?: string }
 ) => {
-  if (ZERO_LOCALHOST_LOCALHOST.test(hostname)) {
+  // zerod's own page, on this Mac or served on the tailnet (Settings › Devices › Tailscale): a code pairs it.
+  if (ZERO_LOCALHOST_LOCALHOST.test(hostname) || TS_NET.test(hostname)) {
     return "code";
   }
   if (account.email) {

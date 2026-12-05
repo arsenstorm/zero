@@ -163,3 +163,8 @@ test("a Mac listed with no name is named once its Mac has one; a named row or no
   expect(needsName({}, null)).toBe(false);
   expect(needsName(undefined, "Studio")).toBe(false);
 });
+
+test("zerod's page served on the tailnet pairs by a code", () => {
+  expect(pairScreen("studio.tail1234.ts.net", { served: false })).toBe("code");
+  expect(pairScreen("ts.net.example.com", { served: false })).toBe("link");
+});

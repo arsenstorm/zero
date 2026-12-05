@@ -39,9 +39,11 @@ export function Pairing() {
 
 // How to get a new code, as zerod says it (`GET /pair`): the command that restarts it, and the one that reads the
 // code it then makes (null: the code is in its output). A code is made only as zerod starts.
+// On the tailnet, zerod gives no commands: its words say where a code is made instead (`error`).
 interface Again {
-  code: string | null;
-  restart: string;
+  code?: string | null;
+  error?: string;
+  restart?: string;
 }
 
 function WithLink() {
@@ -306,7 +308,9 @@ function WithCode() {
   }, []);
   useEffect(() => {
     fetch("/pair")
-      .then((r) => (r.ok ? (r.json() as Promise<Again>) : null))
+      .then((r) =>
+        r.ok || r.status === 404 ? (r.json() as Promise<Again>) : null
+      )
       .then(setAgain, () => undefined);
   }, []);
 
@@ -383,7 +387,12 @@ function WithCode() {
         {/* Below the button: they come a moment after the page. Their room is kept from the first paint (two lines
             and two commands), as the form is centred: nothing above them moves when they come. */}
         <div className="text-muted flex min-h-[150px] flex-col gap-2 text-sm">
-          {again ? (
+          {again?.error ? (
+            <p className="text-pretty">
+              {again.error.replace(TRAILING_PERIOD, ".")}
+            </p>
+          ) : null}
+          {again?.restart ? (
             <>
               <p className="text-pretty">
                 No code, or it expired? Restart Zero:

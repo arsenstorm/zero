@@ -26,6 +26,7 @@ import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./confirm";
 import { Frame, InlineName, Section } from "./settings";
+import { TailscaleSettings } from "./tailscale-settings";
 import { RowMenu } from "./ui/context-menu";
 import {
   Dialog,
@@ -267,6 +268,7 @@ export function DevicesSettings() {
           </Section>
         )}
       </Skeleton>
+      <TailscaleSettings />
       {adding ? (
         <AddDevice
           checking={checking}

@@ -2915,6 +2915,20 @@ const loggedIn = (a: Account) => ({
 // A Codex account signed in again (codexSignIn's `replaces`): its pending id to that account, then, once in, to
 // `replaced` (as zerod's: the fresh sign-in goes into the old account, the pending row goes).
 const replacing: Record<string, string> = {};
+const tailscale: {
+  installed: boolean;
+  running: boolean;
+  https: boolean;
+  serving: boolean;
+  name: string;
+  url?: string;
+} = {
+  installed: true,
+  running: true,
+  https: true,
+  serving: false,
+  name: "studio.tail1234.ts.net",
+};
 // As zerod's signInAtLimit (d34a50f6): the user's choice per account; the default, on but for a team's plan or a key.
 const atLimit: Record<string, boolean> = {};
 const TEAM_PLAN = /team|business|enterprise/iu;
@@ -5545,6 +5559,24 @@ export const ops: Record<
       });
     }
     return null;
+  },
+  // As zerod's Tailscale ops (the Tailscale task's): the page served at this machine's ts.net name on a click.
+  tailscale: () => tailscale,
+  tailscaleServe: () => {
+    tailscale.serving = true;
+    tailscale.url = "https://studio.tail1234.ts.net";
+    return tailscale;
+  },
+  tailscaleStop: () => {
+    tailscale.serving = false;
+    tailscale.url = undefined;
+    return tailscale;
+  },
+  tailscaleCode: () => {
+    if (!tailscale.serving) {
+      throw new Error("Use Tailscale first");
+    }
+    return { code: "604217", url: tailscale.url };
   },
   signInAtLimit: (_ws, r) => {
     const { id, use } = fieldsOf(r, "signin");
