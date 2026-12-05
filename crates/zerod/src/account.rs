@@ -121,9 +121,12 @@ pub const ANSWER_HERE: &str = "Answer it in Zero's page on its own machine, or i
 
 /// What a device through the relay asks for, allowed only by the user: in the page on this machine, or in a browser
 /// paired with it before the ask (`Ask::on_this_machine`, `Devices::paired_before`). An ask in the inbox, `title` and
-/// what the device `asks`, open 5 minutes. Ok once the user picks Allow; a refusal or the time running out is the
-/// op's error.
-pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Result<(), String> {
+/// what the device `asks`, open 5 minutes. Ok once the user picks Allow; a refusal, the time running out, or the asking
+/// link gone (`left`: its ask withdrawn, as join.rs's, so nothing is kept that no page is left to show) is the op's error.
+pub async fn allowed(
+    zerod: &Zerod, device: &str, title: &str, asks: &str, left: impl std::future::Future<Output = ()>,
+) -> Result<(), String> {
+    tokio::pin!(left);
     let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == device).map_or("A device".into(), |d| d.name);
     let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
     let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, title, agent, ALLOW_WITHIN);
@@ -140,8 +143,17 @@ pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Re
                 _ => Err("not allowed on this Mac".into()),
             };
         }
-        if events.recv().await.is_err_and(|e| matches!(e, tokio::sync::broadcast::error::RecvError::Closed)) {
-            return Err("Zero's inbox closed".into());
+        tokio::select! {
+            event = events.recv() => {
+                if event.is_err_and(|e| matches!(e, tokio::sync::broadcast::error::RecvError::Closed)) {
+                    return Err("Zero's inbox closed".into());
+                }
+            }
+            () = &mut left => {
+                eprintln!("zerod: {title} withdrawn: the asking browser left");
+                zerod.inbox.withdraw(&id, Some("The browser left"));
+                return Err("the browser left before it was allowed".into());
+            }
         }
     }
 }
@@ -149,7 +161,10 @@ pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Re
 /// accountStatement, accountSecretKey and accountKept, for a paired browser (connection.rs): `device` its key, `sealed` whether it
 /// asks on the loopback bridge. On the bridge both at once; through the relay, another account's statement and a new
 /// Secret Key in place of one wait for the user's Allow on this machine (`allowed`).
-pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool) -> Result<Value, String> {
+/// `left` ends once the asking link is gone.
+pub async fn op(
+    zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool, left: impl std::future::Future<Output = ()>,
+) -> Result<Value, String> {
     let home = zerod.daemon.home();
     match op {
         // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
@@ -164,7 +179,7 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bo
             // One account per Mac: another one's sign-up only with the user's Allow.
             if !sealed && let Some(kept) = kept_account(home).filter(|kept| *kept != email) {
                 let asks = format!("asks to sign this Mac up for the Zero account {email}. This Mac is in the Zero account {kept}.");
-                allowed(zerod, device, "Allow this Mac into another Zero account?", &asks)
+                allowed(zerod, device, "Allow this Mac into another Zero account?", &asks, left)
                     .await
                     .map_err(|why| format!("This Mac is in another Zero account: {why}"))?;
             }
@@ -191,9 +206,10 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bo
             if !keep(home, &pair, !sealed)? {
                 let asks =
                     format!("asks to set a new Secret Key for the Zero account {email}. The one before it will no longer admit anyone.");
-                allowed(zerod, device, "Allow a new Secret Key?", &asks).await.map_err(|why| format!("A new Secret Key: {why}"))?;
+                allowed(zerod, device, "Allow a new Secret Key?", &asks, left).await.map_err(|why| format!("A new Secret Key: {why}"))?;
                 keep(home, &pair, false)?;
             }
+            eprintln!("zerod: a new Secret Key kept ({})", if sealed { "on this machine" } else { "through the relay" });
             notice(zerod, "A new Secret Key was set for this Mac. The one before it no longer admits anyone.".into());
             Ok(Value::Null)
         }

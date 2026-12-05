@@ -2636,7 +2636,7 @@ pub(crate) mod isolated {
         let mut asker = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
         let home = zerod.daemon.home().to_path_buf();
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
-        let pair = |seed: u8| {
+        let pair = move |seed: u8| {
             let admit_key = ed25519_dalek::SigningKey::from_bytes(&[seed; 32]);
             let admit = zerod::images::base64(admit_key.verifying_key().as_bytes());
             let signed = zerod::mesh::sign(&admit_key, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&admit]));
@@ -2658,6 +2658,22 @@ pub(crate) mod isolated {
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(2)));
         assert_eq!(local.call("accountSecretKey", pair(3)).await["ok"], true, "on the loopback bridge, at once");
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(3)));
+
+        // A browser that leaves while the Allow waits withdraws it: no key is kept that no page is left to show.
+        let mut leaver = through_relay(&mut local, &relay, &mac, theirs, "Leaver").await;
+        let leaving = tokio::spawn(async move { leaver.call(pair(4)).await });
+        let ask = asked_here(&zerod).await;
+        leaving.abort();
+        for _ in 0..400 {
+            if zerod.inbox.ask(&ask.id).unwrap().state.is_final() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().status.as_deref(), Some("withdrawn"));
+        local.call("choose", json!({"ask": ask.id, "option": 0})).await;
+        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().status.as_deref(), Some("withdrawn"), "an Allow after changes nothing");
+        assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(3)), "the one before stays");
 
         let statement = |email: &str| json!({"op": "accountStatement", "origin": ACCOUNT_ORIGIN, "email": email, "challenge": CHALLENGE});
         asker.call(statement("USER@example.com")).await.expect("this Mac's own account, at once");

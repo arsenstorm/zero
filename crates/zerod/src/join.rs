@@ -100,6 +100,7 @@ pub fn seen(zerod: &Zerod, key: &str) {
     let home = zerod.daemon.home();
     let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
     if joins.waiting(home).remove(key).is_some() {
+        eprintln!("zerod: a joined browser linked again: {}…", key.chars().take(6).collect::<String>());
         joins.keep(home);
     }
 }
@@ -115,6 +116,7 @@ pub fn sweep(zerod: &Zerod, now: i64) {
         return;
     }
     gone.iter().for_each(|key| _ = waiting.remove(key));
+    eprintln!("zerod: {} joined browser(s) never linked again within {BACK_WITHIN} s: removing", gone.len());
     joins.keep(home);
     for key in gone {
         let Some(device) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key) else { continue };
@@ -212,6 +214,7 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         joined: true,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;
+    eprintln!("zerod: a browser joined {how}: {}…", device.chars().take(6).collect::<String>());
     {
         let home = zerod.daemon.home();
         let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();

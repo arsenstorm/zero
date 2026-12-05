@@ -205,6 +205,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut devices = zerod.integrations.devices.subscribe();
     let (read, mut write) = tokio::io::split(stream);
     let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
+    // Dropped as this connection ends: what waits on the user for it (account.rs allowed) stops then. `out` can't
+    // tell, as the writer outlives the connection while any task holds a sender.
+    let (_alive, gone) = tokio::sync::watch::channel(());
     let (scrubbing, devices_now) = (bound.clone(), zerod.integrations.clone());
     let writer = tokio::spawn(async move {
         while let Some(mut message) = lines_out.recv().await {
@@ -382,9 +385,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             {
                 let asked: Value = serde_json::from_str(&line).unwrap_or_default();
                 // Through the relay a change may wait for the user's Allow on this machine: the connection goes on.
-                let (zerod, out, key, id) = (zerod.clone(), out.clone(), key.clone(), request.id);
+                let (zerod, out, key, id, mut gone) = (zerod.clone(), out.clone(), key.clone(), request.id, gone.clone());
                 tokio::spawn(async move {
-                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, sealed).await {
+                    let left = async move { while gone.changed().await.is_ok() {} };
+                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, sealed, left).await {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
                         Err(error) => json!({"id": id, "ok": false, "error": error}),
                     });

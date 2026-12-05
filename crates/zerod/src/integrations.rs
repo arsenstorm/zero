@@ -316,7 +316,10 @@ impl Integrations {
 
     pub fn remove_device(&self, key: &str) -> Result<(), String> {
         let _saving = self.saving.lock().unwrap();
-        self.devices.remove(key, |devices| self.save_with(devices))
+        let removed = self.devices.remove(key, |devices| self.save_with(devices));
+        // Its key's first 6 characters only: enough to match devices-seen.json, nothing to pair with.
+        eprintln!("zerod: device {}… removed: {removed:?}", key.chars().take(6).collect::<String>());
+        removed
     }
 
     fn save(&self) -> Result<(), String> {
