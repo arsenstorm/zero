@@ -16,14 +16,17 @@ import { joinByAsk, joinByKey, joinKept, keyProblem } from "../lib/join";
 import { must } from "../lib/must";
 import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
 import { symbolsOf } from "../lib/secret-key";
+import { zero } from "../lib/zero";
 import { CantUsePasskey, PasskeyButton } from "./passkey-first";
 import { PairByLink } from "./paste-link";
 
 import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
 
-// In: the page opens the machine's tasks.
+// In: the page opens the machine's tasks. The relay link is let go first, for every tab: the pairing in use may be
+// another machine's now (a join, or Use), and a link left up would keep the page on the one before.
 export function into() {
+  zero.dropLink();
   location.assign("/");
 }
 

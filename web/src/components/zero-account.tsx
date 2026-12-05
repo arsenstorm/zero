@@ -56,6 +56,7 @@ import {
   joinAfterPasskey,
   joinKept,
   keyProblem,
+  LAST_JOINED,
 } from "../lib/join";
 import { must } from "../lib/must";
 import { pairing } from "../lib/remote-link";
@@ -1493,6 +1494,10 @@ function SignedIn({
   const [mac, setMac] = useState<string | null>(null);
   // Whether this browser is paired with a machine at all: by a relay pairing, or connected (paired by code).
   const [kept, setKept] = useState<boolean | null>(null);
+  // The machines this browser keeps a pairing with (one in use, `mac`), by Mac id; null until read.
+  const [pairedWith, setPairedWith] = useState<Set<string> | null>(null);
+  // A machine that forgot this browser while another kept one took over (remote-link.ts forgotten).
+  const forgot = useZero((s) => s.forgot);
   // What the Mac this page talks to keeps (accountKept): null from a zerod without the op.
   const [here, setHere] = useState<Kept | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1526,10 +1531,15 @@ function SignedIn({
   useEffect(() => {
     load();
     // The Mac this browser is paired with through the relay: the one it has joined.
-    pairing.get().then((p) => {
-      setMac(p?.mac ?? null);
-      return setKept(!!p);
-    });
+    Promise.all([pairing.get(), pairing.all().catch(() => [])]).then(
+      ([p, all]) => {
+        setMac(p?.mac ?? null);
+        setPairedWith(
+          new Set([...all.map((a) => a.mac), ...(p ? [p.mac] : [])])
+        );
+        return setKept(!!p);
+      }
+    );
   }, [load]);
   // A key the machine kept while this page was being drawn again: shown now.
   useEffect(() => {
@@ -1571,6 +1581,7 @@ function SignedIn({
       listed: listed?.machines,
       made: made.current?.network,
       keeps: here?.secretKey,
+      pairedWith,
     });
   const attach = useCallback(
     function attachIt() {
@@ -1680,13 +1691,19 @@ function SignedIn({
   // How this browser reaches a machine: joined to it (with its Secret Key or not), else only listed.
   const reach = (m: Machine) => {
     if (m !== thisMac) {
+      if (pairedWith?.has(m.mac)) {
+        return "Joined from this browser";
+      }
+      if (m.mac === forgot) {
+        return "It forgot this browser: removed in Devices there. Join it again";
+      }
       return passkeyKeeps(m.signing)
         ? "Your passkey unlocks it"
         : "Not joined from this browser";
     }
     const state = keyless
       ? "No Secret Key on this machine"
-      : "Joined from this browser";
+      : "This browser is using it";
     return (m.name ?? here?.name) ? `This machine · ${state}` : state;
   };
   const leave = useCallback(
@@ -1824,7 +1841,10 @@ function SignedIn({
                         Set Secret Key
                       </button>
                     ))}
-                  {joinable ? <JoinButton join={join} machine={m} /> : null}
+                  {m !== thisMac && pairedWith?.has(m.mac) ? (
+                    <UseButton machine={m} />
+                  ) : null}
+                  {joinable(m) ? <JoinButton join={join} machine={m} /> : null}
                 </Row>
               ))}
               {canAttach ? (
@@ -1995,6 +2015,31 @@ function SignedIn({
 const removingOf = (ask: Ask | null) =>
   ask && typeof ask === "object" ? ask.remove : null;
 
+// Use: another machine this browser keeps a pairing with, in use from now on; the page opens its tasks.
+function UseButton({ machine }: { machine: Machine }) {
+  const [switching, setSwitching] = useState(false);
+  const use = useCallback(() => {
+    setSwitching(true);
+    pairing.use(machine.mac).then(
+      () => {
+        localStorage.setItem(LAST_JOINED, machine.signing);
+        return into();
+      },
+      () => setSwitching(false)
+    );
+  }, [machine]);
+  return (
+    <button
+      className={control}
+      disabled={switching}
+      onClick={use}
+      type="button"
+    >
+      Use
+    </button>
+  );
+}
+
 // Join: with the Secret Key the signed-in passkey keeps for the machine, one click and in (never by itself, so a
 // sign-in alone never pairs a borrowed browser); failed, or with none kept, the Join screen asks for the key.
 function JoinButton({
@@ -2054,8 +2099,10 @@ function whereThisIs({
   listed,
   made,
   keeps,
+  pairedWith,
 }: {
   kept: boolean | null;
+  pairedWith: Set<string> | null;
   ready: boolean;
   status: string;
   id?: string | null;
@@ -2073,9 +2120,13 @@ function whereThisIs({
   return {
     paired,
     thisMac,
-    // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
-    // Not while a browser paired by code is still connecting: Join would show for a moment on a page that is in.
-    joinable: paired === false && status === "pairing",
+    // Join a machine this browser keeps no pairing with. With none kept, only once the page is at the way in: a browser
+    // paired by code, still connecting, would show Join for a moment on a page that is in.
+    joinable: (m: Machine) =>
+      !!pairedWith &&
+      m !== thisMac &&
+      !pairedWith.has(m.mac) &&
+      (pairedWith.size > 0 || (paired === false && status === "pairing")),
     canAttach: ready && !thisMac && (!!id || listed?.length === 0),
     network,
     // A Mac other than the account's first keeps no Secret Key until the user types theirs here (accounts-plan 3c).
