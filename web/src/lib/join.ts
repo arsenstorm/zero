@@ -9,6 +9,8 @@ import {
   type Machine,
   machines,
   passkeyKeeps,
+  secretKeyLine,
+  session as signedIn,
 } from "./account";
 import { browserName } from "./browser-name";
 import { must } from "./must";
@@ -144,6 +146,12 @@ export async function joinByKey(
   }
   await dial(machine, 0, symbols, {
     refused: KEY_REFUSED,
+    // In, the machine is handed the key with its pair (the pair it holds: kept at once, no Allow), so a passkey signed
+    // in on a browser already in can seal it later (accountKey). Signed out, it is handed nothing.
+    hand: () =>
+      signedIn().then((s) =>
+        s ? secretKeyLine(symbols, machine.signing, s.user.email) : null
+      ),
     // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there, or 10 asks and failed
     // proofs were made there in the past hour (PROTOCOL.md).
     early:
@@ -205,9 +213,14 @@ const UNREACHED =
  *  waits for a member's answer, which the machine gives up on after 5 minutes. */
 export const WAIT = { answer: 20_000, ask: 6 * 60_000 };
 
+/** How long a join waits for the machine's answer to the key it was handed, in ms: then it is in all the same. */
+const HANDED = 5000;
+
 interface Way {
   // Closed after message 1, with no message 2: the machine is off, or won't take this way now.
   early: string;
+  // By the Secret Key: the line that hands the machine the key once in, or null for none.
+  hand?: () => Promise<Record<string, unknown> | null>;
   refused: string;
   // 3b: the six digits, once message 3 is sent.
   shown?: (code: string) => void;
@@ -395,11 +408,22 @@ async function dial(
       if (!leaving) {
         localStorage.setItem(JOINED, publicKey);
         localStorage.setItem(LAST_JOINED, machine.signing);
-        end();
-        return;
+        return handKey();
       }
       say({ op: "removeDevice", key: publicKey, id: 1 });
       setTimeout(() => end(unkept(false)), 5000);
+    };
+    // In: the key handed on the joined session, then done once the machine answers or after HANDED, whatever it says
+    // (refused, it only keeps no copy). Never fails the join.
+    const handKey = async () => {
+      step = 5;
+      const line = await then.hand?.().catch(() => null);
+      if (!line) {
+        return end();
+      }
+      say({ ...line, id: 2 });
+      clearTimeout(quiet);
+      quiet = setTimeout(() => end(), HANDED);
     };
     // A line on the joined session; null for a frame that holds none yet (empty, or the part of one).
     const lineIn = (frame: Uint8Array) => {
@@ -420,9 +444,13 @@ async function dial(
         ok?: boolean;
       };
     };
-    const forgetAnswered = (said: { id?: unknown; ok?: boolean }) => {
+    // Past the first line, only an answer counts (events may come first): to forgetting this browser (id 1), or to the
+    // key handed (id 2).
+    const answered = (said: { id?: unknown; ok?: boolean }) => {
       if (leaving && said.id === 1) {
         end(unkept(!!said.ok));
+      } else if (step === 5 && said.id === 2) {
+        end();
       }
     };
     socket.onmessage = async (event) => {
@@ -435,9 +463,8 @@ async function dial(
         if (!said) {
           return;
         }
-        // Past the first line: only the answer to forgetting this browser counts (events may come first).
-        if (step === 4) {
-          return forgetAnswered(said);
+        if (step >= 4) {
+          return answered(said);
         }
         await keepJoined(said.joined);
       } catch (error) {
@@ -467,15 +494,21 @@ async function dial(
         () => end(new Error(UNREACHED))
       );
     };
-    // The step a close came at says why: the relay unreached, the link ended early, or refused.
+    // The step a close came at says why: the relay unreached, the link ended early, or refused. Once the key was
+    // handed, the join is in whatever comes.
     const closedAt = () => {
-      if (step === 0) {
-        return UNREACHED;
+      if (leaving) {
+        // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
+        return unkept(true);
       }
-      return step === 1 ? then.early : then.refused;
+      if (step === 5) {
+        return;
+      }
+      if (step === 0) {
+        return new Error(UNREACHED);
+      }
+      return new Error(step === 1 ? then.early : then.refused);
     };
-    // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
-    socket.onclose = () =>
-      refused || end(leaving ? unkept(true) : new Error(closedAt()));
+    socket.onclose = () => refused || end(closedAt());
   });
 }

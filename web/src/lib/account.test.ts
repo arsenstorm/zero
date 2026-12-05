@@ -184,3 +184,37 @@ test("an error from a dropped link is known as one, in zerod's words or the page
     false
   );
 });
+
+// one-step 2: the Mac is handed the key itself with its pair, so a passkey signed in later can seal it (accountKey).
+test("keeping a Secret Key hands the Mac its 26 symbols beside the pair they open", async () => {
+  const { keepSecretKey, secretKeyLine } = await import("./account");
+  const { admitKey, makeSecretKey, symbolsOf } = await import("./secret-key");
+  const { zero } = await import("./zero");
+  const network = "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=";
+  const symbols = symbolsOf(makeSecretKey()) ?? "";
+  const sent: [string, Record<string, unknown>][] = [];
+  zero.call = (op, fields = {}) => {
+    sent.push([op, fields]);
+    return Promise.resolve(null);
+  };
+  Object.assign(zero.state, { relayed: false, asks: [] });
+  await keepSecretKey(symbols, network, "A@B.c");
+  const { publicKey } = await admitKey(symbols);
+  expect(sent).toHaveLength(1);
+  expect(sent[0][0]).toBe("accountSecretKey");
+  expect(sent[0][1]).toMatchObject({
+    admit: publicKey,
+    email: "A@B.c",
+    secretKey: symbols,
+  });
+  // After a join by the key, the same line on the joined session: the same pair, so zerod keeps it with no Allow.
+  expect(await secretKeyLine(symbols, network, "A@B.c")).toEqual({
+    ...(sent[0][1] as {
+      admit: string;
+      endorsement: string;
+      email: string;
+      secretKey: string;
+    }),
+    op: "accountSecretKey",
+  });
+});

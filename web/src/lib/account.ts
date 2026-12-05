@@ -1,8 +1,8 @@
 // The Zero account, where the page is served with an account server (apps/account at /api/auth: console.withzero.dev).
 // zerod's own loopback page and a console without one have none: `accountServed` says which. A website account
 // (accounts-plan.md, section 0): e-mail and password, passkeys, a backup code; the server asks for a fresh sign-in for
-// sensitive changes. The Mac is asked only to attach itself (accountStatement) and to keep the Secret Key's public half
-// (accountSecretKey). The password goes to the account server only; the Secret Key goes nowhere (secret-key.ts).
+// sensitive changes. The Mac is asked only to attach itself (accountStatement) and to keep the Secret Key
+// (accountSecretKey). The password goes to the account server only; the Secret Key only to the machines it opens.
 
 import {
   assertionBody,
@@ -383,8 +383,7 @@ export async function attachThisMac(
   return { first, network: statement.signing };
 }
 
-/** The Secret Key's public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). The
- *  key itself stays here. Replacing one waits for the Mac's Allow, and can't be dropped: the Mac may still keep it. */
+/** The Secret Key, its public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). Replacing one waits for the Mac's Allow, and can't be dropped: the Mac may still keep it. */
 export async function keepSecretKey(
   symbols: string,
   network: string,
@@ -392,14 +391,22 @@ export async function keepSecretKey(
   hold?: Hold,
   replaces = false
 ) {
-  await mac(
-    "accountSecretKey",
-    { ...(await endorsement(symbols, network)), email },
-    hold,
-    false,
-    replaces
-  );
+  const { op, ...fields } = await secretKeyLine(symbols, network, email);
+  await mac(op, fields, hold, false, replaces);
 }
+
+/** accountSecretKey's line: the pair, and the key's symbols, which zerod keeps only if they open that admit key. So a
+ *  passkey signed in later on a browser already in reads it back (accountKey) and seals it, with nothing typed. */
+export const secretKeyLine = async (
+  symbols: string,
+  network: string,
+  email: string
+) => ({
+  op: "accountSecretKey",
+  ...(await endorsement(symbols, network)),
+  email,
+  secretKey: symbols,
+});
 
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
  *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. `name`: the machine's
