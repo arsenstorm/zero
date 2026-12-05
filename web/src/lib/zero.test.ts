@@ -1399,3 +1399,67 @@ test("the page keeps what it showed as it hides, once zerod has answered", () =>
   close();
   Reflect.deleteProperty(globalThis, "localStorage");
 });
+
+// A reload draws the list kept from last time while the link comes up (69be2a91). Until zerod has answered, the page
+// says it is connecting; a link that refuses this browser (forgotten, a pairing it can't see) takes the kept copy away,
+// and forgotten shows the way in at once, never a list that looks in.
+test("a kept list never looks in: refused, it goes; forgotten, the way in shows at once", async () => {
+  const { FORGOTTEN } = await import("./remote-link");
+  const kept = new Map<string, string>([["zero.shown", "{}"]]);
+  globalThis.localStorage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => kept.set(k, v),
+    removeItem: (k: string) => kept.delete(k),
+  } as unknown as Storage;
+  const z = zero as unknown as {
+    readOnce?: boolean;
+    relay?: boolean;
+    key?: unknown;
+    retry: ReturnType<typeof setTimeout> | null;
+    refused: (error?: string) => void;
+  };
+  const drawn = {
+    status: "connecting",
+    rows: [{ session: "h1", task: "One", state: "idle", asks: [] }],
+    tasks: [{ id: "h1", provider: "claude", cwd: "/" }],
+    workspaces: [{ id: "zero", name: "Zero" }],
+    conversations: { h1: { id: "h1" } },
+    earlier: { h1: 2 },
+  };
+  z.readOnce = undefined;
+  z.key = undefined;
+
+  // A pairing the link can't see: tried again, but the kept copy goes.
+  truth(drawn);
+  z.relay = true;
+  z.refused("This browser has no relay pairing");
+  if (z.retry) {
+    clearTimeout(z.retry);
+  }
+  expect(zero.state.rows).toEqual([]);
+  expect(zero.state.tasks).toEqual([]);
+  expect(zero.state.conversations).toEqual({});
+  expect(kept.has("zero.shown")).toBe(false);
+
+  // Forgotten: the way in, with why.
+  kept.set("zero.shown", "{}");
+  truth(drawn);
+  z.relay = true;
+  z.refused(FORGOTTEN);
+  expect(zero.state.status).toBe("pairing");
+  expect(zero.state.refused).toBe(FORGOTTEN);
+  expect(zero.state.rows).toEqual([]);
+  expect(kept.has("zero.shown")).toBe(false);
+
+  // Once zerod has answered, a refusal of a later try leaves its list (the lost line says the rest).
+  truth({ ...drawn, status: "offline" });
+  z.readOnce = true;
+  z.relay = true;
+  z.refused("This browser has no relay pairing");
+  if (z.retry) {
+    clearTimeout(z.retry);
+  }
+  expect(zero.state.rows.length).toBe(1);
+  z.readOnce = undefined;
+  Reflect.deleteProperty(globalThis, "localStorage");
+});

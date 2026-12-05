@@ -42,6 +42,7 @@ import {
   type BoardRow,
   joinAgain,
   linkLost,
+  linkWord,
   nameOf,
   placeOf,
   type Summary,
@@ -763,7 +764,8 @@ function glideLeads(
   }
 }
 
-// The link to the machine, at the end of a sidebar's header while it is down: Reconnecting… for a blip; past that,
+// The link to the machine, at the end of a sidebar's header while it isn't in: Connecting… while a reload's kept list
+// shows (lib/shown.ts), Reconnecting… for a blip; past that,
 // that it can't be reached, with Retry (and Join again on the console). On one line, short, so the header's name keeps
 // its room; the whole of it on hover.
 function retry() {
@@ -780,9 +782,13 @@ export function LinkLine() {
   // The relay's daily limit: its own words in Can't reach's place, cut to the line, whole on hover.
   const limited = useZero((s) => s.limited?.text);
   if (!lost) {
-    return status === "offline" ? (
-      <span className="text-muted icons:hidden ml-auto shrink-0 text-[13px] whitespace-nowrap">
-        Reconnecting…
+    const word = linkWord(status);
+    return word ? (
+      <span
+        className="text-muted icons:hidden ml-auto shrink-0 text-[13px] whitespace-nowrap"
+        role="status"
+      >
+        {word}
       </span>
     ) : null;
   }

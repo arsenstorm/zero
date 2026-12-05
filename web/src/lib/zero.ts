@@ -699,6 +699,13 @@ export const WAIT = { link: 20_000, load: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (s: Pick<State, "status" | "tries" | "limited">) =>
   s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited);
+/** The link not in yet, short: a reload's kept list (lib/shown.ts) draws while "connecting", so the page says so. */
+export const linkWord = (status: Status) => {
+  if (status === "connecting") {
+    return "Connecting…";
+  }
+  return status === "offline" ? "Reconnecting…" : null;
+};
 // Lost on a console through a relay, or refused by it (the pairing forgotten, or one its link can't see): joining again
 // may be the way back. The user picks it, and a join replaces the pairing only once it is in.
 export const joinAgain = (
@@ -2042,28 +2049,50 @@ class Zero {
     // joined one too, so its mark stays). Or a browser forgotten (remote-link.ts): its pairing went, said here, not
     // as a key lost.
     if (this.relay) {
-      if (error === FORGOTTEN) {
+      const forgotten = error === FORGOTTEN;
+      if (forgotten) {
         localStorage.removeItem(JOINED);
       }
       this.relay = false;
-      this.set({ relayed: false });
       this.set({
+        relayed: false,
         refused: error ?? "Zero didn't take that pair link",
       });
       this.authed?.reject(new Error(this.truth.refused));
       this.authed = null;
       this.close();
+      // The list kept from last time (lib/shown.ts) never stays drawn over a link that refused this browser: it would
+      // look in. Once zerod has answered on this load, the list is its word, and the lost line says the rest.
+      if (forgotten || !this.readOnce) {
+        this.forgetDrawn();
+      }
+      // Forgotten: its pairing went (remote-link.ts), so the way in at once, with why.
+      if (forgotten && !this.key) {
+        return this.set({ status: "pairing" });
+      }
       // A try, counted: a refusal that comes again each time (a pairing the link can't see) ends as the lost line
       // with its words, never Connecting for good.
       return this.tryLater();
     }
     this.key = undefined;
     keys.remove();
-    forgetShown();
+    this.forgetDrawn();
     this.authed?.reject(new Error(error ?? "This browser isn't paired"));
     this.authed = null;
     this.close();
     return this.set({ status: "pairing" });
+  }
+
+  // The kept copy, out of this browser and off the page.
+  private forgetDrawn() {
+    forgetShown();
+    this.set({
+      rows: [],
+      tasks: [],
+      workspaces: [],
+      conversations: {},
+      earlier: {},
+    });
   }
 
   private board(rows: BoardRow[]) {

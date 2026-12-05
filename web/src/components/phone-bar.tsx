@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
-import { joinAgain, linkLost, useZero, zero } from "../lib/zero";
+import { joinAgain, linkLost, linkWord, useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
@@ -30,6 +30,7 @@ export function PhoneBar({
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
   const limited = useZero((s) => s.limited?.text);
+  const word = useZero((s) => linkWord(s.status));
   // Its tip: the whole of it, the lead's name first; none while it loads.
   let whole: string | undefined;
   if (title !== null) {
@@ -74,6 +75,14 @@ export function PhoneBar({
           {(name) => <span className="block truncate">{plain(name)}</span>}
         </Skeleton>
       </h1>
+      {!lost && word && (
+        <span
+          className="text-muted flex h-11 shrink-0 items-center px-2 text-[13px] whitespace-nowrap"
+          role="status"
+        >
+          {word}
+        </span>
+      )}
       {lost && (
         <span
           className={`text-muted flex h-11 items-center px-2 text-[13px] whitespace-nowrap ${limited ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
