@@ -4,6 +4,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  type TransitionEvent,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -163,6 +164,8 @@ function TaskPage() {
   // Said for the task it happened on: the page stays as the task changes (lib/kept.ts).
   const [saidHere, setSaidHere] = useState<Kept<string>>(null);
   const queueError = forTask(saidHere, id);
+  // The composer's own refusal (an image not kept, a send refused), said in the same place.
+  const [composerProblem, setComposerProblem] = useState<string | null>(null);
   const setQueueError = useCallback(
     (text: string | null) =>
       setSaidHere(text === null ? null : { id, value: text }),
@@ -539,12 +542,15 @@ function TaskPage() {
             />
             {/* Over the docked card, whose foot runs behind the strip and the composer. */}
             <div className="relative z-10">
-              {queueError && (
-                <p className="text-red px-4 pb-2 text-sm" role="alert">
-                  {queueError}
-                </p>
-              )}
-              {stripped ? (
+              <Over
+                problem={queueError ?? composerProblem}
+                rewound={
+                  undoable ? (
+                    <Rewound hold={setHolding} undo={undoRewind} />
+                  ) : null
+                }
+              />
+              <Leaving shown={stripped}>
                 <QueueStrip
                   edit={edit}
                   held={held}
@@ -557,10 +563,7 @@ function TaskPage() {
                   steer={steer}
                   working={busy}
                 />
-              ) : null}
-              {undoable ? (
-                <Rewound hold={setHolding} undo={undoRewind} />
-              ) : null}
+              </Leaving>
               <TaskComposer
                 away={away}
                 busy={busy}
@@ -576,6 +579,7 @@ function TaskPage() {
                 macName={macName}
                 next={(row ?? member)?.next}
                 paused={paused}
+                problem={setComposerProblem}
                 queue={queue}
                 send={sendPaused}
                 since={since}
@@ -877,6 +881,61 @@ function Unopened({
   );
 }
 
+// Out of the flow, over the conversation's end: a refusal or a rewind's Undo moves nothing.
+function Over({
+  problem,
+  rewound,
+}: {
+  problem: string | null;
+  rewound: ReactNode;
+}) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-col items-center gap-2 px-4 *:pointer-events-auto">
+      {problem ? (
+        <p
+          className="border-line bg-composer shadow-card text-red max-w-full rounded-2xl border px-3 py-1 text-[13px] text-pretty"
+          role="alert"
+        >
+          {problem}
+        </p>
+      ) : null}
+      {rewound}
+    </div>
+  );
+}
+
+// The queue's strip going (its last row sent): its room given back on an ease, the card moving down with it, not in a
+// frame (the Mac's stripEase). At once under reduced motion. Coming, it's there at once, as the Mac's.
+function Leaving({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const last = useRef<ReactNode>(null);
+  const [was, setWas] = useState(shown);
+  const [going, setGoing] = useState(false);
+  if (was !== shown) {
+    setWas(shown);
+    setGoing(
+      !(shown || matchMedia("(prefers-reduced-motion: reduce)").matches)
+    );
+  }
+  // Its own ease's end, not a row's hover fading inside it.
+  const ended = useCallback(
+    (e: TransitionEvent) => e.target === e.currentTarget && setGoing(false),
+    []
+  );
+  if (shown) {
+    last.current = children;
+  } else if (!going) {
+    return null;
+  }
+  return (
+    <div
+      className={`grid transition-[grid-template-rows] duration-200 ease-out ${shown ? "grid-rows-[1fr]" : "grid-rows-[0fr] overflow-hidden"}`}
+      onTransitionEnd={ended}
+    >
+      <div className="min-h-0">{shown ? children : last.current}</div>
+    </div>
+  );
+}
+
 // A rewind just done: Undo, its wait held while the pointer or the focus is on it.
 function Rewound({
   hold,
@@ -891,18 +950,12 @@ function Rewound({
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: the Undo notice pauses its countdown while pointer or focus is on it (WCAG 2.2.1; allowed by the user, 2026-12-04)
     // biome-ignore lint/a11y/noStaticElementInteractions: the same pause, on the notice's wrapper (allowed by the user, 2026-12-04)
     <div
-      className="relative"
       onBlur={letGo}
       onFocus={held}
       onPointerEnter={held}
       onPointerLeave={letGo}
     >
-      <Notice
-        action="Undo"
-        className="absolute -top-10 left-1/2 -translate-x-1/2"
-        onAction={undo}
-        text="Rewound"
-      />
+      <Notice action="Undo" onAction={undo} text="Rewound" />
     </div>
   );
 }
@@ -932,6 +985,9 @@ function placeholderFor(
   }
   if (!busy) {
     return "Reply";
+  }
+  if (conversation?.status === "starting") {
+    return "It's starting: your message goes once it's ready";
   }
   return conversation?.provider === "opencode"
     ? "OpenCode answers one message at a time"
@@ -968,6 +1024,7 @@ function TaskComposer({
   queue,
   send,
   failed,
+  problem,
 }: {
   id: string;
   conversation: TaskConversation | undefined;
@@ -986,6 +1043,7 @@ function TaskComposer({
   queue: NonNullable<ComposerProps["onQueue"]>;
   send: NonNullable<ComposerProps["onSend"]>;
   failed: (text: string | null) => void;
+  problem: ComposerProps["onProblem"];
 }) {
   const [picked, setPicked] = useState<Picked>({});
   const sendNow = useCallback(
@@ -1018,6 +1076,7 @@ function TaskComposer({
           ? `${limited ?? "Can't reach your machine."} What you type stays here`
           : undefined
       }
+      onProblem={problem}
       onQueue={working && !paused ? queue : undefined}
       onSend={paused ? send : sendNow}
       onStop={working ? () => zero.interrupt(id) : undefined}

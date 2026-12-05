@@ -83,6 +83,7 @@ export function Composer({
   disabled,
   offline,
   tight,
+  onProblem,
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
@@ -126,6 +127,8 @@ export function Composer({
   offline?: string;
   // A task page's row: its chips as tall as the + and Send (the Mac's 28 pt); New task's are roomier.
   tight?: boolean;
+  // Where a refusal is said instead of a line under the words (the task page draws it out of the flow).
+  onProblem?: (problem: string | null) => void;
 }) {
   // A draft's attachments each have their token in its words (one kept before the tokens gets them).
   const [text, setTextHere] = useState(() =>
@@ -363,6 +366,8 @@ export function Composer({
   const named = namedIn(text);
   const shown = files.flatMap((a, i) => (named.has(i + 1) ? [a] : []));
   const problem = error ?? refused ?? keepFailure(files);
+  const sayProblem = useEffectEvent((said: string | null) => onProblem?.(said));
+  useEffect(() => sayProblem(problem), [problem]);
   const touch = isTouch();
   const mac = isApple();
 
@@ -705,16 +710,10 @@ export function Composer({
         rows={1}
         value={text}
       />
-      {problem ? (
-        <p className="text-red -mt-2 text-sm" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      {offline && text ? (
-        <p className="text-faint -mt-2 text-sm" role="status">
-          {offline}
-        </p>
-      ) : null}
+      <Lines
+        offline={text ? offline : undefined}
+        problem={onProblem ? null : problem}
+      />
       <div className="flex items-center gap-1.5">
         {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
         <div
@@ -792,6 +791,30 @@ export function Composer({
         </span>
       )}
     </form>
+  );
+}
+
+// Under the words: a refusal (where the page doesn't say it), and why sending is off with words in the box.
+function Lines({
+  problem,
+  offline,
+}: {
+  problem: string | null;
+  offline?: string;
+}) {
+  return (
+    <>
+      {problem ? (
+        <p className="text-red -mt-2 text-sm" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      {offline ? (
+        <p className="text-faint -mt-2 text-sm" role="status">
+          {offline}
+        </p>
+      ) : null}
+    </>
   );
 }
 
