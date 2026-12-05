@@ -29,8 +29,8 @@ import { TaskMenu } from "../components/task-menu";
 import {
   type Crumb,
   CrumbLink,
-  TaskSteps,
   TopBar,
+  useTaskSteps,
 } from "../components/top-bar";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
@@ -441,7 +441,7 @@ function TaskPage() {
   const stripped = queued.length > 0 || held || paused;
   return (
     <div className="flex h-full">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <TaskBars
           id={id}
           lead={lead}
@@ -657,6 +657,8 @@ function TaskBars({
   place: string;
 }) {
   const workspaces = useZero((s) => s.workspaces);
+  // ⌥↓ and ⌥↑ to the next and previous task (no switcher drawn).
+  useTaskSteps(id);
   const title = name || (missing ? "No such task" : null);
   const icon = state ? <StateIcon state={state} /> : null;
   return (
@@ -677,8 +679,8 @@ function TaskBars({
         heading
         icon={icon}
         menu={menu}
+        over
         title={title}
-        trail={<TaskSteps id={id} />}
       />
     </>
   );

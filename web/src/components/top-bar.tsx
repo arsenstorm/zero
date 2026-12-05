@@ -1,13 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  type ReactElement,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-} from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import { pageKey } from "../lib/keyboard";
-import { keys, mac, pressed, shortcutKeys } from "../lib/keys";
+import { keys, pressed } from "../lib/keys";
 import { machines, useMacNames } from "../lib/network";
 import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
@@ -18,14 +12,13 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 export type Crumb = ReactElement | string;
 
 // A page's top on a wider screen (a task, a pad, a Later item), Linear's concept: in the page, its fill, no line under
 // it, as tall as the sidebar's header and level with it. Where it sits › its name, its menu right after the name, and
-// at the far end what steps through its list. A phone keeps PhoneBar.
+// at the far end what it is given (`trail`). A phone keeps PhoneBar.
 // `crumbs`: the places before the name, each a link with a key of its own, or words. `heading`: the name is the
 // page's h1 (a pad and a Later item have their own). `title` null: still loading, its place held.
 export function TopBar({
@@ -35,6 +28,7 @@ export function TopBar({
   icon,
   menu,
   trail,
+  over,
 }: {
   crumbs: Crumb[];
   title: string | null;
@@ -42,9 +36,13 @@ export function TopBar({
   icon?: ReactNode;
   menu?: ReactNode;
   trail?: ReactNode;
+  // Laid over the page's top (a task): the page scrolls under it and fades out at the very top, no band of its own.
+  over?: boolean;
 }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 px-5 max-md:hidden">
+    <header
+      className={`flex h-14 shrink-0 items-center gap-3 px-5 max-md:hidden ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto" : ""}`}
+    >
       <Skeleton
         className="min-w-0"
         data={title}
@@ -96,12 +94,12 @@ function Name({ text, heading }: { text: string; heading?: boolean }) {
   return <Tag className="text-ink min-w-0 truncate">{text}</Tag>;
 }
 
-// A task's place in the sidebar's list ("3 / 12") and the steps to the one above and below, in the list's own order
-// (its sort, what's folded or opened); ⌥↓ and ⌥↑ step too. Nothing when the task isn't in the list or is alone in it.
+// ⌥↓ and ⌥↑ step to the task below and above in the sidebar's list, in the list's own order (its sort, what's folded
+// or opened). No switcher is drawn (the user, 2026-12-05: removed from the top bar); the keys stay.
 // The walk under way: the order taken as the open task opened, or at the last step, and that task (lib/order.ts).
 let walk: Walk = null;
 
-export function TaskSteps({ id }: { id: string }) {
+export function useTaskSteps(id: string) {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const workspace = useZero((s) => s.workspace);
@@ -157,38 +155,6 @@ export function TaskSteps({ id }: { id: string }) {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [shown]);
-  const previous = useCallback(() => by.current(-1), []);
-  const next = useCallback(() => by.current(1), []);
-  if (!shown) {
-    return null;
-  }
-  return (
-    <>
-      <span className="text-muted mr-1.5 text-[13px] tabular-nums">
-        {at + 1} / {order.length}
-      </span>
-      <button
-        aria-label="Previous task"
-        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
-        disabled={at === 0}
-        onClick={previous}
-        title={`Previous task (${shortcutKeys(keys.previousTask).join(mac ? "" : "+")})`}
-        type="button"
-      >
-        <Icon className="size-4 rotate-180" name="chevron-down" />
-      </button>
-      <button
-        aria-label="Next task"
-        className={`${more} disabled:pointer-events-none disabled:opacity-40`}
-        disabled={at === order.length - 1}
-        onClick={next}
-        title={`Next task (${shortcutKeys(keys.nextTask).join(mac ? "" : "+")})`}
-        type="button"
-      >
-        <Icon className="size-4" name="chevron-down" />
-      </button>
-    </>
-  );
 }
 
 // A crumb to a place by its link: the shape every page's first crumb takes.
