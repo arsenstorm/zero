@@ -14,19 +14,10 @@ import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
 import { withKeys } from "../lib/with-keys";
-import {
-  type Approval,
-  type Ask,
-  answersHere,
-  askTask,
-  useZero,
-  zero,
-} from "../lib/zero";
+import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
 import { Linked } from "./prose";
 import { Icon } from "./ui/icon";
 
-const ANSWER_IT_IN_ZERO =
-  /\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/u;
 const TRAILING_ELLIPSIS = /(?<ellipsis>…|\.\.\.)$/u;
 const TRAILING_NEWLINE = /\n$/u;
 
@@ -430,7 +421,6 @@ function Row({
   index,
   keyed = true,
   picked,
-  off,
   carry,
   pick,
   children,
@@ -438,7 +428,6 @@ function Row({
   index: number;
   keyed?: boolean;
   picked: number | null;
-  off?: boolean;
   carry?: boolean;
   pick: (index: number) => void;
   children: ReactNode;
@@ -448,8 +437,8 @@ function Row({
   const choose = useCallback(() => pick(index), [pick, index]);
   return (
     <button
-      className={`${row} enabled:hover:bg-row-hover focus-visible:bg-row-hover transition-[background-color,scale,opacity] duration-150 ease-out enabled:active:scale-[0.99] disabled:cursor-default ${chosen ? "bg-selected" : ""} ${off || (picked !== null && !chosen) ? "opacity-50" : ""}`}
-      disabled={picked !== null || off}
+      className={`${row} enabled:hover:bg-row-hover focus-visible:bg-row-hover transition-[background-color,scale,opacity] duration-150 ease-out enabled:active:scale-[0.99] disabled:cursor-default ${chosen ? "bg-selected" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
+      disabled={picked !== null}
       onClick={choose}
       ref={index === 0 ? ref : undefined}
       type="button"
@@ -480,28 +469,11 @@ export function One({
 }) {
   const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
-  // An account change asked for through the relay, and an agent's MCP server, are answered on zerod's own machine
-  // or in a browser paired with it before they were asked: read-only elsewhere.
-  const relayed = useZero((s) => s.relayed) ?? false;
-  const pairedAt = useZero((s) => s.pairedAt);
-  const here =
-    !(ask.onThisMachine || ask.mcp) || answersHere(ask, { relayed, pairedAt });
-  // Closed by its time: its rows go off until zerod takes it away, so a live Allow never shows after it ended.
-  // A run waits as long as any ask: no clock on it.
-  const left = useLeft(
-    ask.onThisMachine && ask.kind !== "run" && ask.state === "waiting"
-      ? ask.expiresAt
-      : undefined
-  );
-  const ended = left === 0;
-  // zerod's body ends with the sentence the card says in its place (below).
-  const body = ask.onThisMachine
-    ? ask.body.replace(ANSWER_IT_IN_ZERO, "")
-    : ask.body;
+  const { body } = ask;
 
   const pick = useCallback(
     (index: number) => {
-      if (picked !== null || ended) {
+      if (picked !== null) {
         return;
       }
       if (wantsWords(ask.options[index])) {
@@ -509,12 +481,12 @@ export function One({
       }
       act(index, () => zero.choose(ask.id, index));
     },
-    [picked, ended, ask, act]
+    [picked, ask, act]
   );
 
   // A run is picked where its options are, under its whole command: a number key would approve one scrolled away. Its
   // rows draw no digit then (C-14).
-  const keyed = here && !ended && ask.kind !== "run";
+  const keyed = ask.kind !== "run";
   useNumberKeys(keyed ? ask.options.length : 0, pick);
 
   const title = useCarriedHeading(ask);
@@ -534,7 +506,7 @@ export function One({
         docked={docked}
         live={live}
         pager={pager}
-        state={<AskState ask={ask} left={left} live={live} />}
+        state={live ? <RunPill ask={ask} /> : null}
         task={task}
         title={title}
       />
@@ -547,8 +519,6 @@ export function One({
         act={act}
         ask={ask}
         docked={docked}
-        ended={ended}
-        here={here}
         keyed={keyed}
         pick={pick}
         picked={picked}
@@ -573,38 +543,6 @@ const notes = (ask: Ask, index: number) =>
   ]
     .filter(Boolean)
     .join(" · ");
-
-const onlyThere = (ask: Ask) =>
-  ask.mcp
-    ? "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked: an MCP server is added only there."
-    : "Answer this in Zero on the machine itself, or in a browser paired with it before this was asked.";
-
-// A run's pill and an ask's clock, beside its title.
-function AskState({
-  ask,
-  left,
-  live,
-}: {
-  ask: Ask;
-  left: number | null;
-  live: boolean;
-}) {
-  return (
-    <>
-      {live ? <RunPill ask={ask} /> : null}
-      {left !== null && (
-        <span
-          className="text-muted w-[86px] shrink-0 pt-0.5 text-right text-[13px] tabular-nums"
-          role="timer"
-        >
-          {left === 0
-            ? "Ended"
-            : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
-        </span>
-      )}
-    </>
-  );
-}
 
 // What it's about, as on the Mac: a link to those words in its conversation, unless they're just above.
 // A line of its own under the title, its link whole: cut, it read as a sentence broken off.
@@ -739,43 +677,28 @@ interface FootProps {
   act: Act;
   ask: Ask;
   docked?: boolean;
-  ended: boolean;
-  here: boolean;
   keyed: boolean;
   pick: (index: number) => void;
   picked: number | null;
   typing: number | null;
 }
 
-// How a waiting ask is answered: its options or a reply box, or where to answer it when not here.
+// How a waiting ask is answered: its options or a reply box.
 function Foot(props: FootProps) {
-  const { ask, docked, here } = props;
+  const { ask, docked } = props;
   if (ask.state !== "waiting") {
     return null;
   }
-  if (docked && (ask.kind === "run" || !here)) {
+  if (docked && ask.kind === "run") {
     return <DockedFoot {...props} />;
   }
-  if (here) {
-    return <Options {...props} />;
-  }
-  return (
-    <p className="bg-well text-muted flex items-start gap-3 rounded-xl px-3 py-2.5 text-[15px]">
-      <span
-        aria-hidden
-        className="mt-px flex size-5 shrink-0 items-center justify-center"
-      >
-        <Icon className="size-4" name="lock" />
-      </span>
-      {onlyThere(ask)}
-    </p>
-  );
+  return <Options {...props} />;
 }
 
 // Docked, a run's foot: zerod's own words on what approving means, whole and apart from the task's why, then its
 // answers as the rows every card has. After the command, in the same scroll: Run is reached past the whole of it.
 function DockedFoot(props: FootProps) {
-  const { ask, here } = props;
+  const { ask } = props;
   const lock = <Icon className="mt-px size-3.5 shrink-0" name="lock" />;
   return (
     <>
@@ -785,14 +708,7 @@ function DockedFoot(props: FootProps) {
           {ask.terms}
         </p>
       ) : null}
-      {here ? (
-        <Options {...props} />
-      ) : (
-        <p className="text-muted flex items-start gap-1.5 text-xs text-pretty">
-          {lock}
-          {onlyThere(ask)}
-        </p>
-      )}
+      <Options {...props} />
     </>
   );
 }
@@ -807,7 +723,7 @@ function useTyped(id: string, typing: number | null, act: Act) {
 }
 
 // An ask's options as rows, the one that asks for words open into its box; none, a reply box.
-function Options({ ask, typing, picked, act, pick, keyed, ended }: FootProps) {
+function Options({ ask, typing, picked, act, pick, keyed }: FootProps) {
   const { id } = ask;
   const sendTyped = useTyped(id, typing, act);
   const reply = useCallback(
@@ -840,7 +756,6 @@ function Options({ ask, typing, picked, act, pick, keyed, ended }: FootProps) {
               carry={carriesFocus(ask)}
               index={index}
               keyed={keyed}
-              off={ended}
               pick={pick}
               picked={picked}
             >
@@ -905,25 +820,6 @@ function Why({ text }: { text: string }) {
     </div>
   );
 }
-
-// The seconds an ask that closes on its own has left, each second; null for one that doesn't.
-function useLeft(at: string | undefined) {
-  const until = at ? Date.parse(at) : Number.NaN;
-  const [left, setLeft] = useState(() => secondsTo(until));
-  useEffect(() => {
-    setLeft(secondsTo(until));
-    if (Number.isNaN(until)) {
-      return;
-    }
-    const every = setInterval(() => setLeft(secondsTo(until)), 1000);
-    return () => clearInterval(every);
-  }, [until]);
-  return left;
-}
-const secondsTo = (until: number) =>
-  Number.isNaN(until)
-    ? null
-    : Math.max(0, Math.round((until - Date.now()) / 1000));
 
 // A box's content changed (words in it, a line added), told before the frame is drawn: a box held to its size by its
 // styles doesn't resize as they change, so a ResizeObserver isn't told. Gives back what stops it.

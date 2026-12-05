@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { bytes } from "../lib/details";
-import { fenced } from "../lib/parity";
 import { useShape } from "../lib/shape";
 import {
   amount,
@@ -103,11 +102,6 @@ function Walking({
   ) : null;
 }
 
-// Through the relay, the clears are refused (devices::PAGE_CLEARS): the rows to read, and why there's no button.
-function OnlyThere({ what }: { what: string }) {
-  return <p className="text-muted text-[13px]">{what}</p>;
-}
-
 // The bones in the rows' own shape: each kind's line as zerod says it (storage.rs), and a Clear where it has one, so a
 // narrow page wraps the sample as it wraps what lands.
 const sampleWhy: Record<string, string> = {
@@ -136,11 +130,9 @@ const sampleStorage: Storage = {
 // One kind's row: its amount, and its Clear where zerod clears it.
 function KindLine({
   row,
-  relayed,
   onClear,
 }: {
   row: Storage["kinds"][number];
-  relayed: boolean;
   onClear: (row: Clearable) => void;
 }) {
   const ask = useCallback(() => clearable(row) && onClear(row), [row, onClear]);
@@ -149,7 +141,7 @@ function KindLine({
       <span className="text-muted shrink-0 text-sm tabular-nums">
         {amount(row, row.kind)}
       </span>
-      {clearable(row) && !relayed && (
+      {clearable(row) && (
         <button
           aria-label={`Clear ${(kindNames[row.kind]?.[0] ?? row.kind).toLowerCase()}`}
           className={control}
@@ -168,7 +160,6 @@ const KindRow = memo(KindLine);
 
 // Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
 export function StorageSettings() {
-  const relayed = useZero((s) => fenced(s.relayed));
   const { data, error, change } = useWalk<Storage>("storage");
   const [clearing, setClearing] = useState<Clearable | null>(null);
   const clear = useCallback(
@@ -203,9 +194,6 @@ export function StorageSettings() {
   );
   return (
     <Frame error={error} title="Storage">
-      {relayed ? (
-        <OnlyThere what="Clear these in Zero on the machine itself: they aren't cleared through the relay." />
-      ) : null}
       <Skeleton
         data={data?.kinds.length ? data : undefined}
         label="Counting what Zero keeps"
@@ -217,12 +205,7 @@ export function StorageSettings() {
             title="What Zero keeps"
           >
             {s.kinds.map((row) => (
-              <KindRow
-                key={row.kind}
-                onClear={setClearing}
-                relayed={relayed}
-                row={row}
-              />
+              <KindRow key={row.kind} onClear={setClearing} row={row} />
             ))}
           </Section>
         )}
@@ -299,12 +282,10 @@ const state =
 function WorktreeLine({
   w,
   project,
-  relayed,
   onRemove,
 }: {
   w: Worktree;
   project: string;
-  relayed: boolean;
   onRemove: (w: Worktree) => void;
 }) {
   const ask = useCallback(() => onRemove(w), [w, onRemove]);
@@ -325,7 +306,7 @@ function WorktreeLine({
             {bytes(w.size)}
           </span>
         )}
-        {w.removable && !relayed && (
+        {w.removable ? (
           <button
             aria-label={`Remove ${w.branch ?? folder}`}
             className={control}
@@ -334,7 +315,7 @@ function WorktreeLine({
           >
             Remove
           </button>
-        )}
+        ) : null}
       </span>
     </Row>
   );
@@ -343,7 +324,6 @@ const WorktreeRow = memo(WorktreeLine);
 
 // Settings › Worktrees: the linked worktrees of the repos Zero's tasks ran in, by project; an archived task's alone can go.
 export function WorktreesSettings() {
-  const relayed = useZero((s) => fenced(s.relayed));
   const { data, error, change } = useWalk<Worktrees>("worktrees");
   const [removing, setRemoving] = useState<Worktree | null>(null);
   const remove = useCallback(
@@ -383,9 +363,6 @@ export function WorktreesSettings() {
   );
   return (
     <Frame error={error} title="Worktrees">
-      {relayed ? (
-        <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />
-      ) : null}
       <Skeleton
         data={shown}
         label="Finding the worktrees"
@@ -409,7 +386,6 @@ export function WorktreesSettings() {
                       key={w.path}
                       onRemove={setRemoving}
                       project={project}
-                      relayed={relayed}
                       w={w}
                     />
                   ))}

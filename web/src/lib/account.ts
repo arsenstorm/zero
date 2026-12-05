@@ -15,7 +15,7 @@ import {
 } from "./passkey-wrap";
 import { endorsement, symbolsOf } from "./secret-key";
 import { forgetShown } from "./shown";
-import { answersHere, zero } from "./zero";
+import { zero } from "./zero";
 
 const ZERO_LOCALHOST_LOCALHOST =
   /^(?<host>zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/u;
@@ -178,88 +178,10 @@ function words(status: number, said?: string, code?: string) {
     : `The account server said no (${status}).`;
 }
 
-/** A step the Mac may hold for the user's Allow: `waiting` is called once it does (`cancellable` when dropping it here
- *  leaves nothing behind; `allow` when this browser may give the Allow itself: paired with the machine before the
- *  step, zero.ts `answersHere`), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops
- *  before anything reaches the account server. */
-export interface Hold {
-  answered: () => void;
-  signal: AbortSignal;
-  waiting: (cancellable: boolean, allow?: () => Promise<string | null>) => void;
-}
-
-/** The Allow given from this browser: null once zerod takes it, else its refusal's words, for the held line (B-46). */
-export const allowFrom = (ask: string) => () =>
-  zero.choose(ask, 0).then(
-    () => null,
-    (e: Error) => e.message
-  );
-
-// A call that zerod may hold for the user's Allow (5 minutes), through the relay: given on its own machine, or in a
-// browser paired with it before the call. `holds`: the caller knows zerod holds it (account.rs: a key that replaces
-// one, a Mac kept in another account), so the line shows as it is sent, never hanging on the ask reaching this page.
-// The Allow is an inbox ask (approve, on this machine) zerod sends before it waits, to this connection too: one new
-// after the call went out is the sign it waits, and brings Allow where this browser may give it.
-// ponytail: an Allow another browser opened at the same moment would show the line here too; a call id on the ask if
-// that ever matters.
-async function mac<T>(
-  op: string,
-  fields: Record<string, unknown>,
-  hold?: Hold,
-  cancellable = true,
-  holds = false
-): Promise<T> {
-  const before = new Set(zero.state.asks.map((a) => a.id));
-  if (holds && zero.state.relayed) {
-    hold?.waiting(cancellable);
-  }
-  const opened = () =>
-    zero.state.asks.find(
-      (a) =>
-        !before.has(a.id) &&
-        a.kind === "approve" &&
-        a.onThisMachine &&
-        a.state === "waiting"
-    );
-  const unwatch =
-    hold &&
-    zero.subscribe(() => {
-      const ask = opened();
-      if (!ask) {
-        return;
-      }
-      unwatch?.();
-      hold.waiting(
-        cancellable,
-        answersHere(ask, zero.state) ? allowFrom(ask.id) : undefined
-      );
-    });
-  try {
-    const answer = (await zero.call(op, fields)) as T;
-    hold?.answered();
-    // A keep isn't dropped: the Mac kept it, so the page goes on to show the key.
-    if (cancellable) {
-      hold?.signal.throwIfAborted();
-    }
-    return answer;
-  } finally {
-    unwatch?.();
-  }
-}
-
-/** zerod's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
-export function notAllowed(said: string): string | null {
-  if (otherAccount(said)) {
-    return null;
-  }
-  if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) {
-    return "No one allowed it on the machine within 5 minutes.";
-  }
-  if (said.endsWith(": not allowed on this Mac")) {
-    return "It wasn't allowed on the machine.";
-  }
-  return null;
-}
+// A call to the Mac this page talks to: any paired browser makes it as the Mac's own page does, at once (zerod's one
+// level).
+const mac = <T>(op: string, fields: Record<string, unknown>) =>
+  zero.call(op, fields) as Promise<T>;
 
 /** An attach refused because this machine is in another account: by zerod (its words, "This Mac is…"), or by the
  * server (the page's, "This machine is…"). */
@@ -359,23 +281,17 @@ export async function removePasskey(passkey: Passkey) {
   return hadKeysFor ?? [];
 }
 
-/** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge. zerod
- *  asks the user first when it is kept in another account. `first` when the account had no machine: the Secret Key is
- *  made then, for this Mac's network (its signing key). */
+/** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge.
+ *  `first` when the account had no machine: the Secret Key is made then, for this Mac's network (its signing key). */
 export async function attachThisMac(
-  email: string,
-  hold?: Hold,
-  kept?: string | null
+  email: string
 ): Promise<{ first: boolean; network: string }> {
   const { challenge } = await api<{ challenge: string }>(
     `/zero/challenge?${new URLSearchParams({ path: "/zero/devices/attach" })}`
   );
   const statement = await mac<Machine & { signature: string }>(
     "accountStatement",
-    { origin: location.origin, email: address(email), challenge },
-    hold,
-    true,
-    !!kept && kept !== address(email)
+    { origin: location.origin, email: address(email), challenge }
   );
   const { first } = await api<{ first: boolean }>("/zero/devices/attach", {
     body: { ...statement, challenge },
@@ -383,16 +299,14 @@ export async function attachThisMac(
   return { first, network: statement.signing };
 }
 
-/** The Secret Key, its public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). Replacing one waits for the Mac's Allow, and can't be dropped: the Mac may still keep it. */
+/** The Secret Key, its public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). */
 export async function keepSecretKey(
   symbols: string,
   network: string,
-  email: string,
-  hold?: Hold,
-  replaces = false
+  email: string
 ) {
   const { op, ...fields } = await secretKeyLine(symbols, network, email);
-  await mac(op, fields, hold, false, replaces);
+  await mac(op, fields);
 }
 
 /** accountSecretKey's line: the pair, and the key's symbols, which zerod keeps only if they open that admit key. So a

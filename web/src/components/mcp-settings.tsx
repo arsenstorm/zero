@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { fenced } from "../lib/parity";
 import {
   argsLine,
   argsOf,
@@ -46,11 +45,6 @@ import { Skeleton } from "./ui/skeleton";
 
 const MCP_API = /^(?<host>mcp|api)\./u;
 
-// A server's values are typed in its sheet: through the relay it isn't added or edited here. zerod takes the rest from
-// a paired browser wherever it is (devices.rs OWN_OPS): on or off, and Delete.
-const relayedEdit =
-  "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay";
-
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: McpServer[] = [1, 2].map((n) => ({
   ...blankServer(),
@@ -68,7 +62,6 @@ export function McpSettings() {
   const servers = useZero((s) => s.mcpServers);
   const workspaces = useZero((s) => s.workspaces);
   const relayed = useZero((s) => s.relayed) ?? false;
-  const off = fenced(relayed) ? relayedEdit : undefined;
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
@@ -162,13 +155,7 @@ export function McpSettings() {
           {(listed) => (
             <Section
               accessory={
-                <button
-                  className={ghost}
-                  disabled={!!off}
-                  onClick={addServer}
-                  title={off}
-                  type="button"
-                >
+                <button className={ghost} onClick={addServer} type="button">
                   <Icon className="size-4" name="plus" />
                   Add server
                 </button>
@@ -179,7 +166,6 @@ export function McpSettings() {
                 <ServerRow
                   edit={setEditing}
                   key={server.id}
-                  off={off}
                   relayed={relayed}
                   remove={setDeleting}
                   run={run}
@@ -226,7 +212,6 @@ function ServerLine({
   server: s,
   where,
   relayed,
-  off,
   edit,
   remove,
   signIn,
@@ -235,7 +220,6 @@ function ServerLine({
   server: McpServer;
   where: string;
   relayed: boolean;
-  off?: string;
   edit: (s: McpServer) => void;
   remove: (s: McpServer) => void;
   signIn: (s: McpServer) => unknown;
@@ -256,7 +240,7 @@ function ServerLine({
   );
   const items = (
     <>
-      <DropdownMenuItem disabled={!!off} onClick={editIt} title={off}>
+      <DropdownMenuItem onClick={editIt}>
         <Icon name="pen" />
         Edit
       </DropdownMenuItem>

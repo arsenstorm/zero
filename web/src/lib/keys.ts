@@ -164,16 +164,13 @@ export const shortcutKeys = (s: Shortcut, isMac = mac) =>
 
 // Whether a card's first control takes the focus an answer from the keyboard left behind (AskCard's carry). Never
 // one that approves: a second Enter would allow what nobody read. That is a provider's approval (a command, a file
-// change: it has `choices`), a run waiting for its answer, an MCP server's ask, and an ask answered only on this
-// machine (its first row is Allow). A run running or ran still gives it to its Stop and Close.
+// change: it has `choices`), a run waiting for its answer, and an MCP server's ask. A run running or ran still gives
+// it to its Stop and Close.
 export const carriesFocus = (
-  card:
-    | { kind: string; state: string; mcp?: unknown; onThisMachine?: boolean }
-    | { choices: unknown }
+  card: { kind: string; state: string; mcp?: unknown } | { choices: unknown }
 ) =>
   !(
     "choices" in card ||
     card.mcp ||
-    card.onThisMachine ||
     (card.kind === "run" && card.state === "waiting")
   );

@@ -8,7 +8,7 @@ import {
   mirrored,
   notSeenLately,
 } from "./network";
-import { type Device, macLevel } from "./settings";
+import type { Device } from "./settings";
 import type { BoardRow, Summary } from "./zero";
 
 const device = (key: string, name: string): Device => ({
@@ -200,16 +200,6 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
       true
     ).map((r) => r.name)
   ).toEqual(["Chrome", "Browser"]);
-});
-
-test("a page grants another Mac Watch or Work, never more", () => {
-  expect(["watch", "work", "owner", "", "WATCH"].map(macLevel)).toEqual([
-    "watch",
-    "work",
-    "work",
-    "work",
-    "work",
-  ]);
 });
 
 test("Devices: this browser, then by last seen; not seen for 30 days folds apart, never this browser, a connected one or a machine", () => {

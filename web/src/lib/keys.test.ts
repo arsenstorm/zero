@@ -92,46 +92,8 @@ test("nothing that approves takes a carried focus; a choice and a run's Stop do"
   expect(
     carriesFocus({ kind: "choice", state: "waiting", mcp: { name: "docs" } })
   ).toBe(false);
-  expect(
-    carriesFocus({ kind: "choice", state: "waiting", onThisMachine: true })
-  ).toBe(false);
   expect(carriesFocus({ kind: "run", state: "waiting" })).toBe(false);
   expect(carriesFocus({ kind: "choice", state: "waiting" })).toBe(true);
   expect(carriesFocus({ kind: "run", state: "running" })).toBe(true);
   expect(carriesFocus({ kind: "run", state: "answered" })).toBe(true);
-});
-
-// Which Allows this page may give (zerod decides; this is what the card draws): the machine's own page, or a browser
-// paired with it before the ask. One that joined through the account has no pairing time.
-test("an Allow kept for the machine is this page's when it was paired before the ask", async () => {
-  const { answersHere } = await import("./zero");
-  const ask = { createdAt: "2026-12-04T10:00:00Z" };
-  const at = Date.parse(ask.createdAt) / 1000;
-  const off = (
-    s: Parameters<typeof answersHere>[1],
-    a: { createdAt?: string } = ask
-  ) => answersHere(a, s, false);
-  expect(off({ relayed: false })).toBe(true);
-  expect(off({ relayed: true, pairedAt: at - 60 })).toBe(true);
-  expect(off({ relayed: true, pairedAt: at })).toBe(false);
-  expect(off({ relayed: true, pairedAt: at + 60 })).toBe(false);
-  expect(off({ relayed: true, pairedAt: null })).toBe(false);
-  expect(off({ relayed: true })).toBe(false);
-  expect(off({ relayed: true, pairedAt: 1 }, {})).toBe(false);
-});
-
-// With parity (lib/parity.ts) the console answers what the machine's page answers: any page, whenever it paired.
-test("with parity, every page answers an ask kept for the machine", async () => {
-  const { answersHere } = await import("./zero");
-  const ask = { createdAt: "2026-12-04T10:00:00Z" };
-  const at = Date.parse(ask.createdAt) / 1000;
-  for (const s of [
-    { relayed: false },
-    { relayed: true, pairedAt: at + 60 },
-    { relayed: true, pairedAt: null },
-    { relayed: true },
-  ]) {
-    expect(answersHere(ask, s, true)).toBe(true);
-  }
-  expect(answersHere({}, { relayed: true }, true)).toBe(true);
 });

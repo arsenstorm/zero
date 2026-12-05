@@ -13,11 +13,9 @@ import {
 import { encode } from "uqr";
 import { copyWith } from "../lib/copy";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
-import { fenced } from "../lib/parity";
 import {
   type Device,
   type DeviceNotice,
-  type MacLevel,
   type MacLink,
   type MacPairing,
   outcome,
@@ -27,7 +25,6 @@ import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./confirm";
-import { MachinePage } from "./paste-link";
 import { Frame, InlineName, Section } from "./settings";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -44,7 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, control, field, ghost, more, primary, radio } from "./ui/look";
+import { button, control, field, ghost, more, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
@@ -57,13 +54,6 @@ const put = (text: string) =>
 
 const ZERO_PAIR = /^zero:\/\/pair\?\S+/u;
 
-// Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zerod's own machine.
-const relayedAdd =
-  "Through the relay, this page adds no device. Add one in Zero's page on the machine itself.";
-const relayedRemove =
-  "Remove other devices in Zero on the machine itself: through the relay, only this browser";
-const relayedRename =
-  "Rename other devices in Zero on the machine itself: through the relay, only this browser";
 const noRelayAdd =
   "Zero isn't on a relay: start it with --relay to add a phone or a browser elsewhere.";
 
@@ -105,7 +95,6 @@ export function DevicesSettings() {
   // A pairing to check, opened from its row (Check…) or as the other Mac takes this one's link while Add is open.
   const [checking, setChecking] = useState<Check | null>(null);
   const through = useZero((s) => s.relayed) ?? false;
-  const relayed = fenced(through);
   const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
   // A device removed that could know this Mac's Secret Key (it joined with it): said, with the way to keep it out.
@@ -123,17 +112,13 @@ export function DevicesSettings() {
     // A read that lands clears the line: a refusal before the link was back isn't said for good.
     outcome(zero.loadDevices(), "list the devices", setError);
     // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
-    // the Mac's page does. Only zerod's page on its own machine links Macs.
-    if (relayed) {
-      return;
-    }
+    // the Mac's page does.
     const read = () => zero.loadMacPairings().catch(() => undefined);
     read();
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
-  }, [status, relayed]);
-  // Add opens everywhere: with no relay a browser extension still pairs here, and through the relay it says where a
-  // device is added.
+  }, [status]);
+  // Add opens everywhere: with no relay a browser extension still pairs here.
   const old = devices ? notSeenLately(devices) : [];
   const check = useCallback((p: MacPairing) => {
     setChecking({ ...p, listed: true });
@@ -189,7 +174,6 @@ export function DevicesSettings() {
       check={check}
       done={stopRenaming}
       key={row.id}
-      relayed={relayed}
       remove={setRemoving}
       rename={setRenaming}
       renaming={renaming?.key === row.device?.key && !!row.device}
@@ -203,19 +187,13 @@ export function DevicesSettings() {
     useShape(
       "devices",
       devices &&
-        deviceRows(
-          devices,
-          !relayed,
-          relayed ? [] : pairings,
-          undefined,
-          through
-        ).length + (old.length ? 1 : 0),
+        deviceRows(devices, true, pairings, undefined, through).length +
+          (old.length ? 1 : 0),
       "2"
     )
   );
   const listed =
-    devices &&
-    deviceRows(devices, !relayed, relayed ? [] : pairings, undefined, through);
+    devices && deviceRows(devices, true, pairings, undefined, through);
   return (
     <Frame error={error} title="Devices">
       {knew ? <KnewKey name={knew} /> : null}
@@ -271,13 +249,7 @@ export function DevicesSettings() {
                     </span>
                   </span>
                 </button>
-                <button
-                  className={ghost}
-                  disabled={relayed}
-                  onClick={removeOld}
-                  title={relayed ? relayedRemove : undefined}
-                  type="button"
-                >
+                <button className={ghost} onClick={removeOld} type="button">
                   Remove all
                 </button>
               </li>
@@ -298,11 +270,9 @@ export function DevicesSettings() {
       {adding ? (
         <AddDevice
           checking={checking}
-          here={!relayed}
-          macs={!relayed && onRelay === true}
+          macs={onRelay === true}
           noRelay={onRelay === false}
           onClose={closeAdd}
-          relayed={relayed}
           setChecking={setChecking}
         />
       ) : null}
@@ -342,7 +312,6 @@ export function DevicesSettings() {
 // of its own: Skullet's Skeleton rewrites the elements it's handed, and the row menu needs its row as it is.
 function DeviceLine({
   row,
-  relayed,
   check,
   renaming,
   rename,
@@ -351,7 +320,6 @@ function DeviceLine({
   remove,
 }: {
   row: DeviceRow;
-  relayed: boolean;
   check: (pairing: MacPairing) => void;
   renaming: boolean;
   rename: (d: Device) => void;
@@ -369,7 +337,7 @@ function DeviceLine({
     [check, pairing]
   );
   const items = device && !pairing && (
-    <DeviceItems d={device} relayed={relayed} remove={remove} rename={rename} />
+    <DeviceItems d={device} remove={remove} rename={rename} />
   );
   const line = (
     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
@@ -423,12 +391,10 @@ function DeviceMenu({ name, items }: { name: string; items: ReactNode }) {
 
 function DeviceItems({
   d,
-  relayed,
   rename,
   remove,
 }: {
   d: Device;
-  relayed: boolean;
   rename: (d: Device) => void;
   remove: (d: Device) => void;
 }) {
@@ -437,20 +403,12 @@ function DeviceItems({
   return (
     <>
       {d.kind !== "mac" && (
-        <DropdownMenuItem
-          disabled={relayed && !d.you}
-          onClick={renameIt}
-          title={relayed && !d.you ? relayedRename : undefined}
-        >
+        <DropdownMenuItem onClick={renameIt}>
           <Icon name="pen" />
           Rename
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem
-        disabled={relayed && !d.you}
-        onClick={removeIt}
-        title={relayed && !d.you ? relayedRemove : undefined}
-      >
+      <DropdownMenuItem onClick={removeIt}>
         <Icon name="trash" />
         Remove
       </DropdownMenuItem>
@@ -487,7 +445,7 @@ function ago(seconds: number) {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-// Add device: a link for one more browser, at Work, once, for 5 minutes: its QR code for a phone's camera, the link to
+// Add device: a link for one more browser, once, for 5 minutes: its QR code for a phone's camera, the link to
 // copy, and the code it asks for. Made again in place once it ends.
 // With `macs` (zerod's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
 // to paste, or the other Mac's link pasted here; then both pages show one code, and the user compares them.
@@ -495,16 +453,12 @@ function AddDevice({
   onClose,
   noRelay,
   macs,
-  here,
-  relayed,
   checking,
   setChecking,
 }: {
   onClose: () => void;
   noRelay: boolean;
   macs: boolean;
-  here: boolean;
-  relayed: boolean;
   checking: Check | null;
   setChecking: (pairing: Check | null) => void;
 }) {
@@ -528,43 +482,29 @@ function AddDevice({
     return <CheckCode again={again} onClose={onClose} pairing={checking} />;
   }
   return (
-    <Offer
-      here={here}
-      macs={macs}
-      noRelay={noRelay}
-      onClose={onClose}
-      relayed={relayed}
-      took={setChecking}
-    />
+    <Offer macs={macs} noRelay={noRelay} onClose={onClose} took={setChecking} />
   );
 }
 
 // Not on a relay (or the link refused), zerod's reason stands where the link would be, and a browser extension
-// can still be added below. Through the relay zerod makes no link (devices.rs): said, with where one is made.
+// can still be added below.
 function Offer({
   onClose,
   noRelay,
   macs,
-  here,
-  relayed,
   took,
 }: {
   onClose: () => void;
   noRelay: boolean;
   macs: boolean;
-  here: boolean;
-  relayed: boolean;
   took: (pairing: Check) => void;
 }) {
   const [pair, setPair] = useState<PairLink | null>(null);
   const [left, setLeft] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [why, setWhy] = useState<string | null>(() => {
-    if (relayed) {
-      return relayedAdd;
-    }
-    return noRelay ? noRelayAdd : null;
-  });
+  const [why, setWhy] = useState<string | null>(() =>
+    noRelay ? noRelayAdd : null
+  );
   const make = useCallback(
     () =>
       zero.pairBrowser().then(
@@ -619,8 +559,7 @@ function Offer({
         <div className="flex flex-col gap-1.5 p-5 pb-4">
           <DialogTitle>Add a device</DialogTitle>
           <DialogDescription>
-            Another browser, at Work: it can read and run tasks and approve
-            commands that run as you on this machine, not add or remove devices.
+            Another browser: it can do everything this page does.
           </DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-5">
@@ -668,7 +607,7 @@ function Offer({
               </>
             )}
             {macs ? <AddMac took={took} /> : null}
-            {here ? <AddExtension /> : <ExtensionElsewhere />}
+            <AddExtension />
           </div>
         </div>
         <div className="flex justify-end p-5 pt-4">
@@ -680,7 +619,7 @@ function Offer({
 }
 
 // Chrome's Zero extension: a link copied here, pasted into the extension's Pair page. It links on this machine
-// alone, at Work, and makes only a browser's own ops.
+// alone, and makes only a browser's own ops.
 function AddExtension() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -720,61 +659,22 @@ function AddExtension() {
   );
 }
 
-// Through the relay (the console): zerod makes an extension's link only for its own page, so no button here. Where
-// the link is made, in one line; the address is words, as it opens only on that machine.
-function ExtensionElsewhere() {
-  return (
-    <section
-      aria-label="Add a browser extension"
-      className="border-line flex flex-col gap-2 border-t pt-4"
-    >
-      <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-muted text-[13px] text-pretty">
-        Its link is made on the machine that runs Zero. There, open{" "}
-        <MachinePage className="text-[12px]" />, then Settings › Devices › Add
-        device, and copy the link under Add a browser extension. Paste it in the
-        Zero extension's Pair page in Chrome.
-      </span>
-    </section>
-  );
-}
-
-const levels: { id: MacLevel; name: string; detail: string }[] = [
-  {
-    id: "work",
-    name: "Work",
-    detail:
-      "Read and run tasks on this machine, and approve commands that run as you, outside a task's limits.",
-  },
-  {
-    id: "watch",
-    name: "Watch",
-    detail: "Read only: it can't start or answer anything.",
-  },
-];
-
-// Add a Mac: what the other Mac may do on this one (Work or Watch, never Owner), this Mac's link for it to paste (made
-// as it's copied, at that level), or its link pasted here (taken at that level).
+// Add a Mac: this Mac's link for the other one to paste (made as it's copied), or its link pasted here. A Mac linked
+// does on this one what this page does (zerod's one level).
 function AddMac({ took }: { took: (pairing: Check) => void }) {
-  const [level, setLevel] = useState<MacLevel>("work");
-  const [link, setLink] = useState<(MacLink & { level: MacLevel }) | null>(
-    null
-  );
+  const [link, setLink] = useState<MacLink | null>(null);
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState("");
   const [taking, setTaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
-  // One link until it ends or the level changes: a new one withdraws the link before it (only the last pairs).
-  const live =
-    link && link.level === level && link.until * 1000 > Date.now() + 5000
-      ? link
-      : null;
+  // One link until it ends: a new one withdraws the link before it (only the last pairs).
+  const live = link && link.until * 1000 > Date.now() + 5000 ? link : null;
   const copy = useCallback(async () => {
     setError(null);
     setMaking(!live);
     try {
-      const made = live ?? { ...(await zero.macLink(level)), level };
+      const made = live ?? (await zero.macLink());
       setLink(made);
       await put(made.link);
       setCopied(true);
@@ -783,27 +683,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
     } finally {
       setMaking(false);
     }
-  }, [live, level]);
-  // A link already made is withdrawn at once for one at the new level: never a link that grants more than shown.
-  const pick = useCallback(
-    async (next: MacLevel) => {
-      setLevel(next);
-      setCopied(false);
-      if (!link) {
-        return;
-      }
-      setMaking(true);
-      try {
-        setLink({ ...(await zero.macLink(next)), level: next });
-      } catch (e) {
-        setLink(null);
-        setError((e as Error).message);
-      } finally {
-        setMaking(false);
-      }
-    },
-    [link]
-  );
+  }, [live]);
   const takes = ZERO_PAIR.test(pasted.trim());
   const take = useCallback(
     async (e: FormEvent) => {
@@ -814,7 +694,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       setTaking(true);
       setError(null);
       try {
-        const got = await zero.takeMacLink(pasted.trim(), level);
+        const got = await zero.takeMacLink(pasted.trim());
         took({ id: got.pairing, check: got.check, name: got.name });
       } catch (err) {
         setError((err as Error).message);
@@ -822,7 +702,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
         setTaking(false);
       }
     },
-    [takes, pasted, level, took]
+    [takes, pasted, took]
   );
   const paste = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setPasted(e.target.value);
@@ -834,40 +714,6 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       className="border-line flex flex-col gap-3 border-t pt-4"
     >
       <h3 className="text-sm font-semibold">Add a machine</h3>
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-3">
-          <span className="text-muted text-[13px]" id="mac-level">
-            It may
-          </span>
-          {/* As the selector's Effort: a well, the picked one raised; arrows move the pick, as radios do. */}
-          <div
-            aria-labelledby="mac-level"
-            className="bg-hover flex rounded-lg p-0.5"
-            role="radiogroup"
-          >
-            {levels.map((l) => (
-              <LevelOption
-                key={l.id}
-                l={l}
-                pick={pick}
-                picked={l.id === level}
-              />
-            ))}
-          </div>
-        </div>
-        {/* Both lines in one cell, the other one hidden: the same height whichever is picked. */}
-        <div className="text-muted grid text-[13px]">
-          {levels.map((l) => (
-            <span
-              aria-hidden={l.id !== level}
-              className={`text-pretty [grid-area:1/1] ${l.id === level ? "" : "invisible"}`}
-              key={l.id}
-            >
-              {l.detail}
-            </span>
-          ))}
-        </div>
-      </div>
       <div className="flex items-center gap-3 text-[13px] text-pretty">
         <span className="min-w-0 flex-1">
           On the other machine: open its page's Settings › Devices › Add device,
@@ -914,32 +760,6 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
         </p>
       </form>
     </section>
-  );
-}
-
-function LevelOption({
-  l,
-  picked,
-  pick,
-}: {
-  l: (typeof levels)[number];
-  picked: boolean;
-  pick: (level: MacLevel) => void;
-}) {
-  const change = useCallback(() => pick(l.id), [pick, l.id]);
-  return (
-    <label
-      className={`${radio} text-muted hover:text-ink has-checked:bg-page has-checked:text-ink flex h-10 items-center rounded-md px-3 text-[13px] whitespace-nowrap transition-colors duration-150 md:h-7 pointer-coarse:h-10 pointer-coarse:text-[14px]`}
-    >
-      <input
-        checked={picked}
-        className="sr-only"
-        name="mac-level"
-        onChange={change}
-        type="radio"
-      />
-      {l.name}
-    </label>
   );
 }
 

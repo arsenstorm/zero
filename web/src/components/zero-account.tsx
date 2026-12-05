@@ -21,7 +21,6 @@ import {
   confirmEmail,
   deleteAccount,
   droppedLink,
-  type Hold,
   type Kept,
   keepKey,
   keepSecretKey,
@@ -32,7 +31,6 @@ import {
   needsName,
   newBackupCode,
   noMachine,
-  notAllowed,
   otherAccount,
   type Passkey,
   passkeyKeeps,
@@ -98,13 +96,6 @@ function Alert({ said }: { said: string | null }) {
   ) : null;
 }
 
-// A step the Mac may hold for the user's Allow there (through the relay, 5 minutes): attaching a Mac kept in another
-// account, and a new Secret Key. Waiting, a line takes the step's buttons' place at their height; a refusal or the
-// time running out is said there too, calmly, with Try again.
-type Held =
-  | { waiting: true; cancel?: () => void; allow?: () => void; refused?: string }
-  | { said: string; again: () => void; dismiss: () => void };
-
 // New Secret Key's key, held outside the page's components: `made` until the machine keeps it (a Try again after a
 // dropped link keeps the same key), then `unshown` until it is on screen. Settings › Account can be drawn again while
 // the link reconnects; the key the machine kept is shown when it is (never stored, this tab's memory only).
@@ -113,140 +104,28 @@ const renewing: { made: string | null; unshown: string | null } = {
   unshown: null,
 };
 
-function useAllow() {
-  const [held, setHeld] = useState<Held | null>(null);
-  // From the click to the answer: no other step the Mac signs starts meanwhile, so none supersedes a keep.
+// A step the Mac signs, from the click to its answer: `pending` meanwhile, so no other step starts and supersedes a
+// keep; `then` with its answer, `fail` with its error.
+function useStep() {
   const [pending, setPending] = useState(false);
-  const turn = useRef<number>(0);
-  /** `then` runs only while the page still waits on this step; errors other than the Mac's no go to `fail`; Cancel
-   *  calls `cancelled`. */
-  const run = useCallback(function attempt<T>(
-    work: (hold: Hold) => Promise<T>,
+  const run = useCallback(function step<T>(
+    work: () => Promise<T>,
     then: (result: T) => void,
-    fail: (e: Error) => void,
-    cancelled?: () => void
+    fail: (e: Error) => void
   ) {
-    turn.current += 1;
-    const mine = turn.current;
-    const current = () => turn.current === mine;
-    const stop = new AbortController();
-    const cancel = () => {
-      stop.abort();
-      turn.current += 1;
-      setHeld(null);
-      setPending(false);
-      return cancelled?.();
-    };
-    setHeld(null);
     setPending(true);
-    // An Allow zerod refuses keeps the step waiting (it can still be allowed on the machine), its reason under it.
-    const waiting = (
-      cancellable: boolean,
-      allowing?: () => Promise<string | null>
-    ) => {
-      const holding = {
-        waiting: true as const,
-        cancel: cancellable ? cancel : undefined,
-      };
-      const allow =
-        allowing &&
-        (() => {
-          allowing().then(
-            (refused) =>
-              current() && refused && setHeld({ ...holding, allow, refused })
-          );
-        });
-      return current() && setHeld({ ...holding, allow });
-    };
-    const answered = () => current() && setHeld(null);
-    work({ waiting, answered, signal: stop.signal }).then(
+    work().then(
       (result) => {
-        if (current()) {
-          setHeld(null);
-          setPending(false);
-          then(result);
-        }
+        setPending(false);
+        then(result);
       },
       (e: Error) => {
-        if (!current()) {
-          return;
-        }
         setPending(false);
-        const said = notAllowed(e.message);
-        if (said) {
-          return setHeld({
-            said,
-            again: () => attempt(work, then, fail, cancelled),
-            dismiss: () => setHeld(null),
-          });
-        }
-        setHeld(null);
         fail(e);
       }
     );
   }, []);
-  return { held, pending, run };
-}
-
-// Who allows a step: this browser (paired with the machine before it), else the machine itself.
-const allowWords = (held: { allow?: () => void }) =>
-  held.allow
-    ? "The machine asks you to allow this."
-    : "Allow this in Zero on the machine itself.";
-
-function AllowLine({ held }: { held: Held }) {
-  const line = (
-    <div
-      className="text-muted flex h-9 min-w-0 items-center gap-2 text-sm max-md:w-full max-md:justify-between md:h-8"
-      role="status"
-    >
-      {/* This browser gives the Allow itself when it was paired with the machine before the step; else the machine does. */}
-      <span className="min-w-0 truncate">
-        {"waiting" in held ? allowWords(held) : held.said}
-      </span>
-      {"waiting" in held ? (
-        (held.allow || held.cancel) && (
-          <span className="flex shrink-0">
-            {held.allow ? (
-              <button className={ghost} onClick={held.allow} type="button">
-                Allow
-              </button>
-            ) : null}
-            {held.cancel ? (
-              <button className={ghost} onClick={held.cancel} type="button">
-                Cancel
-              </button>
-            ) : null}
-          </span>
-        )
-      ) : (
-        <span className="flex shrink-0">
-          <button className={ghost} onClick={held.again} type="button">
-            Try again
-          </button>
-          <button
-            aria-label="Dismiss"
-            className={ghost}
-            onClick={held.dismiss}
-            type="button"
-          >
-            <Icon className="size-4" name="xmark" />
-          </button>
-        </span>
-      )}
-    </div>
-  );
-  if (!("waiting" in held && held.refused)) {
-    return line;
-  }
-  return (
-    <div className="flex min-w-0 flex-col max-md:w-full">
-      {line}
-      <p className="text-red text-sm text-pretty" role="alert">
-        {held.refused}
-      </p>
-    </div>
-  );
+  return { pending, run };
 }
 
 // A Secret Key just shown, and its machine: a passkey asked once seals it (SealStep), so a passkey sign-in joins with
@@ -1512,14 +1391,10 @@ function SignedIn({
   }, [ready]);
   const [said, setSaid] = useState<string | null>(note ?? null);
   const [ask, setAsk] = useState<Ask | null>(null);
-  // What waits on the Mac: "attach" or "key".
-  const [acting, setActing] = useState<string | null>(null);
-  const allow = useAllow();
-  const { run: whenAllowed } = allow;
+  const step = useStep();
+  const { run: whenAllowed } = step;
   const sensitive = useSensitive(setError);
   const { run, setAsking } = sensitive;
-  const held = (what: string) =>
-    acting === what && allow.held ? <AllowLine held={allow.held} /> : null;
   const { email } = who.user;
   const load = useCallback(
     () =>
@@ -1596,12 +1471,11 @@ function SignedIn({
   }, [ready, thisMac, here?.name, email, load]);
   const attach = useCallback(
     function attachIt() {
-      setActing("attach");
       setError(null);
-      const work = (hold: Hold) =>
+      const work = () =>
         (async () => {
           made.current ??= {
-            ...(await attachThisMac(email, hold, here?.email)),
+            ...(await attachThisMac(email)),
             key: makeSecretKey(),
           };
           // The first machine makes the Secret Key: the Mac keeps its public half, so the key the user saves admits.
@@ -1610,7 +1484,7 @@ function SignedIn({
               symbolsOf(made.current.key),
               "The new Secret Key's symbols"
             );
-            await keepSecretKey(symbols, made.current.network, email, hold);
+            await keepSecretKey(symbols, made.current.network, email);
             await rekeep(symbols, made.current.network);
           }
           return made.current;
@@ -1644,20 +1518,18 @@ function SignedIn({
         }
       );
     },
-    [whenAllowed, email, here?.email, keysCount, newKey, load, setAsking]
+    [whenAllowed, email, keysCount, newKey, load, setAsking]
   );
   const renew = useCallback(() => {
     renewing.made ??= makeSecretKey();
     const key = renewing.made;
     const symbols = must(symbolsOf(key), "The new Secret Key's symbols");
     const signing = must(network, "This machine's network");
-    setActing("key");
     setError(null);
     // Kept by the Mac, then the passkey's old keys for it dropped and the new one kept with this passkey.
     whenAllowed(
-      async (hold) => {
-        // It replaces the machine's key: zerod holds it for the Allow, said as it is sent.
-        await keepSecretKey(symbols, signing, email, hold, true);
+      async () => {
+        await keepSecretKey(symbols, signing, email);
         // Kept by the machine: from here it must be shown, even if this page is drawn again meanwhile.
         renewing.made = null;
         renewing.unshown = key;
@@ -1679,11 +1551,10 @@ function SignedIn({
         return setError(problem);
       }
       const signing = must(network, "This machine's network");
-      setActing("set");
       setError(null);
       whenAllowed(
-        async (hold) => {
-          await keepSecretKey(symbols, signing, email, hold);
+        async () => {
+          await keepSecretKey(symbols, signing, email);
           await rekeep(symbols, signing);
         },
         () => {
@@ -1809,11 +1680,10 @@ function SignedIn({
       <AccountSection
         ask={setAsk}
         email={email}
-        keyButton={held("key")}
         keys={keysCount}
         leave={leave}
         network={network}
-        pending={allow.pending}
+        pending={step.pending}
         strongIn={strongIn}
       />
       {/* Until both lists land, Skullet draws one row of each. */}
@@ -1840,18 +1710,16 @@ function SignedIn({
                     </span>
                   }
                 >
-                  {m === thisMac &&
-                    keyless &&
-                    (held("set") ?? (
-                      <button
-                        className={control}
-                        disabled={allow.pending}
-                        onClick={askSet}
-                        type="button"
-                      >
-                        Set Secret Key
-                      </button>
-                    ))}
+                  {m === thisMac && keyless && (
+                    <button
+                      className={control}
+                      disabled={step.pending}
+                      onClick={askSet}
+                      type="button"
+                    >
+                      Set Secret Key
+                    </button>
+                  )}
                   {m !== thisMac && pairedWith?.has(m.mac) ? (
                     <UseButton machine={m} />
                   ) : null}
@@ -1863,16 +1731,14 @@ function SignedIn({
                   detail={`Paired with this browser, not in your account yet.${loaded.machines.length ? " Adding it makes no new Secret Key: you set yours on it after, or make a new one." : " Adding it makes your Secret Key, shown once then."}`}
                   title="This machine"
                 >
-                  {held("attach") ?? (
-                    <button
-                      className={primary}
-                      disabled={allow.pending}
-                      onClick={attach}
-                      type="button"
-                    >
-                      Add to account
-                    </button>
-                  )}
+                  <button
+                    className={primary}
+                    disabled={step.pending}
+                    onClick={attach}
+                    type="button"
+                  >
+                    Add to account
+                  </button>
                 </Row>
               ) : null}
               {!(loaded.machines.length || canAttach) && (
@@ -2163,14 +2029,12 @@ function WhereYouAre(facts: Parameters<typeof standing>[0]) {
 }
 
 // The account's e-mail and sign-out, its password, its backup code (with passkeys) and the Secret Key.
-// `keyButton`: what stands for New Secret Key while the Mac is asked to allow it.
 function AccountSection({
   email,
   strongIn,
   keys,
   network,
   pending,
-  keyButton,
   ask,
   leave,
 }: {
@@ -2179,7 +2043,6 @@ function AccountSection({
   keys: number;
   network?: string;
   pending: boolean;
-  keyButton: ReactNode;
   ask: (ask: Ask) => void;
   leave: () => void;
 }) {
@@ -2226,22 +2089,20 @@ function AccountSection({
         detail="A new machine joins your machines with it."
         title="Secret Key"
       >
-        {keyButton ?? (
-          <button
-            className={control}
-            // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
-            disabled={!network || pending}
-            onClick={askKey}
-            title={
-              network
-                ? undefined
-                : "Open this page in a browser that is in a machine of this account"
-            }
-            type="button"
-          >
-            New Secret Key
-          </button>
-        )}
+        <button
+          className={control}
+          // On a machine that keeps none yet, too: the way on when the first key is lost (zerod sets a first one at once).
+          disabled={!network || pending}
+          onClick={askKey}
+          title={
+            network
+              ? undefined
+              : "Open this page in a browser that is in a machine of this account"
+          }
+          type="button"
+        >
+          New Secret Key
+        </button>
       </Row>
     </Section>
   );

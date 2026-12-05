@@ -23,7 +23,6 @@ import {
   openOrder,
   openTargets,
 } from "../lib/open-in";
-import { fenced } from "../lib/parity";
 import {
   type BoardRow,
   type BoardState,
@@ -135,13 +134,11 @@ export function TaskItems({
     zero.branchNow(id).then(setBranch);
   }, [id]);
 
-  // "Open in": the apps on zerod's machine its folder opens in. A window opens there, so only zerod's own page offers
-  // it, never for another Mac's task (as Continue in Terminal). Read before the items draw (lib/open-in.ts). With
-  // parity the console offers it too, saying where it opens.
+  // "Open in": the apps on zerod's machine its folder opens in, never for another Mac's task (as Continue in Terminal).
+  // A window opens there: through the relay, it says so. Read before the items draw (lib/open-in.ts).
   const away = useZero((s) => s.relayed) ?? false;
-  const relayed = fenced(away);
   const places = openOrder(
-    use(relayed || row?.device ? none : openTargets(id)),
+    use(row?.device ? none : openTargets(id)),
     lastOpenIn()
   );
   const path = conversation?.cwd ?? own?.cwd;

@@ -31,7 +31,6 @@ import type {
 } from "../src/lib/zero";
 import {
   accountOps,
-  allow,
   keep as keepAccount,
   thisMachine as THIS_MACHINE,
 } from "./account";
@@ -5481,26 +5480,6 @@ export const ops: Record<
     }
     return null;
   },
-  // An account change a browser asked for through the relay, as account.rs `allowed` puts it in the inbox: answered only
-  // on zerod's own machine, open 5 minutes.
-  mockAllowAsk: () => {
-    const ask: MockAsk = {
-      id: `allow-${now()}`,
-      kind: "approve",
-      title: "Allow changing your Zero account's password?",
-      body: "Safari on iOS, through the relay, asks to change the password of you@work.example. Allow it only if you did this yourself. Answer it in Zero's page on its own machine.",
-      options: ["Allow", "Don't allow"],
-      state: "waiting",
-      output: "",
-      onThisMachine: true,
-      agent: { name: "Zero" },
-      createdAt: iso(now()),
-      expiresAt: iso(now() + 300_000),
-    };
-    asks.push(ask);
-    everyone({ event: "ask", ask });
-    return { id: ask.id };
-  },
   // A check's switch: an agent's proposed MCP server (inbox.rs mcp_ask), as zerod words it, its env names without values.
   mockMcpAsk: () => {
     const ask: MockAsk = {
@@ -5531,28 +5510,8 @@ export const ops: Record<
     everyone({ event: "ask", ask });
     return { id: ask.id };
   },
-  // A check's switch: answers come as through the relay, so one on such an ask is refused (connection.rs).
-  mockAnswerHere: (_ws, r) => {
-    answerHere = !!r.on;
-    return null;
-  },
   choose: (_ws, r) => {
-    // The account's Allow (mock/account.ts), refused as any ask on this machine; taken, it answers the oldest open one.
-    if (String(r.ask).startsWith("account-allow-")) {
-      if (!answerHere) {
-        throw new Error("Answer it in Zero's page on its own machine");
-      }
-      return allow(r.option === 0 ? "allow" : "refuse").then(() => null);
-    }
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.onThisMachine && !answerHere) {
-      throw new Error("Answer it in Zero's page on its own machine");
-    }
-    if (ask?.mcp && !answerHere) {
-      throw new Error(
-        "An MCP server is approved in Zero's page on its own machine"
-      );
-    }
     const s = ask?.request ? sessions.get(askTask(ask)) : undefined;
     const approval = ask && s?.approvals.find((a) => a.id === ask.request);
     const option = Number(r.option);
@@ -5608,7 +5567,6 @@ export const ops: Record<
   }),
 };
 
-let answerHere = true;
 const askTask = (ask: MockAsk) => ask.agent.name.replace("zerod-", "");
 
 // The inbox's copy of a task's approval, as bridge.rs makes it: answering either settles both.

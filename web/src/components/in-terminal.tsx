@@ -1,6 +1,5 @@
 import { useCallback, useState } from "react";
 import { providerName } from "../lib/models";
-import { fenced } from "../lib/parity";
 import { type Conversation, errorText, useZero, zero } from "../lib/zero";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
@@ -17,10 +16,8 @@ function useTerminalName() {
     : "the terminal";
 }
 
-// The terminal opens on zerod's own machine: only its own page offers it (a relay refuses both ops; with parity, the
-// console too), never for another Mac's task.
-const here = (c: Conversation | undefined, relayed: boolean | undefined) =>
-  !!c && !fenced(relayed) && !c.device;
+// The terminal opens on zerod's own machine (through the relay, it says so), never for another Mac's task.
+const here = (c: Conversation | undefined) => !!c && !c.device;
 
 // The task menu's row (OpenIn.continueItem): its CLI in the terminal on its own resume, once the agent has a thread; Back
 // to Zero once it's there, which ends it. Its own component, drawn only with the menu open.
@@ -34,7 +31,7 @@ export function ContinueRow({
   const conversation = useZero((s) => s.conversations[id]);
   const relayed = useZero((s) => s.relayed);
   const name = useTerminalName();
-  if (!here(conversation, relayed)) {
+  if (!here(conversation)) {
     return null;
   }
   if (conversation?.terminal) {
@@ -86,7 +83,7 @@ export function InTerminal({
         {failed ??
           `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : onZero}. Exit it there to carry on here.`}
       </p>
-      {here(conversation, relayed) && (
+      {here(conversation) && (
         <button className={ghost} onClick={back} type="button">
           <Icon className="size-4" name="arrow-left" />
           Back to Zero

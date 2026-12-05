@@ -12,24 +12,21 @@ import { catalogue, type Model, type Permissions } from "./models";
 import type { Mirrored } from "./network";
 import { extend, type Mark, type Outline } from "./outline";
 import type { PadList, PadSummary } from "./pads";
-import { fenced, PARITY } from "./parity";
 import { type Accounts, accountsOf } from "./rail";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
 import { FORGOTTEN, relayLimit } from "./remote-link";
 import type { RewindPreview, Rewound } from "./rewind";
-import {
-  type CustomModel,
-  type Device,
-  type DeviceNotice,
-  type Integrations,
-  type MacLevel,
-  type MacLink,
-  type MacPairing,
-  type McpServer,
-  macLevel,
-  type PairLink,
-  type SettingsChange,
-  type ZeroSettings,
+import type {
+  CustomModel,
+  Device,
+  DeviceNotice,
+  Integrations,
+  MacLink,
+  MacPairing,
+  McpServer,
+  PairLink,
+  SettingsChange,
+  ZeroSettings,
 } from "./settings";
 import { forgetShown, keepShown, keptShown } from "./shown";
 import { spoken } from "./words";
@@ -314,11 +311,8 @@ export interface Ask {
   expiresAt?: string;
   id: string;
   kind: string;
-  // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values: approved only
-  // on zerod's own page, as zerod refuses it through the relay (connection.rs).
+  // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values.
   mcp?: { name: string } | null;
-  // Answered only on zerod's own machine (an account change asked for through the relay): read-only over a relay.
-  onThisMachine?: boolean;
   options: string[];
   output?: string;
   // Set on the inbox's copy of an approval or a provider question: the id of the original in its conversation.
@@ -426,9 +420,6 @@ interface State {
   pads?: PadList;
   padsSeen?: number;
   padTrash?: PadSummary[];
-  // When this browser was paired with the machine by a code made on it, in seconds (hello's `pairedAt`); none for one
-  // that joined through the account, or a zerod that doesn't say.
-  pairedAt?: number | null;
   // New task's project folders, once asked for.
   projects?: Project[];
   // Queued from here, shown until the board has them; and those being steered in, out of the queue from the click.
@@ -1726,7 +1717,6 @@ class Zero {
       this.call("hello").catch(() => null) as Promise<{
         relay?: boolean;
         bridge?: boolean;
-        pairedAt?: number | null;
         events?: string[];
       } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
@@ -1741,7 +1731,6 @@ class Zero {
     this.set({
       said: hello?.events,
       relayed: this.relay || hello?.bridge === false || checksRelayed(),
-      pairedAt: hello?.pairedAt,
       onRelay: hello?.relay,
       rows,
       tasks: (tasks as Summary[] | undefined) ?? [],
@@ -3331,17 +3320,16 @@ class Zero {
   refreshSlack = () => this.connections("refreshSlack");
 
   // Devices: the browsers and phones paired, one removed (this browser's own pairing ends with it), and a link for one
-  // more browser, at Work, for 5 minutes (only through a relay).
-  // Linking another zerod as a Mac (PROTOCOL.md), on the loopback bridge only, its fields under `args`. `level`:
-  // what the other Mac may do on this one, never Owner.
-  macLink = (level: MacLevel) =>
-    this.call("pairCode", {
-      args: { kind: "mac", level: macLevel(level) },
-    }) as Promise<MacLink>;
-  takeMacLink = (link: string, level: MacLevel) =>
-    this.call("pairWith", {
-      args: { link, level: macLevel(level) },
-    }) as Promise<{ pairing: string; check: string; name: string }>;
+  // more browser, for 5 minutes (only through a relay).
+  // Linking another zerod as a Mac (PROTOCOL.md), its fields under `args`.
+  macLink = () =>
+    this.call("pairCode", { args: { kind: "mac" } }) as Promise<MacLink>;
+  takeMacLink = (link: string) =>
+    this.call("pairWith", { args: { link } }) as Promise<{
+      pairing: string;
+      check: string;
+      name: string;
+    }>;
   // Answers once both pages said, or refused (either cancelled, or 5 minutes).
   confirmMac = (pairing: string, ok: boolean) =>
     this.call("pairConfirm", { args: { pairing, ok } });
@@ -3645,24 +3633,6 @@ export const askTask = (ask: Ask) => {
       ? ask.id.slice(ask.id.lastIndexOf("@"))
       : "";
   return id && mac && !id.includes("@") ? `${id}${mac}` : id;
-};
-// Whether this page may answer an ask kept for the user's own machine (an account change asked through the relay, an
-// agent's MCP server): the page on the machine itself, or a browser paired with it before the ask (zerod's
-// Devices::paired_before, which decides: this only says what to draw). With parity, any page.
-export const answersHere = (
-  ask: Pick<Ask, "createdAt">,
-  s: Pick<State, "relayed" | "pairedAt">,
-  parity = PARITY
-) => {
-  if (!fenced(s.relayed, parity)) {
-    return true;
-  }
-  const asked = Date.parse(ask.createdAt ?? "") / 1000;
-  return (
-    s.pairedAt !== null &&
-    s.pairedAt !== undefined &&
-    s.pairedAt < Math.floor(asked)
-  );
 };
 // An ask that waits on the user's answer: not a note or a message, which only tell.
 // A run under way, or one picked here and about to start: its card shows its output. Ended (ran, failed, stopped,

@@ -26,7 +26,7 @@ export interface Followed {
   topic: string;
 }
 
-// What a task left running (left.rs): `since` in ms, `memory` in bytes; a process's name is "" for a Watch device.
+// What a task left running (left.rs): `since` in ms, `memory` in bytes; a process's name may be "".
 export interface LeftThing {
   cpu: number;
   id: string;

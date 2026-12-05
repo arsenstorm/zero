@@ -100,26 +100,6 @@ test("an account server out of reach is said in the page's words, never the brow
   }
 });
 
-// B-46: an Allow given here that zerod refuses comes back with its words, for the held line; one it takes, null.
-test("the Allow from this browser says zerod's refusal, or null once taken", async () => {
-  const { allowFrom } = await import("./account");
-  const { zero } = await import("./zero");
-  const z = zero as unknown as { call?: unknown };
-  z.call = (_op: string, fields: Record<string, unknown>) => {
-    if (fields.ask === "no") {
-      return Promise.reject(
-        new Error("Answer it in Zero's page on its own machine")
-      );
-    }
-    return Promise.resolve(null);
-  };
-  expect(await allowFrom("no")()).toBe(
-    "Answer it in Zero's page on its own machine"
-  );
-  expect(await allowFrom("yes")()).toBeNull();
-  z.call = Object.getPrototypeOf(z).call;
-});
-
 test("a link dropped while a step waited says nothing changed; any other error is said as it is", async () => {
   const { linkWords } = await import("./account");
   expect(linkWords("Zero closed the connection")).toBe(
@@ -129,49 +109,6 @@ test("a link dropped while a step waited says nothing changed; any other error i
   expect(linkWords("This machine is in another Zero account")).toBe(
     "This machine is in another Zero account"
   );
-});
-
-// C: a step zerod holds for the Allow says so as it is sent, not only once the Allow's ask reaches this page.
-test("a step zerod holds says the machine waits as it is sent; one it doesn't hold says nothing", async () => {
-  const { keepSecretKey } = await import("./account");
-  const { makeSecretKey, symbolsOf } = await import("./secret-key");
-  const { zero } = await import("./zero");
-  const network = "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=";
-  const symbols = symbolsOf(makeSecretKey()) ?? "";
-  let answer: () => void = () => undefined;
-  zero.call = () =>
-    new Promise((done) => {
-      answer = () => done(null);
-    });
-  const said: (boolean | undefined)[] = [];
-  const hold = {
-    answered: () => said.push(undefined),
-    signal: new AbortController().signal,
-    waiting: (_c: boolean, allow?: unknown) => said.push(!!allow),
-  };
-  Object.assign(zero.state, { relayed: true, asks: [], pairedAt: null });
-  // A replacing key through the relay: held, said before any ask.
-  const kept = keepSecretKey(symbols, network, "a@b.c", hold, true);
-  await new Promise((r) => setTimeout(r, 10));
-  expect(said).toEqual([false]);
-  answer();
-  await kept;
-  expect(said).toEqual([false, undefined]);
-  // A first key, or one on the machine's own page: kept at once, nothing said.
-  said.length = 0;
-  const first = keepSecretKey(symbols, network, "a@b.c", hold, false);
-  await new Promise((r) => setTimeout(r, 10));
-  expect(said).toEqual([]);
-  answer();
-  await first;
-  expect(said).toEqual([undefined]);
-  said.length = 0;
-  Object.assign(zero.state, { relayed: false });
-  const here = keepSecretKey(symbols, network, "a@b.c", hold, true);
-  await new Promise((r) => setTimeout(r, 10));
-  expect(said).toEqual([]);
-  answer();
-  await here;
 });
 
 // 7: an error the link's drop made is told apart from others, so it can go once the link is back.

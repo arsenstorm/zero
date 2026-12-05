@@ -16,11 +16,9 @@ import {
   siteOf,
 } from "../lib/browsers";
 import { useBrowsersRead } from "../lib/on-browsers";
-import { fenced } from "../lib/parity";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
-import { MachinePage } from "./paste-link";
 import { Frame, Row, Section, Switch } from "./settings";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -35,8 +33,7 @@ import { Skeleton } from "./ui/skeleton";
 
 // Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero extensions paired in Devices), whether
 // pages' dialogs are answered for them, and the sites no task may open, in every browser (browser.rs settings). The
-// side panel and the Mac's own Chrome, Firefox and Safari setup are Zero.app's. zerod saves these only from its
-// own page: through the relay they're read-only, as clearing a blocked site from afar would open it to agents.
+// side panel and the Mac's own Chrome, Firefox and Safari setup are Zero.app's.
 
 // `order`: the paired extensions' keys, the default first; absent until the user picks one (job 3).
 interface Kept {
@@ -60,14 +57,10 @@ const sample: Device = {
   state: "online",
   you: false,
 };
-const readOnly =
-  "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
-
 const extension = (d: Device) => d.kind === "extension";
 const connected = (a: Attached) => a.connected !== false;
 
 export function BrowsersSettings() {
-  const relayed = useZero((s) => fenced(s.relayed));
   // What the page read the last time it was open, drawn at once while it reads again.
   const [kept, setKept] = useState<Kept | null>(
     () => zero.answered<Kept>("browserSettings") ?? null
@@ -184,7 +177,6 @@ export function BrowsersSettings() {
                     key={d.key}
                     order={saveOrder}
                     ordered={ordered}
-                    relayed={relayed}
                   />
                 ))
               ) : (
@@ -203,19 +195,13 @@ export function BrowsersSettings() {
                   Experimental
                 </span>
                 <Switch
-                  disabled={relayed}
                   label="Replace pages' dialogs in agents' tabs"
                   on={k.dialogs}
                   onChange={saveDialogs}
-                  title={relayed ? readOnly : undefined}
                 />
               </Row>
             </Section>
-            <BlockedSites
-              relayed={!!relayed}
-              save={saveBlocked}
-              sites={k.blocked}
-            />
+            <BlockedSites save={saveBlocked} sites={k.blocked} />
           </div>
         )}
       </Skeleton>
@@ -230,7 +216,6 @@ function BrowserRow({
   ordered,
   attached,
   isDefault,
-  relayed,
   order,
 }: {
   browser: Device;
@@ -238,7 +223,6 @@ function BrowserRow({
   ordered: Device[];
   attached: Attached[];
   isDefault: boolean;
-  relayed?: boolean;
   order: (keys: string[]) => void;
 }) {
   const on = attached.find((a) => a.id === d.key);
@@ -257,28 +241,16 @@ function BrowserRow({
   const items = (
     <>
       {!isDefault && (
-        <DropdownMenuItem
-          disabled={relayed}
-          onClick={makeDefault}
-          title={relayed ? readOnly : undefined}
-        >
+        <DropdownMenuItem onClick={makeDefault}>
           <Icon name="circle-check" />
           Make default
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem
-        disabled={relayed || at === 0}
-        onClick={moveUp}
-        title={relayed ? readOnly : undefined}
-      >
+      <DropdownMenuItem disabled={at === 0} onClick={moveUp}>
         <Icon name="arrow-up" />
         Move up
       </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={relayed || at === ordered.length - 1}
-        onClick={moveDown}
-        title={relayed ? readOnly : undefined}
-      >
+      <DropdownMenuItem disabled={at === ordered.length - 1} onClick={moveDown}>
         <Icon className="rotate-180" name="arrow-up" />
         Move down
       </DropdownMenuItem>
@@ -326,11 +298,9 @@ function BrowserRow({
 // The sites no task may open, in every browser: one a row, removed from its row, added from the last.
 function BlockedSites({
   sites,
-  relayed,
   save,
 }: {
   sites: string[];
-  relayed: boolean;
   save: (sites: string[]) => void;
 }) {
   const [adding, setAdding] = useState("");
@@ -363,12 +333,7 @@ function BlockedSites({
   return (
     <Section title="Blocked sites">
       {sites.map((site) => (
-        <BlockedRow
-          key={site}
-          relayed={relayed}
-          site={site}
-          unblock={unblock}
-        />
+        <BlockedRow key={site} site={site} unblock={unblock} />
       ))}
       <li className="flex min-h-[60px] items-center px-2 md:min-h-[52px]">
         <form className="flex-1" onSubmit={add}>
@@ -378,11 +343,10 @@ function BlockedSites({
             autoComplete="off"
             className={`${field} aria-[invalid=true]:border-red w-full`}
             data-1p-ignore
-            disabled={relayed}
             onChange={type}
             placeholder="Add a site, such as bank.com"
             spellCheck={false}
-            title={relayed ? readOnly : wrongTip}
+            title={wrongTip}
             value={adding}
           />
         </form>
@@ -393,11 +357,9 @@ function BlockedSites({
 
 function BlockedLine({
   site,
-  relayed,
   unblock,
 }: {
   site: string;
-  relayed: boolean;
   unblock: (site: string) => void;
 }) {
   const click = useCallback(() => unblock(site), [unblock, site]);
@@ -406,9 +368,8 @@ function BlockedLine({
       <button
         aria-label={`Unblock ${site}`}
         className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40 md:size-8"
-        disabled={relayed}
         onClick={click}
-        title={relayed ? readOnly : "Unblock it"}
+        title="Unblock it"
         type="button"
       >
         <Icon className="size-4" name="xmark" />
@@ -418,7 +379,7 @@ function BlockedLine({
 }
 const BlockedRow = memo(BlockedLine);
 
-// zerod's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
+// zerod's own Chrome extension, as a file to load unpacked (extensionZip): its version, Download, and the
 // steps to load and pair it. The extension's popup sends the user here when zerod has a newer one.
 interface Zip {
   data: string;
@@ -431,7 +392,6 @@ let zipOnce: Promise<Zip> | null = null;
 
 function ChromeExtension() {
   const status = useZero((s) => s.status);
-  const relayed = useZero((s) => fenced(s.relayed));
   const [zip, setZip] = useState<Zip | null>(null);
   const [off, setOff] = useState<string | null>(null);
   useEffect(() => {
@@ -492,24 +452,13 @@ function ChromeExtension() {
             .
           </li>
           <li>
-            Pair it:{" "}
-            {relayed ? (
-              // Through the relay the link can't be made (devices.rs): where it is, as words.
-              <>
-                on the machine that runs Zero, open{" "}
-                <MachinePage className={code} />, then Settings › Devices
-              </>
-            ) : (
-              <>
-                open{" "}
-                <Link
-                  className="text-ink font-medium underline decoration-dashed underline-offset-4"
-                  to="/settings/devices"
-                >
-                  Settings › Devices
-                </Link>
-              </>
-            )}
+            Pair it: open{" "}
+            <Link
+              className="text-ink font-medium underline decoration-dashed underline-offset-4"
+              to="/settings/devices"
+            >
+              Settings › Devices
+            </Link>
             , click Add device, and Copy link under Add a browser extension.
             Paste the link in the extension's Pair page in Chrome.
           </li>

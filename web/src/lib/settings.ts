@@ -325,10 +325,6 @@ export interface MacPairing {
   id: string;
   name: string;
 }
-// What the other Mac may do on this one. A page grants at most Work: anything else is sent as Work.
-export type MacLevel = "watch" | "work";
-export const macLevel = (level: string): MacLevel =>
-  level === "watch" ? "watch" : "work";
 export interface PairLink {
   code: string;
   console?: string | null;
