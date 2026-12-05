@@ -29,6 +29,7 @@ import {
   type Machine,
   machines,
   newBackupCode,
+  noMachine,
   notAllowed,
   otherAccount,
   type Passkey,
@@ -1762,6 +1763,7 @@ function SignedIn({
         <WhereYouAre
           email={email}
           keeps={here ? here.secretKey : null}
+          linked={ready}
           machines={listed.machines.length}
           mine={!!thisMac}
           paired={paired}
@@ -1834,7 +1836,7 @@ function SignedIn({
               ) : null}
               {!(loaded.machines.length || canAttach) && (
                 <Row
-                  detail="Pair this browser with your machine first. Then add the machine here: your Secret Key is made and shown then."
+                  detail={noMachine({ paired, linked: ready })}
                   title="No machine is in your account yet"
                 >
                   {paired === false && (

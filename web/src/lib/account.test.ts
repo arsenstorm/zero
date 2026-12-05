@@ -38,6 +38,7 @@ test("the account page says what this browser has and lacks, from sign-up to joi
     email: "a@b.c",
     machines: 0,
     paired: false as boolean | null,
+    linked: true,
     mine: false,
     keeps: null as boolean | null,
   };
@@ -62,6 +63,25 @@ test("the account page says what this browser has and lacks, from sign-up to joi
   // Signed in elsewhere, in a browser not joined: Join is the step.
   expect(oks({ ...at, machines: 1 })).toEqual([true, true, true, false]);
   expect(standing({ ...at, machines: 1 })[3].detail).toContain("Join");
+});
+
+// J: on a link that dropped, Where you are and Machines say the one thing, from one source.
+test("with no machine in the account, both places say the same, linked or not", async () => {
+  const { noMachine, standing } = await import("./account");
+  const at = {
+    email: "a@b.c",
+    machines: 0,
+    paired: true as boolean | null,
+    linked: false,
+    mine: false,
+    keeps: null as boolean | null,
+  };
+  // Paired, the link down: not "pair first", and Add to account isn't offered until it is back.
+  expect(noMachine(at)).toContain("isn't connected");
+  expect(noMachine(at)).not.toContain("Pair this browser");
+  expect(standing(at)[1].detail).toBe(`None yet. ${noMachine(at)}`);
+  expect(noMachine({ ...at, linked: true })).toContain("add it under Machines");
+  expect(noMachine({ ...at, paired: false })).toContain("Pair this browser");
 });
 
 test("an account server out of reach is said in the page's words, never the browser's", async () => {

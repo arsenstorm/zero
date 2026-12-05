@@ -436,17 +436,26 @@ export interface Standing {
 interface At {
   email: string;
   keeps: boolean | null;
+  /** The link to the paired machine is up (Add to account needs it). */
+  linked: boolean;
   machines: number;
   mine: boolean;
   paired: boolean | null;
 }
+/** With no machine in the account, the next step: Where you are and Machines both say it, from here alone. */
+export const noMachine = (at: Pick<At, "paired" | "linked">) => {
+  if (!at.paired) {
+    return "Pair this browser with your machine first, then add it under Machines: your Secret Key is made and shown then.";
+  }
+  return at.linked
+    ? "This browser is paired with a machine: add it under Machines."
+    : "This browser is paired with a machine that isn't connected now: add it under Machines once it is.";
+};
 const machinesDetail = (at: At) => {
   if (at.machines > 0) {
     return at.machines === 1 ? "1 machine" : `${at.machines} machines`;
   }
-  return at.paired
-    ? "None yet. This browser is paired with a machine: add it under Machines."
-    : "None yet. Pair this browser with your machine first, then add the machine here.";
+  return `None yet. ${noMachine(at)}`;
 };
 const secretKeyDetail = (at: At) => {
   if (at.machines === 0) {
