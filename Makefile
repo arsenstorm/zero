@@ -138,9 +138,10 @@ standalone:
 standalone-test:
 	ulimit -n 10240 2>/dev/null; $(STANDALONE_CARGO) test -p zerod --features standalone
 
-# The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*.
+# The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*, and its link and
+# worker. Each file in its own globals: the worker's test stands in for the tools' modules.
 extension-test:
-	bun test apps/browser/tools
+	bun test --isolate apps/browser/tools apps/chrome-link apps/chrome
 
 test:
 	cargo test --workspace
