@@ -73,6 +73,13 @@ const settings = {
     "Files from the task's folder as you type. Kept in this browser.",
     ["mention", "autocomplete"],
   ],
+  pausedSend: [
+    "/settings/general",
+    "Tasks",
+    "Sending to a paused task",
+    "Ask each time, resume it, or queue the message for Resume. Kept in this browser.",
+    ["queue", "resume", "don't ask again"],
+  ],
   restart: [
     "/settings/general",
     "Health",

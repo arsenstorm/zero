@@ -6,6 +6,12 @@ import {
   setAppearance,
 } from "../lib/appearance";
 import { mac, shortcutKeys } from "../lib/keys";
+import {
+  type PausedSend,
+  pausedSend,
+  pausedSends,
+  setPausedSend,
+} from "../lib/message";
 import { restartRefused } from "../lib/settings";
 import { setting, shortcutGroups } from "../lib/settings-index";
 import { setSuggestsFiles, suggestsFiles } from "../lib/suggest";
@@ -35,6 +41,11 @@ export function GeneralSettings() {
   const suggestFiles = useCallback((on: boolean) => {
     setSuggestsFiles(on);
     setFiles(on);
+  }, []);
+  const [paused, setPaused] = useState(pausedSend);
+  const savePaused = useCallback((choice: PausedSend) => {
+    setPausedSend(choice);
+    setPaused(choice);
   }, []);
   const [restarting, setRestarting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -87,6 +98,14 @@ export function GeneralSettings() {
                   label={setting("suggestFiles").title}
                   on={files}
                   onChange={suggestFiles}
+                />
+              </Row>
+              <Row setting="pausedSend">
+                <Choice
+                  choices={pausedSends}
+                  label={setting("pausedSend").title}
+                  onChange={savePaused}
+                  value={paused}
                 />
               </Row>
             </Section>

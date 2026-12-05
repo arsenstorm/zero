@@ -195,3 +195,33 @@ export function delivered(items: Step[]): Record<string, Said[]> {
 // agent already. Any other refusal is the user's to know.
 export const sentOn = (e: unknown) =>
   QUEUED.test(e instanceof Error ? e.message : String(e));
+
+// What Send does on a paused task, kept in this browser (the Mac's PausedSend): ask each time, resume it (the message
+// after what came meanwhile), or queue the message for Resume. "Don't ask again" sets it; Settings › General changes it.
+export type PausedSend = "ask" | "resume" | "queue";
+const PAUSED_KEY = "zero.pausedSend";
+export const pausedSend = (): PausedSend => {
+  const kept =
+    typeof localStorage === "undefined"
+      ? null
+      : localStorage.getItem(PAUSED_KEY);
+  return kept === "resume" || kept === "queue" ? kept : "ask";
+};
+export function setPausedSend(choice: PausedSend) {
+  if (choice === "ask") {
+    localStorage.removeItem(PAUSED_KEY);
+  } else {
+    localStorage.setItem(PAUSED_KEY, choice);
+  }
+}
+export const pausedSends: [string, PausedSend][] = [
+  ["Ask", "ask"],
+  ["Resume and send", "resume"],
+  ["Queue message", "queue"],
+];
+// The box's placeholder on a paused task: what sending does (the strip above names the state).
+export const pausedPlaceholder: Record<PausedSend, string> = {
+  ask: "Send to resume it, or queue your message",
+  resume: "Sending resumes it",
+  queue: "Your message waits until you resume",
+};

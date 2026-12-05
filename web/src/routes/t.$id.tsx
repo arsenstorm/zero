@@ -37,7 +37,13 @@ import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
-import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
+import {
+  held as heldMessage,
+  pausedPlaceholder,
+  pausedSend,
+  sentOn,
+  taskDraft,
+} from "../lib/message";
 import type { Permissions } from "../lib/models";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { Playback } from "../lib/playback";
@@ -397,17 +403,21 @@ function TaskPage() {
     ((choice: "resume" | "queue" | null) => void) | null
   >(null);
   const resuming = useRef<boolean>(false);
-  const askResume = useCallback(
-    () =>
-      new Promise<boolean>((done) =>
-        setAsking(() => (choice: "resume" | "queue" | null) => {
-          setAsking(null);
-          resuming.current = choice === "resume";
-          done(!!choice);
-        })
-      ),
-    []
-  );
+  // Asked, unless "Don't ask again" kept a choice.
+  const askResume = useCallback(() => {
+    const kept = pausedSend();
+    if (kept !== "ask") {
+      resuming.current = kept === "resume";
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((done) =>
+      setAsking(() => (choice: "resume" | "queue" | null) => {
+        setAsking(null);
+        resuming.current = choice === "resume";
+        done(!!choice);
+      })
+    );
+  }, []);
   const resume = useCallback(
     () => zero.call("unpause", { sessions: [id] }),
     [id]
@@ -845,7 +855,7 @@ function placeholderFor(
     return `${macName} is offline${since ? ` since ${since}` : ""}`;
   }
   if (paused) {
-    return "Send to resume it, or queue your message";
+    return pausedPlaceholder[pausedSend()];
   }
   if (!busy) {
     return "Reply";

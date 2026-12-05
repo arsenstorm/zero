@@ -1,4 +1,5 @@
-import { useCallback } from "react";
+import { type ChangeEvent, useCallback, useState } from "react";
+import { setPausedSend } from "../lib/message";
 import {
   Dialog,
   DialogClose,
@@ -9,8 +10,8 @@ import {
 import { button, primary } from "./ui/look";
 
 // Send on a paused task, as the Mac's ResumeDialog: resume it for the message, or let the message wait for Resume.
-// Return resumes; Escape or Cancel leaves the words in the box.
-// ponytail: asked every time. The Mac's "Don't ask again" needs a setting to change it back (Settings › Agents).
+// Return resumes; Escape or Cancel leaves the words in the box. "Don't ask again" keeps the choice (Settings › General
+// changes it back).
 // `focus`: where the keyboard goes as it closes (the composer), never the page's last menu button.
 export function ResumeDialog({
   choose,
@@ -27,8 +28,22 @@ export function ResumeDialog({
     focus();
     return false;
   }, [focus]);
-  const queue = useCallback(() => choose("queue"), [choose]);
-  const resume = useCallback(() => choose("resume"), [choose]);
+  const [remember, setRemember] = useState(false);
+  const remembered = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => setRemember(e.target.checked),
+    []
+  );
+  const pick = useCallback(
+    (choice: "resume" | "queue") => {
+      if (remember) {
+        setPausedSend(choice);
+      }
+      choose(choice);
+    },
+    [remember, choose]
+  );
+  const queue = useCallback(() => pick("queue"), [pick]);
+  const resume = useCallback(() => pick("resume"), [pick]);
   return (
     <Dialog onOpenChange={openChange} open>
       <DialogContent finalFocus={finalFocus}>
@@ -39,6 +54,18 @@ export function ResumeDialog({
             paused, then your message.
           </DialogDescription>
         </div>
+        <label
+          className="flex min-h-6 items-center gap-2 self-start text-[13px]"
+          title="Settings › General changes it back"
+        >
+          <input
+            checked={remember}
+            className="accent-knob size-4 shrink-0"
+            onChange={remembered}
+            type="checkbox"
+          />
+          Don't ask again
+        </label>
         <div className="flex flex-wrap justify-end gap-2">
           <DialogClose className={`${button} mr-auto`}>Cancel</DialogClose>
           <button className={button} onClick={queue} type="button">
