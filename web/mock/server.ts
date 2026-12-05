@@ -52,6 +52,7 @@ const AFTER_SPACE = /(?<= )/u;
 const APPROVE_MY_EDIT = /approve my edit/iu;
 const APPROVE_ME = /approve me/iu;
 const MARKDOWN = /markdown/iu;
+const CODE_BLOCK = /code block/iu;
 const LONG_COMMAND = /long command/iu;
 const SLOW = /slow/iu;
 const ASK_ME = /ask me/iu;
@@ -2051,6 +2052,15 @@ function respond(s: Session, text: string) {
     change(s, { type: "approval", approval });
     everyone({ event: "ask", ask: copy(s, approval) });
     board();
+    return;
+  }
+  // The mock's own: "code block" streams fenced code (Rust, TypeScript, an unknown language), a list and a table.
+  if (CODE_BLOCK.test(text)) {
+    turn(
+      s,
+      "The fix is in **two places**:\n\n1. The parser, `lines.rs`:\n\n```rust\nfn total(items: &[Item]) -> u64 {\n    // Rounded once, at the end.\n    items.iter().map(|i| i.cents).sum()\n}\n```\n\n2. The page, `cart.ts`:\n\n```ts\nexport const total = (items: Item[]): number =>\n  items.reduce((sum, i) => sum + i.cents, 0);\n```\n\n| File | Lines |\n| --- | --- |\n| lines.rs | 4 |\n| cart.ts | 2 |\n\nAnd the log it printed:\n\n```weird-lang\ntotal = 1999 cents\n```\n\nRun `bun test` once more.",
+      90
+    );
     return;
   }
   if (MARKDOWN.test(text)) {

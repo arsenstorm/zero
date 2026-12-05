@@ -17,7 +17,6 @@ import {
   useRef,
   useState,
 } from "react";
-import remend from "remend";
 import { ChangeStep, Folder, StatusMark } from "../files/change-step";
 import { readAhead } from "../files/diff";
 import { startable } from "../lib/agents";
@@ -35,6 +34,7 @@ import { looking } from "../lib/notify";
 import { padHref } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
+import { streaming } from "../lib/streaming";
 import {
   type AskNotice,
   askNotice,
@@ -2026,14 +2026,6 @@ function Picture({ path }: { path: string }) {
     </span>
   );
 }
-
-// While it streams, its open ** or ` is closed for it (remend), so the marks never show and then vanish; a link
-// still coming is its words alone, an image still coming nothing, until each is whole.
-const streaming = (text: string) =>
-  remend(text, { linkMode: "text-only" }).replace(
-    /!\[[^\]]*\]\(streamdown:incomplete-image\)/gu,
-    ""
-  );
 
 // Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
 function Answer({
