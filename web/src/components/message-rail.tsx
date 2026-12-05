@@ -1,4 +1,5 @@
 import {
+  type MouseEvent,
   type PointerEvent,
   type RefObject,
   useCallback,
@@ -8,10 +9,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { layout, type Mark, pointAt } from "../lib/outline";
 import { firstLine, plain } from "../lib/plain";
 import { yours } from "../lib/rewind";
 import { type Item, zero } from "../lib/zero";
+import { Anchor } from "./ui/anchor";
 import { card } from "./ui/look";
 
 // How long a tick is, by how far it is from the one under the pointer; the others rest at 10.
@@ -19,6 +23,21 @@ const lengths = [24, 17, 13];
 // From the page's edge to the ticks; where the card begins.
 const inset = 18;
 const wide = inset + 40;
+
+// The answer on the card as the Mac's: inline Markdown only (its links open, its code as code), on one run of lines.
+const INLINE = ["a", "code", "del", "em", "strong"];
+const gfm = [remarkGfm];
+const inline: Components = {
+  a: ({ node: _, ...rest }) => (
+    <Anchor
+      {...rest}
+      className="text-ink font-medium underline underline-offset-[3px]"
+      onClick={keepToLink}
+    />
+  ),
+};
+// A link's click opens the link, not the card's message.
+const keepToLink = (e: MouseEvent) => e.stopPropagation();
 
 // The user's newest message and the newest answer: the outline changes as either does.
 const newest = (items: Item[]) =>
@@ -228,8 +247,15 @@ export function MessageRail({
             {plain(firstLine(mark.text))}
           </p>
           {mark.answer ? (
-            <p className="text-muted line-clamp-3 text-[13px]">
-              {plain(mark.answer.replace(/\n/gu, " "))}
+            <p className="text-muted line-clamp-3 text-[13px] [&_code]:font-mono [&_code]:text-[0.88em]">
+              <Markdown
+                allowedElements={INLINE}
+                components={inline}
+                remarkPlugins={gfm}
+                unwrapDisallowed
+              >
+                {mark.answer.replace(/\n/gu, " ")}
+              </Markdown>
             </p>
           ) : null}
         </div>
