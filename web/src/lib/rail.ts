@@ -40,6 +40,8 @@ export interface Accounts {
   };
   lastTurn: Record<string, number>;
   refused: Record<string, string[]>;
+  /** A sign-in made again: its pending id to the account it went into (kept ten minutes, as `failed`). */
+  replaced: Record<string, string>;
   signins: SignIn[];
   usage: Record<string, Usage>;
 }
@@ -58,6 +60,7 @@ export const accountsOf = (
   refused: answer?.refused ?? {},
   lastTurn: answer?.lastTurn ?? {},
   failed: answer?.failed ?? {},
+  replaced: answer?.replaced ?? {},
   keychainOpen: answer?.keychainOpen,
   found: answer?.found,
 });

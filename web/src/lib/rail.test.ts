@@ -122,6 +122,7 @@ test("an older zerod's answer, without usage, reads as none", () => {
     refused: {},
     lastTurn: {},
     failed: {},
+    replaced: {},
   });
 });
 

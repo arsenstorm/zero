@@ -1299,6 +1299,24 @@ function FlowState({
   );
 }
 
+// Where a sign-in under way ended: listed and no longer pending, or (signed in again) gone into the account it
+// replaces (signIns' `replaced`); else gone from the list, with zerod's reason.
+function useEnded(id?: string) {
+  const listed = useZero((s) =>
+    id ? s.accounts?.signins.find((a) => a.id === id) : undefined
+  );
+  const into = useZero((s) => (id ? s.accounts?.replaced[id] : undefined));
+  const reason = useZero((s) =>
+    id ? s.accounts?.failed[id]?.reason : undefined
+  );
+  return {
+    listed,
+    done: !!id && ((!!listed && !listed.pending) || !!into),
+    gone: !!id && !listed && !into,
+    reason,
+  };
+}
+
 function SignInFlow({
   flow,
   onClose,
@@ -1328,14 +1346,7 @@ function SignInFlow({
   // Attempt 0 asks the name: a token's, which zerod can't name. Claude Code's /login and Codex's sign-in start at
   // once, each account named by its email.
   const [attempt, setAttempt] = useState(flow === "token" ? 0 : 1);
-  const listed = useZero((s) =>
-    s.accounts?.signins.find((a) => a.id === started?.id)
-  );
-  const done = !!started && !!listed && !listed.pending;
-  const gone = !!started && !listed;
-  const reason = useZero((s) =>
-    started ? s.accounts?.failed[started.id]?.reason : undefined
-  );
+  const { listed, done, gone, reason } = useEnded(started?.id);
   const failed = problem ?? (gone ? endedWords(reason) : null);
 
   // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,

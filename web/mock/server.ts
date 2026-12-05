@@ -2912,6 +2912,10 @@ const loggedIn = (a: Account) => ({
   plan: "max",
 });
 // Its end: signed in as `as`, or gone, saying why (zerod lets a sign-in go when its CLI ends without one).
+// A Codex account signed in again (codexSignIn's `replaces`): its pending id to that account, then, once in, to
+// `replaced` (as zerod's: the fresh sign-in goes into the old account, the pending row goes).
+const replacing: Record<string, string> = {};
+const replaced: Record<string, string> = {};
 function endSignIn(
   id: string,
   as?: Partial<Account>,
@@ -2921,7 +2925,14 @@ function endSignIn(
   if (at < 0) {
     return;
   }
-  if (as) {
+  const into = replacing[id];
+  const old = accounts.find((a) => a.id === into);
+  delete replacing[id];
+  if (as && old) {
+    old.plan = as.plan ?? old.plan;
+    accounts.splice(at, 1);
+    replaced[id] = old.id;
+  } else if (as) {
     accounts[at] = { ...accounts[at], ...as, pending: false };
   } else {
     failed[id] = {
@@ -5405,6 +5416,7 @@ export const ops: Record<
       refused,
       lastTurn,
       failed,
+      replaced,
       keychainOpen,
       ...(old ? {} : { found }),
     };
@@ -5479,6 +5491,10 @@ export const ops: Record<
         "codexHome",
         String(fieldsOf(r, "signin").label ?? "").trim() || "Codex"
       );
+      const { replaces } = fieldsOf(r, "signin");
+      if (typeof replaces === "string") {
+        replacing[id] = replaces;
+      }
       return { id, page: "https://auth.example/oauth/authorize?codex=1" };
     }
     const { id } = pendingSignIn(
