@@ -477,7 +477,7 @@ export function Sidebar() {
         className="fades fades-always flex min-h-0 flex-1 flex-col overflow-y-auto"
         ref={fades}
       >
-        <SidebarGroup className="mt-3.5 mb-0.5 shrink-0">
+        <SidebarGroup className="icons:my-1 mt-3.5 mb-0.5 shrink-0">
           <SidebarGroupLabel>Tasks</SidebarGroupLabel>
           {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
           <TasksMenu

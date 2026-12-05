@@ -256,12 +256,12 @@ function SidebarRail() {
   );
 }
 
-// With its icons, the header keeps its height (nothing below moves) and shows nothing.
+// With its icons, the header is only a little room at the top (the user, 2026-12-05: no empty band over the icons).
 function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "icons:invisible flex h-14 shrink-0 items-center gap-2 px-5",
+        "icons:invisible icons:h-2.5 flex h-14 shrink-0 items-center gap-2 px-5",
         className
       )}
       data-slot="sidebar-header"
@@ -321,7 +321,7 @@ function SidebarGroupLabel({ className, render, ...props }: Render<"h2">) {
     props: mergeProps<"h2">(
       {
         className: cn(
-          "text-muted icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-8 shrink-0 items-center px-2.5 text-[13px]",
+          "text-muted icons:h-3 icons:justify-center icons:px-0 icons:text-[0px] icons:after:h-px icons:after:w-5 icons:after:bg-stroke icons:after:content-[''] flex h-8 shrink-0 items-center px-2.5 text-[13px]",
           className
         ),
       },
