@@ -3,6 +3,15 @@
 
 use super::*;
 
+/// A time to come as the user's clock shows it: its hour and minute within the day, else its day too. std has no
+/// time zones: date has.
+fn clock(at: i64) -> String {
+    let format = if (at - now()).abs() < 20 * 3600 { "+%H:%M" } else { "+%-d %b %H:%M" };
+    let shown = std::process::Command::new("/bin/date").args(["-r", &at.to_string(), format]).output();
+    let shown = shown.ok().map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty());
+    shown.unwrap_or_else(|| crate::ask::Time(at).iso())
+}
+
 impl Daemon {
     /// Each provider's limits as its CLI last reported them, from the session that heard last.
     pub fn usage(&self) -> Vec<(Provider, crate::model::Usage)> {
@@ -45,6 +54,19 @@ impl Daemon {
                 "Your account reached its usage limit, so Zero carries this task on as another account: carry on with what you were doing.",
             ),
         };
+        // Said in the task's own conversation, as a notice that is no error: which account it is on now, which one
+        // reached its limit, and when that resets by the user's clock (what is known of each).
+        let old = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        let resets = (conversation.usage.as_ref().and_then(|u| u.resets_at))
+            .or_else(|| old.as_ref().and_then(|old| self.signins.usage(&old.id)).and_then(|u| u.resets_at))
+            .filter(|at| *at > now());
+        let switched = format!(
+            "Switched to {}{}: {} reached its usage limit{}.",
+            next.label,
+            next.plan.as_deref().filter(|plan| !plan.is_empty()).map(|plan| format!(" ({plan})")).unwrap_or_default(),
+            old.map_or("its account".into(), |old| old.label),
+            resets.map(|at| format!(", resets {}", clock(at))).unwrap_or_default(),
+        );
         let (me, id) = (self.me.clone(), conversation.id.clone());
         tokio::spawn(async move {
             let Some(daemon) = me.upgrade() else { return };
@@ -58,6 +80,15 @@ impl Daemon {
                 // ponytail: a thread that can't be copied resumes as a new one there (Codex says no record).
                 let snapshot = session.snapshot();
                 let _ = daemon.carry_thread(&snapshot, &next, snapshot.permissions);
+                session.change(Change::Item {
+                    item: crate::model::Item {
+                        at: None,
+                        id: format!("account-{}", snapshot.seq),
+                        turn: None,
+                        kind: ItemKind::Notice { text: switched, error: false },
+                        status: crate::model::ItemStatus::Done,
+                    },
+                });
                 session.change(Change::Usage { usage: crate::model::Usage::default() });
                 session.change(Change::SignedIn { signin: Some(next.id) });
                 session.change(Change::Status { status: Status::Offline, turn: None, error: None });

@@ -520,6 +520,18 @@ async fn a_task_at_its_accounts_limit_carries_on_as_another_account() {
     }
     let again = w.claude.lock().unwrap()[1].clone();
     assert!(again.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("another account"));
+    // The task says so in its own conversation, as a notice that is no error: which account it is on now (its plan
+    // when Zero knows one), which reached its limit, and when that resets by the user's clock.
+    let notices: Vec<(String, bool)> = (w.daemon.get(&lead).unwrap().items.iter())
+        .filter_map(|i| match &i.kind {
+            ItemKind::Notice { text, error } if text.starts_with("Switched to ") => Some((text.clone(), *error)),
+            _ => None,
+        })
+        .collect();
+    let clock = std::process::Command::new("/bin/date").args(["-r", &resets.to_string(), "+%H:%M"]).output().unwrap();
+    let clock = String::from_utf8_lossy(&clock.stdout).trim().to_string();
+    let said = format!("Switched to b@example.com: a@example.com reached its usage limit, resets {clock}.");
+    assert_eq!(notices, [(said, false)], "one notice, once");
 }
 
 /// At its limit by its CLI's error alone, no figures for its account's windows (a worker's process that ended on it): it
