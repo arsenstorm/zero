@@ -293,10 +293,10 @@ const ALLOW_WITHIN_IS: i64 = 300;
 const SYMBOLS: &str = "23456ABCDEFGHJKLMNPQRSTVWX";
 
 /// The Secret Key itself, given with its pair, is kept once checked against the admit key (the lead, 2026-12-05): in
-/// a file of its own (600, as the standalone's other secrets), never in account.json. accountKey gives it back to a
-/// browser at Work, for sealing with a passkey it holds; never below Work.
+/// a file of its own (600, as the standalone's other secrets), never in account.json. A browser paired by a code
+/// through the relay never reads it back (standalone.rs, the_secret_key_is_read_only_here_or_by_who_joined_with_it).
 #[tokio::test]
-async fn the_secret_key_is_kept_once_checked_and_given_back_only_at_work() {
+async fn the_secret_key_is_kept_once_checked() {
     use std::os::unix::fs::PermissionsExt;
     let (zerod, _, mut browser, _relay) = browser("account-key", true).await;
     let home = zerod.daemon.home().to_path_buf();
@@ -309,27 +309,22 @@ async fn the_secret_key_is_kept_once_checked_and_given_back_only_at_work() {
             "secretKey": symbols,
         })
     };
-    let given = |answer: Result<Value, String>| answer.unwrap()["secretKey"].clone();
 
     // Another key's symbols with this pair: refused, nothing kept.
     let answer = browser.call(pair(Some("23456ABCDEFGHJKLMNPQRSTVWY"))).await;
     assert!(answer.as_ref().is_err_and(|e| e.contains("doesn't open")), "{answer:?}");
     assert_eq!(kept_secret_key(&home), None);
 
-    // The pair alone: kept, and no key to give.
+    // The pair alone: kept, and no key.
     browser.call(pair(None)).await.unwrap();
-    assert_eq!(given(browser.call(json!({"op": "accountKey"})).await), Value::Null);
+    assert_eq!(zerod::account::kept_key(&home), None);
     // The same pair again with its key: the key is kept too, at once.
     browser.call(pair(Some(SYMBOLS))).await.unwrap();
-    assert_eq!(given(browser.call(json!({"op": "accountKey"})).await), SYMBOLS);
+    assert_eq!(zerod::account::kept_key(&home).as_deref(), Some(SYMBOLS));
+    // Not read back by this browser: paired by a code, through the relay.
+    let answer = browser.call(json!({"op": "accountKey"})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("joined with it")), "{answer:?}");
     let file = home.join("account-key");
     assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!std::fs::read_to_string(home.join("account.json")).unwrap().contains(SYMBOLS), "never in account.json");
-
-    // Below Work: refused.
-    let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.kind == zerod::devices::Kind::Browser).unwrap();
-    device.level = zerod::devices::Level::Watch;
-    zerod.integrations.save_device(device).unwrap();
-    let answer = browser.call(json!({"op": "accountKey"})).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("Watch")), "{answer:?}");
 }

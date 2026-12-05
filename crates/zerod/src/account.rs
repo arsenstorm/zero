@@ -99,6 +99,53 @@ pub fn admit_of(symbols: &str) -> String {
     base64(SigningKey::from_bytes(&seed).verifying_key().as_bytes())
 }
 
+/// Said to a browser that may not read the Secret Key.
+const KEY_HERE: &str = "The Secret Key is read on Zero's page on this machine, or by a browser joined with it";
+
+/// accountKey (the review, 2026-12-05): the kept Secret Key, only to the page on this machine (`sealed`) or a browser
+/// that joined with it (`by_key`): one paired by a code or joined by approval would rejoin with it after a removal, or
+/// as one that gives Allows. Each read is marked on the device, logged by its key's first characters and said in the
+/// inbox by its name.
+fn read_key(zerod: &Zerod, device: &str, sealed: bool) -> Result<Value, String> {
+    let devices = &zerod.integrations.devices;
+    let asking = devices.list().into_iter().find(|d| d.key == device);
+    if !sealed && !asking.as_ref().is_some_and(|d| d.by_key) {
+        return Err(KEY_HERE.into());
+    }
+    let symbols = kept_key(zerod.daemon.home());
+    if symbols.is_some() {
+        let name = asking.map_or("A device".into(), |d| d.name);
+        zerod.integrations.change_device(device, |d| {
+            d.read_key = true;
+            Ok(())
+        })?;
+        eprintln!("zerod: the Secret Key read by {}…", device.chars().take(6).collect::<String>());
+        notice(
+            zerod,
+            format!(
+                "{name} read this Mac's Secret Key, to keep it sealed with a passkey. If that wasn't you, remove it in Devices and set a new Secret Key."
+            ),
+        );
+    }
+    Ok(json!({"secretKey": symbols}))
+}
+
+/// A device removed: whether it could know the Secret Key (joined with it, or read it), and then, with a key kept, the
+/// inbox says to set a new one: it could otherwise join again with it.
+pub fn removed(zerod: &Zerod, gone: &crate::devices::Device) -> bool {
+    let knew = gone.by_key || gone.read_key;
+    if knew && kept_secret_key(zerod.daemon.home()).is_some() {
+        notice(
+            zerod,
+            format!(
+                "{} was removed. It could know this Mac's Secret Key, so it can join again with it: set a new Secret Key in Settings › Account.",
+                gone.name
+            ),
+        );
+    }
+    knew
+}
+
 /// Keeps the symbols given with a kept pair; a pair kept without them drops any kept before (they open it no more).
 fn keep_key(home: &Path, symbols: Option<&str>) -> Result<(), String> {
     match symbols {
@@ -202,7 +249,7 @@ pub async fn op(
     let home = zerod.daemon.home();
     match op {
         // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
-        "accountKey" => Ok(json!({"secretKey": kept_key(home)})),
+        "accountKey" => read_key(zerod, device, sealed),
         "accountKept" => {
             let mac = zerod.integrations.tunnel.keys().map(|keys| keys.mac);
             let name = crate::tunnel::mac_name();

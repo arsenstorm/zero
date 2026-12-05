@@ -70,6 +70,9 @@ pub struct Device {
     /// (`Devices::paired_before`), as the page there does. One joined by a member's approval doesn't.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_key: bool,
+    /// Read the Secret Key from this Mac (accountKey): once removed, it could join again with it until a new one is set.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_key: bool,
 }
 
 /// One Mac's view of another: the level it gives it and whether it trusts it.

@@ -759,6 +759,7 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         theirs: None,
         joined: false,
         by_key: false,
+        read_key: false,
     };
     zerod.integrations.save_device(device).unwrap();
     key

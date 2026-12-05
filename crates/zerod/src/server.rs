@@ -961,6 +961,9 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key);
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
+            if let Some(gone) = &gone {
+                crate::account::removed(zerod, gone);
+            }
             // A paired Mac is told, so it forgets this one too: either can then pair again from either side.
             if let Some(mac) = gone.filter(|d| d.kind == crate::devices::Kind::Mac && d.mac.is_some()) {
                 tokio::spawn(crate::tunnel::tell_unpaired(zerod.clone(), mac));

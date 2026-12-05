@@ -517,11 +517,13 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             let gone = gone.ok_or("Not a browser or phone paired with Zero")?;
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
+            let knew = crate::account::removed(zerod, &gone);
             // A linked Mac is told, so it forgets this one too, as the app's removeDevice does.
             if gone.kind == Kind::Mac && gone.mac.is_some() {
                 tokio::spawn(tell_unpaired(zerod.clone(), gone));
             }
-            Ok(Value::Null)
+            // Whether it could know the Secret Key: the page offers a new one then.
+            Ok(json!({"knewKey": knew}))
         }
     }
 }
@@ -1170,6 +1172,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         theirs: None,
         joined: false,
         by_key: false,
+        read_key: false,
     };
     // A Mac's zerod: saved only once both users say Pair. A phone pairs at once.
     if kind == Kind::Mac {
@@ -1788,6 +1791,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         theirs: None,
         joined: false,
         by_key: false,
+        read_key: false,
     };
     let check = check(hash);
     let (id, _) = pending(zerod, reader, writer, name.clone(), check.clone(), device);

@@ -1200,6 +1200,7 @@ async fn a_typed_value_is_taken_from_a_browser_at_work_wherever_it_connects() {
         theirs: None,
         joined: false,
         by_key: false,
+        read_key: false,
     };
     zerod.integrations.save_device(browser).unwrap();
     let socket = zerod.daemon.home().parent().unwrap().join("d.sock");
@@ -2215,6 +2216,7 @@ pub(crate) mod isolated {
             theirs: None,
             joined: false,
             by_key: false,
+            read_key: false,
         };
         // A Mac paired first: `devices` lists a Mac to the page on this machine alone, so only it hears of it.
         let mac = zerod::devices::Device { key: "mac-key".into(), name: "Studio".into(), kind: zerod::devices::Kind::Mac, ..phone.clone() };
@@ -2398,6 +2400,73 @@ pub(crate) mod isolated {
         let endorsed = zerod::mesh::sign(admit, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&public]));
         let key = json!({"admit": public, "endorsement": zerod::images::base64(&endorsed), "email": "user@example.com"});
         assert_eq!(local.call("accountSecretKey", key).await["ok"], true);
+    }
+
+    /// accountKey (the review, 2026-12-05): the kept Secret Key goes only to the page on this machine or a browser
+    /// joined with that key; never to one paired by a code through the relay, nor one joined by approval (it would rejoin
+    /// by the key after a removal, or as one that gives Allows). Each read is logged and said in the inbox, naming the
+    /// device. Removing a device that could know the key says to set a new one: in its answer and in the inbox.
+    #[tokio::test]
+    async fn the_secret_key_is_read_only_here_or_by_who_joined_with_it() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = served_with("web-account-key-read", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let symbols = "23456ABCDEFGHJKLMNPQRSTVWX";
+        let admit = {
+            let mut seed = [0u8; 32];
+            hkdf::Hkdf::<sha2::Sha256>::new(Some(b"zero secret key v1"), symbols.as_bytes()).expand(b"admit", &mut seed).unwrap();
+            ed25519_dalek::SigningKey::from_bytes(&seed)
+        };
+        let public = zerod::images::base64(admit.verifying_key().as_bytes());
+        let endorsed = zerod::mesh::sign(&admit, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&public]));
+        let pair =
+            json!({"admit": public, "endorsement": zerod::images::base64(&endorsed), "email": "user@example.com", "secretKey": symbols});
+        assert_eq!(local.call("accountSecretKey", pair).await["ok"], true);
+        let notes = |zerod: &zerod::server::Zerod| {
+            zerod.inbox.asks().into_iter().filter(|a| a.kind == zerod::ask::AskKind::Note).map(|a| a.body).collect::<Vec<_>>()
+        };
+        let read = json!({"op": "accountKey"});
+
+        // Paired by a code, through the relay: refused, and nothing said.
+        let mut by_code = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
+        let answer = by_code.call(read.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("joined with it")), "paired by a code: {answer:?}");
+
+        // Joined by a member's approval: refused.
+        let asker = zerod::noise::Key::random();
+        let (mut by_ask, hash) = join(&relay, &mac, theirs, network, &asker, ASK_WAY, |_| json!({"name": "Tablet"})).await.unwrap();
+        let ask = joined_ask(&zerod).await;
+        let code = zerod::join::code(hash).unwrap();
+        assert_eq!(local.call("answerAsk", json!({"ask": ask.id, "option": 0, "text": code})).await["ok"], true);
+        assert!(by_ask.line().await.expect("joined")["joined"].is_object());
+        let answer = by_ask.call(read.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("joined with it")), "joined by approval: {answer:?}");
+        assert!(!notes(&zerod).iter().any(|n| n.contains("read this Mac's Secret Key")), "no read, no notice");
+
+        // Joined with the key: answered, and said in the inbox by its name.
+        let key = zerod::noise::Key::random();
+        let (mut by_key, _) =
+            join(&relay, &mac, theirs, network, &key, KEY_WAY, |hash| proof(&admit, network, hash, &key, "Phone")).await.unwrap();
+        assert!(by_key.line().await.expect("joined")["joined"].is_object());
+        assert_eq!(by_key.call(read.clone()).await.unwrap()["secretKey"], symbols);
+        assert!(notes(&zerod).iter().any(|n| n.starts_with("Phone read this Mac's Secret Key")), "{:?}", notes(&zerod));
+        // The page on this machine: answered too.
+        assert_eq!(local.call("accountKey", json!({})).await["result"]["secretKey"], symbols);
+
+        // Removing one that could know the key: its answer and the inbox say to set a new one. One that couldn't: not.
+        let removed = local.call("removeDevice", json!({"key": zerod::images::base64(&key.public())})).await;
+        assert_eq!(removed["result"]["knewKey"], true, "{removed}");
+        assert!(
+            notes(&zerod).iter().any(|n| n.starts_with("Phone was removed") && n.contains("set a new Secret Key")),
+            "{:?}",
+            notes(&zerod)
+        );
+        let device = zerod.integrations.devices.list().into_iter().find(|d| d.name == "Laptop").unwrap();
+        let removed = local.call("removeDevice", json!({"key": device.key})).await;
+        assert_eq!(removed["result"]["knewKey"], false, "{removed}");
+        assert!(!notes(&zerod).iter().any(|n| n.starts_with("Laptop was removed")), "no key, no warning");
     }
 
     /// The join ask open in the inbox.
@@ -2633,9 +2702,19 @@ pub(crate) mod isolated {
         own.abort();
         zerod.inbox.withdraw(&allow.id, None);
 
-        // The joined browser refuses the next through the relay: the asker is closed.
-        let (mut tablet, _) = asking(zerod::noise::Key::random(), "Tablet").await.unwrap();
+        // A browser at Work through the relay admits no one, even with the right code (device admin: this machine's
+        // page or an Owner browser); it may refuse.
+        let (mut tablet, hash) = asking(zerod::noise::Key::random(), "Tablet").await.unwrap();
         let ask = joined_ask(&zerod).await;
+        let right = zerod::join::code(hash).unwrap();
+        let admits =
+            [json!({"op": "choose", "ask": ask.id, "option": 0}), json!({"op": "answerAsk", "ask": ask.id, "option": 0, "text": right})];
+        for admit in admits {
+            let answer = laptop.call(admit.clone()).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("Owner")), "{admit} at Work: {answer:?}");
+        }
+        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().state, zerod::ask::AskState::Waiting, "still open");
+        // The joined browser refuses it through the relay: the asker is closed.
         laptop.call(json!({"op": "choose", "ask": ask.id, "option": 1})).await.expect("answered through the relay");
         assert!(tablet.line().await.is_none(), "refused: closed");
 
@@ -2797,6 +2876,7 @@ pub(crate) mod isolated {
             theirs: None,
             joined: false,
             by_key: false,
+            read_key: false,
         };
         zerod.integrations.save_device(studio).unwrap();
         let answer = local.call("renameDevice", json!({"key": "mac-key", "name": "Mine"})).await;
@@ -3345,6 +3425,7 @@ pub(crate) mod isolated {
             theirs: None,
             joined: false,
             by_key: false,
+            read_key: false,
         };
         kept().save_device(phone).unwrap();
         let mut serving = start();

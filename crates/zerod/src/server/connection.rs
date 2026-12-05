@@ -409,6 +409,18 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": crate::account::ANSWER_HERE}));
                 continue;
             }
+            // Admitting a browser that asks to join is device admin: the page on this machine, or an Owner browser. Any
+            // other may refuse it (option 1), never admit.
+            if !sealed
+                && level < crate::devices::Level::Owner
+                && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver")
+                && request.option().ok() != Some(1)
+                && request.ask().ok().is_some_and(|id| crate::join::is_open_ask(&zerod, &id))
+            {
+                let error = "A browser that asks to join is admitted in Zero's page on this machine, or by an Owner browser";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
             // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
             if level < crate::devices::Level::Owner
                 && request.op == "codexSignIn"

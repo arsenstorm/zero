@@ -124,6 +124,7 @@ pub fn sweep(zerod: &Zerod, now: i64) {
         if zerod.integrations.remove_device(&key).is_err() {
             continue;
         }
+        crate::account::removed(zerod, &device);
         let _ = zerod.notices.send("devices");
         let agent = AgentIdentity { name: "Zero".into(), ..Default::default() };
         let mut notice = Ask::new(AskKind::Note, "A joined browser never came back", agent, 0);
@@ -214,6 +215,7 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         theirs: None,
         joined: true,
         by_key,
+        read_key: false,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;
     eprintln!("zerod: a browser joined {how}: {}…", device.chars().take(6).collect::<String>());
@@ -274,6 +276,11 @@ async fn asked(zerod: &Zerod, name: &str, code: &str, frames: &mut mpsc::Receive
     };
     joins.lock().unwrap().open = None;
     admitted.then_some(())
+}
+
+/// Whether `ask` is the join ask open now: admitting by it is device admin (connection.rs).
+pub fn is_open_ask(zerod: &Zerod, ask: &str) -> bool {
+    zerod.integrations.tunnel.joins.lock().unwrap().open.as_ref().is_some_and(|(open, _)| open == ask)
 }
 
 /// A member's Admit on a join ask without the code the browser's page shows: refused, the ask left open.
