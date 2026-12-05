@@ -3,14 +3,20 @@
 // it is not trusted, and the account server sees nothing of the join. Joined, the browser keeps the pairing as a pair
 // link leaves it (remote-link.ts), and the page opens the machine's tasks.
 
-import { dropKeys, keptKey, type Machine } from "./account";
+import {
+  dropKeys,
+  keptKey,
+  type Machine,
+  machines,
+  passkeyKeeps,
+} from "./account";
 import { browserName } from "./browser-name";
 import { must } from "./must";
 import { JOINED } from "./remote";
 import { keep, newKey, session } from "./remote-link";
 import { symbolsOf } from "./secret-key";
 import { fromBase64 } from "./signing";
-import { zero } from "./zero";
+import { linkLost, zero } from "./zero";
 
 const ERROR = /^Error: /u;
 const HTTP_URL = /^http/u;
@@ -86,6 +92,36 @@ export async function joinKept(
       );
     }
     throw e;
+  }
+}
+
+/** The machine this browser joined last (its signing key, public), so a passkey sign-in joins that one again. */
+export const LAST_JOINED = "zero.lastJoined";
+
+/** After a passkey sign-in: joined at once, with no Join click. The user's target (2026-12-05: "sign in with a passkey
+ *  = in"), over the design's one-click rule. Only with the passkey's PRF (its kept keys: none without it), and only
+ *  for a browser not in: a link that is up, or still coming, is never replaced. The machine this browser joined last
+ *  if the passkey keeps its key, else the first listed that it keeps one for. Null: nothing to join. Failed: the
+ *  machine and why, for its Join screen. ponytail: one machine; every kept one waits for several pairings kept
+ *  (remote-link.ts keeps one). */
+export async function joinAfterPasskey(
+  join: (machine: Machine, typed: string) => Promise<void> = joinByKey
+): Promise<"in" | { machine: Machine; said: string } | null> {
+  const s = zero.state;
+  if (s.status !== "pairing" && !linkLost(s)) {
+    return null;
+  }
+  const kept = (await machines()).filter((m) => passkeyKeeps(m.signing));
+  const last = localStorage.getItem(LAST_JOINED);
+  const machine = kept.find((m) => m.signing === last) ?? kept[0];
+  if (!machine) {
+    return null;
+  }
+  try {
+    await joinKept(machine, join);
+    return "in";
+  } catch (e) {
+    return { machine, said: e instanceof Error ? e.message : String(e) };
   }
 }
 
@@ -358,6 +394,7 @@ async function dial(
       });
       if (!leaving) {
         localStorage.setItem(JOINED, publicKey);
+        localStorage.setItem(LAST_JOINED, machine.signing);
         end();
         return;
       }

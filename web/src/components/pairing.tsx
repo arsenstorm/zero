@@ -16,9 +16,10 @@ import {
   session,
   signInWithPasskey,
 } from "../lib/account";
+import { joinAfterPasskey } from "../lib/join";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
-import { useKeeps } from "./join";
+import { into, useKeeps } from "./join";
 import { Logo } from "./logo";
 import { CantUsePasskey, PasskeyButton, secondWide } from "./passkey-first";
 import { PasteLink } from "./paste-link";
@@ -52,6 +53,21 @@ function WithLink() {
     email?: string;
     none?: boolean;
   } | null>(null);
+  const readAccount = useCallback(
+    () =>
+      accountServed().then(async (served) => {
+        let email: string | undefined;
+        let none = false;
+        try {
+          email = served ? (await session())?.user.email : undefined;
+          none = email ? (await machines()).length === 0 : false;
+        } catch {
+          // Not signed in, or the account server didn't answer: no account to show.
+        }
+        setAccount({ served, email, none });
+      }),
+    []
+  );
   useEffect(() => {
     // An account server that hangs leaves no blank page: after 4 s the screen is drawn as with none answering (a
     // console still leads to Sign in), and the answer, when it comes, takes its place.
@@ -59,38 +75,46 @@ function WithLink() {
       () => setAccount((now) => now ?? { served: false }),
       4000
     );
-    accountServed().then(async (served) => {
-      let email: string | undefined;
-      let none = false;
-      try {
-        email = served ? (await session())?.user.email : undefined;
-        none = email ? (await machines()).length === 0 : false;
-      } catch {
-        // Not signed in, or the account server didn't answer: no account to show.
-      }
-      setAccount({ served, email, none });
-    });
+    readAccount();
     return () => clearTimeout(late);
-  }, []);
+  }, [readAccount]);
   // A browser that can't keep the key pairs and joins in vain: said first, the ways in disabled in place.
   const cant = useKeeps() === false;
   // The passkey first; the other ways (a password, the Secret Key, Ask, a pair link) behind "Can't use a passkey?".
   const [others, setOthers] = useState(false);
   const showOthers = useCallback(() => setOthers(true), []);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | false>(false);
   const [said, setSaid] = useState<string | null>(null);
   const navigate = useNavigate();
+  // Signed in with the passkey, in at once (lib/join joinAfterPasskey). No key kept: the account page, its machines'
+  // Join. The kept key refused: why, here, with the other ways open (signed in now: Join a machine).
   const passkey = useCallback(() => {
-    setBusy(true);
+    setBusy("Signing in…");
     setSaid(null);
-    signInWithPasskey().then(
-      () => navigate({ to: "/account" }),
-      (e: Error) => {
-        setSaid(e.message);
-        setBusy(false);
-      }
-    );
-  }, [navigate]);
+    signInWithPasskey()
+      .then(() => {
+        setBusy("Joining…");
+        return joinAfterPasskey();
+      })
+      .then(
+        (joined) => {
+          if (joined === "in") {
+            return into();
+          }
+          if (!joined) {
+            return navigate({ to: "/account" });
+          }
+          setSaid(joined.said);
+          setOthers(true);
+          setBusy(false);
+          return readAccount();
+        },
+        (e: Error) => {
+          setSaid(e.message);
+          setBusy(false);
+        }
+      );
+  }, [navigate, readAccount]);
   const first = cant && (
     <p
       className="text-red text-[15px] leading-relaxed text-pretty"
@@ -170,7 +194,7 @@ function WithLink() {
       {alert}
       <div className="mt-1 flex flex-col gap-2">
         <PasskeyButton
-          busy={busy && "Signing in…"}
+          busy={busy}
           disabled={cant}
           onClick={passkey}
           title={cant ? CANT_KEEP : undefined}
@@ -186,7 +210,7 @@ function WithLink() {
       {others ? (
         <OtherWays cant={cant} email={account.email} pair={pair} />
       ) : (
-        <CantUsePasskey disabled={busy} onClick={showOthers} />
+        <CantUsePasskey disabled={!!busy} onClick={showOthers} />
       )}
     </Screen>
   );
@@ -258,7 +282,7 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 // Where this browser stands with the account: signed in with no machine yet, signed in, or not signed in.
 function JoinWords({ email, none }: { email?: string; none?: boolean }) {
   if (!email) {
-    return "Sign in with your passkey, then join your account's machines.";
+    return "Sign in with your passkey: if it keeps your Secret Key, this browser joins your machine at once.";
   }
   if (none) {
     return (
@@ -274,7 +298,8 @@ function JoinWords({ email, none }: { email?: string; none?: boolean }) {
   return (
     <>
       You're signed in as <span className="text-ink font-medium">{email}</span>.
-      Sign in with your passkey, then join your account's machines.
+      Sign in with your passkey: if it keeps your Secret Key, this browser joins
+      your machine at once.
     </>
   );
 }

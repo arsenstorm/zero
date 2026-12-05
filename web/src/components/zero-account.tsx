@@ -47,7 +47,12 @@ import {
   standing,
   thisMachine,
 } from "../lib/account";
-import { codeProblem, joinKept, keyProblem } from "../lib/join";
+import {
+  codeProblem,
+  joinAfterPasskey,
+  joinKept,
+  keyProblem,
+} from "../lib/join";
 import { must } from "../lib/must";
 import { pairing } from "../lib/remote-link";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
@@ -382,6 +387,19 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       }),
     []
   );
+  // After a passkey sign-in: in at once (lib/join joinAfterPasskey); the kept key refused, its Join screen with why;
+  // nothing to join, the account.
+  const passkeyIn = useCallback(async () => {
+    const joined = await joinAfterPasskey();
+    if (joined === "in") {
+      return into();
+    }
+    const who = joined && (await session());
+    if (joined && who) {
+      return setStep({ kind: "join", who, ...joined });
+    }
+    return signedIn();
+  }, [signedIn]);
   const check = useCallback(
     (email: string, why: "up" | "reset") =>
       setStep({ kind: "check", email, why }),
@@ -441,6 +459,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                 first={shown.mode}
                 key={`${shown.mode}-${shown.note}`}
                 note={shown.note}
+                passkeyIn={passkeyIn}
                 signedIn={signedIn}
               />
             )}
@@ -594,7 +613,7 @@ function JoinStep({
 const linked: Record<string, Mode | undefined> = { up: "up", password: "in" };
 
 const intro: Record<Mode, string> = {
-  key: "Sign in to see your machines and join them.",
+  key: "Sign in to see your machines. If your passkey keeps your Secret Key, this browser joins your machine at once.",
   up: "One account for your machines, from any browser. Your machines join it after you sign up.",
   in: "Sign in to see your machines and passkeys.",
   forgot:
@@ -610,12 +629,14 @@ function SignedOut({
   first,
   note,
   signedIn,
+  passkeyIn,
   check,
   code,
 }: {
   first?: Mode;
   note?: string;
   signedIn: () => Promise<void>;
+  passkeyIn: () => Promise<void>;
   check: (email: string, why: "up" | "reset") => void;
   code: (code: string, email: string) => void;
 }) {
@@ -672,9 +693,9 @@ function SignedOut({
     () =>
       run(async () => {
         await signInWithPasskey();
-        return await signedIn();
+        return await passkeyIn();
       }),
-    [run, signedIn]
+    [run, passkeyIn]
   );
   const toUp = useCallback(() => to("up"), [to]);
   if (mode === "key") {

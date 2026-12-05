@@ -8,8 +8,9 @@ import {
   signIn,
   signInWithPasskey,
 } from "./account";
-import { joinKept, KEY_REFUSED } from "./join";
+import { joinAfterPasskey, joinKept, KEY_REFUSED, LAST_JOINED } from "./join";
 import { prfSalt, wrap, wrapKey } from "./passkey-wrap";
+import { zero } from "./zero";
 
 const SYMBOLS = "ABCDEFGHJKLMNPQRSTVWXYZ234";
 const machine = (signing: string): Machine => ({
@@ -166,4 +167,78 @@ test("a removed passkey that kept keys names their machines, each to get a New S
   expect(removedNotice(["s-a", "s-b"], listed)).toContain(
     "s-a-mac- and s-b-mac-. Removing it doesn't take those keys back: choose New Secret Key on each of them."
   );
+});
+
+// The user's target (2026-12-05), over the design's one click: a passkey sign-in with PRF joins at once, no Join click.
+// The machine this browser joined last if the passkey keeps its key, else the first listed it keeps one for. Never
+// without PRF, never over a link that is in, and a refusal hands back the machine and why.
+test("a passkey sign-in joins its machine at once: the last one joined first, never without PRF or over a link in", async () => {
+  const stored = new Map<string, string>();
+  globalThis.localStorage = {
+    getItem: (k: string) => stored.get(k) ?? null,
+    setItem: (k: string, v: string) => stored.set(k, v),
+    removeItem: (k: string) => stored.delete(k),
+  } as unknown as Storage;
+  const status = (s: string) =>
+    (zero as unknown as { set: (c: object) => void }).set({ status: s });
+  const listed = [machine("s-a"), machine("s-b"), machine("s-c")];
+  const wraps = {
+    "s-b": await sealed(SYMBOLS, "s-b"),
+    "s-c": await sealed(SYMBOLS, "s-c"),
+  };
+  const joined: [string, string][] = [];
+  const join = (m: Machine, typed: string) => {
+    joined.push([m.signing, typed]);
+    return Promise.resolve();
+  };
+  const listing = () => {
+    answers["/zero/devices"] = () => Response.json(listed);
+  };
+  status("pairing");
+
+  // The first listed with a kept key.
+  await passkeyIn(wraps);
+  listing();
+  expect(await joinAfterPasskey(join)).toBe("in");
+  expect(joined).toEqual([["s-b", `Z1${SYMBOLS}`]]);
+
+  // The one joined last.
+  stored.set(LAST_JOINED, "s-c");
+  joined.length = 0;
+  await passkeyIn(wraps);
+  listing();
+  expect(await joinAfterPasskey(join)).toBe("in");
+  expect(joined.map(([s]) => s)).toEqual(["s-c"]);
+
+  // No PRF: nothing joined, nothing asked of the machine.
+  joined.length = 0;
+  withPrf = false;
+  await passkeyIn(wraps);
+  withPrf = true;
+  listing();
+  expect(await joinAfterPasskey(join)).toBeNull();
+  // No kept key for any listed machine.
+  await passkeyIn({});
+  listing();
+  expect(await joinAfterPasskey(join)).toBeNull();
+  // This browser's link is in: the sign-in joins nothing over it.
+  status("ready");
+  await passkeyIn(wraps);
+  listing();
+  expect(await joinAfterPasskey(join)).toBeNull();
+  expect(joined).toEqual([]);
+
+  // Refused: the machine and why, for the Join screen.
+  status("pairing");
+  await passkeyIn(wraps);
+  listing();
+  const refused = await joinAfterPasskey(() =>
+    Promise.reject(new Error(KEY_REFUSED))
+  );
+  expect(refused).toEqual({
+    machine: listed[2],
+    said: "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit",
+  });
+  status("connecting");
+  Reflect.deleteProperty(globalThis, "localStorage");
 });
