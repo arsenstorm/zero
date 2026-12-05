@@ -584,6 +584,34 @@ export async function signInWithPasskey() {
       userId: answer.user.id,
       wraps: answer.wraps ?? {},
     };
+    await sealHere();
+  }
+}
+
+/** On a browser already in: the Secret Key of the machine its link reaches, read from it (accountKey, Work and over)
+ *  and sealed with this passkey, unless the passkey keeps one for it already. So the next browser this passkey signs
+ *  in on joins it with nothing typed. The key is only passed to keepKey: never shown, kept or logged here. Never
+ *  fails: sealing only spares typing the key later. ponytail: the one machine this page links to; every machine this
+ *  browser is in once the page keeps a pairing per machine. */
+async function sealHere() {
+  if (zero.state.status !== "ready") {
+    return;
+  }
+  try {
+    const here = (await keptHere())?.mac;
+    const machine = here && (await machines()).find((m) => m.mac === here);
+    if (!machine || passkeyKeeps(machine.signing)) {
+      return;
+    }
+    const { secretKey } = (await zero.call("accountKey", {})) as {
+      secretKey: string | null;
+    };
+    const symbols = secretKey && symbolsOf(`Z1${secretKey}`);
+    if (symbols) {
+      await keepKey(symbols, machine.signing);
+    }
+  } catch {
+    // Not sealed: the key is typed once on the next browser instead.
   }
 }
 

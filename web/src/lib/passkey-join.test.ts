@@ -245,3 +245,72 @@ test("a passkey sign-in joins its machine at once: the last one joined first, ne
   status("connecting");
   Reflect.deleteProperty(globalThis, "localStorage");
 });
+
+// one-step 3: a passkey signed in on a browser already in seals the key of the machine its link reaches, read from that
+// machine (accountKey), so the next browser this passkey signs in on joins it with nothing typed. Only with PRF, only
+// over a link that is in, never for a machine it keeps one for already, and never shown.
+test("a passkey sign-in over a link that is in seals that machine's key, read from the machine", async () => {
+  const z = zero as unknown as {
+    call: (op: string, fields?: object) => Promise<unknown>;
+    set: (c: object) => void;
+  };
+  const ops: string[] = [];
+  let given: string | null = SYMBOLS;
+  z.call = (op: string) => {
+    ops.push(op);
+    if (op === "accountKept") {
+      return Promise.resolve({
+        mac: "s-a-mac-0000",
+        secretKey: true,
+        email: null,
+      });
+    }
+    return Promise.resolve(op === "accountKey" ? { secretKey: given } : null);
+  };
+  const listing = () => {
+    answers["/zero/devices"] = () =>
+      Response.json([machine("s-b"), machine("s-a")]);
+  };
+  answers = {};
+  const signedIn = async (wraps: Record<string, string> = {}) => {
+    answers = {
+      "/passkey/verify-authentication": () =>
+        Response.json({ session: {}, user: { id: "u1" }, wraps }),
+    };
+    listing();
+    calls.length = 0;
+    ops.length = 0;
+    await signInWithPasskey();
+  };
+  z.set({ status: "ready" });
+
+  await signedIn();
+  expect(ops).toEqual(["accountKept", "accountKey"]);
+  const sealedFor = calls.filter((c) => c.path === "/zero/wrap");
+  expect(sealedFor.map((c) => c.body.signing)).toEqual(["s-a"]);
+  expect(await keptKey("s-a")).toBe(`Z1${SYMBOLS}`);
+
+  // Kept already for this machine: nothing asked of it.
+  await signedIn({ "s-a": await sealed(SYMBOLS, "s-a") });
+  expect(ops).toEqual(["accountKept"]);
+  // The machine keeps no key: nothing sealed.
+  given = null;
+  await signedIn();
+  expect(calls.some((c) => c.path === "/zero/wrap")).toBe(false);
+  // No PRF, or no link in: the machine isn't asked.
+  given = SYMBOLS;
+  withPrf = false;
+  await signedIn();
+  withPrf = true;
+  expect(ops).toEqual([]);
+  z.set({ status: "pairing" });
+  await signedIn();
+  expect(ops).toEqual([]);
+  // A machine that won't say, or a list that fails: the sign-in goes on.
+  z.set({ status: "ready" });
+  z.call = () => Promise.reject(new Error("Not connected to Zero"));
+  await signedIn();
+  expect(passkeyKeeps("s-a")).toBe(false);
+  z.set({ status: "connecting" });
+  Reflect.deleteProperty(z, "call");
+});

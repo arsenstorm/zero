@@ -75,7 +75,12 @@ const allowed = (ws: Socket, what: string) =>
   });
 
 /** What the Mac keeps of the Secret Key: its admit key's public half and E. */
-const kept: { admit?: string; endorsement?: string; email?: string } = {};
+const kept: {
+  admit?: string;
+  endorsement?: string;
+  email?: string;
+  secretKey?: string;
+} = {};
 /** The notices the ops posted (zerod shows them in its inbox). */
 const notices: string[] = [];
 
@@ -187,11 +192,22 @@ export const accountOps: Record<
     ) {
       throw new Error("That Secret Key isn't endorsed for this Mac");
     }
+    // The key itself too, when the page hands it (zerod checks it opens the admit key; the mock trusts the page).
+    const secretKey = r.secretKey ? String(r.secretKey) : undefined;
+    // The very pair kept already (after a join by the key): its key kept, nothing to allow, no notice.
+    if (
+      kept.admit === admit &&
+      kept.endorsement === endorsement &&
+      kept.email === email
+    ) {
+      kept.secretKey = secretKey ?? kept.secretKey;
+      return null;
+    }
     // Set once at once; a new one replaces a way in, so only with the user's Allow.
     if (kept.admit) {
       await allowed(ws, "a new Secret Key");
     }
-    Object.assign(kept, { admit, endorsement, email });
+    Object.assign(kept, { admit, endorsement, email, secretKey });
     notices.push(
       "A new Secret Key was set for this Mac. The one before it no longer admits anyone."
     );
@@ -204,6 +220,8 @@ export const accountOps: Record<
     email: kept.email ?? null,
     secretKey: !!kept.admit,
   }),
+  // As account.rs: the key kept, to a browser in at Work (a passkey signed in there seals it).
+  accountKey: async () => ({ secretKey: kept.secretKey ?? null }),
   // Mock only, for the checks: the user's answer on the Mac to the oldest open Allow ("allow", "refuse" or "expire").
   accountAllow: (_ws, r) => allow(String(r.answer)),
 };
