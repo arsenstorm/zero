@@ -966,7 +966,6 @@ fn damaged_secrets_are_never_saved_over() {
         addresses: vec![],
         trusted: false,
         theirs: None,
-        joined: false,
         by_key: false,
         read_key: false,
     };
