@@ -5,9 +5,11 @@ import { Icon, type IconName } from "./ui/icon";
 // The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer's top edge: each goes
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).
 // Held since the user stopped the agent, the tab says so, with Send to let the queue go on. Paused by the user, it
-// says so with Resume, rows or none: nothing steers then, the queue waits for Resume.
+// says so with Resume, rows or none: nothing steers then, the queue waits for Resume. One zerod has sent on (`next`)
+// stays as "Next", with no buttons, until its message is on the page.
 export function QueueStrip({
   queued,
+  next = [],
   held,
   paused,
   working,
@@ -18,6 +20,7 @@ export function QueueStrip({
   resume,
 }: {
   queued: Queued[];
+  next?: string[];
   held: boolean;
   paused?: boolean;
   working: boolean;
@@ -78,6 +81,7 @@ export function QueueStrip({
               key={item.id}
               paused={paused}
               remove={remove}
+              sent={next.includes(item.id)}
               steer={steer}
               working={working}
             />
@@ -90,6 +94,7 @@ export function QueueStrip({
 
 function QueueRow({
   item,
+  sent,
   paused,
   working,
   steer,
@@ -97,6 +102,7 @@ function QueueRow({
   remove,
 }: {
   item: Queued;
+  sent: boolean;
   paused?: boolean;
   working: boolean;
   steer: (item: Queued) => void;
@@ -107,44 +113,75 @@ function QueueRow({
   const drop = useCallback(() => remove(item), [remove, item]);
   const send = useCallback(() => steer(item), [steer, item]);
   return (
-    <li className="group/row hover:bg-well flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 has-[[data-control]:hover]:bg-transparent md:h-8">
+    <li
+      className={`group/row flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 has-[[data-control]:hover]:bg-transparent md:h-8 ${sent ? "" : "hover:bg-well"}`}
+    >
       <button
         className="min-w-0 flex-1 self-stretch truncate text-left text-[15px] md:text-[13px]"
+        disabled={sent}
         onClick={back}
-        title="Back into the composer"
+        title={sent ? undefined : "Back into the composer"}
         type="button"
       >
         {gist(item)}
       </button>
-      <span className="flex items-center gap-0.5 self-stretch" data-control>
-        <RowButton
-          label={`Edit “${gist(item)}”`}
-          onClick={back}
-          title="Edit in the composer"
-        >
-          <Icon className="size-3.5" name="pen" />
-        </RowButton>
-        <RowButton
-          label={`Delete “${gist(item)}”`}
-          onClick={drop}
-          title="Delete"
-        >
-          <Icon className="size-3.5" name="trash" />
-        </RowButton>
-        {!paused && (
-          <button
-            aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
-            className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
-            onClick={send}
-            title={working ? "Send it now, mid-turn" : "Send it now"}
-            type="button"
-          >
-            {working ? "Steer" : "Send"}
-            <Icon className="size-3" name="arrow-turn-up-2" />
-          </button>
-        )}
-      </span>
+      {sent ? (
+        // Sent on, its turn under way: said in its buttons' place (a row with none reads as broken).
+        <span className="text-faint pr-2.5 text-[12px] font-medium">Next</span>
+      ) : (
+        <Controls
+          back={back}
+          drop={drop}
+          item={item}
+          paused={paused}
+          send={send}
+          working={working}
+        />
+      )}
     </li>
+  );
+}
+
+function Controls({
+  item,
+  paused,
+  working,
+  back,
+  drop,
+  send,
+}: {
+  item: Queued;
+  paused?: boolean;
+  working: boolean;
+  back: () => void;
+  drop: () => void;
+  send: () => void;
+}) {
+  return (
+    <span className="flex items-center gap-0.5 self-stretch" data-control>
+      <RowButton
+        label={`Edit “${gist(item)}”`}
+        onClick={back}
+        title="Edit in the composer"
+      >
+        <Icon className="size-3.5" name="pen" />
+      </RowButton>
+      <RowButton label={`Delete “${gist(item)}”`} onClick={drop} title="Delete">
+        <Icon className="size-3.5" name="trash" />
+      </RowButton>
+      {!paused && (
+        <button
+          aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
+          className="border-stroke bg-chip hover:bg-knob hover:text-on-knob relative ml-1 flex h-8 items-center gap-1 rounded-full border pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
+          onClick={send}
+          title={working ? "Send it now, mid-turn" : "Send it now"}
+          type="button"
+        >
+          {working ? "Steer" : "Send"}
+          <Icon className="size-3" name="arrow-turn-up-2" />
+        </button>
+      )}
+    </span>
   );
 }
 

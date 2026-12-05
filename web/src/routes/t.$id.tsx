@@ -149,9 +149,15 @@ function TaskPage() {
   const rows = useZero((s) => s.rows);
   const queuing = useZero((s) => s.queuing);
   const steering = useZero((s) => s.steering);
-  const { queued, held } = queueOf(
+  const { queued: inQueue, held } = queueOf(
     { rows, queuing, steering },
     id,
+    conversation?.items
+  );
+  const { queued, next, unqueued } = useNext(
+    id,
+    inQueue,
+    [...steering, ...mine.map((s) => s.id)],
     conversation?.items
   );
   // Said for the task it happened on: the page stays as the task changes (lib/kept.ts).
@@ -289,6 +295,7 @@ function TaskPage() {
   const unqueue = useCallback(
     async (item: Queued, what: string) => {
       setQueueError(null);
+      unqueued(item.id);
       try {
         await zero.call("unqueue", { session: id, item: item.id });
         return true;
@@ -301,7 +308,7 @@ function TaskPage() {
         return false;
       }
     },
-    [id, setQueueError]
+    [id, setQueueError, unqueued]
   );
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   const edit = useCallback(
@@ -541,6 +548,7 @@ function TaskPage() {
                 <QueueStrip
                   edit={edit}
                   held={held}
+                  next={next}
                   paused={paused}
                   queued={queued}
                   release={release}
@@ -667,6 +675,71 @@ function useUndoable(id: string) {
     setUndoable(null);
   }
   return [undoable, setUndoable, setHolding] as const;
+}
+
+// The strip's rows: zerod's queue, after those it has sent on whose message isn't on the page yet ("Next", as the Mac's
+// `taking`). Gone from the queue not by the user's hand here (`unqueued`: edited back or deleted) nor steered from here
+// (`carried`), a row is going to the agent. ponytail: let go after 5 s, in case another client took it out of the queue.
+function useNext(
+  id: string,
+  queued: Queued[],
+  carried: string[],
+  items: TaskConversation["items"] | undefined
+) {
+  const [taking, setTaking] = useState<Kept<Queued[]>>(null);
+  const before = useRef<{ id: string; ids: string; rows: Queued[] } | null>(
+    null
+  );
+  const mine = useRef(new Set<string>());
+  const sent = new Set(
+    (items ?? []).map((i) => (i.kind.type === "user" ? i.kind.sent : undefined))
+  );
+  const shown = (forTask(taking, id) ?? []).filter((q) => !sent.has(q.id));
+  const changed = useEffectEvent((key: string) => {
+    const last = before.current;
+    if (last?.id === id && last.ids === key) {
+      return;
+    }
+    const old = last?.id === id ? last.rows : [];
+    before.current = { id, ids: key, rows: queued };
+    const gone = old.filter(
+      (q) =>
+        !(
+          queued.some((n) => n.id === q.id) ||
+          mine.current.has(q.id) ||
+          carried.includes(q.id) ||
+          sent.has(q.id) ||
+          shown.some((t) => t.id === q.id)
+        )
+    );
+    for (const q of old) {
+      mine.current.delete(q.id);
+    }
+    if (!gone.length) {
+      return;
+    }
+    setTaking({ id, value: [...shown, ...gone] });
+    setTimeout(
+      () =>
+        setTaking((now) =>
+          now && now.id === id
+            ? { id, value: now.value.filter((q) => !gone.includes(q)) }
+            : now
+        ),
+      5000
+    );
+  });
+  const ids = queued.map((q) => q.id).join(" ");
+  useEffect(() => changed(ids), [ids]);
+  const unqueued = useCallback((item: string) => mine.current.add(item), []);
+  return {
+    queued: [
+      ...shown,
+      ...queued.filter((q) => !shown.some((t) => t.id === q.id)),
+    ],
+    next: shown.map((q) => q.id),
+    unqueued,
+  };
 }
 
 // A worker: its own state on its lead's row; a lead: its row's.
@@ -1090,6 +1163,7 @@ function RunAs({
         providers={offered}
       />
       <PermissionsPick
+        busy={busy}
         onChange={pickPermissions}
         pending={next?.permissions !== undefined}
         provider={c.provider}
