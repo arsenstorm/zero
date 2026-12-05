@@ -140,6 +140,13 @@ export const machineSchema = z.object({
 type Machine = z.infer<typeof machineSchema>;
 const statementSchema = machineSchema.extend({
   challenge: z.string().regex(/^[0-9a-f]{64}$/u),
+  // The Mac's name (its ComputerName), as it says it: a label, outside what it signs.
+  // Up to 64 characters as zerod counts them (code points, not UTF-16 units).
+  name: z
+    .string()
+    .regex(/^[^\p{Cc}]+$/u)
+    .refine((s) => [...s].length <= 64)
+    .optional(),
   signature: z.string(),
 });
 
@@ -431,7 +438,11 @@ export function after(env: MailEnv) {
   });
 }
 
-async function addDevice(ctx: Ctx, userId: string, machine: Machine) {
+async function addDevice(
+  ctx: Ctx,
+  userId: string,
+  machine: Machine & { name?: string }
+) {
   await ctx.context.adapter.create({
     data: { userId, ...machine, createdAt: new Date() },
     model: "device",
@@ -561,16 +572,19 @@ export function zero(env: MailEnv) {
         "/zero/devices",
         { method: "GET", use: [sessionMiddleware] },
         async (ctx) => {
-          const rows = await ctx.context.adapter.findMany<Machine>({
+          const rows = await ctx.context.adapter.findMany<
+            Machine & { name?: string | null }
+          >({
             model: "device",
             where: [{ field: "userId", value: ctx.context.session.user.id }],
           });
           return ctx.json(
-            rows.map(({ signing, noise, relay: at, mac }) => ({
+            rows.map(({ signing, noise, relay: at, mac, name }) => ({
               mac,
               noise,
               relay: at,
               signing,
+              ...(name ? { name } : {}),
             }))
           );
         }
@@ -776,6 +790,7 @@ export function zero(env: MailEnv) {
         fields: {
           createdAt: { required: true, type: "date" },
           mac: { required: true, type: "string" },
+          name: { required: false, type: "string" },
           noise: { required: true, type: "string" },
           relay: { required: true, type: "string" },
           signing: { required: true, type: "string", unique: true },

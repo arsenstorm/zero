@@ -517,6 +517,39 @@ describe("machines", () => {
     expect((await mail(address, "machine was added")).text).toBeTruthy();
   });
 
+  test("a machine's name, as its Mac says it, is kept at attach and listed: a label, plain text up to 64", async () => {
+    const { browser, email: address } = await signedUp();
+    const named = await Mac.make();
+    const statement = await named.statement(address, await browser.challenge());
+    const added = await browser.json("/zero/devices/attach", {
+      body: { ...statement, name: "Studio" },
+    });
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    // 64 characters as zerod counts them, though 128 UTF-16 units.
+    const wide = await Mac.make();
+    const emoji = await browser.json("/zero/devices/attach", {
+      body: {
+        ...(await wide.statement(address, await browser.challenge())),
+        name: "🖥".repeat(64),
+      },
+    });
+    expect(emoji.status, JSON.stringify(emoji.body)).toBe(200);
+    for (const name of ["x".repeat(65), "two\nlines", ""]) {
+      const other = await Mac.make();
+      const said = await other.statement(address, await browser.challenge());
+      const refused = await browser.json("/zero/devices/attach", {
+        body: { ...said, name },
+      });
+      expect(refused.status, name).toBe(400);
+    }
+    const unnamed = await Mac.make();
+    expect((await attach(browser, address, unnamed)).status).toBe(200);
+    const listed = (await browser.json("/zero/devices")).body;
+    expect(listed).toEqual(
+      expect.arrayContaining([{ ...named.row, name: "Studio" }, unnamed.row])
+    );
+  });
+
   test("a bad signature, another e-mail, a used challenge or another account's machine is refused", async () => {
     const { browser, email: address } = await signedUp();
     const mac = await Mac.make();
@@ -615,7 +648,16 @@ describe("the wall: a session, a reset or a backup code alone admits no device",
     const devices = await rows("device");
     for (const row of devices) {
       expect(Object.keys(row).sort()).toEqual(
-        ["createdAt", "id", "mac", "noise", "relay", "signing", "userId"].sort()
+        [
+          "createdAt",
+          "id",
+          "mac",
+          "name",
+          "noise",
+          "relay",
+          "signing",
+          "userId",
+        ].sort()
       );
     }
     const dump = JSON.stringify(
