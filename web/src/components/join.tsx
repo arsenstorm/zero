@@ -51,6 +51,8 @@ export function Join({
   // The passkey first; the Secret Key, Ask and a pair link behind "Can't use a passkey?". Open at once when the
   // passkey already had its say: it is unlocked here and keeps no key for this machine, or its key failed.
   const [others, setOthers] = useState(() => unlocked() || !!fallback);
+  // The passkey signed in here can keep the key, and keeps none for this machine yet: typed once, it does.
+  const sealsNext = unlocked() && !passkeyKeeps(machine.signing);
   const showOthers = useCallback(() => setOthers(true), []);
   const [code, setCode] = useState<string | null>(null);
   // A browser that can't keep the key joins in vain: said first, both ways disabled in place.
@@ -114,7 +116,7 @@ export function Join({
       .then(() => {
         if (!passkeyKeeps(machine.signing)) {
           throw new Error(
-            "Your passkey keeps no Secret Key for this machine yet. Type it once below: your passkey keeps it then"
+            "Your passkey keeps no Secret Key for this machine yet"
           );
         }
         return joinKept(machine);
@@ -171,6 +173,14 @@ export function Join({
             onSubmit={key}
           >
             <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
+            {/* Signed in with a passkey that keeps nothing for this machine yet (a key made before passkeys kept
+                keys): why the key is asked for, and that it is the last time. */}
+            {sealsNext ? (
+              <p className="text-sm text-pretty">
+                Type your Secret Key once here; after that your passkey joins by
+                itself.
+              </p>
+            ) : null}
             <p className="text-muted text-sm text-pretty">
               It starts with Z1- and was shown once, when your first machine was
               added to your account. It is not your backup code (ZB-).
