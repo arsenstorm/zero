@@ -331,14 +331,11 @@ function AddCard({
     null
   );
   const [agent, setAgent] = useState<Provider>("claude");
-  const other = second[agent];
   const login = signIn[agent];
-  const pickOther = useCallback(() => {
-    const way = second[agent];
-    if (way) {
-      setPicked({ cli: agent, way });
-    }
-  }, [agent]);
+  const pickOther = useCallback(
+    (way: Way) => setPicked({ cli: agent, way }),
+    [agent]
+  );
   const pickLogin = useCallback(() => {
     const way = signIn[agent];
     if (way?.flow === "chatgpt") {
@@ -368,7 +365,7 @@ function AddCard({
         </div>
       ) : (
         <>
-          {/* The agent picked first (Claude Code at the start), as one of three; then its one or two ways under them,
+          {/* The agent picked first (Claude Code at the start), as one of three; then its ways under them,
                 in a row that is always there, so nothing moves. */}
           <div
             aria-label="Agent"
@@ -385,17 +382,17 @@ function AddCard({
               />
             ))}
           </div>
-          {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
-          <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
-            {other ? (
-              <button
-                className={login ? button : primary}
-                onClick={pickOther}
-                type="button"
-              >
-                {other.flow === "key" ? "Use an API key" : "Use a device code"}
-              </button>
-            ) : null}
+          {/* The sign-in is the sheet's one main action; a key is, where it is the only way. On a phone Claude Code's
+                three take two lines: the row keeps two lines' height for every agent, so nothing moves. */}
+          <div className="flex min-h-[98px] flex-wrap content-end justify-end gap-2 px-1.5 pt-3 pb-1.5 md:min-h-0">
+            {others[agent]?.map((way) => (
+              <OtherWay
+                key={way.flow}
+                main={!login}
+                pick={pickOther}
+                way={way}
+              />
+            ))}
             {login ? (
               <button className={primary} onClick={pickLogin} type="button">
                 Sign in
@@ -408,17 +405,40 @@ function AddCard({
   );
 }
 
-// The ways an account is added, by agent: its own sign-in, and a second way: a key, or Codex's device code (for an
-// account its browser sign-in can't reach).
+// The ways an account is added, by agent: its own sign-in, and the others: Claude Code's year-long token, a key, or
+// Codex's device code (for an account its browser sign-in can't reach).
 const signIn: Partial<Record<Provider, Way>> = {
   claude: { flow: "login" },
   codex: { flow: "chatgpt" },
 };
-const second: Partial<Record<Provider, Way>> = {
-  claude: { flow: "key", cli: "claude" },
-  codex: { flow: "codex" },
-  opencode: { flow: "key", cli: "opencode", provider: openCode[0] },
+const others: Partial<Record<Provider, Way[]>> = {
+  claude: [{ flow: "token" }, { flow: "key", cli: "claude" }],
+  codex: [{ flow: "codex" }],
+  opencode: [{ flow: "key", cli: "opencode", provider: openCode[0] }],
 };
+const otherWords: Partial<Record<Way["flow"], string>> = {
+  token: "Use a long-lived token",
+  key: "Use an API key",
+  codex: "Use a device code",
+};
+
+// One way besides the sign-in: the sheet's main action where the agent has no sign-in of its own.
+function OtherWay({
+  way,
+  main,
+  pick,
+}: {
+  way: Way;
+  main: boolean;
+  pick: (way: Way) => void;
+}) {
+  const click = useCallback(() => pick(way), [pick, way]);
+  return (
+    <button className={main ? primary : button} onClick={click} type="button">
+      {otherWords[way.flow]}
+    </button>
+  );
+}
 
 // One agent among the three, picked by its tile.
 function AgentTile({
