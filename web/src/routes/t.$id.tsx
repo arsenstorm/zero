@@ -931,7 +931,8 @@ function Leaving({ shown, children }: { shown: boolean; children: ReactNode }) {
       className={`grid transition-[grid-template-rows] duration-200 ease-out ${shown ? "grid-rows-[1fr]" : "grid-rows-[0fr] overflow-hidden"}`}
       onTransitionEnd={ended}
     >
-      <div className="min-h-0">{shown ? children : last.current}</div>
+      {/* min-w-0: a grid item is as wide as its content otherwise, and a long queued line would widen the strip. */}
+      <div className="min-h-0 min-w-0">{shown ? children : last.current}</div>
     </div>
   );
 }
