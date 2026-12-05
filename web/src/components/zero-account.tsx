@@ -20,6 +20,7 @@ import {
   changingEmail,
   confirmEmail,
   deleteAccount,
+  droppedLink,
   type Hold,
   type Kept,
   keepKey,
@@ -1495,6 +1496,14 @@ function SignedIn({
   // What the Mac this page talks to keeps (accountKept): null from a zerod without the op.
   const [here, setHere] = useState<Kept | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An error the link's drop made goes as the link comes back: the step can be tried again then.
+  const wasReady = useRef(ready);
+  useEffect(() => {
+    if (ready && !wasReady.current) {
+      setError((e) => (e && droppedLink(e) ? null : e));
+    }
+    wasReady.current = ready;
+  }, [ready]);
   const [said, setSaid] = useState<string | null>(note ?? null);
   const [ask, setAsk] = useState<Ask | null>(null);
   // What waits on the Mac: "attach" or "key".

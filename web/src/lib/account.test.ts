@@ -173,3 +173,14 @@ test("a step zerod holds says the machine waits as it is sent; one it doesn't ho
   answer();
   await here;
 });
+
+// 7: an error the link's drop made is told apart from others, so it can go once the link is back.
+test("an error from a dropped link is known as one, in zerod's words or the page's", async () => {
+  const { droppedLink, linkWords } = await import("./account");
+  expect(droppedLink("Zero closed the connection")).toBe(true);
+  expect(droppedLink("Not connected to Zero")).toBe(true);
+  expect(droppedLink(linkWords("Zero closed the connection"))).toBe(true);
+  expect(droppedLink("That Secret Key isn't endorsed for this Mac")).toBe(
+    false
+  );
+});

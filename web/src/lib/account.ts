@@ -664,7 +664,10 @@ export const BUILD: string | undefined = import.meta.env.VITE_ZERO_BUILD;
 // The link to the machine dropped while a step waited for its Allow: zerod withdraws the Allow then, so nothing
 // changed on the machine; said in words that say so. Any other error as it is.
 const DROPPED = /^(?:Zero closed the connection|Not connected to Zero)\b/u;
+const DROPPED_WORDS =
+  "The link to your machine dropped while it waited. Nothing changed: try again.";
 export const linkWords = (message: string) =>
-  DROPPED.test(message)
-    ? "The link to your machine dropped while it waited. Nothing changed: try again."
-    : message;
+  DROPPED.test(message) ? DROPPED_WORDS : message;
+/** Whether an error line is the link's drop (zerod's words or linkWords'): it goes once the link is back. */
+export const droppedLink = (message: string) =>
+  message === DROPPED_WORDS || DROPPED.test(message);
