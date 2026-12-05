@@ -1018,6 +1018,7 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
         "saveWorkspace",
         "deleteWorkspace",
         "reorderWorkspaces",
+        "arrangeTasks",
         "saveMcpServer",
         "deleteMcpServer",
         "reloadMcpServer",
@@ -1095,6 +1096,52 @@ async fn a_browser_changes_workspaces_and_settings_in_the_standalone() {
     let configured = socket.call("configure", json!({"models": [{"cli": "codex", "id": "gpt-x", "name": "X"}]})).await;
     assert_eq!(configured["ok"], true, "{configured}");
     assert_eq!(socket.call("settings", json!({})).await["result"]["models"][0]["id"], "gpt-x");
+}
+
+/// A workspace's tasks in the user's own order (the sidebar's Manual sort), kept by zerod so every browser shows the
+/// same: its leads' ids as arranged after a drag, replaced whole. Listed with the workspace (`tasks`; none until it
+/// is arranged), told to every page by the `workspaces` event, and kept across a restart. A task gone, one named
+/// twice and an id that is no task's are left out; a workspace that isn't one is refused; no agent arranges any.
+#[cfg(feature = "standalone")]
+#[tokio::test]
+async fn a_workspaces_tasks_are_kept_in_the_users_order() {
+    let (port, daemon, _) = served("web-task-order").await;
+    let mut socket = paired(port).await;
+    assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
+    let mut started = vec![];
+    for prompt in ["one", "two", "three"] {
+        let answer = socket.call("start", json!({"provider": "claude", "prompt": prompt, "workspace": "zero"})).await;
+        started.push(answer["result"]["session"].as_str().unwrap_or_else(|| panic!("{answer}")).to_string());
+    }
+    let listed = |listed: &Value| listed["result"].as_array().unwrap().iter().find(|w| w["id"] == "zero").unwrap().clone();
+    assert!(listed(&socket.call("workspaces", json!({})).await).get("tasks").is_none(), "never arranged: no list");
+
+    let order = [started[2].clone(), started[0].clone(), started[1].clone()];
+    let mut sent: Vec<String> = order.to_vec();
+    sent.extend([started[0].clone(), "0000000000000000".into(), "../etc".into()]);
+    let answer = socket.call("arrangeTasks", json!({"workspace": "zero", "sessions": sent})).await;
+    assert_eq!((&answer["ok"], &answer["result"]), (&json!(true), &Value::Null), "{answer}");
+    socket.until(|m| m["event"] == "workspaces").await;
+    assert_eq!(listed(&socket.call("workspaces", json!({})).await)["tasks"], json!(order), "as arranged, the strays left out");
+    // Kept in the workspaces' file: read again by a zerod started on the same home.
+    let again = zerod::workspaces::Workspaces::open(daemon.home());
+    assert_eq!(again.list().iter().find(|w| w.id == "zero").unwrap().tasks, order);
+    // A save of the workspace (its name) keeps the order, whatever the page sends with it.
+    let renamed = json!({"workspace": {"id": "zero", "name": "Zero", "glyph": "globe", "color": "", "tasks": ["x"]}});
+    assert_eq!(socket.call("saveWorkspace", renamed).await["ok"], true);
+    assert_eq!(listed(&socket.call("workspaces", json!({})).await)["tasks"], json!(order), "kept through a save");
+    // Replaced whole by the next; an empty list is none again.
+    assert_eq!(socket.call("arrangeTasks", json!({"workspace": "zero", "sessions": [started[1]]})).await["ok"], true);
+    assert_eq!(listed(&socket.call("workspaces", json!({})).await)["tasks"], json!([started[1]]));
+    assert_eq!(socket.call("arrangeTasks", json!({"workspace": "zero", "sessions": []})).await["ok"], true);
+    assert!(listed(&socket.call("workspaces", json!({})).await).get("tasks").is_none());
+
+    let answer = socket.call("arrangeTasks", json!({"workspace": "no-such", "sessions": []})).await;
+    assert!(answer["error"].as_str().is_some_and(|e| e.contains("workspace")), "{answer}");
+    let answer = socket.call("arrangeTasks", json!({"workspace": "zero"})).await;
+    assert!(answer["error"].is_string(), "no list: {answer}");
+    use zerod::devices::{Kind, Level, grants};
+    assert!(grants(Kind::Browser, Level::Work, "arrangeTasks") && !grants(Kind::Phone, Level::Work, "arrangeTasks"));
 }
 
 /// Slack as a stand-in: who a token is, and one page of channels; a token with "bad" in it is refused as Slack does.
@@ -1323,6 +1370,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "saveWorkspace",
         "deleteWorkspace",
         "reorderWorkspaces",
+        "arrangeTasks",
         "saveMcpServer",
         "connectSlack",
         "saveSignIn",

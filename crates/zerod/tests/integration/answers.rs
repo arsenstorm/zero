@@ -43,7 +43,14 @@ async fn agents_are_told_the_answer_rules_unless_the_user_turned_them_off_for_al
     std::fs::create_dir_all(&project).unwrap();
     let started: Started = Default::default();
     let daemon = Daemon::open(&home, runtime(started.clone())).unwrap();
-    let quiet = Workspace { id: "quiet".into(), name: "Quiet".into(), glyph: "".into(), color: "".into(), plain_answers: Some(false) };
+    let quiet = Workspace {
+        id: "quiet".into(),
+        name: "Quiet".into(),
+        glyph: "".into(),
+        color: "".into(),
+        plain_answers: Some(false),
+        tasks: vec![],
+    };
     daemon.workspaces.save(quiet).unwrap();
     let start = |provider: Provider, workspace: Option<&str>| {
         let options = Options { cwd: Some(project.to_str().unwrap().into()), workspace: workspace.map(Into::into), ..Default::default() };

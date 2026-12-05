@@ -400,6 +400,7 @@ async fn a_worker_is_in_its_leads_workspace_wherever_it_runs() {
             glyph: "".into(),
             color: "".into(),
             plain_answers: None,
+            tasks: vec![],
         })
         .unwrap();
     let elsewhere = w.home.join("elsewhere");
@@ -1377,6 +1378,7 @@ async fn a_task_the_user_moves_under_a_lead_reports_to_it() {
             glyph: "briefcase".into(),
             color: "teal".into(),
             plain_answers: None,
+            tasks: vec![],
         })
         .unwrap()
         .id;
@@ -1515,6 +1517,7 @@ async fn a_task_moved_under_a_worker_joins_its_top_leads_workspace() {
             glyph: "briefcase".into(),
             color: "teal".into(),
             plain_answers: None,
+            tasks: vec![],
         })
         .unwrap()
         .id;

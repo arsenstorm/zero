@@ -5,7 +5,7 @@ use crate::common::temp_dir;
 use zerod::workspaces::{DEFAULT, Workspace, Workspaces};
 
 fn workspace(name: &str) -> Workspace {
-    Workspace { id: String::new(), name: name.into(), glyph: String::new(), color: String::new(), plain_answers: None }
+    Workspace { id: String::new(), name: name.into(), glyph: String::new(), color: String::new(), plain_answers: None, tasks: vec![] }
 }
 
 #[test]
@@ -18,11 +18,25 @@ fn zero_is_always_there_and_the_rest_are_made_named_and_kept() {
     assert_eq!(workspaces.save(workspace("  ")).unwrap_err(), "A workspace needs a name");
     // Changed by id; Zero keeps its name whatever it is called.
     workspaces
-        .save(Workspace { id: "acme".into(), name: "Work".into(), glyph: "briefcase".into(), color: "teal".into(), plain_answers: None })
+        .save(Workspace {
+            id: "acme".into(),
+            name: "Work".into(),
+            glyph: "briefcase".into(),
+            color: "teal".into(),
+            plain_answers: None,
+            tasks: vec![],
+        })
         .unwrap();
     assert_eq!(
         workspaces
-            .save(Workspace { id: DEFAULT.into(), name: "Mine".into(), glyph: "".into(), color: "".into(), plain_answers: None })
+            .save(Workspace {
+                id: DEFAULT.into(),
+                name: "Mine".into(),
+                glyph: "".into(),
+                color: "".into(),
+                plain_answers: None,
+                tasks: vec![]
+            })
             .unwrap()
             .name,
         "Zero"

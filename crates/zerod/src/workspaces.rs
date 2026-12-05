@@ -26,11 +26,22 @@ pub struct Workspace {
     /// Its tasks' agents follow the answer rules (adapter::ANSWERS); unset, as Settings say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plain_answers: Option<bool>,
+    /// Its leads in the user's own order (the sidebar's Manual sort, `arrange`); empty until they arrange them. A task
+    /// not in it is new since: the page shows it on top.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<String>,
 }
 
 impl Workspace {
     fn zero() -> Workspace {
-        Workspace { id: DEFAULT.into(), name: "Zero".into(), glyph: String::new(), color: String::new(), plain_answers: None }
+        Workspace {
+            id: DEFAULT.into(),
+            name: "Zero".into(),
+            glyph: String::new(),
+            color: String::new(),
+            plain_answers: None,
+            tasks: vec![],
+        }
     }
 }
 
@@ -96,8 +107,15 @@ impl Workspaces {
             workspace.name = "Zero".into()
         }
         match list.iter_mut().position(|w| w.id == workspace.id) {
-            Some(i) => list[i] = workspace.clone(),
-            None => list.push(workspace.clone()),
+            // Its tasks' order is `arrange`'s alone: a save (its name, its glyph) keeps it, whatever the page sent.
+            Some(i) => {
+                workspace.tasks = std::mem::take(&mut list[i].tasks);
+                list[i] = workspace.clone()
+            }
+            None => {
+                workspace.tasks = vec![];
+                list.push(workspace.clone())
+            }
         }
         self.keep(&list)?;
         Ok(workspace)
@@ -120,6 +138,22 @@ impl Workspaces {
         self.keep(&ordered)?;
         *list = ordered.clone();
         Ok(ordered)
+    }
+
+    /// A workspace's tasks in the user's order, replaced whole by `tasks` (each once, as given).
+    pub fn arrange(&self, id: &str, tasks: Vec<String>) -> Result<(), String> {
+        let mut list = self.list.lock().unwrap();
+        let mut arranged = list.clone();
+        let workspace = arranged.iter_mut().find(|w| w.id == id).ok_or_else(|| format!("No workspace {id}"))?;
+        workspace.tasks = vec![];
+        for task in tasks {
+            if !workspace.tasks.contains(&task) {
+                workspace.tasks.push(task)
+            }
+        }
+        self.keep(&arranged)?;
+        *list = arranged;
+        Ok(())
     }
 
     /// Removes a workspace; its tasks are Zero's again (they keep no record of it). Zero stays.

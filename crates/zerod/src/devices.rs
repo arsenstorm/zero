@@ -267,11 +267,12 @@ pub const SIGN_INS: [&str; 7] =
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 29] = [
+pub const OWN_OPS: [&str; 30] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
     "reorderWorkspaces",
+    "arrangeTasks",
     "saveMcpServer",
     "deleteMcpServer",
     "reloadMcpServer",
@@ -597,6 +598,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("saveWorkspace", Owner),
     ("deleteWorkspace", Owner),
     ("reorderWorkspaces", Owner),
+    ("arrangeTasks", Owner),
     ("gitAccount", Owner),
     ("gitCheck", Owner),
     ("gitTokenStatus", Owner),
