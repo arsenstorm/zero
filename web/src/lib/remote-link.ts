@@ -466,6 +466,10 @@ class Link {
   // `bare`: the hello without the code, by the key alone (a second try, below).
   async open(bare = false) {
     const kept = await pairing.read().catch((error: Error) => error);
+    // Dropped while it read: a link that never dials (a second relay conn for one browser closes the other).
+    if (this.ended) {
+      return;
+    }
     if (kept instanceof Error) {
       return this.down(
         `This browser couldn't read its pairing: ${kept.message}. ${again(location.hostname)}`
@@ -476,6 +480,9 @@ class Link {
     }
     // Final, said on the Pair screen: a key that won't unwrap won't later either.
     const key = await privateKeyOf(kept).catch((error: Error) => error);
+    if (this.ended) {
+      return;
+    }
     if (key instanceof Error) {
       return this.down(
         `This browser couldn't use the key it paired with: ${key.message}. ${again(location.hostname)}`
@@ -485,6 +492,9 @@ class Link {
       this.x = await session();
     } catch (error) {
       return this.down(String(error));
+    }
+    if (this.ended) {
+      return;
     }
     const socket = new WebSocket(`${kept.relay}/phone/${kept.mac}`);
     socket.binaryType = "arraybuffer";
@@ -510,13 +520,12 @@ class Link {
       socket.send(first);
     };
     socket.onmessage = async (event) => {
+      if (!this.current(socket)) {
+        return;
+      }
       // The relay's word, never zerod's: its limit ends the link, before or after up; any other isn't for Noise.
       if (typeof event.data === "string") {
-        const said = limitIn(event.data);
-        if (relayLimit(said)) {
-          this.limit(said);
-        }
-        return;
+        return this.relaySaid(event.data);
       }
       const frame = new Uint8Array(event.data as ArrayBuffer);
       if (step === 0) {
@@ -681,6 +690,18 @@ class Link {
 
   private ended?: boolean;
 
+  private relaySaid(data: string) {
+    const said = limitIn(data);
+    if (relayLimit(said)) {
+      this.limit(said);
+    }
+  }
+
+  // Whether a socket's frames are still this link's: not once it ended or opened another.
+  private current(socket: WebSocket) {
+    return !this.ended && this.socket === socket;
+  }
+
   // Forgotten by zerod's word: ended at once (its close, just after, says nothing more), then this browser's
   // pairing goes (if still this one), and every tab is told why.
   private forgotten(kept: Pairing) {
@@ -749,51 +770,92 @@ async function refusedCode(kept: Pairing) {
   await (now.previous ? pairing.put(now.previous) : pairing.remove());
 }
 
-const ports = new Set<MessagePort>();
-let link: Link | null = null;
+// What serve needs of a link: made with how it tells the tabs, opened, asked, dropped, and whether it is up.
+export interface Linking {
+  ask: (port: MessagePort, text: string) => void;
+  drop: () => void;
+  open: () => void;
+  readonly up?: boolean;
+}
+type MakeLink = (
+  tell: (message: FromLink, to?: MessagePort) => void
+) => Linking;
 
-const tellPorts = (message: FromLink, to?: MessagePort) => {
-  if (message.type === "down") {
-    link = null;
+// The answer to a tab's request while no link is up: never dropped in silence (the page would wait for good).
+const NOT_UP = "Not connected to Zero";
+const unanswered = (port: MessagePort, text: string) => {
+  let id: unknown;
+  try {
+    ({ id } = JSON.parse(text) as { id?: unknown });
+  } catch {
+    return;
   }
-  for (const port of to ? [to] : ports) {
-    port.postMessage(message);
+  if (id !== undefined) {
+    port.postMessage({
+      type: "line",
+      text: JSON.stringify({ id, error: NOT_UP }),
+    } satisfies FromLink);
   }
 };
 
-// A tab's port: it asks to open (the link, if it isn't up already), sends lines, and closes.
-// ponytail: a tab closed without saying so keeps its port in `ports`; a few dead ports cost nothing.
-export function serve(port: MessagePort) {
-  ports.add(port);
-  port.onmessage = (event: MessageEvent<ToLink>) => {
-    const message = event.data;
-    if (message.type === "close") {
-      ports.delete(port);
-      return;
-    }
-    if (message.type === "drop") {
-      link?.drop();
-      return;
-    }
-    if (message.type === "ping") {
-      const pong = (paired: boolean) =>
-        port.postMessage({ type: "pong", paired } satisfies FromLink);
-      pairing.read().then(
-        (kept) => pong(!!kept),
-        () => pong(false)
-      );
-      return;
-    }
-    if (message.type === "line") {
-      return link?.ask(port, message.text);
-    }
+/** The SharedWorker's side: one link for every tab. Only the current link speaks: a link dropped while it opened, or
+ *  replaced, is never heard again (it can't mark the tabs up, and its end doesn't end the one after it). `made` is the
+ *  link's maker, for tests. */
+export function linker(make: MakeLink = (tell) => new Link(tell)) {
+  const ports = new Set<MessagePort>();
+  let link: Linking | null = null;
+  const start = () => {
+    const made = make((message, to) => {
+      if (link !== made) {
+        return;
+      }
+      if (message.type === "down") {
+        link = null;
+      }
+      for (const port of to ? [to] : ports) {
+        port.postMessage(message);
+      }
+    });
+    link = made;
+    made.open();
+  };
+  const ping = (port: MessagePort) => {
+    const pong = (paired: boolean) =>
+      port.postMessage({ type: "pong", paired } satisfies FromLink);
+    pairing.read().then(
+      (kept) => pong(!!kept),
+      () => pong(false)
+    );
+  };
+  const line = (port: MessagePort, text: string) =>
+    link?.up ? link.ask(port, text) : unanswered(port, text);
+  // Asked to open: up already, said at once; none yet, one made.
+  const opening = (port: MessagePort) => {
     if (link?.up) {
-      return port.postMessage({ type: "up" } satisfies FromLink);
-    }
-    if (!link) {
-      link = new Link(tellPorts);
-      link.open();
+      port.postMessage({ type: "up" } satisfies FromLink);
+    } else if (!link) {
+      start();
     }
   };
-  port.start();
+  // A tab's port: it asks to open (the link, if it isn't up already), sends lines, and closes.
+  // ponytail: a tab closed without saying so keeps its port in `ports`; a few dead ports cost nothing.
+  return (port: MessagePort) => {
+    ports.add(port);
+    port.onmessage = ({ data: message }: MessageEvent<ToLink>) => {
+      if (message.type === "close") {
+        ports.delete(port);
+      } else if (message.type === "drop") {
+        link?.drop();
+      } else if (message.type === "ping") {
+        ping(port);
+      } else if (message.type === "line") {
+        line(port, message.text);
+      } else {
+        opening(port);
+      }
+    };
+    port.start();
+  };
 }
+
+export const serve = linker();
