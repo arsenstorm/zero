@@ -574,7 +574,9 @@ async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_onl
 
 /// A browser left open says nothing for minutes (the console in a background tab, the user at the Mac giving an
 /// Allow): its link through the relay stays, and a call after the quiet is answered on it (report-journey.md, D).
-#[tokio::test(start_paused = true)]
+// Linked and answered in real time, the quiet minutes on paused time only: paused, tokio moves the clock on while the
+// runtime waits on the relay's real socket, so the client's own timeouts would end a handshake that was only slow.
+#[tokio::test]
 async fn a_quiet_browser_over_the_relay_keeps_its_link() {
     let relay = relay().await;
     let (socket, _zerod, mac, theirs) = remote("remote-quiet", &relay).await;
@@ -583,10 +585,13 @@ async fn a_quiet_browser_over_the_relay_keeps_its_link() {
     browser.call(json!({"op": "list"})).await.expect("served");
     // Events may come meanwhile (the board's): read as they come, so the call after still opens its answer.
     browser.quiet = Duration::from_secs(10 * 60);
+    tokio::time::pause();
     let started = tokio::time::Instant::now();
     let quiet_until = started + Duration::from_secs(5 * 60);
     while let Ok(line) = tokio::time::timeout_at(quiet_until, browser.line()).await {
         assert!(line.is_some(), "the Mac closed a quiet browser's link after {:?}", started.elapsed());
     }
+    tokio::time::resume();
+    browser.quiet = Duration::from_secs(5);
     browser.call(json!({"op": "list"})).await.expect("answered after five quiet minutes");
 }

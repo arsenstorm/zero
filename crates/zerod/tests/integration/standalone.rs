@@ -2148,7 +2148,9 @@ pub(crate) mod isolated {
 
     /// A browser elsewhere stays linked while the page on this machine pairs (the user at the Mac, giving
     /// an Allow): its quiet link isn't dropped, and a call after is answered on it (report-journey.md, D).
-    #[tokio::test(start_paused = true)]
+    // Paired in real time, the quiet minutes paused only (as remote.rs's quiet browser: a paused clock ends a slow
+    // handshake over the relay's real socket).
+    #[tokio::test]
     async fn a_browser_through_the_relay_keeps_its_link_while_the_page_here_pairs() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-relay-stays", Arc::new(zerod::integrations::Commands::default())).await;
@@ -2160,10 +2162,13 @@ pub(crate) mod isolated {
         elsewhere.call(json!({"op": "list"})).await.expect("linked");
         let _local = paired(port).await;
         elsewhere.quiet = Duration::from_secs(10 * 60);
+        tokio::time::pause();
         let started = tokio::time::Instant::now();
         while let Ok(line) = tokio::time::timeout_at(started + Duration::from_secs(3 * 60), elsewhere.line()).await {
             assert!(line.is_some(), "the Mac closed the link {:?} after the page here paired", started.elapsed());
         }
+        tokio::time::resume();
+        elsewhere.quiet = Duration::from_secs(5);
         elsewhere.call(json!({"op": "list"})).await.expect("answered after three quiet minutes");
     }
 
