@@ -806,16 +806,21 @@ const titles = Object.fromEntries(
 
 // A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
 // device, listed in the pickers after the CLI's own. The same id again replaces it.
-function AddModel({
+// Also opened from a model selector's Add model row: for its agent (`agent`), the model added then picked (`added`).
+export function AddModel({
   added,
+  agent = "claude",
   finalFocus,
+  onAdded,
   onClose,
 }: {
   added: CustomModel[] | undefined;
+  agent?: Provider;
   finalFocus: RefObject<HTMLElement | null>;
+  onAdded?: (model: CustomModel) => void;
   onClose: () => void;
 }) {
-  const [cli, setCli] = useState<Provider>("claude");
+  const [cli, setCli] = useState<Provider>(agent);
   const [id, setId] = useState("");
   // The name follows the id (guessName) until the user types one.
   const [typed, setName] = useState<string | null>(null);
@@ -836,13 +841,14 @@ function AddModel({
       setError(null);
       try {
         await zero.setModels(list);
+        onAdded?.(model);
         onClose();
       } catch (failure) {
         setError(`Zero couldn't add it: ${errorText(failure)}`);
         setBusy(false);
       }
     },
-    [cli, id, name, added, onClose]
+    [cli, id, name, added, onAdded, onClose]
   );
   const typeId = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => setId(e.target.value),

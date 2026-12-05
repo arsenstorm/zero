@@ -1,6 +1,8 @@
 import { Combobox } from "@base-ui/react/combobox";
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -14,6 +16,7 @@ import {
   needsKey,
   providerName,
 } from "../lib/models";
+import type { CustomModel } from "../lib/settings";
 import { asking, type SignIn, useZero } from "../lib/zero";
 import { Mark } from "./mark";
 import {
@@ -24,6 +27,11 @@ import {
 } from "./model-selector";
 import { Icon } from "./ui/icon";
 import { card, line, radio } from "./ui/look";
+
+// The Agents page's Add model step, loaded as Add model is picked.
+const AddModel = lazy(() =>
+  import("./sign-ins").then((m) => ({ default: m.AddModel }))
+);
 
 // ModelSelector's list, search and details pane, a chunk of its own: the button is on the first screen, the list isn't.
 export function Picker({
@@ -101,114 +109,159 @@ export function Picker({
     },
     [coarse, current.key, setOpen]
   );
+  // Add model: the list closes for the Agents page's step, and the model added is picked.
+  const [adding, setAdding] = useState<Row["provider"] | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const added = useZero((s) => s.settings?.models);
+  const closeAdd = useCallback(() => setAdding(null), []);
+  const pickAdded = useCallback(
+    (m: CustomModel) =>
+      pickRow({
+        key: `${m.cli}\t${m.id}`,
+        provider: m.cli,
+        id: m.id,
+        name: m.name,
+      }),
+    [pickRow]
+  );
   const choose = useCallback(
     (row: Row | null, details: Combobox.Root.ChangeEventDetails) => {
       if (!row || details.reason === "none") {
+        return;
+      }
+      if (row.add) {
+        setOpen(false);
+        setAdding(row.provider);
         return;
       }
       // On a phone, where nothing hovers, the details go to the model tapped.
       setShownKey(row.key);
       pickRow(row);
     },
-    [pickRow]
+    [pickRow, setOpen]
   );
 
   return (
-    <Combobox.Root
-      filter={matches}
-      inputValue={query}
-      isItemEqualToValue={sameRow}
-      items={groups}
-      itemToStringLabel={rowName}
-      onInputValueChange={type}
-      onItemHighlighted={highlight}
-      onOpenChange={openChange}
-      onValueChange={choose}
-      open={open}
-      value={current}
-    >
-      <Combobox.Trigger {...trigger}>{children}</Combobox.Trigger>
-      <Combobox.Portal>
-        <Combobox.Positioner
-          align="start"
-          className="z-50"
-          collisionPadding={8}
-          side="bottom"
-          sideOffset={6}
-        >
-          <Combobox.Popup
-            className={`${card} beside:max-h-(--available-height) stacked:w-[calc(100vw-16px)] stacked:flex-col flex max-h-none w-[560px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0`}
-            initialFocus={!coarse}
+    <>
+      <Combobox.Root
+        filter={matches}
+        inputValue={query}
+        isItemEqualToValue={sameRow}
+        items={groups}
+        itemToStringLabel={rowName}
+        onInputValueChange={type}
+        onItemHighlighted={highlight}
+        onOpenChange={openChange}
+        onValueChange={choose}
+        open={open}
+        value={current}
+      >
+        <Combobox.Trigger {...trigger} ref={opener}>
+          {children}
+        </Combobox.Trigger>
+        <Combobox.Portal>
+          <Combobox.Positioner
+            align="start"
+            className="z-50"
+            collisionPadding={8}
+            side="bottom"
+            sideOffset={6}
           >
-            <div className="stacked:w-auto stacked:flex-1 flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none">
-              <label className="border-menu-line text-menu-icon flex h-10 shrink-0 items-center gap-2 border-b px-3 pointer-coarse:h-12">
-                <Icon className="size-3.5" name="magnifier" />
-                <Combobox.Input
-                  aria-label="Search models"
-                  className="text-menu-text placeholder:text-faint min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
-                  placeholder="Search models"
-                />
-              </label>
-              <Combobox.Empty className="text-muted beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] flex h-[264px] items-center justify-center px-4 text-center text-[13px] empty:hidden">
-                No model matches
-              </Combobox.Empty>
-              <Combobox.List
-                className="beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden"
-                onPointerLeave={aim.leave}
-                onPointerMove={aim.move}
-              >
-                {(group: Group) => (
-                  <Combobox.Group
-                    className="[&+&]:mt-1.5"
-                    items={group.items}
-                    key={group.value}
-                  >
-                    <Combobox.GroupLabel className="text-muted flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium select-none">
-                      <Mark className="size-3" provider={group.provider} />
-                      {group.value}
-                    </Combobox.GroupLabel>
-                    <Combobox.Collection>
-                      {(row: Row) => (
-                        <Combobox.Item
-                          className="data-shown:bg-menu-hover data-shown:text-menu-hot relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
-                          data-shown={row.key === shown.key || undefined}
-                          disabled={!!off?.(row.provider)}
-                          key={row.key}
-                          title={off?.(row.provider) ?? row.name}
-                          value={row}
-                        >
-                          <span className="min-w-0 flex-1 truncate">
-                            {row.name}
-                          </span>
-                          {row.model?.provider ? (
-                            <span className="text-muted shrink-0 text-[12px]">
-                              {row.model.provider}
+            <Combobox.Popup
+              className={`${card} beside:max-h-(--available-height) stacked:w-[calc(100vw-16px)] stacked:flex-col flex max-h-none w-[560px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0`}
+              initialFocus={!coarse}
+            >
+              <div className="stacked:w-auto stacked:flex-1 flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none">
+                <label className="border-menu-line text-menu-icon flex h-10 shrink-0 items-center gap-2 border-b px-3 pointer-coarse:h-12">
+                  <Icon className="size-3.5" name="magnifier" />
+                  <Combobox.Input
+                    aria-label="Search models"
+                    className="text-menu-text placeholder:text-faint min-w-0 flex-1 bg-transparent text-base outline-none md:text-[13px] pointer-coarse:text-base"
+                    placeholder="Search models"
+                  />
+                </label>
+                <Combobox.Empty className="text-muted beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] flex h-[264px] items-center justify-center px-4 text-center text-[13px] empty:hidden">
+                  No model matches
+                </Combobox.Empty>
+                <Combobox.List
+                  className="beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[160px] h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden"
+                  onPointerLeave={aim.leave}
+                  onPointerMove={aim.move}
+                >
+                  {(group: Group) => (
+                    <Combobox.Group
+                      className="[&+&]:mt-1.5"
+                      items={group.items}
+                      key={group.value}
+                    >
+                      <Combobox.GroupLabel className="text-muted flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium select-none">
+                        <Mark className="size-3" provider={group.provider} />
+                        {group.value}
+                      </Combobox.GroupLabel>
+                      <Combobox.Collection>
+                        {(row: Row) => (
+                          <Combobox.Item
+                            className="data-shown:bg-menu-hover data-shown:text-menu-hot relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                            data-shown={row.key === shown.key || undefined}
+                            disabled={!!off?.(row.provider)}
+                            key={row.key}
+                            title={off?.(row.provider) ?? row.name}
+                            value={row}
+                          >
+                            {row.add ? (
+                              <Icon
+                                className="text-menu-icon size-3.5 shrink-0"
+                                name="plus"
+                              />
+                            ) : null}
+                            <span className="min-w-0 flex-1 truncate">
+                              {row.name}
                             </span>
-                          ) : null}
-                          <Combobox.ItemIndicator className="text-menu-icon ml-2 shrink-0">
-                            <Icon className="size-4" name="check" />
-                          </Combobox.ItemIndicator>
-                        </Combobox.Item>
-                      )}
-                    </Combobox.Collection>
-                  </Combobox.Group>
-                )}
-              </Combobox.List>
-            </div>
-            <Details
-              account={account}
-              advisor={advising}
-              current={current}
-              effort={effort}
-              pick={pickRow}
-              pickAdvisor={pickAdvisor}
-              ref={aim.pane}
-              row={shown}
-            />
-          </Combobox.Popup>
-        </Combobox.Positioner>
-      </Combobox.Portal>
-    </Combobox.Root>
+                            {row.model?.provider ? (
+                              <span className="text-muted shrink-0 text-[12px]">
+                                {row.model.provider}
+                              </span>
+                            ) : null}
+                            <Combobox.ItemIndicator className="text-menu-icon ml-2 shrink-0">
+                              <Icon className="size-4" name="check" />
+                            </Combobox.ItemIndicator>
+                          </Combobox.Item>
+                        )}
+                      </Combobox.Collection>
+                    </Combobox.Group>
+                  )}
+                </Combobox.List>
+              </div>
+              {shown.add ? (
+                <AddDetails ref={aim.pane} row={shown} />
+              ) : (
+                <Details
+                  account={account}
+                  advisor={advising}
+                  current={current}
+                  effort={effort}
+                  pick={pickRow}
+                  pickAdvisor={pickAdvisor}
+                  ref={aim.pane}
+                  row={shown}
+                />
+              )}
+            </Combobox.Popup>
+          </Combobox.Positioner>
+        </Combobox.Portal>
+      </Combobox.Root>
+      {adding ? (
+        <Suspense>
+          <AddModel
+            added={added}
+            agent={adding}
+            finalFocus={opener}
+            onAdded={pickAdded}
+            onClose={closeAdd}
+          />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
 
@@ -280,7 +333,7 @@ function Details({
   return (
     <section
       aria-label={`${row.name} details`}
-      className="beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0"
+      className={detailsPane}
       ref={ref}
     >
       <ModelAbout note={keyless ? NO_OPENCODE_KEY : undefined} row={row} />
@@ -312,6 +365,27 @@ function Details({
           signin={signin}
         />
       ) : null}
+    </section>
+  );
+}
+
+const detailsPane =
+  "beside:h-[368px] border-menu-line stacked:h-[min(440px,52svh)] stacked:flex-none stacked:border-t stacked:border-l-0 flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-l px-4 py-3.5 *:shrink-0";
+
+// Add model's details: what it does, in a model's place.
+function AddDetails({
+  row,
+  ref,
+}: {
+  row: Row;
+  ref: React.Ref<HTMLDivElement>;
+}) {
+  return (
+    <section aria-label="Add model details" className={detailsPane} ref={ref}>
+      <ModelAbout
+        note={`One ${providerName[row.provider] ?? row.provider} doesn't list yet, by its id. It's listed here from then on.`}
+        row={row}
+      />
     </section>
   );
 }

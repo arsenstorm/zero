@@ -37,6 +37,8 @@ function chipTail(
 }
 
 export interface Row {
+  // The group's last row: Add model, a model its agent doesn't list yet (the Agents page's step).
+  add?: boolean;
   id: string | null;
   key: string;
   model?: Model;
@@ -162,6 +164,16 @@ export function ModelSelector({
       name: modelName(provider, models(provider), model),
     };
     groups.find((g) => g.provider === provider)?.items.push(current);
+  }
+  // Last in each agent's list, after the model in use.
+  for (const g of groups) {
+    g.items.push({
+      key: key(g.provider, "\u0000add"),
+      provider: g.provider,
+      id: null,
+      name: "Add model",
+      add: true,
+    });
   }
 
   const [open, setOpen] = useState(false);
