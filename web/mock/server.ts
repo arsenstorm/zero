@@ -5035,6 +5035,12 @@ export const ops: Record<
     if (!s) {
       throw new Error("No such task");
     }
+    // A model or effort picked between turns comes with the message (zerod's ModelChoice).
+    const model = maybeTextOf(r, "model");
+    const effort = maybeTextOf(r, "effort");
+    if (model || effort) {
+      change(s, { type: "thread", thread: s.id, model, effort });
+    }
     post(s, textOf(r, "text"), textsOf(r, "images"), maybeTextOf(r, "item"));
     // The user's own message lets a task its browser stopped act again (browserControl resume).
     const drives = browserDriving.get(String(r.session));

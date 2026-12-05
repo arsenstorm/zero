@@ -552,6 +552,7 @@ function TaskPage() {
                 draft={draft}
                 failed={setQueueError}
                 id={id}
+                key={id}
                 limited={limited}
                 lost={lost}
                 macName={macName}
@@ -856,6 +857,14 @@ function placeholderFor(
 
 type ComposerProps = ComponentProps<typeof Composer>;
 
+// A model or effort picked between turns, as the Mac's: it waits here and goes with the next send (another agent's
+// first switched to), dropped if no message follows. `provider` is set only for another agent than the task's.
+interface Picked {
+  effort?: string | null;
+  model?: string | null;
+  provider?: Provider;
+}
+
 // The task's box: a terminal's task says it is there instead. Away, nothing goes to it; paused, a send asks first
 // (`confirm`) and goes by `send`; working, a message queues or steers. `limited`: the relay's daily limit, in its words.
 function TaskComposer({
@@ -895,6 +904,21 @@ function TaskComposer({
   send: NonNullable<ComposerProps["onSend"]>;
   failed: (text: string | null) => void;
 }) {
+  const [picked, setPicked] = useState<Picked>({});
+  const sendNow = useCallback(
+    async (text: string, images: string[], previews: string[]) => {
+      const { provider, model, effort } = picked;
+      if (provider && provider !== conversation?.provider) {
+        await zero.switchModel(id, provider, model ?? null, effort ?? null);
+      }
+      await zero.send(id, text, images, previews, undefined, {
+        model,
+        effort,
+      });
+      setPicked({});
+    },
+    [id, picked, conversation?.provider]
+  );
   if (conversation?.terminal) {
     return <InTerminal conversation={conversation} machine={macName} />;
   }
@@ -912,11 +936,7 @@ function TaskComposer({
           : undefined
       }
       onQueue={working && !paused ? queue : undefined}
-      onSend={
-        paused
-          ? send
-          : (text, images, previews) => zero.send(id, text, images, previews)
-      }
+      onSend={paused ? send : sendNow}
       onStop={working ? () => zero.interrupt(id) : undefined}
       placeholder={placeholderFor(conversation, {
         away,
@@ -941,6 +961,8 @@ function TaskComposer({
           conversation={conversation}
           failed={failed}
           next={busy ? next : undefined}
+          pick={setPicked}
+          picked={picked}
         />
       ) : null}
       {conversation || away ? null : (
@@ -963,26 +985,24 @@ function RunAs({
   busy,
   next,
   failed,
+  picked,
+  pick: setPicked,
 }: {
   conversation: TaskConversation;
   busy: boolean;
   next?: BoardRow["next"];
   failed: (problem: string | null) => void;
+  picked: Picked;
+  pick: (picked: Picked) => void;
 }) {
   const keptModel =
     next?.provider !== undefined ||
     next?.model !== undefined ||
-    next?.effort !== undefined ||
-    next?.advisor !== undefined;
-  // Another agent kept for the next turn: its model, not this one's.
-  const provider = next?.provider ?? c.provider;
-  const model =
-    next?.model ?? (next?.provider === undefined ? c.model : undefined);
-  const effort =
-    next?.effort ??
-    (next?.provider === undefined && next?.model === undefined
-      ? c.effort
-      : undefined);
+    next?.effort !== undefined;
+  // Mid-turn, what zerod keeps for the next turn; else what was picked here for the next send, else the task's own.
+  const { provider, model, effort } = keptModel
+    ? nextChoice(next, c)
+    : pickedChoice(picked, c);
   const permissions = next?.permissions ?? c.permissions ?? "auto";
   // Its own agent, and those of the take-over agents this machine can start (lib/agents.ts): none other, no other group.
   const ready = useZero((s) => s.status === "ready");
@@ -1017,15 +1037,25 @@ function RunAs({
     (a: string) => pick(zero.setAdvisor(task, a || null)),
     [pick, task]
   );
-  // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
+  // Mid-turn, to zerod at once (kept for the next turn); between turns, kept here for the next send. The effort
+  // alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
   const pickEffort = useCallback(
-    (e: string) => pick(zero.switchModel(task, provider, null, e)),
-    [pick, task, provider]
+    (e: string) =>
+      busy
+        ? pick(zero.switchModel(task, provider, null, e))
+        : setPicked({ ...picked, effort: e }),
+    [busy, pick, task, provider, picked, setPicked]
   );
   const pickModel = useCallback(
     (p: Provider, m: string | null, e?: string) =>
-      pick(zero.switchModel(task, p, m, e ?? null)),
-    [pick, task]
+      busy
+        ? pick(zero.switchModel(task, p, m, e ?? null))
+        : setPicked({
+            provider: p === c.provider ? undefined : p,
+            model: m,
+            effort: e ?? null,
+          }),
+    [busy, pick, task, c.provider, setPicked]
   );
   const pickPermissions = useCallback(
     (p: Permissions) => pick(zero.setPermissions(task, p)),
@@ -1045,7 +1075,7 @@ function RunAs({
         onAdvisor={pickAdvisor}
         onEffort={pickEffort}
         onModel={pickModel}
-        pending={keptModel}
+        pending={keptModel || next?.advisor !== undefined}
         provider={provider}
         providers={offered}
       />
@@ -1058,3 +1088,26 @@ function RunAs({
     </>
   );
 }
+
+type Choice = Pick<TaskConversation, "provider" | "model" | "effort">;
+
+// Kept for the next turn by zerod: another agent's model, not this one's.
+const nextChoice = (next: BoardRow["next"], c: TaskConversation): Choice => ({
+  provider: next?.provider ?? c.provider,
+  model: next?.model ?? (next?.provider === undefined ? c.model : undefined),
+  effort:
+    next?.effort ??
+    (next?.provider === undefined && next?.model === undefined
+      ? c.effort
+      : undefined),
+});
+
+// Picked here for the next send: a model picked brings its own effort (none for the model's default).
+const pickedChoice = (p: Picked, c: TaskConversation): Choice => {
+  const modelPicked = p.provider !== undefined || p.model !== undefined;
+  return {
+    provider: p.provider ?? c.provider,
+    model: modelPicked ? (p.model ?? undefined) : c.model,
+    effort: p.effort ?? (modelPicked ? undefined : c.effort),
+  };
+};

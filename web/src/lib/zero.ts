@@ -2613,7 +2613,9 @@ class Zero {
     text: string,
     images: string[] = [],
     previews: string[] = [],
-    id = `web-${crypto.randomUUID()}`
+    id = `web-${crypto.randomUUID()}`,
+    // A model or effort picked between turns, for this message on (zerod's ModelChoice).
+    choice: { model?: string | null; effort?: string | null } = {}
   ) {
     this.set({
       sending: [
@@ -2623,7 +2625,14 @@ class Zero {
     });
     this.remember(images, previews);
     try {
-      await this.call("send", { session, text, item: id, images });
+      await this.call("send", {
+        session,
+        text,
+        item: id,
+        images,
+        model: choice.model ?? undefined,
+        effort: choice.effort ?? undefined,
+      });
     } catch (error) {
       this.set({ sending: this.truth.sending.filter((s) => s.id !== id) });
       throw error;
