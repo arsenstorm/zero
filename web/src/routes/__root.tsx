@@ -129,7 +129,9 @@ function SidebarFrame({ title }: { title: string }) {
   return (
     <SideColumn label={title}>
       <SidebarHeader>
-        <h1 className="truncate text-[15px] font-semibold">{title}</h1>
+        <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
+          {title}
+        </h1>
       </SidebarHeader>
     </SideColumn>
   );

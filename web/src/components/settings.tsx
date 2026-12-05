@@ -328,7 +328,9 @@ export function SettingsSidebar() {
   return (
     <SideColumn label="Settings">
       <SidebarHeader>
-        <h1 className="truncate text-[15px] font-semibold">Settings</h1>
+        <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
+          Settings
+        </h1>
         {/* As the tasks' and the Inbox's sidebars: said here while the link to the machine is down. */}
         <LinkLine />
       </SidebarHeader>

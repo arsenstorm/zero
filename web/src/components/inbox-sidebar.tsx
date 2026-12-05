@@ -70,7 +70,9 @@ export function InboxSidebar() {
   return (
     <SideColumn label="Inbox">
       <SidebarHeader>
-        <h1 className="truncate text-[15px] font-semibold">Inbox</h1>
+        <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
+          Inbox
+        </h1>
         <LinkLine />
       </SidebarHeader>
       <SidebarGroup>

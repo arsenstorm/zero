@@ -330,7 +330,9 @@ export function Sidebar() {
           sample={nameBone}
         >
           {(shown) => (
-            <h1 className="truncate text-[15px] font-semibold">{shown}</h1>
+            <h1 className="truncate text-[15px] font-semibold md:text-[13px]">
+              {shown}
+            </h1>
           )}
         </Skeleton>
         {/* A phone has no rail: the workspace shown is picked here, the list's head. */}

@@ -785,15 +785,15 @@ export function Conversation({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         // Its top fades out at the very top: on a wider screen the task's bar lies over it (no band of its own), so the
-        // words fade under the bar over its 56 px; on a phone, under PhoneBar over 28 px. The scrollbar's room is kept on
+        // words fade under the bar over its 42 px; on a phone, under PhoneBar over 28 px. The scrollbar's room is kept on
         // both sides, so the column never moves as the page starts to scroll, and stays centred over the composer.
-        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none] md:[mask-image:linear-gradient(to_bottom,transparent_16px,black_64px)]"
+        className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_28px)] [overflow-anchor:none] md:[mask-image:linear-gradient(to_bottom,transparent_8px,black_50px)]"
         onScroll={scrolled}
         ref={scroller}
       >
         {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
         <div
-          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[132px]" : "pt-5 md:pt-[68px]"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
+          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[118px]" : "pt-5 md:pt-[54px]"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
           ref={page}
           style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
         >

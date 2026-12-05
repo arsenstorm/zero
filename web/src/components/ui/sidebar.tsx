@@ -261,7 +261,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "icons:invisible icons:h-2.5 flex h-14 shrink-0 items-center gap-2 px-5",
+        "icons:invisible icons:h-2.5 icons:py-0 flex h-14 shrink-0 items-center gap-2 px-5 md:h-[42px] md:pt-2 md:pb-1",
         className
       )}
       data-slot="sidebar-header"
