@@ -118,3 +118,23 @@ test("a close says its code and the relay's words", async () => {
   );
   expect(closedWords({ code: 1006, reason: "" })).toBe("It closed (1006)");
 });
+
+test("the last tab closed lets the link go: no link stays open with no tab to use it", () => {
+  const { made, make } = fakes();
+  const serve = linker(make);
+  const a = tab();
+  const b = tab();
+  serve(a.port);
+  serve(b.port);
+  a.send({ type: "open" });
+  made[0].up = true;
+  a.send({ type: "close" });
+  expect(made[0].dropped).toBe(false);
+  b.send({ type: "close" });
+  expect(made[0].dropped).toBe(true);
+  // A tab that comes after opens a new one.
+  const c = tab();
+  serve(c.port);
+  c.send({ type: "open" });
+  expect(made).toHaveLength(2);
+});

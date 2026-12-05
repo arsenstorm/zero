@@ -949,12 +949,19 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
     }
   };
   // A tab's port: it asks to open (the link, if it isn't up already), sends lines, and closes.
-  // ponytail: a tab closed without saying so keeps its port in `ports`; a few dead ports cost nothing.
+  // ponytail: a tab gone without saying so (a crash) keeps its port in `ports`, and with it the link, until the
+  // browser ends the worker; tabs say so on pagehide (remote.ts), so only a crash leaves one.
   return (port: MessagePort) => {
     ports.add(port);
     port.onmessage = ({ data: message }: MessageEvent<ToLink>) => {
       if (message.type === "close") {
         ports.delete(port);
+        // The last tab gone (closed, reloaded, updated): its link let go at once, not held on the relay for nobody.
+        if (!ports.size && link) {
+          const was = link;
+          link = null;
+          was.drop();
+        }
       } else if (message.type === "drop") {
         dropped();
       } else if (message.type === "ping") {

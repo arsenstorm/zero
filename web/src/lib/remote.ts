@@ -146,7 +146,11 @@ export class RemoteSocket {
   onclose: (() => void) | null = null;
   private port: MessagePort | null = null;
 
+  // A tab leaving (closed, reloaded, an update) tells the link at once, so the worker can let a link no tab uses go.
+  private readonly hide = () => this.close();
+
   constructor() {
+    addEventListener("pagehide", this.hide);
     linkPort().then(({ port }) => {
       this.port = port;
       // Closed while the worker was asked: let go of it at once.
@@ -225,6 +229,7 @@ export class RemoteSocket {
       return;
     }
     this.readyState = WebSocket.CLOSED;
+    removeEventListener("pagehide", this.hide);
     this.post({ type: "close" });
     this.port?.close();
     queueMicrotask(() => this.onclose?.());
