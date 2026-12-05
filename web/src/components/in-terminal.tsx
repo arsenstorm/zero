@@ -3,7 +3,6 @@ import { providerName } from "../lib/models";
 import { type Conversation, errorText, useZero, zero } from "../lib/zero";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { ghost } from "./ui/look";
 
 const APP_SUFFIX = /\.app$/u;
 
@@ -73,19 +72,27 @@ export function InTerminal({
       ),
     [conversation.id]
   );
+  const said =
+    failed ??
+    `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : onZero}. Exit it there to carry on here.`;
+  // As the Mac's bar: 56 px, 16 px each side, the words on one line (cut, all of them on hover) where it's wide.
   return (
-    <div className="bg-composer shadow-card flex min-h-14 items-center gap-2.5 rounded-[26px] py-2 pr-2.5 pl-4">
-      <Icon className="text-muted size-4 shrink-0" name="terminal" />
+    <div className="bg-composer shadow-card flex min-h-14 items-center gap-2.5 rounded-[26px] px-4 py-2">
+      <Icon className="text-muted size-[15px] shrink-0" name="terminal" />
       <p
-        className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}
+        className={`min-w-0 flex-1 text-[13px] md:truncate ${failed ? "text-red" : "text-muted"}`}
         role={failed ? "alert" : "status"}
+        title={said}
       >
-        {failed ??
-          `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : onZero}. Exit it there to carry on here.`}
+        {said}
       </p>
       {here(conversation) && (
-        <button className={ghost} onClick={back} type="button">
-          <Icon className="size-4" name="arrow-left" />
+        <button
+          className="text-muted hover:bg-hover active:bg-hover flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors duration-150 md:h-[26px] md:px-[9px]"
+          onClick={back}
+          type="button"
+        >
+          <Icon className="size-3" name="arrow-left" />
           Back to Zero
         </button>
       )}
