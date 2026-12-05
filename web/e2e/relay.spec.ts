@@ -260,26 +260,16 @@ test("through the relay, what is done on zerod's machine is off, and says why", 
     "Add or edit a server in Zero on the machine itself: its values aren't typed through the relay"
   );
 
-  await page.goto("/settings/accounts");
+  // A key, a Slack token and Claude's /login are typed through the relay as on the machine (zerod 484df4ae).
+  await page.goto("/agents");
   await page.getByRole("button", { name: "Add account" }).first().click();
-  await off(
-    page.getByRole("menuitem", { name: "Sign in with Claude" }),
-    "Sign in with Claude in Zero on the machine itself, or use a long-lived token"
-  );
-  await off(
-    page.getByRole("menuitem", { name: "Anthropic API key" }),
-    "Type a key in Zero on the machine itself: a key isn't sent through the relay"
-  );
   await expect(
-    page.getByRole("menuitem", { name: "Use a long-lived token…" })
-  ).not.toHaveAttribute("aria-disabled", "true");
+    page.getByRole("button", { name: "Use an API key" })
+  ).toBeEnabled();
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/slack");
-  await off(
-    page.getByRole("button", { name: "Connect" }),
-    "Paste a token in Zero on the machine itself: a token isn't sent through the relay"
-  );
+  await expect(page.getByRole("button", { name: "Connect" })).toBeEnabled();
 });
 
 // Scratchpads through the relay: nothing is off. A pad zerod's agent made opens, and a write by revision lands.

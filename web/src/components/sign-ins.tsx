@@ -13,7 +13,6 @@ import {
 } from "react";
 import { cameBack } from "../lib/came-back";
 import { capital, guessName } from "../lib/models";
-import { fenced } from "../lib/parity";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { useShape } from "../lib/shape";
@@ -92,10 +91,6 @@ type Way =
   // `tab`: ChatGPT's page's tab, opened on the click (a tab opened after zerod answers is a blocked pop-up).
   | { flow: Flow; tab?: Window | null }
   | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
-
-// Why a key can't be typed here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
-const relayedKey =
-  "Type a key in Zero on the machine itself: a key isn't sent through the relay";
 
 // Under its name: what kind of account it is, as the Mac says it.
 function detail(signin: SignIn) {
@@ -263,9 +258,7 @@ export function Accounts() {
 }
 
 // Add account: a sheet in two steps. A tile per agent, one picked, and under them the one or two ways its account is
-// added (its own sign-in, an API key); then that way's own form. A key is offered only in zerod's own page; elsewhere it
-// stays, off, and says why. Claude's sign-in is Claude Code's /login in zerod's own page and its year-long token
-// elsewhere: zerod runs /login only for its own machine's page.
+// added (its own sign-in, an API key); then that way's own form, the same through the relay as on the machine.
 // The card's corners: 16 px, a 6 px inset, so a panel's 10 px corners are concentric with it.
 const sheetTitle = "text-[15px] font-semibold text-balance";
 const sheetSays = "text-sm text-muted text-pretty";
@@ -334,13 +327,12 @@ function AddCard({
   finalFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const relayed = useZero((s) => fenced(s.relayed));
   const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(
     null
   );
   const [agent, setAgent] = useState<Provider>("claude");
   const other = second[agent];
-  const login = signInOf(relayed)[agent];
+  const login = signIn[agent];
   const pickOther = useCallback(() => {
     const way = second[agent];
     if (way) {
@@ -348,7 +340,7 @@ function AddCard({
     }
   }, [agent]);
   const pickLogin = useCallback(() => {
-    const way = signInOf(relayed)[agent];
+    const way = signIn[agent];
     if (way?.flow === "chatgpt") {
       setPicked({
         cli: agent,
@@ -357,8 +349,7 @@ function AddCard({
     } else if (way) {
       setPicked({ cli: agent, way });
     }
-  }, [agent, relayed]);
-  const typed = other?.flow === "key" && relayed;
+  }, [agent]);
   return (
     // A way's own form has its Cancel, which also ends a sign-in under way.
     <Sheet
@@ -399,9 +390,7 @@ function AddCard({
             {other ? (
               <button
                 className={login ? button : primary}
-                disabled={typed}
                 onClick={pickOther}
-                title={typed ? relayedKey : undefined}
                 type="button"
               >
                 {other.flow === "key" ? "Use an API key" : "Use a device code"}
@@ -419,12 +408,12 @@ function AddCard({
   );
 }
 
-// The ways an account is added, by agent: its own sign-in (Claude's /login only on zerod's own page), and a second
-// way: a key, or Codex's device code (for an account its browser sign-in can't reach).
-const signInOf = (relayed?: boolean): Partial<Record<Provider, Way>> => ({
-  claude: { flow: relayed ? "token" : "login" },
+// The ways an account is added, by agent: its own sign-in, and a second way: a key, or Codex's device code (for an
+// account its browser sign-in can't reach).
+const signIn: Partial<Record<Provider, Way>> = {
+  claude: { flow: "login" },
   codex: { flow: "chatgpt" },
-});
+};
 const second: Partial<Record<Provider, Way>> = {
   claude: { flow: "key", cli: "claude" },
   codex: { flow: "codex" },
@@ -1751,8 +1740,8 @@ function FlowButtons({
   );
 }
 
-// An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zerod takes it only on its own
-// machine, keeps it in a file only the user reads, and never shows it again.
+// An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zerod takes it on its own page and
+// through the relay alike (sealed end to end), keeps it in a file only the user reads, and never shows it again.
 function KeyForm({
   cli,
   provider: first,

@@ -22,7 +22,6 @@ import { session } from "../lib/account";
 import { keys, pressed } from "../lib/keys";
 import { openTab } from "../lib/links";
 import { allow, type Permission, turn, usePermission } from "../lib/notify";
-import { fenced } from "../lib/parity";
 import {
   archiveChoices,
   archiveOf,
@@ -1781,13 +1780,8 @@ export function LinearSettings() {
   );
 }
 
-// Why a token can't be pasted here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
-const relayedToken =
-  "Paste a token in Zero on the machine itself: a token isn't sent through the relay";
-
 export function SlackSettings() {
   const { integrations, error, retry } = useConnections();
-  const relayed = useZero((s) => fenced(s.relayed));
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(
     null
@@ -1800,13 +1794,7 @@ export function SlackSettings() {
     [disconnecting]
   );
   const connect = (
-    <button
-      className={primary}
-      disabled={relayed}
-      onClick={openConnect}
-      title={relayed ? relayedToken : undefined}
-      type="button"
-    >
+    <button className={primary} onClick={openConnect} type="button">
       Connect
     </button>
   );
@@ -1822,13 +1810,7 @@ export function SlackSettings() {
             listed.slack.length ? (
               <Section
                 accessory={
-                  <button
-                    className={ghost}
-                    disabled={relayed}
-                    onClick={openConnect}
-                    title={relayed ? relayedToken : undefined}
-                    type="button"
-                  >
+                  <button className={ghost} onClick={openConnect} type="button">
                     <Icon className="size-4" name="plus" />
                     Connect Slack
                   </button>
