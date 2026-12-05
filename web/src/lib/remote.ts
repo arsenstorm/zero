@@ -185,6 +185,11 @@ export class RemoteSocket {
         data: JSON.stringify({ event: "refused", error: message.refused }),
       });
     }
+    if (message.forgot) {
+      this.onmessage?.({
+        data: JSON.stringify({ event: "forgot", mac: message.forgot }),
+      });
+    }
     if (message.limited) {
       this.onmessage?.({
         data: JSON.stringify({ event: "limited", text: message.limited }),

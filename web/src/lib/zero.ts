@@ -387,6 +387,9 @@ interface State {
   failure?: string | null;
   followingSeen?: number;
   follows?: Record<string, Followed[]>;
+  // The Mac id of a machine that forgot this browser while another kept one took over (remote-link.ts forgotten): its
+  // row on the account page says so, with Join.
+  forgot?: string;
   integrations?: Integrations;
   // Later's items, once asked for: newest first, open before done, no artifacts.
   later?: LaterItem[];
@@ -1789,6 +1792,13 @@ class Zero {
     this.tryLater();
   }
 
+  /** The relay link let go for every tab, after another machine's pairing was put in use: each opens that one. */
+  dropLink() {
+    if (this.socket instanceof RemoteSocket) {
+      this.socket.drop();
+    }
+  }
+
   // Can't reach's Retry: at once. Its tries go on counting, so a Retry while still down keeps the page saying so (and
   // the composer off) rather than flickering back to Reconnecting.
   retryNow() {
@@ -1966,6 +1976,9 @@ class Zero {
         return;
       case "refused":
         return this.refused(message.error);
+      // Another kept machine's pairing in use now: the link closes after this and comes back on it.
+      case "forgot":
+        return this.set({ forgot: message.mac });
       case "board":
         return this.board(message.rows ?? []);
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
@@ -3348,6 +3361,7 @@ type Message =
     }
   | { event: "limited"; text?: string }
   | { event: "refused"; error?: string }
+  | { event: "forgot"; mac?: string }
   | { event: "board"; rows?: BoardRow[] }
   | { event: "uses"; tasks?: Record<string, Uses> }
   | { event: "left"; tasks?: Record<string, Left> }

@@ -10,6 +10,7 @@ import {
   newKey,
   type Pairing,
   privateKeyOf,
+  storeOf,
 } from "./remote-link";
 
 const COULDNT_KEEP_THE = /couldn't keep the key it joined with/u;
@@ -355,4 +356,81 @@ test("the relay's daily limit is read from its words; another 1008 is not a limi
   );
   expect(relayLimit("2 phones at once at most", now)).toBeNull();
   expect(relayLimit("Mac reconnected", now)).toBeNull();
+});
+
+// one-step 4: a pairing per machine. IndexedDB as a Map: its "relay" entry the pairing in use, as before; "relays" every
+// machine's, by its Mac id.
+const kv = (entries: Record<string, unknown> = {}) => {
+  const kept = new Map(Object.entries(entries));
+  return {
+    kept,
+    get: (key: string) => Promise.resolve(kept.get(key)),
+    write: (put: Record<string, unknown>, drop: string[] = []) => {
+      for (const [key, value] of Object.entries(put)) {
+        kept.set(key, value);
+      }
+      for (const key of drop) {
+        kept.delete(key);
+      }
+      return Promise.resolve();
+    },
+  };
+};
+const paired = (mac: string, more: Partial<Pairing> = {}): Pairing => ({
+  relay: "wss://relay.withzero.dev",
+  mac,
+  macKey: `key-${mac}`,
+  publicKey: `pub-${mac}`,
+  ...more,
+});
+const macs = (all: Pairing[]) => all.map((p) => p.mac).sort();
+
+test("a browser paired before several are kept still has its one: listed, in use, nothing rewritten", async () => {
+  const backing = kv({ relay: paired("a") });
+  const pairings = storeOf(backing);
+  expect(macs(await pairings.all())).toEqual(["a"]);
+  expect((await pairings.read())?.mac).toBe("a");
+  expect(backing.kept.has("relays")).toBe(false);
+});
+
+test("each machine joined is kept beside the others; the last in use; Use switches without dropping any", async () => {
+  const pairings = storeOf(kv({ relay: paired("a") }));
+  await pairings.put(paired("b"));
+  expect(macs(await pairings.all())).toEqual(["a", "b"]);
+  expect((await pairings.read())?.mac).toBe("b");
+  await pairings.use("a");
+  expect((await pairings.read())?.mac).toBe("a");
+  expect(macs(await pairings.all())).toEqual(["a", "b"]);
+  // A machine paired again replaces its own record only.
+  await pairings.put(paired("b", { publicKey: "pub-b-2" }));
+  const b = (await pairings.all()).find((p) => p.mac === "b");
+  expect(b?.publicKey).toBe("pub-b-2");
+  expect(macs(await pairings.all())).toEqual(["a", "b"]);
+  await expect(pairings.use("z")).rejects.toThrow();
+});
+
+test("a pairing waiting on its code is in use but not listed until zerod takes it; refused, the one before is back", async () => {
+  const pairings = storeOf(kv());
+  await pairings.put(paired("a"));
+  await pairings.put(paired("b", { code: "123456", previous: paired("a") }));
+  expect((await pairings.read())?.mac).toBe("b");
+  expect(macs(await pairings.all())).toEqual(["a"]);
+  await pairings.put(paired("b", { pairedBy: "123456" }));
+  const all = await pairings.all();
+  expect(macs(all)).toEqual(["a", "b"]);
+  expect(all.every((p) => !p.previous)).toBe(true);
+});
+
+test("removed, only the machine in use goes; the others stay kept, none in use", async () => {
+  const pairings = storeOf(kv());
+  await pairings.put(paired("a"));
+  await pairings.put(paired("b"));
+  await pairings.remove();
+  expect(await pairings.read()).toBeUndefined();
+  expect(macs(await pairings.all())).toEqual(["a"]);
+  // A code's pairing refused with none before it: removed, the kept ones untouched.
+  await pairings.use("a");
+  await pairings.put(paired("c", { code: "1" }));
+  await pairings.remove();
+  expect(macs(await pairings.all())).toEqual(["a"]);
 });

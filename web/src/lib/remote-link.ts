@@ -44,11 +44,12 @@ export type ToLink =
   | { type: "close" }
   | { type: "ping" }
   | { type: "drop" };
-// `limited`: the relay's own words, refusing this Mac's link for the rest of the day (relayLimit).
+// `limited`: the relay's own words, refusing this Mac's link for the rest of the day (relayLimit). `forgot`: the Mac
+// id of a machine that forgot this browser, another kept machine's pairing in use now (the link comes back on it).
 export type FromLink =
   | { type: "up" }
   | { type: "line"; text: string }
-  | { type: "down"; refused?: string; limited?: string }
+  | { type: "down"; refused?: string; limited?: string; forgot?: string }
   | { type: "pong"; paired: boolean };
 
 /** The relay's daily limit (apps/relay/relay.js `spent`, a close 1008 or a text frame): its words, and the next 00:00
@@ -105,13 +106,25 @@ export function committed<T>(
   });
 }
 
-async function run<T>(
-  mode: IDBTransactionMode,
-  act: (store: IDBObjectStore) => IDBRequest
-): Promise<T> {
+// One write: the entries put and the keys dropped, in one transaction.
+async function write(put: Record<string, unknown>, drop: string[] = []) {
   const open = await db();
-  const tx = open.transaction("keys", mode);
-  return committed<T>(tx, act(tx.objectStore("keys"))).finally(() =>
+  const tx = open.transaction("keys", "readwrite");
+  const keys = tx.objectStore("keys");
+  let last: IDBRequest | undefined;
+  for (const [key, value] of Object.entries(put)) {
+    last = keys.put(value, key);
+  }
+  for (const key of drop) {
+    last = keys.delete(key);
+  }
+  return committed<void>(tx, must(last, "A write")).finally(() => open.close());
+}
+
+async function get(key: string): Promise<unknown> {
+  const open = await db();
+  const tx = open.transaction("keys", "readonly");
+  return committed<unknown>(tx, tx.objectStore("keys").get(key)).finally(() =>
     open.close()
   );
 }
@@ -128,20 +141,75 @@ export const moved = (kept: Pairing | undefined): Pairing | undefined =>
     ...(kept.previous && { previous: moved(kept.previous) }),
   };
 
-export const pairing = {
-  // `read` says why a read failed; `get` takes that as none.
-  read: () =>
-    run<Pairing | undefined>("readonly", (store) => store.get(STORE)).then(
-      moved
-    ),
-  get: () => pairing.read().catch(() => undefined),
-  put: (value: Pairing) =>
-    run<void>("readwrite", (store) => store.put(value, STORE)),
-  remove: () =>
-    run<void>("readwrite", (store) => store.delete(STORE)).catch(
-      () => undefined
-    ),
-};
+// Every machine's pairing, by its Mac id, beside the one in use (STORE).
+const MANY = "relays";
+
+interface Kv {
+  get: (key: string) => Promise<unknown>;
+  write: (put: Record<string, unknown>, drop?: string[]) => Promise<void>;
+}
+
+/** The pairings: `read` the one in use (the link's), `all` one per machine. A pairing waiting on its code is in use but
+ *  not listed until zerod takes it. A browser paired before there were several has its one listed as it is, nothing
+ *  rewritten. */
+export function storeOf(kv: Kv) {
+  // ponytail: read, then written in another transaction; two tabs joining two machines in the same instant can drop
+  // one's record (it joins again). One transaction for both when that is seen.
+  const many = async () =>
+    ((await kv.get(MANY)) as Record<string, Pairing> | undefined) ?? {};
+  const read = async () => moved((await kv.get(STORE)) as Pairing | undefined);
+  const all = async () => {
+    const [now, kept] = await Promise.all([read(), many()]);
+    const listed = { ...kept };
+    if (now && !now.code) {
+      listed[now.mac] = now;
+    }
+    return Object.values(listed).map((p) => must(moved(p), "A pairing"));
+  };
+  const store = {
+    // `read` says why a read failed; `get` takes that as none.
+    read,
+    get: () => read().catch(() => undefined),
+    all,
+    /** In use, and kept as its machine's once it has no code (without the one it replaced). */
+    put: async (value: Pairing) =>
+      kv.write(
+        value.code
+          ? { [STORE]: value }
+          : {
+              [STORE]: value,
+              [MANY]: Object.fromEntries(
+                [...(await all()), value].map((p) => [
+                  p.mac,
+                  { ...p, previous: undefined },
+                ])
+              ),
+            }
+      ),
+    /** Another kept machine's pairing in use; the link reads it on its next open. */
+    use: async (mac: string) => {
+      const kept = (await all()).find((p) => p.mac === mac);
+      await kv.write({ [STORE]: must(kept, "That machine's pairing") });
+    },
+    /** The pairing in use gone, with its machine's record if it is this one; the other machines' stay. Never fails. */
+    remove: async () => {
+      const [now, kept] = await Promise.all([read(), many()]).catch(
+        () => [undefined, {}] as const
+      );
+      const mine = !!now && kept[now.mac]?.publicKey === now.publicKey;
+      const left = { ...kept };
+      if (now && mine) {
+        delete left[now.mac];
+      }
+      await kv
+        .write(mine ? { [MANY]: left } : {}, [STORE])
+        .catch(() => undefined);
+    },
+  };
+  return store;
+}
+
+export const pairing = storeOf({ get, write });
 
 /**
  * The X25519 private key, wrapped (pkcs8, AES-GCM) under a non-extractable AES-GCM key: only in a browser that loses
@@ -243,13 +311,9 @@ export const CANT_KEEP =
 
 // The probes' throwaway entries, beside the pairing.
 const scratch = (name: string) => ({
-  put: (value: Pairing) =>
-    run<void>("readwrite", (store) => store.put(value, name)),
-  read: () => run<Pairing | undefined>("readonly", (store) => store.get(name)),
-  remove: () =>
-    run<void>("readwrite", (store) => store.delete(name)).catch(
-      () => undefined
-    ),
+  put: (value: Pairing) => write({ [name]: value }),
+  read: () => get(name) as Promise<Pairing | undefined>,
+  remove: () => write({}, [name]).catch(() => undefined),
 });
 type Scratch = Pick<typeof pairing, "put" | "read" | "remove">;
 
@@ -703,19 +767,21 @@ class Link {
   }
 
   // Forgotten by zerod's word: ended at once (its close, just after, says nothing more), then this browser's
-  // pairing goes (if still this one), and every tab is told why.
+  // pairing with that machine goes (if still this one). Another machine kept: in use now, the tabs come back on it,
+  // told which forgot. None: every tab told why.
   private forgotten(kept: Pairing) {
     if (this.ended) {
       return;
     }
     this.ended = true;
     this.socket?.close();
-    pairing
-      .get()
-      .then((now) =>
-        now?.publicKey === kept.publicKey ? pairing.remove() : undefined
+    nextAfter(kept).then((next) =>
+      this.tell(
+        next
+          ? { type: "down", forgot: kept.mac }
+          : { type: "down", refused: FORGOTTEN }
       )
-      .finally(() => this.tell({ type: "down", refused: FORGOTTEN }));
+    );
   }
 
   // Refused by the relay for the day: every tab told its words; the pairing holds.
@@ -744,6 +810,25 @@ class Link {
     } else {
       told();
     }
+  }
+}
+
+// A forgotten pairing gone (if still the one in use), then the next machine kept put in use: whether there was one.
+async function nextAfter(kept: Pairing): Promise<boolean> {
+  try {
+    const now = await pairing.get();
+    // Gone already, or another in use (a tab switched): nothing to drop here.
+    if (now?.publicKey !== kept.publicKey) {
+      return !!now;
+    }
+    await pairing.remove();
+    const [next] = await pairing.all();
+    if (next) {
+      await pairing.use(next.mac);
+    }
+    return !!next;
+  } catch {
+    return false;
   }
 }
 
