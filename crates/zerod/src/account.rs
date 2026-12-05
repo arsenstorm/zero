@@ -170,7 +170,8 @@ pub async fn op(
         // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
         "accountKept" => {
             let mac = zerod.integrations.tunnel.keys().map(|keys| keys.mac);
-            Ok(json!({"mac": mac, "email": kept_account(home), "secretKey": kept_secret_key(home).is_some()}))
+            let name = crate::tunnel::mac_name();
+            Ok(json!({"mac": mac, "name": name, "email": kept_account(home), "secretKey": kept_secret_key(home).is_some()}))
         }
         "accountStatement" => {
             let (origin, email, challenge) = (origin(asked)?, email(asked)?, hex64(asked, "challenge")?);

@@ -3098,11 +3098,21 @@ pub(crate) mod isolated {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-account-kept", Arc::new(zerod::integrations::Commands::default())).await;
         let mut local = paired(port).await;
+        // The machine's name too, for the account's Machines row (the page drew 'This machine' for want of it).
+        let named = |mut answer: Value| {
+            assert!(answer["name"].as_str().is_some_and(|n| !n.is_empty()), "the machine's name: {answer}");
+            answer.as_object_mut().unwrap().remove("name");
+            answer
+        };
         let kept = local.call("accountKept", json!({})).await;
-        assert_eq!(kept["result"], json!({"mac": null, "email": null, "secretKey": false}), "no relay, nothing kept: {kept}");
+        assert_eq!(
+            named(kept["result"].clone()),
+            json!({"mac": null, "email": null, "secretKey": false}),
+            "no relay, nothing kept: {kept}"
+        );
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut away = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
-        assert_eq!(away.call(json!({"op": "accountKept"})).await.unwrap(), json!({"mac": mac, "email": null, "secretKey": false}));
+        assert_eq!(named(away.call(json!({"op": "accountKept"})).await.unwrap()), json!({"mac": mac, "email": null, "secretKey": false}));
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
         let admit_key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
         let admit = zerod::images::base64(admit_key.verifying_key().as_bytes());
@@ -3113,7 +3123,7 @@ pub(crate) mod isolated {
         let here = local.call("accountKept", json!({})).await["result"].clone();
         let there = away.call(json!({"op": "accountKept"})).await.unwrap();
         for answer in [here, there] {
-            assert_eq!(answer, json!({"mac": mac, "email": "user@example.com", "secretKey": true}));
+            assert_eq!(named(answer.clone()), json!({"mac": mac, "email": "user@example.com", "secretKey": true}));
             assert!(!answer.to_string().contains(&admit) && !answer.to_string().contains(&endorsement), "{answer}");
         }
         let socket = zerod.daemon.home().join("zerod.sock");
