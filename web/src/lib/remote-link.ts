@@ -878,7 +878,7 @@ const unanswered = (port: MessagePort, text: string) => {
   if (id !== undefined) {
     port.postMessage({
       type: "line",
-      text: JSON.stringify({ id, error: NOT_UP }),
+      text: JSON.stringify({ id, ok: false, error: NOT_UP }),
     } satisfies FromLink);
   }
 };

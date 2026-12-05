@@ -79,7 +79,7 @@ test("a request while no link is up is answered with an error, never dropped", (
     .filter((m) => m.type === "line")
     .map((m) => JSON.parse((m as { text: string }).text));
   expect(answers).toEqual([
-    { id: 7, error: "Not connected to Zero" },
-    { id: 8, error: "Not connected to Zero" },
+    { id: 7, ok: false, error: "Not connected to Zero" },
+    { id: 8, ok: false, error: "Not connected to Zero" },
   ]);
 });
