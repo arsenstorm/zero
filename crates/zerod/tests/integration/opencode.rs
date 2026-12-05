@@ -164,6 +164,7 @@ fn an_opencode_task_starts_only_with_an_opencode_key() {
         plan: None,
         variable: Some("OPENCODE_API_KEY".into()),
         pending: false,
+        at_limit: None,
     };
     let check = zerod::seatbelt::opencode_key_check;
     assert_eq!(check(None), Err(zerod::seatbelt::NO_OPENCODE_KEY.to_string()));

@@ -12,6 +12,25 @@ fn clock(at: i64) -> String {
     shown.unwrap_or_else(|| crate::ask::Time(at).iso())
 }
 
+/// What a task's conversation says when it is carried on as another account, a notice that is no error: which
+/// account it is on now (its plan, when one is known), and why it left the one before.
+fn switched(old: Option<&crate::signins::SignIn>, next: &crate::signins::SignIn, why: &str) -> String {
+    let plan = next.plan.as_deref().filter(|plan| !plan.is_empty()).map(|plan| format!(" ({plan})")).unwrap_or_default();
+    format!("Switched to {}{plan}: {} {why}.", next.label, old.map_or("its account", |old| old.label.as_str()))
+}
+
+/// That notice, as the change that puts it in `conversation`.
+fn notice(conversation: &Conversation, text: String) -> Change {
+    let item = crate::model::Item {
+        at: None,
+        id: format!("account-{}", conversation.seq),
+        turn: None,
+        kind: ItemKind::Notice { text, error: false },
+        status: crate::model::ItemStatus::Done,
+    };
+    Change::Item { item }
+}
+
 impl Daemon {
     /// Each provider's limits as its CLI last reported them, from the session that heard last.
     pub fn usage(&self) -> Vec<(Provider, crate::model::Usage)> {
@@ -43,7 +62,14 @@ impl Daemon {
             self.signins.limit_said(signin, now(), conversation.model.as_deref());
         }
         let model = conversation.model.as_deref();
-        let Some(next) = self.signins.choose_for(conversation.provider, now(), conversation.signin.as_deref(), model) else { return false };
+        // Carried on only to an account the user would have used so (signins.rs at_limit); a task on no account of
+        // Zero's (its CLI's own) has none it leaves.
+        let leaving = conversation.signin.as_deref();
+        let next = match leaving {
+            Some(leaving) => self.signins.switch_to(conversation.provider, now(), leaving, model),
+            None => self.signins.choose_for(conversation.provider, now(), None, model).filter(|next| self.signins.at_limit(next)),
+        };
+        let Some(next) = next else { return false };
         self.switching.lock().unwrap().insert(conversation.id.clone());
         let carry_on = match answered {
             Some(answer) if crate::board::ending(answer).is_some_and(|e| e != "working") => None,
@@ -54,19 +80,13 @@ impl Daemon {
                 "Your account reached its usage limit, so Zero carries this task on as another account: carry on with what you were doing.",
             ),
         };
-        // Said in the task's own conversation, as a notice that is no error: which account it is on now, which one
-        // reached its limit, and when that resets by the user's clock (what is known of each).
-        let old = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        // Said in the task's own conversation: when the old account's limit resets, by the user's clock, if known.
+        let old = leaving.and_then(|id| self.signins.get(id));
         let resets = (conversation.usage.as_ref().and_then(|u| u.resets_at))
             .or_else(|| old.as_ref().and_then(|old| self.signins.usage(&old.id)).and_then(|u| u.resets_at))
             .filter(|at| *at > now());
-        let switched = format!(
-            "Switched to {}{}: {} reached its usage limit{}.",
-            next.label,
-            next.plan.as_deref().filter(|plan| !plan.is_empty()).map(|plan| format!(" ({plan})")).unwrap_or_default(),
-            old.map_or("its account".into(), |old| old.label),
-            resets.map(|at| format!(", resets {}", clock(at))).unwrap_or_default(),
-        );
+        let why = format!("reached its usage limit{}", resets.map(|at| format!(", resets {}", clock(at))).unwrap_or_default());
+        let switched = switched(old.as_ref(), &next, &why);
         let (me, id) = (self.me.clone(), conversation.id.clone());
         tokio::spawn(async move {
             let Some(daemon) = me.upgrade() else { return };
@@ -80,15 +100,7 @@ impl Daemon {
                 // ponytail: a thread that can't be copied resumes as a new one there (Codex says no record).
                 let snapshot = session.snapshot();
                 let _ = daemon.carry_thread(&snapshot, &next, snapshot.permissions);
-                session.change(Change::Item {
-                    item: crate::model::Item {
-                        at: None,
-                        id: format!("account-{}", snapshot.seq),
-                        turn: None,
-                        kind: ItemKind::Notice { text: switched, error: false },
-                        status: crate::model::ItemStatus::Done,
-                    },
-                });
+                session.change(notice(&snapshot, switched));
                 session.change(Change::Usage { usage: crate::model::Usage::default() });
                 session.change(Change::SignedIn { signin: Some(next.id) });
                 session.change(Change::Status { status: Status::Offline, turn: None, error: None });
@@ -109,18 +121,21 @@ impl Daemon {
         }
         let (Some(failure), Some(signin)) = (conversation.failure.as_ref(), conversation.signin.as_deref()) else { return false };
         let model = conversation.model.as_deref();
-        let why = if failure.kind == crate::model::FailureKind::SignIn {
+        let (why, said) = if failure.kind == crate::model::FailureKind::SignIn {
             self.signins.signed_out(signin);
-            "Your account is signed out, so Zero carries this task on as another account: carry on with what you were doing.".to_string()
+            let why = "Your account is signed out, so Zero carries this task on as another account: carry on with what you were doing.";
+            (why.to_string(), "is signed out".to_string())
         } else if let Some(model) = model.filter(|_| crate::signins::refuses_model(&failure.message)) {
             self.signins.refuse(signin, model);
-            format!(
+            let why = format!(
                 "Your account can't use {model}, so Zero carries this task on as another account that can: carry on with what you were doing."
-            )
+            );
+            (why, format!("can't use {model}"))
         } else {
             return false;
         };
-        let Some(next) = self.signins.choose_for(conversation.provider, now(), Some(signin), model) else { return false };
+        let Some(next) = self.signins.switch_to(conversation.provider, now(), signin, model) else { return false };
+        let switched = switched(self.signins.get(signin).as_ref(), &next, &said);
         self.switching.lock().unwrap().insert(conversation.id.clone());
         let (me, id) = (self.me.clone(), conversation.id.clone());
         tokio::spawn(async move {
@@ -133,6 +148,7 @@ impl Daemon {
                 }
                 let snapshot = session.snapshot();
                 let _ = daemon.carry_thread(&snapshot, &next, snapshot.permissions);
+                session.change(notice(&snapshot, switched));
                 session.change(Change::Usage { usage: crate::model::Usage::default() });
                 session.change(Change::SignedIn { signin: Some(next.id) });
                 session.change(Change::Status { status: Status::Offline, turn: None, error: None });

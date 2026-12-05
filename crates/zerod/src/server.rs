@@ -385,6 +385,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "desktopStop",
     "saveSignIn",
     "renameSignIn",
+    "signInAtLimit",
     "codexSignIn",
     "codexSignInCallback",
     "claudeSignIn",
@@ -801,6 +802,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "signIns"
         | "saveSignIn"
         | "renameSignIn"
+        | "signInAtLimit"
         | "codexSignIn"
         | "codexSignInCallback"
         | "claudeSignIn"

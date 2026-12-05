@@ -248,6 +248,7 @@ async fn a_browser_over_the_relay_is_served_as_the_page_on_the_machine_is() {
             plan: None,
             variable: None,
             pending: true,
+            at_limit: None,
         })
         .unwrap();
     let code = browser.call(json!({"op": "signInCode", "signin": {"id": login.id, "code": "good-code"}})).await;

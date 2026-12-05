@@ -46,6 +46,17 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             let _ = zerod.notices.send("signins");
             Ok(json!(renamed))
         }
+        // Whether tasks are carried on as an account when another can't go on (signins.rs at_limit): {id, use}; `use`
+        // left out or null is as its kind is by itself.
+        "signInAtLimit" => {
+            let given = request.signin.as_ref().ok_or("Which sign-in?")?;
+            let id = given["id"].as_str().ok_or("Which sign-in?")?;
+            let set = daemon.signins.set_at_limit(id, given["use"].as_bool())?;
+            let _ = zerod.notices.send("signins");
+            // A task waiting at its limit for an account to go to has one now.
+            daemon.carry_on_limited();
+            Ok(json!(set))
+        }
         // A Codex account signed in by Codex itself, in a home of its own: its page back now, the rest in the background.
         "codexSignIn" => codex_sign_in(zerod, request.signin.as_ref()).await,
         // The address OpenAI sent a browser elsewhere back to (localhost:1455, this Mac's), given to the Codex sign-in
@@ -236,6 +247,9 @@ fn list(daemon: &Daemon) -> Value {
     let last_turn: serde_json::Map<String, Value> =
         list.iter().filter_map(|s| last.get(&s.id).map(|at| (s.id.clone(), json!(at)))).collect();
     let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures(), "found": clis_found()});
+    // Which accounts a task is carried on to when another can't go on: each one's, as it stands (set or by its kind).
+    let at_limit: serde_json::Map<String, Value> = list.iter().map(|s| (s.id.clone(), json!(daemon.signins.at_limit(s)))).collect();
+    listed["atLimit"] = json!(at_limit);
     if crate::seatbelt::on() {
         listed["keychainOpen"] = keychain_open(daemon, &list);
     }
@@ -292,6 +306,7 @@ async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, St
         plan: None,
         variable: None,
         pending: true,
+        at_limit: None,
     })?;
     let home = signins.folder(Provider::Codex, &signin.id)?;
     let (child, input, output) = codex_in(&home, true).inspect_err(|_| {
@@ -442,6 +457,7 @@ fn pending(zerod: &Zerod, cli: Provider, kind: crate::signins::Kind, label: &str
         plan: None,
         variable: None,
         pending: true,
+        at_limit: None,
     })?;
     let _ = zerod.notices.send("signins");
     Ok(signin)
@@ -625,6 +641,7 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>, label: String) -
         plan: None,
         variable: None,
         pending: true,
+        at_limit: None,
     })?;
     let env = signins.environment(&SignIn { pending: false, ..signin.clone() })?;
     let (page, opened) = tokio::sync::oneshot::channel();

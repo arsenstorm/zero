@@ -12,7 +12,7 @@ fn secrets() -> Secrets {
 }
 
 fn signin(cli: Provider, kind: Kind, label: &str) -> SignIn {
-    SignIn { id: String::new(), cli, kind, label: label.into(), plan: None, variable: None, pending: false }
+    SignIn { id: String::new(), cli, kind, label: label.into(), plan: None, variable: None, pending: false, at_limit: None }
 }
 
 /// A sign-in's id names its folders (<home>/codex-homes/<id>, claude-homes/<id>), which delete removes: only zerod's own
@@ -624,6 +624,51 @@ fn a_tasks_report_of_its_accounts_usage_is_its_models() {
     assert_eq!((heard.windows[0].used, heard.windows[0].resets_at), (1.0, Some(NOW + 3_600)));
     // Its model not known: the account's, as before.
     assert_eq!(zerod::model::Usage::heard_on(&refused, None), refused);
+}
+
+/// Which account a task is carried on to when another reaches its limit (`switch_to`): only one the user would have
+/// it use so. Unset, that is a personal subscription (a plan that is no team's, or none known) and never a Team,
+/// Business or Enterprise plan nor an API key, billed apart; set, it is as the user set it, and a save of the account
+/// by a page keeps it. Listed for the page (`at_limit`).
+#[test]
+fn an_account_is_carried_on_to_at_a_limit_only_if_it_is_one_to_use_so() {
+    let home = temp_dir("signins-at-limit");
+    let store = SignIns::open(&home);
+    let account = |kind: Kind, label: &str, plan: Option<&str>| {
+        store.save(SignIn { plan: plan.map(String::from), ..signin(Provider::Claude, kind, label) }).unwrap()
+    };
+    let own = account(Kind::ClaudeHome, "me", Some("max"));
+    let team = account(Kind::ClaudeHome, "team", Some("Team"));
+    let enterprise = account(Kind::ClaudeHome, "enterprise", Some("claude_enterprise"));
+    let business = account(Kind::ClaudeHome, "business", Some("business"));
+    let key = account(Kind::ApiKey, "key", None);
+    let token = account(Kind::Token, "token", None);
+    let pro = account(Kind::ClaudeHome, "pro", Some("pro"));
+    let used = |s: &SignIn| store.at_limit(&store.get(&s.id).unwrap());
+    assert_eq!([&own, &team, &enterprise, &business, &key, &token, &pro].map(used), [true, false, false, false, false, true, true]);
+
+    // Leaving `own` at its limit: the personal ones, in the usual order (the first here, all unused); never the rest.
+    let to = |leaving: &SignIn| store.switch_to(Provider::Claude, NOW, &leaving.id, None).map(|s| s.label);
+    assert_eq!(to(&own).as_deref(), Some("token"));
+    store.delete(&token.id).unwrap();
+    assert_eq!(to(&own).as_deref(), Some("pro"));
+    store.delete(&pro.id).unwrap();
+    assert_eq!(to(&own), None, "a Team, a Business and an Enterprise plan and a key are left: none is used unasked");
+    // What starts a task is as before: any account, by the usual order.
+    assert!(store.choose(Provider::Claude, NOW, Some(&own.id)).is_some());
+
+    // The user's word either way, kept across a restart and through a page's save of the account.
+    store.set_at_limit(&key.id, Some(true)).unwrap();
+    assert_eq!(to(&own).as_deref(), Some("key"));
+    store.set_at_limit(&own.id, Some(false)).unwrap();
+    assert_eq!(to(&key), None, "its own turned off: a key at its limit goes nowhere");
+    let again = SignIns::open(&home);
+    assert_eq!((again.at_limit(&again.get(&key.id).unwrap()), again.at_limit(&again.get(&own.id).unwrap())), (true, false));
+    let resaved = again.save(SignIn { at_limit: None, label: "Key 2".into(), ..again.get(&key.id).unwrap() }).unwrap();
+    assert_eq!(resaved.at_limit, Some(true), "a save that says nothing of it keeps it");
+    again.set_at_limit(&key.id, None).unwrap();
+    assert!(!again.at_limit(&again.get(&key.id).unwrap()), "unset again: as its kind is by itself");
+    assert!(again.set_at_limit("no-such", Some(true)).is_err());
 }
 
 #[test]

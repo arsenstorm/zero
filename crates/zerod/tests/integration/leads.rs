@@ -484,6 +484,7 @@ async fn a_task_at_its_accounts_limit_carries_on_as_another_account() {
                 plan: None,
                 variable: None,
                 pending: false,
+                at_limit: None,
             })
             .unwrap()
     };
@@ -553,6 +554,7 @@ async fn a_task_whose_cli_only_says_it_hit_its_limit_carries_on_as_another_accou
                 plan: None,
                 variable: None,
                 pending: false,
+                at_limit: None,
             })
             .unwrap()
     };
@@ -585,6 +587,7 @@ async fn a_finished_turn_counts_for_its_account() {
             plan: None,
             variable: None,
             pending: false,
+            at_limit: None,
         })
         .unwrap();
     let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
@@ -630,6 +633,7 @@ async fn a_task_refused_its_model_carries_on_as_another_account() {
                 plan: None,
                 variable: None,
                 pending: false,
+                at_limit: None,
             })
             .unwrap()
     };
@@ -657,6 +661,7 @@ async fn a_task_refused_its_model_carries_on_as_another_account() {
     }
     let again = w.claude.lock().unwrap()[1].clone();
     assert!(again.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("can't use"));
+    assert_eq!(switched(&w, &lead), [("Switched to b@example.com: a@example.com can't use claude-mythos-5-2.".to_string(), false)]);
     // A new task on that model starts as the account that can.
     let next = w
         .daemon
@@ -688,6 +693,7 @@ async fn a_task_whose_account_is_signed_out_carries_on_as_another() {
                 plan: None,
                 variable: None,
                 pending: false,
+                at_limit: None,
             })
             .unwrap()
     };
@@ -702,6 +708,7 @@ async fn a_task_whose_account_is_signed_out_carries_on_as_another() {
     until(&w.daemon, &lead, |c| c.signin.as_deref() == Some(second.id.as_str())).await;
     let again = nth_runtime(&w, 1).await;
     assert!(again.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("signed out"));
+    assert_eq!(switched(&w, &lead), [("Switched to b@example.com: a@example.com is signed out.".to_string(), false)]);
     let next = w.daemon.start(Provider::Claude, "more", options()).unwrap();
     assert_eq!(w.daemon.get(&next).unwrap().signin.as_deref(), Some(second.id.as_str()), "not the signed-out one");
     // Signed in again: a read of its usage with its plan's figures says so.
@@ -709,6 +716,63 @@ async fn a_task_whose_account_is_signed_out_carries_on_as_another() {
     w.daemon.signins.replace_usage(&first.id, &zerod::model::Usage { windows: vec![week], ..Default::default() });
     let later = w.daemon.start(Provider::Claude, "later", options()).unwrap();
     assert_eq!(w.daemon.get(&later).unwrap().signin.as_deref(), Some(first.id.as_str()), "signed in again");
+}
+
+/// The notices a task's conversation has of a switch to another account: their words, and whether one is an error.
+fn switched(w: &World, task: &str) -> Vec<(String, bool)> {
+    (w.daemon.get(task).unwrap().items.iter())
+        .filter_map(|i| match &i.kind {
+            ItemKind::Notice { text, error } if text.starts_with("Switched to ") => Some((text.clone(), *error)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An account is carried on to at another's limit only if it is one to use so (signins.rs `at_limit`): with a Team
+/// account the only other one, the task stays on its own account and waits for its reset, as with none free; once the
+/// user allows that account, the next limit carries it there.
+#[tokio::test]
+async fn a_task_at_its_limit_is_carried_on_only_to_an_account_allowed_for_it() {
+    let w = world("signin-switch-allowed");
+    let dot = w.home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    w.daemon.signins.set_claude_dir(dot);
+    let account = |label: &str, plan: Option<&str>| {
+        w.daemon
+            .signins
+            .save(zerod::signins::SignIn {
+                id: String::new(),
+                cli: Provider::Claude,
+                kind: zerod::signins::Kind::ClaudeHome,
+                label: label.into(),
+                plan: plan.map(String::from),
+                variable: None,
+                pending: false,
+                at_limit: None,
+            })
+            .unwrap()
+    };
+    let (first, team) = (account("me@example.com", Some("max")), account("me@work.example", Some("team")));
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
+    assert_eq!(w.daemon.get(&lead).unwrap().signin.as_deref(), Some(first.id.as_str()));
+    let seen = lead_runtime(&w).await;
+    seen.said("user", 1).await;
+    let resets = zerod::now() + 3_600;
+    let limit = json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": resets,
+                       "unifiedWindows": {"five_hour": {"utilization": 1.0, "resetsAt": resets}}}});
+    seen.say(limit);
+    seen.say(json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "You've hit your limit"}));
+    until(&w.daemon, &lead, |c| c.failure.as_ref().is_some_and(|f| f.kind == zerod::model::FailureKind::Limit)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(w.daemon.get(&lead).unwrap().signin.as_deref(), Some(first.id.as_str()), "not carried on to the Team account");
+    assert!(switched(&w, &lead).is_empty());
+    assert_eq!(w.claude.lock().unwrap().len(), 1, "no agent started as another account");
+    // Allowed by the user: the task waiting at its limit is carried on to it.
+    w.daemon.signins.set_at_limit(&team.id, Some(true)).unwrap();
+    w.daemon.carry_on_limited();
+    until(&w.daemon, &lead, |c| c.signin.as_deref() == Some(team.id.as_str())).await;
+    assert_eq!(switched(&w, &lead).len(), 1, "{:?}", switched(&w, &lead));
+    assert!(switched(&w, &lead)[0].0.starts_with("Switched to me@work.example (team): me@example.com reached its usage limit"));
 }
 
 /// The nth Claude process started, once it has.
@@ -1053,6 +1117,7 @@ fn claude_account(w: &World, label: &str) -> zerod::signins::SignIn {
             plan: None,
             variable: None,
             pending: false,
+            at_limit: None,
         })
         .unwrap()
 }

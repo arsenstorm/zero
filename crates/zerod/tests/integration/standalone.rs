@@ -1384,6 +1384,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "accountKept",
         "accountKey",
         "renameSignIn",
+        "signInAtLimit",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
         assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");
@@ -3423,6 +3424,20 @@ pub(crate) mod isolated {
         let after = signins.get(&id).unwrap();
         assert_eq!(after, zerod::signins::SignIn { label: "Work key".into(), ..before });
         assert_eq!(signins.environment(&after).unwrap(), vec![("OPENCODE_API_KEY".to_string(), "sk-KEPT-value".to_string())]);
+
+        // Whether tasks are carried on to it when another account can't go on: listed for each account as it stands
+        // (a key isn't, by itself), set by the page, said to every page, and unset again with no `use`.
+        let listed = |answer: Value| answer["result"]["atLimit"][id.as_str()].clone();
+        assert_eq!(listed(local.call("signIns", json!({})).await), false, "an API key, by itself");
+        let set = local.call("signInAtLimit", json!({"signin": {"id": id, "use": true}})).await;
+        assert_eq!(set["result"]["atLimit"], true, "{set}");
+        assert!(!set.to_string().contains("KEPT"), "the value is never sent: {set}");
+        assert_eq!(told.try_recv().ok(), Some("signins"));
+        assert_eq!(listed(local.call("signIns", json!({})).await), true);
+        assert_eq!(local.call("signInAtLimit", json!({"signin": {"id": id}})).await["ok"], true);
+        assert_eq!(listed(local.call("signIns", json!({})).await), false, "unset: as its kind is by itself");
+        let none = local.call("signInAtLimit", json!({"signin": {"id": "no-such", "use": true}})).await;
+        assert!(none["error"].is_string(), "{none}");
     }
 
     /// `hello` tells a page from the start whether the standalone is on a relay and whether its connection is the loopback

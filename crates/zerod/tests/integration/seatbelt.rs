@@ -611,8 +611,16 @@ fn a_keychain_sign_in_is_named_and_refused_once_the_switch_is_on() {
     use zerod::model::Provider;
     use zerod::seatbelt::{keychain_check, keychain_open};
     use zerod::signins::{Kind, SignIn};
-    let signin =
-        |kind| SignIn { id: "a".into(), cli: Provider::Claude, kind, label: "a".into(), plan: None, variable: None, pending: false };
+    let signin = |kind| SignIn {
+        id: "a".into(),
+        cli: Provider::Claude,
+        kind,
+        label: "a".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
     for kind in [Kind::Token, Kind::ApiKey] {
         assert!(!keychain_open(Some(&signin(kind))));
         assert_eq!(keychain_check(Some(&signin(kind)), true), Ok(()));

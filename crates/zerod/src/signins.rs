@@ -64,6 +64,10 @@ pub struct SignIn {
     /// Still being signed in (a Codex account waiting on the browser): no one's default, and no task starts as it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pending: bool,
+    /// Whether a task is carried on as this account when another reaches its limit, is signed out or is refused a
+    /// model: the user's word (`set_at_limit`). Unset, as its kind is by itself (`SignIns::at_limit`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_limit: Option<bool>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -434,6 +438,8 @@ impl SignIns {
         }
         match kept.signins.iter_mut().find(|s| s.id == signin.id) {
             Some(old) => {
+                // The user's word on carrying tasks on to it is `set_at_limit`'s: a save that says none keeps it.
+                signin.at_limit = signin.at_limit.or(old.at_limit);
                 // A Claude account's folder of its own given up for a token (the user's own folder from now on): gone.
                 if old.kind == Kind::ClaudeHome && signin.kind != Kind::ClaudeHome {
                     let _ = std::fs::remove_dir_all(self.home.join("claude-homes").join(&signin.id));
@@ -608,8 +614,39 @@ impl SignIns {
         self.choose_for(cli, now, except, None)
     }
 
+    /// Whether a task is carried on as `signin` when another account can't go on: as the user set it; unset, a
+    /// personal subscription is and the rest aren't. A Team, Business or Enterprise plan is someone else's to pay for
+    /// and to read, and an API key is billed for each use: neither is taken up unasked.
+    pub fn at_limit(&self, signin: &SignIn) -> bool {
+        signin.at_limit.unwrap_or_else(|| {
+            let plan = signin.plan.as_deref().unwrap_or_default().to_lowercase();
+            signin.kind != Kind::ApiKey && !["team", "business", "enterprise"].iter().any(|shared| plan.contains(shared))
+        })
+    }
+
+    /// The user's word on `at_limit` for an account (none: as its kind is by itself).
+    pub fn set_at_limit(&self, id: &str, at_limit: Option<bool>) -> Result<SignIn, String> {
+        let mut kept = self.kept.lock().unwrap();
+        let signin = kept.signins.iter_mut().find(|s| s.id == id && !s.pending).ok_or("No such account")?;
+        signin.at_limit = at_limit;
+        let set = signin.clone();
+        self.persist(&kept)?;
+        Ok(set)
+    }
+
+    /// The account a task is carried on as when it leaves `leaving` (at its limit, signed out, refused its model):
+    /// `choose_for`, of those the user would have used so (`at_limit`). None: it stays, and waits.
+    pub fn switch_to(&self, cli: Provider, now: i64, leaving: &str, model: Option<&str>) -> Option<SignIn> {
+        self.choose_among(cli, now, Some(leaving), model, true)
+    }
+
     /// As `choose`, for a task on `model`: an account refused it, or found signed out, isn't one to choose.
     pub fn choose_for(&self, cli: Provider, now: i64, except: Option<&str>, model: Option<&str>) -> Option<SignIn> {
+        self.choose_among(cli, now, except, model, false)
+    }
+
+    /// `choose_for`; `carried`, only of the accounts a task is carried on to (`at_limit`).
+    fn choose_among(&self, cli: Provider, now: i64, except: Option<&str>, model: Option<&str>, carried: bool) -> Option<SignIn> {
         let kept = self.kept.lock().unwrap();
         let signed_out = self.signed_out.lock().unwrap().clone();
         let refused =
@@ -621,6 +658,7 @@ impl SignIns {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.cli == cli && !s.pending && except != Some(s.id.as_str()) && !refused(&s.id))
+            .filter(|(_, s)| !carried || self.at_limit(s))
             .filter_map(|(order, signin)| {
                 let usage = kept.usage.get(&signin.id);
                 let stopped = usage.is_some_and(|u| {
