@@ -574,3 +574,25 @@ test("a window keeps whole turns: the newest at the end, the oldest reading up, 
     "a2",
   ]);
 });
+
+test("the same error said twice at once is one callout", async () => {
+  const { blocks } = await import("./timeline");
+  const item = (id: string, kind: object) =>
+    ({ id, kind, status: "done" }) as never;
+  const error = (id: string, text: string) =>
+    item(id, { type: "notice", text, error: true });
+  const out = blocks(
+    [
+      item("1", { type: "user", text: "Go" }),
+      error("2", "Your workspace is out of credits."),
+      error("3", "Your workspace is out of credits."),
+      error("4", "Another failure."),
+    ],
+    false
+  );
+  const work = out.find((b) => b.type === "work");
+  expect(work?.type === "work" && work.items.map((i) => i.id)).toEqual([
+    "2",
+    "4",
+  ]);
+});

@@ -85,7 +85,7 @@ export function blocks(listed: Item[], working: boolean): Block[] {
       flush(at(item), false);
       start = undefined;
       out.push({ type: "step", item });
-    } else {
+    } else if (!repeated(work.at(-1), kind)) {
       work.push(item);
     }
   }
@@ -98,6 +98,14 @@ export function blocks(listed: Item[], working: boolean): Block[] {
 }
 
 const at = (item: Item) => item.at ?? undefined;
+
+// The same error said again at once (Codex sends a failed turn's error twice): one callout.
+const repeated = (last: Item | undefined, kind: Item["kind"]) =>
+  kind.type === "notice" &&
+  kind.error === true &&
+  last?.kind.type === "notice" &&
+  last.kind.error === true &&
+  last.kind.text === kind.text;
 
 // A held event as the message it went in; null when a later given message holds its words, or it joined the held
 // one before it (`joinable`: no work between them).
