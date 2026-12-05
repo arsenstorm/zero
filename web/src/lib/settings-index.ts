@@ -285,6 +285,13 @@ const settings = {
     "Agents sign commits with their own key, not yours.",
     ["github account", "verified"],
   ],
+  httpsPush: [
+    "/agents",
+    "Git",
+    "Push with the GitHub CLI's sign-in",
+    "Rather than SSH, which may wait on your own key.",
+    ["https", "push", "ssh", "gh"],
+  ],
   signingKey: [
     "/agents",
     "Git",

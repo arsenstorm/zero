@@ -82,6 +82,7 @@ export function GitSection({
           onChange={saveEnabled}
         />
       </Row>
+      <PushRow git={git} save={save} />
       {git.enabled ? (
         <Row
           detail={
@@ -123,6 +124,37 @@ export function GitSection({
         <Account kept={git.login} onClose={stopChoosing} use={use} />
       ) : null}
     </Section>
+  );
+}
+
+// As the Mac's GitHub › Agents: on its own, with or without agents' account; on and held while agents' own token
+// pushes over HTTPS itself.
+function PushRow({
+  git,
+  save,
+}: {
+  git: AgentGit;
+  save: (given: Partial<AgentGit>) => Promise<boolean>;
+}) {
+  const savePush = useCallback(
+    (httpsPush: boolean) => save({ httpsPush }),
+    [save]
+  );
+  return (
+    <Row
+      detail="Rather than SSH, which may wait on your own key."
+      title="Push with the GitHub CLI's sign-in"
+    >
+      <Switch
+        disabled={!!git.scopedToken}
+        label="Push with the GitHub CLI's sign-in"
+        on={!!(git.httpsPush || git.scopedToken)}
+        onChange={savePush}
+        title={
+          git.scopedToken ? "Agents' own token pushes over HTTPS" : undefined
+        }
+      />
+    </Row>
   );
 }
 

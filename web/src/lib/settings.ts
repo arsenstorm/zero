@@ -75,8 +75,12 @@ export interface ZeroSettings {
 export interface AgentGit {
   email: string;
   enabled: boolean;
+  // GitHub over HTTPS with the GitHub CLI's sign-in, not SSH (git.rs `httpsPush`); with or without agents' account.
+  httpsPush?: boolean;
   login: string;
   name: string;
+  // Agents' own GitHub token: it pushes over HTTPS itself (git.rs `scopedToken`).
+  scopedToken?: boolean;
   [kept: string]: unknown;
 }
 export const gitOf = (settings: ZeroSettings): AgentGit => ({
