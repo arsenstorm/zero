@@ -448,15 +448,10 @@ pub fn console_link(link: &str) -> Option<String> {
 /// A paired browser's own pairing, in the standalone (devices::OWN_OPS): `pairBrowser` a link for another browser (at
 /// Work, once, five minutes, as serve prints; no mesh code in it), `devices` the browsers and phones paired (their
 /// name, kind, level and state, nothing they told this Mac; `you` the asking one), `removeDevice` one of them.
-/// Adding one, or removing another, only in the standalone's page on this machine (`sealed`, the loopback bridge): one
-/// browser's session elsewhere adds no lasting device (the old lead, until joining by approval lands). The Macs
-/// linked there (macs_pairing) are listed and removed there alone, and renamed nowhere.
-pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, name: Option<&str>, sealed: bool) -> Result<Value, String> {
-    let shown = |d: &Device| sealed || d.kind != Kind::Mac;
-    let elsewhere = || Err("Add a device in Zero's page on its own machine".to_string());
+/// From wherever the browser connects: the page on the machine and the hosted console do the same. The Macs linked
+/// (macs_pairing) are listed and removed here too, and renamed nowhere.
+pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, name: Option<&str>) -> Result<Value, String> {
     match op {
-        "pairBrowser" | "pairExtension" if !sealed => elsewhere(),
-        "removeDevice" if !sealed && key != Some(own) => elsewhere(),
         "pairBrowser" => {
             let tunnel = &zerod.integrations.tunnel;
             let keys = tunnel.keys().ok_or("Zero isn't on a relay: start it with --relay to add a browser elsewhere")?;
@@ -488,7 +483,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
         }
         "devices" => {
             let devices = zerod.integrations.devices.list();
-            let rows = devices.iter().filter(|d| shown(d)).map(|d| {
+            let rows = devices.iter().map(|d| {
                 let mut row =
                     json!({"key": d.key, "name": d.name, "kind": d.kind, "level": d.level, "addedAt": d.added_at, "you": d.key == own});
                 for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
@@ -498,12 +493,8 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             });
             Ok(json!(rows.collect::<Vec<_>>()))
         }
-        // Itself from anywhere; another only in the standalone's page on this machine.
         "renameDevice" => {
             let key = key.ok_or("Which device?")?;
-            if !sealed && key != own {
-                return Err("Rename another device in Zero's page on its own machine".into());
-            }
             let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && d.kind != Kind::Mac);
             let device = device.as_mut().ok_or("Not a browser or phone paired with Zero")?;
             device.name = name.and_then(crate::devices::plain_name).ok_or("A device's name is plain text, up to 64 characters")?;
@@ -513,7 +504,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
         }
         _ => {
             let key = key.ok_or("Which device?")?;
-            let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && shown(d));
+            let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key);
             let gone = gone.ok_or("Not a browser or phone paired with Zero")?;
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
@@ -528,12 +519,12 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
     }
 }
 
-/// Another standalone linked as a Mac, from the standalone's page on this machine only (devices::MAC_LINK, sealed): as
+/// Another standalone linked as a Mac, from the standalone's page wherever it is open (devices::MAC_LINK): as
 /// Zero.app pairs two Macs (pairCode for a Mac, pairWith, pairConfirm beside the check code both pages show), each
 /// at Watch or Work, never Owner (the old lead, job 24); `tunnel` only the pairings waiting on the user.
-pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -> Result<Value, String> {
-    if !sealed || !crate::own::isolated() {
-        return Err("Link a Mac in Zero's page on its own machine".into());
+pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value) -> Result<Value, String> {
+    if !crate::own::isolated() {
+        return Err("Link a Mac in Zero's page".into());
     }
     let level = || match serde_json::from_value(args["level"].clone()).unwrap_or(Level::Work) {
         Level::Owner => Err("A Mac linked in Zero's page is at Watch or Work, never Owner".to_string()),
@@ -1170,7 +1161,6 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         addresses: hello.addresses.clone(),
         trusted: false,
         theirs: None,
-        joined: false,
         by_key: false,
         read_key: false,
     };
@@ -1306,7 +1296,9 @@ fn screen(line: &[u8], kind: Kind) -> Screened {
     if kind == Kind::Extension {
         return Screened::Zerod;
     }
-    if MAC_ONLY.contains(&op) {
+    // Not for the standalone's page: there a browser at Work does through the relay what it does on the machine (the
+    // user, 2026-12-04), and its grants say what that is.
+    if MAC_ONLY.contains(&op) && !(kind == Kind::Browser && crate::own::isolated()) {
         return Screened::Refused(json!({"id": request["id"], "ok": false, "error": format!("Only on the Mac: {op}")}));
     }
     // A browser's are the loopback bridge's (web.rs), answered here; the rest are zerod's, under its grants.
@@ -1789,7 +1781,6 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         addresses,
         trusted: false,
         theirs: None,
-        joined: false,
         by_key: false,
         read_key: false,
     };

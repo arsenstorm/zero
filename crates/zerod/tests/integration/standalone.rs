@@ -1033,13 +1033,12 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
         assert_eq!(grants(Kind::Mac, Level::Work, op), files, "{op} for a Mac");
         assert!(!grants(Kind::Mac, Level::Watch, op), "{op} for a Mac at watch");
     }
-    // Linking a Mac: the page on this machine alone (grants_on, sealed), never by the grant.
+    // Linking a Mac: a browser at Work, wherever its page is open (grants_on); never a lesser device, nor a Mac.
     for op in zerod::devices::MAC_LINK {
-        assert!(!grants(Kind::Browser, Level::Owner, op), "{op}");
-        assert_eq!(zerod::devices::grants_on(Kind::Browser, Level::Work, op, true), zerod::own::isolated(), "{op} sealed");
-        assert!(!zerod::devices::grants_on(Kind::Browser, Level::Owner, op, false), "{op} through the relay");
-        assert!(!zerod::devices::grants_on(Kind::Browser, Level::Watch, op, true), "{op} at watch");
-        assert!(!zerod::devices::grants_on(Kind::Mac, Level::Owner, op, true), "{op} for a Mac");
+        assert_eq!(zerod::devices::grants_on(Kind::Browser, Level::Work, op), zerod::own::isolated(), "{op}");
+        assert!(!zerod::devices::grants_on(Kind::Browser, Level::Watch, op), "{op} at watch");
+        assert!(!zerod::devices::grants_on(Kind::Phone, Level::Work, op), "{op} for a phone");
+        assert!(!zerod::devices::grants_on(Kind::Mac, Level::Owner, op), "{op} for a Mac");
     }
     // Nor, by the grant alone, a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack): only
     // over the loopback bridge (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge). Nor Claude's /login.
@@ -1198,7 +1197,6 @@ async fn a_typed_value_is_taken_from_a_browser_at_work_wherever_it_connects() {
         addresses: vec![],
         trusted: false,
         theirs: None,
-        joined: false,
         by_key: false,
         read_key: false,
     };
@@ -2172,11 +2170,11 @@ pub(crate) mod isolated {
         elsewhere.call(json!({"op": "list"})).await.expect("answered after three quiet minutes");
     }
 
-    /// Adding a device is done in the standalone's page on its own machine (the loopback bridge), until joining by
-    /// approval lands: a browser elsewhere neither makes a pair link nor removes another device, only itself. Every
-    /// device hears one added or removed: its name, kind and when.
+    /// A device is added from the standalone's page, on its own machine or through the relay alike: a browser
+    /// elsewhere makes a pair link as the page on the machine does. Every device hears one added or removed: its
+    /// name, kind and when, a Mac's too.
     #[tokio::test]
-    async fn a_device_is_added_in_the_standalones_page_on_its_own_machine_only() {
+    async fn a_device_is_added_from_the_standalones_page_wherever_it_is_open() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-add-device", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -2196,15 +2194,19 @@ pub(crate) mod isolated {
         );
         assert!(added["at"].as_i64().is_some_and(|at| (at - zerod::now()).abs() < 60), "{added}");
 
-        let refused = "Add a device in Zero's page on its own machine";
-        let answer = elsewhere.call(json!({"op": "pairBrowser"})).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{answer:?}");
+        // The browser elsewhere makes a link too, and a third browser pairs with it; then it removes that one.
+        let again = elsewhere.call(json!({"op": "pairBrowser"})).await.expect("a link, through the relay");
+        let code = zerod::tunnel::Invite::parse(again["link"].as_str().unwrap()).unwrap().code;
+        let hello = json!({"name": "Third", "kind": "browser", "code": code});
+        let mut third = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello).await.unwrap();
+        third.call(json!({"op": "list"})).await.expect("paired with a link made through the relay");
         let devices = elsewhere.call(json!({"op": "devices"})).await.unwrap();
-        let key = |you: bool| devices.as_array().unwrap().iter().find(|d| d["you"] == you).unwrap()["key"].as_str().unwrap().to_string();
-        let (mine, theirs_key) = (key(true), key(false));
-        let answer = elsewhere.call(json!({"op": "removeDevice", "key": theirs_key})).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{answer:?}");
-        assert!(zerod.integrations.devices.list().iter().any(|d| d.key == theirs_key), "the page's browser stays");
+        let named =
+            |name: &str| devices.as_array().unwrap().iter().find(|d| d["name"] == name).unwrap()["key"].as_str().unwrap().to_string();
+        let mine = named("Elsewhere");
+        elsewhere.call(json!({"op": "removeDevice", "key": named("Third")})).await.expect("another device removed through the relay");
+        assert!(!zerod.integrations.devices.list().iter().any(|d| d.name == "Third"));
+        local.until(|m| m["event"] == "device" && m["change"] == "removed").await;
 
         // A phone added on the Mac is heard by both.
         let phone = zerod::devices::Device {
@@ -2219,11 +2221,10 @@ pub(crate) mod isolated {
             addresses: vec![],
             trusted: false,
             theirs: None,
-            joined: false,
             by_key: false,
             read_key: false,
         };
-        // A Mac paired first: `devices` lists a Mac to the page on this machine alone, so only it hears of it.
+        // A Mac paired first: every browser at Work hears of it, as `devices` lists it to each.
         let mac = zerod::devices::Device { key: "mac-key".into(), name: "Studio".into(), kind: zerod::devices::Kind::Mac, ..phone.clone() };
         zerod.integrations.save_device(mac).unwrap();
         let heard = local.until(|m| m["event"] == "device").await;
@@ -2231,13 +2232,14 @@ pub(crate) mod isolated {
         zerod.integrations.save_device(phone).unwrap();
         let heard = local.until(|m| m["event"] == "device").await;
         assert_eq!((&heard["change"], &heard["name"], &heard["kind"]), (&json!("added"), &json!("iPhone"), &json!("phone")), "{heard}");
-        let heard = loop {
-            let line = elsewhere.line().await.expect("the device event over the relay");
-            if line["event"] == "device" {
-                break line;
+        let mut heard = vec![];
+        while heard.len() < 2 {
+            let line = elsewhere.line().await.expect("the device events over the relay");
+            if line["event"] == "device" && line["change"] == "added" && line["name"] != "Third" {
+                heard.push(line["kind"].as_str().unwrap_or_default().to_string());
             }
-        };
-        assert_eq!((&heard["change"], &heard["kind"]), (&json!("added"), &json!("phone")), "{heard}");
+        }
+        assert_eq!(heard, ["mac", "phone"], "the Mac and the phone, heard over the relay as on the machine");
 
         // The page on this machine removes another; the browser elsewhere is let go, and the page hears it.
         assert_eq!(local.call("removeDevice", json!({"key": mine})).await["ok"], true);
@@ -2258,25 +2260,6 @@ pub(crate) mod isolated {
         let code = zerod::tunnel::Invite::parse(offered["result"]["link"].as_str().unwrap()).unwrap().code;
         let hello = json!({"name": name, "kind": "browser", "code": code});
         crate::tunnel::phone(relay, mac, theirs, &zerod::noise::Key::random(), hello).await.unwrap()
-    }
-
-    /// The page on this machine answers the ask only it answers: option 0 allows, 1 doesn't.
-    async fn answering(zerod: &zerod::server::Zerod, local: &mut Socket, option: usize) -> zerod::ask::Ask {
-        let ask = asked_here(zerod).await;
-        assert_eq!(local.call("choose", json!({"ask": ask.id, "option": option})).await["ok"], true);
-        ask
-    }
-
-    /// The ask, open, that only this machine answers.
-    async fn asked_here(zerod: &zerod::server::Zerod) -> zerod::ask::Ask {
-        for _ in 0..400 {
-            let open = zerod.inbox.open_asks().into_iter().find(|a| a.on_this_machine && a.state == zerod::ask::AskState::Waiting);
-            if let Some(ask) = open {
-                return ask;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await
-        }
-        panic!("no ask on this machine")
     }
 
     /// A change of a sign-in method is the website's (DIRECTION.md, "Accounts are Zero cloud's"): this Mac signs none,
@@ -2307,7 +2290,7 @@ pub(crate) mod isolated {
         let answer = crate::tunnel::call(&socket, asked).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("Unknown op")), "the standalone's socket: {answer:?}");
         let asks = zerod.inbox.asks();
-        assert!(!asks.iter().any(|a| a.on_this_machine || a.title == "Your Zero account"), "nothing asked, nothing noted");
+        assert!(!asks.iter().any(|a| a.title == "Your Zero account"), "nothing asked, nothing noted");
     }
 
     /// The wall (accounts-plan.md 0.11): an account's listing alone admits no device. A stranger who knows all the
@@ -2506,7 +2489,6 @@ pub(crate) mod isolated {
         assert_eq!(local.call("accountSecretKey", pair_of("3456ABCDEFGHJKLMNPQRSTVWX2")).await["ok"], true);
         let answer = third_link.call(read.clone()).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("joined with it")), "joined with the old key: {answer:?}");
-        let third_key = zerod::images::base64(&third.public());
         for device in zerod.integrations.devices.list().into_iter().filter(|d| d.kind == zerod::devices::Kind::Browser) {
             if device.key == page.key {
                 assert!(device.read_key, "the setter knows the new key");
@@ -2514,7 +2496,6 @@ pub(crate) mod isolated {
                 assert!(!device.by_key && !device.read_key, "{} keeps a mark of the old key", device.name);
             }
         }
-        assert!(!zerod.integrations.devices.paired_before(&third_key, i64::MAX), "no Allow from the old key");
     }
 
     /// The join ask open in the inbox.
@@ -2716,7 +2697,6 @@ pub(crate) mod isolated {
         let (mut laptop, hash) = asking(key.clone(), "Laptop").await.unwrap();
         let code = zerod::join::code(hash).unwrap();
         let ask = joined_ask(&zerod).await;
-        assert!(!ask.on_this_machine, "a paired browser answers it too");
         assert!(ask.body.contains("Laptop") && !ask.body.contains(&code), "names the browser, shows no code: {}", ask.body);
         assert!(asking(zerod::noise::Key::random(), "Other").await.is_none(), "one request open at a time");
 
@@ -2737,18 +2717,6 @@ pub(crate) mod isolated {
             (device.kind, device.level, device.name.as_str()),
             (zerod::devices::Kind::Browser, zerod::devices::Level::Work, "Laptop")
         );
-
-        // Joined by approval, not with the Secret Key: what waits for the user's own Allow isn't its to give.
-        assert_eq!(laptop.call(json!({"op": "hello"})).await.unwrap()["pairedAt"], Value::Null);
-        let own = {
-            let zerod = zerod.clone();
-            tokio::spawn(async move { zerod::account::allowed(&zerod, "k", "Allow it?", "asks.", std::future::pending()).await })
-        };
-        let allow = asked_here(&zerod).await;
-        let answer = laptop.call(json!({"op": "choose", "ask": allow.id, "option": 0})).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "joined by approval: {answer:?}");
-        own.abort();
-        zerod.inbox.withdraw(&allow.id, None);
 
         // A browser at Work through the relay admits no one, even with the right code (device admin: this machine's
         // page or an Owner browser); it may refuse.
@@ -2789,10 +2757,10 @@ pub(crate) mod isolated {
         assert_eq!(zerod.integrations.devices.list().len(), before + 1, "only the one admitted");
     }
 
-    /// The Secret Key: set once through the relay at once, replaced through it only with the user's Allow on this
-    /// machine; and one account per Mac: another account's statement through the relay only with that Allow too.
+    /// The Secret Key is set and replaced, and another account's statement signed, through the relay as on the machine
+    /// (the user, 2026-12-04): at once, with a note in the inbox for each new key.
     #[tokio::test]
-    async fn a_secret_key_and_another_account_through_the_relay_wait_for_the_users_allow() {
+    async fn a_secret_key_and_another_account_are_done_at_once_through_the_relay() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-account-key", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -2808,74 +2776,36 @@ pub(crate) mod isolated {
         };
         let kept = |pair: &Value| Some((pair["admit"].as_str().unwrap().to_string(), pair["endorsement"].as_str().unwrap().to_string()));
 
-        asker.call(pair(1)).await.expect("set once through the relay, at once");
+        asker.call(pair(1)).await.expect("set through the relay, at once");
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(1)));
-        let (answer, ask) = tokio::join!(asker.call(pair(2)), answering(&zerod, &mut local, 1));
-        assert_eq!(ask.title, "Allow a new Secret Key?");
-        assert_eq!(answer, Err("A new Secret Key: not allowed on this Mac".into()));
-        assert!(
-            ask.body.contains("a new Secret Key for the Zero account user@example.com. The one before it will no longer admit anyone.")
-        );
-        assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(1)), "the first stays");
-        let (answer, _) = tokio::join!(asker.call(pair(2)), answering(&zerod, &mut local, 0));
-        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(asker.call(pair(2)).await, Ok(Value::Null), "and replaced through it, at once, as the page on the machine does");
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(2)));
-        assert_eq!(local.call("accountSecretKey", pair(3)).await["ok"], true, "on the loopback bridge, at once");
+        assert_eq!(local.call("accountSecretKey", pair(3)).await["ok"], true, "on the loopback bridge the same");
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(3)));
+        let notes = zerod.inbox.asks().into_iter().filter(|a| a.title == "Your Zero account").count();
+        assert_eq!(
+            notes, 1,
+            "a new key is noted in the inbox (the same note again rewrites the last), so the user sees one they didn't make"
+        );
 
-        // A browser that leaves while the Allow waits withdraws it: no key is kept that no page is left to show.
-        let mut leaver = through_relay(&mut local, &relay, &mac, theirs, "Leaver").await;
-        let leaving = tokio::spawn(async move { leaver.call(pair(4)).await });
-        let ask = asked_here(&zerod).await;
-        leaving.abort();
-        for _ in 0..400 {
-            if zerod.inbox.ask(&ask.id).unwrap().state.is_final() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await
-        }
-        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().status.as_deref(), Some("withdrawn"));
-        local.call("choose", json!({"ask": ask.id, "option": 0})).await;
-        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().status.as_deref(), Some("withdrawn"), "an Allow after changes nothing");
-        assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(3)), "the one before stays");
-
-        // Allowed, and the link goes as the answer leaves: the Mac may keep a key the page never heard of. The page keeps
-        // its key, and asking again with it is answered at once, with no second Allow.
-        let mut leaver = through_relay(&mut local, &relay, &mac, theirs, "Leaver too").await;
-        let leaving = tokio::spawn(async move { leaver.call(pair(5)).await });
-        let ask = asked_here(&zerod).await;
-        assert_eq!(local.call("choose", json!({"ask": ask.id, "option": 0})).await["ok"], true);
-        leaving.abort();
-        for _ in 0..400 {
-            if zerod::account::kept_secret_key(&home) == kept(&pair(5)) {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await
-        }
-        let mut back = through_relay(&mut local, &relay, &mac, theirs, "Back").await;
+        // The very pair kept already, asked again (its answer was lost with the link): kept, and no second note.
         let asks = zerod.inbox.asks().len();
-        assert_eq!(back.call(pair(5)).await, Ok(Value::Null), "the same key again: kept already");
+        assert_eq!(asker.call(pair(3)).await, Ok(Value::Null), "the same key again: kept already");
         assert_eq!(zerod.inbox.asks().len(), asks, "no ask, no notice");
 
         let statement = |email: &str| json!({"op": "accountStatement", "origin": ACCOUNT_ORIGIN, "email": email, "challenge": CHALLENGE});
-        asker.call(statement("USER@example.com")).await.expect("this Mac's own account, at once");
-        let (answer, ask) = tokio::join!(asker.call(statement("other@example.com")), answering(&zerod, &mut local, 1));
-        assert_eq!(ask.title, "Allow this Mac into another Zero account?");
-        assert!(
-            ask.body.contains("up for the Zero account other@example.com. This Mac is in the Zero account user@example.com."),
-            "{}",
-            ask.body
-        );
-        assert_eq!(answer, Err("This Mac is in another Zero account: not allowed on this Mac".into()));
-        let (answer, _) = tokio::join!(asker.call(statement("other@example.com")), answering(&zerod, &mut local, 0));
-        assert!(answer.is_ok_and(|s| s["signature"].is_string()));
-        assert_eq!(local.call("accountStatement", statement("third@example.com")).await["ok"], true, "on the loopback bridge, at once");
+        asker.call(statement("USER@example.com")).await.expect("this Mac's own account");
+        let answer = asker.call(statement("other@example.com")).await;
+        assert!(answer.is_ok_and(|s| s["signature"].is_string()), "another account's, at once, through the relay");
+        assert_eq!(local.call("accountStatement", statement("third@example.com")).await["ok"], true, "on the loopback bridge the same");
+        let asked = zerod.inbox.asks().into_iter().filter(|a| a.kind == zerod::ask::AskKind::Approve).count();
+        assert_eq!(asked, 0, "no Allow is asked of anyone");
     }
 
     /// A browser is named at pairing by its page (its browser and system), kept as plain text of up to 64 characters;
-    /// renamed by itself, or, in the standalone's page on its own machine, any browser or phone.
+    /// renamed by itself or by any other browser at Work, on the machine or through the relay; never a Mac.
     #[tokio::test]
-    async fn a_browser_is_named_at_pairing_and_renamed_by_itself_or_on_this_machine() {
+    async fn a_browser_is_named_at_pairing_and_renamed_by_any_browser_at_work() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-names", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -2900,13 +2830,11 @@ pub(crate) mod isolated {
         let key = |n: usize| listed[n]["key"].as_str().unwrap().to_string();
         let (page, mine, theirs_key) = (key(0), key(1), key(2));
 
-        // Itself, from anywhere; another only on this machine; never a Mac; never a name that is no plain text.
+        // Itself, and another, from anywhere; never a Mac; never a name that is no plain text.
         let rename = |key: &str, name: &str| json!({"op": "renameDevice", "key": key, "name": name});
         assert_eq!(elsewhere.call(rename(&mine, "Work laptop")).await, Ok(Value::Null));
-        let answer = elsewhere.call(rename(&page, "Mine now")).await;
-        assert_eq!(answer, Err("Rename another device in Zero's page on its own machine".into()));
-        let answer = unnamed.call(rename(&mine, "Mine now")).await;
-        assert!(answer.is_err(), "{answer:?}");
+        assert_eq!(elsewhere.call(rename(&page, "Mine now")).await, Ok(Value::Null), "another's, through the relay");
+        assert_eq!(unnamed.call(rename(&page, "Safari on macOS")).await, Ok(Value::Null), "and back, by a third");
         let mut told = zerod.notices.subscribe();
         assert_eq!(local.call("renameDevice", json!({"key": theirs_key, "name": "Desk"})).await["ok"], true);
         assert_eq!(told.try_recv().ok(), Some("devices"), "every page reads the devices again");
@@ -2922,7 +2850,6 @@ pub(crate) mod isolated {
             addresses: vec![],
             trusted: false,
             theirs: None,
-            joined: false,
             by_key: false,
             read_key: false,
         };
@@ -3002,10 +2929,10 @@ pub(crate) mod isolated {
         }
     }
 
-    /// What the page turns off through the relay (web: DevicesSettings, McpSettings, SignIns, Settings' Slack),
-    /// zerod refuses through it too, each in words that say where it is done.
+    /// What the page turned off through the relay (web: devices, MCP servers, sign-ins, Slack), zerod now answers
+    /// through it as on the machine (the user, 2026-12-04): none of it is refused for where the page is.
     #[tokio::test]
-    async fn the_pages_relay_gates_have_zerods_refusal_behind_each() {
+    async fn what_the_page_turned_off_through_the_relay_is_answered_there() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-relay-gates", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -3013,27 +2940,29 @@ pub(crate) mod isolated {
         let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
         let page = zerod.integrations.devices.list()[0].key.clone();
         let server = json!({"id": "", "name": "Docs", "url": "https://mcp.example.com", "enabled": true});
-        for (request, refused) in [
-            (json!({"op": "pairBrowser"}), "Add a device in Zero's page on its own machine"),
-            (json!({"op": "removeDevice", "key": page}), "Add a device in Zero's page on its own machine"),
-            (json!({"op": "renameDevice", "key": page, "name": "Mine"}), "Rename another device in Zero's page on its own machine"),
-            (json!({"op": "saveMcpServer", "server": server}), "Only on the Mac: saveMcpServer"),
-            (json!({"op": "deleteMcpServer", "id": "docs"}), "Only on the Mac: deleteMcpServer"),
+        let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-ant-x"}});
+        for request in [
+            json!({"op": "pairBrowser"}),
+            json!({"op": "renameDevice", "key": page, "name": "Mine"}),
+            json!({"op": "saveMcpServer", "server": server}),
+            json!({"op": "deleteMcpServer", "server": "docs"}),
+            key,
+            json!({"op": "tunnel"}),
+            json!({"op": "storage"}),
         ] {
             let answer = elsewhere.call(request.clone()).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{request}: {answer:?}");
+            assert!(answer.is_ok(), "{request}: {answer:?}");
+            assert!(!answer.unwrap().to_string().contains("sk-ant-x"), "{request}: a typed value said back");
         }
-        assert_eq!(zerod.integrations.devices.list().len(), 2, "nothing added or removed");
-        // What is typed in the page is no longer among them (the user, 2026-12-04): a key, a Slack token and Claude's
-        // /login are a browser's at Work through the relay too (not made here: a /login starts the user's own Claude).
-        for op in zerod::devices::TYPED {
-            assert!(zerod::devices::grants_on(zerod::devices::Kind::Browser, zerod::devices::Level::Work, op, false), "{op}");
-            assert!(!zerod::devices::grants_on(zerod::devices::Kind::Browser, zerod::devices::Level::Watch, op, false), "{op} at Watch");
-            assert!(!zerod::devices::grants_on(zerod::devices::Kind::Phone, zerod::devices::Level::Work, op, true), "{op} for a phone");
+        // At Watch, none of it.
+        level_of(&zerod, "Elsewhere", zerod::devices::Level::Watch);
+        for op in ["pairBrowser", "saveMcpServer", "saveSignIn", "storageClear", "tunnel"] {
+            let answer = elsewhere.call(json!({"op": op})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "{op} at Watch: {answer:?}");
         }
-        let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-ant-x"}});
-        let saved = elsewhere.call(key).await.expect("a key typed through the relay is kept");
-        assert!(!saved.to_string().contains("sk-ant-x"), "and never said back: {saved}");
+        level_of(&zerod, "Elsewhere", zerod::devices::Level::Work);
+        elsewhere.call(json!({"op": "removeDevice", "key": page})).await.expect("another device removed through the relay");
+        assert_eq!(zerod.integrations.devices.list().len(), 1, "the machine's own page was removed, from afar");
     }
 
     /// A browser that joined through the account (the Secret Key, 3a), linked: one for asking and one more link of the
@@ -3057,67 +2986,49 @@ pub(crate) mod isolated {
         zerod.integrations.save_device(device).unwrap();
     }
 
-    /// What waits for the user's Allow when asked through the relay (this Mac into another account, a new Secret Key)
-    /// is answered in the page on this machine, by a browser paired with it, by a code made on it, before the ask, at
-    /// Work, or by a browser that joined with the account's Secret Key, whenever (the console is no different to the
-    /// page here). Never by one paired after the ask, one at Watch, nor a task.
+    /// What waited for an Allow when asked through the relay (this Mac into another account, a new Secret Key) is done
+    /// at once there, as the page on the machine does it, by a browser that joined through the account too (the user:
+    /// a browser at Work is them in full). No ask is made. Never at Watch, never by a task.
     #[tokio::test]
-    async fn an_allow_asked_through_the_relay_is_answered_by_a_browser_paired_before_it_and_no_other() {
+    async fn another_account_and_a_new_secret_key_are_done_at_once_through_the_relay() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-allow-paired", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
-        let mut paired_before = through_relay(&mut local, &relay, &mac, theirs, "Paired").await;
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
-        let (mut asker, mut same) = joined_by_the_secret_key(&mut local, &relay, &mac, theirs, network, "Joined").await;
+        let (mut joined, _again) = joined_by_the_secret_key(&mut local, &relay, &mac, theirs, network, "Joined").await;
         let socket = zerod.daemon.home().join("zerod.sock");
         tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
-        // A pairing is before an ask by the clock's second.
-        tokio::time::sleep(Duration::from_millis(1100)).await;
         let statement = json!({"op": "accountStatement", "origin": ACCOUNT_ORIGIN, "email": "other@example.com", "challenge": CHALLENGE});
-        let waiting = |id: &str| zerod.inbox.ask(id).unwrap().state == zerod::ask::AskState::Waiting;
-
-        let refusals = async {
-            let ask = asked_here(&zerod).await;
-            assert!(!ask.body.contains("on its own machine"), "its words name no place it must be answered in: {}", ask.body);
-            let answers = |op: &str| json!({"op": op, "ask": ask.id, "option": 0, "text": ""});
-            let mut late = through_relay(&mut local, &relay, &mac, theirs, "Late").await;
-            let answer = late.call(answers("choose")).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "paired after the ask: {answer:?}");
-            level_of(&zerod, "Paired", zerod::devices::Level::Watch);
-            let answer = paired_before.call(answers("choose")).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "at Watch: {answer:?}");
-            level_of(&zerod, "Paired", zerod::devices::Level::Work);
-            let answer = crate::tunnel::call(&socket, answers("choose")).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "a task: {answer:?}");
-            assert!(waiting(&ask.id), "none of them answered it");
-            paired_before.call(json!({"op": "choose", "ask": ask.id, "option": 1})).await.expect("Don't allow, by the paired browser");
-        };
-        let (answer, _) = tokio::join!(asker.call(statement.clone()), refusals);
-        assert_eq!(answer, Err("This Mac is in another Zero account: not allowed on this Mac".into()));
-
-        let allow = async {
-            let ask = asked_here(&zerod).await;
-            paired_before.call(json!({"op": "choose", "ask": ask.id, "option": 0})).await.expect("Allow, by the paired browser");
-        };
-        let (answer, _) = tokio::join!(asker.call(statement.clone()), allow);
-        assert!(answer.is_ok_and(|s| s["signature"].is_string()), "allowed through the relay by a browser paired before");
-
-        // Joined with the Secret Key: its page offers the Allow (hello's pairedAt, before any ask), and gives it.
-        assert_eq!(same.call(json!({"op": "hello"})).await.unwrap()["pairedAt"], 0);
-        let allow = async {
-            let ask = asked_here(&zerod).await;
-            same.call(json!({"op": "choose", "ask": ask.id, "option": 0})).await.expect("Allow, by the browser joined with the key");
-        };
-        let (answer, _) = tokio::join!(asker.call(statement), allow);
-        assert!(answer.is_ok_and(|s| s["signature"].is_string()), "allowed by the browser that joined with the Secret Key");
+        let answer = joined.call(statement.clone()).await;
+        assert!(answer.is_ok_and(|s| s["signature"].is_string()), "another account's statement, at once");
+        let admit_key = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
+        let admit = zerod::images::base64(admit_key.verifying_key().as_bytes());
+        let signed = zerod::mesh::sign(&admit_key, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&admit]));
+        let endorsement = zerod::images::base64(&signed);
+        let pair = json!({"op": "accountSecretKey", "admit": admit, "endorsement": endorsement, "email": "user@example.com"});
+        assert_eq!(joined.call(pair.clone()).await, Ok(Value::Null), "a new Secret Key in place of one, at once");
+        assert_eq!(zerod::account::kept_secret_key(zerod.daemon.home()), Some((admit, endorsement)));
+        let asked = zerod.inbox.asks().into_iter().filter(|a| a.kind == zerod::ask::AskKind::Approve).count();
+        assert_eq!(asked, 0, "no Allow was asked of anyone");
+        // Not at Watch; not a task on zerod's own socket.
+        level_of(&zerod, "Joined", zerod::devices::Level::Watch);
+        let answer = joined.call(statement.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "at Watch: {answer:?}");
+        for _ in 0..200 {
+            if socket.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        let answer = crate::tunnel::call(&socket, statement).await;
+        assert!(answer.is_err(), "a task on zerod's socket signs nothing: {answer:?}");
     }
 
-    /// An agent's proposed MCP server (`zero mcp add`): the standalone has no Zero.app, so a browser at Work approves it:
-    /// the page on its own machine (sealed), or through the relay a browser paired with it before the proposal, or one
-    /// joined with the account's Secret Key. Never one at Watch, nor an agent on the standalone's socket (APP_ONLY).
+    /// An agent's proposed MCP server (`zero mcp add`): the standalone has no Zero.app, so a browser at Work approves it,
+    /// on the machine's page or through the relay alike. Never one at Watch, nor an agent on the standalone's socket.
     #[tokio::test]
-    async fn a_proposed_mcp_server_is_approved_by_this_machines_page_or_a_browser_paired_before() {
+    async fn a_proposed_mcp_server_is_approved_by_a_browser_at_work_wherever_it_is() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-mcp-approve", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -3145,10 +3056,7 @@ pub(crate) mod isolated {
         }));
         let id = propose();
         let waiting = |id: &str| zerod.inbox.ask(id).unwrap().state == zerod::ask::AskState::Waiting;
-        // Refusals first: one paired after the proposal; one at Watch; and an agent on the socket.
-        let mut late = through_relay(&mut local, &relay, &mac, theirs, "Late").await;
-        let answer = late.call(json!({"op": "choose", "ask": id, "option": 0})).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains("paired with it before")), "paired after the proposal: {answer:?}");
+        // Refusals first: a browser at Watch, and an agent on the socket.
         level_of(&zerod, "Elsewhere", zerod::devices::Level::Watch);
         let answer = elsewhere.call(json!({"op": "choose", "ask": id, "option": 0})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "through the relay at Watch: {answer:?}");
@@ -3174,16 +3082,20 @@ pub(crate) mod isolated {
         assert!(waiting(&id), "at Watch it stays open");
         page.level = zerod::devices::Level::Work;
         zerod.integrations.save_device(page).unwrap();
-        // Through the relay, a browser paired before the proposal, at Work, approves one.
+        // Through the relay, a browser at Work approves one: here the one that joined through the account (the user: a
+        // browser at Work is them in full), and one paired after the proposal declines another.
         let relayed = propose();
-        elsewhere.call(json!({"op": "choose", "ask": relayed, "option": 0})).await.expect("approved through the relay");
+        joined.call(json!({"op": "choose", "ask": relayed, "option": 0})).await.expect("approved through the relay");
+        let declined = propose();
+        let mut late = through_relay(&mut local, &relay, &mac, theirs, "Late").await;
+        late.call(json!({"op": "answerAsk", "ask": declined, "option": 1, "text": ""})).await.expect("declined through the relay");
         for _ in 0..200 {
             if zerod.inbox.ask(&relayed).unwrap().state == zerod::ask::AskState::Answered {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await
         }
-        assert_eq!(added.lock().unwrap().as_slice(), ["docs"], "added once, by the paired browser's approval");
+        assert_eq!(added.lock().unwrap().as_slice(), ["docs"], "added once, by the approval through the relay");
         // The page on this machine, at Work, approves it, and declines another.
         assert_eq!(local.call("choose", json!({"ask": id, "option": 0})).await["ok"], true);
         assert!(!waiting(&id), "approved on this machine");
@@ -3199,16 +3111,6 @@ pub(crate) mod isolated {
             assert_eq!(zerod.inbox.ask(id).unwrap().state, state);
         }
         assert_eq!(*added.lock().unwrap(), ["docs", "docs"], "the two approved added, nothing refused or declined");
-        // A browser joined with the account's Secret Key approves one, as the page here does.
-        let by_key = propose();
-        joined.call(json!({"op": "choose", "ask": by_key, "option": 0})).await.expect("approved by the browser joined with the key");
-        for _ in 0..200 {
-            if added.lock().unwrap().len() == 3 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await
-        }
-        assert_eq!(added.lock().unwrap().len(), 3);
     }
 
     /// A task's run (`zero run`) is approved by the user from any of their devices that may answer: a paired
@@ -3334,7 +3236,7 @@ pub(crate) mod isolated {
     /// changed (kind, variable and the kept value stay), every page told. Never through the relay, never an agent's,
     /// and the value never in the answer.
     #[tokio::test]
-    async fn a_page_on_this_machine_renames_an_account_and_nothing_else() {
+    async fn a_browser_at_work_renames_an_account_and_nothing_else() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-rename-signin", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -3348,11 +3250,13 @@ pub(crate) mod isolated {
         let pending = signins.save(serde_json::from_value(waiting).unwrap()).unwrap().id;
         let before = signins.get(&id).unwrap();
         let rename = |id: &str, label: &str| json!({"signin": {"id": id, "label": label}});
-        // Refusals first: through the relay, an agent's socket, no name, no such account, one still signing in.
+        // Refusals first: an agent's socket, no name, no such account, one still signing in. Through the relay the
+        // op answers as on the machine: here, that a name is missing.
         let mut asked = rename(&id, "Mine");
         asked["op"] = json!("renameSignIn");
-        let answer = elsewhere.call(asked.clone()).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains("Zero's page on its own machine")), "{answer:?}");
+        let mut unnamed = rename(&id, "  ");
+        unnamed["op"] = json!("renameSignIn");
+        assert_eq!(elsewhere.call(unnamed).await, Err("A name, please".into()), "answered by the op, not by where the page is");
         let socket = zerod.daemon.home().join("zerod.sock");
         tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
         for _ in 0..200 {
@@ -3471,7 +3375,6 @@ pub(crate) mod isolated {
             addresses: vec![],
             trusted: false,
             theirs: None,
-            joined: false,
             by_key: false,
             read_key: false,
         };
@@ -3697,7 +3600,7 @@ pub(crate) mod isolated {
     /// page a code is for a Mac only (pairBrowser makes a browser's), and a Mac linked from it is at Watch or Work,
     /// never Owner. Agents' sockets make none of it (APP_ONLY).
     #[tokio::test]
-    async fn a_mac_is_linked_in_the_standalones_page_on_its_own_machine_only() {
+    async fn a_mac_is_linked_from_the_standalones_page_wherever_it_is_open() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = served_with("web-mac-gate", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -3706,21 +3609,29 @@ pub(crate) mod isolated {
         let studio = json!({"key": "mac-key", "name": "Studio", "kind": "mac", "level": "work", "addedAt": 1});
         zerod.integrations.save_device(serde_json::from_value(studio).unwrap()).unwrap();
 
+        // Through the relay as on the machine (the user, 2026-12-04): each op is answered by what it does, never by
+        // where the page is; a browser at Watch makes none.
         let closed = "isn't open to this device";
-        for (op, args) in [
+        let asked = [
             ("pairCode", json!({"kind": "mac", "level": "work"})),
             ("pairWith", json!({"link": "zero://pair?r=x", "level": "work"})),
             ("pairConfirm", json!({"pairing": "abc", "ok": true})),
             ("tunnel", json!({})),
-        ] {
+        ];
+        elsewhere.call(json!({"op": "list"})).await.expect("linked, so the Mac has it among its devices");
+        level_of(&zerod, "Laptop", zerod::devices::Level::Watch);
+        for (op, args) in &asked {
             let answer = elsewhere.call(json!({"op": op, "args": args})).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains(closed)), "{op} through the relay: {answer:?}");
+            assert!(answer.as_ref().is_err_and(|e| e.contains(closed)), "{op} at Watch: {answer:?}");
         }
+        level_of(&zerod, "Laptop", zerod::devices::Level::Work);
+        for (op, args) in &asked {
+            let answer = elsewhere.call(json!({"op": op, "args": args})).await;
+            assert!(!answer.as_ref().is_err_and(|e| e.contains(closed) || e.contains("own machine")), "{op} through the relay: {answer:?}");
+        }
+        assert_eq!(elsewhere.call(json!({"op": "tunnel"})).await, Ok(json!({"pairings": []})), "the pairings waiting, no key in it");
         let devices = elsewhere.call(json!({"op": "devices"})).await.unwrap();
-        assert!(!devices.as_array().unwrap().iter().any(|d| d["kind"] == "mac"), "no Mac through the relay: {devices}");
-        let answer = elsewhere.call(json!({"op": "removeDevice", "key": "mac-key"})).await;
-        assert!(answer.is_err(), "{answer:?}");
-        assert!(zerod.integrations.devices.list().iter().any(|d| d.key == "mac-key"), "the Mac stays");
+        assert!(devices.as_array().unwrap().iter().any(|d| d["kind"] == "mac"), "the Mac is listed through the relay: {devices}");
 
         // A browser's code (pairBrowser, as serve prints) pairs no Mac: a hello saying it's one is closed, nothing waits.
         let offered = local.call("pairBrowser", json!({})).await;
@@ -3864,15 +3775,6 @@ pub(crate) mod isolated {
         let refused = page_a.call("send", json!({"session": theirs, "text": "At watch"})).await;
         assert!(refused["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{refused}");
         level(zerod::devices::Level::Work);
-
-        // An ask only B's page answers isn't answered from A's.
-        let agent = zerod::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
-        let mut ask = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Only here", agent, 300);
-        ask.options = vec!["Allow".into(), "Don't allow".into()];
-        let ask = b.inbox.create_on_this_machine(ask);
-        let chose = page_a.call("choose", json!({"ask": format!("{}@{short}", ask.id), "option": 0})).await;
-        assert!(chose["error"].as_str().unwrap_or_default().contains("on its own machine"), "{chose}");
-        assert!(b.inbox.ask(&ask.id).unwrap().choice.is_none(), "still open on B");
 
         // B lowers A to Watch: A's page steers B's task no more.
         b.integrations

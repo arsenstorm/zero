@@ -305,7 +305,6 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
                 addresses: vec![],
                 trusted: false,
                 theirs: None,
-                joined: false,
                 by_key: false,
                 read_key: false,
             };

@@ -770,7 +770,6 @@ async fn a_run_says_where_it_runs_and_is_answered_from_any_of_the_users_devices(
     run.body = "Runs as you, outside the task's limits, in /tmp/elsewhere.".into();
     (run.command, run.cwd, run.terms) = (Some("true".into()), Some("/tmp".into()), Some("Runs nowhere at all.".into()));
     let a = s.create(run, false);
-    assert!(!a.on_this_machine, "a run is the user's to approve from any device that may answer");
     assert_eq!(a.body, "Runs as you, outside the task's limits, in /tmp/elsewhere.", "the why, as the task wrote it");
     assert_eq!(
         a.terms.as_deref(),
@@ -779,7 +778,7 @@ async fn a_run_says_where_it_runs_and_is_answered_from_any_of_the_users_devices(
     let mut choice = ask(AskKind::Choice, "Pick", &["Yes", "No"]);
     choice.terms = Some("Runs nowhere at all.".into());
     let choice = s.create(choice, false);
-    assert!(!choice.on_this_machine && choice.terms.is_none(), "only a run, and only zerod's words");
+    assert!(choice.terms.is_none(), "only a run, and only zerod's words");
 }
 
 /// What runs is what the card showed: a command too long to show whole, or with characters that show as nothing or

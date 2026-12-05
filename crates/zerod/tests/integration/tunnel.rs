@@ -757,7 +757,6 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         addresses: vec![],
         trusted: false,
         theirs: None,
-        joined: false,
         by_key: false,
         read_key: false,
     };

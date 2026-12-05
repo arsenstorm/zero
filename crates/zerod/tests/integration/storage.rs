@@ -51,17 +51,17 @@ fn file(path: &Path, size: usize, new: bool) -> PathBuf {
 }
 
 #[test]
-fn clearing_storage_is_a_browsers_on_this_machine_alone() {
+fn clearing_storage_is_a_browsers_at_work_wherever_it_is() {
     for op in ["storageClear", "worktreeRemove"] {
-        assert!(grants_on(Kind::Browser, Level::Work, op, true), "{op}: the page on this machine");
-        assert!(!grants_on(Kind::Browser, Level::Owner, op, false), "{op}: never through the relay");
+        assert!(grants_on(Kind::Browser, Level::Work, op), "{op}: a browser at Work, on the machine or through the relay");
+        assert!(!grants_on(Kind::Browser, Level::Watch, op), "{op}: never at Watch");
         for kind in [Kind::Mac, Kind::Phone, Kind::Extension] {
-            assert!(!grants_on(kind, Level::Owner, op, true), "{op}: never a {kind:?}");
+            assert!(!grants_on(kind, Level::Owner, op), "{op}: never a {kind:?}");
         }
     }
     for op in ["storage", "worktrees"] {
-        assert!(grants_on(Kind::Browser, Level::Work, op, false), "{op}: read through the relay too");
-        assert!(!grants_on(Kind::Phone, Level::Owner, op, true), "{op}: not a phone's");
+        assert!(grants_on(Kind::Browser, Level::Work, op), "{op}");
+        assert!(!grants_on(Kind::Phone, Level::Owner, op), "{op}: not a phone's");
     }
 }
 
@@ -133,11 +133,12 @@ async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
     assert_eq!((&logs["count"], &logs["clear"]["count"], &logs["clear"]["size"]), (&json!(4), &json!(2), &json!(17)), "{logs}");
     assert_eq!(logs["keeps"]["count"], 2);
 
-    // Read through the relay too; cleared only here, never by an agent.
+    // Read and cleared through the relay too; never by an agent.
     let read = elsewhere.call(json!({"op": "storage"})).await.expect("read through the relay");
     assert!(read["kinds"].is_array(), "{read}");
-    let answer = elsewhere.call(json!({"op": "storageClear", "kind": "uploads"})).await;
-    assert!(answer.is_err(), "{answer:?}");
+    // Cleared through the relay as here (the user, 2026-12-04): the op answers, here that it knows no such kind.
+    let answer = elsewhere.call(json!({"op": "storageClear", "kind": "no-such-kind"})).await;
+    assert!(answer.as_ref().is_err_and(|e| !e.contains("isn't open to this device")), "answered by the op: {answer:?}");
     let socket = home.join("zerod.sock");
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
     for _ in 0..200 {
@@ -253,12 +254,16 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
         "{worked_row}"
     );
 
-    // Never through the relay, never an agent's; refused for a live task's, one no task of this Zero's works in, the
+    // Never an agent's; refused for a live task's, one no task of this Zero's works in, the
     // main checkout and a folder that isn't one; work only it has, only with force.
     let remove = |path: &Path, force: bool| json!({"path": path.to_string_lossy(), "force": force});
     let mut asked = remove(&clean, false);
     asked["op"] = json!("worktreeRemove");
-    assert!(elsewhere.call(asked.clone()).await.is_err());
+    // Through the relay as here (the user, 2026-12-04): the op answers, here that the folder is no worktree.
+    let mut elsewhere_asks = remove(&zerod.daemon.home().join("not-a-worktree"), false);
+    elsewhere_asks["op"] = json!("worktreeRemove");
+    let answer = elsewhere.call(elsewhere_asks).await;
+    assert!(answer.as_ref().is_err_and(|e| !e.contains("isn't open to this device")), "answered by the op: {answer:?}");
     let socket = zerod.daemon.home().join("zerod.sock");
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
     for _ in 0..200 {

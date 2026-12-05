@@ -168,7 +168,7 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
     assert!(browser.call(with("email", &long)).await.is_err(), "over 254 characters");
     // Off the relay, there's no address for the account server to keep.
     let alone = zerod_in(&temp_dir("account-no-relay"));
-    let answer = zerod::account::op(&alone, "accountStatement", &good, "", true, std::future::pending()).await;
+    let answer = zerod::account::op(&alone, "accountStatement", &good, "", true).await;
     assert!(answer.as_ref().is_err_and(|e| e.contains("Zero isn't on a relay")), "{answer:?}");
     drop(zerod);
 }
@@ -266,28 +266,6 @@ async fn an_endorsement_for_another_network_is_refused_and_keeps_nothing() {
     assert_eq!(kept_secret_key(zerod.daemon.home()), None);
     assert!(notices(&zerod).is_empty());
 }
-
-/// A change through the relay that no one allows on this Mac: its ask closes after 5 minutes, and the op says so.
-#[tokio::test(start_paused = true)]
-async fn a_change_no_one_allows_expires_in_five_minutes() {
-    let zerod = zerod_in(&temp_dir("account-expires"));
-    let waiting = zerod::account::allowed(
-        &zerod,
-        "phone-key",
-        "Allow deleting the account?",
-        "asks this Mac to sign deleting the account.",
-        std::future::pending(),
-    );
-    let answer = waiting.await;
-    assert_eq!(answer, Err("no one allowed it on this Mac within 5 minutes".into()));
-    let ask = zerod.inbox.asks().into_iter().find(|a| a.kind == zerod::ask::AskKind::Approve).unwrap();
-    assert_eq!(ask.expires_at.0 - ask.created_at.0, zerod::account::ALLOW_WITHIN);
-    assert_eq!(ALLOW_WITHIN_IS, zerod::account::ALLOW_WITHIN);
-    assert_eq!(ask.state, zerod::ask::AskState::Expired);
-    assert!(ask.on_this_machine);
-}
-
-const ALLOW_WITHIN_IS: i64 = 300;
 
 /// The vector's Secret Key (accounts-1b.md): its symbols, whose admit key is the vector's.
 const SYMBOLS: &str = "23456ABCDEFGHJKLMNPQRSTVWX";

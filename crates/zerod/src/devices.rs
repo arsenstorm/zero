@@ -62,12 +62,8 @@ pub struct Device {
     /// A Mac: its own level for this one and its own switch, as its last `peerHello` said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theirs: Option<Peer>,
-    /// A browser that joined through the relay (join.rs: by the account's Secret Key, or a member's approval), not by
-    /// a code made on this machine. Set when it joins and never changed after.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub joined: bool,
-    /// Joined with the account's Secret Key: it answers what the user's own machine answers, whenever it was asked
-    /// (`Devices::paired_before`), as the page there does. One joined by a member's approval doesn't.
+    /// Joined with the account's Secret Key (join.rs): it knows the key, so it reads it again (account.rs accountKey),
+    /// and once removed it could join again with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_key: bool,
     /// Read the Secret Key from this Mac (accountKey): once removed, it could join again with it until a new one is set.
@@ -131,24 +127,6 @@ impl Devices {
 
     /// A device's level, by its key; none for a key that isn't one, or one at `never`. A phone's is Work at most (the
     /// user, 2026-11-30: a phone orchestrates, it never changes settings or sign-ins), whatever was saved for it.
-    /// Whether `key` is a browser paired with this machine before `at` (seconds since 1970), by a code made on it, or
-    /// one joined with the account's Secret Key whenever (the lead, 2026-12-05: the console is no different to the page
-    /// here): who, with the page on the machine itself, answers what waits for the user's own Allow (an account change
-    /// asked through the relay, an agent's MCP server). Never one joined by a member's approval. Its level is the
-    /// caller's to check.
-    pub fn paired_before(&self, key: &str, at: i64) -> bool {
-        let before = |d: &Device| d.by_key || (!d.joined && d.added_at < at);
-        self.list.lock().unwrap().iter().any(|d| d.key == key && d.kind == Kind::Browser && before(d))
-    }
-
-    /// When `key` counts as paired for `paired_before`: its pairing's time, 0 for one joined with the Secret Key, none
-    /// for one joined by approval (hello's `pairedAt`, so the page knows which Allows are its own).
-    pub fn paired_at(&self, key: &str) -> Option<i64> {
-        let list = self.list.lock().unwrap();
-        let device = list.iter().find(|d| d.key == key)?;
-        if device.by_key { Some(0) } else { (!device.joined).then_some(device.added_at) }
-    }
-
     pub fn level(&self, key: &str) -> Option<Level> {
         let list = self.list.lock().unwrap();
         let Some(device) = list.iter().find(|d| d.key == key) else {
@@ -191,7 +169,6 @@ impl Devices {
                 Some(kept) => {
                     // The app sets a name and a level: where the device is reached stays as the tunnel learnt it.
                     device.added_at = kept.added_at;
-                    device.joined = kept.joined;
                     // What it knew is never unlearnt by a save (a rejoin under the same key, a rename): one that joined
                     // with the key and is saved without that mark has still read it.
                     device.read_key = kept.read_key || device.read_key || (kept.by_key && !device.by_key);
@@ -396,19 +373,13 @@ pub const PAGE_SETTINGS: [&str; 1] = ["saveBrowserSettings"];
 /// own machine (the lead, job 35). Never in LEVELS above Never, so no paired Mac or phone makes them at any level.
 pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
 
-/// Whether a device makes `op` on a connection: `grants`, and TYPED's, MAC_LINK's and PAGE_SETTINGS' for a browser at
-/// Work in an isolated build when the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of
-/// them at any level.
-pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
-    // A value typed in the page (TYPED) is taken from a browser at Work wherever it connects from (the user,
-    // 2026-12-04: the hosted console is no different from the page on the machine): sealed in Noise end to end, the
-    // relay reads none of it.
-    if kind == Kind::Browser && TYPED.contains(&op) {
-        return level >= Work && level != Never && crate::own::isolated();
-    }
+/// Whether a device makes `op`: `grants`, and TYPED's, MAC_LINK's, PAGE_SETTINGS' and PAGE_CLEARS' for a browser at
+/// Work in an isolated build, wherever it connects from: the page on the machine and one through the relay are the
+/// same device with the same proof (its key), and do the same (the user, 2026-12-04).
+pub fn grants_on(kind: Kind, level: Level, op: &str) -> bool {
     if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op) || PAGE_CLEARS.contains(&op))
     {
-        return sealed && level >= Work && level != Never && crate::own::isolated();
+        return level >= Work && level != Never && crate::own::isolated();
     }
     grants(kind, level, op)
 }

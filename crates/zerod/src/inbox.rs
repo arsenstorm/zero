@@ -190,11 +190,6 @@ impl Inbox {
         self.ask(&made.id).unwrap_or(made)
     }
 
-    /// An ask answered only on this machine (`Ask::on_this_machine`): never as a client sent it.
-    pub fn create_on_this_machine(&self, ask: Ask) -> Ask {
-        self.create_as(ask, false, true)
-    }
-
     /// What an approved MCP server ask does: given once.
     pub fn on_mcp(&self, apply: McpApply) {
         let _ = self.mcp.set(apply);
@@ -446,10 +441,10 @@ impl Inbox {
 
     /// `keep_id` keeps the caller's id (a drop client names its files by it) unless it is taken.
     pub fn create(&self, incoming: Ask, keep_id: bool) -> Ask {
-        self.create_as(incoming, keep_id, false)
+        self.create_as(incoming, keep_id)
     }
 
-    fn create_as(&self, incoming: Ask, keep_id: bool, on_this_machine: bool) -> Ask {
+    fn create_as(&self, incoming: Ask, keep_id: bool) -> Ask {
         let mut ask = incoming.clone();
         if self.about(&mut ask).is_err() {
             ask.about = None;
@@ -473,8 +468,7 @@ impl Inbox {
             }
         }
         // A run's card says what approving means in zerod's words, apart from the agent's why: where it runs and
-        // where its output goes. (Approved on this machine only where RUNS_APPROVED_HERE_ONLY says so.)
-        ask.on_this_machine = on_this_machine || (RUNS_APPROVED_HERE_ONLY && ask.kind == AskKind::Run);
+        // where its output goes.
         ask.terms = (ask.kind == AskKind::Run).then(|| {
             let place = ask.cwd.as_deref().map(|cwd| format!(", in {cwd}")).unwrap_or_default();
             format!("Runs as you, outside the task's limits{place}. Its output goes to the task: the task can do and read what you can.")
@@ -1543,11 +1537,6 @@ const FOLDER: usize = 300;
 
 /// How long a run may take: past it Zero stops it, as the user's Stop does.
 pub const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
-
-/// Whether a run is approved only on this machine (the page on the loopback bridge), never through the relay. Off
-/// (the user, 2026-12-03): any of their devices that may answer an ask (Work, devices.rs) approves a run, as it
-/// answers any other ask. An MCP server's approval stays on this machine (create_on_this_machine).
-pub const RUNS_APPROVED_HERE_ONLY: bool = false;
 
 /// A time limit in words: "30 minutes", "2 seconds".
 fn minutes(limit: Duration) -> String {

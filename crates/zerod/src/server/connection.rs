@@ -205,9 +205,6 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut devices = zerod.integrations.devices.subscribe();
     let (read, mut write) = tokio::io::split(stream);
     let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
-    // Dropped as this connection ends: what waits on the user for it (account.rs allowed) stops then. `out` can't
-    // tell, as the writer outlives the connection while any task holds a sender.
-    let (_alive, gone) = tokio::sync::watch::channel(());
     let (scrubbing, devices_now) = (bound.clone(), zerod.integrations.clone());
     let writer = tokio::spawn(async move {
         while let Some(mut message) = lines_out.recv().await {
@@ -263,7 +260,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let lists = matches!(own, Some((Some(crate::devices::Kind::Browser), Some(level))) if crate::devices::grants(crate::devices::Kind::Browser, level, "devices"));
                 let now = devices.list();
                 let told = |change: &str, d: &crate::devices::Device| json!({"event": "device", "change": change, "name": d.name, "kind": d.kind, "at": crate::now()});
-                let shown = |d: &&crate::devices::Device| lists && (sealed || d.kind != crate::devices::Kind::Mac);
+                let shown = |_: &&crate::devices::Device| lists;
                 for device in now.iter().filter(|d| !paired.iter().any(|k| k.key == d.key)).filter(shown) {
                     let _ = out.send(told("added", device));
                 }
@@ -318,7 +315,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             };
             let level = *level.insert(request.cap.map_or(linked, |cap| cap.min(linked)));
             let kind = zerod.integrations.devices.kind(key).unwrap_or(crate::devices::Kind::Mac);
-            if !crate::devices::grants_on(kind, level, &request.op, sealed) {
+            if !crate::devices::grants_on(kind, level, &request.op) {
                 let error = format!("{} isn't open to this device: its level is {level:?}, set on this Mac", request.op);
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
@@ -333,7 +330,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());
                 let op = request.op.clone();
                 tokio::spawn(async move {
-                    let _ = out.send(match crate::tunnel::macs_pairing(&zerod, &op, &args, sealed).await {
+                    let _ = out.send(match crate::tunnel::macs_pairing(&zerod, &op, &args).await {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
                         Err(error) => json!({"id": id, "ok": false, "error": error}),
                     });
@@ -343,7 +340,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             // An extension's Unpair: its own device, never another, on any connection (the check doesn't rest on `sealed`).
             if kind == crate::devices::Kind::Extension && request.op == "removeDevice" {
                 let answer = if request.key.as_deref() == Some(key) {
-                    crate::tunnel::browsers_pairing(&zerod, key, &request.op, Some(key), None, false)
+                    crate::tunnel::browsers_pairing(&zerod, key, &request.op, Some(key), None)
                 } else {
                     Err("An extension removes only itself: remove other devices in Zero's page".into())
                 };
@@ -362,7 +359,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     || request.op == "renameDevice")
             {
                 let (asked, name) = (request.key.as_deref(), request.name.as_deref());
-                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, asked, name, sealed);
+                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, asked, name);
                 let _ = out.send(match answer {
                     Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                     Err(error) => json!({"id": request.id, "ok": false, "error": error}),
@@ -372,10 +369,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             // The standalone tells its page from the start whether it's on a relay and whether this is the loopback bridge.
             if request.op == "hello" && crate::own::isolated() {
                 let relay = zerod.integrations.tunnel.keys().is_some();
-                // And when this browser counts as paired (Devices::paired_at): with it the page knows which Allows are
-                // its own to answer.
-                let paired = zerod.integrations.devices.paired_at(key);
-                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "pairedAt": paired, "events": super::EVENTS});
+                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "events": super::EVENTS});
                 let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
                 continue;
             }
@@ -388,25 +382,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     || request.op == "accountKey")
             {
                 let asked: Value = serde_json::from_str(&line).unwrap_or_default();
-                // Through the relay a change may wait for the user's Allow on this machine: the connection goes on.
-                let (zerod, out, key, id, mut gone) = (zerod.clone(), out.clone(), key.clone(), request.id, gone.clone());
+                let (zerod, out, key, id) = (zerod.clone(), out.clone(), key.clone(), request.id);
                 tokio::spawn(async move {
-                    let left = async move { while gone.changed().await.is_ok() {} };
-                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, sealed, left).await {
+                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, sealed).await {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
                         Err(error) => json!({"id": id, "ok": false, "error": error}),
                     });
                 });
-                continue;
-            }
-            // An ask answered only on this machine (account.rs allowed) is answered through the relay by a browser
-            // paired with it before the ask, and no other device.
-            let paired_before = |ask: &crate::ask::Ask| zerod.integrations.devices.paired_before(key, ask.created_at.0);
-            if !sealed
-                && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver" | "takeBack")
-                && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.on_this_machine && !paired_before(&a))
-            {
-                let _ = out.send(json!({"id": request.id, "ok": false, "error": crate::account::ANSWER_HERE}));
                 continue;
             }
             // Admitting a browser that asks to join is device admin: the page on this machine, or an Owner browser. Any
@@ -440,12 +422,6 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
-            // An account renamed from a browser: in the page on this machine only (the lead, 2026-12-02).
-            if kind == crate::devices::Kind::Browser && request.op == "renameSignIn" && !sealed {
-                let error = "An account is renamed in Zero's page on its own machine";
-                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
-                continue;
-            }
             // A browser's /login starts a new account: a token switched to a folder (signin its id) is Zero.app's.
             if kind == crate::devices::Kind::Browser
                 && request.op == "claudeSignIn"
@@ -467,21 +443,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if !crate::devices::grants(kind, level, "setPermissions") {
                 request.permissions = None;
             }
-            // The standalone has no Zero.app: a browser approves one in the page on this machine, as it pairs a browser,
-            // or through the relay when it was paired with this machine before the proposal.
-            let page_here = kind == crate::devices::Kind::Browser && crate::own::isolated();
-            if level < crate::devices::Level::Owner {
+            // The standalone has no Zero.app: a browser at Work approves one, wherever its page is open. Any other build's
+            // is the owner's to add.
+            let page = kind == crate::devices::Kind::Browser && crate::own::isolated();
+            if level < crate::devices::Level::Owner && !page {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
-                let proposed = request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).filter(|a| answering && a.mcp.is_some());
-                if let Some(proposed) = proposed
-                    && !(page_here && (sealed || paired_before(&proposed)))
-                {
-                    let error = match page_here {
-                        true => {
-                            "An MCP server is approved in Zero's page on its own machine, or in a browser paired with it before it was proposed"
-                        }
-                        false => "An MCP server is the owner's to add: this device's level is lower, set on this Mac",
-                    };
+                if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
+                    let error = "An MCP server is the owner's to add: this device's level is lower, set on this Mac";
                     let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                     continue;
                 }

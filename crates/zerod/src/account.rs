@@ -176,16 +176,9 @@ fn kept(home: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(secret_key_file(home)).ok()?).ok()
 }
 
-/// Keeps the pair; `first` keeps it only when none is kept yet, answering whether it did. One at a time, so two asks
-/// at once can't both be a first.
-fn keep(home: &Path, pair: &Value, first: bool) -> Result<bool, String> {
-    static KEEPING: Mutex<()> = Mutex::new(());
-    let _keeping = KEEPING.lock().unwrap();
-    if first && kept(home).is_some() {
-        return Ok(false);
-    }
-    crate::integrations::write_private(&secret_key_file(home), pair.to_string().as_bytes())?;
-    Ok(true)
+/// Keeps the pair, in place of any kept before.
+fn keep(home: &Path, pair: &Value) -> Result<(), String> {
+    crate::integrations::write_private(&secret_key_file(home), pair.to_string().as_bytes())
 }
 
 fn notice(zerod: &Zerod, text: String) {
@@ -195,61 +188,12 @@ fn notice(zerod: &Zerod, text: String) {
     zerod.inbox.create(ask, false);
 }
 
-const LEFT: &str = "the browser left before it was allowed";
-/// How long the user has to allow a change asked over the relay.
+/// How long a member has to admit a browser that asks to join (join.rs).
 pub const ALLOW_WITHIN: i64 = 5 * 60;
-/// Said to a device that may not answer such an ask (connection.rs).
-pub const ANSWER_HERE: &str = "Answer it in Zero's page on its own machine, or in a browser paired with it before this was asked";
-
-/// What a device through the relay asks for, allowed only by the user: in the page on this machine, or in a browser
-/// paired with it before the ask (`Ask::on_this_machine`, `Devices::paired_before`). An ask in the inbox, `title` and
-/// what the device `asks`, open 5 minutes. Ok once the user picks Allow; a refusal, the time running out, or the asking
-/// link gone (`left`: its ask withdrawn, as join.rs's, so nothing is kept that no page is left to show) is the op's error.
-pub async fn allowed(
-    zerod: &Zerod, device: &str, title: &str, asks: &str, left: impl std::future::Future<Output = ()>,
-) -> Result<(), String> {
-    tokio::pin!(left);
-    let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == device).map_or("A device".into(), |d| d.name);
-    let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
-    let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, title, agent, ALLOW_WITHIN);
-    ask.body = format!("{name}, through the relay, {asks} Allow it only if you did this yourself.");
-    ask.options = vec!["Allow".into(), "Don't allow".into()];
-    let mut events = zerod.inbox.subscribe();
-    let id = zerod.inbox.create_on_this_machine(ask).id;
-    loop {
-        if let Some(ask) = zerod.inbox.ask(&id).filter(|a| a.state.is_final()) {
-            let allowed = ask.state == crate::ask::AskState::Answered && ask.choice == Some(0) && zerod.inbox.answered_here(&id);
-            // Allowed after the asking link went: nothing is done that no page is left to hear of.
-            let gone = tokio::select! { biased; () = &mut left => true, () = std::future::ready(()) => false };
-            return match ask.state {
-                _ if allowed && gone => Err(LEFT.into()),
-                _ if allowed => Ok(()),
-                crate::ask::AskState::Expired => Err("no one allowed it on this Mac within 5 minutes".into()),
-                _ => Err("not allowed on this Mac".into()),
-            };
-        }
-        tokio::select! {
-            event = events.recv() => {
-                if event.is_err_and(|e| matches!(e, tokio::sync::broadcast::error::RecvError::Closed)) {
-                    return Err("Zero's inbox closed".into());
-                }
-            }
-            () = &mut left => {
-                eprintln!("zerod: {title} withdrawn: the asking browser left");
-                zerod.inbox.withdraw(&id, Some("The browser left"));
-                return Err(LEFT.into());
-            }
-        }
-    }
-}
-
-/// accountStatement, accountSecretKey and accountKept, for a paired browser (connection.rs): `device` its key, `sealed` whether it
-/// asks on the loopback bridge. On the bridge both at once; through the relay, another account's statement and a new
-/// Secret Key in place of one wait for the user's Allow on this machine (`allowed`).
-/// `left` ends once the asking link is gone.
-pub async fn op(
-    zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool, left: impl std::future::Future<Output = ()>,
-) -> Result<Value, String> {
+/// accountStatement, accountSecretKey and accountKept, for a paired browser (connection.rs), wherever it connects
+/// from: the page on the machine and the hosted console do the same, at once (the user, 2026-12-04). `device` its
+/// key and `sealed` whether it asks on the loopback bridge: who reads the Secret Key itself (`read_key`).
+pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool) -> Result<Value, String> {
     let home = zerod.daemon.home();
     match op {
         // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
@@ -263,13 +207,6 @@ pub async fn op(
             let (origin, email, challenge) = (origin(asked)?, email(asked)?, hex64(asked, "challenge")?);
             let keys = zerod.integrations.tunnel.keys().ok_or("Zero isn't on a relay")?;
             let noise = base64(&keys.key().ok_or("Zero's tunnel has no key")?.public());
-            // One account per Mac: another one's sign-up only with the user's Allow.
-            if !sealed && let Some(kept) = kept_account(home).filter(|kept| *kept != email) {
-                let asks = format!("asks to sign this Mac up for the Zero account {email}. This Mac is in the Zero account {kept}.");
-                allowed(zerod, device, "Allow this Mac into another Zero account?", &asks, left)
-                    .await
-                    .map_err(|why| format!("This Mac is in another Zero account: {why}"))?;
-            }
             let key = signing(zerod)?;
             let signing = base64(key.verifying_key().as_bytes());
             let body = fields(&[&email, challenge, &signing, &noise, &keys.relay, &keys.mac]);
@@ -304,16 +241,10 @@ pub async fn op(
                 return Ok(Value::Null);
             }
             let pair = json!({"admit": admit, "endorsement": endorsement, "email": email});
-            // Set once through the relay at once; a new one replaces a way in, so only with the user's Allow.
-            if !keep(home, &pair, !sealed)? {
-                let asks =
-                    format!("asks to set a new Secret Key for the Zero account {email}. The one before it will no longer admit anyone.");
-                allowed(zerod, device, "Allow a new Secret Key?", &asks, left).await.map_err(|why| format!("A new Secret Key: {why}"))?;
-                keep(home, &pair, false)?;
-            }
+            keep(home, &pair)?;
             keep_key(home, symbols)?;
             zerod.integrations.renewed_key(device)?;
-            eprintln!("zerod: a new Secret Key kept ({})", if sealed { "on this machine" } else { "through the relay" });
+            eprintln!("zerod: a new Secret Key kept");
             notice(zerod, "A new Secret Key was set for this Mac. The one before it no longer admits anyone.".into());
             Ok(Value::Null)
         }

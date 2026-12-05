@@ -350,7 +350,7 @@ async fn stop_and_a_given_tab_are_typed_and_worded_by_zerod() {
 /// The standalone's page on its own machine saves the browser settings (blocked sites, dialogs), as Zero.app does on the
 /// user's Mac; through the relay it can't: clearing blocked sites from afar would open those sites to agents.
 #[tokio::test]
-async fn the_page_on_this_machine_saves_the_browser_settings_and_the_relay_cant() {
+async fn a_browser_at_work_saves_the_browser_settings_and_no_lesser_device() {
     use zerod::devices::{Kind, Level, grants_on};
     let (_, zerod, mut page) = served_page("ext-browser-settings").await;
     let saved = page.call("saveBrowserSettings", json!({"browser": {"blocked": ["bank.example"], "dialogs": false}})).await;
@@ -358,10 +358,11 @@ async fn the_page_on_this_machine_saves_the_browser_settings_and_the_relay_cant(
     assert_eq!(zerod.browsers.settings()["blocked"], json!(["bank.example"]));
     let read = page.call("browserSettings", json!({})).await;
     assert_eq!(read["result"]["blocked"], json!(["bank.example"]), "{read}");
-    assert!(!grants_on(Kind::Browser, Level::Owner, "saveBrowserSettings", false), "through the relay");
-    assert!(!grants_on(Kind::Browser, Level::Watch, "saveBrowserSettings", true), "at watch");
-    assert!(!grants_on(Kind::Phone, Level::Work, "saveBrowserSettings", true), "a phone");
-    assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings", true), "the extension itself");
+    // The grant asks nothing of where the browser connects from: the hosted console saves them as this page does.
+    assert!(grants_on(Kind::Browser, Level::Work, "saveBrowserSettings"), "a browser at Work, wherever it is");
+    assert!(!grants_on(Kind::Browser, Level::Watch, "saveBrowserSettings"), "at watch");
+    assert!(!grants_on(Kind::Phone, Level::Work, "saveBrowserSettings"), "a phone");
+    assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings"), "the extension itself");
 }
 
 // Which browser a task uses (remote-browser.md item 2, job 3): in the standalone a task keeps the browser of its first call,

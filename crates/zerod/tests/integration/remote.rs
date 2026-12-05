@@ -189,10 +189,10 @@ async fn a_frame_over_noises_limit_closes_the_link() {
     assert!(paired.call(json!({"op": "list", "pad": " ".repeat(70_000)})).await.is_ok());
 }
 
-/// Over the relay a browser is served as it is on the loopback bridge, what is typed too (devices::TYPED): a key or
-/// a token is sealed in Noise end to end, and the relay reads none of it.
+/// Over the relay a browser is served exactly as it is on the loopback bridge (the user, 2026-12-04: the hosted
+/// console is no different from the page on the machine): what is typed too, sealed in Noise end to end.
 #[tokio::test]
-async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_types_what_it_types() {
+async fn a_browser_over_the_relay_is_served_as_the_page_on_the_machine_is() {
     let relay = relay().await;
     let (socket, zerod, mac, theirs) = remote("remote-refused", &relay).await;
     let invite = browser_code(&socket).await;
@@ -221,19 +221,22 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_types_w
         let refused = answer.as_ref().is_err_and(|e| e.contains("isn't open to this device"));
         assert_eq!(refused, !own, "{op}: {answer:?}");
     }
-    for op in ["pairCode", "adoptTunnel", "setRelay"] {
+    // The app's own ops stay the app's, for a browser on any path.
+    for op in ["adoptTunnel", "setRelay"] {
         let answer = browser.call(json!({"op": op})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{op}: {answer:?}");
     }
-    // What is typed in the page (a key, a Slack token, Claude's /login and its code) is a browser's through the relay
-    // too in an isolated build (the user, 2026-12-04); Zero itself gives a browser none. Not made here: a /login
-    // would start the user's own Claude, a Slack token would be tried at Slack.
+    // Linking a Mac, Claude's /login and its code: a browser's through the relay too in an isolated build (not made
+    // here: a /login would start the user's own Claude). Zero itself gives a browser none of them.
     use zerod::devices::{Kind, Level, grants_on};
-    for op in zerod::devices::TYPED {
-        assert_eq!(grants_on(Kind::Browser, Level::Work, op, false), zerod::own::isolated(), "{op}");
-        assert!(!grants_on(Kind::Browser, Level::Watch, op, false), "{op} at Watch");
-        assert!(!grants_on(Kind::Phone, Level::Work, op, false), "{op} for a phone");
+    for op in ["pairCode", "pairWith", "pairConfirm", "claudeSignIn", "saveSignIn", "connectSlack"] {
+        assert_eq!(grants_on(Kind::Browser, Level::Work, op), zerod::own::isolated(), "{op}");
+        assert!(!grants_on(Kind::Browser, Level::Watch, op), "{op} at Watch");
+        assert!(!grants_on(Kind::Phone, Level::Work, op), "{op} for a phone");
     }
+    let made = browser.call(json!({"op": "pairCode", "args": {"kind": "browser"}})).await;
+    let said = if zerod::own::isolated() { "a code for a Mac only" } else { "isn't open to this device" };
+    assert!(made.as_ref().is_err_and(|e| e.contains(said)), "answered by the op itself, not by where the page is: {made:?}");
     let login = zerod
         .daemon
         .signins
@@ -471,7 +474,7 @@ async fn a_browser_over_the_relay_reads_and_watches_a_tasks_files() {
 /// typed is kept, and a value kept before stays.
 #[cfg(feature = "standalone")]
 #[tokio::test]
-async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
+async fn a_browser_over_the_relay_saves_and_deletes_an_mcp_server_as_on_the_machine() {
     let relay = relay().await;
     let (socket, zerod, mac, theirs) = remote("remote-mcp", &relay).await;
     let invite = browser_code(&socket).await;
@@ -492,20 +495,25 @@ async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
     });
     let id = server.unwrap().id;
     let file = zerod.daemon.home().join("mcp-servers.json");
+    // As on the machine (the user, 2026-12-04): a server saved through the relay, a value typed in its sheet kept
+    // where zerod keeps them and never said back; then renamed, then deleted.
     for (field, typed) in [("env", "remote-env-marker"), ("headers", "remote-header-marker")] {
         let mut server = json!({"id": id, "name": "Tools", "command": "tools"});
         server[field] = json!([{"name": "TOKEN", "value": typed, "from": "file"}]);
         let answer = browser.call(json!({"op": "saveMcpServer", "server": server})).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains("Only on the Mac")), "{field}: {answer:?}");
-        assert!(!std::fs::read_to_string(&file).unwrap().contains(typed), "{field}: nothing typed is kept");
+        assert!(
+            answer.as_ref().is_ok_and(|saved| !saved.to_string().contains(typed)),
+            "{field}: saved, the value not said back: {answer:?}"
+        );
+        assert!(std::fs::read_to_string(&file).unwrap().contains(typed), "{field}: the typed value is kept");
     }
     let edit = json!({"id": id, "name": "Tools renamed", "command": "tools", "env": [{"name": "TOKEN", "from": "file"}]});
-    let answer = browser.call(json!({"op": "saveMcpServer", "server": edit})).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("Only on the Mac")), "nor one without a value: {answer:?}");
-    let answer = browser.call(json!({"op": "deleteMcpServer", "server": id})).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("Only on the Mac")), "{answer:?}");
-    let servers = zerod.daemon.mcp_servers.list();
-    assert_eq!((servers[0].name.as_str(), servers[0].env[0].value.as_deref()), ("Tools", Some("kept-on-the-mac")));
+    browser.call(json!({"op": "saveMcpServer", "server": edit})).await.expect("renamed through the relay");
+    assert_eq!(zerod.daemon.mcp_servers.list()[0].name, "Tools renamed");
+    let listed = browser.call(json!({"op": "mcpServers"})).await;
+    assert!(!listed.as_ref().is_ok_and(|l| l.to_string().contains("remote-env-marker")), "a list never says a value: {listed:?}");
+    browser.call(json!({"op": "deleteMcpServer", "server": id})).await.expect("deleted through the relay");
+    assert!(zerod.daemon.mcp_servers.list().is_empty());
 }
 
 /// Over the relay a browser lists the standalone's browsers and phones, but adds none and removes none but itself, until
@@ -514,7 +522,7 @@ async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
 /// it told this Mac (a push token, a relay).
 #[cfg(feature = "standalone")]
 #[tokio::test]
-async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_only_itself() {
+async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_machines_page() {
     let relay = relay().await;
     let (socket, zerod, mac, theirs) = remote("remote-pairing", &relay).await;
     let device = |key: &str, name: &str, kind| zerod::devices::Device {
@@ -529,7 +537,6 @@ async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_onl
         addresses: vec!["10.0.0.9".into()],
         trusted: false,
         theirs: None,
-        joined: false,
         by_key: false,
         read_key: false,
     };
@@ -537,33 +544,35 @@ async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_onl
     zerod.integrations.save_device(device("phone-key", "iPhone", zerod::devices::Kind::Phone)).unwrap();
     let invite = browser_code(&socket).await;
     let mut first = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
-    let refused = "Add a device in Zero's page on its own machine";
-    let answer = first.call(json!({"op": "pairBrowser"})).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "one browser's session adds no lasting device: {answer:?}");
-    let second_invite = browser_code(&socket).await;
-    let mut second = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&second_invite.code))).await.unwrap();
-    second.call(json!({"op": "list"})).await.expect("paired by the Mac's code");
+    // A browser through the relay adds a device as the page on the machine does: its code pairs another.
+    let made = first.call(json!({"op": "pairBrowser"})).await.expect("a code, through the relay");
+    let second_code = zerod::tunnel::Invite::parse(made["link"].as_str().unwrap()).unwrap().code;
+    let mut second = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&second_code))).await.unwrap();
+    second.call(json!({"op": "list"})).await.expect("paired by a code the first browser made through the relay");
 
     let listed = first.call(json!({"op": "devices"})).await.unwrap();
     let rows = listed.as_array().unwrap();
-    assert_eq!(rows.len(), 3, "two browsers and the phone, not the Mac: {listed}");
+    assert_eq!(rows.len(), 4, "two browsers, the phone and the Mac, as the page on the machine lists them: {listed}");
     assert!(!listed.to_string().contains("push-token-marker") && !listed.to_string().contains("m-other"), "{listed}");
     for row in rows {
         let mut fields: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
         fields.sort();
         assert!(fields.iter().all(|f| ["addedAt", "key", "kind", "lastSeen", "level", "name", "state", "via", "you"].contains(f)), "{row}");
-        assert_eq!(row["level"], if row["kind"] == "phone" { "owner" } else { "work" }, "{row}");
+        assert_eq!(row["level"], if row["kind"] == "browser" { "work" } else { "owner" }, "{row}");
     }
     let you: Vec<&Value> = rows.iter().filter(|r| r["you"] == true).collect();
     assert_eq!(you.len(), 1, "{listed}");
     let other = rows.iter().find(|r| r["kind"] == "browser" && r["you"] != true).unwrap()["key"].as_str().unwrap().to_string();
 
-    for key in ["mac-key", "phone-key", other.as_str(), "no-such-key"] {
-        let answer = first.call(json!({"op": "removeDevice", "key": key})).await;
-        assert!(answer.is_err(), "{key}: {answer:?}");
+    // And removes or renames another, as there: the other browser, the phone. One that isn't there is no device.
+    assert!(first.call(json!({"op": "removeDevice", "key": "no-such-key"})).await.is_err());
+    first.call(json!({"op": "renameDevice", "key": other, "name": "Renamed from afar"})).await.expect("another device renamed");
+    assert!(zerod.integrations.devices.list().iter().any(|d| d.name == "Renamed from afar"));
+    for key in ["phone-key", other.as_str()] {
+        first.call(json!({"op": "removeDevice", "key": key})).await.unwrap_or_else(|e| panic!("{key}: {e}"));
     }
-    assert_eq!(zerod.integrations.devices.list().len(), 4, "nothing removed");
-    second.call(json!({"op": "list"})).await.expect("the other stays");
+    assert_eq!(zerod.integrations.devices.list().len(), 2, "this browser and the Mac are left");
+    assert!(second.call(json!({"op": "list"})).await.is_err(), "the removed browser's link is closed");
     let mine = rows.iter().find(|r| r["you"] == true).unwrap()["key"].as_str().unwrap().to_string();
     // Removing itself stays allowed: the connection closes, its answer may go with it.
     let answer = first.call(json!({"op": "removeDevice", "key": mine})).await;
