@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::process::Variables;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
+// Any field left out takes its default: settings.json is written by hand too, and a field missing here once made
+// `Settings::load` drop every setting.
+#[serde(rename_all = "camelCase", default)]
 pub struct AgentGit {
     pub enabled: bool,
     /// The GitHub account that commits and signs, by its login; its name and noreply email come from GitHub.

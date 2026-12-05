@@ -265,6 +265,18 @@ fn https_push_works_on_its_own_and_an_old_setting_keeps_its_meaning() {
     assert!(!serde_json::to_string(&new.upgraded()).unwrap().contains("\"https\""), "kept under its new name only");
 }
 
+/// The setting written by hand (no switch for it yet) with only what it changes: read as written, and the rest of the
+/// settings with it. A field left out once made every setting fall back to its default, with no word.
+#[test]
+fn a_git_setting_missing_a_field_drops_no_setting() {
+    let home = temp_dir("git-setting-partial");
+    std::fs::write(home.join("settings.json"), r#"{"ttl": 60, "git": {"httpsPush": true}}"#).unwrap();
+    let settings = zerod::server::Settings::load(&home);
+    assert_eq!(settings.ttl, Some(60), "the other settings are kept");
+    let git = settings.git.expect("the git setting is read");
+    assert!(git.https && !git.enabled, "read as written: {git:?}");
+}
+
 /// A repository as a task could leave it: every setting of its own `.git/config` that makes git run a program, each
 /// pointed at a script that touches a marker; a file changed and one new, under attributes that pick the drivers.
 fn planted(home: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf, String) {
