@@ -536,8 +536,8 @@ function AddDevice({
   );
 }
 
-// The link's code to type in another browser. Not once it ended: a code that pairs nothing. Its line kept, so
-// nothing moves.
+// The link's code, which the link carries: nothing asks for it typed. Not once it ended: a code that pairs nothing.
+// Its line kept, so nothing moves.
 function PairCode({ code, ended }: { code: string; ended: boolean }) {
   return (
     <span
@@ -650,9 +650,7 @@ function Offer({
                   </div>
                   <div className="flex min-w-0 flex-col gap-2 text-[13px] text-pretty">
                     <span>On a phone: scan this code with its camera.</span>
-                    <span>
-                      In another browser: open this link, then type its code.
-                    </span>
+                    <span>In another browser: open this link.</span>
                     <button
                       className={`${ghost} -ml-2.5 self-start`}
                       disabled={!pair || ended}
