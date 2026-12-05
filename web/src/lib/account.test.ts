@@ -99,3 +99,14 @@ test("the Allow from this browser says zerod's refusal, or null once taken", asy
   expect(await allowFrom("yes")()).toBeNull();
   z.call = Object.getPrototypeOf(z).call;
 });
+
+test("a link dropped while a step waited says nothing changed; any other error is said as it is", async () => {
+  const { linkWords } = await import("./account");
+  expect(linkWords("Zero closed the connection")).toBe(
+    "The link to your machine dropped while it waited. Nothing changed: try again."
+  );
+  expect(linkWords("Not connected to Zero")).toContain("Nothing changed");
+  expect(linkWords("This machine is in another Zero account")).toBe(
+    "This machine is in another Zero account"
+  );
+});

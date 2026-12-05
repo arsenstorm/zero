@@ -24,6 +24,7 @@ import {
   type Kept,
   keepSecretKey,
   keptHere,
+  linkWords,
   type Machine,
   machines,
   newBackupCode,
@@ -1451,15 +1452,19 @@ function SignedIn({
           setError(
             otherAccount(e.message)
               ? "This machine is in another Zero account. Sign in to that account to add it."
-              : e.message
+              : linkWords(e.message)
           );
         }
       );
     },
     [whenAllowed, email, keysCount, newKey, load, setAsking]
   );
+  // The new key made for New Secret Key, kept until it is shown: a Try again after a dropped link keeps the same key,
+  // so the key the machine may already keep is the one the user sees.
+  const renewing = useRef<string | null>(null);
   const renew = useCallback(() => {
-    const key = makeSecretKey();
+    renewing.current ??= makeSecretKey();
+    const key = renewing.current;
     const symbols = must(symbolsOf(key), "The new Secret Key's symbols");
     const signing = must(network, "This machine's network");
     setActing("key");
@@ -1470,8 +1475,11 @@ function SignedIn({
         await keepSecretKey(symbols, signing, email, hold);
         await rekeep(symbols, signing);
       },
-      () => newKey(key, "in"),
-      (e) => setError(e.message)
+      () => {
+        renewing.current = null;
+        newKey(key, "in");
+      },
+      (e) => setError(linkWords(e.message))
     );
   }, [network, whenAllowed, email, newKey]);
   // The account's Secret Key, typed: E for this Mac's network. Through the relay a first one is kept at once.
@@ -1513,7 +1521,8 @@ function SignedIn({
     return keyless ? "No Secret Key on this machine" : host(m.relay);
   };
   const leave = useCallback(
-    () => signOut().then(signedOut, (e: Error) => setError(e.message)),
+    // Signed out whatever the server says (it ends every kind of session, and one already ended): never stranded.
+    () => signOut().then(signedOut, signedOut),
     [signedOut]
   );
   const askSet = useCallback(() => setAsk("set"), []);

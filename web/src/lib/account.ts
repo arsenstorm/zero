@@ -635,3 +635,11 @@ export async function rekeep(symbols: string, signing: string) {
 
 /** This build's id, for the line that says whose code the page is (set by apps/console/build.sh). */
 export const BUILD: string | undefined = import.meta.env.VITE_ZERO_BUILD;
+
+// The link to the machine dropped while a step waited for its Allow: zerod withdraws the Allow then, so nothing
+// changed on the machine; said in words that say so. Any other error as it is.
+const DROPPED = /^(?:Zero closed the connection|Not connected to Zero)\b/u;
+export const linkWords = (message: string) =>
+  DROPPED.test(message)
+    ? "The link to your machine dropped while it waited. Nothing changed: try again."
+    : message;
