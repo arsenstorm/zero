@@ -705,6 +705,10 @@ fn wired() {
     let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-wired");
     let _ = std::fs::remove_dir_all(&home);
     zerod::own::set_agent_env(&zerod::own::agent_env(&home.join("zero"), &home.join("bin")).unwrap());
+    // A restart gives every task its MCP servers at once, each writing the profile: none may be lost to another's write
+    // (ten tasks a restart ran nothing for, 2026-12-04).
+    let written: Vec<_> = (0..32).map(|_| std::thread::spawn(|| zerod::seatbelt::profile_for(zerod::model::Permissions::Auto))).collect();
+    assert!(written.into_iter().all(|t| t.join().unwrap().is_some()), "a profile written beside another was lost");
     let conversation = Conversation { thread: Some("t".into()), ..Conversation::new("s1", Provider::Claude, "/work/project") };
     let inside = |argv: &[String]| argv.iter().any(|a| a.contains(zerod::seatbelt::SANDBOX_EXEC));
     let task = zerod::claude::command_with(&conversation, false, None, None, false, None);

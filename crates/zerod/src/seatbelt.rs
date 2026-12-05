@@ -678,7 +678,10 @@ fn standalone_profile(permissions: Permissions) -> Option<PathBuf> {
     let refused = crate::own::own_sockets().to_vec();
     let git = crate::git::folder().unwrap_or_else(|| beside.join("zerod"));
     let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, refused, git }, permissions);
-    let temporary = file.with_extension(format!("sb.{}", std::process::id()));
+    // A name of its own per write: tasks given their servers at once write it together, and a shared name lost all but one.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = file.with_extension(format!("sb.{}.{write}", std::process::id()));
     std::fs::write(&temporary, text).and_then(|_| std::fs::rename(&temporary, &file)).ok()?;
     Some(file)
 }
