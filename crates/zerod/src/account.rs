@@ -114,6 +114,7 @@ fn notice(zerod: &Zerod, text: String) {
     zerod.inbox.create(ask, false);
 }
 
+const LEFT: &str = "the browser left before it was allowed";
 /// How long the user has to allow a change asked over the relay.
 pub const ALLOW_WITHIN: i64 = 5 * 60;
 /// Said to a device that may not answer such an ask (connection.rs).
@@ -137,7 +138,10 @@ pub async fn allowed(
     loop {
         if let Some(ask) = zerod.inbox.ask(&id).filter(|a| a.state.is_final()) {
             let allowed = ask.state == crate::ask::AskState::Answered && ask.choice == Some(0) && zerod.inbox.answered_here(&id);
+            // Allowed after the asking link went: nothing is done that no page is left to hear of.
+            let gone = tokio::select! { biased; () = &mut left => true, () = std::future::ready(()) => false };
             return match ask.state {
+                _ if allowed && gone => Err(LEFT.into()),
                 _ if allowed => Ok(()),
                 crate::ask::AskState::Expired => Err("no one allowed it on this Mac within 5 minutes".into()),
                 _ => Err("not allowed on this Mac".into()),
@@ -152,7 +156,7 @@ pub async fn allowed(
             () = &mut left => {
                 eprintln!("zerod: {title} withdrawn: the asking browser left");
                 zerod.inbox.withdraw(&id, Some("The browser left"));
-                return Err("the browser left before it was allowed".into());
+                return Err(LEFT.into());
             }
         }
     }
@@ -201,6 +205,10 @@ pub async fn op(
             let network = signing(zerod)?.verifying_key().to_bytes();
             if !verify(&admit_key, Context::SecretKey, &network, &fields(&[admit]), &endorsed) {
                 return Err("That Secret Key isn't endorsed for this Mac".into());
+            }
+            // The very pair kept already (asked again after its answer was lost): kept, and nothing to allow.
+            if kept_secret_key(home).is_some_and(|(a, e)| a == admit && e == endorsement) && kept_account(home).as_deref() == Some(&email) {
+                return Ok(Value::Null);
             }
             let pair = json!({"admit": admit, "endorsement": endorsement, "email": email});
             // Set once through the relay at once; a new one replaces a way in, so only with the user's Allow.

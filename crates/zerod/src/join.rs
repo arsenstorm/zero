@@ -191,6 +191,7 @@ pub async fn shake(
 /// (5 minutes); the browser leaving withdraws its ask.
 pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<Vec<u8>>) -> Option<(Transport, String, Value)> {
     let Joining { transport, device, name, by } = joining;
+    let by_key = matches!(by, By::Key { .. });
     let name = crate::devices::plain_name(&name).unwrap_or_else(|| "Browser".into());
     let (line, how) = match by {
         By::Key { endorsement } => (json!({"joined": {"level": "work", "endorsement": endorsement}}), "by the Secret Key"),
@@ -212,6 +213,7 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         trusted: false,
         theirs: None,
         joined: true,
+        by_key,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;
     eprintln!("zerod: a browser joined {how}: {}…", device.chars().take(6).collect::<String>());
