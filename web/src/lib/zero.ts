@@ -348,6 +348,8 @@ export interface Workspace {
   id: string;
   name: string;
   plainAnswers?: boolean;
+  // Its leads as the user dragged them, top to bottom (arrangeTasks); absent while never arranged.
+  tasks?: string[];
 }
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
@@ -974,6 +976,13 @@ const guessed: Record<string, Guesser<never>> = {
     const id = f.newSession;
     return id ? (state) => starting(state, f, id) : undefined;
   },
+  arrangeTasks: (f: { sessions: string[]; workspace: string }) => (state) => ({
+    workspaces: state.workspaces.map((w) =>
+      w.id === f.workspace
+        ? { ...w, tasks: f.sessions.length ? f.sessions : undefined }
+        : w
+    ),
+  }),
   reorderWorkspaces: (f: { order: string[] }) => (state) => ({
     workspaces: [...state.workspaces].sort(
       (a, b) =>

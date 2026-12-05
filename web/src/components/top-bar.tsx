@@ -103,6 +103,9 @@ export function useTaskSteps(id: string) {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const workspace = useZero((s) => s.workspace);
+  const order = useZero(
+    (s) => s.workspaces.find((w) => w.id === s.workspace)?.tasks
+  );
   const spaces = useZero((s) => s.macSpaces);
   const devices = useMacNames();
   const view = useView();
@@ -116,21 +119,22 @@ export function useTaskSteps(id: string) {
     view,
     holding: placeOf(tasks, id)?.lead,
     lead: placeOf(tasks, id)?.lead ?? id,
+    order,
   });
   walk = begun(walk, live, id);
-  const order = walked(walk, live, id);
-  const at = order.indexOf(id);
+  const steps = walked(walk, live, id);
+  const at = steps.indexOf(id);
   const go = (to: number) => {
-    if (to < 0 || to >= order.length) {
+    if (to < 0 || to >= steps.length) {
       return;
     }
-    walk = { order, at: order[to] };
-    navigate({ to: "/t/$id", params: { id: order[to] } });
+    walk = { order: steps, at: steps[to] };
+    navigate({ to: "/t/$id", params: { id: steps[to] } });
   };
   // From the task open now, in the order as it is now.
   const by = useRef((step: number) => go(at + step));
   by.current = (step: number) => go(at + step);
-  const shown = at >= 0 && order.length > 1;
+  const shown = at >= 0 && steps.length > 1;
   useEffect(() => {
     if (!shown) {
       return;

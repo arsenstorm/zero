@@ -3,14 +3,17 @@ import type { Machine } from "./network";
 import {
   type BoardRow,
   type BoardState,
+  errorText,
   type Summary,
   workersOf,
+  zero,
 } from "./zero";
 
 // The sidebar's list as it stands: its sort and what is folded or opened, kept in this browser and shared, so a task's
 // top bar steps through the same rows in the same order (sidebar.tsx, top-bar.tsx).
 
-export type Sort = "state" | "name";
+// "manual": as the user dragged them (the Mac's "Manual (drag to arrange)"), per workspace.
+export type Sort = "state" | "name" | "manual";
 
 // zerod's own order of the states (board.rs `State`, most urgent first), which the Mac's list shows as sent; newest
 // first within one. Sorted here too, so a row the page guessed (a task just started, an ask just answered) is in place
@@ -32,11 +35,53 @@ const states: BoardState[] = [
 ];
 // By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
 const rank = (row: BoardRow) => states.indexOf(row.state);
-// By name as the Finder does: "Task 2" before "Task 10".
-export const byOrder = (sort: Sort) => (a: BoardRow, b: BoardRow) =>
-  sort === "name"
-    ? a.task.localeCompare(b.task, undefined, { numeric: true })
-    : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+// Newest first: ids grow with time.
+const newest = (a: BoardRow, b: BoardRow) => b.session.localeCompare(a.session);
+// By name as the Finder does: "Task 2" before "Task 10". Manual: as `order` has them (the dragged leads, top to
+// bottom); one never dragged on top, newest first, never by state, so a row doesn't move as it comes to need the user
+// (the Mac's `BoardRow.sorted`).
+export const byOrder =
+  (sort: Sort, order: string[] = []) =>
+  (a: BoardRow, b: BoardRow) => {
+    if (sort === "name") {
+      return a.task.localeCompare(b.task, undefined, { numeric: true });
+    }
+    if (sort === "manual") {
+      // Not in it: -1, so on top.
+      return (
+        order.indexOf(a.session) - order.indexOf(b.session) || newest(a, b)
+      );
+    }
+    return rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+  };
+
+// Where a lead dragged by `y` px from `from` lands: past each lead whose middle it has crossed (the Mac's `dropIndex`).
+// `heights`: each lead's, its workers' rows included, top to bottom. One way only: the Mac's walks back up after going
+// down (what is left goes below 0 past a tall row), so a row dragged past one taller than twice its own snapped back.
+export function dropAt(heights: number[], from: number, y: number): number {
+  let to = from;
+  let left = Math.abs(y);
+  const step = y < 0 ? -1 : 1;
+  while (
+    left > 0 &&
+    heights[to + step] !== undefined &&
+    left > heights[to + step] / 2
+  ) {
+    left -= heights[to + step];
+    to += step;
+  }
+  return to;
+}
+// How far the lead at `i` makes way while the one at `from` would land at `to`: by the dragged one's height.
+export function makeWay(i: number, from: number, to: number, height: number) {
+  if (from < to && i > from && i <= to) {
+    return -height;
+  }
+  if (to < from && i >= to && i < from) {
+    return height;
+  }
+  return 0;
+}
 
 // The open task's row held where it was when it was opened (the Mac's `BoardRow.kept`): reading it turns Replied to
 // Read, which re-sorts it, and the row just clicked moved away under the pointer. `id`: its lead, so a worker opened
@@ -76,11 +121,12 @@ export function leadsHere(
   rows: BoardRow[],
   workspace: string,
   sort: Sort,
-  lead: string | null | undefined
+  lead: string | null | undefined,
+  order: string[] = []
 ): BoardRow[] {
   const here = rows
     .filter((r) => !r.device && (r.workspace ?? "zero") === workspace)
-    .sort(byOrder(sort));
+    .sort(byOrder(sort, order));
   held = holdOf(
     held,
     here.map((r) => r.session),
@@ -102,7 +148,10 @@ export function taskOrder(o: {
   holding?: string | null;
   // The lead whose row is held in place: the open task's own, or its lead's.
   lead?: string | null;
+  // The workspace's leads as dragged (its `tasks`), for the Manual sort.
+  order?: string[];
 }): string[] {
+  // Another machine's leads were never dragged here: newest first under Manual.
   const by = byOrder(o.view.sort);
   const ids: string[] = [];
   const add = (row: BoardRow) => {
@@ -114,7 +163,7 @@ export function taskOrder(o: {
     }
   };
   if (!(o.others.length && o.view.folded.has("here"))) {
-    leadsHere(o.rows, o.workspace, o.view.sort, o.lead).forEach(add);
+    leadsHere(o.rows, o.workspace, o.view.sort, o.lead, o.order).forEach(add);
   }
   for (const mac of o.others) {
     if (!o.view.folded.has(mac.key)) {
@@ -147,13 +196,18 @@ const readSet = (key: string) => {
     return new Set<string>();
   }
 };
-const none: View = { sort: "state", opened: new Set(), folded: new Set() };
+const sorts: Sort[] = ["state", "name", "manual"];
+const none: View = {
+  sort: "state",
+  opened: new Set(),
+  folded: new Set(),
+};
 let view: View | null = null;
 const listeners = new Set<() => void>();
 const current = () => {
   view ??= stored
     ? {
-        sort: localStorage.getItem(SORT) === "name" ? "name" : "state",
+        sort: sorts.find((s) => s === localStorage.getItem(SORT)) ?? "state",
         opened: readSet(OPENED),
         folded: readSet(FOLDED),
       }
@@ -187,6 +241,16 @@ export const useView = () =>
 export const setSort = (sort: Sort) => {
   localStorage.setItem(SORT, sort);
   return change({ ...current(), sort });
+};
+// A drag let go: the workspace's leads as now arranged, kept by zerod (`arrangeTasks`, its `tasks`, shared with every
+// browser and shown at once), and the sort Manual from then on, in this browser as the Mac's. The open task's hold is
+// let go, so the row dropped stays where it was put.
+export const arrange = (workspace: string, sessions: string[]) => {
+  zero
+    .call("arrangeTasks", { workspace, sessions })
+    .catch((e) => zero.fail(`Zero couldn't keep the order: ${errorText(e)}`));
+  held = null;
+  return setSort("manual");
 };
 export const toggleOpened = (lead: string) =>
   change({ ...current(), opened: flip(current().opened, lead, OPENED) });

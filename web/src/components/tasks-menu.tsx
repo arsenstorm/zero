@@ -19,6 +19,13 @@ import {
 import { Icon } from "./ui/icon";
 import { primary } from "./ui/look";
 
+// As the Mac's: by state, by name, or as dragged (a lead's row dragged picks it too).
+const sorts = [
+  ["state", "State", "circle-check"],
+  ["name", "Name", "sort-alpha-ascending"],
+  ["manual", "Manual (drag to arrange)", "ordered-list"],
+] as const;
+
 // Its own chunk: the sidebar is on every page's first load.
 const LeftRunning = lazy(() => import("./left-running"));
 const ArchivedDialog = lazy(() => import("./archived"));
@@ -79,16 +86,14 @@ export function TasksMenu({
           <Icon className="size-[13px]" name="sliders" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {(["state", "name"] as const).map((s) => (
+          {sorts.map(([s, title, icon]) => (
             <DropdownMenuItem
               data-current={sort === s || undefined}
               key={s}
               onClick={pick(s)}
             >
-              <Icon
-                name={s === "state" ? "circle-check" : "sort-alpha-ascending"}
-              />
-              {s === "state" ? "State" : "Name"}
+              <Icon name={icon} />
+              {title}
               {sort === s && <Icon className="ml-auto" name="check" />}
             </DropdownMenuItem>
           ))}

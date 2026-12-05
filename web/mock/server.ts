@@ -4653,6 +4653,17 @@ export const ops: Record<
     board();
     return null;
   },
+  // As zerod's (7e579fc7): a workspace's leads as dragged, kept as its `tasks`; an empty list clears it.
+  arrangeTasks: (_ws, r) => {
+    const w = workspaces.find((x) => x.id === textOf(r, "workspace"));
+    if (!(w && Array.isArray(r.sessions))) {
+      throw new Error("Which workspace, in which order?");
+    }
+    const arranged = (r.sessions as unknown[]).map(String);
+    w.tasks = arranged.length ? arranged : undefined;
+    workspacesChanged();
+    return null;
+  },
   reorderWorkspaces: (_ws, r) => {
     if (!Array.isArray(r.order)) {
       throw new Error("In which order?");

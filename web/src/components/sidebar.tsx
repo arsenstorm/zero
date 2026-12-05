@@ -25,8 +25,11 @@ import {
 import { glide } from "../lib/marquee";
 import { machines, useMacNames } from "../lib/network";
 import {
+  arrange,
   byOrder,
+  dropAt,
   leadsHere,
+  makeWay,
   setSort,
   toggleFolded,
   toggleOpened,
@@ -181,17 +184,17 @@ export function Sidebar() {
     select: (s) => s.location.pathname.match(TASK_ID_PATH)?.[1],
   });
   const at = open ? placeOf(tasks, open) : null;
+  const shownSpace = workspaces.find((w) => w.id === current);
   // This Mac's tasks: the workspace shown first, the open task's row held where it was when it opened (lib/order.ts);
   // then each other Mac's, under its own workspaces (lib/network.ts).
   const sorted = [
-    ...leadsHere(rows, current, sort, at?.lead ?? open),
+    ...leadsHere(rows, current, sort, at?.lead ?? open, shownSpace?.tasks),
     ...rows
       .filter((row) => !row.device && (row.workspace ?? "zero") !== current)
       .sort(byUrgency),
   ];
   const others = machines(rows, tasks, devices, spaces);
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
-  const shownSpace = workspaces.find((w) => w.id === current);
   const name = shownSpace?.name ?? "Zero";
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
   const here = sorted.filter((row) => !elsewhere(row)).length;
@@ -298,9 +301,12 @@ export function Sidebar() {
     row: BoardRow,
     isElsewhere: boolean,
     hide = false,
-    away = false
+    away = false,
+    // This machine's lead in the workspace shown: dragged into place.
+    movable = false
   ) => (
     <Lead
+      arrangeIn={movable ? current : undefined}
       away={away}
       elsewhere={isElsewhere}
       hide={hide}
@@ -519,7 +525,9 @@ export function Sidebar() {
                     leadRow(
                       lead,
                       elsewhere(lead),
-                      others.length > 0 && folded.has("here")
+                      others.length > 0 && folded.has("here"),
+                      false,
+                      !elsewhere(lead)
                     )
                   )}
                   {read && !rows.length && !others.length && (
@@ -683,7 +691,7 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
       const id = r.dataset.lead;
       return r.offsetParent && id ? [{ id, r }] : [];
     });
-    const byId = new Map(rows.map(({ id, r }) => [id, r]));
+    const byId = new Map<string, HTMLElement>(rows.map(({ id, r }) => [id, r]));
     const tops = new Map(rows.map(({ id, r }) => [id, r.offsetTop]));
     const order = [...tops.keys()].join();
     was.current = {
@@ -695,6 +703,8 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
       left: rows[0]?.r.offsetLeft ?? 0,
       width: rows[0]?.r.offsetWidth ?? 0,
     };
+    const drop = dropped;
+    dropped = null;
     if (
       !(ul && before) ||
       before.space !== space ||
@@ -703,8 +713,124 @@ function useGlide(list: RefObject<HTMLElement | null>, space: string) {
     ) {
       return;
     }
+    // A lead let go: the rest made way already; it alone settles from where it was let go.
+    if (drop) {
+      byId.get(drop.id)?.animate(
+        [
+          {
+            transform: `translateY(${drop.top - (tops.get(drop.id) ?? 0)}px)`,
+          },
+          { transform: "none" },
+        ],
+        settle
+      );
+      return;
+    }
     glideLeads(ul, before, byId, tops);
   });
+}
+
+const settle = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
+
+// A lead let go after a drag, where it was drawn (its offsetTop plus the drag): read by useGlide as the list draws in
+// its new order.
+let dropped: { id: string; top: number } | null = null;
+
+// A press on a lead that moves 4 px drags it with its workers; the other leads make way by its height, and let go it
+// takes the slot it is over: the workspace's order is then as arranged, and the sort Manual (the Mac's `reorder`). The
+// task still opens on the press, as the Mac's. A mouse or a pen only: a finger scrolls the list.
+function dragLead(e: PointerEvent<HTMLElement>, workspace: string) {
+  const row = e.currentTarget.closest<HTMLElement>("li[data-lead]");
+  const list = row?.parentElement;
+  if (
+    !(row && list) ||
+    e.pointerType === "touch" ||
+    e.button !== 0 ||
+    !(e.target as HTMLElement).closest("a")
+  ) {
+    return;
+  }
+  const grip = e.currentTarget;
+  const from = e.clientY;
+  let leads: HTMLElement[] = [];
+  let heights: number[] = [];
+  let y = 0;
+  const at = () => leads.indexOf(row);
+  const move = (m: globalThis.PointerEvent) => {
+    y = m.clientY - from;
+    if (!leads.length) {
+      if (Math.abs(y) < 4) {
+        return;
+      }
+      grip.setPointerCapture(m.pointerId);
+      leads = [
+        ...list.querySelectorAll<HTMLElement>(":scope > li[data-lead]"),
+      ].filter((l) => l.offsetParent);
+      // A lead's slot: to the next one's top (the pixel between included), the last its own height.
+      heights = leads.map((l, i) =>
+        i + 1 < leads.length
+          ? leads[i + 1].offsetTop - l.offsetTop
+          : l.offsetHeight
+      );
+      Object.assign(row.style, {
+        position: "relative",
+        zIndex: "10",
+        background: "var(--color-sidebar)",
+        borderRadius: "8px",
+      });
+      for (const l of leads) {
+        if (l !== row) {
+          l.style.transition = matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? ""
+            : "transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1)";
+        }
+      }
+    }
+    const to = dropAt(heights, at(), y);
+    row.style.transform = `translateY(${y}px)`;
+    leads.forEach((l, i) => {
+      if (l !== row) {
+        l.style.transform = `translateY(${makeWay(i, at(), to, heights[at()])}px)`;
+      }
+    });
+  };
+  const end = (u: globalThis.PointerEvent) => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", end);
+    removeEventListener("pointercancel", end);
+    if (!leads.length) {
+      return;
+    }
+    const was = at();
+    const to = u.type === "pointerup" ? dropAt(heights, was, y) : was;
+    const top = row.offsetTop + y;
+    for (const l of leads) {
+      Object.assign(l.style, {
+        transform: "",
+        transition: "",
+        position: "",
+        zIndex: "",
+        background: "",
+        borderRadius: "",
+      });
+    }
+    if (to === was) {
+      row.animate(
+        [{ transform: `translateY(${y}px)` }, { transform: "none" }],
+        settle
+      );
+      return;
+    }
+    const ids = leads.map((l) => l.dataset.lead ?? "");
+    ids.splice(to, 0, ...ids.splice(was, 1));
+    dropped = { id: ids[to], top };
+    arrange(workspace, ids);
+  };
+  // On the window: a release anywhere ends it, before the 4 px as after.
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
 }
 
 interface Placed {
@@ -724,7 +850,7 @@ function glideLeads(
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     return;
   }
-  const easing = { duration: 250, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)" };
+  const easing = settle;
   const plan = glidePlan(before.tops, tops);
   for (const id of plan.arrive) {
     byId.get(id)?.animate(
@@ -842,6 +968,7 @@ interface Hover {
 
 // Memoized: the list's rows draw again only when their own props change (not as a card comes and goes).
 const Lead = memo(function LeadRow({
+  arrangeIn,
   lead,
   elsewhere,
   hide,
@@ -854,6 +981,8 @@ const Lead = memo(function LeadRow({
   hover,
   seen,
 }: {
+  // The workspace its drag arranges: this machine's leads in the workspace shown alone.
+  arrangeIn?: string;
   lead: BoardRow;
   elsewhere: boolean;
   // Its machine folded: hidden, but with the sidebar's icons (no labels to unfold), shown.
@@ -878,6 +1007,9 @@ const Lead = memo(function LeadRow({
     onPointerLeave: hover.leave,
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       hover.press();
+      if (arrangeIn && id === session) {
+        dragLead(e, arrangeIn);
+      }
       // A task opens as the mouse's button goes down, as the Mac's row (on its release, the switch waits out the
       // click). The link still opens it for the keyboard, a finger, and a click with a key held (a new tab).
       if (
@@ -901,10 +1033,16 @@ const Lead = memo(function LeadRow({
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
         {/* Its menu open: the row stays lit, as under the pointer. */}
-        <div className="group/row relative" {...on(lead.session)}>
+        <div className="group/row relative select-none" {...on(lead.session)}>
           <SidebarMenuButton
             className={`group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
-            render={<Link params={{ id: lead.session }} to="/t/$id" />}
+            render={
+              <Link
+                draggable={false}
+                params={{ id: lead.session }}
+                to="/t/$id"
+              />
+            }
             size="task"
           >
             <Name
@@ -956,8 +1094,14 @@ const Lead = memo(function LeadRow({
                 <TaskRowMenu id={worker.id} name={nameOf(worker)}>
                   <SidebarMenuButton
                     aria-current={holder === worker.id ? "true" : undefined}
-                    className="data-[status=active]:bg-selected aria-[current=true]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0"
-                    render={<Link params={{ id: worker.id }} to="/t/$id" />}
+                    className="data-[status=active]:bg-selected aria-[current=true]:bg-selected scroll-mt-5 scroll-mb-7 gap-1.5 pl-0 select-none"
+                    render={
+                      <Link
+                        draggable={false}
+                        params={{ id: worker.id }}
+                        to="/t/$id"
+                      />
+                    }
                     size="task"
                     {...on(worker.id)}
                   >

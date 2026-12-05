@@ -3,8 +3,10 @@ import type { Machine } from "./network";
 import {
   begun,
   byOrder,
+  dropAt,
   heldAt,
   holdOf,
+  makeWay,
   taskOrder,
   type View,
   walked,
@@ -237,4 +239,40 @@ test("the steps list the held row where the sidebar shows it", () => {
       lead: "third",
     })
   ).toEqual(["first", "third", "second"]);
+});
+
+test("Manual: as dragged, those never dragged on top and newest first, whatever their state", () => {
+  const all = [
+    row("01a", "needsYou", 1),
+    row("01b", "idle", 2),
+    row("01c", "working", 3),
+    row("01d", "idle", 4),
+  ];
+  expect(
+    all.sort(byOrder("manual", ["01c", "01a"])).map((r) => r.session)
+  ).toEqual(["01d", "01b", "01c", "01a"]);
+  expect(
+    taskOrder({
+      rows: all,
+      tasks: [],
+      others: [],
+      workspace: "zero",
+      view: view({ sort: "manual" }),
+      order: ["01b", "01a"],
+    })
+  ).toEqual(["01d", "01c", "01b", "01a"]);
+});
+
+test("a drag lands past each lead whose middle it crossed, and those between make way", () => {
+  const heights = [30, 90, 30, 30];
+  expect(dropAt(heights, 0, 14)).toBe(0);
+  expect(dropAt(heights, 0, 46)).toBe(1);
+  expect(dropAt(heights, 0, 106)).toBe(2);
+  expect(dropAt(heights, 3, -16)).toBe(2);
+  expect(dropAt(heights, 3, -500)).toBe(0);
+  expect(dropAt(heights, 0, 500)).toBe(3);
+  expect([0, 1, 2, 3].map((i) => makeWay(i, 0, 2, 30))).toEqual([
+    0, -30, -30, 0,
+  ]);
+  expect([0, 1, 2, 3].map((i) => makeWay(i, 3, 1, 30))).toEqual([0, 30, 30, 0]);
 });
