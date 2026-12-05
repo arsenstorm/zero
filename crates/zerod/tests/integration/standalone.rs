@@ -1896,6 +1896,71 @@ pub(crate) mod isolated {
         assert!(daemon.home().join("codex-homes").join(&id).join("a/auth.json").exists(), "Codex kept it in its Auto home");
     }
 
+    /// A Codex account signed in again (`replaces`, its id): a pending sign-in of its own as any other, in a folder of
+    /// its own; once signed in, its login goes into the account's own home and the pending one goes. The account keeps
+    /// its id (its tasks, its default, its history hang on it), its name unless one was given, and its plan is read
+    /// afresh; `replaced` says which account the pending one became, for the page that started it. One that fails or
+    /// is cancelled leaves the account as it was. Never an account that isn't a Codex one, nor one still signing in.
+    #[tokio::test]
+    async fn a_codex_account_is_signed_in_again_in_place() {
+        stand_ins();
+        let (port, daemon, _) = served("web-codex-again").await;
+        let mut socket = paired(port).await;
+        let mut seen = vec![];
+        let first = call_seen(&mut socket, "codexSignIn", json!({"signin": {"device": true, "label": "Work"}}), &mut seen).await;
+        let old = first["result"]["id"].as_str().unwrap().to_string();
+        settled(&mut socket, &old, &mut seen).await.expect("signed in");
+        let auth = daemon.home().join("codex-homes").join(&old).join("a/auth.json");
+        std::fs::write(&auth, "the old login").unwrap();
+        daemon.signins.set_default(zerod::model::Provider::Codex, &old).unwrap();
+        daemon.signins.signed_out(&old);
+        let mut account = daemon.signins.get(&old).unwrap();
+        account.plan = Some("stale".into());
+        daemon.signins.save(account).unwrap();
+
+        // Refused for what isn't a Codex account signed in.
+        for none in ["no-such", ""] {
+            let answer = socket.call("codexSignIn", json!({"signin": {"device": true, "replaces": none}})).await;
+            assert_eq!(answer["ok"], false, "{none:?}: {answer}");
+        }
+        assert_eq!(daemon.signins.list().len(), 1, "no pending sign-in left by a refusal");
+
+        let again = call_seen(&mut socket, "codexSignIn", json!({"signin": {"device": true, "replaces": old}}), &mut seen).await;
+        assert_eq!(again["ok"], true, "{again}");
+        let pending = again["result"]["id"].as_str().unwrap().to_string();
+        assert_ne!(pending, old, "a pending sign-in of its own");
+        assert_eq!(again["result"]["code"], "WXYZ-12345");
+        assert_eq!(settled(&mut socket, &pending, &mut seen).await, None, "the pending one goes once it is signed in");
+        let listed = call_seen(&mut socket, "signIns", json!({}), &mut seen).await;
+        assert_eq!(listed["result"]["replaced"][pending.as_str()], old.as_str(), "{listed}");
+        assert!(listed["result"]["failed"].get(pending.as_str()).is_none(), "{listed}");
+        let rows = listed["result"]["signins"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "one account, the same: {listed}");
+        assert_eq!((&rows[0]["id"], &rows[0]["label"]), (&json!(old), &json!("Work")), "its id and its name kept");
+        assert_eq!(listed["result"]["defaults"]["codex"], old.as_str(), "still the default");
+        let login = std::fs::read_to_string(&auth).unwrap();
+        assert!(login != "the old login" && !login.is_empty(), "the new login is in the account's own home");
+        assert!(!daemon.home().join("codex-homes").join(&pending).exists(), "the pending one's folder is gone");
+        let named = named(&mut socket, &old, &mut seen).await;
+        assert_eq!(named["plan"], "plus", "its plan read afresh: {named}");
+        let next = daemon.signins.choose(zerod::model::Provider::Codex, zerod::now(), None).map(|s| s.id);
+        assert_eq!(next, Some(old.clone()), "signed in again: a task starts as it");
+        assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
+
+        // Cancelled (the page deletes the pending one, as for any sign-in): the account is as it was.
+        let third = call_seen(&mut socket, "codexSignIn", json!({"signin": {"replaces": old, "label": "Renamed"}}), &mut seen).await;
+        let waiting = third["result"]["id"].as_str().unwrap().to_string();
+        assert_eq!(socket.call("deleteSignIn", json!({"signin": waiting})).await["ok"], true);
+        let kept = daemon.signins.get(&old).unwrap();
+        assert_eq!((kept.label.as_str(), kept.pending), ("Work", false));
+        assert_eq!(std::fs::read_to_string(&auth).unwrap(), login, "its login untouched");
+        // A sign-in still waiting is no account to sign in again.
+        let fourth = call_seen(&mut socket, "codexSignIn", json!({"signin": {"label": "New"}}), &mut seen).await;
+        let unfinished = fourth["result"]["id"].as_str().unwrap().to_string();
+        let answer = socket.call("codexSignIn", json!({"signin": {"replaces": unfinished}})).await;
+        assert_eq!(answer["ok"], false, "{answer}");
+    }
+
     /// Codex's ChatGPT sign-in from a browser on another machine: OpenAI sends it back to localhost:1455, which is this
     /// Mac's and not the browser's, so the user copies that address from the page that didn't load and the browser
     /// gives it to zerod, which hands it to the `codex login` waiting there. Only that: localhost or 127.0.0.1, the port

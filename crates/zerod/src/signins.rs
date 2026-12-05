@@ -123,6 +123,9 @@ pub struct SignIns {
     /// Sign-ins that failed, by id: their CLI and why, in zerod's words, and when. Kept ten minutes, for the client
     /// that started one to say why it went.
     failed: Mutex<std::collections::HashMap<String, (Provider, String, i64)>>,
+    /// Pending sign-ins that became an account signed in again (`signed_in_again`), by their id: that account's, and
+    /// when. Kept ten minutes, for the client that started one to see where it went.
+    replaced: Mutex<std::collections::HashMap<String, (String, i64)>>,
 }
 
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
@@ -232,6 +235,7 @@ impl SignIns {
             read_now: tokio::sync::Notify::new(),
             signed_out: Mutex::default(),
             failed: Mutex::default(),
+            replaced: Mutex::default(),
         }
     }
 
@@ -240,6 +244,43 @@ impl SignIns {
         let mut failed = self.failed.lock().unwrap();
         failed.retain(|_, (_, _, at)| crate::now() - *at < 600);
         failed.insert(id.into(), (cli, reason.into(), crate::now()));
+    }
+
+    /// A Codex account signed in again: the login a pending sign-in (`pending`) just made, in its own folder, goes
+    /// into the account's home (`account`), which keeps its id and all that hangs on it (its tasks, its history, its
+    /// threads there); its name is `label` if one was given, its plan `plan` (none: read afresh by whoever names
+    /// accounts), and it is signed in again. The pending one is gone, and `replaced` says where it went.
+    pub fn signed_in_again(&self, pending: &str, account: &str, label: Option<String>, plan: Option<String>) -> Result<SignIn, String> {
+        let (new, old) = (self.folder(Provider::Codex, pending)?, self.folder(Provider::Codex, account)?);
+        let login = std::fs::read(new.join("auth.json")).map_err(|e| format!("Codex left no sign-in: {e}"))?;
+        // Written beside it and moved over it: the homes of the account's other modes link to this path, and a task's
+        // Codex reading it sees the old login or the new, never half of one.
+        // ponytail: not under Codex's own auth lock; a refresh at that very moment could write the old login back.
+        let beside = old.join("auth.json.new");
+        write_private(&beside, &login)?;
+        std::fs::rename(&beside, old.join("auth.json")).map_err(|e| e.to_string())?;
+        let saved = {
+            let mut kept = self.kept.lock().unwrap();
+            let signin = kept.signins.iter_mut().find(|s| s.id == account).ok_or_else(|| format!("No sign-in {account}"))?;
+            signin.label = label.unwrap_or_else(|| signin.label.clone());
+            signin.plan = plan;
+            let saved = signin.clone();
+            self.persist(&kept)?;
+            saved
+        };
+        self.signed_out.lock().unwrap().remove(account);
+        self.delete(pending)?;
+        let mut replaced = self.replaced.lock().unwrap();
+        replaced.retain(|_, (_, at)| crate::now() - *at < 600);
+        replaced.insert(pending.into(), (account.into(), crate::now()));
+        Ok(saved)
+    }
+
+    /// The pending sign-ins that became an account signed in again in the last ten minutes: {pending id: its account}.
+    pub fn replaced(&self) -> serde_json::Map<String, serde_json::Value> {
+        let replaced = self.replaced.lock().unwrap();
+        let recent = replaced.iter().filter(|(_, (_, at))| crate::now() - at < 600);
+        recent.map(|(id, (account, _))| (id.clone(), account.clone().into())).collect()
     }
 
     /// The sign-ins that failed in the last ten minutes, by id: {cli, reason, at}.

@@ -246,7 +246,7 @@ fn list(daemon: &Daemon) -> Value {
     let last = daemon.signins.last_turns();
     let last_turn: serde_json::Map<String, Value> =
         list.iter().filter_map(|s| last.get(&s.id).map(|at| (s.id.clone(), json!(at)))).collect();
-    let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures(), "found": clis_found()});
+    let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures(), "replaced": daemon.signins.replaced(), "found": clis_found()});
     // Which accounts a task is carried on to when another can't go on: each one's, as it stands (set or by its kind).
     let at_limit: serde_json::Map<String, Value> = list.iter().map(|s| (s.id.clone(), json!(daemon.signins.at_limit(s)))).collect();
     listed["atLimit"] = json!(at_limit);
@@ -288,8 +288,10 @@ fn keychain_open(daemon: &Daemon, list: &[crate::signins::SignIn]) -> Value {
 /// plan; turned down or left for a quarter of an hour, it goes. The key, if one is given, goes only to Codex.
 async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, String> {
     use crate::signins::{Kind, SignIn};
+    // An account signed in again (`replaces`, its id): a pending sign-in as any other, which becomes it once signed in.
+    let again = again(zerod, asked)?;
     if asked.is_some_and(|a| a["device"] == true) {
-        return codex_device_sign_in(zerod, label(asked, "Codex")).await;
+        return codex_device_sign_in(zerod, label(asked, "Codex"), again.map(|account| (account, named(asked)))).await;
     }
     let key = asked.and_then(|a| a["apiKey"].as_str()).filter(|k| !k.trim().is_empty()).map(|k| k.trim().to_string());
     let label = asked
@@ -312,6 +314,9 @@ async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, St
     let (child, input, output) = codex_in(&home, true).inspect_err(|_| {
         let _ = signins.delete(&signin.id);
     })?;
+    if let Some(account) = again {
+        REPLACING.lock().unwrap().insert(signin.id.clone(), (account, named(asked)));
+    }
     let (page, opened) = tokio::sync::oneshot::channel();
     let method = key.map(crate::codex_login::Method::ApiKey).unwrap_or(crate::codex_login::Method::ChatGpt);
     let (daemon, notices, id) = (zerod.daemon.clone(), zerod.notices.clone(), signin.id.clone());
@@ -339,6 +344,25 @@ async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, St
     }
     Ok(json!({"id": signin.id, "page": page}))
 }
+
+/// The Codex account a sign-in is to sign in again (`replaces`), if it names one: a Codex account of its own home,
+/// signed in before. Refused before anything is started for one that isn't.
+fn again(zerod: &Zerod, asked: Option<&Value>) -> Result<Option<String>, String> {
+    let Some(id) = asked.map(|a| &a["replaces"]).filter(|id| !id.is_null()) else { return Ok(None) };
+    let account = id.as_str().and_then(|id| zerod.daemon.signins.get(id));
+    let codex = |s: &crate::signins::SignIn| s.cli == Provider::Codex && s.kind == crate::signins::Kind::CodexHome && !s.pending;
+    account.filter(codex).map(|s| Some(s.id)).ok_or_else(|| "Not a Codex account to sign in again".into())
+}
+
+/// The name given with a sign-in, if one was: plain text, as an account's name is.
+fn named(asked: Option<&Value>) -> Option<String> {
+    asked.and_then(|a| a["label"].as_str()).and_then(crate::devices::plain_name)
+}
+
+/// Sign-ins that sign an account in again, by their pending id: that account's id, and the name given for it. One
+/// that ends (`signed_in`) or is cancelled (`cancel`) is taken out.
+static REPLACING: std::sync::Mutex<std::collections::BTreeMap<String, (String, Option<String>)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 /// Codex's ChatGPT sign-ins waiting for the browser to come back, by id: the port of their `localhost` callback.
 /// None until its page is known.
@@ -406,8 +430,11 @@ async fn get(port: u16, path: &str) -> Result<u16, String> {
 
 /// A Codex sign-in by device code (`codex login --device-auth`), for a browser that can't reach this machine's
 /// localhost: its page and code back, Codex keeping the login in the account's home, which zerod never reads.
-async fn codex_device_sign_in(zerod: &Zerod, label: String) -> Result<Value, String> {
+async fn codex_device_sign_in(zerod: &Zerod, label: String, again: Option<(String, Option<String>)>) -> Result<Value, String> {
     let signin = pending(zerod, Provider::Codex, crate::signins::Kind::CodexHome, &label)?;
+    if let Some(again) = again {
+        REPLACING.lock().unwrap().insert(signin.id.clone(), again);
+    }
     let home = zerod.daemon.signins.folder(Provider::Codex, &signin.id)?;
     let env = vec![("CODEX_HOME".to_string(), home.to_string_lossy().into_owned())];
     let (shown, opened) = tokio::sync::oneshot::channel();
@@ -523,7 +550,17 @@ fn signed_in(
     daemon: &Daemon, notices: &broadcast::Sender<&'static str>, id: &str, label: String,
     outcome: Result<crate::codex_login::Account, String>,
 ) {
+    // One that signs an account in again: its login goes to that account, and it goes (signins.rs signed_in_again).
+    let again = REPLACING.lock().unwrap().remove(id);
     match (outcome, daemon.signins.get(id)) {
+        (Ok(account), Some(_)) if again.is_some() => {
+            let (old, named) = again.unwrap_or_default();
+            if let Err(error) = daemon.signins.signed_in_again(id, &old, named, account.plan) {
+                eprintln!("zerod: sign-in again: {error}");
+                daemon.signins.failed(id, Provider::Codex, "Codex didn't sign in");
+                let _ = daemon.signins.delete(id);
+            }
+        }
         (Ok(account), Some(mut signin)) => {
             signin.label = account.email.unwrap_or(label);
             signin.plan = account.plan;
@@ -592,6 +629,7 @@ fn sign_in_task(id: &str, work: impl std::future::Future<Output = ()> + Send + '
 /// A pending sign-in cancelled: its work stopped, which drops its CLI (killed on drop), and its scratch folder gone.
 fn cancel(daemon: &Daemon, id: &str) {
     CALLBACKS.lock().unwrap().remove(id);
+    REPLACING.lock().unwrap().remove(id);
     if let Some(task) = RUNNING.lock().unwrap().remove(id) {
         task.abort();
     }
