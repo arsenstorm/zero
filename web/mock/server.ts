@@ -53,6 +53,7 @@ const APPROVE_MY_EDIT = /approve my edit/iu;
 const APPROVE_ME = /approve me/iu;
 const MARKDOWN = /markdown/iu;
 const CODE_BLOCK = /code block/iu;
+const LONG_REPLY = /long reply(?: (?<times>\d+))?/iu;
 const LONG_COMMAND = /long command/iu;
 const SLOW = /slow/iu;
 const ASK_ME = /ask me/iu;
@@ -2006,6 +2007,77 @@ async function turn(s: Session, reply: string, pace = 40) {
   drain(s);
 }
 
+// What "long reply" says at the end: long enough to see the read-out's pace, with each kind of block in it.
+const LONG_ANSWER = [
+  "The total was off by a cent because **each line was rounded** before they were added, not once at the end. Two places did it, and both now keep cents as whole numbers until the very last step.",
+  "## What changed",
+  "1. `lines.rs` sums the cents as `u64` and rounds once.\n2. `cart.ts` does the same in the page, so the two never disagree.\n3. The receipt reads the total from the server instead of adding it again.",
+  "The parser's part, for reference:",
+  "```rust\nfn total(items: &[Item]) -> u64 {\n    // Rounded once, at the end.\n    items.iter().map(|i| i.cents).sum()\n}\n```",
+  "| File | Lines | Why |\n| --- | --- | --- |\n| lines.rs | 4 | sum in cents |\n| cart.ts | 2 | the same in the page |\n| receipt.ts | 3 | one source of truth |",
+  "> A cart of 3 items at $3.33 now totals $9.99, as the receipt says, where it said $10.00 before.",
+  "I ran the whole suite twice: 412 tests pass. One test was wrong in the same way (it expected the rounded sum) and is fixed with the rest. Nothing else reads the old total, so there is no migration to run.",
+  "Next, if you want: the same rounding happens in the **refund** path, which I left alone as it wasn't asked for.",
+].join("\n\n");
+
+// A reply as a CLI streams it ("long reply 8": its answer eight times over): a note, a step, then the answer in small uneven pieces (2 to 14 characters), mostly
+// 15-40 ms apart with a longer pause now and then; written as commentary, and the turn's answer only once it ends.
+async function longReply(s: Session, times = 1) {
+  stopped.delete(s.id);
+  s.turns = (s.turns ?? 0) + 1;
+  change(s, { type: "status", status: "working" });
+  board();
+  // Piece by piece, one after another: each waits on the one before it.
+  const pieces = async (item: string, text: string): Promise<void> => {
+    if (!text || stopped.has(s.id)) {
+      return;
+    }
+    const size = 2 + Math.floor(Math.random() * 13);
+    change(s, { type: "delta", item, text: text.slice(0, size) });
+    await sleep(Math.random() < 0.05 ? 400 : 15 + Math.random() * 25);
+    return pieces(item, text.slice(size));
+  };
+  await sleep(300);
+  const note = `n-${now()}`;
+  change(s, {
+    type: "item",
+    item: { ...agent(note, "", now(), false), status: "running" },
+  });
+  await pieces(note, "Let me look at where the total is worked out first.");
+  change(s, {
+    type: "item",
+    item: { ...(s.items.find((i) => i.id === note) as Item), status: "done" },
+  });
+  const step = command(`c-${now()}`, "rg -n total src", now(), "running");
+  change(s, { type: "item", item: step });
+  await sleep(700);
+  change(s, {
+    type: "item",
+    item: { ...ranWith(step, { exitCode: 0 }), status: "done" },
+  });
+  const id = `a-${now()}`;
+  change(s, {
+    type: "item",
+    item: { ...agent(id, "", now(), false), status: "running" },
+  });
+  await pieces(id, new Array(times).fill(LONG_ANSWER).join("\n\n"));
+  const said = s.items.find((i) => i.id === id);
+  if (said?.kind.type === "agent") {
+    change(s, {
+      type: "item",
+      item: {
+        ...said,
+        kind: { ...said.kind, finalAnswer: true },
+        status: "done",
+      },
+    });
+  }
+  s.turns -= 1;
+  change(s, { type: "status", status: "idle" });
+  board();
+  drain(s);
+}
+
 // As zerod's fake agent: "ask me" asks Yes or No first, "approve me" asks to run a command, "slow" answers at
 // length and slowly (for Stop); anything else is answered "Fake reply to: <words>". The mock's own: "markdown"
 // streams a reply with bold, code, a link and an image in it.
@@ -2052,6 +2124,12 @@ function respond(s: Session, text: string) {
     change(s, { type: "approval", approval });
     everyone({ event: "ask", ask: copy(s, approval) });
     board();
+    return;
+  }
+  // The mock's own: "long reply" streams as a CLI does (lib/playback reads it out at its own pace).
+  const long = LONG_REPLY.exec(text);
+  if (long) {
+    longReply(s, Number(long.groups?.times ?? 1));
     return;
   }
   // The mock's own: "code block" streams fenced code (Rust, TypeScript, an unknown language), a list and a table.
