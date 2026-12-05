@@ -83,3 +83,38 @@ test("a request while no link is up is answered with an error, never dropped", (
     { id: 8, ok: false, error: "Not connected to Zero" },
   ]);
 });
+
+test("a link that hangs and never says down is still dropped: every tab hears down, the next open makes a new link", () => {
+  const made: number[] = [];
+  const hung = (_tell: (message: FromLink, to?: MessagePort) => void) => {
+    made.push(made.length);
+    const linking: Linking = {
+      up: false,
+      open: () => undefined,
+      ask: () => undefined,
+      // Stuck inside its open (a read or a socket that never answers): a drop says nothing.
+      drop: () => undefined,
+    };
+    return linking;
+  };
+  const serve = linker(hung);
+  const a = tab();
+  const b = tab();
+  serve(a.port);
+  serve(b.port);
+  a.send({ type: "open" });
+  b.send({ type: "open" });
+  expect(made).toHaveLength(1);
+  a.send({ type: "drop" });
+  expect(b.heard).toContainEqual({ type: "down" });
+  b.send({ type: "open" });
+  expect(made).toHaveLength(2);
+});
+
+test("a close says its code and the relay's words", async () => {
+  const { closedWords } = await import("./remote-link");
+  expect(closedWords({ code: 1008, reason: "10 phones at once at most" })).toBe(
+    "It closed (1008: 10 phones at once at most)"
+  );
+  expect(closedWords({ code: 1006, reason: "" })).toBe("It closed (1006)");
+});

@@ -49,7 +49,14 @@ export type ToLink =
 export type FromLink =
   | { type: "up" }
   | { type: "line"; text: string }
-  | { type: "down"; refused?: string; limited?: string; forgot?: string }
+  | {
+      type: "down";
+      refused?: string;
+      limited?: string;
+      forgot?: string;
+      // Why it ended, when the relay or the socket said (its close code and words): for /diag and the lost line.
+      why?: string;
+    }
   | { type: "pong"; paired: boolean };
 
 /** The relay's daily limit (apps/relay/relay.js `spent`, a close 1008 or a text frame): its words, and the next 00:00
@@ -65,6 +72,10 @@ export function relayLimit(
   until.setUTCHours(24, 0, 0, 0);
   return { text: said, until: until.getTime() };
 }
+
+/** A socket's close as words: its code, and the relay's reason when it gave one ("10 phones at once at most"). */
+export const closedWords = (event: { code: number; reason: string }) =>
+  `It closed (${event.code}${event.reason ? `: ${event.reason}` : ""})`;
 
 // A text frame from the relay itself (zerod's are binary, sealed): its limit's words, bare or as `{ limit }`.
 const limitIn = (data: string) => {
@@ -660,7 +671,8 @@ class Link {
         pairingStep
           ? "Zero didn't take that pair link: it was used, or has expired"
           : undefined,
-        kept
+        kept,
+        closedWords(event)
       );
     };
   }
@@ -796,7 +808,7 @@ class Link {
 
   // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
   // comes back later. A refused code takes back only that code's pairing, giving back the one before it (refused).
-  private down(refused?: string, kept?: Pairing) {
+  private down(refused?: string, kept?: Pairing, why?: string) {
     if (this.ended) {
       return;
     }
@@ -804,7 +816,11 @@ class Link {
     const final = !!refused && !this.up && (!kept || !!kept.code);
     this.socket?.close();
     const told = () =>
-      this.tell({ type: "down", refused: final ? refused : undefined });
+      this.tell({
+        type: "down",
+        refused: final ? refused : undefined,
+        why: why ?? refused,
+      });
     if (final && kept) {
       refusedCode(kept).finally(told);
     } else {
@@ -914,6 +930,16 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
   };
   const line = (port: MessagePort, text: string) =>
     link?.up ? link.ask(port, text) : unanswered(port, text);
+  // Given up on by a tab: gone here first, every tab told, then the link let go. A link stuck inside its open (a read
+  // or a socket that never answers) never says down itself, and would be the one every later open waited on.
+  const dropped = () => {
+    const was = link;
+    link = null;
+    was?.drop();
+    for (const port of ports) {
+      port.postMessage({ type: "down" } satisfies FromLink);
+    }
+  };
   // Asked to open: up already, said at once; none yet, one made.
   const opening = (port: MessagePort) => {
     if (link?.up) {
@@ -930,7 +956,7 @@ export function linker(make: MakeLink = (tell) => new Link(tell)) {
       if (message.type === "close") {
         ports.delete(port);
       } else if (message.type === "drop") {
-        link?.drop();
+        dropped();
       } else if (message.type === "ping") {
         ping(port);
       } else if (message.type === "line") {
