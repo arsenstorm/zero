@@ -115,7 +115,7 @@ const scopeOf = async (o: string) =>
   );
 
 /** Mock only (server.ts mockAccount): this machine's row in an account, and what it keeps, set outright. */
-export const thisMachine = { signing, noise, relay, mac };
+export const thisMachine = { signing, noise, relay, mac, name: "MacBook Pro" };
 export function keep(email: string | null, secretKey: boolean) {
   kept.email = email ?? undefined;
   kept.admit = secretKey ? "set-by-mockAccount" : undefined;
@@ -157,7 +157,8 @@ export const accountOps: Record<
       relay,
       mac,
     ]);
-    return { signing, noise, relay, mac, challenge, signature };
+    // As account.rs: the Mac's name beside the statement, a label it doesn't sign.
+    return { ...thisMachine, challenge, signature };
   },
   accountSecretKey: async (ws, r) => {
     const email = String(r.email ?? "");
@@ -199,7 +200,7 @@ export const accountOps: Record<
   // As account.rs: this Mac's id, the e-mail kept, and whether it keeps a Secret Key (none until a page sets one).
   accountKept: async () => ({
     mac,
-    name: "MacBook Pro",
+    name: thisMachine.name,
     email: kept.email ?? null,
     secretKey: !!kept.admit,
   }),

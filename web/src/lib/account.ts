@@ -28,6 +28,8 @@ const API = "/api/auth";
 
 export interface Machine {
   mac: string;
+  /** Its name as its zerod said at attach (a label, not signed); left out by one that didn't. */
+  name?: string;
   noise: string;
   relay: string;
   signing: string;
@@ -593,10 +595,10 @@ export const passkeyKeeps = (signing: string) => !!unlock?.wraps[signing];
 /** What the page says once a removed passkey had kept Secret Keys: the machines (as their rows name them) to give a
  *  New Secret Key, as removing it doesn't take back the keys it opened. Null when it kept none. */
 export function removedNotice(had: string[], listed: Machine[]): string | null {
-  const names = had.map(
-    (signing) =>
-      listed.find((m) => m.signing === signing)?.mac.slice(0, 8) ?? "a machine"
-  );
+  const names = had.map((signing) => {
+    const m = listed.find((l) => l.signing === signing);
+    return m?.name ?? m?.mac.slice(0, 8) ?? "a machine";
+  });
   if (!names.length) {
     return null;
   }

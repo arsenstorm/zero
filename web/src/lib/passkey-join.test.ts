@@ -167,6 +167,9 @@ test("a removed passkey that kept keys names their machines, each to get a New S
   expect(removedNotice(["s-a", "s-b"], listed)).toContain(
     "s-a-mac- and s-b-mac-. Removing it doesn't take those keys back: choose New Secret Key on each of them."
   );
+  expect(
+    removedNotice(["s-a", "s-c"], [{ ...machine("s-a"), name: "Mac mini" }])
+  ).toContain("Mac mini and a machine.");
 });
 
 // The user's target (2026-12-05), over the design's one click: a passkey sign-in with PRF joins at once, no Join click.

@@ -1653,6 +1653,7 @@ const accountRoutes = new Map<string, AccountRoute>([
           noise: body.noise,
           relay: body.relay,
           mac: body.mac,
+          ...(body.name ? { name: body.name } : {}),
         });
       }
       return Response.json({ first });
@@ -3719,6 +3720,7 @@ export const ops: Record<
                 signing: "c2lnbi1vdGhlcg==",
                 noise: "",
                 mac: "9f8e7d6c5b4a3210",
+                name: "Mac mini",
                 relay: "wss://relay.withzero.dev",
               },
             ]

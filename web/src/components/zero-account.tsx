@@ -1687,7 +1687,7 @@ function SignedIn({
     const state = keyless
       ? "No Secret Key on this machine"
       : "Joined from this browser";
-    return here?.name ? `This machine · ${state}` : state;
+    return (m.name ?? here?.name) ? `This machine · ${state}` : state;
   };
   const leave = useCallback(
     // Signed out whatever the server says (it ends every kind of session, and one already ended): never stranded.
@@ -1805,9 +1805,10 @@ function SignedIn({
                   // By its name where its zerod says it; its id on hover.
                   title={
                     <span title={m.mac}>
-                      {m === thisMac
-                        ? (here?.name ?? "This machine")
-                        : "A machine"}
+                      {m.name ??
+                        (m === thisMac
+                          ? (here?.name ?? "This machine")
+                          : "A machine")}
                     </span>
                   }
                 >
