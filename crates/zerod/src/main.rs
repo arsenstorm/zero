@@ -553,6 +553,10 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
 /// `--relay`: the tunnel on that relay, and a browser code printed as its pair link (remote.md). A relay the standalone may
 /// not use stops it here.
 async fn serve_remote(zerod: &zerod::server::Zerod, relay: &str) {
+    // Its secrets unread, it serves on without a tunnel (no key to make one with that wouldn't be saved over them).
+    if zerod.integrations.damaged().is_some() {
+        return eprintln!("zerod: no tunnel on {relay} until the secrets are fixed");
+    }
     if let Err(error) = zerod::tunnel::start_remote(zerod, relay) {
         eprintln!("zerod: {error}");
         std::process::exit(2)

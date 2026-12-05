@@ -22,6 +22,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
         Some(inbox) => inbox.with_open_asks(id, text),
         None => text,
     }));
+    zerod.integrations.tell_damaged(&zerod.inbox);
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
     // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and the standalone's have no devices' tunnel.

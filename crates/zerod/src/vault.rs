@@ -52,6 +52,14 @@ impl Vault {
         }
     }
 
+    /// Where it is, for the user: a file's path, or the Keychain item.
+    pub fn place(&self) -> String {
+        match self {
+            Vault::Keychain(_, account) => format!("the Keychain item for {account}"),
+            Vault::File(file) => file.display().to_string(),
+        }
+    }
+
     pub fn write(&self, data: &[u8]) -> Result<(), String> {
         match self {
             Vault::Keychain(..) if crate::own::STANDALONE => Err(NO_KEYCHAIN.into()),

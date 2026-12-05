@@ -946,3 +946,98 @@ async fn a_linear_comment_is_approved_as_its_words_and_isnt_news_to_its_task() {
     call(&socket, write(json!({"approval": id}))).await.unwrap();
     assert_eq!(fetcher.asked.lock().unwrap().len(), 2, "the lookup, then the comment");
 }
+
+/// A secrets file that exists but can't be read or parsed is the user's devices, tunnel and tokens, not "none": zerod
+/// runs read-only on it, saves nothing over it, and its reason never quotes it (a token could be in what was quoted).
+#[test]
+fn damaged_secrets_are_never_saved_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_dir("integrations-damaged-secrets");
+    let file = home.join("secrets.json");
+    let phone = zerod::devices::Device {
+        key: "phone-key".into(),
+        name: "iPhone".into(),
+        kind: zerod::devices::Kind::Phone,
+        level: zerod::devices::Level::Work,
+        added_at: 1,
+        relay: None,
+        mac: None,
+        push: None,
+        addresses: vec![],
+        trusted: false,
+        theirs: None,
+        joined: false,
+        by_key: false,
+        read_key: false,
+    };
+    // serde's own message would quote the string it didn't expect: here, a token.
+    let unparsed = br#"{"linear": "lin_secret_token", "devices": []}"#;
+    std::fs::write(&file, unparsed).unwrap();
+    let integrations = Integrations::open(&home, canned(vec![]));
+    let why = integrations.damaged().expect("unparsed secrets are damaged, not empty");
+    assert!(!why.contains("lin_secret_token"), "the reason quotes no secret: {why}");
+    assert!(integrations.set_writes(Some(true), None).is_err());
+    assert!(integrations.save_device(phone.clone()).is_err());
+    assert!(integrations.devices.list().is_empty());
+    assert_eq!(std::fs::read(&file).unwrap(), unparsed, "kept as it was");
+
+    std::fs::write(&file, br#"{"slack": {}}"#).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = Integrations::open(&home, canned(vec![]));
+    let refused = unreadable.save_device(phone.clone());
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(unreadable.damaged().is_some(), "unreadable secrets are damaged, not empty");
+    assert!(refused.is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), br#"{"slack": {}}"#, "kept as it was");
+
+    // None at all is a first start: saved as ever.
+    std::fs::remove_file(&file).unwrap();
+    let first = Integrations::open(&home, canned(vec![]));
+    assert_eq!(first.damaged(), None);
+    first.save_device(phone).unwrap();
+    assert_eq!(Integrations::open(&home, canned(vec![])).devices.list().len(), 1);
+}
+
+/// Fields another zerod knows and this one doesn't (newer), or this one knows and the file lacks (older), are never
+/// damage: an upgrade or a downgrade reads the same devices, tunnel and sign-ins.
+#[test]
+fn secrets_from_older_and_newer_zerods_parse() {
+    let home = temp_dir("integrations-secrets-versions");
+    let newer = json!({
+        "slack": {},
+        "comingSoon": {"anything": [1, 2]},
+        "devices": [{"key": "k1", "name": "iPhone", "kind": "phone", "level": "work", "colour": "blue"}],
+        "tunnel": {"key": "a2V5", "token": "t", "mac": "m", "region": "eu"},
+        "mcp": {"docs": {"resource": "https://docs.example/mcp", "scopes": ["read"]}},
+    });
+    std::fs::write(home.join("secrets.json"), newer.to_string()).unwrap();
+    let integrations = Integrations::open(&home, canned(vec![]));
+    assert_eq!(integrations.damaged(), None);
+    assert_eq!(integrations.devices.list().len(), 1);
+    assert_eq!(integrations.tunnel.keys().map(|k| k.mac), Some("m".into()));
+
+    std::fs::write(home.join("secrets.json"), r#"{"devices": [{"key": "k1", "name": "iPhone", "kind": "phone", "level": "work"}]}"#)
+        .unwrap();
+    let older = Integrations::open(&home, canned(vec![]));
+    assert_eq!(older.damaged(), None);
+    assert_eq!(older.devices.list().len(), 1);
+}
+
+/// Served on damaged secrets, zerod says so in the inbox (once, however often it serves), and nothing that would make
+/// a tunnel key, and so a new identity for every paired device, is kept.
+#[tokio::test]
+async fn damaged_secrets_are_told_once_and_make_no_tunnel() {
+    let home = temp_dir("integrations-damaged-told");
+    let file = home.join("secrets.json");
+    std::fs::write(&file, b"{\"devices\": [").unwrap();
+    let (socket, zerod) = crate::tunnel::zerod_at(&home).await;
+    tokio::spawn(zerod::server::serve(zerod.clone(), home.join("again.sock")));
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let told: Vec<_> = zerod.inbox.asks().into_iter().filter(|a| a.title == zerod::integrations::DAMAGED).collect();
+    assert_eq!(told.len(), 1, "told once");
+    assert!(told[0].body.contains("restart"), "{}", told[0].body);
+    let keys = json!({"key": zerod::images::base64(&[7; 32]), "token": "t", "mac": "m", "relay": ""});
+    assert!(crate::tunnel::call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.is_err());
+    assert!(zerod.integrations.tunnel.keys().is_none(), "no key kept in memory either");
+    assert_eq!(std::fs::read(&file).unwrap(), b"{\"devices\": [", "kept as it was");
+}

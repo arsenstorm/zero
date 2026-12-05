@@ -1119,10 +1119,10 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
             crate::join::seen(&zerod, &device);
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
-        } else if crate::own::isolated() && !devices.list().iter().any(|d| d.key == device) {
+        } else if crate::own::isolated() && zerod.integrations.damaged().is_none() && !devices.list().iter().any(|d| d.key == device) {
             // A key the standalone doesn't know is told so, sealed, after its handshake: its page forgets its pairing on
             // this word alone, never on a bare close. A device kept but refused (Never, a phone) isn't told, and Zero
-            // keeps the bare close its apps expect.
+            // keeps the bare close its apps expect. Nor is any while the secrets couldn't be read: unknown then is unread.
             writer.say(br#"{"forgotten":true}"#).await;
         }
         return;

@@ -67,6 +67,9 @@ impl Fetcher for Commands {
     }
 }
 
+/// The inbox notice's title when the secrets couldn't be read.
+pub const DAMAGED: &str = "Zero couldn't read its secrets";
+
 /// The approvals agents' writes have used, in zerod's home.
 const SPENT: &str = "spent-approvals.json";
 
@@ -171,6 +174,9 @@ pub struct Integrations {
     devices_adopted: std::sync::atomic::AtomicBool,
     /// Its keys kept in the vault with the rest: changed through adopt_tunnel and set_relay.
     pub tunnel: crate::tunnel::Tunnel,
+    /// Why the vault couldn't be read, if it couldn't: nothing is saved over it then.
+    damaged: Option<String>,
+    told_damaged: std::sync::atomic::AtomicBool,
 }
 
 impl Integrations {
@@ -181,13 +187,21 @@ impl Integrations {
 
     /// Tokens left in linear.json or slack.json (by a zerod from before the vault) move into it.
     pub fn open_in(home: &Path, fetcher: Arc<dyn Fetcher>, vault: crate::vault::Vault) -> Arc<Integrations> {
-        let secrets: Secrets = match vault.read() {
-            Ok(data) => data.and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default(),
-            Err(error) => {
-                eprintln!("zerod: couldn't read the integrations' tokens: {error}");
-                Secrets::default()
-            }
+        // Secrets there but unread are the user's devices, tunnel and tokens, not none: kept as they are, never saved
+        // over (save_with), until fixed and zerod restarts. Only a missing vault is a first start. serde's message is
+        // never kept, as it can quote a value, and a value here is a token.
+        let (secrets, damaged): (Secrets, _) = match vault.read() {
+            Ok(None) => Default::default(),
+            Ok(Some(data)) => match serde_json::from_slice(&data) {
+                Ok(secrets) => (secrets, None),
+                Err(e) => (Secrets::default(), Some(format!("don't parse (line {}, column {})", e.line(), e.column()))),
+            },
+            Err(error) => (Secrets::default(), Some(format!("couldn't be read: {error}"))),
         };
+        let damaged = damaged.map(|why| format!("Zero's secrets ({}) {why}", vault.place()));
+        if let Some(why) = &damaged {
+            eprintln!("zerod: {why}. Running without them, and saving nothing over them, until they're fixed and zerod restarts.")
+        }
         let mut linear: Option<Account> = std::fs::read(home.join("linear.json")).ok().and_then(|data| serde_json::from_slice(&data).ok());
         // One workspace, as slack.json kept it before there could be several, or a list.
         let mut slack: Vec<SlackAccount> = std::fs::read(home.join("slack.json"))
@@ -224,11 +238,33 @@ impl Integrations {
             devices_adopted: (secrets.devices_adopted || !secrets.devices.is_empty()).into(),
             devices: crate::devices::Devices::new(secrets.devices),
             tunnel: crate::tunnel::Tunnel::new(secrets.tunnel),
+            damaged,
+            told_damaged: false.into(),
         });
         if left_in_files && let Err(error) = integrations.save() {
             eprintln!("zerod: couldn't move the integrations' tokens out of their files: {error}")
         }
         integrations
+    }
+
+    /// Why the secrets couldn't be read, if they couldn't (open_in): zerod runs without them and saves none.
+    pub fn damaged(&self) -> Option<&str> {
+        self.damaged.as_deref()
+    }
+
+    /// The inbox told the secrets couldn't be read: once a start, however often it serves.
+    pub fn tell_damaged(&self, inbox: &crate::inbox::Inbox) {
+        let Some(why) = self.damaged() else { return };
+        if self.told_damaged.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+        let mut notice = crate::ask::Ask::new(crate::ask::AskKind::Note, DAMAGED, agent, 0);
+        notice.body = format!(
+            "{why}. Zero runs without its devices, tunnel, connections and sign-ins, and saves nothing over them so they \
+             aren't lost. Fix or restore them, then restart zerod."
+        );
+        inbox.create(notice, false);
     }
 
     /// Whether agents may write through the connections.
@@ -336,6 +372,9 @@ impl Integrations {
     /// the connections in their files without their tokens (none left, the file goes). The vault refusing, the files
     /// stay as they were.
     fn save_with(&self, devices: &[crate::devices::Device]) -> Result<(), String> {
+        if let Some(why) = &self.damaged {
+            return Err(format!("{why}, so nothing is saved over them until they're fixed and zerod restarts"));
+        }
         let slack = self.slack.lock().unwrap().clone();
         let linear = self.linear.lock().unwrap().clone();
         let secrets = Secrets {
