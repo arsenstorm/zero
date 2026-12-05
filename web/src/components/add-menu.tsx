@@ -60,7 +60,7 @@ export default function AddMenu({
     return <Pads back={back} insert={insert} />;
   }
   return (
-    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col" ref={rows}>
+    <div className="flex w-full flex-col" ref={rows}>
       <p className="text-muted px-2 pt-1 pb-1.5 text-[12px]">Add</p>
       {images ? <Row {...upload} onClick={images} /> : null}
       {session ? (
@@ -127,7 +127,7 @@ function Header({
         title="Back"
         type="button"
       >
-        <Icon className="size-3.5 rotate-180" name="chevron-right" />
+        <Icon className="size-[13px]" name="arrow-left" />
       </button>
       {children}
     </div>
@@ -165,7 +165,7 @@ function Files({
   );
   const addFolder = useCallback(() => insert(mentionOf(path)), [insert, path]);
   return (
-    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+    <div className="flex w-full flex-col">
       <Header back={path ? up : back} key={path}>
         <span
           className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium"
@@ -276,7 +276,7 @@ function Pads({
     [first, insert]
   );
   return (
-    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+    <div className="flex w-full flex-col">
       <Header back={back}>
         <input
           aria-label="Find a scratchpad"

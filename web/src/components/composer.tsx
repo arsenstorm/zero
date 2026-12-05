@@ -248,6 +248,8 @@ export function Composer({
     [offered, at, pick, setSelected, setWord]
   );
   const picker = useRef<HTMLInputElement | null>(null);
+  // The + menu opens over the whole card, at its width, as the Mac's.
+  const card = useRef<HTMLFormElement | null>(null);
   const picks = useRef<HTMLDivElement | null>(null);
   const [cut, setCut] = useState<Cut>("none");
   // More words above or below what the box shows.
@@ -650,6 +652,7 @@ export function Composer({
       onDragOver={dragOver}
       onDrop={drop}
       onSubmit={submit}
+      ref={card}
     >
       {/* The card's empty area, under all it holds: a click there focuses the words, as the Mac's. Its buttons, fields and tiles sit above it and keep their own clicks. */}
       <label
@@ -713,7 +716,11 @@ export function Composer({
             >
               <Icon className="size-[18px] md:size-[15px]" name="plus" />
             </PopoverTrigger>
-            <PopoverContent className="p-1.5" side="top" sideOffset={8}>
+            <PopoverContent
+              anchor={card}
+              className="w-(--anchor-width) p-1.5"
+              side="top"
+            >
               <Suspense>
                 <AddMenu
                   images={
