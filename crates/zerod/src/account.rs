@@ -114,12 +114,16 @@ fn read_key(zerod: &Zerod, device: &str, sealed: bool) -> Result<Value, String> 
     }
     let symbols = kept_key(zerod.daemon.home());
     if symbols.is_some() {
+        eprintln!("zerod: the Secret Key read by {}…", device.chars().take(6).collect::<String>());
+        // Said in the inbox once per device (until a new key clears the mark), the rest only logged.
+        if asking.as_ref().is_some_and(|d| d.read_key) {
+            return Ok(json!({"secretKey": symbols}));
+        }
         let name = asking.map_or("A device".into(), |d| d.name);
         zerod.integrations.change_device(device, |d| {
             d.read_key = true;
             Ok(())
         })?;
-        eprintln!("zerod: the Secret Key read by {}…", device.chars().take(6).collect::<String>());
         notice(
             zerod,
             format!(
@@ -308,6 +312,7 @@ pub async fn op(
                 keep(home, &pair, false)?;
             }
             keep_key(home, symbols)?;
+            zerod.integrations.renewed_key(device)?;
             eprintln!("zerod: a new Secret Key kept ({})", if sealed { "on this machine" } else { "through the relay" });
             notice(zerod, "A new Secret Key was set for this Mac. The one before it no longer admits anyone.".into());
             Ok(Value::Null)

@@ -314,6 +314,12 @@ impl Integrations {
         self.devices.change(key, change, |devices| self.save_with(devices))
     }
 
+    /// A new Secret Key kept, set by `setter` (Devices::renewed_key).
+    pub fn renewed_key(&self, setter: &str) -> Result<(), String> {
+        let _saving = self.saving.lock().unwrap();
+        self.devices.renewed_key(setter, |devices| self.save_with(devices))
+    }
+
     pub fn remove_device(&self, key: &str) -> Result<(), String> {
         let _saving = self.saving.lock().unwrap();
         let removed = self.devices.remove(key, |devices| self.save_with(devices));

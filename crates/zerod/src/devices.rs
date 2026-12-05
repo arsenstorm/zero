@@ -192,6 +192,9 @@ impl Devices {
                     // The app sets a name and a level: where the device is reached stays as the tunnel learnt it.
                     device.added_at = kept.added_at;
                     device.joined = kept.joined;
+                    // What it knew is never unlearnt by a save (a rejoin under the same key, a rename): one that joined
+                    // with the key and is saved without that mark has still read it.
+                    device.read_key = kept.read_key || device.read_key || (kept.by_key && !device.by_key);
                     device.relay = device.relay.or(kept.relay.take());
                     device.mac = device.mac.or(kept.mac.take());
                     device.push = device.push.or(kept.push.take());
@@ -231,6 +234,24 @@ impl Devices {
         *list = changed;
         self.changed.send_modify(|_| {});
         Ok(device)
+    }
+
+    /// A new Secret Key kept, set by `setter`: every other device's marks of the old key go (that key admits no one now,
+    /// so it neither reads the new one nor gives Allows by it); the setter knows the new one.
+    pub fn renewed_key(&self, setter: &str, keep: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<(), String> {
+        let mut list = self.list.lock().unwrap();
+        let mut changed = list.clone();
+        for device in &mut changed {
+            if device.key == setter {
+                device.read_key = true;
+            } else {
+                (device.by_key, device.read_key) = (false, false);
+            }
+        }
+        keep(&changed)?;
+        *list = changed;
+        self.changed.send_modify(|_| {});
+        Ok(())
     }
 
     pub fn remove(&self, key: &str, keep: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<(), String> {

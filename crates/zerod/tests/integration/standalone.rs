@@ -2414,16 +2414,19 @@ pub(crate) mod isolated {
         let mut local = paired(port).await;
         let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
         let symbols = "23456ABCDEFGHJKLMNPQRSTVWX";
-        let admit = {
+        let admit_of = |symbols: &str| {
             let mut seed = [0u8; 32];
             hkdf::Hkdf::<sha2::Sha256>::new(Some(b"zero secret key v1"), symbols.as_bytes()).expand(b"admit", &mut seed).unwrap();
             ed25519_dalek::SigningKey::from_bytes(&seed)
         };
-        let public = zerod::images::base64(admit.verifying_key().as_bytes());
-        let endorsed = zerod::mesh::sign(&admit, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&public]));
-        let pair =
-            json!({"admit": public, "endorsement": zerod::images::base64(&endorsed), "email": "user@example.com", "secretKey": symbols});
-        assert_eq!(local.call("accountSecretKey", pair).await["ok"], true);
+        let pair_of = |symbols: &str| {
+            let admit = admit_of(symbols);
+            let public = zerod::images::base64(admit.verifying_key().as_bytes());
+            let endorsed = zerod::mesh::sign(&admit, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&public]));
+            json!({"admit": public, "endorsement": zerod::images::base64(&endorsed), "email": "user@example.com", "secretKey": symbols})
+        };
+        let admit = admit_of(symbols);
+        assert_eq!(local.call("accountSecretKey", pair_of(symbols)).await["ok"], true);
         let notes = |zerod: &zerod::server::Zerod| {
             zerod.inbox.asks().into_iter().filter(|a| a.kind == zerod::ask::AskKind::Note).map(|a| a.body).collect::<Vec<_>>()
         };
@@ -2467,6 +2470,46 @@ pub(crate) mod isolated {
         let removed = local.call("removeDevice", json!({"key": device.key})).await;
         assert_eq!(removed["result"]["knewKey"], false, "{removed}");
         assert!(!notes(&zerod).iter().any(|n| n.starts_with("Laptop was removed")), "no key, no warning");
+
+        // D: the page reads again: said once for it, the rest logged.
+        let reads = |zerod: &zerod::server::Zerod| notes(zerod).iter().filter(|n| n.contains("read this Mac's Secret Key")).count();
+        let before = reads(&zerod);
+        assert_eq!(local.call("accountKey", json!({})).await["result"]["secretKey"], symbols);
+        assert_eq!(reads(&zerod), before, "a device that read it already: no second notice");
+
+        // A: what a device knew is never unlearnt when it is saved again (a rejoin under the same key, a rename).
+        let page = zerod.integrations.devices.list().into_iter().find(|d| d.read_key && !d.by_key).expect("the page read it");
+        zerod.integrations.save_device(zerod::devices::Device { read_key: false, ..page.clone() }).unwrap();
+        assert!(zerod.integrations.devices.list().iter().any(|d| d.key == page.key && d.read_key), "read_key kept");
+        let second = zerod::noise::Key::random();
+        let (mut second_link, _) =
+            join(&relay, &mac, theirs, network, &second, KEY_WAY, |hash| proof(&admit, network, hash, &second, "Second")).await.unwrap();
+        assert!(second_link.line().await.expect("joined")["joined"].is_object());
+        let second_key = zerod::images::base64(&second.public());
+        let joined = zerod.integrations.devices.list().into_iter().find(|d| d.key == second_key).expect("joined by the key");
+        assert!(joined.by_key);
+        zerod.integrations.save_device(zerod::devices::Device { by_key: false, ..joined }).unwrap();
+        let saved = zerod.integrations.devices.list().into_iter().find(|d| d.key == second_key).unwrap();
+        assert!(!saved.by_key && saved.read_key, "joined with the key, saved without: it knew it");
+
+        // B: a new pair kept from the page: every other device's marks go (they know only the old key), the setter's
+        // say it knows the new one. One that joined with the old key reads nothing more and gives no Allow.
+        let third = zerod::noise::Key::random();
+        let (mut third_link, _) =
+            join(&relay, &mac, theirs, network, &third, KEY_WAY, |hash| proof(&admit, network, hash, &third, "Third")).await.unwrap();
+        assert!(third_link.line().await.expect("joined")["joined"].is_object());
+        assert_eq!(local.call("accountSecretKey", pair_of("3456ABCDEFGHJKLMNPQRSTVWX2")).await["ok"], true);
+        let answer = third_link.call(read.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("joined with it")), "joined with the old key: {answer:?}");
+        let third_key = zerod::images::base64(&third.public());
+        for device in zerod.integrations.devices.list().into_iter().filter(|d| d.kind == zerod::devices::Kind::Browser) {
+            if device.key == page.key {
+                assert!(device.read_key, "the setter knows the new key");
+            } else {
+                assert!(!device.by_key && !device.read_key, "{} keeps a mark of the old key", device.name);
+            }
+        }
+        assert!(!zerod.integrations.devices.paired_before(&third_key, i64::MAX), "no Allow from the old key");
     }
 
     /// The join ask open in the inbox.
