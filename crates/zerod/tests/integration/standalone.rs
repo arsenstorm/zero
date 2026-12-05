@@ -95,7 +95,11 @@ async fn served(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbo
 
 /// The same, its integrations' calls made by `fetcher`, with all it serves.
 pub(crate) async fn served_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
-    let home = temp_dir(name);
+    served_in(temp_dir(name), fetcher).await
+}
+
+/// The same on a home made already (what it keeps there before it starts).
+async fn served_in(home: std::path::PathBuf, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
     let cli = home.join("zero.sock");
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
     inbox.configure(Duration::ZERO, 3600);
@@ -549,6 +553,22 @@ async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
     let challenge = there.next().await["challenge"].as_str().unwrap().to_string();
     there.say(browser.auth(&localhost, &challenge));
     assert_eq!(there.next().await["event"], "authed");
+}
+
+/// Its secrets unread, zerod knows no browser, but its page mustn't take that as unpaired (a refusal forgets its key):
+/// its socket is told the secrets are damaged and closed, with no challenge, as no key could prove itself.
+#[tokio::test]
+async fn a_page_is_told_the_secrets_are_damaged_never_refused() {
+    let home = temp_dir("web-damaged");
+    std::fs::write(home.join("secrets.json"), b"{\"devices\": [").unwrap();
+    let (port, _) = served_in(home, Arc::new(zerod::integrations::Commands::default())).await;
+    let mut socket = Socket::open(port, &[origin(port)]).await.unwrap();
+    let told = socket.next().await;
+    assert_eq!(told["event"], "damaged", "{told}");
+    assert!(told["error"].as_str().unwrap().contains("secrets"), "{told}");
+    assert_eq!(socket.next().await, Value::Null, "then closed");
+    let (status, body) = pair(port, "123456", &Browser::new()).await;
+    assert_eq!(status, 500, "nothing paired over them: {body}");
 }
 
 #[tokio::test]

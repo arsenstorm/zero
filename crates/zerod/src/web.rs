@@ -375,6 +375,14 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     let origin = head.header("origin").unwrap_or_default().to_string();
     let (read, mut write) = stream.into_split();
     let mut read = std::io::Cursor::new(early).chain(read);
+    // Its secrets unread (integrations.rs), no browser is known, and a refusal would have the page forget its key: it's
+    // told why instead, and closed, its pairing kept for when they're fixed.
+    if let Some(why) = web.zerod.integrations.damaged() {
+        let damaged = json!({"event": "damaged", "error": why});
+        let _ = write.write_all(&server_frame(1, damaged.to_string().as_bytes())).await;
+        let _ = write.write_all(&server_frame(8, &[])).await;
+        return;
+    }
     // A fresh challenge for this connection alone, so no signature is good twice.
     let challenge: String = crate::noise::random::<32>().iter().map(|b| format!("{b:02x}")).collect();
     let challenged = json!({"event": "challenge", "challenge": challenge});
