@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   createContext,
   type ElementType,
+  Fragment,
   type HTMLAttributes,
   memo,
   useContext,
@@ -11,6 +12,7 @@ import {
 } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useTheme } from "../lib/appearance";
 import {
   loopMentions,
   type PadSection,
@@ -32,6 +34,7 @@ interface Hast {
   position?: { start: { line: number } };
   properties?: Record<string, unknown>;
   tagName?: string;
+  value?: string;
 }
 interface Node {
   node?: Hast;
@@ -243,14 +246,89 @@ function Mention({
     />
   );
 }
-// A pad's code block: its language at the panel's top right, as the Mac's.
+// A reply's code block in colour, by its language: its words as they are until the highlighter is read (with the
+// diffs' code, at idle or here), then coloured at once on every change, so a block streaming in never flickers.
+type Highlight = typeof import("../files/highlight");
+let highlight: Highlight | null = null;
+const loadHighlight = () =>
+  import("../files/highlight").then((m) => {
+    highlight = m;
+    return m;
+  });
+const LANGUAGE = /^[\w#+.-]+$/u;
+function Highlighted({ code, language }: { code: string; language: string }) {
+  const theme = useTheme();
+  // Drawn again once its language is in, to read the highlighter then.
+  const [, setLoaded] = useState(0);
+  let lines: ReturnType<Highlight["tokens"]> = null;
+  try {
+    lines = highlight?.tokens(code, language, theme) ?? null;
+  } catch {
+    // A grammar that fails to load or read: its words as they are.
+  }
+  const waiting = lines === null;
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    let live = true;
+    loadHighlight()
+      .then((m) => m.prepare(language, theme))
+      .then(
+        () => live && setLoaded((n) => n + 1),
+        () => undefined
+      );
+    return () => {
+      live = false;
+    };
+  }, [waiting, language, theme]);
+  if (!lines) {
+    return <code className={`language-${language}`}>{code}</code>;
+  }
+  return (
+    <code className={`language-${language}`}>
+      {withKeys(lines, (line) => line.map((t) => t.content).join("")).map(
+        ({ key, item: line }, i) => (
+          <Fragment key={key}>
+            {i ? "\n" : null}
+            {withKeys(line, (t) => t.content).map(({ key: k, item: t }) => (
+              <span
+                key={k}
+                style={{
+                  color: t.color,
+                  // Shiki's flags: 1 italic (its odd values), 2 bold, 4 underline; only italic is drawn.
+                  fontStyle: (t.fontStyle ?? 0) % 2 ? "italic" : undefined,
+                }}
+              >
+                {t.content}
+              </span>
+            ))}
+          </Fragment>
+        )
+      )}
+    </code>
+  );
+}
+const textOf = (node?: Hast): string =>
+  node?.value ?? node?.children?.map(textOf).join("") ?? "";
+// A code block: in a pad, its language at the panel's top right, as the Mac's; in a reply, coloured by it.
 function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
   const pad = useContext(Anchors);
+  const code = node?.children?.[0];
   const language = String(
-    (node?.children?.[0]?.properties?.className as string[] | undefined)?.find(
-      (c) => c.startsWith("language-")
+    (code?.properties?.className as string[] | undefined)?.find((c) =>
+      c.startsWith("language-")
     ) ?? ""
-  ).slice(9);
+  )
+    .slice(9)
+    .toLowerCase();
+  if (!pad && LANGUAGE.test(language)) {
+    return (
+      <pre {...rest}>
+        <Highlighted code={textOf(code)} language={language} />
+      </pre>
+    );
+  }
   return (
     <pre {...rest} className={pad && language ? "relative" : undefined}>
       {pad && language ? (
