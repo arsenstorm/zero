@@ -62,8 +62,9 @@ const MAC_IPHONE_IPAD = /Mac|iPhone|iPad/u;
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
-// (`onStop`), an empty box's button stops it, as does ⌘. (Ctrl+. elsewhere). Where it queues (`onQueue`), Enter and
-// the button queue the words for after the turn, and ⌘Enter (Ctrl+Enter elsewhere) sends them now, to steer it.
+// (`onStop`), the button stops it, words in the box or not, as the Mac's, and so does ⌘. (Ctrl+. elsewhere). Where it
+// queues (`onQueue`), Enter queues the words for after the turn, and ⌘Enter (Ctrl+Enter elsewhere) sends them now, to
+// steer it. On touch, where the return key is a new line, words in the box make the button Queue: the only way to send.
 export function Composer({
   placeholder,
   onSend,
@@ -745,9 +746,10 @@ export function Composer({
           button={button}
           mac={mac}
           off={disabled}
-          stop={onStop && !text.trim() && !shown.length ? stop : undefined}
+          stop={onStop ? stop : undefined}
           stopTip={stopTip}
           tip={tip}
+          wordsOnTouch={touch && !!(text.trim() || shown.length)}
         />
       </div>
       {suggesting ? (
@@ -902,7 +904,7 @@ function AttachedItem({
   );
 }
 
-// The round button at the row's end: Stop while the agent works and the box is empty, else Send (or Queue).
+// The round button at the row's end: Stop while the agent works, else Send (Queue on touch, with words in the box).
 function SendOrStop({
   stop,
   stopTip,
@@ -910,6 +912,7 @@ function SendOrStop({
   button,
   tip,
   off,
+  wordsOnTouch,
 }: {
   stop?: () => void;
   stopTip?: string;
@@ -917,8 +920,9 @@ function SendOrStop({
   button: { disabled: boolean; label: string };
   tip: string;
   off?: boolean;
+  wordsOnTouch: boolean;
 }) {
-  if (stop) {
+  if (stop && !wordsOnTouch) {
     return (
       <Tooltip>
         <TooltipTrigger
