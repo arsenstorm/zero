@@ -22,6 +22,7 @@ import {
   deleteAccount,
   type Hold,
   type Kept,
+  keepKey,
   keepSecretKey,
   keptHere,
   linkWords,
@@ -46,6 +47,7 @@ import {
   signUp,
   standing,
   thisMachine,
+  unlocked,
 } from "../lib/account";
 import {
   codeProblem,
@@ -243,6 +245,19 @@ function AllowLine({ held }: { held: Held }) {
   );
 }
 
+// A Secret Key just shown, and its machine: a passkey asked once seals it (SealStep), so a passkey sign-in joins with
+// no key typed. After the key: the passkey offer (a sign-up), the seal (an account with a passkey this page holds no
+// wrap key for), or the account.
+interface Seal {
+  key: string;
+  signing: string;
+}
+type After = "passkey" | "seal" | "in";
+// A new key, once shown: sealed with one of the account's passkeys, unless this page's passkey sealed it already
+// (rekeep).
+const keyAfter = (keyCount: number): After =>
+  keyCount && !unlocked() ? "seal" : "in";
+
 // `key`: the passkey first (the sign-in screen); `in`: e-mail and password, behind "Can't use a passkey?".
 type Mode = "key" | "up" | "in" | "forgot" | "backup";
 type Step =
@@ -250,9 +265,10 @@ type Step =
   | { kind: "check"; email: string; why: "up" | "reset" }
   | { kind: "verify"; token: string }
   | { kind: "reset"; token: string }
-  | { kind: "code"; code: string; email: string; noKey?: boolean }
-  | { kind: "key"; key: string; email: string; after: "passkey" | "in" }
-  | { kind: "passkey"; email: string }
+  | { kind: "code"; code: string; email: string; noKey?: boolean; seal?: Seal }
+  | { kind: "key"; key: string; email: string; after: After; seal?: Seal }
+  | { kind: "passkey"; email: string; seal?: Seal }
+  | { kind: "seal"; email: string; seal: Seal }
   | { kind: "in"; who: Session; note?: string }
   | { kind: "join"; who: Session; machine: Machine; said?: string };
 const out: Step = { kind: "out" };
@@ -473,12 +489,10 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
               <Reset done={passwordSet} token={shown.token} />
             )}
             {shown.kind === "code" && (
-              <ShowCode
-                code={shown.code}
-                done={signedIn}
-                email={shown.email}
-                noKey={shown.noKey}
-              />
+              <CodeStep setStep={setStep} shown={shown} signedIn={signedIn} />
+            )}
+            {shown.kind === "seal" && (
+              <SealStep done={refresh} seal={shown.seal} />
             )}
             {shown.kind === "key" && (
               <KeyStep refresh={refresh} setStep={setStep} shown={shown} />
@@ -487,6 +501,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
               <PasskeyStep
                 email={shown.email}
                 refresh={refresh}
+                seal={shown.seal}
                 setStep={setStep}
               />
             )}
@@ -529,30 +544,108 @@ function KeyStep({
   setStep: SetStep;
   refresh: () => unknown;
 }) {
-  const { after, email } = shown;
-  const done = useCallback(
-    () => (after === "in" ? refresh() : setStep({ kind: "passkey", email })),
-    [after, email, refresh, setStep]
-  );
+  const { after, email, seal } = shown;
+  const done = useCallback(() => {
+    if (after === "in" || !seal) {
+      return refresh();
+    }
+    return setStep(
+      after === "passkey"
+        ? { kind: "passkey", email, seal }
+        : { kind: "seal", email, seal }
+    );
+  }, [after, email, seal, refresh, setStep]);
   return <ShowKey done={done} email={email} secretKey={shown.key} />;
 }
 
 // A passkey offered: added, its backup code shown; skipped, the account.
 function PasskeyStep({
   email,
+  seal,
   setStep,
   refresh,
 }: {
   email: string;
+  seal?: Seal;
   setStep: SetStep;
   refresh: () => unknown;
 }) {
   const done = useCallback(
     (code?: string) =>
-      code ? setStep({ kind: "code", code, email }) : refresh(),
-    [email, setStep, refresh]
+      code ? setStep({ kind: "code", code, email, seal }) : refresh(),
+    [email, seal, setStep, refresh]
   );
   return <OfferPasskey done={done} email={email} />;
+}
+
+// The backup code shown; then, after a sign-up's first key, the seal.
+function CodeStep({
+  shown,
+  setStep,
+  signedIn,
+}: {
+  shown: Extract<Step, { kind: "code" }>;
+  setStep: SetStep;
+  signedIn: () => unknown;
+}) {
+  const { email, seal } = shown;
+  const done = useCallback(
+    () => (seal ? setStep({ kind: "seal", email, seal }) : signedIn()),
+    [email, seal, setStep, signedIn]
+  );
+  return (
+    <ShowCode code={shown.code} done={done} email={email} noKey={shown.noKey} />
+  );
+}
+
+// The Secret Key just shown, sealed with a passkey asked once: the account server keeps a seal only from a sign-in made
+// by that passkey (design-passkey-join.md), so a passkey added after the key, or a password sign-in, asks it here.
+// A passkey with no PRF can't keep it: said, and the key is typed when joining, as before.
+function SealStep({ seal, done }: { seal: Seal; done: () => unknown }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = useCallback(() => {
+    setBusy(true);
+    setError(null);
+    (async () => {
+      await signInWithPasskey();
+      if (!unlocked()) {
+        throw new Error(
+          "This passkey can't keep your Secret Key: its browser or password manager doesn't give Zero what it needs. Type the key when you join a machine."
+        );
+      }
+      await keepKey(
+        must(symbolsOf(seal.key), "The Secret Key's symbols"),
+        seal.signing
+      );
+      if (!passkeyKeeps(seal.signing)) {
+        throw new Error("Your passkey didn't keep it. Try again.");
+      }
+      return done();
+    })().catch((e: Error) => {
+      setError(e.message);
+      setBusy(false);
+    });
+  }, [seal, done]);
+  const notNow = useCallback(() => done(), [done]);
+  return (
+    <div className="flex max-w-sm flex-col gap-3">
+      <h2 className="text-[17px] font-semibold">
+        Let your passkey keep your Secret Key
+      </h2>
+      <p className="text-muted text-sm text-pretty">
+        Confirm with your passkey once. Then a browser where you sign in with it
+        joins this machine, with no key to type.
+      </p>
+      <PasskeyButton busy={busy && "Confirming…"} onClick={confirm}>
+        Confirm with your passkey
+      </PasskeyButton>
+      <Alert said={error} />
+      <button className={quiet} disabled={busy} onClick={notNow} type="button">
+        Not now
+      </button>
+    </div>
+  );
 }
 
 function InStep({
@@ -578,8 +671,14 @@ function InStep({
     [email, setStep]
   );
   const newKey = useCallback(
-    (key: string, after: "passkey" | "in") =>
-      setStep({ kind: "key", key, email, after }),
+    (key: string, after: After, signing?: string) =>
+      setStep({
+        kind: "key",
+        key,
+        email,
+        after,
+        seal: signing ? { key, signing } : undefined,
+      }),
     [email, setStep]
   );
   return (
@@ -1379,7 +1478,7 @@ function SignedIn({
   who: Session;
   note?: string;
   out: () => void;
-  newKey: (key: string, after: "passkey" | "in") => void;
+  newKey: (key: string, after: After, signing?: string) => void;
   newCode: (code: string, noKey?: boolean) => void;
   join: (machine: Machine, said?: string) => void;
 }) {
@@ -1488,7 +1587,11 @@ function SignedIn({
         work,
         (done) => {
           if (done.first) {
-            return newKey(done.key, keysCount ? "in" : "passkey");
+            return newKey(
+              done.key,
+              keysCount ? keyAfter(keysCount) : "passkey",
+              done.network
+            );
           }
           load();
           keptHere().then((k) => {
@@ -1529,11 +1632,11 @@ function SignedIn({
       },
       () => {
         renewing.unshown = null;
-        newKey(key, "in");
+        newKey(key, keyAfter(keysCount), signing);
       },
       (e) => setError(linkWords(e.message))
     );
-  }, [network, whenAllowed, email, newKey]);
+  }, [network, whenAllowed, email, newKey, keysCount]);
   // The account's Secret Key, typed: E for this Mac's network. Through the relay a first one is kept at once.
   const set = useCallback(
     (typed: string) => {
