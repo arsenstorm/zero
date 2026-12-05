@@ -910,6 +910,23 @@ session("s-readme", "Tidy the README", "idle", [
     "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]",
     minutes(80)
   ),
+  // Its images open in the viewer, its pills and tokens drawn as the Mac's; a video sent from the Mac, its line hidden.
+  user(
+    "r4",
+    '/review the new screenshots: [Image #1] is the old page, [Image #2] the new one. Run @review after, and see the clip [Video #1].\n\n[Video #1: /Users/you/Zero/clip.mov, 0:12 long, 1920×1080. Stills from it: [Image #3] at 0:00, [Image #4] at 0:06. It\'s a video: cut the frames you need with `zero video "/Users/you/Zero/clip.mov"`.]',
+    minutes(70),
+    [
+      `${SHOTS}old.png`,
+      `${SHOTS}new.png`,
+      `${SHOTS}clip-0.jpg`,
+      `${SHOTS}clip-6.jpg`,
+    ]
+  ),
+  agent(
+    "r5",
+    "Reviewed: the new page keeps `--gap` at 6 px, and [the pull request](https://github.com/example/zero/pull/12) has both shots.\n\n[zero: done]",
+    minutes(69)
+  ),
 ]);
 
 task("s-readme").done = true;

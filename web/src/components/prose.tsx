@@ -4,6 +4,7 @@ import {
   type ElementType,
   Fragment,
   type HTMLAttributes,
+  type MouseEvent,
   memo,
   useContext,
   useEffect,
@@ -20,7 +21,7 @@ import {
   padHref,
 } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
-import { TOKEN } from "../lib/token-links";
+import { slashCommands, TOKEN } from "../lib/token-links";
 import { withKeys } from "../lib/with-keys";
 import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
@@ -51,13 +52,36 @@ function tokenIcon(href: string) {
   return href.endsWith("f") ? "file-content" : "image";
 }
 
+const PILL =
+  "bg-ink/10 inline-flex items-center gap-1 rounded-md px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap";
+// What a sent message's image pill opens (Bubble's): its n-th attachment, n the button's value.
+export const OpenImage = createContext<
+  ((e: MouseEvent<HTMLButtonElement>) => void) | null
+>(null);
 function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
+  const open = useContext(OpenImage);
   if (!rest.href?.startsWith(TOKEN)) {
     return <Anchor {...rest} />;
   }
+  const kind = tokenIcon(rest.href);
+  const icon = <Icon className="size-[1em]" name={kind} />;
+  // An image's pill opens it, where its message (Bubble) says how: by its number.
+  if (kind === "image" && open) {
+    return (
+      <button
+        className={`${PILL} hover:bg-ink/15 cursor-pointer transition-colors duration-150`}
+        onClick={open}
+        type="button"
+        value={Number.parseInt(rest.href.slice(TOKEN.length), 10)}
+      >
+        {icon}
+        {rest.children}
+      </button>
+    );
+  }
   return (
-    <span className="bg-ink/10 inline-flex items-center gap-1 rounded-md px-1.5 align-baseline text-[0.9em] leading-[1.45] font-medium whitespace-nowrap">
-      <Icon className="size-[1em]" name={tokenIcon(rest.href)} />
+    <span className={PILL}>
+      {icon}
       {rest.children}
     </span>
   );
@@ -225,11 +249,14 @@ const auto = (Tag: ElementType) =>
   function Auto({ node: _, ...rest }: HTMLAttributes<HTMLElement> & Node) {
     return <Tag dir="auto" {...rest} />;
   };
-// A pad's @name (loopMentions): a token when a loop has that name, as the Mac's (its ink, medium weight, no fill).
+// A pad's @name (loopMentions): a token when a loop has that name, as the Mac's (its ink, medium weight, no fill),
+// opening the loop. A slash command in the user's message (slashCommands) is one too. `data-token` marks both, for a
+// message's bubble to fill them as the Mac does.
 function Mention({
   node: _,
   ...rest
-}: ComponentProps<"span"> & Node & { "data-loop"?: string }) {
+}: ComponentProps<"span"> &
+  Node & { "data-loop"?: string; "data-skill"?: string }) {
   const name = rest["data-loop"];
   const known = useZero(
     (s) => !!name && !!s.loops?.some((l) => l.name === name)
@@ -240,12 +267,21 @@ function Mention({
       zero.loopsList().catch(() => undefined);
     }
   }, [name, ready]);
-  return (
-    <span
-      {...rest}
-      className={known ? "text-token font-medium" : rest.className}
-    />
-  );
+  if (rest["data-skill"] !== undefined) {
+    return <span {...rest} className="text-token font-medium" data-token />;
+  }
+  if (known && name) {
+    return (
+      <Anchor
+        className="text-token font-medium"
+        data-token
+        href={`/loops/${encodeURIComponent(name)}`}
+      >
+        {rest.children}
+      </Anchor>
+    );
+  }
+  return <span {...rest} />;
 }
 // A reply's code block in colour, by its language: its words as they are until the highlighter is read (with the
 // diffs' code, at idle or here), then coloured at once on every change, so a block streaming in never flickers.
@@ -372,6 +408,13 @@ const components: Components = {
 };
 const plugins = [remarkGfm, padAddresses];
 const padPlugins = [...plugins, loopMentions];
+const yourPlugins = [...padPlugins, slashCommands];
+const pluginsFor = (yours?: boolean, sections?: PadSection[]) => {
+  if (yours) {
+    return yourPlugins;
+  }
+  return sections ? padPlugins : plugins;
+};
 const urlTransform = (url: string) =>
   url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url);
 
@@ -436,16 +479,19 @@ const fading = (fade: Fade, source: string) => () => (tree: Hast) => {
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors.
 // Memoized: a conversation draws many, and a reply streaming in parses only its own again.
 // `fade`: its words fading in as they're read out.
+// `yours`: the user's own message, its loops and slash commands as tokens.
 export const Prose = memo(function ProseText({
   text,
   sections,
   fold,
   fade,
+  yours,
 }: {
   text: string;
   sections?: PadSection[];
   fold?: string;
   fade?: Fade;
+  yours?: boolean;
 }) {
   const anchors = useMemo(
     () =>
@@ -459,7 +505,7 @@ export const Prose = memo(function ProseText({
       <Markdown
         components={components}
         rehypePlugins={fade ? [fading(fade, text)] : undefined}
-        remarkPlugins={sections ? padPlugins : plugins}
+        remarkPlugins={pluginsFor(yours, sections)}
         urlTransform={urlTransform}
       >
         {text}

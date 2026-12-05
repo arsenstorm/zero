@@ -49,7 +49,7 @@ import {
 } from "../lib/tokens";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
 import { MESSAGE_SIDE, useZero, zero } from "../lib/zero";
-import { FileTile } from "./file-tile";
+import { FileTile, PlayMark } from "./file-tile";
 import { Suggestions } from "./suggestions";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -998,9 +998,7 @@ function VideoTile({ src }: { src: string }) {
         preload="metadata"
         src={src}
       />
-      <span className="pointer-events-none absolute inset-0 m-auto flex size-[30px] items-center justify-center rounded-full bg-black/55 text-white">
-        <Icon className="size-[13px]" fill="glyph" name="media-play" />
-      </span>
+      <PlayMark />
       {seconds !== null && (
         <span className="pointer-events-none absolute right-[5px] bottom-[5px] rounded-full bg-black/55 px-[5px] py-px text-[10px] font-semibold text-white tabular-nums">
           {Math.floor(seconds / 60)}:

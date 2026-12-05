@@ -3,6 +3,7 @@ import {
   createContext,
   Fragment,
   lazy,
+  type MouseEvent,
   memo,
   type ReactNode,
   type Ref,
@@ -72,7 +73,12 @@ import {
   worker,
   zeroStep,
 } from "../lib/timeline";
-import { tokened } from "../lib/token-links";
+import {
+  shownText,
+  type Tile as TileOf,
+  tilesOf,
+  tokened,
+} from "../lib/token-links";
 import { kindOf, nameOf, typeOf } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import { from, spoken, stamp, toolName } from "../lib/words";
@@ -89,10 +95,10 @@ import {
   useZero,
   zero,
 } from "../lib/zero";
-import { FileTile } from "./file-tile";
+import { FileTile, PlayMark } from "./file-tile";
 import { MessageActions, MessageRowMenu, Quoting } from "./message-menu";
 import { MessageRail } from "./message-rail";
-import { Linked, Prose } from "./prose";
+import { Linked, OpenImage, Prose } from "./prose";
 import { StatePill } from "./state-icon";
 import { Anchor } from "./ui/anchor";
 import { Icon, type IconName } from "./ui/icon";
@@ -167,6 +173,9 @@ function usePlaybackClock(playback: Playback) {
   }, [playback, playing]);
 }
 const RewindBar = lazy(() => import("./rewind"));
+// Read on a click, or ahead as the pointer reaches an image.
+const loadViewer = () => import("./image-viewer");
+const ImageViewer = lazy(loadViewer);
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
 export interface Rewinds {
   branched: (back: Rewound) => void;
@@ -1835,6 +1844,47 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   );
 }
 
+// A message's tiles, and the viewer its images open in: from a tile, or from an image's pill in its words.
+function useViewer(text: string, images?: string[]) {
+  const device = useContext(Machine);
+  const tiles = useMemo(() => tilesOf(text, images ?? []), [text, images]);
+  // The images a click opens and steps between (the Mac's `among`): not a video, not a file.
+  const among = useMemo(
+    () =>
+      tiles
+        .filter((t) => !t.video && kindOf(typeOf(nameOf(t.path))) === "Image")
+        .map((t) => t.path),
+    [tiles]
+  );
+  const [viewing, setViewing] = useState<string | null>(null);
+  const shut = useCallback(() => setViewing(null), []);
+  // An image's pill: the n-th attachment, n the pill's value.
+  const pill = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      const path = images?.[Number(e.currentTarget.value) - 1];
+      if (path && among.includes(path)) {
+        setViewing(path);
+      }
+    },
+    [images, among]
+  );
+  const tile = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => setViewing(e.currentTarget.value),
+    []
+  );
+  const viewer = viewing ? (
+    <Suspense fallback={null}>
+      <ImageViewer
+        close={shut}
+        device={device}
+        index={Math.max(0, among.indexOf(viewing))}
+        paths={among}
+      />
+    </Suspense>
+  ) : null;
+  return { tiles, viewer, pill, tile };
+}
+
 // The user's message: its images above its words, as on the Mac. While it is sent, `previews` are its images as this
 // browser has them; zerod's copy brings their paths (`images`).
 function Bubble({
@@ -1864,16 +1914,7 @@ function Bubble({
     !said?.some((p) => p.text.startsWith("The model never"))
       ? failed
       : null;
-  // A file that isn't an image or a video: its name, no picture (no size: zerod gives none).
-  const pictures = images?.map((path) =>
-    kindOf(typeOf(nameOf(path))) === "File" ? (
-      <span className="h-[72px] w-[184px]" key={path}>
-        <FileTile name={nameOf(path)} />
-      </span>
-    ) : (
-      <Picture key={path} path={path} />
-    )
-  );
+  const { tiles, viewer, pill, tile } = useViewer(text, images);
   const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
     <MessageRowMenu
@@ -1887,13 +1928,21 @@ function Bubble({
         data-user
         id={item?.id}
       >
-        {pictures?.length ? (
-          <div className="flex flex-wrap justify-end gap-1.5">{pictures}</div>
+        {tiles.length ? (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {tiles.map((t) => (
+              <Tile key={t.path} open={tile} tile={t} />
+            ))}
+          </div>
         ) : null}
+        {viewer}
         {text ? (
-          // As an answer reads: links that open and code as code; each line of the user's own stays a line.
-          <div className="prose-zero bg-bubble max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
-            <Prose text={tokened(text)} />
+          // As an answer reads: links that open and code as code; each line of the user's own stays a line. Its loops
+          // and slash commands as the user's tokens, filled as the Mac's.
+          <div className="prose-zero bg-bubble [&_[data-token]]:bg-token-fill max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_[data-token]]:rounded-[5px] [&_[data-token]]:px-1 [&_[data-token]]:py-px [&_[data-token]]:!no-underline [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
+            <OpenImage.Provider value={pill}>
+              <Prose text={tokened(shownText(text))} yours />
+            </OpenImage.Provider>
           </div>
         ) : null}
         {text ? (
@@ -2064,9 +2113,43 @@ function Delivered({ said }: { said: Said[] }) {
   );
 }
 
+// A message's attachment: a file that isn't an image or a video by its name, no picture (no size: zerod gives none);
+// a video by its first frame under a play mark, opening nothing here (the web can't play it); an image, opening.
+function Tile({
+  tile,
+  open,
+}: {
+  tile: TileOf;
+  open: (e: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const kind = tile.video ? "Video" : kindOf(typeOf(nameOf(tile.path)));
+  if (kind === "File") {
+    return (
+      <span className="h-[72px] w-[184px]">
+        <FileTile name={nameOf(tile.path)} />
+      </span>
+    );
+  }
+  return (
+    <Picture
+      open={kind === "Image" ? open : undefined}
+      path={tile.path}
+      video={kind === "Video"}
+    />
+  );
+}
+
 // 200 px high and up to 1.6 times as wide, as the Mac draws a message's image; its square keeps the place until it
-// comes. A video shows its first frame.
-function Picture({ path }: { path: string }) {
+// comes. A video shows its first frame under a play mark. `open`: a click opens it in the viewer.
+function Picture({
+  path,
+  open,
+  video,
+}: {
+  path: string;
+  open?: (e: MouseEvent<HTMLButtonElement>) => void;
+  video?: boolean;
+}) {
   const device = useContext(Machine);
   const [shown, setShown] = useState(
     () => zero.seen.get(`${MESSAGE_SIDE} ${path}`) || null
@@ -2082,10 +2165,10 @@ function Picture({ path }: { path: string }) {
   }, [path, device]);
   const name = nameOf(path);
   const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
-  return shown ? (
+  const tile = shown ? (
     <img
       alt={name}
-      className="border-stroke h-[200px] w-auto max-w-[320px] rounded-[10px] border object-cover"
+      className="border-stroke block h-[200px] w-auto max-w-[320px] rounded-[10px] border object-cover"
       height={size?.height}
       src={shown}
       width={size?.width}
@@ -2097,13 +2180,38 @@ function Picture({ path }: { path: string }) {
       className="border-stroke bg-selected text-muted flex size-[200px] flex-col items-center justify-center gap-2 rounded-[10px] border px-3 text-center text-[13px]"
       role="img"
     >
-      {failed ? (
+      {failed && !video ? (
         <>
           <Icon className="size-[18px]" name="image" />
           Zero can't show this image
         </>
       ) : null}
     </span>
+  );
+  if (video) {
+    return (
+      <span className="relative" title={name}>
+        {tile}
+        <PlayMark />
+      </span>
+    );
+  }
+  if (!(open && shown)) {
+    return tile;
+  }
+  return (
+    <button
+      aria-label={`Open ${name}`}
+      className="cursor-zoom-in rounded-[10px]"
+      onClick={open}
+      onFocus={loadViewer}
+      onPointerEnter={loadViewer}
+      title={name}
+      type="button"
+      value={path}
+    >
+      {tile}
+    </button>
   );
 }
 

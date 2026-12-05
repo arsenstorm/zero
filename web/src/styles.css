@@ -79,6 +79,8 @@
   --thumb: rgb(161 161 170 / 0.7);
   /* A known loop's @name in a pad (the Mac's Theme.tokenText). */
   --token: rgb(140 97 0);
+  /* Behind a token in the user's message (the Mac's Theme.tokenFill). */
+  --token-fill: rgb(252 237 158);
   color-scheme: light dark;
 }
 
@@ -129,6 +131,7 @@
   --chip: rgb(56 56 56);
   --thumb: rgb(113 113 122 / 0.7);
   --token: rgb(250 214 102);
+  --token-fill: rgb(92 74 15);
   color-scheme: dark;
 }
 
@@ -153,6 +156,7 @@
   --color-selected: var(--selected);
   --color-line: var(--line);
   --color-token: var(--token);
+  --color-token-fill: var(--token-fill);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-faint: var(--faint);

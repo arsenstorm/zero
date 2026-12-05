@@ -21,3 +21,12 @@ export function FileTile({ name, size }: { name: string; size?: number }) {
     </span>
   );
 }
+
+// A video's mark over its tile, as the Mac's VideoBadge: a play glyph in a dark circle.
+export function PlayMark() {
+  return (
+    <span className="pointer-events-none absolute inset-0 m-auto flex size-[30px] items-center justify-center rounded-full bg-black/55 text-white">
+      <Icon className="size-[13px]" fill="glyph" name="media-play" />
+    </span>
+  );
+}
