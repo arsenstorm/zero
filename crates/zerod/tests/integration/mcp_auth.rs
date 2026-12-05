@@ -80,6 +80,25 @@ async fn codex_signs_in_through_its_app_server() {
     assert_eq!(heard.iter().find(|m| m["method"] == "mcpServer/oauth/login").unwrap()["params"]["name"], "betterstack");
 }
 
+/// A sign-in's own run of the CLI has no profile, so it is given no server that is a command: a server signed in to
+/// is one at an address, and a task's local servers would start there as the user, outside the task's profile.
+#[test]
+fn a_sign_ins_cli_is_given_no_server_that_runs_a_command() {
+    let server = |id: &str, command: Option<&str>, url: Option<&str>| zerod::mcp_servers::Resolved {
+        id: id.into(),
+        name: id.into(),
+        command: command.map(String::from),
+        args: vec![],
+        url: url.map(String::from),
+        env: vec![],
+        headers: vec![],
+    };
+    let mut conversation = Conversation::new("s1", Provider::Claude, "/tmp");
+    conversation.mcp = vec![server("local", Some("/bin/sh"), None), server("docs", None, Some("https://mcp.example.com"))];
+    let job = Job::of(&conversation, "docs".into(), vec![], std::path::Path::new("/tmp"));
+    assert_eq!(job.mcp.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["docs"]);
+}
+
 fn job(conversation: &Conversation, server: &str) -> Job {
     Job { server: server.into(), provider: conversation.provider, cwd: conversation.cwd.clone(), env: vec![], mcp: vec![] }
 }

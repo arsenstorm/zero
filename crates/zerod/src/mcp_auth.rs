@@ -338,9 +338,12 @@ impl McpAuth {
 
 impl Job {
     /// The sign-in of `server` for `conversation`'s account, run in `own`, a folder of zerod's: never the task's
-    /// folder, whose own settings (hooks) and MCP files the CLI would read there, under no profile.
+    /// folder, whose own settings (hooks) and MCP files the CLI would read there, under no profile. For the same
+    /// reason it is given the task's servers at an address alone, never one that is a command: the CLI would start
+    /// it as the user, outside the profile its task runs it in.
     pub fn of(conversation: &Conversation, server: String, env: Vec<(String, String)>, own: &std::path::Path) -> Job {
-        Job { server, provider: conversation.provider, cwd: own.to_string_lossy().into_owned(), env, mcp: conversation.mcp.clone() }
+        let mcp = conversation.mcp.iter().filter(|server| server.command.is_none()).cloned().collect();
+        Job { server, provider: conversation.provider, cwd: own.to_string_lossy().into_owned(), env, mcp }
     }
 }
 
