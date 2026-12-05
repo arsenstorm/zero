@@ -31,9 +31,10 @@ const MARKDOWN_LINK = /^\[(?<text>.+)\]\((?<url>.+)\)$/u;
 
 interface Hast {
   children?: Hast[];
-  position?: { start: { line: number } };
+  position?: { start: { line: number; offset?: number } };
   properties?: Record<string, unknown>;
   tagName?: string;
+  type?: string;
   value?: string;
 }
 interface Node {
@@ -340,12 +341,20 @@ function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
     </pre>
   );
 }
+// A span is a loop's @name (a pad's) or a run of words fading in (an answer read out): only the first reads the store.
+function Span(props: ComponentProps<"span"> & Node & { "data-loop"?: string }) {
+  if (props["data-loop"]) {
+    return <Mention {...props} />;
+  }
+  const { node: _, ...rest } = props;
+  return <span {...rest} />;
+}
 const components: Components = {
   p: auto("p"),
   blockquote: auto("blockquote"),
   td: auto("td"),
   th: auto("th"),
-  span: Mention,
+  span: Span,
   pre: Block,
   a: ProseLink,
   // Its own state per address: a pad written again under it shows the new picture, not the last one.
@@ -366,16 +375,77 @@ const padPlugins = [...plugins, loopMentions];
 const urlTransform = (url: string) =>
   url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url);
 
+// Runs of an answer's words fading in as it's read out (Readout's runs): where each starts in the text this draws
+// (`from` its first character's place in the whole answer) and how far it has faded in. Before the first, all shown.
+export interface Fade {
+  from: number;
+  runs: { at: number; alpha: number }[];
+}
+const BLANK = /^\s*$/u;
+// Each word's run as a span at that run's opacity: by where its text node starts in the source (a code's words, which
+// carry no place of their own, found after their element's).
+// ponytail: a word with an escape or an entity in it is placed a character or two early.
+const fading = (fade: Fade, source: string) => () => (tree: Hast) => {
+  const opacity = (i: number) =>
+    fade.runs.findLast((r) => r.at <= i)?.alpha ?? 1;
+  const split = (node: Hast, start: number): Hast[] => {
+    const value = node.value ?? "";
+    const out: Hast[] = [];
+    let cut = 0;
+    const put = (end: number) => {
+      if (end <= cut) {
+        return;
+      }
+      const alpha = opacity(fade.from + start + cut);
+      const text = { type: "text", value: value.slice(cut, end) };
+      out.push(
+        alpha < 1
+          ? {
+              type: "element",
+              tagName: "span",
+              properties: { style: `opacity:${alpha.toFixed(3)}` },
+              children: [text],
+            }
+          : text
+      );
+      cut = end;
+    };
+    for (const run of fade.runs) {
+      put(Math.min(value.length, run.at - fade.from - start));
+    }
+    put(value.length);
+    return out;
+  };
+  const walk = (node: Hast, inherited: number) => {
+    const at = node.position?.start.offset ?? inherited;
+    node.children = node.children?.flatMap((child) => {
+      if (child.type !== "text") {
+        walk(child, at);
+        return [child];
+      }
+      if (BLANK.test(child.value ?? "")) {
+        return [child];
+      }
+      const found = source.indexOf(child.value ?? "", at);
+      return split(child, child.position?.start.offset ?? Math.max(at, found));
+    });
+  };
+  walk(tree, 0);
+};
+
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors.
 // Memoized: a conversation draws many, and a reply streaming in parses only its own again.
+// `fade`: its words fading in as they're read out.
 export const Prose = memo(function ProseText({
   text,
   sections,
   fold,
+  fade,
 }: {
   text: string;
   sections?: PadSection[];
   fold?: string;
+  fade?: Fade;
 }) {
   const anchors = useMemo(
     () =>
@@ -388,6 +458,7 @@ export const Prose = memo(function ProseText({
     <Anchors.Provider value={anchors}>
       <Markdown
         components={components}
+        rehypePlugins={fade ? [fading(fade, text)] : undefined}
         remarkPlugins={sections ? padPlugins : plugins}
         urlTransform={urlTransform}
       >

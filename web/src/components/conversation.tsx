@@ -16,6 +16,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { ChangeStep, Folder, StatusMark } from "../files/change-step";
 import { readAhead } from "../files/diff";
@@ -33,8 +34,9 @@ import { providerName, readable } from "../lib/models";
 import { looking } from "../lib/notify";
 import { padHref } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
+import { Playback, type Readout } from "../lib/playback";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
-import { streaming } from "../lib/streaming";
+import { blockStarts, streaming } from "../lib/streaming";
 import {
   type AskNotice,
   askNotice,
@@ -120,6 +122,50 @@ const Rewinding = createContext<((id: string) => void) | null>(null);
 const Deliveries = createContext<Record<string, Said[]>>({});
 // The conversation's last message, the user's or an answer: its time always shows, the others' on hover.
 const Last = createContext<string | undefined>(undefined);
+// The conversation's read-out (lib/playback): how much of each answer is shown, and what of it fades in.
+const Played = createContext<Playback | null>(null);
+const clock = () => performance.now() / 1000;
+const REDUCED = "(prefers-reduced-motion: reduce)";
+let motion: MediaQueryList | null = null;
+const reduced = () => {
+  motion ??= matchMedia(REDUCED);
+  return motion;
+};
+const watchLive = (on: () => void) => {
+  const media = reduced();
+  document.addEventListener("visibilitychange", on);
+  media.addEventListener("change", on);
+  return () => {
+    document.removeEventListener("visibilitychange", on);
+    media.removeEventListener("change", on);
+  };
+};
+// Read out only in a tab in front, with motion allowed: hidden or reduced, everything shows at once.
+const isLive = () =>
+  document.visibilityState === "visible" && !reduced().matches;
+const notLive = () => false;
+// The read-out's clock: ticks at most 30 times a second while something is read out or fading in (none in a hidden
+// tab: the browser holds its frames).
+function usePlaybackClock(playback: Playback) {
+  const { playing } = playback;
+  useEffect(() => {
+    if (!playing) {
+      return;
+    }
+    let frame = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      frame = requestAnimationFrame(tick);
+      if (t - last < 29) {
+        return;
+      }
+      last = t;
+      playback.advance(clock());
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playback, playing]);
+}
 const RewindBar = lazy(() => import("./rewind"));
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
 export interface Rewinds {
@@ -136,12 +182,14 @@ export function Conversation({
   rewinds,
   endRoom = 0,
   onBelow,
+  playback: given,
 }: {
   conversation: Held;
   sending: Sending[];
   rewinds?: Rewinds;
   endRoom?: number;
   onBelow?: (px: number) => void;
+  playback?: Playback;
 }) {
   // Answers picked here: the line Zero's message will draw, from the click until it comes (lib/answers.ts).
   const answers = useZero((s) => s.answers);
@@ -161,6 +209,22 @@ export function Conversation({
   // A turn stopped on an approval is still its turn.
   const working =
     conversation.status === "working" || conversation.status === "waiting";
+  // What's on screen is what playback has reached: opened (or shown again) it's all there; what comes after is read
+  // out at a steady pace. Given here, told to the other views once this is drawn (flush).
+  const [own] = useState(() => new Playback());
+  const playback = given ?? own;
+  const live = useSyncExternalStore(watchLive, isLive, notLive);
+  playback.update(conversation.items, conversation.id, live, clock());
+  playback.sending(
+    sending.map((s) => s.id),
+    clock()
+  );
+  useSyncExternalStore(playback.subscribe, playback.snapshot);
+  useLayoutEffect(() => playback.flush());
+  usePlaybackClock(playback);
+  const playedTo = playback.count;
+  // The turn on screen still going: its answer still read out here though zerod's turn ended.
+  const shownWorking = playback.working(working);
   // Its agent still getting ready, or woken by a message just sent: said so, rather than an empty page.
   const starting =
     conversation.status === "starting" ||
@@ -169,7 +233,12 @@ export function Conversation({
   // for…") as the turn ends (gone, the answer moved up by its height).
   const began = useRef(new Set<string>());
   const made = useMemo(() => {
-    const all = blocks(conversation.items, working);
+    const all = blocks(
+      playedTo < conversation.items.length
+        ? conversation.items.slice(0, playedTo)
+        : conversation.items,
+      shownWorking
+    );
     for (const b of all) {
       if (
         b.type === "work" &&
@@ -201,7 +270,7 @@ export function Conversation({
         b,
       ];
     });
-  }, [conversation.items, working]);
+  }, [conversation.items, playedTo, shownWorking]);
   const shown = useMemo(() => rows(made), [made]);
   const lastId = lastMessageId(made, sending);
   // The last message of anyone's: the turns before it fold.
@@ -482,15 +551,19 @@ export function Conversation({
   const answer = conversation.items.findLast(
     (i) => i.kind.type === "agent" && i.kind.finalAnswer
   )?.id;
-  // A new answer shown while the page is at its end, in front.
+  // A new answer shown while the page is at its end, in front, and read out.
+  const { caughtUp } = playback;
   useEffect(() => {
-    if (answer && pinned.current && looking()) {
+    if (answer && caughtUp && pinned.current && looking()) {
       zero.markSeen(conversation.id);
     }
-  }, [conversation.id, answer]);
+  }, [conversation.id, answer, caughtUp]);
   useEffect(() => {
     const atEnd = () =>
-      pinned.current && looking() && zero.markSeen(conversation.id);
+      pinned.current &&
+      playback.caughtUp &&
+      looking() &&
+      zero.markSeen(conversation.id);
     let at = 0;
     const touched = () => {
       if (Date.now() - at < 1000) {
@@ -512,7 +585,7 @@ export function Conversation({
       window.removeEventListener("focus", atEnd);
       document.removeEventListener("visibilitychange", atEnd);
     };
-  }, [conversation.id]);
+  }, [conversation.id, playback]);
   // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it. Growing as
   // what's docked under it leaves (an ask answered, a run ended), the words keep their place, as on the Mac (its
   // `room`): the page keeps the height it had, what comes next fills that room, and it's given back once scrolled
@@ -600,6 +673,9 @@ export function Conversation({
         (pinned.current || lifting.current ? null : reading.current);
       if (was?.row.isConnected) {
         el.scrollTop += was.row.getBoundingClientRect().top - was.top;
+      } else if (pinned.current && !lifting.current && !windowed.current) {
+        // At its end as an answer is read out (its own view grows, not the page's): the end kept in view.
+        el.scrollTop = el.scrollHeight;
       }
       mark();
       // The page shorter with no scroll (a group closed at the top, and it fits): no way down left to show.
@@ -624,7 +700,7 @@ export function Conversation({
     const next = liveFloor(
       floor.current,
       at.offsetHeight,
-      working,
+      working || playback.playing,
       pinned.current
     );
     if (next === floor.current) {
@@ -811,51 +887,55 @@ export function Conversation({
                 <Deliveries.Provider value={deliveries}>
                   <Last.Provider value={lastId}>
                     <Rewinding.Provider value={rewinds ? setPicked : null}>
-                      <Folder value={conversation.cwd}>
-                        {shown.map((row, at) => {
-                          if (row.type === "quiet") {
+                      <Played.Provider value={playback}>
+                        <Folder value={conversation.cwd}>
+                          {shown.map((row, at) => {
+                            if (row.type === "quiet") {
+                              return (
+                                <Quiet key={row.id} row={row} target={target} />
+                              );
+                            }
+                            const { block } = row;
+                            const next = shown[at + 1];
                             return (
-                              <Quiet key={row.id} row={row} target={target} />
-                            );
-                          }
-                          const { block } = row;
-                          const next = shown[at + 1];
-                          return (
-                            <Fragment
-                              key={
-                                block.type === "work" ? block.id : block.item.id
-                              }
-                            >
-                              <BlockRow
-                                answered={
-                                  next?.type === "block" &&
-                                  next.block.type === "answer"
+                              <Fragment
+                                key={
+                                  block.type === "work"
+                                    ? block.id
+                                    : block.item.id
                                 }
-                                block={block}
-                                followed={at < lastUser}
-                                target={target}
-                              />
-                              {rewinds &&
-                                block.type === "user" &&
-                                rewinding === block.item.id && (
-                                  <RewindAt
-                                    choice={choice}
-                                    message={rewinding}
-                                    mine={mine}
-                                    pick={setPicked}
-                                    rewinds={rewinds}
-                                    session={conversation.id}
-                                    setChoice={setChoice}
-                                    working={
-                                      working ||
-                                      conversation.status === "waiting"
-                                    }
-                                  />
-                                )}
-                            </Fragment>
-                          );
-                        })}
-                      </Folder>
+                              >
+                                <BlockRow
+                                  answered={
+                                    next?.type === "block" &&
+                                    next.block.type === "answer"
+                                  }
+                                  block={block}
+                                  followed={at < lastUser}
+                                  target={target}
+                                />
+                                {rewinds &&
+                                  block.type === "user" &&
+                                  rewinding === block.item.id && (
+                                    <RewindAt
+                                      choice={choice}
+                                      message={rewinding}
+                                      mine={mine}
+                                      pick={setPicked}
+                                      rewinds={rewinds}
+                                      session={conversation.id}
+                                      setChoice={setChoice}
+                                      working={
+                                        working ||
+                                        conversation.status === "waiting"
+                                      }
+                                    />
+                                  )}
+                              </Fragment>
+                            );
+                          })}
+                        </Folder>
+                      </Played.Provider>
                     </Rewinding.Provider>
                   </Last.Provider>
                 </Deliveries.Provider>
@@ -2027,20 +2107,60 @@ function Picture({ path }: { path: string }) {
   );
 }
 
-// Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
+const unwatched = () => () => undefined;
+const unread = () => 0;
+// The words of an answer as far as they're read out (the Mac's StreamingText): each run the clock passed fades in,
+// linearly, over 700 ms; nothing moves, blurs or scales. The blocks read before stay as drawn: only those still fading
+// in are drawn again on a tick, the last one with its open marks closed (streaming).
+function Reading({ readout, text }: { readout: Readout; text: string }) {
+  const shown = text.slice(0, readout.read);
+  const starts = blockStarts(shown);
+  const first = readout.runs[0]?.at ?? Number.POSITIVE_INFINITY;
+  const runs = readout.runs.map((r) => ({
+    at: r.at,
+    alpha: readout.alpha(r.at),
+  }));
+  return starts.map((start, n) => {
+    const end = starts[n + 1] ?? shown.length;
+    const words = shown.slice(start, end);
+    return (
+      <Prose
+        fade={end > first ? { from: start, runs } : undefined}
+        key={start}
+        text={n === starts.length - 1 ? streaming(words) : words}
+      />
+    );
+  });
+}
+
+// Its time under it once written and read out; the line is kept while it streams, so nothing moves when the time
+// comes. `read`: the item it is (for its read-out) when it isn't given an `id` of its own. `room`: the time's line
+// kept under words still being written, so nothing moves as they become the answer.
 function Answer({
   id,
+  read,
   text,
   running,
   at,
+  room,
 }: {
   id?: string;
+  read?: string;
   text: string;
   running: boolean;
   at?: number | null;
+  room?: boolean;
 }) {
   const turn = useContext(Turn);
   const last = useContext(Last);
+  const readout = useContext(Played)?.readout(read ?? id ?? "");
+  useSyncExternalStore(
+    readout?.subscribe ?? unwatched,
+    readout?.snapshot ?? unread
+  );
+  // Read out while it's being read, or still growing; whole, plain Markdown again.
+  const reading = readout && (!readout.done || running) ? readout : null;
+  const stamped = !(reading || running);
   // Its row at the right under an answer that runs right to left, whose words start there.
   const atEnd = rightToLeft(text);
   return (
@@ -2054,21 +2174,25 @@ function Answer({
         id={id}
       >
         <div className="prose-zero text-[14.5px] [&_a]:![text-decoration-style:solid]">
-          <Prose text={running ? streaming(text) : text} />
+          {reading ? (
+            <Reading readout={reading} text={text} />
+          ) : (
+            <Prose text={running ? streaming(text) : text} />
+          )}
         </div>
-        {at !== null && at !== undefined && (
+        {(room || (at !== null && at !== undefined)) && (
           // Kept while it streams, so nothing moves when the time comes.
           <div
             className={`mt-[3px] flex h-7 min-w-0 items-center md:h-4 ${atEnd ? "flex-row-reverse" : ""}`}
           >
-            {!running && (
+            {stamped && at !== null && at !== undefined && (
               <Sent
                 at={at}
                 className={atEnd ? "pl-1" : "pr-1"}
                 last={last === id}
               />
             )}
-            {!running && <MessageActions text={text} />}
+            {stamped && <MessageActions text={text} />}
           </div>
         )}
       </div>
@@ -2232,6 +2356,27 @@ function Work({
     (i) => i.kind.type !== "reasoning" && i.kind.type !== "agent"
   );
   const label = workLabel(block, worked, now);
+  // Where it is: its latest step on one line of fixed height whatever its kind; under it "Thinking…", its place
+  // always kept and shown only between steps. A step starting or ending changes words, never the height.
+  const writing =
+    block.live && last?.kind.type === "agent" && !!spoken(last.kind.text);
+  // Its words still the last thing a moment and a half after they started (an answer, not a note between steps, which
+  // a step follows at once): its notes fold away and the answer reads on from the heading. A step after all: back.
+  const playback = useContext(Played);
+  const words = writing ? last?.id : undefined;
+  const [answering, setAnswering] = useState(false);
+  useEffect(() => {
+    if (!words) {
+      setAnswering(false);
+      return;
+    }
+    const later = setTimeout(() => {
+      if (!playback?.held) {
+        setAnswering(true);
+      }
+    }, 1500);
+    return () => clearTimeout(later);
+  }, [words, playback]);
   // Folded, what it has said shows (and a failure, as said), not its steps: while it works, until its answer comes;
   // over, when it ended with no answer to stand in for them (the Mac's showsNotes).
   const notes =
@@ -2239,13 +2384,10 @@ function Work({
       ? []
       : steps.filter(
           (i) =>
-            (i.kind.type === "agent" && spoken(i.kind.text)) ||
-            (i.kind.type === "notice" && i.kind.error)
+            (!(answering && block.live) || i === last) &&
+            ((i.kind.type === "agent" && spoken(i.kind.text)) ||
+              (i.kind.type === "notice" && i.kind.error))
         );
-  // Where it is: its latest step on one line of fixed height whatever its kind; under it "Thinking…", its place
-  // always kept and shown only between steps. A step starting or ending changes words, never the height.
-  const writing =
-    block.live && last?.kind.type === "agent" && !!spoken(last.kind.text);
   const latest =
     block.live &&
     !open &&
@@ -2294,7 +2436,12 @@ function Work({
       )}
       {notes.map((item, n) => (
         <div className={n ? "" : "pt-1"} key={item.id}>
-          <StepLine item={item} />
+          {writing && item === last && item.kind.type === "agent" ? (
+            // The words being written: as tall as the answer they become, its time's line there already.
+            <Answer read={item.id} room running text={spoken(item.kind.text)} />
+          ) : (
+            <StepLine item={item} />
+          )}
         </div>
       ))}
       {latest ? (
@@ -2551,7 +2698,9 @@ function StepLine({ item, until }: { item: Item; until?: number }) {
   const running = item.status === "running";
   switch (kind.type) {
     case "agent":
-      return <Answer running={running} text={spoken(kind.text)} />;
+      return (
+        <Answer read={item.id} running={running} text={spoken(kind.text)} />
+      );
     case "reasoning":
       return <Thought at={item.at} text={kind.text} until={until} />;
     case "plan":

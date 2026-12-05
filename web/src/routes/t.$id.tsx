@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { AskCard } from "../components/ask-card";
 import { BrowserStrip } from "../components/browser-strip";
@@ -39,6 +40,7 @@ import { forTask, type Kept } from "../lib/kept";
 import { held as heldMessage, sentOn, taskDraft } from "../lib/message";
 import type { Permissions } from "../lib/models";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
+import { Playback } from "../lib/playback";
 import { branched } from "../lib/rewind";
 import { workerState } from "../lib/sidebar";
 import { taskName } from "../lib/timeline";
@@ -125,15 +127,18 @@ function TaskPage() {
   const asks = useZero((s) => s.asks);
   const ran = useZero((s) => s.ran);
   const sending = useZero((s) => s.sending);
+  const { playback, admit } = usePlayback(id);
   // As the Mac's dock, but an approval's copy in the inbox shows here as the approval itself; a provider question's
   // copy stays, as the web draws no card of its own for those.
-  const approvals = conversation?.approvals ?? [];
+  const given = conversation?.approvals ?? [];
   const open = asks.filter(
     (a) =>
       askTask(a) === id &&
       inInbox(a, ran) &&
-      !approvals.some((p) => p.id === a.request)
+      !given.some((p) => p.id === a.request) &&
+      admit(a.id)
   );
+  const approvals = given.filter((p) => admit(p.id));
   const mine = sending.filter((s) => s.session === id);
   const rows = useZero((s) => s.rows);
   const queuing = useZero((s) => s.queuing);
@@ -361,7 +366,8 @@ function TaskPage() {
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
   const state = taskState(row, lead, member);
-  const busy = BUSY.has(conversation?.status ?? "");
+  // At work as the page shows it: its answer still read out here after zerod's turn ended is still its turn.
+  const busy = playback.atWork(BUSY.has(conversation?.status ?? ""));
   // Paused by the user: the strip says so, and a send asks whether to resume it or let the message wait for Resume.
   const paused = state === "paused";
   typed.current = (text) => {
@@ -468,6 +474,8 @@ function TaskPage() {
                     endRoom={dockRoom}
                     key={shown.id}
                     onBelow={below}
+                    // The skeleton's sample, drawn beside it as it fades: a read-out of its own.
+                    playback={shown.id === id ? playback : undefined}
                     rewinds={away ? undefined : rewinds}
                     sending={mine}
                   />
@@ -568,6 +576,32 @@ function TaskPage() {
 }
 
 const BUSY = new Set(["working", "starting", "waiting"]);
+
+// The conversation's read-out (lib/playback), one task at a time: its answer may still be read out after zerod's turn
+// ended, and a card waits for the words before it (the Mac's AskDock). `admit`: whether a card may show; once shown, it
+// stays while playback falls behind again, never going and coming back.
+function usePlayback(id: string) {
+  const held = useRef<{
+    id: string;
+    playback: Playback;
+    docked: Set<string>;
+  } | null>(null);
+  if (held.current?.id !== id) {
+    held.current = { id, playback: new Playback(), docked: new Set() };
+  }
+  const { playback, docked } = held.current;
+  useSyncExternalStore(playback.subscribe, playback.snapshot);
+  const seenAt = performance.now() / 1000;
+  const admit = (card: string) => {
+    const shows =
+      docked.has(card) || playback.admits(playback.cardSeen(card, seenAt));
+    if (shows) {
+      docked.add(card);
+    }
+    return shows;
+  };
+  return { playback, admit };
+}
 
 // The task's name: its row's, else its conversation's, else its task's own.
 function taskTitle(

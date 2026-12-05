@@ -32,3 +32,49 @@ export const streaming = (text: string) =>
     /!\[[^\]]*\]\(streamdown:incomplete-image\)/gu,
     ""
   );
+
+const FENCE = /^ {0,3}(?<mark>`{3,}|~{3,})/u;
+const LIST_MARK = /^(?:[-*+]|\d{1,9}[.)])(?:\s|$)/u;
+const INDENTED = /^\s/u;
+const closes = (line: string, mark: string) => {
+  const end = FENCE.exec(line)?.groups?.mark;
+  return (
+    !!end &&
+    end[0] === mark[0] &&
+    end.length >= mark.length &&
+    line.trim() === end
+  );
+};
+
+// Where each of the text's top-level blocks starts that can be drawn on its own, as it would be in the whole: after a
+// blank line outside a code fence, at a line that is neither indented (a list item's or code's own) nor a list marker
+// (a loose list's next item). An answer read out parses only its last block again on each tick; the ones before it
+// stay as they were drawn.
+// ponytail: a link's reference definition or a footnote in another block isn't seen from this one; rare in answers.
+export function blockStarts(text: string): number[] {
+  const starts = [0];
+  let fence: string | null = null;
+  let blank = false;
+  let offset = 0;
+  for (const line of text.split("\n")) {
+    if (
+      !fence &&
+      blank &&
+      line.trim() &&
+      !INDENTED.test(line) &&
+      !LIST_MARK.test(line)
+    ) {
+      starts.push(offset);
+    }
+    if (fence) {
+      if (closes(line, fence)) {
+        fence = null;
+      }
+    } else {
+      fence = FENCE.exec(line)?.groups?.mark ?? null;
+    }
+    blank = !(fence || line.trim());
+    offset += line.length + 1;
+  }
+  return starts;
+}
