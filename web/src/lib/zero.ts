@@ -1785,6 +1785,7 @@ class Zero {
     await this.call("inbox", { macs: true });
     this.retries = 0;
     this.readOnce = true;
+    this.relinked();
     this.set({
       status: "ready",
       tries: 0,
@@ -1795,6 +1796,16 @@ class Zero {
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => undefined);
     this.reread();
+  }
+
+  // A new link: what's held was counted on the one before, and zerod's count can start lower after a restart, so its
+  // answers and changes would all read as older. Uncounted, the next answer and change take their place.
+  private relinked() {
+    const conversations: Record<string, Conversation> = {};
+    for (const [id, held] of Object.entries(this.truth.conversations)) {
+      conversations[id] = { ...held, seq: UNCOUNTED };
+    }
+    this.set({ conversations });
   }
 
   // What this tab had read before the link went, again: after the first screen is in, so a tab that opened many tasks
@@ -2327,7 +2338,8 @@ class Zero {
       return this.set({ conversations: rest, ...without(this.truth, session) });
     }
     const held = this.truth.conversations[session];
-    if (!held) {
+    // Uncounted since a new link (relinked): the read under way puts zerod's whole word in its place.
+    if (!held || held.seq === UNCOUNTED) {
       return;
     }
     if (seq <= held.seq) {
@@ -3682,6 +3694,9 @@ export function apply(c: Conversation, change: Change): Conversation {
 export const SUMMARIES = 250;
 // zerod's first page of a conversation (server.rs RECENT), what a task left keeps.
 const RECENT = 40;
+// A conversation held across a new link (relinked): no count zerod's answers or changes are compared with. A new
+// task's drawing has its own, -2.
+const UNCOUNTED = -1;
 // The tasks left lately whose newest page stays, for a page drawn at once when opened again (40 items each).
 const LATELY = 8;
 // The pictures this page keeps, in characters of their data URLs (a byte each): 50 MB.

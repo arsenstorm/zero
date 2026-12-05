@@ -1639,3 +1639,27 @@ test("the task opened as another is left keeps its copy, even when it is the old
     zero.request = was;
   }
 });
+
+test("after a new link, zerod's answer wins over a conversation held from before (its count may start lower after a restart)", async () => {
+  const conversation = (seq: number, text: string) =>
+    ({
+      id: "q-restart",
+      seq,
+      items: [{ id: "q-restart-1", kind: { type: "user", text } }],
+    }) as never;
+  truth({ conversations: { "q-restart": conversation(50, "before") } });
+  const was = zero.request;
+  const sent = made();
+  const close = zero.openTask("q-restart");
+  try {
+    (zero as unknown as { relinked: () => void }).relinked();
+    const read = zero.recent("q-restart");
+    await tick();
+    sent[0].resolve({ conversation: conversation(3, "after"), earlier: 0 });
+    await read;
+    expect(zero.state.conversations["q-restart"].seq).toBe(3);
+  } finally {
+    close();
+    zero.request = was;
+  }
+});
