@@ -93,6 +93,14 @@ type Held =
   | { waiting: true; cancel?: () => void; allow?: () => void; refused?: string }
   | { said: string; again: () => void; dismiss: () => void };
 
+// New Secret Key's key, held outside the page's components: `made` until the machine keeps it (a Try again after a
+// dropped link keeps the same key), then `unshown` until it is on screen. Settings › Account can be drawn again while
+// the link reconnects; the key the machine kept is shown when it is (never stored, this tab's memory only).
+const renewing: { made: string | null; unshown: string | null } = {
+  made: null,
+  unshown: null,
+};
+
 function useAllow() {
   const [held, setHeld] = useState<Held | null>(null);
   // From the click to the answer: no other step the Mac signs starts meanwhile, so none supersedes a keep.
@@ -1378,6 +1386,14 @@ function SignedIn({
       return setKept(!!p);
     });
   }, [load]);
+  // A key the machine kept while this page was being drawn again: shown now.
+  useEffect(() => {
+    const key = renewing.unshown;
+    if (key) {
+      renewing.unshown = null;
+      newKey(key, "in");
+    }
+  }, [newKey]);
   // Asked once connected: before that every call is refused.
   useEffect(() => {
     if (ready) {
@@ -1459,12 +1475,9 @@ function SignedIn({
     },
     [whenAllowed, email, keysCount, newKey, load, setAsking]
   );
-  // The new key made for New Secret Key, kept until it is shown: a Try again after a dropped link keeps the same key,
-  // so the key the machine may already keep is the one the user sees.
-  const renewing = useRef<string | null>(null);
   const renew = useCallback(() => {
-    renewing.current ??= makeSecretKey();
-    const key = renewing.current;
+    renewing.made ??= makeSecretKey();
+    const key = renewing.made;
     const symbols = must(symbolsOf(key), "The new Secret Key's symbols");
     const signing = must(network, "This machine's network");
     setActing("key");
@@ -1473,10 +1486,13 @@ function SignedIn({
     whenAllowed(
       async (hold) => {
         await keepSecretKey(symbols, signing, email, hold);
+        // Kept by the machine: from here it must be shown, even if this page is drawn again meanwhile.
+        renewing.made = null;
+        renewing.unshown = key;
         await rekeep(symbols, signing);
       },
       () => {
-        renewing.current = null;
+        renewing.unshown = null;
         newKey(key, "in");
       },
       (e) => setError(linkWords(e.message))
