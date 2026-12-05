@@ -29,9 +29,10 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
   code. A test that waits out one of zerod's timers runs on paused time (`#[tokio::test(start_paused = true)]`):
   the whole program runs in seconds, and one real 4-minute wait once made it 4 minutes. Swift UI isn't unit tested;
   `ZeroCore` is (`apps/macos/Tests/ZeroCoreTests`).
-- One cargo build or test at a time across all tasks, through `lockf /tmp/zero-cargo.lock cargo …`, targeted tests unless
-  a full run is asked for. At night (23:00-08:00) at low load: `lockf /tmp/zero-cargo.lock taskpolicy -b nice -n 19
-  cargo … -j 2` (background QoS keeps it on the efficiency cores, so the fan stays quiet). Never Playwright or any headless Chromium (the user, 2026-12-01): check with
+- One cargo build or test at a time across all tasks, always at low load, day and night: `lockf /tmp/zero-cargo.lock
+  taskpolicy -b nice -n 19 cargo … -j 4` (background QoS keeps it on the efficiency cores: at full speed a build froze
+  the user's game, mouse and screen, 2026-12-05); `make` and `bun` builds the same way (`taskpolicy -b nice -n 19 …`).
+  Targeted tests unless a full run is asked for. Never Playwright or any headless Chromium (the user, 2026-12-01): check with
   unit tests, type checks and builds; a check that needs a browser uses Zero's browser_ tools or is left to the user.
 - Zero's browser_ tools work in the one Chrome the user has open: browser_tabs first, reuse the task's tab, open a tab
   only if it has none, close the tabs it opened; never a new window, another Chrome instance or profile.

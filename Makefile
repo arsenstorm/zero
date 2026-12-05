@@ -121,14 +121,16 @@ gallery:
 
 # The standalone (build-dev/web/DIRECTION.md): the zerod that is Zero since the cut (scripts/switch-to-beta.sh), on ~/.zero,
 # serving the web UI built into it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
-STANDALONE_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
+# Builds at low priority, on the efficiency cores: at full speed they froze the user's game, mouse and screen (2026-12-05).
+LOW = taskpolicy -b nice -n 19
+STANDALONE_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo $(LOW) cargo
 # Its agents' `zero`, built from source into build-beta/bin (own::agent_env): the installed one writes into ~/.zero.
 # The Rust one (crates/zero), so it builds wherever zerod does.
 # The web UI first: a release standalone without web/dist/index.html is refused (crates/zerod/build.rs). Then the link
 # extension and its zip, which zerod builds in (build.rs) for its page to hand out.
 standalone:
-	cd web && bun run build
-	bash apps/chrome-link/build.sh
+	cd web && $(LOW) bun run build
+	$(LOW) bash apps/chrome-link/build.sh
 	$(STANDALONE_CARGO) build --release -p zerod -p zero --features zerod/standalone
 	cp build-beta/cargo/release/zerod build-beta/zero-beta
 	mkdir -p build-beta/bin
