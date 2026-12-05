@@ -105,6 +105,16 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills})
   (subpath {claude_commands}))
+; The repository the task started in (START): what git runs from it at the user's next command there, a shell prompt's
+; git status included (its config, its hooks, wherever its config keeps them), what points git to another config (a
+; commondir, its worktree's own folder), and the .git itself, which a folder of the task's own would replace. Its
+; objects, refs and index stay its to write.
+(deny file-write* file-link file-clone
+  (literal (param "DOT")) (literal (param "HERE")) (literal (param "REPO")) (subpath (param "TREEHOOKS"))
+  (literal (string-append (param "REPO") "/config")) (literal (string-append (param "REPO") "/config.worktree"))
+  (literal (string-append (param "REPO") "/commondir")) (subpath (string-append (param "REPO") "/hooks"))
+  (literal (param "WORKTREE")) (literal (string-append (param "WORKTREE") "/commondir"))
+  (literal (string-append (param "WORKTREE") "/config.worktree")))
 ; And what the user's OpenCode service, outside every profile, loads and runs: its config (plugins, MCP servers) and its
 ; data (sessions, automations) and its cache (the packages it installs), by no hard link or clone either.
 (deny file-write* file-link file-clone {opencode_later})
@@ -601,6 +611,9 @@ fn regex_escaped(text: &str) -> String {
 /// Where the `.git` is comes from the folders, not from git, whose `core.worktree` is the task's too.
 /// ponytail: a git folder kept elsewhere any other way (a submodule's in its superproject's `modules`, `git init
 /// --separate-git-dir`) isn't followed: a task started in one commits nothing until this reads its `core.worktree` back.
+/// REPO, DOT, HERE, TREEHOOKS and WORKTREE name that repository's git folder, its `.git`, a `.git` in the task's folder,
+/// the hooks folder the repository's config names and the task's worktree's folder in the git folder, as they were at the
+/// start: the Auto profile refuses what git would run from them later (`/dev/null/none` with no repository).
 /// Git's keys are read outside the task's repository: its config is the agent's to write,
 /// zerod's environment and the user's global config aren't. A task given a token or a key in its environment (its
 /// sign-in: Claude Code takes it over a Keychain one) gets the Keychain closed. Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:
@@ -613,12 +626,21 @@ own="$1"; keychain="$2"; shift 2; own="$(cd "$own" 2>/dev/null && pwd -P || prin
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
 top="$(pwd -P)"; while [ "$top" != / ] && [ ! -e "$top/.git" ]; do top="$(dirname "$top")"; done
 if [ -e "$top/.git" ]; then mine="$top/.git"; else mine="$(pwd -P)"; fi
-if [ "$git" != "$mine" ]; then tree=; for f in "$git"/worktrees/*/gitdir; do [ "$(real "$(cat "$f" 2>/dev/null)")" = "$top/.git" ] && tree=1; done
+tree=; if [ "$git" != "$mine" ]; then for f in "$git"/worktrees/*/gitdir; do [ "$(real "$(cat "$f" 2>/dev/null)")" = "$top/.git" ] && tree="$(dirname "$f")"; done
   [ -n "$tree" ] || git="$mine"; fi
+none=/dev/null/none; repo=$none; dot=$none; here=$none; treehooks=$none
+if [ -e "$top/.git" ]; then repo="$git"; dot="$top/.git"; here="$(pwd -P)/.git"
+  treehooks="$(git config --local --type=path --get core.hooksPath 2>/dev/null)"
+  case "$treehooks" in "") treehooks=$none;; /*) ;; *) treehooks="$top/$treehooks";; esac; fi
 conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
 helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"
-export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
+export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -D REPO="$repo" -D DOT="$dot" -D HERE="$here" -D TREEHOOKS="$treehooks" -D WORKTREE="${tree:-$none}" -f "$0" "$@""#;
+
+/// git's settings for an Auto task (`GIT_CONFIG_PARAMETERS`), which can't write its repository's config (`profile`): a
+/// branch made from a remote one keeps no upstream, so `git switch <remote branch>` doesn't fail saving one.
+/// And `git push` with no upstream pushes the branch to its name, as `git push -u` would have set it up.
+pub const AUTO_GIT: &str = "'branch.autoSetupMerge=false' 'push.default=current'";
 
 /// An agent's own folder (OWN) and whether its profile leaves the Keychain open (KEYCHAIN), as zerod gave them to its
 /// session (process::SESSION_ENV): OpenCode's folder of Zero's own (`opencode_environment`), never the Keychain; a Claude

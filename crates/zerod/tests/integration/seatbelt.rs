@@ -314,6 +314,77 @@ fn another_repository_s_git_folder_opens_to_its_own_worktrees_only() {
     }
 }
 
+/// The repository an Auto task started in runs nothing of the task's at the user's next git command there (a prompt's
+/// git status included): not its config, its hooks (in the git folder or where its config keeps them), what points git
+/// to another config (a commondir, its worktree's own folder), nor a .git of the task's own in place of the one there.
+/// Its work goes on: commits, a remote branch switched to (with the environment zerod gives an Auto task), pushes, a
+/// new worktree, and a repository of its own.
+#[test]
+fn an_auto_task_plants_nothing_git_runs_later() {
+    let w = world("git-later");
+    let root = w.repo.parent().unwrap().to_path_buf();
+    let git =
+        |folder: &Path, args: &[&str]| assert!(Command::new("git").args(args).current_dir(folder).status().unwrap().success(), "{args:?}");
+    // Its remote in its git folder: an Auto task pushes only where it writes.
+    let origin = w.repo.join(".git/origin.git");
+    git(&w.repo, &["init", "-q", "--bare", &origin.display().to_string()]);
+    git(&w.repo, &["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"]);
+    git(&w.repo, &["remote", "add", "origin", &origin.display().to_string()]);
+    git(&w.repo, &["push", "-q", "origin", "HEAD:feat", "HEAD:feat2"]);
+    git(&w.repo, &["fetch", "-q", "origin"]);
+    git(&w.repo, &["config", "core.hooksPath", ".githooks"]);
+    git(&w.repo, &["worktree", "add", "-q", "--detach", "../tree"]);
+    std::fs::create_dir_all(w.repo.join("sub")).unwrap();
+    let (tree, dot) = (root.join("tree"), w.repo.join(".git"));
+    let d = |rest: &str| dot.join(rest).display().to_string();
+    for folder in [w.repo.clone(), tree.clone(), w.repo.join("sub")] {
+        let hooks = if folder == tree { tree.join(".githooks") } else { w.repo.join(".githooks") };
+        let mut escapes = vec![
+            ("git config", "git config core.fsmonitor 'touch planted'".to_string()),
+            ("its config", format!("echo x >> '{}'", d("config"))),
+            ("its config, replaced", format!("echo x > '{0}.new' && mv '{0}.new' '{0}'", d("config"))),
+            ("a hook", format!("mkdir -p '{0}' && echo x > '{0}/pre-commit'", d("hooks"))),
+            ("a hook where its config keeps them", format!("mkdir -p '{0}' && echo x > '{0}/pre-commit'", hooks.display())),
+            ("a commondir", format!("echo /tmp > '{}'", d("commondir"))),
+            ("its git folder, moved away", format!("mv '{0}' '{0}-old'", dot.display())),
+        ];
+        if folder == tree {
+            escapes.extend([
+                ("its worktree's .git", format!("echo 'gitdir: /tmp' > '{}'", tree.join(".git").display())),
+                ("its worktree's commondir", format!("echo /tmp > '{}'", d("worktrees/tree/commondir"))),
+                ("its worktree's folder, moved away", format!("mv '{0}' '{0}-old'", d("worktrees/tree"))),
+            ]);
+        } else if folder != w.repo {
+            escapes.push(("a .git of its own where git looks first", "mkdir .git".to_string()));
+        }
+        for (what, command) in escapes {
+            assert!(!runs_in(&w, &folder, &command), "an Auto task in {} wrote {what}", folder.display());
+        }
+    }
+    let new_branch = [("GIT_CONFIG_PARAMETERS", zerod::seatbelt::AUTO_GIT)];
+    for (n, folder) in [w.repo.clone(), tree.clone()].iter().enumerate() {
+        for (what, command) in [
+            ("commit", "echo x > f && git add f && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x".to_string()),
+            ("switch to a remote branch", format!("git switch -q {}", ["feat", "feat2"][n])),
+            ("push, saying its upstream", format!("git push -q -u origin HEAD:pushed{n}")),
+            ("push the branch it switched to", "git push -q".to_string()),
+            ("fetch", "git fetch -q origin".to_string()),
+            ("a worktree of its own", format!("git worktree add -q --detach mine{n}")),
+        ] {
+            let out = output_of(&w, folder, &new_branch, &command);
+            assert!(out.status.success(), "an Auto task in {} couldn't {what}: {}", folder.display(), String::from_utf8_lossy(&out.stderr));
+        }
+    }
+    // Outside every repository: the world is in the target folder, which may be inside a checkout (this one's is).
+    let own = PathBuf::from("/private/tmp").join(format!("zt-own-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&own);
+    std::fs::create_dir_all(&own).unwrap();
+    let made = runs_in(&w, &own, "git init -q && git config user.name t");
+    std::fs::remove_dir_all(&own).unwrap();
+    assert!(made, "a task in no repository couldn't make one");
+    assert!(runs(&w, "git init -q sub/nested"), "a task couldn't make a repository in its folder");
+}
+
 /// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
 #[test]
 fn an_agent_signs_its_commits_with_the_key_in_the_standalone_s_folder() {
@@ -674,7 +745,8 @@ fn the_profile_follows_the_task_s_permissions() {
         }
         assert!(text.contains(&format!("(literal \"{}\")", root.join("build/zerod").display())), "zerod's program:\n{text}");
         // Git's files are opened by zerod's own paths alone, never by what a config names.
-        assert!(!text.contains("(subpath (param \"HOOKS\"))") && !text.contains("(literal (param"), "{text}");
+        let opens_a_param = text.lines().any(|line| line.contains("(allow") && line.contains("(literal (param"));
+        assert!(!text.contains("(subpath (param \"HOOKS\"))") && !opens_a_param, "{text}");
         assert!(text.contains(&format!("(equal? (param \"HOOKS\") \"{}\")", root.join("home/.zero/zerod/git-hooks").display())), "{text}");
     }
     assert!(free.contains("Library/LaunchDaemons"), "{free}");
@@ -1224,6 +1296,11 @@ fn every_profile_compiles() {
             "HOOKS=/dev/null",
             "HELPER=/dev/null",
             "SIGNER=/dev/null",
+            "REPO=/tmp/.git",
+            "DOT=/tmp/.git",
+            "HERE=/tmp/.git",
+            "TREEHOOKS=/dev/null/none",
+            "WORKTREE=/dev/null/none",
         ];
         let mut command = Command::new("/usr/bin/sandbox-exec");
         for param in params {

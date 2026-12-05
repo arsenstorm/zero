@@ -554,6 +554,9 @@ impl Daemon {
         if conversation.provider == Provider::Opencode {
             env.extend(crate::seatbelt::opencode_environment(conversation.permissions));
         }
+        if conversation.permissions == crate::model::Permissions::Auto && crate::seatbelt::armed() {
+            env.push(("GIT_CONFIG_PARAMETERS".into(), crate::seatbelt::AUTO_GIT.into()));
+        }
         // Kept even empty: a task with none hasn't started since zerod did (seatbelt::own_of).
         crate::process::SESSION_ENV.lock().unwrap().insert(conversation.id.clone(), env);
         Ok(servers)
