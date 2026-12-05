@@ -441,10 +441,18 @@ impl Inbox {
 
     /// `keep_id` keeps the caller's id (a drop client names its files by it) unless it is taken.
     pub fn create(&self, incoming: Ask, keep_id: bool) -> Ask {
-        self.create_as(incoming, keep_id)
+        self.create_as(incoming, keep_id, false)
     }
 
-    fn create_as(&self, incoming: Ask, keep_id: bool) -> Ask {
+    /// Zero's own note of a change to who reaches this machine (`Ask::security`), `title` and `text`.
+    pub fn note_security(&self, title: &str, text: String) -> Ask {
+        let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+        let mut ask = Ask::new(AskKind::Note, title, agent, 0);
+        ask.body = text;
+        self.create_as(ask, false, true)
+    }
+
+    fn create_as(&self, incoming: Ask, keep_id: bool, security: bool) -> Ask {
         let mut ask = incoming.clone();
         if self.about(&mut ask).is_err() {
             ask.about = None;
@@ -457,6 +465,7 @@ impl Inbox {
         ask.same_as = None;
         ask.done_check = false;
         ask.mcp_made = false;
+        ask.security = security;
         // Nor a run's answer: only the user's, given after it was made. Nor its kind allowed for the task: each run
         // is asked, as it goes outside its task's limits (no approval stands for a later run).
         if ask.kind == AskKind::Run {
@@ -502,9 +511,11 @@ impl Inbox {
         }
         // Saying where it is again within ten minutes, nothing else between, rewrites the last note.
         if ask.kind == AskKind::Note
+            && !ask.security
             && ask.status.is_none()
             && let Some(i) = state.asks.iter().rposition(|a| a.agent.name == ask.agent.name && a.kind != AskKind::Message)
             && state.asks[i].kind == AskKind::Note
+            && !state.asks[i].security
             && state.asks[i].status.is_none()
             && ask.created_at.0 - state.asks[i].created_at.0 < 600
         {
@@ -1660,8 +1671,8 @@ fn read_from(path: &Path, offset: &mut u64) -> Vec<u8> {
     bytes
 }
 
-/// Which asks the inbox keeps, at start and every minute after: what isn't final, the last day, and each agent's latest
-/// (its dot) unless that's its "Closed" (every archived task's last word). The log keeps everything; neither zerod nor
+/// Which asks the inbox keeps, at start and every minute after: what isn't final, the last day, each agent's latest
+/// (its dot) unless that's its "Closed" (every archived task's last word), and every `security` note. The log keeps everything; neither zerod nor
 /// the apps following it hold days of notes.
 fn window(asks: &[Ask], now: Time) -> Vec<bool> {
     let cutoff = now.0 - 86400;
@@ -1670,7 +1681,8 @@ fn window(asks: &[Ask], now: Time) -> Vec<bool> {
         .map(|ask| {
             let recent = ask.answered_at.unwrap_or(ask.created_at).0 > cutoff;
             let its_latest = latest.get(ask.agent.name.as_str()) == Some(&ask.id.as_str()) && ask.status.as_deref() != Some("closed");
-            !ask.state.is_final() || recent || its_latest
+            // Zero's word of a change to who reaches this machine stays until it is dismissed.
+            !ask.state.is_final() || recent || its_latest || ask.security
         })
         .collect()
 }

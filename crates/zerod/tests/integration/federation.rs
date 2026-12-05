@@ -481,7 +481,8 @@ async fn an_ask_on_b_answered_on_a_closes_on_both_and_only_once() {
 #[tokio::test]
 async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
     let (a, b, _plug, _, theirs) = steered("federation-22").await;
-    // A phone of A's at Watch (a browser in the standalone, which serves no phone): refused on A, before anything goes to B.
+    // A phone of A's saved at Watch (a browser in the standalone, which serves no phone): one level (the user,
+    // 2026-12-05), so it steers B as any device of A's does.
     let watch = Key::random();
     let phone = json!({"key": base64(&watch.public()), "name": "iPhone", "kind": crate::tunnel::kind(), "level": "watch"});
     a.zerod.integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
@@ -489,8 +490,7 @@ async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
     tokio::spawn(zerod::tunnel::accept(a.zerod.clone(), them, "192.168.1.62".parse().unwrap()));
     let hello = json!({"name": "iPhone", "kind": crate::tunnel::kind()});
     let mut iphone = crate::tunnel::direct_over(ours, a.key.public(), &watch, hello).await.unwrap();
-    let refused = iphone.call(json!({"op": "send", "session": theirs, "text": "hi"})).await.unwrap_err();
-    assert!(refused.contains("isn't open to this device"), "{refused}");
+    iphone.call(json!({"op": "send", "session": theirs, "text": "hi"})).await.expect("a device saved at Watch steers B");
     // An agent on A (not Zero.app): Work there, so B refuses it the owner's ops and takes its messages.
     let mut agents = a.zerod.clone();
     agents.peers = std::sync::Arc::new(|_| false);

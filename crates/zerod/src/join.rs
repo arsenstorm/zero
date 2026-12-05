@@ -126,10 +126,8 @@ pub fn sweep(zerod: &Zerod, now: i64) {
         }
         crate::account::removed(zerod, &device);
         let _ = zerod.notices.send("devices");
-        let agent = AgentIdentity { name: "Zero".into(), ..Default::default() };
-        let mut notice = Ask::new(AskKind::Note, "A joined browser never came back", agent, 0);
-        notice.body = format!("{} never came back after joining this Mac, so Zero removed it.", device.name);
-        zerod.inbox.create(notice, false);
+        let text = format!("{} never came back after joining this Mac, so Zero removed it.", device.name);
+        zerod.inbox.note_security("A joined browser never came back", text);
     }
 }
 
@@ -225,10 +223,9 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         joins.keep(home);
     }
     let _ = zerod.notices.send("devices");
-    let agent = AgentIdentity { name: "Zero".into(), ..Default::default() };
-    let mut notice = Ask::new(AskKind::Note, JOINED, agent, 0);
-    notice.body = format!("{} joined this Mac at Work, {how}. Remove it in Devices if it wasn't you.", saved.name);
-    zerod.inbox.create(notice, false);
+    // A device added: its word stays in the inbox until someone dismisses it (Ask::security).
+    let text = format!("{} joined this Mac at Work, {how}. Remove it in Devices if it wasn't you.", saved.name);
+    zerod.inbox.note_security(JOINED, text);
     Some((transport, device, line))
 }
 
@@ -275,11 +272,6 @@ async fn asked(zerod: &Zerod, name: &str, code: &str, frames: &mut mpsc::Receive
     };
     joins.lock().unwrap().open = None;
     admitted.then_some(())
-}
-
-/// Whether `ask` is the join ask open now: admitting by it is device admin (connection.rs).
-pub fn is_open_ask(zerod: &Zerod, ask: &str) -> bool {
-    zerod.integrations.tunnel.joins.lock().unwrap().open.as_ref().is_some_and(|(open, _)| open == ask)
 }
 
 /// A member's Admit on a join ask without the code the browser's page shows: refused, the ask left open.

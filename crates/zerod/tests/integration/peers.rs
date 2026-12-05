@@ -200,8 +200,8 @@ async fn a_forwarded_request_runs_at_the_lower_of_its_cap_and_the_links_level() 
     let hello = json!({"name": "Mac mini", "kind": "mac"});
     let mut at_owner = phone(&relay, "mac-peers-10", key.public(), &owner, hello.clone()).await.unwrap();
     at_owner.call(json!({"op": "signIns"})).await.unwrap();
-    // Asked on the other Mac by an agent (cap Work): the owner's ops are refused, the work ops aren't.
-    assert!(level_refused(at_owner.call(json!({"op": "signIns", "cap": "work"})).await));
+    // A Mac saved at Owner is level with every device (one level: the user, 2026-12-05): no settings from it.
+    assert!(level_refused(at_owner.call(json!({"op": "configure", "ttl": 60})).await));
     assert!(!level_refused(at_owner.call(json!({"op": "send", "session": "none", "text": "hi", "cap": "work"})).await));
     assert!(level_refused(at_owner.call(json!({"op": "send", "session": "none", "text": "hi", "cap": "watch"})).await));
     // The same for the ops the tunnel answers itself (device_ops.rs).
@@ -212,7 +212,8 @@ async fn a_forwarded_request_runs_at_the_lower_of_its_cap_and_the_links_level() 
     assert!(!at_owner.call(part).await.unwrap_err().contains("level doesn't allow"), "refused for its id, not its level");
     // A cap only ever lowers.
     let mut at_work = phone(&relay, "mac-peers-10", key.public(), &worker, hello).await.unwrap();
-    assert!(level_refused(at_work.call(json!({"op": "signIns", "cap": "owner"})).await));
+    assert!(level_refused(at_work.call(json!({"op": "configure", "ttl": 60, "cap": "owner"})).await));
+    assert!(level_refused(at_work.call(json!({"op": "signIns", "cap": "watch"})).await));
     // The socket's connections aren't devices: a cap there is nothing.
     call(&socket, json!({"op": "signIns", "cap": "watch"})).await.unwrap();
 }

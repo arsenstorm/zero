@@ -520,15 +520,16 @@ fn codes_expire_and_wrong_tries_burn_them() {
 // A phone's own: the standalone serves no phone.
 #[cfg(not(feature = "standalone"))]
 #[tokio::test]
-async fn a_phone_gets_only_its_level_and_its_push_token_is_kept() {
+async fn a_phone_paired_at_watch_is_as_any_phone_and_its_push_token_is_kept() {
     let (dir, relay) = (temp_dir("tunnel-3"), relay().await);
     let (socket, _zerod, mac) = host(&dir, &relay, "m3").await;
     let invite = code(&socket, "watch").await;
     let key = Key::random();
     let mut watch = phone(&relay, "m3", mac.public(), &key, json!({"name": "Watch", "code": invite.code})).await.unwrap();
     watch.call(json!({"op": "list"})).await.unwrap();
-    let refused = watch.call(json!({"op": "send", "session": "x", "text": "hi"})).await.unwrap_err();
-    assert!(refused.contains("isn't open to this device"), "{refused}");
+    // Paired by a code that said Watch: one level (the user, 2026-12-05), so it is answered by the op, not a level.
+    let sent = watch.call(json!({"op": "send", "session": "x", "text": "hi"})).await.unwrap_err();
+    assert!(!sent.contains("isn't open to this device"), "{sent}");
     assert!(watch.call(json!({"op": "asDevice", "key": "other"})).await.is_err(), "a link's device is said once, by its key");
     assert!(watch.call(json!({"op": "adoptTunnel", "args": {}})).await.is_err());
     let at_the_mac = watch.call(json!({"op": "openTerminal", "session": "x"})).await.unwrap_err();

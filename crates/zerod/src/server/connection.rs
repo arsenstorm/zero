@@ -308,6 +308,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         // A device's connection: its level as it is now, lowered by a forwarded request's cap, is the only check.
         let mut level = None;
+        let mut saving = None;
         if let Some(key) = bound.get() {
             let Some(linked) = zerod.integrations.devices.level(key) else {
                 writer.abort();
@@ -324,11 +325,68 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            let browser = kind == crate::devices::Kind::Browser;
+            // Who did it, in the note each change leaves: the device's name, where its page is, and the start of its
+            // key, as a device names itself (a browser at Work renames itself).
+            let by = || {
+                let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == *key).map_or("A device".into(), |d| d.name);
+                let place = if sealed { "Zero's page on this Mac" } else { "through the relay" };
+                format!("{name} ({place}, key {}…)", key.chars().take(6).collect::<String>())
+            };
+            let note = |text: String| zerod.inbox.note_security("Your devices", text);
+            // A note of who reaches this machine dismissed, as any device may: logged, and a line of who did it and
+            // what it said is left in the inbox (a plain note: it ages out as any other).
+            if request.op == "dismiss"
+                && let Some(gone) = request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).filter(|a| a.security)
+            {
+                let line = format!("{} dismissed the note: {}", by(), gone.body.chars().take(120).collect::<String>());
+                eprintln!("zerod: {line}");
+                let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+                let mut said = crate::ask::Ask::new(crate::ask::AskKind::Note, "Your devices", agent, 0);
+                said.body = line;
+                zerod.inbox.create(said, false);
+            }
+            // A value typed in (devices::TYPED): what it is for, never the value.
+            if browser && request.op == "saveSignIn" && request.signin.as_ref().is_some_and(|s| !s["value"].is_null()) {
+                let label = request.signin.as_ref().and_then(|s| s["label"].as_str()).and_then(crate::devices::plain_name);
+                note(format!("{} saved a key for {}.", by(), label.unwrap_or("an account".into())));
+            }
+            if browser && request.op == "connectSlack" {
+                note(format!("{} gave Zero a Slack token.", by()));
+            }
+            if browser && request.op == "claudeSignIn" {
+                note(format!("{} started or finished a Claude sign-in on this Mac.", by()));
+            }
+            // An agent's MCP server approved, as one saved: by its first option, or by words with none (a typed
+            // reply approves it too); never by an option that declines.
+            if browser
+                && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver")
+                && request.option.is_none_or(|option| option == 0)
+                && let Some(server) = request
+                    .ask()
+                    .ok()
+                    .and_then(|id| zerod.inbox.ask(&id))
+                    .filter(|a| a.state == crate::ask::AskState::Waiting)
+                    .and_then(|a| a.mcp)
+            {
+                let server = crate::devices::plain_name(&server.name).unwrap_or("one".into());
+                note(format!("{} approved the MCP server {server} an agent proposed: it starts with every task from now on.", by()));
+            }
+            // An MCP server saved by a browser: noted once it is (below, after the op's answer).
+            saving = (browser && request.op == "saveMcpServer").then(|| {
+                (
+                    request.server.as_ref().and_then(|s| s["name"].as_str()).and_then(crate::devices::plain_name).unwrap_or("one".into()),
+                    by(),
+                )
+            });
             // Another standalone linked as a Mac, from the page on this machine (grants_on): spawned, as pairConfirm
             // waits for the other Mac's user. Never on to the app's own ops: no level but the page's.
             if kind == crate::devices::Kind::Browser && crate::devices::MAC_LINK.contains(&request.op.as_str()) {
                 let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());
                 let op = request.op.clone();
+                if op != "tunnel" && !(op == "pairConfirm" && args["ok"] != true) {
+                    note(format!("{} is linking another Mac to this one ({op}).", by()));
+                }
                 tokio::spawn(async move {
                     let _ = out.send(match crate::tunnel::macs_pairing(&zerod, &op, &args).await {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
@@ -359,7 +417,15 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     || request.op == "renameDevice")
             {
                 let (asked, name) = (request.key.as_deref(), request.name.as_deref());
+                let named = |key: &str| zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name);
+                let gone = asked.filter(|_| request.op == "removeDevice").and_then(named);
                 let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, asked, name);
+                match (answer.is_ok(), request.op.as_str()) {
+                    (true, "pairBrowser") => drop(note(format!("{} made a link that adds a browser to this Mac.", by()))),
+                    (true, "pairExtension") => drop(note(format!("{} made a link that adds Zero for Chrome to this Mac.", by()))),
+                    (true, "removeDevice") => drop(note(format!("{} removed {}.", by(), gone.unwrap_or("a device".into())))),
+                    _ => {}
+                }
                 let _ = out.send(match answer {
                     Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                     Err(error) => json!({"id": request.id, "ok": false, "error": error}),
@@ -382,28 +448,20 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     || request.op == "accountKey")
             {
                 let asked: Value = serde_json::from_str(&line).unwrap_or_default();
-                let (zerod, out, key, id) = (zerod.clone(), out.clone(), key.clone(), request.id);
+                let (zerod, out, key, id, by) = (zerod.clone(), out.clone(), key.clone(), request.id, by());
                 tokio::spawn(async move {
-                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, sealed).await {
+                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, &by).await {
                         Ok(result) => json!({"id": id, "ok": true, "result": result}),
                         Err(error) => json!({"id": id, "ok": false, "error": error}),
                     });
                 });
                 continue;
             }
-            // Admitting a browser that asks to join is device admin: the page on this machine, or an Owner browser. Any
-            // other may refuse it (option 1), never admit.
-            if !sealed
-                && level < crate::devices::Level::Owner
-                && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver")
-                && request.option().ok() != Some(1)
-                && request.ask().ok().is_some_and(|id| crate::join::is_open_ask(&zerod, &id))
-            {
-                let error = "A browser that asks to join is admitted in Zero's page on this machine, or by an Owner browser";
-                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
-                continue;
-            }
-            // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
+            // A browser that asks to join is admitted by any paired device, with the code its page shows (join.rs):
+            // one level (the user, 2026-12-05).
+            // Below the top of the table, a sign-in's value isn't given from a device: a key typed in waits for sealing
+            // (signin-web.md). A browser reads as Work, so its page is refused on the machine and through the relay
+            // alike; a linked Mac gives one, as before.
             if level < crate::devices::Level::Owner
                 && request.op == "codexSignIn"
                 && request.signin.as_ref().is_some_and(|s| !s["apiKey"].is_null())
@@ -717,6 +775,11 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     // opened after a change could reach it, so it gets the next change as a snapshot.
                     if op == "recent" && mac_link {
                         fetched_whole = fetched(&result);
+                    }
+                    // Noted before anything can end this answer early (the device gone since: the server is kept).
+                    if let Some((server, by)) = saving {
+                        let text = format!("{by} saved the MCP server {server}: it starts with every task from now on.");
+                        zerod.inbox.note_security("Your devices", text);
                     }
                     if let (Some(key), Some(asked)) = (device, level) {
                         let Some(now) = zerod.integrations.devices.level(&key) else { return };

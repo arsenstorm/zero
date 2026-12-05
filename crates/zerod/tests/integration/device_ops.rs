@@ -92,7 +92,7 @@ async fn only_images_and_videos_under_zero_and_the_tasks_folders_are_read() {
         assert!(read.is_err(), "{} read: {read:?}", refused.display());
     }
     let upload = device.call(json!({"op": "upload", "data": base64(b"x"), "name": "x.jpg"})).await;
-    assert!(upload.unwrap_err().contains("level"), "a Watch device sends nothing");
+    assert!(upload.is_ok(), "a device saved at Watch sends as any other (one level: the user, 2026-12-05): {upload:?}");
 }
 
 // A phone's own answers (DeviceOps, the app's state): the standalone serves no phone, and a browser's go to zerod's ops.

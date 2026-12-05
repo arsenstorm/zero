@@ -456,6 +456,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             let tunnel = &zerod.integrations.tunnel;
             let keys = tunnel.keys().ok_or("Zero isn't on a relay: start it with --relay to add a browser elsewhere")?;
             let public = keys.key().ok_or("This Mac's tunnel has no key")?.public();
+            // At the one level (devices::reads_as): a level a page still sends with it is passed over.
             let code = tunnel.codes.lock().unwrap().offer_for(Level::Work, Some(Kind::Browser), crate::now());
             let link = Invite { relay: keys.relay, mac: keys.mac, key: public, code: code.clone() }.link();
             Ok(json!({"link": link, "code": code, "until": crate::now() + CODE_LIFE, "console": console_link(&link)}))
@@ -526,10 +527,8 @@ pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value) -> Result<Value
     if !crate::own::isolated() {
         return Err("Link a Mac in Zero's page".into());
     }
-    let level = || match serde_json::from_value(args["level"].clone()).unwrap_or(Level::Work) {
-        Level::Owner => Err("A Mac linked in Zero's page is at Watch or Work, never Owner".to_string()),
-        level => Ok(level),
-    };
+    // One level (devices::reads_as): a level a page still sends with it is passed over.
+    let level = || Ok::<Level, String>(Level::Work);
     match op {
         "pairCode" if args["kind"] != "mac" => Err("Zero's page makes a code for a Mac only: Add a browser makes a browser's".into()),
         // One Mac code at a time: a new one (another level picked) withdraws the link shown before it.
@@ -1174,10 +1173,13 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
         return;
     }
-    if zerod.integrations.save_device(saving).is_err() {
+    let Ok(saved) = zerod.integrations.save_device(saving) else {
         return;
-    }
+    };
     let _ = zerod.notices.send("devices");
+    // A device added by a pair link: said by its name, apart from the note of who made the link.
+    let what = if kind == Kind::Extension { "Zero for Chrome" } else { "a device" };
+    zerod.inbox.note_security("Your devices", format!("{} was added to this Mac as {what}, by a pair link.", saved.name));
     serve(zerod, reader, writer, device, kind, via(direct)).await
 }
 

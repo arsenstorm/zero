@@ -125,19 +125,14 @@ impl Devices {
         self.list.lock().unwrap().clone()
     }
 
-    /// A device's level, by its key; none for a key that isn't one, or one at `never`. A phone's is Work at most (the
-    /// user, 2026-11-30: a phone orchestrates, it never changes settings or sign-ins), whatever was saved for it.
+    /// A device's level, by its key; none for a key that isn't one, or one at `never`. One level for every device
+    /// (`reads_as`), whatever its row was saved with.
     pub fn level(&self, key: &str) -> Option<Level> {
         let list = self.list.lock().unwrap();
         let Some(device) = list.iter().find(|d| d.key == key) else {
             return self.member_phone(key).then_some(Level::Work);
         };
-        let device = Some(device).filter(|d| d.level != Level::Never)?;
-        Some(if matches!(device.kind, Kind::Phone | Kind::Browser | Kind::Extension) {
-            device.level.min(Level::Work)
-        } else {
-            device.level
-        })
+        Some(reads_as(device.kind, device.level)).filter(|level| *level != Level::Never)
     }
 
     pub fn kind(&self, key: &str) -> Option<Kind> {
@@ -345,7 +340,8 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
     }
     let beyond_work = level >= Work && level != Never;
     allows(level, op)
-        || (matches!(kind, Kind::Phone | Kind::Browser) && beyond_work && PHONE.contains(&op))
+        // A linked Mac too: level with the others (`reads_as`), it has what a phone and a page have beyond Work.
+        || (matches!(kind, Kind::Phone | Kind::Browser | Kind::Mac) && beyond_work && PHONE.contains(&op))
         || (kind == Kind::Browser
             && beyond_work
             && crate::own::isolated()
@@ -361,17 +357,27 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
 pub const TYPED: [&str; 3] = ["saveSignIn", "connectSlack", "claudeSignIn"];
 
 /// Linking another Mac from a browser, in an isolated build (tunnel::macs_pairing): a Mac's pair code, entering
-/// another's, saying Pair beside the check code, and the pairings waiting on that. Only the standalone's page on its own
-/// machine, where the user reads the check code beside the other Mac's (the old lead, job 24); never through the relay.
+/// another's, saying Pair beside the check code, and the pairings waiting on that. A paired browser's, on the
+/// standalone's page on its own machine or through the relay.
 pub const MAC_LINK: [&str; 4] = ["pairCode", "pairWith", "pairConfirm", "tunnel"];
 
-/// Zero for Chrome's settings (blocked sites, dialogs), saved from the standalone's page on its own machine, as Zero.app
-/// saves them on the user's Mac. Never through the relay: clearing blocked sites from afar would open those sites to agents.
+/// Zero for Chrome's settings (blocked sites, dialogs), saved from the standalone's page, as Zero.app saves them on
+/// the user's Mac: a browser's at Work, on the machine or through the relay (the user, 2026-12-04).
 pub const PAGE_SETTINGS: [&str; 1] = ["saveBrowserSettings"];
 
-/// Clearing what Zero keeps on disk and removing a worktree (storage.rs): the user's alone, in the standalone's page on its
-/// own machine (the lead, job 35). Never in LEVELS above Never, so no paired Mac or phone makes them at any level.
+/// Clearing what Zero keeps on disk and removing a worktree (storage.rs): the user's alone, in the standalone's page, on
+/// the machine or through the relay. Never in LEVELS above Never, so no paired Mac or phone makes them at any level.
 pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
+
+/// One level (the user, 2026-12-05: "all browsers and devices should have the same permissions level, at least for
+/// now"): what a saved level reads as wherever a permission is decided. Never stays none (a device removed or blocked);
+/// every other row, of any kind, reads as Work. For a browser in an isolated build that is all the page on the
+/// machine does, and no device is above the page: a linked Mac too, whatever it was saved at (Owner held `watch`, a
+/// command run here as the user, which no page has). The row itself is never rewritten, and what links two Macs'
+/// zerods in trust (`in_effect`, `trusted`) is no permission: it keeps reading the levels as saved.
+pub fn reads_as(_kind: Kind, saved: Level) -> Level {
+    if saved == Never { Never } else { Work }
+}
 
 /// Whether a device makes `op`: `grants`, and TYPED's, MAC_LINK's, PAGE_SETTINGS' and PAGE_CLEARS' for a browser at
 /// Work in an isolated build, wherever it connects from: the page on the machine and one through the relay are the

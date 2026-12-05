@@ -99,19 +99,13 @@ pub fn admit_of(symbols: &str) -> String {
     base64(SigningKey::from_bytes(&seed).verifying_key().as_bytes())
 }
 
-/// Said to a browser that may not read the Secret Key.
-const KEY_HERE: &str = "The Secret Key is read on Zero's page on this machine, or by a browser joined with it";
-
-/// accountKey (the review, 2026-12-05): the kept Secret Key, only to the page on this machine (`sealed`) or a browser
-/// that joined with it (`by_key`): one paired by a code or joined by approval would rejoin with it after a removal, or
-/// as one that gives Allows. Each read is marked on the device, logged by its key's first characters and said in the
-/// inbox by its name.
-fn read_key(zerod: &Zerod, device: &str, sealed: bool) -> Result<Value, String> {
+/// accountKey: the kept Secret Key, to a paired browser (one level: the user, 2026-12-05; the night's rule, the page
+/// on this machine or a browser that joined with it, was a difference between devices and went with the others).
+/// Each read is marked on the device, logged by its key's first characters and said in the inbox by its name: a
+/// device that knows the key joins again with it once removed, until a new one is set.
+fn read_key(zerod: &Zerod, device: &str) -> Result<Value, String> {
     let devices = &zerod.integrations.devices;
     let asking = devices.list().into_iter().find(|d| d.key == device);
-    if !sealed && !asking.as_ref().is_some_and(|d| d.by_key) {
-        return Err(KEY_HERE.into());
-    }
     let symbols = kept_key(zerod.daemon.home());
     if symbols.is_some() {
         eprintln!("zerod: the Secret Key read by {}…", device.chars().take(6).collect::<String>());
@@ -182,22 +176,20 @@ fn keep(home: &Path, pair: &Value) -> Result<(), String> {
 }
 
 fn notice(zerod: &Zerod, text: String) {
-    let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
-    let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Note, "Your Zero account", agent, 0);
-    ask.body = text;
-    zerod.inbox.create(ask, false);
+    zerod.inbox.note_security("Your Zero account", text);
 }
 
 /// How long a member has to admit a browser that asks to join (join.rs).
 pub const ALLOW_WITHIN: i64 = 5 * 60;
-/// accountStatement, accountSecretKey and accountKept, for a paired browser (connection.rs), wherever it connects
-/// from: the page on the machine and the hosted console do the same, at once (the user, 2026-12-04). `device` its
-/// key and `sealed` whether it asks on the loopback bridge: who reads the Secret Key itself (`read_key`).
-pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool) -> Result<Value, String> {
+/// accountStatement, accountSecretKey, accountKept and accountKey, for a paired browser (connection.rs), wherever it
+/// connects from: the page on the machine and the hosted console do the same, at once (the user, 2026-12-04), and
+/// every paired browser as any other (one level: the user, 2026-12-05). `device` is its key, for the marks of who
+/// knows the Secret Key; `by` names it, for the note each change leaves in the inbox.
+pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, by: &str) -> Result<Value, String> {
     let home = zerod.daemon.home();
     match op {
         // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
-        "accountKey" => read_key(zerod, device, sealed),
+        "accountKey" => read_key(zerod, device),
         "accountKept" => {
             let mac = zerod.integrations.tunnel.keys().map(|keys| keys.mac);
             let name = crate::tunnel::mac_name();
@@ -205,6 +197,12 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bo
         }
         "accountStatement" => {
             let (origin, email, challenge) = (origin(asked)?, email(asked)?, hex64(asked, "challenge")?);
+            // One account per Mac. Its first sign-up, and another account's, decide who is admitted: noted.
+            let kept = kept_account(home);
+            if kept.as_deref() != Some(email.as_str()) {
+                let was = kept.map(|kept| format!(" It is in the Zero account {kept}.")).unwrap_or_default();
+                notice(zerod, format!("{by} signed this Mac up for the Zero account {email}.{was}"));
+            }
             let keys = zerod.integrations.tunnel.keys().ok_or("Zero isn't on a relay")?;
             let noise = base64(&keys.key().ok_or("Zero's tunnel has no key")?.public());
             let key = signing(zerod)?;
@@ -237,15 +235,22 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bo
             if kept_secret_key(home).is_some_and(|(a, e)| a == admit && e == endorsement) && kept_account(home).as_deref() == Some(&email) {
                 if symbols.is_some() {
                     keep_key(home, symbols)?;
+                    // The device that sent the key itself knows it, as one that read it does.
+                    zerod.integrations.change_device(device, |d| {
+                        d.read_key = true;
+                        Ok(())
+                    })?;
                 }
                 return Ok(Value::Null);
             }
+            let replaces = kept_secret_key(home).is_some();
             let pair = json!({"admit": admit, "endorsement": endorsement, "email": email});
             keep(home, &pair)?;
             keep_key(home, symbols)?;
             zerod.integrations.renewed_key(device)?;
             eprintln!("zerod: a new Secret Key kept");
-            notice(zerod, "A new Secret Key was set for this Mac. The one before it no longer admits anyone.".into());
+            let before = if replaces { " The one before it no longer admits anyone." } else { "" };
+            notice(zerod, format!("{by} set a new Secret Key for this Mac.{before}"));
             Ok(Value::Null)
         }
     }

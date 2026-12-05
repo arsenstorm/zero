@@ -201,8 +201,9 @@ async fn a_connection_is_one_device_said_first_and_once() {
     refused_for_level(phone.call(json!({"op": "saveDevice", "device": {"key": "b25l", "level": "owner"}})).await, "saveDevice");
 }
 
+/// One level (the user, 2026-12-05): a row saved at Watch reads as any other (devices::reads_as).
 #[tokio::test]
-async fn a_watch_device_reads_but_doesnt_answer() {
+async fn a_device_saved_at_watch_reads_and_answers_as_any_other() {
     let (socket, inbox, _) = zerod("devices-watch").await;
     add(&socket, "d2F0Y2g=", "watch").await;
     let id = ask(&inbox);
@@ -212,10 +213,10 @@ async fn a_watch_device_reads_but_doesnt_answer() {
     assert_eq!(phone.call(json!({"op": "asks"})).await.unwrap()[0]["id"], json!(id));
     phone.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
     phone.call(json!({"op": "inbox"})).await.unwrap();
-    refused_for_level(phone.call(json!({"op": "answerAsk", "ask": id, "option": 0, "text": "yes"})).await, "answerAsk");
-    refused_for_level(phone.call(json!({"op": "choose", "ask": id, "option": 0})).await, "choose");
-    refused_for_level(phone.call(json!({"op": "send", "session": "0123456789abcdef", "text": "go"})).await, "send");
-    assert_eq!(inbox.ask(&id).unwrap().state, zerod::ask::AskState::Waiting);
+    phone.call(json!({"op": "answerAsk", "ask": id, "option": 0, "text": "yes"})).await.unwrap();
+    assert_ne!(inbox.ask(&id).unwrap().state, zerod::ask::AskState::Waiting, "answered");
+    let sent = phone.call(json!({"op": "send", "session": "0123456789abcdef", "text": "go"})).await;
+    assert!(sent.as_ref().is_err_and(|e| e.contains("No task")), "answered by the op, not by a level: {sent:?}");
 }
 
 #[tokio::test]
@@ -235,8 +236,9 @@ async fn a_work_device_answers_but_doesnt_change_settings() {
     );
 }
 
-/// A phone's grant is Work at most: one saved at Owner (before levels went, or by an old app) is refused what only an
-/// Owner may do, a Watch phone stays at Watch, and a Mac paired the old way at Owner keeps its Owner ops.
+/// A phone's grant is what Work gave it, whatever its row says: one saved at Owner (before levels went, or by an old
+/// app) is refused what a phone never made, one saved at Watch is as any other phone, and a Mac saved at Owner is
+/// level with them: it changes no settings.
 #[tokio::test]
 async fn no_phone_makes_an_owner_op() {
     let (socket, inbox, _) = zerod("devices-no-owner-phone").await;
@@ -264,13 +266,15 @@ async fn no_phone_makes_an_owner_op() {
     }
     phone.call(json!({"op": "answerAsk", "ask": id, "option": 0, "text": "yes"})).await.unwrap();
     let mut watching = Client::device(&socket, "d2F0Y2g=").await;
-    refused_for_level(watching.call(json!({"op": "send", "session": "0123456789abcdef", "text": "go"})).await, "send");
+    let sent = watching.call(json!({"op": "send", "session": "0123456789abcdef", "text": "go"})).await;
+    assert!(sent.as_ref().is_err_and(|e| e.contains("No task")), "saved at Watch: answered by the op: {sent:?}");
+    refused_for_level(watching.call(json!({"op": "configure", "ttl": 60})).await, "a phone's configure, saved at Watch");
     let mut old_mac = Client::device(&socket, "bWFj").await;
-    old_mac.call(json!({"op": "configure", "ttl": 60})).await.unwrap();
+    refused_for_level(old_mac.call(json!({"op": "configure", "ttl": 60})).await, "a Mac's configure, saved at Owner");
 }
 
 /// What a phone makes beyond Work: the accounts' use and the MCP servers read (values hidden), a task's permissions
-/// set, and a task started with its own. A Watch phone none of them. An MCP server an agent proposes stays a Mac's.
+/// set, and a task started with its own; one saved at Watch too. An MCP server an agent proposes stays a Mac's.
 #[tokio::test]
 async fn a_phone_reads_use_and_servers_and_sets_a_tasks_permissions() {
     let (socket, inbox, _) = zerod("devices-phone-grant").await;
@@ -295,7 +299,7 @@ async fn a_phone_reads_use_and_servers_and_sets_a_tasks_permissions() {
     for request in
         [json!({"op": "signIns"}), json!({"op": "mcpServers"}), json!({"op": "setPermissions", "session": session, "permissions": "auto"})]
     {
-        refused_for_level(watching.call(request.clone()).await, &request.to_string());
+        watching.call(request.clone()).await.unwrap_or_else(|e| panic!("{request}, saved at Watch: {e}"));
     }
     let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
     let mut proposal = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Add api?", agent, 3600);
@@ -305,24 +309,23 @@ async fn a_phone_reads_use_and_servers_and_sets_a_tasks_permissions() {
     refused_for_level(phone.call(json!({"op": "choose", "ask": id, "option": 0})).await, "choose an MCP ask");
 }
 
+/// A linked Mac saved at Owner is level with every other device (devices::reads_as): it changes no settings and
+/// saves no server, and what it reads carries no secret.
 #[tokio::test]
-async fn an_owner_configures_but_never_reads_a_secret() {
+async fn a_mac_saved_at_owner_configures_nothing_and_never_reads_a_secret() {
     let (socket, inbox, _) = zerod("devices-owner").await;
     let mac = json!({"key": "b3duZXI=", "name": "Mac mini", "kind": "mac", "level": "owner"});
     Client::connect(&socket).await.call(json!({"op": "saveDevice", "device": mac})).await.unwrap();
     let mut phone = Client::device(&socket, "b3duZXI=").await;
-    phone.call(json!({"op": "configure", "ttl": 60})).await.unwrap();
-    // A value kept in the file goes to its server, never back to a device: not listed, not echoed by a save.
+    refused_for_level(phone.call(json!({"op": "configure", "ttl": 60})).await, "configure");
+    // A value kept in the file goes to its server, never to a device: not listed.
     let server = json!({"name": "api", "command": "/bin/echo", "env": [{"name": "TOKEN", "value": "s3cret", "from": "file"}]});
-    let saved = phone.call(json!({"op": "saveMcpServer", "server": server})).await.unwrap();
-    assert!(!saved.to_string().contains("s3cret"), "{saved}");
+    refused_for_level(phone.call(json!({"op": "saveMcpServer", "server": server})).await, "saveMcpServer");
+    let mut app = Client::connect(&socket).await;
+    app.call(json!({"op": "saveMcpServer", "server": server})).await.unwrap();
     let listed = phone.call(json!({"op": "mcpServers"})).await.unwrap();
     assert_eq!(listed[0]["env"][0]["name"], "TOKEN");
     assert!(!listed.to_string().contains("s3cret"), "{listed}");
-    // Saved back as it was shown, the value stays.
-    let resaved = phone.call(json!({"op": "saveMcpServer", "server": listed[0].clone()})).await.unwrap();
-    assert!(!resaved.to_string().contains("s3cret"));
-    let mut app = Client::connect(&socket).await;
     assert!(app.call(json!({"op": "mcpServers"})).await.unwrap().to_string().contains("s3cret"), "Zero.app still sees it");
     // Nor in an agent's proposed server, on its ask.
     let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
@@ -379,8 +382,10 @@ async fn the_inbox_feed_to_a_device_carries_no_secret() {
     assert!(snapshot);
 }
 
+/// A linked Mac is level with every other device (devices::reads_as), whatever its row was saved with: it sets a
+/// task's permissions, as a phone and a page do, and approves no agent's MCP server.
 #[tokio::test]
-async fn below_owner_a_device_sets_no_permissions_and_adds_no_mcp_server() {
+async fn a_linked_mac_sets_a_tasks_permissions_and_adds_no_mcp_server() {
     let (socket, inbox, _) = zerod("devices-below-owner").await;
     let mac = json!({"key": "d29yaw==", "name": "Mac mini", "kind": "mac", "level": "work"});
     Client::connect(&socket).await.call(json!({"op": "saveDevice", "device": mac})).await.unwrap();
@@ -389,8 +394,7 @@ async fn below_owner_a_device_sets_no_permissions_and_adds_no_mcp_server() {
     phone.call(json!({"op": "start", "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": "unrestricted"})).await.unwrap();
     let listed = Client::connect(&socket).await.call(json!({"op": "list"})).await.unwrap();
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
-    assert_eq!(listed[0]["permissions"], "auto", "{listed}");
-    // An agent's proposed server is an owner's to approve.
+    assert_eq!(listed[0]["permissions"], "unrestricted", "{listed}");
     let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
     let mut proposal = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Add api?", agent, 3600);
     proposal.options = vec!["Add".into(), "Don't".into()];
@@ -443,7 +447,7 @@ async fn a_level_changed_or_a_device_removed_holds_on_its_live_connections() {
     let id = ask(&inbox);
     let mut phone = Client::device(&socket, "bGl2ZQ==").await;
     phone.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
-    refused_for_level(phone.call(json!({"op": "choose", "ask": id, "option": 0})).await, "choose as watch");
+    // Saved again at another level: the same connection, the same device, the one level.
     add(&socket, "bGl2ZQ==", "work").await;
     phone.call(json!({"op": "choose", "ask": id, "option": 0})).await.unwrap();
     Client::connect(&socket).await.call(json!({"op": "removeDevice", "key": "bGl2ZQ=="})).await.unwrap();
@@ -452,14 +456,13 @@ async fn a_level_changed_or_a_device_removed_holds_on_its_live_connections() {
     assert!(again.call(json!({"op": "asDevice", "key": "bGl2ZQ=="})).await.is_err());
 }
 
-/// Whether this machine's memory is short, and the user's other apps holding it: read at Work, refused at Watch.
+/// Whether this machine's memory is short, and the user's other apps holding it: read by a device, whatever level
+/// its row was saved with.
 #[tokio::test]
-async fn memory_is_read_at_work_and_refused_to_a_watching_device() {
+async fn memory_is_read_by_a_device_whatever_level_was_saved() {
     let (socket, _, _) = zerod("devices-memory").await;
     add(&socket, "bWVtb3J5", "watch").await;
     let mut phone = Client::device(&socket, "bWVtb3J5").await;
-    refused_for_level(phone.call(json!({"op": "memory"})).await, "memory as watch");
-    add(&socket, "bWVtb3J5", "work").await;
     let now = phone.call(json!({"op": "memory"})).await.unwrap();
     assert!(now.is_null() || now["groups"].is_array(), "{now}");
 }
@@ -488,6 +491,87 @@ fn every_op_zerod_answers_has_a_level() {
     let stale: Vec<&&str> = table.iter().filter(|op| !dispatched.contains(&op.to_string())).collect();
     assert!(stale.is_empty(), "no longer dispatched, take them out of devices::LEVELS: {stale:?}");
     assert!(dispatched.len() > 100, "found {} ops: the scan has gone wrong", dispatched.len());
+}
+
+/// One level (the user, 2026-12-05): for every op in the table and every op a browser has beyond it, a row saved at
+/// Watch, Work or Owner is answered the same; Never is no device's. A browser's is what Work gave it (in an isolated
+/// build, all the page on the machine does) and nothing above; a phone's and the extension's what Work gave them; a
+/// linked Mac's too: no device is above the page (a Mac at Owner had `watch`, a command run here as the user).
+#[test]
+fn a_saved_level_reads_as_the_one_level_for_every_op() {
+    use zerod::devices::{EXTENSION, Kind, LEVELS, Level, MAC_LINK, OWN_OPS, PAGE_CLEARS, PAGE_SETTINGS, TYPED, grants_on, reads_as};
+    let table = LEVELS.iter().map(|(op, _)| *op);
+    let ops: Vec<&str> =
+        table.chain(OWN_OPS).chain(TYPED).chain(MAC_LINK).chain(PAGE_SETTINGS).chain(PAGE_CLEARS).chain(EXTENSION).collect();
+    assert!(ops.len() > 100, "{} ops: the table has gone", ops.len());
+    // What each kind makes, said outright for a few ops of each sort: a user's op every device has (send), settings
+    // (configure), the page's own (pairBrowser, the Secret Key, a typed value), the app's alone (saveDevice), the
+    // extension's (browserAttach).
+    let page = zerod::own::isolated();
+    let expected: [(Kind, [(&str, bool); 7]); 4] = [
+        (
+            Kind::Browser,
+            [
+                ("send", true),
+                ("configure", page),
+                ("pairBrowser", page),
+                ("accountKey", page),
+                ("saveSignIn", page),
+                ("saveDevice", false),
+                ("browserAttach", false),
+            ],
+        ),
+        (
+            Kind::Phone,
+            [
+                ("send", true),
+                ("configure", false),
+                ("pairBrowser", false),
+                ("accountKey", false),
+                ("saveSignIn", false),
+                ("saveDevice", false),
+                ("browserAttach", false),
+            ],
+        ),
+        (
+            Kind::Mac,
+            [
+                ("send", true),
+                ("configure", false),
+                ("pairBrowser", false),
+                ("accountKey", false),
+                ("saveSignIn", false),
+                ("saveDevice", false),
+                ("browserAttach", false),
+            ],
+        ),
+        (
+            Kind::Extension,
+            [
+                ("send", false),
+                ("configure", false),
+                ("pairBrowser", false),
+                ("accountKey", false),
+                ("saveSignIn", false),
+                ("saveDevice", false),
+                ("browserAttach", true),
+            ],
+        ),
+    ];
+    for (kind, makes) in expected {
+        for saved in [Level::Watch, Level::Work, Level::Owner] {
+            for (op, granted) in makes {
+                assert_eq!(grants_on(kind, reads_as(kind, saved), op), granted, "{op} for a {kind:?} saved at {saved:?}");
+            }
+            // And the same for every op there is, whatever was saved.
+            let as_saved: Vec<bool> = ops.iter().map(|op| grants_on(kind, reads_as(kind, saved), op)).collect();
+            let as_work: Vec<bool> = ops.iter().map(|op| grants_on(kind, reads_as(kind, Level::Work), op)).collect();
+            assert_eq!(as_saved, as_work, "a {kind:?} saved at {saved:?}");
+        }
+        assert_eq!(reads_as(kind, Level::Never), Level::Never);
+        assert!(!grants_on(kind, reads_as(kind, Level::Owner), "watch"), "no device runs a command here: {kind:?}");
+        assert!(ops.iter().all(|op| !grants_on(kind, Level::Never, op)), "Never is no device's");
+    }
 }
 
 /// The "…" literals in some source, in order.
@@ -539,8 +623,9 @@ async fn a_vault_that_has_devices_already_counts_as_adopted() {
     assert_eq!(client.call(json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
 }
 
+/// One level (the user, 2026-12-05): a device saved at Watch is told command lines and a run's output as any other.
 #[tokio::test]
-async fn a_watch_device_sees_no_command_lines_nor_run_output() {
+async fn a_device_saved_at_watch_sees_command_lines_and_run_output_as_any_other() {
     let (socket, inbox, _, daemon) = serve_at(temp_dir("devices-watch-blank")).await;
     add(&socket, "d2F0Y2g=", "watch").await;
     add(&socket, "d29yaw==", "work").await;
@@ -580,22 +665,17 @@ async fn a_watch_device_sees_no_command_lines_nor_run_output() {
     }
     assert!(seen(&work, "s3cret-line") && seen(&work, "s3cret-out"), "{:#?}", work.seen);
     assert!(work.call(json!({"op": "asks"})).await.unwrap().to_string().contains("s3cret-out"));
-    // A watch device was told the same, without them: its events travel apart from the work device's.
+    // One saved at Watch was told the same, each on its own events.
     let until = deadline();
     while std::time::Instant::now() < until {
-        if seen(&watch, r#""event":"left""#) && seen(&watch, r#""event":"output""#) {
+        if seen(&watch, "s3cret-line") && seen(&watch, "s3cret-out") {
             break;
         }
         watch.call(json!({"op": "hello"})).await.unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(50)).await
     }
-    let asks = watch.call(json!({"op": "asks"})).await.unwrap();
-    assert_eq!(asks[0]["command"], "printf s3cret-out", "what was asked stays: {asks}");
-    assert_eq!(asks[0]["output"], "", "{asks}");
-    assert!(seen(&watch, r#""event":"left""#) && seen(&watch, r#""event":"output""#), "{:#?}", watch.seen);
-    for line in &watch.seen {
-        assert!(!line.replace(r#""command":"printf s3cret-out""#, "").contains("s3cret"), "{line}");
-    }
+    assert!(seen(&watch, "s3cret-line") && seen(&watch, "s3cret-out"), "{:#?}", watch.seen);
+    assert!(watch.call(json!({"op": "asks"})).await.unwrap().to_string().contains("s3cret-out"));
 }
 
 /// A page that asks for `summaries` hears of a task it never opened by its summary alone (its row: name, status), and

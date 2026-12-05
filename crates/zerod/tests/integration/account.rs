@@ -50,7 +50,8 @@ async fn browser(name: &str, vector: bool) -> (zerod::server::Zerod, std::path::
 }
 
 fn notices(zerod: &zerod::server::Zerod) -> Vec<String> {
-    zerod.inbox.asks().iter().filter(|a| a.kind == zerod::ask::AskKind::Note).map(|a| a.body.clone()).collect()
+    let account = |a: &&zerod::ask::Ask| a.kind == zerod::ask::AskKind::Note && a.title == "Your Zero account";
+    zerod.inbox.asks().iter().filter(account).map(|a| a.body.clone()).collect()
 }
 
 #[test]
@@ -168,7 +169,7 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
     assert!(browser.call(with("email", &long)).await.is_err(), "over 254 characters");
     // Off the relay, there's no address for the account server to keep.
     let alone = zerod_in(&temp_dir("account-no-relay"));
-    let answer = zerod::account::op(&alone, "accountStatement", &good, "", true).await;
+    let answer = zerod::account::op(&alone, "accountStatement", &good, "", "A page").await;
     assert!(answer.as_ref().is_err_and(|e| e.contains("Zero isn't on a relay")), "{answer:?}");
     drop(zerod);
 }
@@ -198,7 +199,9 @@ async fn a_paired_browsers_statement_verifies() {
         &body,
         &signed
     ));
-    assert!(notices(&zerod).is_empty(), "a sign-up's statement posts nothing");
+    // A Mac in no account yet: who signed it up for one is noted.
+    let noted = notices(&zerod);
+    assert!(noted.len() == 1 && noted[0].ends_with("signed this Mac up for the Zero account user@example.com."), "{noted:?}");
 }
 
 #[tokio::test]
@@ -247,9 +250,12 @@ async fn account_secret_key_keeps_a_pair_whose_endorsement_checks_and_posts_the_
     assert_eq!(browser.call(set).await.unwrap(), Value::Null);
     assert_eq!(kept_secret_key(&home), Some((admit.to_string(), endorsement.to_string())));
     assert_eq!(zerod::account::kept_account(&home).as_deref(), Some("user@example.com"));
-    assert_eq!(notices(&zerod), ["A new Secret Key was set for this Mac. The one before it no longer admits anyone."]);
-
-    // A second replaces it: through the relay only with the user's Allow on this machine (standalone.rs isolated).
+    let noted = notices(&zerod);
+    assert_eq!(noted.len(), 1, "{noted:?}");
+    assert!(
+        noted[0].starts_with("Browser (through the relay, key ") && noted[0].ends_with("…) set a new Secret Key for this Mac."),
+        "{noted:?}"
+    );
 }
 
 /// The vector's endorsement names the vector's network: on a Mac with another signing key it doesn't check.
@@ -299,9 +305,8 @@ async fn the_secret_key_is_kept_once_checked() {
     // The same pair again with its key: the key is kept too, at once.
     browser.call(pair(Some(SYMBOLS))).await.unwrap();
     assert_eq!(zerod::account::kept_key(&home).as_deref(), Some(SYMBOLS));
-    // Not read back by this browser: paired by a code, through the relay.
-    let answer = browser.call(json!({"op": "accountKey"})).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("joined with it")), "{answer:?}");
+    // Read back by this browser, paired by a code, through the relay: any paired browser reads it (one level).
+    assert_eq!(browser.call(json!({"op": "accountKey"})).await.unwrap()["secretKey"], SYMBOLS);
     let file = home.join("account-key");
     assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!std::fs::read_to_string(home.join("account.json")).unwrap().contains(SYMBOLS), "never in account.json");
