@@ -40,6 +40,18 @@ pub fn web_port_file(zero_folder: &Path) -> PathBuf {
     zero_folder.join("web-port")
 }
 
+/// What `zerod serve` says when a Zero already runs on `socket`: how a browser pairs with that one (its page on this
+/// Mac, at the port noted in `zero_folder` when there is one), never a dead end.
+pub fn already_running(socket: &Path, zero_folder: &Path) -> String {
+    let port = std::fs::read_to_string(web_port_file(zero_folder)).ok().and_then(|p| p.trim().parse::<u16>().ok());
+    let page =
+        port.map_or("Zero's page on this Mac".into(), |port| format!("Zero's page on this Mac (http://{}:{port})", crate::web::NAME));
+    format!(
+        "zerod: already running on {}. To pair a browser with it, open {page}, then Settings › Devices › Add device › Copy link, and open the link in that browser. It works once, for 5 minutes.",
+        socket.display()
+    )
+}
+
 static SOCKETS: OnceLock<[(String, String); 2]> = OnceLock::new();
 
 /// The sockets this zerod serves, for its agents' `zero` (ZERO_SOCKET, ZERO_DAEMON): an isolated build's agents

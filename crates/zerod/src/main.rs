@@ -78,7 +78,7 @@ async fn main() {
     let replaced = std::env::var(zerod::process::REPLACED).is_ok_and(|pid| pid == std::process::id().to_string());
     let waited = if launchd || replaced { lock_within(&args.home, Duration::from_secs(10)).await } else { None };
     if !replaced && UnixStream::connect(&args.socket).await.is_ok() {
-        eprintln!("zerod: already running on {}", args.socket.display());
+        eprintln!("{}", zerod::own::already_running(&args.socket, args.home.parent().unwrap_or(&args.home)));
         return;
     }
     let Some(_lock) = waited.or_else(|| lock(&args.home)) else {

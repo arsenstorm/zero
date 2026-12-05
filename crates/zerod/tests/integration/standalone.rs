@@ -3799,3 +3799,18 @@ async fn the_work_zero_starts_a_task_named_a_browser_on_its_default() {
     let plain = page.call("start", start(None)).await;
     assert_eq!(plain["result"].get("browser"), None, "{plain}");
 }
+
+/// `zerod serve` with a Zero already running on the socket (any installed Zero): never a dead end. It says how a
+/// browser pairs with the one running: its page on this Mac, Settings › Devices › Add device, the link opened there.
+#[test]
+fn already_running_says_how_to_pair_a_browser_with_the_zero_running() {
+    let folder = temp_dir("already-running");
+    let socket = folder.join("zerod.sock");
+    let said = zerod::own::already_running(&socket, &folder);
+    assert!(said.contains("already running") && said.contains(&socket.display().to_string()), "{said}");
+    assert!(said.contains("Settings › Devices › Add device"), "{said}");
+    assert!(!said.contains("http://"), "no port noted: no address guessed: {said}");
+    std::fs::write(zerod::own::web_port_file(&folder), "8123").unwrap();
+    let said = zerod::own::already_running(&socket, &folder);
+    assert!(said.contains("http://zero.localhost:8123"), "the page's address, as noted: {said}");
+}
