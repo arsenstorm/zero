@@ -26,7 +26,7 @@ import {
 import { EmptyState } from "./empty-state";
 import { Mark } from "./mark";
 import { NameDialog } from "./name-dialog";
-import { heading, headingText, rows, Said } from "./settings";
+import { heading, headingText, rows, Said, Switch } from "./settings";
 import { Anchor } from "./ui/anchor";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -630,6 +630,7 @@ function AccountLine({
       {open && !signin.pending && (
         <div className="flex flex-col gap-3 pt-0.5 pb-4">
           <UsageTiles now={now} usage={usage} />
+          <AtLimit signin={signin} />
         </div>
       )}
     </li>
@@ -637,6 +638,50 @@ function AccountLine({
 }
 
 const Row = memo(AccountLine);
+
+// Whether a task at another account's limit may carry on as this one: zerod's default is on for a personal plan, off
+// for a team's and for an API key. Shown once zerod says it (an older one doesn't).
+function AtLimit({ signin }: { signin: SignIn }) {
+  const use = useZero((s) => s.accounts?.atLimit?.[signin.id]);
+  const [error, setError] = useState<string | null>(null);
+  const turn = useCallback(
+    (on: boolean) =>
+      outcome(
+        zero.call("signInAtLimit", { signin: { id: signin.id, use: on } }),
+        "change it",
+        setError
+      ),
+    [signin.id]
+  );
+  if (use === undefined) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium">
+            Use when another account reaches its limit
+          </p>
+          <p className="text-muted text-[12px]">
+            A task that reaches its limit on another account carries on as this
+            one.
+          </p>
+        </div>
+        <Switch
+          label="Use when another account reaches its limit"
+          on={use}
+          onChange={turn}
+        />
+      </div>
+      {error ? (
+        <p className="text-red text-[12px]" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 // The Agents page's Models: the models added by hand, for an agent whose own list doesn't have them yet. One card, a
 // row each with its agent's mark; Add model asks whose it is in its sheet.

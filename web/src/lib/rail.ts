@@ -28,6 +28,8 @@ export interface Usage {
 // signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, when a
 // turn last ended on it, and why one that went without signing in failed (kept ten minutes; `at` in seconds).
 export interface Accounts {
+  /** Each account, whether a task at another's limit may carry on as it (d34a50f6). An older zerod leaves it out. */
+  atLimit?: Record<string, boolean>;
   defaults: Partial<Record<string, string>>;
   failed: Record<string, { cli: string; reason: string; at: number }>;
   /** Each agent's CLI, found or not on the PATH zerod starts tasks with (c2a09bef). An older zerod leaves it out. */
@@ -63,6 +65,7 @@ export const accountsOf = (
   replaced: answer?.replaced ?? {},
   keychainOpen: answer?.keychainOpen,
   found: answer?.found,
+  atLimit: answer?.atLimit,
 });
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.

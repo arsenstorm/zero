@@ -995,6 +995,15 @@ const guessed: Record<string, Guesser<never>> = {
         (f.order.indexOf(b.id) + 1 || Number.POSITIVE_INFINITY)
     ),
   }),
+  signInAtLimit: (f: { signin: { id: string; use: boolean } }) => (state) =>
+    state.accounts?.atLimit
+      ? {
+          accounts: {
+            ...state.accounts,
+            atLimit: { ...state.accounts.atLimit, [f.signin.id]: f.signin.use },
+          },
+        }
+      : {},
   renameSignIn: (f: { signin: { id: string; label: string } }) => (state) =>
     state.accounts
       ? {

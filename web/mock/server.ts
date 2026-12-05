@@ -2915,6 +2915,11 @@ const loggedIn = (a: Account) => ({
 // A Codex account signed in again (codexSignIn's `replaces`): its pending id to that account, then, once in, to
 // `replaced` (as zerod's: the fresh sign-in goes into the old account, the pending row goes).
 const replacing: Record<string, string> = {};
+// As zerod's signInAtLimit (d34a50f6): the user's choice per account; the default, on but for a team's plan or a key.
+const atLimit: Record<string, boolean> = {};
+const TEAM_PLAN = /team|business|enterprise/iu;
+const atLimitOf = (a: Account) =>
+  atLimit[a.id] ?? !(a.kind === "apiKey" || TEAM_PLAN.test(a.plan ?? ""));
 const replaced: Record<string, string> = {};
 function endSignIn(
   id: string,
@@ -5417,6 +5422,9 @@ export const ops: Record<
       lastTurn,
       failed,
       replaced,
+      atLimit: Object.fromEntries(
+        accounts.filter((a) => !a.pending).map((a) => [a.id, atLimitOf(a)])
+      ),
       keychainOpen,
       ...(old ? {} : { found }),
     };
@@ -5537,6 +5545,20 @@ export const ops: Record<
       });
     }
     return null;
+  },
+  signInAtLimit: (_ws, r) => {
+    const { id, use } = fieldsOf(r, "signin");
+    const signin = accounts.find((a) => a.id === id && !a.pending);
+    if (!signin) {
+      throw new Error(`No sign-in ${String(id)}`);
+    }
+    if (typeof use === "boolean") {
+      atLimit[signin.id] = use;
+    } else {
+      delete atLimit[signin.id];
+    }
+    signins();
+    return signin;
   },
   // The op proposed to zerod for a browser's Rename (Beta daemon 2): only the label changes.
   renameSignIn: (_ws, r) => {
