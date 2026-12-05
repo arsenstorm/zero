@@ -177,6 +177,7 @@ test("New task points to sign-up; Settings lists the page", async () => {
 
 // Sign-up needs no Mac: the e-mail first, confirmed with the sign-up's password from the mail's link.
 test("sign up with an e-mail: check your mail, then confirm with the password", async () => {
+  await account().getByRole("button", { name: "Make an account" }).click();
   await expect(account().getByLabel("E-mail")).toBeVisible();
   await shots("signed-out-up");
   await account().getByLabel("E-mail").fill(email);
@@ -300,6 +301,7 @@ test("then a passkey; the first shows the backup code once", async () => {
 
 test("sign out, then in with the password, then with the passkey", async () => {
   await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "Can't use a passkey?" }).click();
   await shots("signed-out-in");
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill("not the password at all");
@@ -314,7 +316,9 @@ test("sign out, then in with the password, then with the passkey", async () => {
   ).toContainText(email);
 
   await account().getByRole("button", { name: "Sign out" }).click();
-  await account().getByRole("button", { name: "Use a passkey" }).click();
+  await account()
+    .getByRole("button", { name: "Sign in with a passkey" })
+    .click();
   await expect(
     account().getByRole("list", { name: "Account", exact: true })
   ).toContainText(email);
@@ -323,6 +327,7 @@ test("sign out, then in with the password, then with the passkey", async () => {
 // With a passkey on the account, a password sign-in makes no strong change: the page asks for the passkey.
 test("a strong change after a password sign-in asks for the passkey, then makes it", async () => {
   await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "Can't use a passkey?" }).click();
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill(password);
   await account().getByRole("button", { name: "Sign in" }).click();
@@ -465,6 +470,7 @@ test("adding a passkey shows Zero's own dialog; Cancel there adds none", async (
 
 test("the backup code signs in once and shows the next", async () => {
   await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "Can't use a passkey?" }).click();
   await account().getByRole("button", { name: "Use a backup code" }).click();
   await shots("backup-sign-in");
   await account().getByLabel("E-mail").fill(email);
@@ -484,6 +490,7 @@ test("the backup code signs in once and shows the next", async () => {
 test("forgot password: a passkey account gets no link, a password account resets by mail", async () => {
   // This account has a passkey: the same words on the page, a mail with no link.
   await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "Can't use a passkey?" }).click();
   await account().getByRole("button", { name: "Forgot password" }).click();
   await account().getByLabel("E-mail").fill(email);
   await account().getByRole("button", { name: "Send link" }).click();
@@ -496,7 +503,6 @@ test("forgot password: a passkey account gets no link, a password account resets
   expect(off.text).not.toContain("#reset=");
 
   // A second account, password only: sign-up, confirm, then a reset from its link.
-  await account().getByRole("button", { name: "Sign in" }).click();
   await account().getByRole("button", { name: "Make an account" }).click();
   await account().getByLabel("E-mail").fill(other);
   await account().getByLabel("Password").fill(password);
@@ -511,6 +517,7 @@ test("forgot password: a passkey account gets no link, a password account resets
     page.getByRole("list", { name: "Account", exact: true })
   ).toContainText(other);
   await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Can't use a passkey?" }).click();
   await page.getByRole("button", { name: "Forgot password" }).click();
   await page.getByLabel("E-mail").fill(other);
   await page.getByRole("button", { name: "Send link" }).click();

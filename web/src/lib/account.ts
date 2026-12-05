@@ -562,6 +562,9 @@ const placeOf = (u: Unlock, signing: string) => ({
   userId: u.userId,
 });
 
+/** Whether this page holds a passkey's wrap key (a passkey sign-in with PRF, this page's life). */
+export const unlocked = () => !!unlock;
+
 /** Whether the signed-in passkey keeps a Secret Key for that machine: then Join uses it, with no key typed. */
 export const passkeyKeeps = (signing: string) => !!unlock?.wraps[signing];
 

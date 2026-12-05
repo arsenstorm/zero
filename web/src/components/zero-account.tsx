@@ -59,6 +59,7 @@ import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
 import { host, into, Join } from "./join";
 import { Logo } from "./logo";
+import { PasskeyButton, secondWide } from "./passkey-first";
 import { Frame, Row, Section } from "./settings";
 import {
   Dialog,
@@ -237,7 +238,8 @@ function AllowLine({ held }: { held: Held }) {
   );
 }
 
-type Mode = "up" | "in" | "forgot" | "backup";
+// `key`: the passkey first (the sign-in screen); `in`: e-mail and password, behind "Can't use a passkey?".
+type Mode = "key" | "up" | "in" | "forgot" | "backup";
 type Step =
   | { kind: "out"; mode?: Mode; note?: string }
   | { kind: "check"; email: string; why: "up" | "reset" }
@@ -310,14 +312,14 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   const refresh = useCallback(
     (note?: string, first?: Mode) =>
       session().then(
-        // No one signed in: sign-up first, unless there is something to say (then it was a sign-in that ended), or the
-        // link asked for sign-in (#in: the pairing page's "Sign in to join your machines").
+        // No one signed in: the passkey first, unless there is something to say after a password step (then the
+        // password form), or the link asked for a form (#up, #password).
         (who) => {
           setError(null);
           return setStep(
             who
               ? { kind: "in", who, note }
-              : { kind: "out", mode: first ?? (note ? "in" : "up"), note }
+              : { kind: "out", mode: first ?? (note ? "in" : "key"), note }
           );
         },
         (e: Error) => setError(e.message)
@@ -332,7 +334,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     const link = fromLink(at);
     if (!link) {
       if (step === null || step === undefined) {
-        refresh(undefined, at === "in" || at === "#in" ? "in" : undefined);
+        refresh(undefined, linked[at.replace(LEADING_HASH, "")]);
       }
       return;
     }
@@ -390,7 +392,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       setStep({ kind: "code", code: shown, email }),
     []
   );
-  const toSignIn = useCallback(() => setStep({ kind: "out", mode: "in" }), []);
+  const toSignIn = useCallback(() => setStep({ kind: "out", mode: "key" }), []);
   const verified = useCallback((note?: string) => refresh(note), [refresh]);
   const passwordSet = useCallback(
     () =>
@@ -588,7 +590,11 @@ function JoinStep({
   return <Join back={back} machine={machine} said={said} />;
 }
 
+// The forms a link opens: #up (Make an account), #password (Can't use a passkey?). Any other: the passkey first.
+const linked: Record<string, Mode | undefined> = { up: "up", password: "in" };
+
 const intro: Record<Mode, string> = {
+  key: "Sign in to see your machines and join them.",
   up: "One account for your machines, from any browser. Your machines join it after you sign up.",
   in: "Sign in to see your machines and passkeys.",
   forgot:
@@ -598,7 +604,7 @@ const intro: Record<Mode, string> = {
 
 // Sign up, sign in (a password or a passkey), ask for a reset link, or sign in with the backup code. None needs a Mac.
 const quiet =
-  "h-11 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
+  "h-11 self-start text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
 
 function SignedOut({
   first,
@@ -613,7 +619,7 @@ function SignedOut({
   check: (email: string, why: "up" | "reset") => void;
   code: (code: string, email: string) => void;
 }) {
-  const [mode, setMode] = useState<Mode>(first ?? "up");
+  const [mode, setMode] = useState<Mode>(first ?? "key");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = useCallback((work: () => Promise<void>) => {
@@ -670,6 +676,30 @@ function SignedOut({
       }),
     [run, signedIn]
   );
+  const toUp = useCallback(() => to("up"), [to]);
+  if (mode === "key") {
+    return (
+      <div className="flex max-w-sm flex-col gap-3">
+        {note ? <p className="text-sm text-pretty">{note}</p> : null}
+        <p className="text-muted text-sm text-pretty">{intro.key}</p>
+        <PasskeyButton busy={busy && "Signing in…"} onClick={passkey}>
+          Sign in with a passkey
+        </PasskeyButton>
+        <button
+          className={secondWide()}
+          disabled={busy}
+          onClick={toUp}
+          type="button"
+        >
+          Make an account
+        </button>
+        <Alert said={error} />
+        <ModeLink busy={busy} mode="in" to={to}>
+          Can't use a passkey?
+        </ModeLink>
+      </div>
+    );
+  }
   return (
     <form className="flex max-w-sm flex-col gap-3" onSubmit={submit}>
       {note ? <p className="text-sm text-pretty">{note}</p> : null}
@@ -711,22 +741,7 @@ function SignedOut({
       )}
       <Alert said={error} />
       <div className="flex flex-wrap items-center gap-2">
-        {mode === "in" && (
-          <button
-            className={`${primary} flex items-center gap-1.5`}
-            disabled={busy}
-            onClick={passkey}
-            type="button"
-          >
-            <Icon className="size-4" name="key" />
-            Use a passkey
-          </button>
-        )}
-        <button
-          className={mode === "in" ? button : primary}
-          disabled={busy}
-          type="submit"
-        >
+        <button className={primary} disabled={busy} type="submit">
           {busy
             ? {
                 up: "Signing up…",
@@ -744,9 +759,9 @@ function SignedOut({
       </div>
       {/* The other ways in, one quiet line under the form's own buttons. */}
       <div className="flex flex-wrap gap-x-4 pt-1">
-        {mode !== "in" && mode !== "up" && (
-          <ModeLink busy={busy} mode="in" to={to}>
-            Sign in
+        {mode !== "up" && (
+          <ModeLink busy={busy} mode="key" to={to}>
+            Use a passkey
           </ModeLink>
         )}
         {mode !== "up" && mode !== "forgot" && (
@@ -759,7 +774,7 @@ function SignedOut({
             Use a backup code
           </ModeLink>
         )}
-        <ModeLink busy={busy} mode={mode === "up" ? "in" : "up"} to={to}>
+        <ModeLink busy={busy} mode={mode === "up" ? "key" : "up"} to={to}>
           {mode === "up" ? "I have an account" : "Make an account"}
         </ModeLink>
       </div>

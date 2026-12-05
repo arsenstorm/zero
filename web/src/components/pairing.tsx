@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
   type ChangeEvent,
@@ -9,14 +9,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { accountServed, machines, pairScreen, session } from "../lib/account";
+import {
+  accountServed,
+  machines,
+  pairScreen,
+  session,
+  signInWithPasskey,
+} from "../lib/account";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
 import { useKeeps } from "./join";
 import { Logo } from "./logo";
+import { CantUsePasskey, PasskeyButton, secondWide } from "./passkey-first";
 import { PasteLink } from "./paste-link";
 import { Icon } from "./ui/icon";
-import { primary } from "./ui/look";
 
 const TRAILING_PERIOD = /\.?$/u;
 
@@ -68,6 +74,23 @@ function WithLink() {
   }, []);
   // A browser that can't keep the key pairs and joins in vain: said first, the ways in disabled in place.
   const cant = useKeeps() === false;
+  // The passkey first; the other ways (a password, the Secret Key, Ask, a pair link) behind "Can't use a passkey?".
+  const [others, setOthers] = useState(false);
+  const showOthers = useCallback(() => setOthers(true), []);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const passkey = useCallback(() => {
+    setBusy(true);
+    setSaid(null);
+    signInWithPasskey().then(
+      () => navigate({ to: "/account" }),
+      (e: Error) => {
+        setSaid(e.message);
+        setBusy(false);
+      }
+    );
+  }, [navigate]);
   const first = cant && (
     <p
       className="text-red text-[15px] leading-relaxed text-pretty"
@@ -76,9 +99,9 @@ function WithLink() {
       {CANT_KEEP}
     </p>
   );
-  const alert = refused && (
+  const alert = (refused || said) && (
     <p className="text-red text-sm text-pretty" role="alert">
-      {refused.replace(TRAILING_PERIOD, ".")}
+      {(said ?? refused ?? "").replace(TRAILING_PERIOD, ".")}
     </p>
   );
   // zerod prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
@@ -108,67 +131,123 @@ function WithLink() {
   const screen = pairScreen(location.hostname, account);
   if (screen === "link") {
     return (
-      <main className="bg-page flex min-h-dvh items-center justify-center px-6">
-        <div className="flex w-full max-w-sm flex-col gap-3">
-          <Logo className="size-9" />
-          <h1 className="text-[28px] leading-tight font-semibold text-balance">
-            Pair this browser with Zero
-          </h1>
-          {first}
-          {pair}
-          {alert}
-        </div>
-      </main>
+      <Screen title="Pair this browser with Zero">
+        {first}
+        {pair}
+        {alert}
+      </Screen>
     );
   }
-  // A console: the account first, with why this browser is here again; zerod's command only after, for a machine
-  // at hand.
-  const disabled = cn(
-    primary,
-    "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9"
+  // A console: the passkey first, with why this browser is here again; the other ways behind one quiet line. A first
+  // machine is paired by a link alone, said openly.
+  const pairSection = (
+    <section
+      aria-label="Pair by a link"
+      className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
+    >
+      <h2 className="text-[15px] font-semibold">Pair by a link</h2>
+      {pair}
+    </section>
   );
-  // A first machine is paired by a link alone; else Join (Sign in first), held where this browser can't keep a key.
-  let join: ReactNode = null;
-  if (!account.none) {
-    join = cant ? (
-      <span aria-disabled="true" className={disabled} title={CANT_KEEP}>
-        {account.email ? "Join a machine" : "Sign in"}
-      </span>
-    ) : (
-      <Link
-        className={cn(
-          primary,
-          "mt-1 flex h-11 items-center justify-center md:h-9"
-        )}
-        hash={account.email ? undefined : "in"}
-        to="/account"
-      >
-        {account.email ? "Join a machine" : "Sign in"}
-      </Link>
+  if (account.none) {
+    return (
+      <Screen title="Pair your first machine">
+        {first}
+        <p className="text-muted text-[15px] leading-relaxed text-pretty">
+          <JoinWords email={account.email} none />
+        </p>
+        {alert}
+        {pairSection}
+      </Screen>
     );
   }
   return (
-    <main className="bg-page flex min-h-dvh items-center justify-center px-6">
+    <Screen title="Join your machines">
+      {first}
+      <p className="text-muted text-[15px] leading-relaxed text-pretty">
+        <JoinWords email={account.email} />
+      </p>
+      {alert}
+      <div className="mt-1 flex flex-col gap-2">
+        <PasskeyButton
+          busy={busy && "Signing in…"}
+          disabled={cant}
+          onClick={passkey}
+          title={cant ? CANT_KEEP : undefined}
+        >
+          Sign in with a passkey
+        </PasskeyButton>
+        {account.email ? null : (
+          <Link className={secondWide()} hash="up" to="/account">
+            Make an account
+          </Link>
+        )}
+      </div>
+      {others ? (
+        <OtherWays cant={cant} email={account.email} pair={pair} />
+      ) : (
+        <CantUsePasskey disabled={busy} onClick={showOthers} />
+      )}
+    </Screen>
+  );
+}
+
+// Behind "Can't use a passkey?": a password sign-in (or, signed in, the Join screen: Secret Key or Ask), and a pair link.
+function OtherWays({
+  email,
+  cant,
+  pair,
+}: {
+  email?: string;
+  cant: boolean;
+  pair: ReactNode;
+}) {
+  const otherWay = email ? "Join a machine" : "Sign in with a password";
+  return (
+    <section
+      aria-label="Other ways in"
+      className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
+    >
+      <h2 className="text-[15px] font-semibold">Other ways in</h2>
+      <p className="text-muted text-[15px] leading-relaxed text-pretty">
+        {email
+          ? "Join a machine with your Secret Key, or ask on a machine already in."
+          : "Sign in with your e-mail and password, then join a machine with your Secret Key, or ask on a machine already in."}
+      </p>
+      {cant ? (
+        <span
+          aria-disabled="true"
+          className={cn(secondWide(), "opacity-40")}
+          title={CANT_KEEP}
+        >
+          {otherWay}
+        </span>
+      ) : (
+        <Link
+          className={secondWide()}
+          hash={email ? undefined : "password"}
+          to="/account"
+        >
+          {otherWay}
+        </Link>
+      )}
+      <h2 className="mt-3 text-[15px] font-semibold">Pair by a link</h2>
+      {pair}
+    </section>
+  );
+}
+
+// The console's screens: Zero's mark, a title, one column, held from the top as the account page's (Alone): the other
+// ways opening under it move nothing above.
+function Screen({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="bg-page flex min-h-dvh justify-center px-6 pt-[max(24px,12vh)] pb-10">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
         <h1 className="text-[28px] leading-tight font-semibold text-balance">
-          {account.none ? "Pair your first machine" : "Join your machines"}
+          {title}
         </h1>
-        {first}
-        <p className="text-muted text-[15px] leading-relaxed text-pretty">
-          <JoinWords email={account.email} none={account.none} />
-        </p>
-        {alert}
-        {join}
-        <section
-          aria-label="Pair by a link"
-          className="border-line mt-3 flex flex-col gap-3 border-t pt-5"
-        >
-          <h2 className="text-[15px] font-semibold">
-            {account.none ? "Pair by a link" : "Or pair by a link"}
-          </h2>
-          {pair}
-        </section>
+        {children}
       </div>
     </main>
   );
@@ -179,7 +258,7 @@ function WithLink() {
 // Where this browser stands with the account: signed in with no machine yet, signed in, or not signed in.
 function JoinWords({ email, none }: { email?: string; none?: boolean }) {
   if (!email) {
-    return "Sign in to your Zero account, then join one of its machines with your Secret Key, or ask on a machine already in.";
+    return "Sign in with your passkey, then join your account's machines.";
   }
   if (none) {
     return (
@@ -195,8 +274,7 @@ function JoinWords({ email, none }: { email?: string; none?: boolean }) {
   return (
     <>
       You're signed in as <span className="text-ink font-medium">{email}</span>.
-      Join one of your account's machines with your Secret Key, or ask on a
-      machine already in.
+      Sign in with your passkey, then join your account's machines.
     </>
   );
 }
