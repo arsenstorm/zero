@@ -55,3 +55,7 @@ const well =
   "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base";
 export const field = `${well} h-11 md:h-9`;
 export const area = `${well} py-2`;
+
+// A link in a property's words (AGENTS.md): medium weight on a dashed underline, no icon, no blue.
+export const propertyLink =
+  "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";

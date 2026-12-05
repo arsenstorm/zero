@@ -83,6 +83,7 @@ import {
   group,
   more,
   primary,
+  propertyLink,
   surface,
 } from "./ui/look";
 import {
@@ -1932,7 +1933,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
               Workspace.
             </span>
             <Anchor
-              className="decoration-faint hover:decoration-muted self-start font-medium underline decoration-dashed underline-offset-4 transition-colors duration-150"
+              className={`self-start ${propertyLink}`}
               href={slackAppUrl(posts)}
             >
               Open Slack

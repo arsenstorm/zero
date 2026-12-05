@@ -40,7 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, field, ghost, more, primary } from "./ui/look";
+import { button, field, ghost, more, primary, propertyLink } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 const MCP_API = /^(?<host>mcp|api)\./u;
@@ -831,10 +831,7 @@ function SignIn({
               : "The page answers Zero on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
           </DialogDescription>
         </div>
-        <Anchor
-          className="decoration-faint hover:decoration-muted self-start text-sm font-medium underline decoration-dashed underline-offset-4 transition-colors duration-150"
-          href={page}
-        >
+        <Anchor className={`self-start text-sm ${propertyLink}`} href={page}>
           Open the sign-in page
           <Icon
             className="ml-0.5 inline size-3.5 align-[-2px]"

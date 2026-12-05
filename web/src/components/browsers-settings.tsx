@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { field, ghost, more } from "./ui/look";
+import { field, ghost, more, propertyLink } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero extensions paired in Devices), whether
@@ -453,10 +453,7 @@ function ChromeExtension() {
           </li>
           <li>
             Pair it: open{" "}
-            <Link
-              className="text-ink font-medium underline decoration-dashed underline-offset-4"
-              to="/settings/devices"
-            >
+            <Link className={`text-ink ${propertyLink}`} to="/settings/devices">
               Settings › Devices
             </Link>
             , click Add device, and Copy link under Add a browser extension.

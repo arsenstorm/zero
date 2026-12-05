@@ -44,7 +44,15 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, danger, field, ghost, primary, radio } from "./ui/look";
+import {
+  button,
+  danger,
+  field,
+  ghost,
+  primary,
+  propertyLink,
+  radio,
+} from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 import { AccountUsage, UsageTiles } from "./usage";
 
@@ -54,9 +62,6 @@ import { AccountUsage, UsageTiles } from "./usage";
 
 // A part of the Agents page: its title.
 export const partTitle = "text-[20px] font-semibold";
-
-const link =
-  "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 
 // One account an agent, for the skeleton's shape.
 const sampleOf = (clis: string) =>
@@ -1638,7 +1643,7 @@ function OnItsPage({
       >
         <Icon className="size-3.5 animate-spin" name="loader" />
         Finish signing in on ChatGPT's page.
-        <Anchor className={link} href={page}>
+        <Anchor className={propertyLink} href={page}>
           Open it again
         </Anchor>
       </p>
@@ -1720,7 +1725,7 @@ function PageStep({
           ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
           : `1. Sign in on ${name}'s page, in a new tab.`}
       </span>
-      <Anchor className={`self-start ${link}`} href={page}>
+      <Anchor className={`self-start ${propertyLink}`} href={page}>
         Open {name}'s sign-in page
       </Anchor>
     </li>
