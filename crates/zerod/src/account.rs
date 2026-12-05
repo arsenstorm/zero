@@ -80,6 +80,36 @@ fn secret_key_file(home: &Path) -> std::path::PathBuf {
     home.join("account.json")
 }
 
+/// The Secret Key itself (its 26 symbols), when its page gave it (the lead, 2026-12-05): a file of its own, 600, beside
+/// the standalone's other secrets; given back only to a browser at Work, for sealing with a passkey it holds.
+fn key_file(home: &Path) -> std::path::PathBuf {
+    home.join("account-key")
+}
+
+/// The kept Secret Key's symbols: never logged, never in an event.
+pub fn kept_key(home: &Path) -> Option<String> {
+    std::fs::read_to_string(key_file(home)).ok().filter(|symbols| !symbols.is_empty())
+}
+
+/// The admit key's public half a Secret Key gives (web/src/lib/secret-key.ts admitKey): Ed25519 from
+/// HKDF-SHA256(symbols, "zero secret key v1", "admit").
+pub fn admit_of(symbols: &str) -> String {
+    let mut seed = [0u8; 32];
+    hkdf::Hkdf::<Sha256>::new(Some(b"zero secret key v1"), symbols.as_bytes()).expand(b"admit", &mut seed).expect("32 bytes is in range");
+    base64(SigningKey::from_bytes(&seed).verifying_key().as_bytes())
+}
+
+/// Keeps the symbols given with a kept pair; a pair kept without them drops any kept before (they open it no more).
+fn keep_key(home: &Path, symbols: Option<&str>) -> Result<(), String> {
+    match symbols {
+        Some(symbols) => crate::integrations::write_private(&key_file(home), symbols.as_bytes()),
+        None => match std::fs::remove_file(key_file(home)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        },
+    }
+}
+
 /// The Secret Key's admit key and its endorsement, as kept.
 pub fn kept_secret_key(home: &Path) -> Option<(String, String)> {
     let kept = kept(home)?;
@@ -172,6 +202,7 @@ pub async fn op(
     let home = zerod.daemon.home();
     match op {
         // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
+        "accountKey" => Ok(json!({"secretKey": kept_key(home)})),
         "accountKept" => {
             let mac = zerod.integrations.tunnel.keys().map(|keys| keys.mac);
             let name = crate::tunnel::mac_name();
@@ -192,9 +223,12 @@ pub async fn op(
             let signing = base64(key.verifying_key().as_bytes());
             let body = fields(&[&email, challenge, &signing, &noise, &keys.relay, &keys.mac]);
             let signature = base64(&sign(&key, Context::AccountDevice, &scope(origin), &body));
-            Ok(
-                json!({"signing": signing, "noise": noise, "relay": keys.relay, "mac": keys.mac, "challenge": challenge, "signature": signature}),
-            )
+            let mut statement = json!({"signing": signing, "noise": noise, "relay": keys.relay, "mac": keys.mac, "challenge": challenge, "signature": signature});
+            // Its name, a label outside what it signs; left out when it has none (the account server takes none or text).
+            if let Some(name) = crate::devices::plain_name(&crate::tunnel::mac_name()) {
+                statement["name"] = name.into();
+            }
+            Ok(statement)
         }
         _ => {
             let email = email(asked)?;
@@ -206,8 +240,16 @@ pub async fn op(
             if !verify(&admit_key, Context::SecretKey, &network, &fields(&[admit]), &endorsed) {
                 return Err("That Secret Key isn't endorsed for this Mac".into());
             }
+            // The key itself, with its pair: only the one that opens it.
+            let symbols = asked["secretKey"].as_str();
+            if symbols.is_some_and(|symbols| admit_of(symbols) != admit) {
+                return Err("That Secret Key doesn't open its admit key".into());
+            }
             // The very pair kept already (asked again after its answer was lost): kept, and nothing to allow.
             if kept_secret_key(home).is_some_and(|(a, e)| a == admit && e == endorsement) && kept_account(home).as_deref() == Some(&email) {
+                if symbols.is_some() {
+                    keep_key(home, symbols)?;
+                }
                 return Ok(Value::Null);
             }
             let pair = json!({"admit": admit, "endorsement": endorsement, "email": email});
@@ -218,6 +260,7 @@ pub async fn op(
                 allowed(zerod, device, "Allow a new Secret Key?", &asks, left).await.map_err(|why| format!("A new Secret Key: {why}"))?;
                 keep(home, &pair, false)?;
             }
+            keep_key(home, symbols)?;
             eprintln!("zerod: a new Secret Key kept ({})", if sealed { "on this machine" } else { "through the relay" });
             notice(zerod, "A new Secret Key was set for this Mac. The one before it no longer admits anyone.".into());
             Ok(Value::Null)

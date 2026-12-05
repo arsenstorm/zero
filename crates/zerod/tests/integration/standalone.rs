@@ -1022,6 +1022,7 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
         "accountStatement",
         "accountSecretKey",
         "accountKept",
+        "accountKey",
     ];
     // A task's files (files.rs) as well: a browser's, and a linked standalone's for its page (job 24); no phone.
     for op in day.into_iter().chain(zerod::devices::FILES) {
@@ -1318,6 +1319,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "accountStatement",
         "accountSecretKey",
         "accountKept",
+        "accountKey",
         "renameSignIn",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;

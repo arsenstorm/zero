@@ -381,7 +381,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             // What only this Mac signs for the Zero account: a paired browser's, never a socket's (account.rs).
             if kind == crate::devices::Kind::Browser
-                && (request.op == "accountStatement" || request.op == "accountSecretKey" || request.op == "accountKept")
+                && matches!(request.op.as_str(), "accountStatement" | "accountSecretKey" | "accountKept" | "accountKey")
             {
                 let asked: Value = serde_json::from_str(&line).unwrap_or_default();
                 // Through the relay a change may wait for the user's Allow on this machine: the connection goes on.

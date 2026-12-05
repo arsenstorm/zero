@@ -271,7 +271,7 @@ pub const SIGN_INS: [&str; 7] =
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 28] = [
+pub const OWN_OPS: [&str; 29] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -298,6 +298,7 @@ pub const OWN_OPS: [&str; 28] = [
     "accountStatement",
     "accountSecretKey",
     "accountKept",
+    "accountKey",
     "storage",
     "worktrees",
 ];
@@ -667,6 +668,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("accountStatement", Never),
     ("accountSecretKey", Never),
     ("accountKept", Never),
+    ("accountKey", Never),
     // Settings › Storage and Worktrees (storage.rs): read by a browser at Work (OWN_OPS), changed on the sealed page.
     ("storage", Never),
     ("worktrees", Never),

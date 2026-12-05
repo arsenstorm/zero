@@ -185,6 +185,9 @@ async fn a_paired_browsers_statement_verifies() {
     assert_eq!(made["relay"], link.relay.as_str());
     assert_eq!(made["challenge"], CHALLENGE);
     assert_ne!(made["signing"], made["noise"], "not the tunnel's key");
+    // Its name, a label outside what it signs: plain text, 1 to 64 characters, as the account server keeps it.
+    let name = made["name"].as_str().expect("the Mac's name");
+    assert_eq!(zerod::devices::plain_name(name).as_deref(), Some(name), "{name}");
     let values = ["user@example.com", CHALLENGE, made["signing"].as_str().unwrap(), &base64(&link.key), &link.relay, &link.mac];
     let body = fields(&values);
     let signed = signature(made["signature"].as_str().unwrap());
@@ -285,3 +288,48 @@ async fn a_change_no_one_allows_expires_in_five_minutes() {
 }
 
 const ALLOW_WITHIN_IS: i64 = 300;
+
+/// The vector's Secret Key (accounts-1b.md): its symbols, whose admit key is the vector's.
+const SYMBOLS: &str = "23456ABCDEFGHJKLMNPQRSTVWX";
+
+/// The Secret Key itself, given with its pair, is kept once checked against the admit key (the lead, 2026-12-05): in
+/// a file of its own (600, as the standalone's other secrets), never in account.json. accountKey gives it back to a
+/// browser at Work, for sealing with a passkey it holds; never below Work.
+#[tokio::test]
+async fn the_secret_key_is_kept_once_checked_and_given_back_only_at_work() {
+    use std::os::unix::fs::PermissionsExt;
+    let (zerod, _, mut browser, _relay) = browser("account-key", true).await;
+    let home = zerod.daemon.home().to_path_buf();
+    let pair = |symbols: Option<&str>| {
+        json!({
+            "op": "accountSecretKey",
+            "admit": "otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=",
+            "endorsement": "STqvBGZCwz2E+Nhdvp+u0eidD5CTGLtOle1G5SafMAsd8MIl52c7lvkN+2YFagQPtcsmkFNseBTslN3SG6MeAw==",
+            "email": "user@example.com",
+            "secretKey": symbols,
+        })
+    };
+    let given = |answer: Result<Value, String>| answer.unwrap()["secretKey"].clone();
+
+    // Another key's symbols with this pair: refused, nothing kept.
+    let answer = browser.call(pair(Some("23456ABCDEFGHJKLMNPQRSTVWY"))).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("doesn't open")), "{answer:?}");
+    assert_eq!(kept_secret_key(&home), None);
+
+    // The pair alone: kept, and no key to give.
+    browser.call(pair(None)).await.unwrap();
+    assert_eq!(given(browser.call(json!({"op": "accountKey"})).await), Value::Null);
+    // The same pair again with its key: the key is kept too, at once.
+    browser.call(pair(Some(SYMBOLS))).await.unwrap();
+    assert_eq!(given(browser.call(json!({"op": "accountKey"})).await), SYMBOLS);
+    let file = home.join("account-key");
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(!std::fs::read_to_string(home.join("account.json")).unwrap().contains(SYMBOLS), "never in account.json");
+
+    // Below Work: refused.
+    let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.kind == zerod::devices::Kind::Browser).unwrap();
+    device.level = zerod::devices::Level::Watch;
+    zerod.integrations.save_device(device).unwrap();
+    let answer = browser.call(json!({"op": "accountKey"})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("Watch")), "{answer:?}");
+}

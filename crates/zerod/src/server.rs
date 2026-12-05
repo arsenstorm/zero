@@ -409,6 +409,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "accountStatement",
     "accountSecretKey",
     "accountKept",
+    "accountKey",
     "storage",
     "storageClear",
     "worktrees",
