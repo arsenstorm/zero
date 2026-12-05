@@ -10,6 +10,7 @@ import {
 } from "./account";
 import { joinAfterPasskey, joinKept, KEY_REFUSED, LAST_JOINED } from "./join";
 import { prfSalt, wrap, wrapKey } from "./passkey-wrap";
+import { storeOf } from "./remote-link";
 import { zero } from "./zero";
 
 const SYMBOLS = "ABCDEFGHJKLMNPQRSTVWXYZ234";
@@ -19,6 +20,22 @@ const machine = (signing: string): Machine => ({
   relay: "wss://relay.example",
   mac: `${signing}-mac-0000`,
 });
+// IndexedDB's "keys" store, as a Map.
+const memory = () => {
+  const kept = new Map<string, unknown>();
+  return {
+    get: (key: string) => Promise.resolve(kept.get(key)),
+    write: (put: Record<string, unknown>, drop: string[] = []) => {
+      for (const [key, value] of Object.entries(put)) {
+        kept.set(key, value);
+      }
+      for (const key of drop) {
+        kept.delete(key);
+      }
+      return Promise.resolve();
+    },
+  };
+};
 const prf = crypto.getRandomValues(new Uint8Array(32));
 // A copy each time: wrapKey zeroes the buffer it is given.
 const prfCopy = () => prf.slice().buffer;
@@ -173,9 +190,10 @@ test("a removed passkey that kept keys names their machines, each to get a New S
 });
 
 // The user's target (2026-12-05), over the design's one click: a passkey sign-in with PRF joins at once, no Join click.
-// The machine this browser joined last if the passkey keeps its key, else the first listed it keeps one for. Never
-// without PRF, never over a link that is in, and a refusal hands back the machine and why.
-test("a passkey sign-in joins its machine at once: the last one joined first, never without PRF or over a link in", async () => {
+// one-step 4: every listed machine the passkey keeps a key for and this browser has no pairing with, one after another;
+// the one joined last before is joined last, so it is the one in use. Never without PRF. Over a link that is in, the
+// others are joined and the one in use stays. A refusal hands back the machine and why when none joined.
+test("a passkey sign-in joins every machine it keeps a key for; the last one joined before ends in use", async () => {
   const stored = new Map<string, string>();
   globalThis.localStorage = {
     getItem: (k: string) => stored.get(k) ?? null,
@@ -189,57 +207,98 @@ test("a passkey sign-in joins its machine at once: the last one joined first, ne
     "s-b": await sealed(SYMBOLS, "s-b"),
     "s-c": await sealed(SYMBOLS, "s-c"),
   };
+  // The browser's pairings, as IndexedDB keeps them; a join keeps its machine's and puts it in use, as dial does.
+  let store = storeOf(memory());
+  const pair = (m: Machine) =>
+    store.put({
+      relay: m.relay,
+      mac: m.mac,
+      macKey: m.noise,
+      publicKey: `pub-${m.signing}`,
+    });
   const joined: [string, string][] = [];
-  const join = (m: Machine, typed: string) => {
+  const join = async (m: Machine, typed: string) => {
     joined.push([m.signing, typed]);
-    return Promise.resolve();
+    await pair(m);
+    stored.set(LAST_JOINED, m.signing);
   };
-  const listing = () => {
+  const signedIn = async (w: Record<string, string> = wraps) => {
+    await passkeyIn(w);
     answers["/zero/devices"] = () => Response.json(listed);
+    joined.length = 0;
   };
+  const inUse = async () => (await store.read())?.mac;
   status("pairing");
 
-  // The first listed with a kept key.
-  await passkeyIn(wraps);
-  listing();
-  expect(await joinAfterPasskey(join)).toBe("in");
-  expect(joined).toEqual([["s-b", `Z1${SYMBOLS}`]]);
+  // None paired: every machine with a kept key, in the order listed.
+  await signedIn();
+  expect(await joinAfterPasskey(join, store)).toBe("in");
+  expect(joined).toEqual([
+    ["s-b", `Z1${SYMBOLS}`],
+    ["s-c", `Z1${SYMBOLS}`],
+  ]);
+  expect(await inUse()).toBe("s-c-mac-0000");
 
-  // The one joined last.
-  stored.set(LAST_JOINED, "s-c");
-  joined.length = 0;
-  await passkeyIn(wraps);
-  listing();
-  expect(await joinAfterPasskey(join)).toBe("in");
+  // The one joined last before is joined last: in use after.
+  store = storeOf(memory());
+  stored.set(LAST_JOINED, "s-b");
+  await signedIn();
+  expect(await joinAfterPasskey(join, store)).toBe("in");
+  expect(joined.map(([s]) => s)).toEqual(["s-c", "s-b"]);
+  expect(await inUse()).toBe("s-b-mac-0000");
+
+  // A machine paired already isn't joined again.
+  store = storeOf(memory());
+  await pair(listed[1]);
+  await signedIn();
+  expect(await joinAfterPasskey(join, store)).toBe("in");
   expect(joined.map(([s]) => s)).toEqual(["s-c"]);
 
-  // No PRF: nothing joined, nothing asked of the machine.
-  joined.length = 0;
+  // No PRF: nothing joined, nothing asked of the machine. No kept key: the same.
+  store = storeOf(memory());
   withPrf = false;
-  await passkeyIn(wraps);
+  await signedIn();
   withPrf = true;
-  listing();
-  expect(await joinAfterPasskey(join)).toBeNull();
-  // No kept key for any listed machine.
-  await passkeyIn({});
-  listing();
-  expect(await joinAfterPasskey(join)).toBeNull();
-  // This browser's link is in: the sign-in joins nothing over it.
-  status("ready");
-  await passkeyIn(wraps);
-  listing();
-  expect(await joinAfterPasskey(join)).toBeNull();
+  expect(await joinAfterPasskey(join, store)).toBeNull();
+  await signedIn({});
+  expect(await joinAfterPasskey(join, store)).toBeNull();
   expect(joined).toEqual([]);
 
-  // Refused: the machine and why, for the Join screen.
+  // In over a link: the others joined, the one in use and the last joined put back; nothing to open.
+  await pair(listed[0]);
+  stored.set(LAST_JOINED, "s-a");
+  status("ready");
+  const z = zero as unknown as { set: (c: object) => void };
+  // zerod's own page: never.
+  await signedIn();
+  expect(await joinAfterPasskey(join, store)).toBeNull();
+  expect(joined).toEqual([]);
+  z.set({ relayed: true });
+  await signedIn();
+  expect(await joinAfterPasskey(join, store)).toBeNull();
+  z.set({ relayed: false });
+  expect(joined.map(([s]) => s)).toEqual(["s-b", "s-c"]);
+  expect(await inUse()).toBe("s-a-mac-0000");
+  expect(stored.get(LAST_JOINED)).toBe("s-a");
+  expect((await store.all()).length).toBe(3);
+
+  // One refused, one in: in. Every one refused: the first and why, for the Join screen.
   status("pairing");
-  await passkeyIn(wraps);
-  listing();
-  const refused = await joinAfterPasskey(() =>
-    Promise.reject(new Error(KEY_REFUSED))
+  store = storeOf(memory());
+  await signedIn();
+  const refuseB = (m: Machine, typed: string) =>
+    m.signing === "s-b"
+      ? Promise.reject(new Error(KEY_REFUSED))
+      : join(m, typed);
+  expect(await joinAfterPasskey(refuseB, store)).toBe("in");
+  store = storeOf(memory());
+  await signedIn();
+  const refused = await joinAfterPasskey(
+    () => Promise.reject(new Error(KEY_REFUSED)),
+    store
   );
   expect(refused).toEqual({
-    machine: listed[2],
+    machine: listed[1],
     said: "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit",
   });
   status("connecting");

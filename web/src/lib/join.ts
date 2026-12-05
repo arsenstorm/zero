@@ -15,7 +15,7 @@ import {
 import { browserName } from "./browser-name";
 import { must } from "./must";
 import { JOINED } from "./remote";
-import { keep, newKey, session } from "./remote-link";
+import { keep, newKey, pairing, session } from "./remote-link";
 import { symbolsOf } from "./secret-key";
 import { fromBase64 } from "./signing";
 import { linkLost, zero } from "./zero";
@@ -101,30 +101,55 @@ export async function joinKept(
 export const LAST_JOINED = "zero.lastJoined";
 
 /** After a passkey sign-in: joined at once, with no Join click. The user's target (2026-12-05: "sign in with a passkey
- *  = in"), over the design's one-click rule. Only with the passkey's PRF (its kept keys: none without it), and only
- *  for a browser not in: a link that is up, or still coming, is never replaced. The machine this browser joined last
- *  if the passkey keeps its key, else the first listed that it keeps one for. Null: nothing to join. Failed: the
- *  machine and why, for its Join screen. ponytail: one machine; every kept one waits for several pairings kept
- *  (remote-link.ts keeps one). */
+ *  = in"), over the design's one-click rule. Only with the passkey's PRF (its kept keys: none without it). Every listed
+ *  machine it keeps a key for and this browser has no pairing with, one after another; the one this browser joined
+ *  last before goes last, so it ends in use (each join's pairing is put in use as it is kept). Over a link that is in,
+ *  the others are joined and the one in use, and the last joined, are put back: null, nothing to open. Else "in" once
+ *  any one joined; none: the first that failed and why, for its Join screen; nothing to join: null. */
 export async function joinAfterPasskey(
-  join: (machine: Machine, typed: string) => Promise<void> = joinByKey
+  join: (machine: Machine, typed: string) => Promise<void> = joinByKey,
+  store: Pick<typeof pairing, "all" | "get" | "use"> = pairing
 ): Promise<"in" | { machine: Machine; said: string } | null> {
   const s = zero.state;
-  if (s.status !== "pairing" && !linkLost(s)) {
+  const wasIn = s.status !== "pairing" && !linkLost(s);
+  // In without the relay (zerod's own page): its link isn't a pairing, and one kept here would take its place.
+  if (wasIn && !s.relayed) {
     return null;
   }
-  const kept = (await machines()).filter((m) => passkeyKeeps(m.signing));
+  const [have, now] = await Promise.all([
+    store.all().catch(() => []),
+    wasIn ? store.get() : undefined,
+  ]);
+  const paired = new Set(have.map((p) => p.mac));
   const last = localStorage.getItem(LAST_JOINED);
-  const machine = kept.find((m) => m.signing === last) ?? kept[0];
-  if (!machine) {
+  const kept = (await machines())
+    .filter((m) => passkeyKeeps(m.signing) && !paired.has(m.mac))
+    .sort((a, b) => Number(a.signing === last) - Number(b.signing === last));
+  let joined = false;
+  let failed: { machine: Machine; said: string } | null = null;
+  const tryJoin = async (machine: Machine) => {
+    try {
+      await joinKept(machine, join);
+      joined = true;
+    } catch (e) {
+      failed ??= { machine, said: e instanceof Error ? e.message : String(e) };
+    }
+  };
+  // One after another: each its own link to its machine's relay, and the pairing in use is the last one kept.
+  await kept.reduce(
+    (before, machine) => before.then(() => tryJoin(machine)),
+    Promise.resolve()
+  );
+  if (wasIn) {
+    if (joined && now) {
+      await store.use(now.mac).catch(() => null);
+    }
+    if (last) {
+      localStorage.setItem(LAST_JOINED, last);
+    }
     return null;
   }
-  try {
-    await joinKept(machine, join);
-    return "in";
-  } catch (e) {
-    return { machine, said: e instanceof Error ? e.message : String(e) };
-  }
+  return joined ? "in" : failed;
 }
 
 /** 3a: in once the machine has checked the proof made from the key. The key never leaves this page. */
