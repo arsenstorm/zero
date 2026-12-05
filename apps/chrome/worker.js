@@ -27,10 +27,20 @@ async function deviceId() {
   return id;
 }
 
+/** The port gone: what waited on it fails. */
+function dropped() {
+  lastError = port?.error || null;
+  port = null;
+  toldTabs = null;
+  for (const [, { fail }] of replies) fail(new Error("Zero went away"));
+  replies.clear();
+}
+
 async function connect() {
   if (port) return;
+  let opened;
   try {
-    port = open();
+    opened = port = open();
   } catch (error) {
     port = null;
     return retry();
@@ -39,16 +49,15 @@ async function connect() {
   port.onDisconnect.addListener(() => {
     // Read, so Chrome doesn't report it as unchecked: the host ending is expected (Zero restarting, Chrome reloading us).
     void chrome.runtime.lastError;
-    lastError = port?.error || null;
-    port = null;
-    toldTabs = null;
-    for (const [, { fail }] of replies) fail(new Error("Zero went away"));
-    replies.clear();
+    dropped();
     retry();
   });
+  const id = await deviceId();
+  // Ended (and maybe another opened) while the id was read.
+  if (port !== opened) return;
   port.postMessage({
     type: "hello",
-    id: await deviceId(),
+    id,
     name: BROWSER,
     version: chrome.runtime.getManifest().version,
   });
@@ -264,8 +273,16 @@ async function updated() {
   } catch {}
 }
 
+// A link not up since the last alarm is dropped and started again, whatever it waits on (the native port has no `up`).
+let notUp = null;
 chrome.alarms.create("zero-reconnect", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener(() => {
+  if (port && port.up === false && port === notUp) {
+    port.disconnect();
+    dropped();
+    wait = 1000;
+  }
+  notUp = port?.up === false ? port : null;
   connect();
   updated();
 });

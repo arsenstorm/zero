@@ -13,8 +13,11 @@ const PACE = { burst: 500, rate: 50 };
 // A video goes to zerod as one line, and a line is 64 MB at most (crates/zerod/src/noise.rs, MOST): recordings are
 // made at 2 Mbit/s (about 20 MB a minute as sent, not up to 160) and refused past 40 MB (tools.js, RECORD_BYTES).
 const BITRATE = 2_000_000;
-// Something on this machine's port that takes the socket and never answers: the relay is tried after this.
+// Something on this machine's port that takes the socket and never answers: the relay is tried after this. A link
+// past its handshake that isn't up by then ends too, as does an up one whose pings go unanswered this many times: the
+// worker tries again only once the port ends.
 const ANSWER_WITHIN = 8000;
+const UNANSWERED = 2;
 
 let relayed = false;
 /** The recording bitrate: offscreen.js's own pick is for a port with no cap on a line. */
@@ -26,7 +29,12 @@ let module = null;
 async function noise() {
   module ??= fetch(chrome.runtime.getURL("zero_noise.wasm"))
     .then((response) => response.arrayBuffer())
-    .then((buffer) => WebAssembly.compile(buffer));
+    .then((buffer) => WebAssembly.compile(buffer))
+    // One that failed (the extension's files replaced as it woke) isn't the answer for good.
+    .catch((error) => {
+      module = null;
+      throw error;
+    });
   return (await WebAssembly.instantiate(await module, {})).exports;
 }
 
@@ -53,6 +61,7 @@ export function linkPort() {
   let tokens = PACE.burst;
   let filled = Date.now();
   let ended = false;
+  let unanswered = 0;
   const port = {
     up: false,
     error: null,
@@ -172,9 +181,12 @@ export function linkPort() {
         ...(kept.code ? { code: kept.code } : {}),
       };
       setTimeout(() => {
-        if (step !== 0) return;
-        mine.close();
-        settle(false);
+        if (port.up || ended) return;
+        if (step === 0) {
+          mine.close();
+          return settle(false);
+        }
+        if (socket === mine) end("Zero didn't answer: trying again");
       }, ANSWER_WITHIN);
       mine.onopen = () => {
         const [publicKey] = put(bytes(kept.publicKey));
@@ -224,36 +236,41 @@ export function linkPort() {
         if (n === -2) return;
         const line = out(n);
         if (!line) return end("The link to Zero broke");
+        unanswered = 0;
         let message;
         try {
           message = JSON.parse(new TextDecoder().decode(line));
         } catch {
           return;
         }
+        // zerod's word that it doesn't know this Chrome: the only thing that drops its pairing.
+        if (message.forgotten === true) {
+          end(
+            kept.code
+              ? "Zero didn't take that link: it was used, or has expired. Make a new one in its page"
+              : "Zero doesn't know this Chrome any more: pair it again in its page"
+          );
+          return pairing.remove();
+        }
         if (message.id === "up" && !port.up) {
           port.up = true;
           port.error = null;
           if (kept.code) await pairing.put({ ...kept, code: undefined });
-          timer = setInterval(
-            () => say({ id: "ping", op: "hello" }),
-            KEEPALIVE
-          );
+          timer = setInterval(() => {
+            if (unanswered++ >= UNANSWERED)
+              return end("Zero stopped answering: trying again");
+            say({ id: "ping", op: "hello" });
+          }, KEEPALIVE);
           for (const message of waiting.splice(0)) send(message);
           return;
         }
         heardLine(message);
       };
-      mine.onclose = async () => {
+      // A bare close keeps the pairing whatever its moment (a restart mid-handshake too): only `forgotten` drops it.
+      mine.onclose = () => {
         if (step === 0) return settle(false);
         if (ended) return;
         if (step === 1) return end("The link to Zero broke");
-        // Closed before zerod answered, a code offered: the code wasn't taken. Its pairing goes.
-        if (!port.up && kept.code) {
-          await pairing.remove();
-          return end(
-            "Zero didn't take that link: it was used, or has expired. Make a new one in its page"
-          );
-        }
         if (port.up) return end(null);
         end(
           "Zero closed the link: if this Chrome was removed in its Devices, pair it again"
