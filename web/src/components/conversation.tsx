@@ -401,8 +401,10 @@ export function Conversation({
       return;
     }
     if (kept.current?.row.isConnected) {
-      el.scrollTop +=
-        kept.current.row.getBoundingClientRect().top - kept.current.top;
+      nudge(
+        el,
+        kept.current.row.getBoundingClientRect().top - kept.current.top
+      );
     } else if (pinned.current && !later) {
       el.scrollTop = el.scrollHeight;
     }
@@ -681,7 +683,7 @@ export function Conversation({
         kept.current ??
         (pinned.current || lifting.current ? null : reading.current);
       if (was?.row.isConnected) {
-        el.scrollTop += was.row.getBoundingClientRect().top - was.top;
+        nudge(el, was.row.getBoundingClientRect().top - was.top);
       } else if (pinned.current && !lifting.current && !windowed.current) {
         // At its end as an answer is read out (its own view grows, not the page's): the end kept in view.
         el.scrollTop = el.scrollHeight;
@@ -724,6 +726,10 @@ export function Conversation({
   // A message just sent goes to the top of the page as it shows, 52 px under it, in one slide (the Mac's placeLift):
   // the page takes the room for that under it, which the answer then fills; scrolled away, the room is given back.
   const lifting = useRef<boolean>(false);
+  // The slide under way ends when it's over, not when its message changes: zerod's copy replaces Zero's own a few ms
+  // after the send, and a slide ended then was cancelled by the next write to the page's scroll.
+  const endLift = useRef<(() => void) | null>(null);
+  useEffect(() => () => endLift.current?.(), []);
   const sent = sending.at(-1)?.id;
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -756,17 +762,19 @@ export function Conversation({
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Until the slide is over (or 1.5 s, where the browser doesn't say).
+    endLift.current?.();
     lifting.current = true;
     const over = () => {
       lifting.current = false;
+      endLift.current = null;
       clearTimeout(late);
       el.removeEventListener("scrollend", over);
     };
     const late = setTimeout(over, 1500);
     el.addEventListener("scrollend", over);
+    endLift.current = over;
     pinned.current = false;
     el.scrollTo({ top: topEdge, behavior: still ? "auto" : "smooth" });
-    return over;
   }, [sent]);
   // A docked card leaving (its `endRoom` gone): the page keeps the height it had, so the words keep their place;
   // what comes next fills that room, a card coming takes it again, and a scroll away from the end gives it back.
@@ -2213,6 +2221,14 @@ function Picture({
       {tile}
     </button>
   );
+}
+
+// The page's scroll moved by `by` px to keep what's read in place; never written for no move, as any write cancels a
+// smooth scroll under way (a message's slide to the top, the way down, the rail's jump).
+function nudge(el: HTMLElement, by: number) {
+  if (Math.abs(by) >= 0.5) {
+    el.scrollTop += by;
+  }
 }
 
 const unwatched = () => () => undefined;
