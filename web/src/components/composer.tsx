@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type KeyboardEvent as KeyEvent,
   lazy,
+  type MouseEvent,
   type ReactNode,
   type Ref,
   Suspense,
@@ -342,6 +343,22 @@ export function Composer({
     [files, text, setText]
   );
 
+  // A tile clicked: its picture or video in a tab of its own (the page has no viewer); with ⌥, its token at the caret.
+  const tileClick = useCallback(
+    (id: string, withAlt: boolean) => {
+      const index = files.findIndex((f) => f.id === id);
+      const tile = files[index];
+      if (!tile) {
+        return;
+      }
+      if (withAlt) {
+        insert(tokenOf(index + 1, kindOf(tile.file.type)));
+      } else if (tile.preview) {
+        openPreview(tile.preview);
+      }
+    },
+    [files, insert]
+  );
   // The attachments the words name: one whose token was deleted is out of the strip, and stays behind on a send.
   const named = namedIn(text);
   const shown = files.flatMap((a, i) => (named.has(i + 1) ? [a] : []));
@@ -662,7 +679,7 @@ export function Composer({
       >
         <span className="sr-only">{label}</span>
       </label>
-      <Attachments remove={remove} shown={shown} />
+      <Attachments click={tileClick} remove={remove} shown={shown} />
       <textarea
         aria-activedescendant={activeOption}
         aria-autocomplete="list"
@@ -855,9 +872,11 @@ function useSuggest(session: string | undefined) {
 function Attachments({
   shown,
   remove,
+  click,
 }: {
   shown: Attached[];
   remove: (id: string) => void;
+  click: (id: string, withAlt: boolean) => void;
 }) {
   if (shown.length === 0) {
     return null;
@@ -865,7 +884,7 @@ function Attachments({
   return (
     <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
       {shown.map((a) => (
-        <AttachedItem attached={a} key={a.id} remove={remove} />
+        <AttachedItem attached={a} click={click} key={a.id} remove={remove} />
       ))}
     </ul>
   );
@@ -874,19 +893,32 @@ function Attachments({
 function AttachedItem({
   attached: a,
   remove,
+  click,
 }: {
   attached: Attached;
   remove: (id: string) => void;
+  click: (id: string, withAlt: boolean) => void;
 }) {
   const { id } = a;
   const drop = useCallback(() => remove(id), [remove, id]);
+  const opened = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => click(id, e.altKey),
+    [click, id]
+  );
   return (
     <li
       className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
       key={a.id}
       title={a.error ?? a.file.name}
     >
-      <AttachedTile attached={a} />
+      <button
+        aria-label={`Open ${a.file.name}`}
+        className="block size-full rounded-[10px] text-left"
+        onClick={opened}
+        type="button"
+      >
+        <AttachedTile attached={a} />
+      </button>
       {!(a.path || a.error) && (
         <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
           <Icon
@@ -1018,6 +1050,18 @@ function VideoTile({ src }: { src: string }) {
       )}
     </>
   );
+}
+
+// In a tab of its own: a data URL can't be opened there (Chrome refuses it), so it goes as a blob.
+function openPreview(preview: string) {
+  if (!preview.startsWith("data:")) {
+    open(preview, "_blank", "noopener");
+    return;
+  }
+  fetch(preview)
+    .then((r) => r.blob())
+    .then((blob) => open(URL.createObjectURL(blob), "_blank", "noopener"))
+    .catch(() => undefined);
 }
 
 const ONLY = "Only images and videos";
