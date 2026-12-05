@@ -10,6 +10,12 @@ use serde_json::{Value, json};
 use crate::daemon::Daemon;
 use crate::model::Provider;
 
+/// The account `agentModels` asks about: its id, given bare or as the sign-in's object (kept out of server.rs's dispatch,
+/// whose quoted words the ops-table test reads as ops).
+pub fn signin_of(given: Option<&Value>) -> Option<&str> {
+    given.and_then(|s| s.as_str().or(s["id"].as_str()))
+}
+
 /// The models `provider` can be started with or switched to; OpenCode's for one of its accounts (`signin`, else its
 /// default) in the standalone.
 pub async fn list(daemon: &Daemon, provider: Option<Provider>, signin: Option<&str>) -> Result<Value, String> {

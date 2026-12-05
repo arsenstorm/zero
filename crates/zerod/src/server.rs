@@ -778,8 +778,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "browseFolders" => crate::projects::folders(&crate::projects::user_home(), request.cwd.as_deref()),
         "removeProjectFolder" => crate::projects::remove(zerod.daemon.home(), request.cwd.as_deref().unwrap_or("")).map(|p| json!(p)),
         "agentModels" => {
-            let signin = request.signin.as_ref().and_then(|s| s.as_str().or(s["id"].as_str()));
-            crate::agent_models::list(&zerod.daemon, request.provider, signin).await
+            crate::agent_models::list(&zerod.daemon, request.provider, crate::agent_models::signin_of(request.signin.as_ref())).await
         }
         "browserCall"
         | "browsers"
