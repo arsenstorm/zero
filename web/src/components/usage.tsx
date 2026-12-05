@@ -214,7 +214,7 @@ function noWindows(usage: Usage | undefined, now: number) {
   }
   return usage && limited(usage, now)
     ? "At its limit. Its CLI hasn't said how much of each window it has used."
-    : "No usage figures yet. A Claude Code token's usage comes from its tasks as they run, so it shows once one has.";
+    : "No usage figures yet. They show once a task has run on it.";
 }
 
 export function UsageTiles({
