@@ -32,8 +32,8 @@ export const keyProblem = (typed: string) => {
   }
   return starts(typed, "ZB")
     ? // The account's other secret, in the same shape (apps/account newCode): said as what it is, with the way on.
-      "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Emergency Kit. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
-    : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Emergency Kit has it.";
+      "That is your backup code (ZB-). It signs you in to your account if you lose your passkeys, and never joins a machine. Your Secret Key starts with Z1- and is in your Zero Secret Key file. Lost it? Ask on a machine already in; then, on your account page there, choose New Secret Key."
+    : "That isn't a Secret Key: Z1- and then 26 letters and digits, as your Zero Secret Key file has it.";
 };
 const starts = (typed: string, mark: string) =>
   typed.toUpperCase().replace(/[\s-]/gu, "").startsWith(mark);
@@ -68,7 +68,7 @@ async function mock<T>(
 
 /** The machine's words for a key it didn't take (the close after message 3). */
 export const KEY_REFUSED =
-  "The machine didn't take that Secret Key: check it against your Emergency Kit";
+  "The machine didn't take that Secret Key: check it against your Zero Secret Key file";
 
 /** Joined with the Secret Key the signed-in passkey keeps for the machine (design-passkey-join.md, step 2). Not
  *  opened: no proof is sent. Refused by the machine: its blob is dropped, never tried again (zerod counts failed
@@ -89,7 +89,7 @@ export async function joinKept(
     if (e instanceof Error && e.message === KEY_REFUSED) {
       await dropKeys(machine.signing, true);
       throw new Error(
-        "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit",
+        "The machine didn't take the Secret Key your passkey kept. Type the one in your Zero Secret Key file",
         { cause: e }
       );
     }

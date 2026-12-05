@@ -1039,7 +1039,7 @@ function useKept(kit: string, file: string, value: string) {
 }
 
 // The Secret Key, once: made here, never sent. A browser joins the account's machines with it. Copy gives the key
-// itself and is the main action; the Emergency Kit (a text file with the key) is a second way to keep it.
+// itself and is the main action; its file ("Zero Secret Key.txt", with the key) is a second way to keep it.
 function ShowKey({
   secretKey,
   email,
@@ -1050,7 +1050,7 @@ function ShowKey({
   done: () => void;
 }) {
   const kit = [
-    "Zero Emergency Kit",
+    "Zero Secret Key",
     "",
     `Account: ${email}`,
     `Console: ${location.origin}`,
@@ -1060,7 +1060,7 @@ function ShowKey({
     "Zero keeps no copy of the Secret Key and can't show it again. Keep this page where only you can reach it.",
     "This is not your backup code (ZB-...): that one only signs you in to your account.",
   ].join("\n");
-  const k = useKept(kit, "Zero Emergency Kit.txt", secretKey);
+  const k = useKept(kit, "Zero Secret Key.txt", secretKey);
   return (
     <div className="flex max-w-lg flex-col gap-4">
       <div className="flex flex-col gap-1.5">
@@ -1096,7 +1096,7 @@ function ShowKey({
           title="A text file with this key, your e-mail and this page's address"
           type="button"
         >
-          Save Emergency Kit
+          Save as file
         </button>
         <button className={ghost} onClick={k.print} type="button">
           Print

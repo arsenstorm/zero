@@ -241,7 +241,7 @@ test("this Mac attaches after sign-in: the first makes the Secret Key, shown onc
   ).toBeDisabled();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    account().getByRole("button", { name: "Save Emergency Kit" }).click(),
+    account().getByRole("button", { name: "Save as file" }).click(),
   ]);
   const kit = await (await download.createReadStream())
     .toArray()

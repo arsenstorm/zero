@@ -98,7 +98,7 @@ test("the first browser pairs by the link, signs up, adds the Mac and makes the 
   secretKey = must(await shown.textContent(), "The Secret Key shown");
   await Promise.all([
     member.waitForEvent("download"),
-    account(member).getByRole("button", { name: "Save Emergency Kit" }).click(),
+    account(member).getByRole("button", { name: "Save as file" }).click(),
   ]);
   await account(member).getByRole("button", { name: "I kept it" }).click();
 });

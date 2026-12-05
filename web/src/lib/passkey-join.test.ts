@@ -299,7 +299,7 @@ test("a passkey sign-in joins every machine it keeps a key for; the last one joi
   );
   expect(refused).toEqual({
     machine: listed[1],
-    said: "The machine didn't take the Secret Key your passkey kept. Type the one in your Emergency Kit",
+    said: "The machine didn't take the Secret Key your passkey kept. Type the one in your Zero Secret Key file",
   });
   status("connecting");
   Reflect.deleteProperty(globalThis, "localStorage");
