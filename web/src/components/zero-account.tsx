@@ -29,6 +29,7 @@ import {
   linkWords,
   type Machine,
   machines,
+  needsName,
   newBackupCode,
   noMachine,
   notAllowed,
@@ -1583,6 +1584,16 @@ function SignedIn({
       keeps: here?.secretKey,
       pairedWith,
     });
+  // A Mac attached before names were kept: its name sent once, silently, so every browser's rows name it. Only a label:
+  // any error leaves it.
+  const named = useRef<boolean>(false);
+  useEffect(() => {
+    if (named.current || !ready || !needsName(thisMac, here?.name)) {
+      return;
+    }
+    named.current = true;
+    attachThisMac(email).then(load, () => undefined);
+  }, [ready, thisMac, here?.name, email, load]);
   const attach = useCallback(
     function attachIt() {
       setActing("attach");

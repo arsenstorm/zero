@@ -218,3 +218,11 @@ test("keeping a Secret Key hands the Mac its 26 symbols beside the pair they ope
     op: "accountSecretKey",
   });
 });
+
+test("a Mac listed with no name is named once its Mac has one; a named row or no name is left", async () => {
+  const { needsName } = await import("./account");
+  expect(needsName({}, "Studio")).toBe(true);
+  expect(needsName({ name: "Studio" }, "Studio")).toBe(false);
+  expect(needsName({}, null)).toBe(false);
+  expect(needsName(undefined, "Studio")).toBe(false);
+});

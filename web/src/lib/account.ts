@@ -708,3 +708,10 @@ export const linkWords = (message: string) =>
 /** Whether an error line is the link's drop (zerod's words or linkWords'): it goes once the link is back. */
 export const droppedLink = (message: string) =>
   message === DROPPED_WORDS || DROPPED.test(message);
+
+/** Whether this Mac's row in the account needs its name sent again: listed with none, and the Mac has one (Macs
+ *  attached before names were kept). Done once, silently: the account server updates the row of a Mac already in it. */
+export const needsName = (
+  row: { name?: string } | undefined,
+  name: string | null | undefined
+) => !!row && !row.name && !!name;
