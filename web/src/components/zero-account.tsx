@@ -1569,7 +1569,7 @@ function SignedIn({
       const work = (hold: Hold) =>
         (async () => {
           made.current ??= {
-            ...(await attachThisMac(email, hold)),
+            ...(await attachThisMac(email, hold, here?.email)),
             key: makeSecretKey(),
           };
           // The first machine makes the Secret Key: the Mac keeps its public half, so the key the user saves admits.
@@ -1612,7 +1612,7 @@ function SignedIn({
         }
       );
     },
-    [whenAllowed, email, keysCount, newKey, load, setAsking]
+    [whenAllowed, email, here?.email, keysCount, newKey, load, setAsking]
   );
   const renew = useCallback(() => {
     renewing.made ??= makeSecretKey();
@@ -1624,7 +1624,8 @@ function SignedIn({
     // Kept by the Mac, then the passkey's old keys for it dropped and the new one kept with this passkey.
     whenAllowed(
       async (hold) => {
-        await keepSecretKey(symbols, signing, email, hold);
+        // It replaces the machine's key: zerod holds it for the Allow, said as it is sent.
+        await keepSecretKey(symbols, signing, email, hold, true);
         // Kept by the machine: from here it must be shown, even if this page is drawn again meanwhile.
         renewing.made = null;
         renewing.unshown = key;

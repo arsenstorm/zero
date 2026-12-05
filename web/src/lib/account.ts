@@ -194,17 +194,23 @@ export const allowFrom = (ask: string) => () =>
   );
 
 // A call that zerod may hold for the user's Allow (5 minutes), through the relay: given on its own machine, or in a
-// browser paired with it before the call. The Allow is an inbox ask (approve, on this machine) zerod sends before it
-// waits, to this connection too: one new after the call went out is the sign it waits.
+// browser paired with it before the call. `holds`: the caller knows zerod holds it (account.rs: a key that replaces
+// one, a Mac kept in another account), so the line shows as it is sent, never hanging on the ask reaching this page.
+// The Allow is an inbox ask (approve, on this machine) zerod sends before it waits, to this connection too: one new
+// after the call went out is the sign it waits, and brings Allow where this browser may give it.
 // ponytail: an Allow another browser opened at the same moment would show the line here too; a call id on the ask if
 // that ever matters.
 async function mac<T>(
   op: string,
   fields: Record<string, unknown>,
   hold?: Hold,
-  cancellable = true
+  cancellable = true,
+  holds = false
 ): Promise<T> {
   const before = new Set(zero.state.asks.map((a) => a.id));
+  if (holds && zero.state.relayed) {
+    hold?.waiting(cancellable);
+  }
   const opened = () =>
     zero.state.asks.find(
       (a) =>
@@ -356,7 +362,8 @@ export async function removePasskey(passkey: Passkey) {
  *  made then, for this Mac's network (its signing key). */
 export async function attachThisMac(
   email: string,
-  hold?: Hold
+  hold?: Hold,
+  kept?: string | null
 ): Promise<{ first: boolean; network: string }> {
   const { challenge } = await api<{ challenge: string }>(
     `/zero/challenge?${new URLSearchParams({ path: "/zero/devices/attach" })}`
@@ -364,7 +371,9 @@ export async function attachThisMac(
   const statement = await mac<Machine & { signature: string }>(
     "accountStatement",
     { origin: location.origin, email: address(email), challenge },
-    hold
+    hold,
+    true,
+    !!kept && kept !== address(email)
   );
   const { first } = await api<{ first: boolean }>("/zero/devices/attach", {
     body: { ...statement, challenge },
@@ -378,13 +387,15 @@ export async function keepSecretKey(
   symbols: string,
   network: string,
   email: string,
-  hold?: Hold
+  hold?: Hold,
+  replaces = false
 ) {
   await mac(
     "accountSecretKey",
     { ...(await endorsement(symbols, network)), email },
     hold,
-    false
+    false,
+    replaces
   );
 }
 
