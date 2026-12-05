@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import {
-  browsersEvery,
   defaultBrowser,
   extensions,
   firstOf,
@@ -74,13 +73,4 @@ test("a blocked site as typed becomes its host, as zerod matches it; what is no 
   expect(siteOf("intranet:8443/admin")).toBe("intranet:8443");
   expect(siteOf("not a site")).toBeNull();
   expect(siteOf("")).toBeNull();
-});
-
-test("browsers are read by the clock only until zerod has said once that they changed", () => {
-  expect(browsersEvery(undefined)).toBe(15_000);
-  expect(browsersEvery(1)).toBeNull();
-  expect(browsersEvery(7)).toBeNull();
-  // hello names the event: no clock from the start.
-  expect(browsersEvery(undefined, ["browsers", "summary"])).toBeNull();
-  expect(browsersEvery(undefined, ["summary"])).toBe(15_000);
 });

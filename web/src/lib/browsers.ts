@@ -63,11 +63,3 @@ export function siteOf(typed: string): string | null {
     .split(PATH_END);
   return HOST_PORT.test(site) ? site : null;
 }
-
-// How often a list of browsers is read by the clock. zerod says when they change (the `browsers` event, c2a09bef): once
-// hello names it, or one came, never. Until then this may be a zerod from before the event, so the list is still read,
-// seldom.
-export const browsersEvery = (
-  seen: number | undefined,
-  said?: readonly string[]
-) => (seen || said?.includes("browsers") ? null : 15_000);
