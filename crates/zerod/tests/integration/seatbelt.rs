@@ -178,6 +178,44 @@ fn an_agent_writes_only_where_its_work_is() {
     }
 }
 
+/// `command` as an Auto task's on `own`, its Claude folder (the user's own ~/.claude, or an account's).
+fn runs_on(world: &World, own: &Path, command: &str) -> bool {
+    let argv = wrapped(&world.file, &(own.to_path_buf(), true), &["/bin/sh", "-c", command]);
+    let mut started = Command::new(&argv[0]);
+    started.args(&argv[1..]).current_dir(&world.repo).env("HOME", &world.home).env("CLAUDE_CONFIG_DIR", own);
+    started.status().unwrap().success()
+}
+
+/// ~/.claude.json holds the MCP servers (their commands) the user's own Claude sessions start outside every profile: a
+/// task on an account (which has a .claude.json of its own, in its folder) writes none of it; one on the user's own
+/// ~/.claude writes it, as its Claude Code does. No Auto task writes the user's CLAUDE.md or agents (an agent names MCP
+/// servers to start), through an account folder's link to them or not.
+#[test]
+fn only_a_task_on_the_user_s_claude_writes_its_claude_json() {
+    let w = world("claude-json");
+    write(&w.home.join(".claude.json"), "{}");
+    write(&w.home.join(".claude/CLAUDE.md"), "the user's");
+    std::fs::create_dir_all(w.home.join(".claude/agents")).unwrap();
+    for name in ["CLAUDE.md", "agents"] {
+        std::os::unix::fs::symlink(w.home.join(".claude").join(name), w.own.join(name)).unwrap();
+    }
+    let user = w.home.join(".claude");
+    let h = |rest: &str| w.home.join(rest).display().to_string();
+    let json = [h(".claude.json"), h(".claude.json.tmp.123.456"), h(".claude.json.backup")];
+    for path in &json {
+        let command = format!("echo '{{}}' > '{path}'");
+        assert!(!runs_on(&w, &w.own, &command), "a task on an account wrote {path}");
+        assert!(runs_on(&w, &user, &command), "a task on the user's own ~/.claude couldn't write {path}");
+    }
+    assert!(runs_on(&w, &w.own, &format!("echo '{{}}' > '{}'", w.own.join(".claude.json").display())), "its own .claude.json");
+    let instructions = [h(".claude/CLAUDE.md"), h(".claude/agents/later.md"), w.own.join("CLAUDE.md").display().to_string()];
+    for path in instructions.iter().chain([&w.own.join("agents/later.md").display().to_string()]) {
+        for own in [&w.own, &user] {
+            assert!(!runs_on(&w, own, &format!("echo x > '{path}'")), "a task on {} wrote {path}", own.display());
+        }
+    }
+}
+
 /// A task started in the user's HOME, or above it, still writes nothing that runs later outside the profile, nor the
 /// user's keys and git config, nor Zero's folders.
 #[test]

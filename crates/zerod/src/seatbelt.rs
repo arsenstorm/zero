@@ -89,22 +89,27 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 (allow file-write* file-link
   (subpath "/dev") (subpath "/private/tmp") (subpath "/private/var/folders")
   (subpath (param "CWD")) (subpath (param "GIT")) (subpath (param "OWN"))
-  (subpath {claude}) (literal {claude_json}) (regex #"^{claude_json_more}\.[^/]*$")
+  (subpath {claude})
   (subpath {cargo_registry}) (subpath {cargo_git}) (regex #"^{home_re}/\.cargo/\.(package|global)-cache")
   (subpath {bun_cache}) (subpath {npm}) (subpath {cache}) (subpath {caches})
   (subpath {bundle}) (subpath {gradle_caches}) (subpath {m2_repository}) (subpath {derived_data}))
+; ~/.claude.json holds the MCP servers (their commands) the user's own Claude sessions start: written only by a task on
+; the user's own ~/.claude, whose Claude Code keeps its state there. An account has one of its own, in its folder.
+(if (equal? (param "OWN") {claude_real})
+  (allow file-write* file-link (literal {claude_json}) (regex #"^{claude_json_more}\.[^/]*$")))
 ; Never Zero's folders, whatever the task's folder or its git folder are.
 (deny file-write* file-link file-clone (literal {exe}) (subpath {bin}) (subpath {web}) (subpath {launch})
   (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}) (subpath {uploads}))
 (allow file-write* file-link file-clone (subpath (param "OWN")))
 ; What runs later outside the profile, or holds the user's keys and git config, even for a task started in HOME or above
 ; it: shell start-up files, ~/.local/bin, LaunchAgents, ~/.ssh, git's config, and what the user's own Claude sessions run
-; (its settings' hooks, plugins, skills), whatever folder links to it, and through no hard link or clone.
+; or follow (its settings' hooks, plugins, skills, commands, agents, CLAUDE.md), whatever folder links to it, and through
+; no hard link or clone.
 (deny file-write* file-link file-clone
   (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills})
-  (subpath {claude_commands}))
+  (subpath {claude_commands}) (literal {claude_md}) (subpath {claude_agents}))
 ; The repository the task started in (START): what git runs from it at the user's next command there, a shell prompt's
 ; git status included (its config, its hooks, wherever its config keeps them), what points git to another config (a
 ; commondir, its worktree's own folder), and the .git itself, which a folder of the task's own would replace. Its
@@ -154,6 +159,11 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
             claude_plugins = at(".claude/plugins"),
             claude_skills = at(".claude/skills"),
             claude_commands = at(".claude/commands"),
+            // Its instructions, and its agents, which name MCP servers to start.
+            claude_md = at(".claude/CLAUDE.md"),
+            claude_agents = at(".claude/agents"),
+            // As START gives OWN: the real path, through a ~/.claude that links elsewhere.
+            claude_real = quoted(&resolved(&places.home.join(".claude"))),
             opencode_later = opencode_folders(&places.home, &OPENCODE_LOADS)
                 .iter()
                 .chain(&[places.home.join(".opencode").to_string_lossy().into_owned(), resolved(&places.home.join(".opencode"))])
