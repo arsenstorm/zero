@@ -200,6 +200,20 @@ export function ModelSelector({
     [currentKey, onAdvisor, onModel]
   );
   const advising = advisorOf(current, advisor);
+  // With more than one account for this agent, the one it runs as is named on the chip: a switch never goes unseen.
+  const runsAs = useZero((s) => {
+    if (!account) {
+      return null;
+    }
+    const mine =
+      s.accounts?.signins.filter(
+        (a) => a.cli === current.provider && !a.pending
+      ) ?? [];
+    const id = account.signin ?? s.accounts?.defaults[current.provider];
+    return mine.length > 1
+      ? (mine.find((a) => a.id === id)?.label ?? null)
+      : null;
+  });
 
   const trigger = {
     "aria-label": pending ? "Model, from the next turn" : "Model",
@@ -224,6 +238,14 @@ export function ModelSelector({
           {chip(current) + chipTail(advising, effort)}
         </span>
       )}
+      {runsAs ? (
+        <span
+          className="text-muted max-w-[24ch] truncate max-md:hidden"
+          title={runsAs}
+        >
+          · {runsAs}
+        </span>
+      ) : null}
       {/* Kept for the next turn: the Mac's clock after the words. */}
       {pending ? (
         <Icon className="text-muted size-[11px]!" name="clock" />
