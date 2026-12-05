@@ -57,9 +57,27 @@ fn an_opencode_keys_variable_is_a_providers_key_name_and_nothing_else() {
         assert!(store.save(named(good)).is_ok(), "{good}");
     }
     let bad = [
-        "NODE_OPTIONS", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "PATH", "HOME", "SHELL", "DYLD_INSERT_LIBRARIES", "LD_PRELOAD",
-        "DYLD_API_KEY", "LD_TOKEN", "HTTPS_PROXY", "PROXY_API_KEY", "MY_PROXY_TOKEN", "opencode_api_key", "A KEY", "X=1_KEY", "_KEY",
-        "KEY", "", "1_API_KEY", "BASH_ENV",
+        "NODE_OPTIONS",
+        "ANTHROPIC_BASE_URL",
+        "OPENAI_BASE_URL",
+        "PATH",
+        "HOME",
+        "SHELL",
+        "DYLD_INSERT_LIBRARIES",
+        "LD_PRELOAD",
+        "DYLD_API_KEY",
+        "LD_TOKEN",
+        "HTTPS_PROXY",
+        "PROXY_API_KEY",
+        "MY_PROXY_TOKEN",
+        "opencode_api_key",
+        "A KEY",
+        "X=1_KEY",
+        "_KEY",
+        "KEY",
+        "",
+        "1_API_KEY",
+        "BASH_ENV",
     ];
     for bad in bad {
         let answer = store.save(named(bad));

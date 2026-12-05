@@ -184,7 +184,8 @@ pub type Activity = std::collections::BTreeMap<String, std::collections::BTreeMa
 /// name that changes what the process runs or where it sends (the loader's, a proxy; NODE_OPTIONS, a base URL, PATH,
 /// HOME and SHELL end in none of the three). Typed in a browser, through the relay too.
 fn key_variable(name: &str) -> Result<(), String> {
-    let plain = name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+    let plain = name.starts_with(|c: char| c.is_ascii_uppercase())
+        && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
     let key = ["_API_KEY", "_TOKEN", "_KEY"].iter().any(|end| name.ends_with(end));
     let loader = name.starts_with("DYLD_") || name.starts_with("LD_") || name.contains("PROXY");
     if plain && key && !loader {
