@@ -871,7 +871,7 @@ async fn a_browser_moves_a_task_to_another_account() {
     let (port, daemon, _) = served("web-account").await;
     daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
     let account = |cli: &str, label: &str| {
-        let signin = serde_json::from_value(json!({"cli": cli, "kind": "apiKey", "label": label, "variable": "X"})).unwrap();
+        let signin = serde_json::from_value(json!({"cli": cli, "kind": "apiKey", "label": label, "variable": "X_API_KEY"})).unwrap();
         daemon.signins.save(signin).unwrap().id
     };
     let (first, opencode) = (account("claude", "First"), account("opencode", "Other"));

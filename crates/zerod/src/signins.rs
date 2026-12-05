@@ -180,6 +180,19 @@ fn copy_plain(file: &Path, into: &Path, rest: &Path) -> std::io::Result<()> {
 /// An account's turns by hour, by its id.
 pub type Activity = std::collections::BTreeMap<String, std::collections::BTreeMap<i64, u32>>;
 
+/// Whether `name` is a provider's key variable, as OpenCode reads one: it is set in the agent's process, so never a
+/// name that changes what the process runs or where it sends (the loader's, a proxy; NODE_OPTIONS, a base URL, PATH,
+/// HOME and SHELL end in none of the three). Typed in a browser, through the relay too.
+fn key_variable(name: &str) -> Result<(), String> {
+    let plain = name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+    let key = ["_API_KEY", "_TOKEN", "_KEY"].iter().any(|end| name.ends_with(end));
+    let loader = name.starts_with("DYLD_") || name.starts_with("LD_") || name.contains("PROXY");
+    if plain && key && !loader {
+        return Ok(());
+    }
+    Err(format!("{name:?} isn't a provider's key variable: one like OPENCODE_API_KEY, ending _API_KEY, _TOKEN or _KEY"))
+}
+
 impl SignIns {
     pub fn open(home: &Path) -> SignIns {
         let file = home.join("signins.json");
@@ -410,6 +423,9 @@ impl SignIns {
         signin.label = signin.label.trim().to_string();
         if signin.label.is_empty() {
             return Err("A sign-in needs a name".into());
+        }
+        if let (Provider::Opencode, Some(variable)) = (signin.cli, &signin.variable) {
+            key_variable(variable)?
         }
         let mut kept = self.kept.lock().unwrap();
         if signin.id.is_empty() {
@@ -654,6 +670,7 @@ impl SignIns {
             (Provider::Claude, Kind::ApiKey) => vec![("ANTHROPIC_API_KEY".into(), value()?)],
             (Provider::Opencode, Kind::ApiKey) => {
                 let variable = signin.variable.clone().ok_or_else(|| format!("{} doesn't say which provider it's for", signin.label))?;
+                key_variable(&variable)?;
                 vec![(variable, value()?)]
             }
             (Provider::Codex, _) => vec![("CODEX_HOME".into(), self.folder(Provider::Codex, &signin.id)?.to_string_lossy().into())],

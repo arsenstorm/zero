@@ -44,6 +44,38 @@ fn a_sign_in_id_never_reaches_outside_its_folders() {
     store.save(uuid).unwrap();
 }
 
+/// An OpenCode key's variable is set in the agent's process: only a provider's key name is taken (uppercase, ending
+/// _API_KEY, _TOKEN or _KEY), never one that changes what the process runs or where it sends (NODE_OPTIONS, a base
+/// URL, a proxy, the loader's, PATH, HOME, SHELL). Refused as it is saved, on every path, and as a task starts with
+/// one kept from before.
+#[test]
+fn an_opencode_keys_variable_is_a_providers_key_name_and_nothing_else() {
+    let home = temp_dir("signins-variable");
+    let store = SignIns::open(&home);
+    let named = |variable: &str| SignIn { variable: Some(variable.into()), ..signin(Provider::Opencode, Kind::ApiKey, "Key") };
+    for good in ["OPENCODE_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "GROQ2_API_KEY"] {
+        assert!(store.save(named(good)).is_ok(), "{good}");
+    }
+    let bad = [
+        "NODE_OPTIONS", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "PATH", "HOME", "SHELL", "DYLD_INSERT_LIBRARIES", "LD_PRELOAD",
+        "DYLD_API_KEY", "LD_TOKEN", "HTTPS_PROXY", "PROXY_API_KEY", "MY_PROXY_TOKEN", "opencode_api_key", "A KEY", "X=1_KEY", "_KEY",
+        "KEY", "", "1_API_KEY", "BASH_ENV",
+    ];
+    for bad in bad {
+        let answer = store.save(named(bad));
+        assert!(answer.as_ref().is_err_and(|e| e.contains("provider's key")), "{bad}: {answer:?}");
+    }
+    assert_eq!(store.list().len(), 6, "nothing refused was kept");
+    // One kept from before this check, in the file: no task starts with it.
+    let file = home.join("signins.json");
+    let kept = std::fs::read_to_string(&file).unwrap().replacen("OPENCODE_API_KEY", "NODE_OPTIONS", 1);
+    std::fs::write(&file, kept).unwrap();
+    let again = SignIns::open(&home);
+    let old = again.list().into_iter().find(|s| s.variable.as_deref() == Some("NODE_OPTIONS")).expect("read as it was kept");
+    let answer = again.environment(&old);
+    assert!(answer.as_ref().is_err_and(|e| e.contains("provider's key")), "{answer:?}");
+}
+
 #[test]
 fn sign_ins_are_kept_without_their_values_and_each_cli_has_a_default() {
     let home = temp_dir("signins-store");
