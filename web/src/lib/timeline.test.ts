@@ -475,16 +475,12 @@ test("Continue with … is offered only for another agent this machine can start
   const { startable } = await import("./agents");
   const { providerName } = await import("./models");
   const account = (cli: string) => ({ id: cli, cli, name: cli }) as never;
-  const models = [{ id: "m" }];
-  const one = startable({
-    accounts: { signins: [account("claude")] },
-    models: { claude: models },
-  });
+  const found = { claude: true, codex: true };
+  const one = startable({ accounts: { signins: [account("claude")], found } });
   // Codex signed in and found is startable, so it is offered to continue a task.
   expect(
     startable({
-      accounts: { signins: [account("claude"), account("codex")] },
-      models: { claude: models, codex: models },
+      accounts: { signins: [account("claude"), account("codex")], found },
     })
   ).toEqual(["claude", "codex"]);
   // carryOns itself, given two startable agents.
