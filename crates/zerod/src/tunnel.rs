@@ -652,7 +652,6 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
     let (opens, mut opened) = mpsc::channel(QUEUE);
     let lost = crate::mesh::transport::Lost::default();
     tokio::spawn(crate::mesh::transport::relay(from_relay, to_relay, opens, lost.clone()));
-    let mut pace = Pace::new();
     let mut ping = tokio::time::interval(Duration::from_secs(20));
     // By the wall clock: tokio's stops while the Mac sleeps, and a socket dead after it would look heard from.
     let (mut heard, mut up, mut ponged, mut limited) = (std::time::SystemTime::now(), None, false, None);
@@ -686,10 +685,6 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
             }
             Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false))),
             Some(said) = from_conns.recv() => {
-                let wait = pace.next();
-                if !wait.is_zero() {
-                    tokio::time::sleep(wait).await
-                }
                 if send.send(Message::Text(said)).is_err() {
                     return ended("The relay closed the connection", up, limited);
                 }
@@ -705,29 +700,6 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                 let _ = send.send(Message::Ping);
             }
         }
-    }
-}
-
-/// Frames under the relay's rate (apps/relay: 1000 at once, then 100 a second, both ways for a Mac): half the burst
-/// and 60 a second, as the devices' Tunnel.Pace, the rest left for theirs.
-struct Pace {
-    allowance: f64,
-    at: tokio::time::Instant,
-}
-
-impl Pace {
-    const BURST: f64 = 500.0;
-    const RATE: f64 = 60.0;
-
-    fn new() -> Pace {
-        Pace { allowance: Self::BURST, at: tokio::time::Instant::now() }
-    }
-
-    fn next(&mut self) -> Duration {
-        let now = tokio::time::Instant::now();
-        self.allowance = (self.allowance + now.duration_since(self.at).as_secs_f64() * Self::RATE).min(Self::BURST) - 1.0;
-        self.at = now;
-        if self.allowance >= 0.0 { Duration::ZERO } else { Duration::from_secs_f64(-self.allowance / Self::RATE) }
     }
 }
 
@@ -774,12 +746,7 @@ pub async fn relay_frames(relay: &str, mac: &str) -> Result<Frames, String> {
     let (frames_out, mut outgoing) = mpsc::channel::<Vec<u8>>(QUEUE);
     let (arrived, frames) = mpsc::channel(QUEUE);
     tokio::spawn(async move {
-        let mut pace = Pace::new();
         while let Some(frame) = outgoing.recv().await {
-            let wait = pace.next();
-            if !wait.is_zero() {
-                tokio::time::sleep(wait).await
-            }
             if send.send(Message::Binary(frame)).is_err() {
                 break;
             }
