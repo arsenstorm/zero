@@ -503,7 +503,7 @@ function TaskPage() {
               )}
             </Skeleton>
             {conversation?.issues?.length ? (
-              <IssueStrip issues={conversation.issues} key={id} />
+              <IssueStrip issues={conversation.issues} key={id} lead={id} />
             ) : null}
           </div>
         ) : (

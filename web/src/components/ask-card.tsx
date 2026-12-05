@@ -460,12 +460,15 @@ export function One({
   said,
   docked,
   pager,
+  digits = true,
 }: {
   ask: Ask;
   task?: string;
   said?: string;
   docked?: boolean;
   pager?: ReactNode;
+  // False where another card has the number keys (an issue's worker's ask, under the dock's).
+  digits?: boolean;
 }) {
   const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
@@ -486,7 +489,7 @@ export function One({
 
   // A run is picked where its options are, under its whole command: a number key would approve one scrolled away. Its
   // rows draw no digit then (C-14).
-  const keyed = ask.kind !== "run";
+  const keyed = digits && ask.kind !== "run";
   useNumberKeys(keyed ? ask.options.length : 0, pick);
 
   const title = useCarriedHeading(ask);

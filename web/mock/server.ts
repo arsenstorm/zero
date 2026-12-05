@@ -1149,7 +1149,12 @@ Object.assign(
   session("s-w-beta", "Beta daemon", "idle", [
     user("wb1", "Build zerod's device ops.", minutes(229)),
   ]),
-  { parent: "s-lead" }
+  // On the lead's WEB-14: its ask and its PR show on that issue (IssueStrip).
+  {
+    parent: "s-lead",
+    ticket: "WEB-14",
+    attributes: { PR: "https://github.com/you/zero/pull/415" },
+  }
 );
 Object.assign(
   session("s-w-linux", "Linux track", "idle", [
@@ -3190,7 +3195,7 @@ const mcpChanged = () => everyone({ event: "mcp" });
 const integrations: Integrations = {
   github: "you",
   linear: null,
-  linearTeams: [],
+  linearTeams: {},
   slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }],
 };
 
@@ -4498,10 +4503,12 @@ export const ops: Record<
   }),
   finishLinear: () => {
     integrations.linear = "Acme";
+    integrations.linearTeams = { WEB: "acme" };
     return null;
   },
   disconnectLinear: () => {
     integrations.linear = null;
+    integrations.linearTeams = {};
     return integrations;
   },
   // A pasted user token: "xoxp-good" connects a second workspace, anything else is refused as Slack refuses it.

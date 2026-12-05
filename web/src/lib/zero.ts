@@ -275,6 +275,9 @@ export type Summary = {
   title?: string | null;
   parent?: string | null;
   workspace?: string | null;
+  // Its ticket and what its agent says of it (`zero attr`): a lead's issue strip finds a worker and its PR by them.
+  ticket?: string | null;
+  attributes?: Record<string, string>;
 } & Mirrored;
 
 export type AskState =
@@ -293,6 +296,8 @@ export interface Ask {
     label?: string;
     session?: string | null;
     ref?: string | null;
+    // Asked about a ticket (`zero ask --ticket`): a lead's issue strip shows it on that issue.
+    ticket?: string | null;
   };
   answer?: string | null;
   // When the user answered it (ISO 8601, to the second), on an answered one.
