@@ -2145,6 +2145,27 @@ pub(crate) mod isolated {
         panic!("never connected to the relay")
     }
 
+    /// A browser elsewhere stays linked while the page on this machine pairs (the user at the Mac, giving
+    /// an Allow): its quiet link isn't dropped, and a call after is answered on it (report-journey.md, D).
+    #[tokio::test(start_paused = true)]
+    async fn a_browser_through_the_relay_keeps_its_link_while_the_page_here_pairs() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = served_with("web-relay-stays", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let offered = zerod::tunnel::op(&zerod, "pairCode", json!({"level": "work", "kind": "browser"})).await.unwrap();
+        let code = zerod::tunnel::Invite::parse(offered["link"].as_str().unwrap()).unwrap().code;
+        let hello = json!({"name": "Elsewhere", "kind": "browser", "code": code});
+        let mut elsewhere = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello).await.unwrap();
+        elsewhere.call(json!({"op": "list"})).await.expect("linked");
+        let _local = paired(port).await;
+        elsewhere.quiet = Duration::from_secs(10 * 60);
+        let started = tokio::time::Instant::now();
+        while let Ok(line) = tokio::time::timeout_at(started + Duration::from_secs(3 * 60), elsewhere.line()).await {
+            assert!(line.is_some(), "the Mac closed the link {:?} after the page here paired", started.elapsed());
+        }
+        elsewhere.call(json!({"op": "list"})).await.expect("answered after three quiet minutes");
+    }
+
     /// Adding a device is done in the standalone's page on its own machine (the loopback bridge), until joining by
     /// approval lands: a browser elsewhere neither makes a pair link nor removes another device, only itself. Every
     /// device hears one added or removed: its name, kind and when.

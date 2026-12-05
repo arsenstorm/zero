@@ -570,3 +570,22 @@ async fn a_browser_over_the_relay_lists_the_standalone_s_devices_and_removes_onl
     assert!(!zerod.integrations.devices.list().iter().any(|d| d.key == mine), "removed");
     assert_eq!(first.call(json!({"op": "list"})).await, Err("closed".into()));
 }
+
+/// A browser left open says nothing for minutes (the console in a background tab, the user at the Mac giving an
+/// Allow): its link through the relay stays, and a call after the quiet is answered on it (report-journey.md, D).
+#[tokio::test(start_paused = true)]
+async fn a_quiet_browser_over_the_relay_keeps_its_link() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-quiet", &relay).await;
+    let invite = browser_code(&socket).await;
+    let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    browser.call(json!({"op": "list"})).await.expect("served");
+    // Events may come meanwhile (the board's): read as they come, so the call after still opens its answer.
+    browser.quiet = Duration::from_secs(10 * 60);
+    let started = tokio::time::Instant::now();
+    let quiet_until = started + Duration::from_secs(5 * 60);
+    while let Ok(line) = tokio::time::timeout_at(quiet_until, browser.line()).await {
+        assert!(line.is_some(), "the Mac closed a quiet browser's link after {:?}", started.elapsed());
+    }
+    browser.call(json!({"op": "list"})).await.expect("answered after five quiet minutes");
+}
