@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   type ChangeEvent,
   type FormEvent,
@@ -107,6 +108,8 @@ export function DevicesSettings() {
   const relayed = fenced(through);
   const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
+  // A device removed that could know this Mac's Secret Key (it joined with it): said, with the way to keep it out.
+  const [knew, setKnew] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Device | null>(null);
   const [renaming, setRenaming] = useState<Device | null>(null);
@@ -154,12 +157,11 @@ export function DevicesSettings() {
     if (!removing) {
       return;
     }
-    zero
-      .removeDevice(removing.key)
-      .catch(
-        (e) =>
-          removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`)
-      );
+    zero.removeDevice(removing.key).then(
+      (knewKey) => knewKey && setKnew(removing.name),
+      (e) =>
+        removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`)
+    );
     // Its row and its ⋯ go, and focus with them: on to Add device.
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>("#in-this-network button")?.focus()
@@ -216,6 +218,7 @@ export function DevicesSettings() {
     deviceRows(devices, !relayed, relayed ? [] : pairings, undefined, through);
   return (
     <Frame error={error} title="Devices">
+      {knew ? <KnewKey name={knew} /> : null}
       <Lately />
       <Skeleton
         data={listed ?? (error ? [] : null)}
@@ -1103,3 +1106,21 @@ function Lately() {
 
 const said = (n: DeviceNotice) =>
   `${n.name} was ${n.change === "added" ? "added" : "removed"}`;
+
+// After removing a device that joined with the Secret Key: it can join again with it, so a new key keeps it out.
+function KnewKey({ name }: { name: string }) {
+  return (
+    <p
+      className="bg-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-[13px] text-pretty"
+      role="status"
+    >
+      <span className="min-w-0 flex-1">
+        {name} could know your Secret Key, so it can join again with it. Set a
+        new Secret Key to keep it out.
+      </span>
+      <Link className={control} to="/settings/account">
+        New Secret Key
+      </Link>
+    </p>
+  );
+}

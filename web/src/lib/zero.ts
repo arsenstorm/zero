@@ -3310,7 +3310,11 @@ class Zero {
     this.set({
       devices: ((await this.call("devices")) as Device[] | undefined) ?? [],
     });
-  removeDevice = (key: string) => this.call("removeDevice", { key });
+  // zerod answers whether the removed device could know this Mac's Secret Key (it joined with it): then it can join
+  // again with it, and the page says to set a new one. An older zerod answers null: none said.
+  removeDevice = async (key: string) =>
+    ((await this.call("removeDevice", { key })) as { knewKey?: boolean } | null)
+      ?.knewKey === true;
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
   renameDevice = (key: string, name: string) =>
     this.call("renameDevice", { key, name });

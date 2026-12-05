@@ -591,6 +591,22 @@ test("a device's removal and a pad's purge show at once; refused, they come back
   expect(zero.state.devices?.map((d) => d.key)).toEqual(["k1", "k2"]);
 });
 
+test("a removed device that could know the Secret Key is said; an older zerod's null says nothing", async () => {
+  truth({
+    devices: [
+      { key: "k1", name: "Phone" },
+      { key: "k2", name: "Mac" },
+    ],
+  } as never);
+  const pending = answers();
+  const knew = zero.removeDevice("k1");
+  const quiet = zero.removeDevice("k2");
+  pending[0].resolve({ knewKey: true });
+  pending[1].resolve(null);
+  expect(await knew).toBe(true);
+  expect(await quiet).toBe(false);
+});
+
 test("Esc takes back the last answer only while zerod holds it", () => {
   const sent: string[] = [];
   (zero as unknown as { call: (op: string) => Promise<unknown> }).call = (
