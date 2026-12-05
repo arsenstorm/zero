@@ -274,14 +274,16 @@ async function listed(ctx: Ctx, userId: string): Promise<string[]> {
   return rows.map((row) => row.signing);
 }
 
-async function ensureUnlisted(ctx: Ctx, signing: string) {
-  const taken = await ctx.context.adapter.findOne({
+/** Whether `signing` is this account's machine already; another account's is refused (one account per machine). */
+async function ownListed(ctx: Ctx, userId: string, signing: string) {
+  const taken = await ctx.context.adapter.findOne<{ userId: string }>({
     model: "device",
     where: [{ field: "signing", value: signing }],
   });
-  if (taken) {
+  if (taken && taken.userId !== userId) {
     throw refuse("that machine is on an account already");
   }
+  return !!taken;
 }
 
 export function gate() {
@@ -487,7 +489,16 @@ export function zero(env: MailEnv) {
           if (!(await verify(machine.signing, signed, signature))) {
             throw refuse("the machine's signature doesn't check");
           }
-          await ensureUnlisted(c, machine.signing);
+          // This account's machine already: its row takes what the Mac says now (its name, its relay), no mail.
+          if (await ownListed(c, user.id, machine.signing)) {
+            const { signing, ...now } = machine;
+            await ctx.context.adapter.update({
+              model: "device",
+              update: { ...now, name: machine.name ?? null },
+              where: [{ field: "signing", value: signing }],
+            });
+            return ctx.json({ first: false });
+          }
           const first = (await listed(c, user.id)).length === 0;
           await addDevice(c, user.id, machine);
           await mailTo(c, user.email, words.machine());

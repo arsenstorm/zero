@@ -577,6 +577,35 @@ describe("machines", () => {
     expect(taken.body.message).toBe("that machine is on an account already");
   });
 
+  test("a machine already in the account attaches again: its row takes the new name and relay, one row, no mail", async () => {
+    const { browser, email: address } = await signedUp();
+    const mac = await Mac.make();
+    expect((await attach(browser, address, mac)).status).toBe(200);
+    const mailed = (await mails(address)).length;
+    const moved = new Mac(
+      mac.keys,
+      mac.signing,
+      mac.noise,
+      "wss://other.example",
+      mac.mac
+    );
+    const again = await browser.json("/zero/devices/attach", {
+      body: {
+        ...(await moved.statement(address, await browser.challenge())),
+        name: "Studio",
+      },
+    });
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body.first).toBe(false);
+    const listed = (await browser.json("/zero/devices")).body;
+    expect(listed).toEqual([{ ...moved.row, name: "Studio" }]);
+    expect((await mails(address)).length).toBe(mailed);
+    // Another account's attach of it stays refused.
+    const stranger = await signedUp();
+    const taken = await attach(stranger.browser, stranger.email, mac);
+    expect(taken.status).toBe(403);
+  });
+
   test("attach needs a fresh sign-in", async () => {
     const { browser, email: address, userId } = await signedUp();
     const challenge = await browser.challenge();
