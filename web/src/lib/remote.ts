@@ -195,6 +195,11 @@ export class RemoteSocket {
         data: JSON.stringify({ event: "limited", text: message.limited }),
       });
     }
+    if (message.why) {
+      this.onmessage?.({
+        data: JSON.stringify({ event: "closed", why: message.why }),
+      });
+    }
     this.ended();
   }
 

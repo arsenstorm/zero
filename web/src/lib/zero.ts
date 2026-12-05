@@ -384,6 +384,8 @@ interface State {
   // `browsers` events counted: zerod's word that its browsers changed (one comes or goes, a task drives one, a tab is
   // taken over). A list of them reads itself again on each; unset, this zerod has sent none (lib/browsers.ts).
   browsersSeen?: number;
+  // Why the relay link last ended, in the socket's words (its close code and the relay's reason): the lost line's tip.
+  closed?: string | null;
   conversations: Record<string, Conversation>;
   // zerod can't read its saved secrets (the local /ws's only frame, then a close): its words in Can't reach's place,
   // tried again every DAMAGED_RETRY until it's fixed and restarted.
@@ -716,6 +718,12 @@ export const linkLost = (
 /** What the lost line says in Can't reach's place: the relay's limit or zerod's damaged secrets, in their words. */
 export const lostWords = (s: Pick<State, "limited" | "damaged">) =>
   s.limited?.text ?? s.damaged ?? undefined;
+/** The lost line's tip: its words, else why the link last ended, else plain. */
+export const lostTip = (s: Pick<State, "limited" | "damaged" | "closed">) =>
+  lostWords(s) ??
+  (s.closed
+    ? `Can't reach your machine. ${s.closed}`
+    : "Can't reach your machine");
 /** The same, short enough for the sidebar's line beside the workspace's name; lostWords whole on hover. */
 export const lostLine = (s: Pick<State, "limited" | "damaged">) =>
   s.limited?.text ?? (s.damaged ? "Secrets unreadable" : undefined);
@@ -1763,7 +1771,13 @@ class Zero {
     await this.call("inbox", { macs: true });
     this.retries = 0;
     this.readOnce = true;
-    this.set({ status: "ready", tries: 0, limited: null, damaged: null });
+    this.set({
+      status: "ready",
+      tries: 0,
+      limited: null,
+      damaged: null,
+      closed: null,
+    });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => undefined);
     this.reread();
@@ -2009,6 +2023,8 @@ class Zero {
     switch (message.event) {
       case "damaged":
         return this.set({ damaged: String(message.error) });
+      case "closed":
+        return this.set({ closed: String(message.why) });
       case "authed":
         this.proved = true;
         this.set({ damaged: null });
@@ -3437,6 +3453,7 @@ type Message =
     }
   | { event: "limited"; text?: string }
   | { event: "damaged"; error?: string }
+  | { event: "closed"; why?: string }
   | { event: "refused"; error?: string }
   | { event: "forgot"; mac?: string }
   | { event: "board"; rows?: BoardRow[] }

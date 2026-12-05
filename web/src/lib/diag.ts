@@ -756,14 +756,19 @@ export async function link(
   let down: ((why: string) => void) | null = null;
   let up: (() => void) | null = null;
   port.onmessage = (
-    event: MessageEvent<{ type: string; text?: string; refused?: string }>
+    event: MessageEvent<{
+      type: string;
+      text?: string;
+      refused?: string;
+      why?: string;
+    }>
   ) => {
     const m = event.data;
     if (m.type === "up") {
       return up?.();
     }
     if (m.type === "down") {
-      return down?.(m.refused ?? "it closed, no reason given");
+      return down?.(m.refused ?? m.why ?? "it closed, no reason given");
     }
     if (m.type !== "line" || !m.text) {
       return;

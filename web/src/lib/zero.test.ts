@@ -7,6 +7,7 @@ import {
   inInbox,
   linkLost,
   lostLine,
+  lostTip,
   lostWords,
   markWaits,
   SUMMARIES,
@@ -1542,4 +1543,16 @@ test("a kept list never looks in: refused, it goes; forgotten, the way in shows 
   expect(zero.state.rows.length).toBe(1);
   z.readOnce = undefined;
   Reflect.deleteProperty(globalThis, "localStorage");
+});
+
+test("the lost line's tip says why the link last ended", () => {
+  expect(
+    lostTip({ closed: "It closed (1008: 10 phones at once at most)" })
+  ).toBe(
+    "Can't reach your machine. It closed (1008: 10 phones at once at most)"
+  );
+  expect(lostTip({})).toBe("Can't reach your machine");
+  expect(lostTip({ damaged: "Zero's secrets don't parse", closed: "x" })).toBe(
+    "Zero's secrets don't parse"
+  );
 });

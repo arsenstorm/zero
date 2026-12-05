@@ -6,7 +6,7 @@ import {
   linkLost,
   linkWord,
   lostLine,
-  lostWords,
+  lostTip,
   useZero,
   zero,
 } from "../lib/zero";
@@ -38,7 +38,7 @@ export function PhoneBar({
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
   const limited = useZero(lostLine);
-  const lostWhole = useZero(lostWords);
+  const lostWhole = useZero(lostTip);
   // Its short line keeps its width: the workspace's name gives way, not the word.
   const damaged = useZero((s) => !!s.damaged);
   const word = useZero((s) => linkWord(s.status));
@@ -97,7 +97,7 @@ export function PhoneBar({
       {lost && (
         <span
           className={`text-muted flex h-11 items-center px-2 text-[13px] whitespace-nowrap ${limited && !damaged ? "min-w-0 flex-1 justify-end" : "shrink-0"}`}
-          title={lostWhole ?? "Can't reach your machine"}
+          title={lostWhole}
         >
           {limited ? (
             <span className="min-w-0 truncate">{limited}</span>
