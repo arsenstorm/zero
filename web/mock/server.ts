@@ -3863,10 +3863,12 @@ export const ops: Record<
       );
     }
     return {
-      link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c",
-      code: "731 204",
+      // As zerod on the hosted relay: the pair link, and the console's own link to it (tunnel.rs console_link).
+      link: "zero://pair?relay=wss%3A%2F%2Frelay.withzero.dev&mac=mock-mac&key=mock-key&code=731204",
+      code: "731204",
       until: linkUntil(),
-      console: null,
+      console:
+        "https://console.withzero.dev/#relay=wss%3A%2F%2Frelay.withzero.dev&mac=mock-mac&key=mock-key&code=731204",
     };
   },
   // As zerod's list (browser.rs `list`, 88de977b): the connected ones (ext-2 sleeps), named by their device, `used` on

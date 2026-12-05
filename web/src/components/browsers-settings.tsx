@@ -20,6 +20,7 @@ import { fenced } from "../lib/parity";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
+import { MachinePage } from "./paste-link";
 import { Frame, Row, Section, Switch } from "./settings";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -493,15 +494,10 @@ function ChromeExtension() {
           <li>
             Pair it:{" "}
             {relayed ? (
-              // Through the relay the link can't be made (devices.rs): where it is, as words; the address in two
-              // parts, as the build refuses a dev server's address in the page by this shape.
+              // Through the relay the link can't be made (devices.rs): where it is, as words.
               <>
                 on the machine that runs Zero, open{" "}
-                <span className={`${code} select-all`}>
-                  {"http://zero.localhost"}
-                  {":47300"}
-                </span>
-                , then Settings › Devices
+                <MachinePage className={code} />, then Settings › Devices
               </>
             ) : (
               <>

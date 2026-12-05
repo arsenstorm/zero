@@ -26,6 +26,7 @@ import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./confirm";
+import { MachinePage } from "./paste-link";
 import { Frame, InlineName, Section } from "./settings";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -614,7 +615,8 @@ function Offer({
   const copyLink = useCallback(
     () =>
       pair &&
-      put(pair.link).then(
+      // On Zero's hosted relay, the console's own link (zerod's `console`), which opens it joined; else the pair link.
+      put(pair.console ?? pair.link).then(
         () => setCopied(true),
         (e: Error) => zero.fail(e.message)
       ),
@@ -745,13 +747,9 @@ function ExtensionElsewhere() {
       <h3 className="text-sm font-semibold">Add a browser extension</h3>
       <span className="text-muted text-[13px] text-pretty">
         Its link is made on the machine that runs Zero. There, open{" "}
-        {/* In two parts: the build refuses a dev server's address in the page, by this very shape. */}
-        <span className="text-ink font-mono text-[12px] select-all">
-          {"http://zero.localhost"}
-          {":47300"}
-        </span>
-        , then Settings › Devices › Add device, and copy the link under Add a
-        browser extension. Paste it in the Zero extension's Pair page in Chrome.
+        <MachinePage className="text-[12px]" />, then Settings › Devices › Add
+        device, and copy the link under Add a browser extension. Paste it in the
+        Zero extension's Pair page in Chrome.
       </span>
     </section>
   );

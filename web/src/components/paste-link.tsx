@@ -66,3 +66,37 @@ export function PasteLink({ cant }: { cant: boolean }) {
     </form>
   );
 }
+
+/** The machine's own page, which opens only on that machine: its address as words. In two parts: the build refuses a
+ *  dev server's address in the page by this very shape. */
+export function MachinePage({ className }: { className?: string }) {
+  return (
+    <span className={cn("text-ink font-mono select-all", className)}>
+      {"http://zero.localhost"}
+      {":47300"}
+    </span>
+  );
+}
+
+/** How a browser off the machine pairs, with Zero already running there: Add device's link, from the machine's own
+ *  page, opened in this browser or pasted here. The console's first screen, its other ways, and Join's. */
+export function PairByLink({
+  cant,
+  className,
+  then,
+}: {
+  cant: boolean;
+  className?: string;
+  then?: string;
+}) {
+  return (
+    <>
+      <p className={cn("text-muted text-pretty", className)}>
+        On the machine where Zero runs, open <MachinePage />. There: Settings ›
+        Devices › Add device › Copy link. Open the link in this browser, or
+        paste it here.{then ? ` ${then}` : null}
+      </p>
+      <PasteLink cant={cant} />
+    </>
+  );
+}

@@ -22,7 +22,7 @@ import { useZero, zero } from "../lib/zero";
 import { into, useKeeps } from "./join";
 import { Logo } from "./logo";
 import { CantUsePasskey, PasskeyButton, secondWide } from "./passkey-first";
-import { PasteLink } from "./paste-link";
+import { PairByLink } from "./paste-link";
 import { Icon } from "./ui/icon";
 
 const TRAILING_PERIOD = /\.?$/u;
@@ -128,24 +128,8 @@ function WithLink() {
       {(said ?? refused ?? "").replace(TRAILING_PERIOD, ".")}
     </p>
   );
-  // zerod prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
-  const hosted = location.host === "console.withzero.dev";
   const pair = (
-    <>
-      <p className="text-muted text-[15px] leading-relaxed text-pretty">
-        On the machine where Zero runs, start it on the relay:
-      </p>
-      <Command
-        label="Copy the command"
-        text="zerod serve --relay wss://relay.withzero.dev"
-      />
-      <p className="text-muted text-[15px] leading-relaxed text-pretty">
-        {hosted
-          ? "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."
-          : "It prints a pair link that starts with zero://pair. Paste it here. It works once, for 5 minutes."}
-      </p>
-      {!hosted && <PasteLink cant={cant} />}
-    </>
+    <PairByLink cant={cant} className="text-[15px] leading-relaxed" />
   );
   // Nothing until the account answers: signed in or not, a console leads with another screen, so neither shows and then
   // swaps.

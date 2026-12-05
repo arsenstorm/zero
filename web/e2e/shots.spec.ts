@@ -494,7 +494,8 @@ async function choicesSeen(page: Page) {
   });
 }
 
-// From anywhere but this machine (the console), zerod takes no code: the page says to open its pair link.
+// From anywhere but this machine (the console), zerod takes no code: the page says where Add device's link is, and
+// takes it pasted.
 test("the console's pairing", async ({ page, baseURL }) => {
   await page.route("http://console.test/**", async (route) =>
     route.fulfill({
@@ -510,11 +511,7 @@ test("the console's pairing", async ({ page, baseURL }) => {
   await expect(
     page.getByRole("heading", { name: "Pair this browser with Zero" })
   ).toBeVisible();
-  await expect(
-    page.getByText(
-      "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."
-    )
-  ).toBeVisible();
+  await expect(page.getByLabel("Pair link")).toBeVisible();
   await expect(page.getByLabel("Pairing code")).toHaveCount(0);
   await shot(page, "pairing-console");
 });

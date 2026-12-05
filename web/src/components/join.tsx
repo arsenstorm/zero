@@ -17,7 +17,7 @@ import { must } from "../lib/must";
 import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
 import { symbolsOf } from "../lib/secret-key";
 import { CantUsePasskey, PasskeyButton } from "./passkey-first";
-import { PasteLink } from "./paste-link";
+import { PairByLink } from "./paste-link";
 
 import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
@@ -253,13 +253,11 @@ export function Join({
             <h3 className="text-[15px] font-semibold">
               No Secret Key, and no machine to ask on?
             </h3>
-            <p className="text-muted text-sm text-pretty">
-              Pair this browser by a link from the machine itself: on its own
-              page, Settings › Devices › Add device › Copy link. Open the link
-              in this browser, or paste it here. Once in, your account page can
-              make a new Secret Key for that machine.
-            </p>
-            <PasteLink cant={cant} />
+            <PairByLink
+              cant={cant}
+              className="text-sm"
+              then="Once in, your account page can make a new Secret Key for that machine."
+            />
           </section>
         </>
       ) : (
