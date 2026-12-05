@@ -20,7 +20,7 @@
 // It needs an APNs key in its secrets (README); without one /push answers 501 and the Mac sends with its own key.
 // Kept short of a free push service: phones the Mac registered (up to 10), 30 a minute and 1000 a day per Mac, 4 KB.
 //
-// The tunnel (per Mac, `limits` below, README): 10 phones at once, frames of 128 KB at most. No limit on the bytes or
+// The tunnel (per Mac, `limits` below, README): 256 browser links at once, frames of 128 KB at most. No limit on the bytes or
 // the frames a Mac's tunnel passes: what each Mac passes is counted instead (`count`), a UTC day at a time, in the
 // object's storage and, where the Worker has the USAGE binding, as Analytics Engine points (one a MB a direction), so
 // what the relay is used for can be measured before it is priced or limited again.
@@ -76,7 +76,10 @@ export const limits = {
   minute: 30,
   day: 1000,
   payload: 4096,
-  // The tunnel. A frame as it arrives: Noise's are 64 KB at most, 87 KB as the Mac's base64 of one.
+  // The tunnel: browser links at once per Mac (every console tab's, the extension's, one a page left open). Ten refused
+  // the user's own browsers in turn (2026-12-05); this only guards the Mac's object.
+  links: 256,
+  // A frame as it arrives: Noise's are 64 KB at most, 87 KB as the Mac's base64 of one.
   frame: 128 * 1024,
 };
 const MB = 1024 * 1024;
@@ -168,9 +171,7 @@ export class Mac extends DurableObject {
         .getWebSockets("phone")
         .filter((ws) => ws.readyState === 1).length;
       const refusal =
-        phones >= limits.phones
-          ? `${limits.phones} phones at once at most`
-          : null;
+        phones >= limits.links ? `${limits.links} links at once at most` : null;
       if (refusal) {
         // Accepted only to say why: not the object's to keep (no events for it).
         server.accept();

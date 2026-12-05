@@ -277,20 +277,23 @@ const toPhone = (mac, from, phone, size) =>
     })
   );
 
-test("one Mac, which a new connection replaces, and ten phones at once", async () => {
+test("one Mac, which a new connection replaces, and links far past the ten pushes go to", async () => {
   const { env, mac } = relay();
   const first = await connect(env, "mac");
   const second = await connect(env, "mac");
   assert.equal(first.closed?.code, 1012);
   assert.equal(second.closed, null);
+  // Every console tab's link, the extension's and a link a page left open count here: ten refused the user's own
+  // browsers (2026-12-05). The cap only guards the Mac's object.
   const phones = [];
-  for (let i = 0; i < limits.phones; i++)
+  for (let i = 0; i < limits.links; i++)
     phones.push(await connect(env, "phone"));
+  assert.ok(limits.links >= 200);
   assert.ok(phones.every((phone) => phone.closed === null));
   const more = await connect(env, "phone");
   assert.equal(more.closed?.code, 1008);
-  assert.match(more.closed.reason, /10 phones/);
-  assert.equal(mac.ctx.getWebSockets("phone").length, limits.phones);
+  assert.match(more.closed.reason, /links at once/);
+  assert.equal(mac.ctx.getWebSockets("phone").length, limits.links);
   phones[0].close(1000, "");
   assert.equal((await connect(env, "phone")).closed, null);
 });
