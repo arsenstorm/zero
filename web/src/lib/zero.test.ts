@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { sleep } from "bun";
 import {
   apply,
+  archivedWhileOpen,
   type BoardRow,
   backoff,
   inInbox,
+  linkFailed,
   linkLost,
   lostLine,
   lostTip,
@@ -14,6 +16,7 @@ import {
   sessionId,
   shortId,
   showsRun,
+  WAIT,
   workspaceId,
   zero,
 } from "./zero";
@@ -1365,7 +1368,7 @@ test("the quiet subscriber: summaries for the rest, the open tasks followed, lef
 
 // A task left keeps its newest page (40 items) to draw at once when opened again: the 8 left last, no more, and none
 // held as a window far up.
-test("the tasks left lately keep their newest page, 8 of them", () => {
+test("the tasks left lately keep their newest page, 8 of them", async () => {
   const z = zero as unknown as { summaries: boolean };
   const ids = Array.from({ length: 10 }, (_, n) => `k${n}`);
   const talk = (id: string) => ({
@@ -1392,6 +1395,7 @@ test("the tasks left lately keep their newest page, 8 of them", () => {
   for (const id of ids) {
     zero.openTask(id)();
   }
+  await tick();
   expect(Object.keys(zero.state.conversations).sort()).toEqual(ids.slice(1, 9));
   expect(zero.state.conversations.k8.items.length).toBe(40);
   expect(zero.state.earlier.k8).toBe(10);
@@ -1401,6 +1405,7 @@ test("the tasks left lately keep their newest page, 8 of them", () => {
     conversations: { ...zero.state.conversations, k10: talk("k10") },
   });
   zero.openTask("k10")();
+  await tick();
   expect(zero.state.conversations.k2).toBeUndefined();
   expect(zero.state.conversations.k1.items.length).toBe(40);
 });
@@ -1555,4 +1560,82 @@ test("the lost line's tip says why the link last ended", () => {
   expect(lostTip({ damaged: "Zero's secrets don't parse", closed: "x" })).toBe(
     "Zero's secrets don't parse"
   );
+});
+
+test("a conversation's read that is never answered gives the link up, so it is read again on the next one", async () => {
+  truth({ conversations: {} });
+  const was = { request: zero.request, answer: WAIT.answer };
+  made();
+  WAIT.answer = 5;
+  let dropped = false;
+  const store = zero as unknown as { unanswered: () => void };
+  store.unanswered = () => {
+    dropped = true;
+  };
+  const close = zero.openTask("q-silent");
+  try {
+    await expect(zero.recent("q-silent")).rejects.toThrow("Zero didn't answer");
+    expect(dropped).toBe(true);
+  } finally {
+    close();
+    Reflect.deleteProperty(store, "unanswered");
+    zero.request = was.request;
+    WAIT.answer = was.answer;
+  }
+});
+
+test("only the page's own link failures are read again; zerod's refusals are said", () => {
+  expect(linkFailed("Not connected to Zero")).toBe(true);
+  expect(linkFailed("Zero closed the connection")).toBe(true);
+  expect(linkFailed("Zero didn't answer")).toBe(true);
+  expect(linkFailed("No such task q1")).toBe(false);
+});
+
+test("a task is archived while open only once it is gone from the list too, not when its kept copy is let go", () => {
+  const open = { loaded: "a", id: "a", present: false, ready: true };
+  // Its kept copy dropped from the page's memory as another task was left: still listed, read again.
+  expect(archivedWhileOpen({ ...open, listed: true })).toBe(false);
+  // Archived: zerod's change takes its row and its conversation.
+  expect(archivedWhileOpen({ ...open, listed: false })).toBe(true);
+  expect(archivedWhileOpen({ ...open, listed: false, loaded: "b" })).toBe(
+    false
+  );
+  expect(archivedWhileOpen({ ...open, listed: false, present: true })).toBe(
+    false
+  );
+});
+
+test("the task opened as another is left keeps its copy, even when it is the oldest one kept", async () => {
+  const ids = Array.from({ length: 10 }, (_, n) => `k${n}`);
+  const conversation = (id: string) =>
+    ({
+      id,
+      seq: 1,
+      items: [{ id: `${id}-1`, kind: { type: "user", text: "hi" } }],
+    }) as never;
+  truth({
+    conversations: Object.fromEntries(ids.map((id) => [id, conversation(id)])),
+  });
+  const was = zero.request;
+  const z = zero as unknown as { summaries: boolean };
+  made();
+  z.summaries = true;
+  try {
+    // Nine left in turn: the page keeps eight, k1 the oldest of them.
+    for (const id of ids.slice(0, 9)) {
+      zero.openTask(id)();
+    }
+    // Back to k1 from k9: k9's close runs, then k1's open, as React runs them in one pass.
+    const closeK9 = zero.openTask("k9");
+    closeK9();
+    const closeK1 = zero.openTask("k1");
+    await tick();
+    expect(zero.state.conversations.k1).toBeDefined();
+    // Back among the open ones, it leaves eight kept: none other goes.
+    expect(zero.state.conversations.k2).toBeDefined();
+    closeK1();
+  } finally {
+    z.summaries = false;
+    zero.request = was;
+  }
 });

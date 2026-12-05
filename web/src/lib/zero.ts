@@ -709,7 +709,21 @@ const without = (state: State, id: string): Partial<State> => {
  *  never every few seconds for good. */
 // How long the link may take to come in (`link`: this browser's key read, then the socket proved), and load() once it
 // is (`load`: past it, it runs once more, then the link counts as lost).
-export const WAIT = { link: 20_000, load: 15_000 };
+/** A task open here archived meanwhile (on the Mac, in another tab): its conversation and its row both gone. A
+ *  conversation alone gone is the page's memory letting a kept copy go (`lately`), and is read again. */
+export const archivedWhileOpen = (s: {
+  id: string;
+  listed: boolean;
+  loaded: string | null;
+  present: boolean;
+  ready: boolean;
+}) => s.ready && !s.present && !s.listed && s.loaded === s.id;
+// The page's own words for a link that failed under a read, not zerod's about what was asked.
+const LINK_FAILED =
+  /^(?:Not connected to Zero|Zero closed the connection|Zero didn't answer)$/u;
+export const linkFailed = (why: string) => LINK_FAILED.test(why);
+// `answer`: a conversation's read (zerod answers it in a tenth of a second): past it, the link counts as stuck.
+export const WAIT = { link: 20_000, load: 15_000, answer: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (
   s: Pick<State, "status" | "tries" | "limited" | "damaged">
@@ -1848,6 +1862,16 @@ class Zero {
     this.tryLater();
   }
 
+  // A read that never came: the link given up (its close tries again), whatever kind it is.
+  private unanswered() {
+    const { socket } = this;
+    if (socket instanceof RemoteSocket) {
+      socket.drop();
+    } else {
+      socket?.close();
+    }
+  }
+
   /** The relay link let go for every tab, after another machine's pairing was put in use: each opens that one. */
   dropLink() {
     if (this.socket instanceof RemoteSocket) {
@@ -2408,11 +2432,19 @@ class Zero {
       } else {
         this.forgetConversation(session);
       }
-      const oldest = this.lately.length > LATELY && this.lately.shift();
-      if (oldest) {
+      // Let go once the pass that closed this is over: a task opened in the same pass (React runs the closing
+      // and the opening effects together) leaves the list first, and keeps its copy.
+      queueMicrotask(() => this.letGoOldest());
+    };
+  }
+
+  private letGoOldest() {
+    while (this.lately.length > LATELY) {
+      const oldest = this.lately.shift();
+      if (oldest && !this.opens.has(oldest)) {
         this.forgetConversation(oldest);
       }
-    };
+    }
   }
 
   // Only zerod's word, once this page has had it: the list, the rail, and the open tasks' newest pages (none held as
@@ -2454,8 +2486,21 @@ class Zero {
     if (this.left(session) || !(await this.ready(session))) {
       return;
     }
+    // Never answered: the link is given up, so a new one reads it again, rather than skeletons for good.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, fail) => {
+      timer = setTimeout(() => {
+        this.unanswered();
+        fail(new Error("Zero didn't answer"));
+      }, WAIT.answer);
+      return timer;
+    });
     // Refused (no such task, the link down): told, so a page waiting on it (the splash) stops waiting.
-    const result = (await this.call("recent", { session }).catch((e) => {
+    const asked = Promise.race([
+      this.call("recent", { session }),
+      late,
+    ]).finally(() => clearTimeout(timer));
+    const result = (await asked.catch((e) => {
       this.events.dispatchEvent(
         new CustomEvent("refused", { detail: session })
       );

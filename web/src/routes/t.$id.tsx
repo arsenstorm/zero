@@ -53,10 +53,12 @@ import { workerState } from "../lib/sidebar";
 import { taskName } from "../lib/timeline";
 import { stamp } from "../lib/words";
 import {
+  archivedWhileOpen,
   askTask,
   type BoardRow,
   type BoardState,
   inInbox,
+  linkFailed,
   linkLost,
   lostWords,
   MESSAGE_SIDE,
@@ -353,19 +355,38 @@ function TaskPage() {
   useEffect(() => {
     setGone(null);
     if (status === "ready") {
-      zero.recent(id).catch((e: Error) => setGone({ id, value: e.message }));
+      // zerod's refusal is said; a link that dropped or a read never answered isn't: the link's return changes the
+      // status, which reads it again, never the composer gone for good.
+      zero
+        .recent(id)
+        .catch((e: Error) =>
+          linkFailed(e.message) ? undefined : setGone({ id, value: e.message })
+        );
     }
   }, [id, status]);
-  // Archived while open (from the Mac, or another tab): its conversation leaves the store, and so does the page.
+  // Archived while open (from the Mac, or another tab): its conversation and its row leave the store, and so does
+  // the page. Its conversation alone gone is a kept copy let go as another task was left: it's read again.
   const loaded = useRef<string | null>(null);
   const present = !!conversation;
+  const listed = useZero(
+    (s) =>
+      s.tasks.some((t) => t.id === id) || s.rows.some((r) => r.session === id)
+  );
   useEffect(() => {
     if (present) {
       loaded.current = id;
-    } else if (loaded.current === id && status === "ready") {
+    } else if (
+      archivedWhileOpen({
+        id,
+        listed,
+        loaded: loaded.current,
+        present,
+        ready: status === "ready",
+      })
+    ) {
       setGone({ id, value: "it was archived." });
     }
-  }, [id, status, present]);
+  }, [id, status, present, listed]);
 
   const own = tasks.find((t) => t.id === id);
   // Another Mac's task: that Mac's name before its own; away, nothing goes to it (zerod's words, federation.rs).
