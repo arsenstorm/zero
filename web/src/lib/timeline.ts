@@ -1,6 +1,7 @@
 // A conversation read as the Mac shows it (ZeroCore's TimelineBlock): your messages, then each turn's work folded
 // under one line with only its answer in full.
 
+import { declines } from "./answers";
 import { from, type Part, parts, spoken, stamp, toolName } from "./words";
 import type { Ask, Item } from "./zero";
 
@@ -462,7 +463,15 @@ export function askOf(item: Item, own: Ask[]): Ask | null {
 
 // What became of an ask, after " · " on its step's line: the Mac's words (AgentAskCard.answered), and "timed out".
 export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
-  if (ask.state === "waiting" || ask.state === "pending") {
+  // Picked, its answer shows at once, while zerod holds it for the take-back time; a run picked to run is its card's.
+  const picked = ask.state === "pending" && typeof ask.answer === "string";
+  if (picked && declines(ask)) {
+    return { words: "declined" };
+  }
+  if (
+    ask.state === "waiting" ||
+    (ask.state === "pending" && !(picked && ask.kind !== "run"))
+  ) {
     return { words: "waiting on you" };
   }
   if (ask.state === "running") {

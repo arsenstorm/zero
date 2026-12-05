@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { ActivityAnswer } from "./activity";
+import { noticed, staged } from "./answers";
 import { browserName } from "./browser-name";
 import type { Followed, Left, Uses } from "./details";
 import { inTurn } from "./in-turn";
@@ -327,6 +328,8 @@ export interface Ask {
   // A run's terms, in zerod's own words: where it runs and where its output goes.
   terms?: string | null;
   title: string;
+  // False when the agent asked with --async: its answer comes to it as Zero's message, a line in its conversation.
+  waits?: boolean | null;
   why?: string | null;
 }
 
@@ -371,6 +374,9 @@ interface State {
   accounts?: Accounts;
   // Why zerod refused an answer, by ask or approval id: its card went at once and came back, so it says why there.
   answerRefused?: Record<string, string>;
+  // Asks answered here whose answer comes to the agent as Zero's message: its line drawn from the click until that
+  // message is in the conversation (lib/answers.ts).
+  answers: string[];
   // Archived tasks, once the archived page asks.
   archived?: Archived[];
   asks: Ask[];
@@ -590,6 +596,8 @@ interface Session {
 }
 interface Answer {
   ask: string;
+  option?: number;
+  text?: string;
 }
 // The pad tools and Later tools guessed, with the args the page sends them (pads.rs, later.rs).
 interface PadMade {
@@ -809,9 +817,14 @@ const guessed: Record<string, Guesser<never>> = {
   archive: (f: Session) => (state) => without(state, f.session),
   // Later's done and delete; its list is read again on zerod's `later` event.
   // An answer: its card goes (pending while it can be taken back; a run kept shows as running).
-  choose: (f: Answer) => (state) => answered(state, f.ask),
-  answerAsk: (f: Answer) => (state) => answered(state, f.ask),
-  reply: (f: Answer) => (state) => answered(state, f.ask),
+  choose: (f: Answer) => (state) =>
+    answered(state, f.ask, undefined, (a) => staged(a, f.option ?? 0)),
+  answerAsk: (f: Answer) => (state) =>
+    answered(state, f.ask, undefined, (a) =>
+      staged(a, f.option ?? 0, f.text ?? "")
+    ),
+  reply: (f: Answer) => (state) =>
+    answered(state, f.ask, undefined, (a) => staged(a, null, f.text)),
   decide: (f: { approval: string }) => (state) =>
     answered(state, undefined, f.approval),
   // A finished ask off the Inbox (zerod's `removed` event follows).
@@ -1223,7 +1236,8 @@ function starting(state: State, f: Starting, id: string): Partial<State> {
 function answered(
   state: State,
   ask: string | undefined,
-  approval?: string
+  approval?: string,
+  words?: (ask: Ask) => Partial<Ask>
 ): Partial<State> {
   const ids = new Set(
     state.asks
@@ -1275,7 +1289,9 @@ function answered(
     rows,
     conversations,
     asks: state.asks.map((a) =>
-      ids.has(a.id) && a.state === "waiting" ? { ...a, state: "pending" } : a
+      ids.has(a.id) && a.state === "waiting"
+        ? { ...a, ...(a.id === ask ? words?.(a) : {}), state: "pending" }
+        : a
     ),
   };
 }
@@ -1411,6 +1427,7 @@ class Zero {
     queuing: [],
     steering: [],
     ran: [],
+    answers: [],
     models: {},
   };
   // What the page shows: the truth with each guess still pending over it, built once per change, so a page's read is
@@ -2197,7 +2214,18 @@ class Zero {
       },
       earlier: { ...this.truth.earlier, [conversation.id]: earlier },
       sending: this.truth.sending.filter((s) => !sent.has(s.id)),
+      ...this.heard(conversation.items),
     });
+  }
+
+  // Answers whose message from Zero is in these items: drawn by it from now on.
+  private heard(items: Item[]): Partial<State> {
+    if (!this.truth.answers.length) {
+      return {};
+    }
+    const said = noticed(items);
+    const answers = this.truth.answers.filter((id) => !said.has(id));
+    return answers.length === this.truth.answers.length ? {} : { answers };
   }
 
   // A task not opened here, as `list` gives it: its row in place, or a new one. Never a conversation. Taken in
@@ -2843,12 +2871,19 @@ class Zero {
     if (this.truth.answerRefused?.[id]) {
       this.set({ answerRefused: { ...this.truth.answerRefused, [id]: "" } });
     }
+    const told =
+      this.truth.asks.find((a) => a.id === id)?.waits === false &&
+      !this.truth.ran.includes(id);
+    if (told) {
+      this.set({ answers: [...this.truth.answers, id] });
+    }
     return run.catch((e) => {
       if (this.held === id) {
         this.held = null;
       }
       this.set({
         answerRefused: { ...this.truth.answerRefused, [id]: errorText(e) },
+        answers: this.truth.answers.filter((a) => a !== id),
       });
       throw e;
     });

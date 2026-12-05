@@ -21,6 +21,7 @@ import remend from "remend";
 import { ChangeStep, Folder, StatusMark } from "../files/change-step";
 import { readAhead } from "../files/diff";
 import { startable } from "../lib/agents";
+import { stagedNotice } from "../lib/answers";
 import { keys, pressed } from "../lib/keys";
 import {
   delivered,
@@ -142,6 +143,21 @@ export function Conversation({
   endRoom?: number;
   onBelow?: (px: number) => void;
 }) {
+  // Answers picked here: the line Zero's message will draw, from the click until it comes (lib/answers.ts).
+  const answers = useZero((s) => s.answers);
+  const asks = useZero((s) => s.asks);
+  const answering = useMemo(
+    () =>
+      answers.length
+        ? asks.filter(
+            (a) =>
+              answers.includes(a.id) &&
+              askTask(a) === conversation.id &&
+              a.state !== "waiting"
+          )
+        : [],
+    [answers, asks, conversation.id]
+  );
   // A turn stopped on an approval is still its turn.
   const working =
     conversation.status === "working" || conversation.status === "waiting";
@@ -849,6 +865,9 @@ export function Conversation({
           {later > 0 && <div className="h-6" ref={foot} />}
           {sending.map((s) => (
             <Bubble fresh images={s.images} key={s.id} text={s.text} />
+          ))}
+          {answering.map((ask) => (
+            <Told ask={ask} key={ask.id} />
           ))}
           {starting ? (
             <Thinking
@@ -1661,6 +1680,17 @@ function givenParts(
 // What came of an ask, where its card was until it ended: its kind's icon, the command's first line (monospaced) or
 // the question, what came of it and when, on one line of one height. A click opens what the run printed (the whole of
 // it while Zero still holds the ask, else the last of it, as its agent got it).
+// An answer given here, drawn as Zero's message about it will be, at the time it was given.
+function Told({ ask }: { ask: Ask }) {
+  const [at] = useState(Date.now);
+  const notice = stagedNotice(ask);
+  return notice ? (
+    <div className="flex flex-col gap-1" data-told>
+      <AskLine at={at} notice={notice} />
+    </div>
+  ) : null;
+}
+
 function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
   const [open, setOpen] = useState(false);
   const flip = useCallback(() => setOpen((o) => !o), []);

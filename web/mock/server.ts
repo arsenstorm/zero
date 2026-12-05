@@ -7,6 +7,7 @@ import {
   type ServerWebSocket,
   serve,
 } from "bun";
+import { declines } from "../src/lib/answers";
 import type { Left, Uses } from "../src/lib/details";
 import { inTurn } from "../src/lib/in-turn";
 import type { Permissions } from "../src/lib/models";
@@ -172,6 +173,8 @@ function askOf(a: Json): MockAsk {
     options: textsOf(a, "options") ?? [],
     state: oneOf(a, "state", ASK_STATES),
     agent: { ...agent, name: textOf(agent, "name") },
+    // Asked with --async unless it says it waits: its answer comes to its task as Zero's message.
+    waits: a.waits === true,
   };
 }
 
@@ -5540,12 +5543,19 @@ export const ops: Record<
     const approval = ask && s?.approvals.find((a) => a.id === ask.request);
     const option = Number(r.option);
     if (!(s && approval)) {
-      return answer(textOf(r, "ask"), ask?.options[option]);
+      return answer(textOf(r, "ask"), ask?.options[option], option);
     }
     settle(s, approval, approval.choices[option].id);
     return null;
   },
-  answerAsk: (_ws, r) => answer(textOf(r, "ask"), maybeTextOf(r, "text")),
+  // "label: text", as inbox.rs `answer` words it.
+  answerAsk: (_ws, r) => {
+    const ask = asks.find((a) => a.id === r.ask);
+    const option = Number(r.option);
+    const label = (ask?.options[option] ?? "").replace(LABEL_END, "");
+    const text = maybeTextOf(r, "text")?.trim();
+    return answer(textOf(r, "ask"), text ? `${label}: ${text}` : label, option);
+  },
   // A finished ask off the Inbox (inbox.rs `dismiss`): one still open stays.
   dismiss: (_ws, r) => {
     const at = asks.findIndex(
@@ -5568,10 +5578,11 @@ export const ops: Record<
   // Esc after an answer: the card waits again (what the mock already told the task stays said).
   takeBack: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
-    if (ask?.state !== "answered") {
+    if (ask?.state !== "pending") {
       throw new Error("That answer can't be taken back now");
     }
-    Object.assign(ask, { state: "waiting", answer: null, answeredAt: null });
+    clearTimeout(staged.get(ask.id));
+    Object.assign(ask, { state: "waiting", answer: null, choice: null });
     everyone({ event: "ask", ask });
     return null;
   },
@@ -5618,27 +5629,51 @@ function settle(s: Session, approval: MockApproval, choice: string) {
   turn(s, choice === "allow" ? "You allowed it." : "You denied it.");
 }
 
-function answer(id: string, said: string | undefined) {
+const LABEL_END = /[….\s]+$/u;
+// Held as zerod holds an answer (inbox.rs `stage`): pending for the take-back time, then given.
+const TAKE_BACK = 2000;
+const staged = new Map<string, ReturnType<typeof setTimeout>>();
+function answer(id: string, said: string | undefined, choice?: number) {
   const ask = asks.find((a) => a.id === id);
   if (ask?.state !== "waiting") {
     throw new Error("That ask isn't waiting");
   }
+  Object.assign(ask, {
+    state: "pending",
+    answer: said,
+    choice: choice ?? null,
+  });
+  everyone({ event: "ask", ask });
+  staged.set(
+    id,
+    setTimeout(() => {
+      staged.delete(id);
+      commit(ask, said);
+    }, TAKE_BACK)
+  );
+  return null;
+}
+function commit(ask: MockAsk, said: string | undefined) {
+  const { id } = ask;
   if (ask.kind === "run" && said === "Run") {
     run(ask);
     return;
   }
-  ask.state = "answered";
+  const no = declines(ask as Ask);
+  ask.state = no ? "declined" : "answered";
   ask.answer = said;
   ask.answeredAt = iso(now());
   everyone({ event: "ask", ask });
   const s = task(askTask(ask));
+  let words = `The user answered your ask ${id} ("${ask.title}"): ${said}`;
+  if (ask.kind === "run") {
+    words = `The user rejected your command ${id} (\`${ask.command}\`): ${said}`;
+  } else if (no) {
+    words = `The user declined your ask ${id} ("${ask.title}"): ${said}`;
+  }
   change(s, {
     type: "item",
-    item: user(
-      `g-${now()}`,
-      `<!-- from: zero -->\nThe user answered your ask ${id} ("${ask.title}"): ${said}`,
-      now()
-    ),
+    item: user(`g-${now()}`, `<!-- from: zero -->\n${words}`, now()),
   });
   turn(s, `You chose ${said}.`);
   return null;
@@ -5812,6 +5847,11 @@ async function version(req: Request, port: number | undefined) {
         { build: liveBuild || "dev" },
         { headers: { "cache-control": "no-store" } }
       );
+}
+
+// Asked with --async unless one says it waits, as most agents ask: an answer comes to its task as Zero's message.
+for (const a of asks) {
+  a.waits ??= false;
 }
 
 // Imported (lib/mock.test.ts), it serves nothing.

@@ -386,6 +386,56 @@ test("an answer, a stop, a pick of model or permissions and a queued message's r
   expect(zero.state.answerRefused?.q1).toBe("It expired");
 });
 
+test("an answer to an ask that doesn't wait: its line from the click, until Zero's message on it is in", () => {
+  truth({
+    asks: [
+      {
+        id: "q1",
+        kind: "choice",
+        title: "Which?",
+        body: "",
+        options: ["A", "B"],
+        state: "waiting",
+        waits: false,
+        agent: { name: "zerod-s1" },
+      },
+    ],
+    conversations: {
+      s1: {
+        id: "s1",
+        provider: "claude",
+        cwd: "/",
+        status: "idle",
+        items: [],
+        seq: 0,
+      },
+    },
+    answers: [],
+    ran: [],
+  } as never);
+  answers();
+  zero.choose("q1", 1);
+  expect(zero.state.asks[0]).toMatchObject({ state: "pending", answer: "B" });
+  expect(zero.state.answers).toEqual(["q1"]);
+  (zero as unknown as { event: (m: Record<string, unknown>) => void }).event({
+    event: "change",
+    session: "s1",
+    seq: 1,
+    change: {
+      type: "item",
+      item: {
+        id: "g1",
+        status: "done",
+        kind: {
+          type: "user",
+          text: '<!-- from: zero -->\nThe user answered your ask q1 ("Which?"): B',
+        },
+      },
+    },
+  });
+  expect(zero.state.answers).toEqual([]);
+});
+
 test("a pad to the trash and back, at once", () => {
   const pad = {
     id: "p1",
