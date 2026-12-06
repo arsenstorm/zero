@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { inApp } from "../../lib/app-shell";
 import { openTab } from "../../lib/links";
 import {
   contentOf,
@@ -222,10 +223,13 @@ function ContentItems({ content }: { content: Offered }) {
       ) : null}
       {href ? (
         <>
-          <DropdownMenuItem onClick={open}>
-            <Icon name="arrow-up-right" />
-            Open in new tab
-          </DropdownMenuItem>
+          {/* The iPhone app has no tabs: a tapped link opens in Safari. */}
+          {inApp ? null : (
+            <DropdownMenuItem onClick={open}>
+              <Icon name="arrow-up-right" />
+              Open in new tab
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={copyLink}>
             <Icon name="link" />
             Copy link

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { inApp } from "../lib/app-shell";
 import {
   defaultBrowser,
   firstOf,
@@ -188,7 +189,8 @@ export function BrowsersSettings() {
                 />
               )}
             </Section>
-            <ChromeExtension />
+            {/* The iPhone app can't install an extension. */}
+            {inApp ? null : <ChromeExtension />}
             <Section title="Dialogs">
               <Row
                 detail="Alerts and prompts answer at once; the agent is told."
