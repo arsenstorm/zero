@@ -53,6 +53,7 @@ const APPROVE_MY_EDIT = /approve my edit/iu;
 const APPROVE_ME = /approve me/iu;
 const MARKDOWN = /markdown/iu;
 const CODE_BLOCK = /code block/iu;
+const MATH_REPLY = /\bmath\b/iu;
 const LONG_REPLY = /long reply(?: (?<times>\d+))?/iu;
 const LONG_COMMAND = /long command/iu;
 const SLOW = /slow/iu;
@@ -2159,6 +2160,15 @@ function respond(s: Session, text: string) {
     turn(
       s,
       "The fix is in **two places**:\n\n1. The parser, `lines.rs`:\n\n```rust\nfn total(items: &[Item]) -> u64 {\n    // Rounded once, at the end.\n    items.iter().map(|i| i.cents).sum()\n}\n```\n\n2. The page, `cart.ts`:\n\n```ts\nexport const total = (items: Item[]): number =>\n  items.reduce((sum, i) => sum + i.cents, 0);\n```\n\n| File | Lines |\n| --- | --- |\n| lines.rs | 4 |\n| cart.ts | 2 |\n\nAnd the log it printed:\n\n```weird-lang\ntotal = 1999 cents\n```\n\nRun `bun test` once more.",
+      90
+    );
+    return;
+  }
+  // The mock's own: "math" streams the user's reply with TeX (\( \), \[ \], $…$, a price, code with $).
+  if (MATH_REPLY.test(text)) {
+    turn(
+      s,
+      "For every prime power \\(q=p^r\\) and \\(k\\ge1\\), the trace is\n\n\\[ a=q+1-\\#E(\\mathbb F_q). \\]\n\nSo $|a|\\le 2\\sqrt{q}$ by Hasse, and the sum\n\n$$\n\\sum_{n\\ge1} \\frac{a_n}{n^s}\n$$\n\nconverges for $\\Re s > 3/2$. It costs $5 and $10, and `echo $HOME` stays code.",
       90
     );
     return;

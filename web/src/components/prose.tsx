@@ -8,12 +8,15 @@ import {
   memo,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTheme } from "../lib/appearance";
+import { MATH, withMath } from "../lib/math";
 import {
   loopMentions,
   type PadSection,
@@ -283,6 +286,44 @@ function Mention({
   }
   return <span {...rest} />;
 }
+// Math, drawn by KaTeX once its code is in (files/math.ts, loaded with the first math shown); its TeX until then.
+type MathModule = typeof import("../files/math");
+let math: MathModule | null = null;
+const loadMath = () =>
+  import("../files/math").then((m) => {
+    math = m;
+    return m;
+  });
+function Tex({ tex, display }: { tex: string; display: boolean }) {
+  const into = useRef<HTMLSpanElement | null>(null);
+  const [drawn, setDrawn] = useState<MathModule | null>(math);
+  useLayoutEffect(() => {
+    const el = into.current;
+    if (!el) {
+      return;
+    }
+    if (!drawn) {
+      el.textContent = tex;
+      loadMath().then(setDrawn, () => undefined);
+      return;
+    }
+    drawn.render(tex, el, display);
+  }, [tex, display, drawn]);
+  return display ? (
+    <span className="block overflow-x-auto py-1" ref={into} />
+  ) : (
+    <span ref={into} />
+  );
+}
+// Inline code that holds math (lib/math.ts marks it), else code as it is.
+function Code({ node: _, children, ...rest }: ComponentProps<"code"> & Node) {
+  const text = typeof children === "string" ? children : null;
+  if (text?.startsWith(MATH)) {
+    return <Tex display={false} tex={text.slice(MATH.length)} />;
+  }
+  return <code {...rest}>{children}</code>;
+}
+
 // A reply's code block in colour, by its language: its words as they are until the highlighter is read (with the
 // diffs' code, at idle or here), then coloured at once on every change, so a block streaming in never flickers.
 type Highlight = typeof import("../files/highlight");
@@ -359,6 +400,9 @@ function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
   )
     .slice(9)
     .toLowerCase();
+  if (language === "math") {
+    return <Tex display tex={textOf(code).trim()} />;
+  }
   if (!pad && LANGUAGE.test(language)) {
     return (
       <pre {...rest}>
@@ -391,6 +435,7 @@ const components: Components = {
   td: auto("td"),
   th: auto("th"),
   span: Span,
+  code: Code,
   pre: Block,
   a: ProseLink,
   // Its own state per address: a pad written again under it shows the new picture, not the last one.
@@ -500,15 +545,21 @@ export const Prose = memo(function ProseText({
         : null,
     [sections, fold]
   );
+  // A message's math in forms markdown keeps (lib/math.ts); a pad's lines stay where its sections count them.
+  // ponytail: a reply read out with math fades a few characters off where TeX was rewritten.
+  const source = useMemo(
+    () => (sections ? text : withMath(text)),
+    [text, sections]
+  );
   return (
     <Anchors.Provider value={anchors}>
       <Markdown
         components={components}
-        rehypePlugins={fade ? [fading(fade, text)] : undefined}
+        rehypePlugins={fade ? [fading(fade, source)] : undefined}
         remarkPlugins={pluginsFor(yours, sections)}
         urlTransform={urlTransform}
       >
-        {text}
+        {source}
       </Markdown>
     </Anchors.Provider>
   );
