@@ -886,7 +886,7 @@ export function Conversation({
       >
         {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
         <div
-          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[118px]" : "pt-5 md:pt-[54px]"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
+          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[118px] xl:pt-[54px]" : "pt-5 md:pt-[54px]"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
           ref={page}
           style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
         >
@@ -1947,7 +1947,7 @@ function Bubble({
         {text ? (
           // As an answer reads: links that open and code as code; each line of the user's own stays a line. Its loops
           // and slash commands as the user's tokens, filled as the Mac's.
-          <div className="prose-zero bg-bubble [&_[data-token]]:bg-token-fill max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_[data-token]]:rounded-[5px] [&_[data-token]]:px-1 [&_[data-token]]:py-px [&_[data-token]]:!no-underline [&_a]:![text-decoration-style:solid] [&_li]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
+          <div className="prose-zero bg-bubble [&_[data-token]]:bg-token-fill max-w-full rounded-2xl px-3.5 py-[9px] text-[14.5px] !leading-normal [overflow-wrap:anywhere] [&_[data-token]]:rounded-[5px] [&_[data-token]]:px-1 [&_[data-token]]:py-px [&_[data-token]]:!no-underline [&_a]:![text-decoration-style:solid] [&_li:not(:has(>p))]:whitespace-pre-wrap [&_p]:whitespace-pre-wrap">
             <OpenImage.Provider value={pill}>
               <Prose text={tokened(shownText(text))} yours />
             </OpenImage.Provider>

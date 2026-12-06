@@ -76,7 +76,8 @@ export function IssueStrip({
   ];
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:top-[42px] md:px-[22px]">
+    // Level with the task's title in the top bar where the page is wide enough that the two never meet; under it below.
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:top-[42px] md:px-[22px] xl:top-0 xl:pt-[5px]">
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape from any row inside closes the panel, as it bubbles here (allowed by the user, 2026-12-04) */}
       <section
         aria-label="Issues"

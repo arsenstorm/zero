@@ -541,7 +541,9 @@ function TaskPage() {
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
           <div
-            className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4"
+            className="group/foot relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4"
+            // A card docked on the tray: the tray's top (or the queue strip's) square, so card and tray are one shape.
+            data-docked={open.length + approvals.length > 0 || undefined}
             ref={foot}
             style={{ "--dock": `${dockRoom}px` } as React.CSSProperties}
           >

@@ -55,7 +55,7 @@ export function QueueStrip({
     <section
       aria-label={title}
       // The composer's tray grown upward, one well: its foot runs 30 px behind the tray, filling the tray's top corners.
-      className="bg-tray relative -mb-[30px] rounded-t-[30px] px-1 pb-[34px]"
+      className="bg-tray relative -mb-[30px] rounded-t-[30px] px-1 pb-[34px] group-data-[docked]/foot:rounded-t-none"
     >
       <div
         className={`flex ${action ? "h-11" : "h-7"} text-muted items-center gap-1.5 px-3 text-[12px] font-medium md:h-7`}
