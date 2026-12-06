@@ -2,14 +2,14 @@
 //! keep the connection open until the ask is final, sending a run's output as `output` lines and one `done` at the end;
 //! the CLI reconnects with `wait` if the connection drops, since open asks outlive it.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::unix::OwnedWriteHalf;
-use tokio::net::{UnixListener, UnixStream};
+
+type OwnedWriteHalf = tokio::io::WriteHalf<crate::ipc::Stream>;
+type OwnedReadHalf = tokio::io::ReadHalf<crate::ipc::Stream>;
 use tokio::sync::broadcast;
 
 use crate::ask::Ask;
@@ -56,14 +56,12 @@ pub async fn serve(inbox: Arc<Inbox>, socket: PathBuf) -> std::io::Result<()> {
 /// `tasks_only` (the socket profiled agents get, their profile refusing the other) it is answered nothing, as a
 /// process that left its task's tree is still inside its profile.
 pub async fn serve_for(inbox: Arc<Inbox>, socket: PathBuf, peer: Peer, tasks_only: bool) -> std::io::Result<()> {
-    let _ = std::fs::remove_file(&socket);
-    let listener = UnixListener::bind(&socket)?;
-    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
+    let mut listener = crate::ipc::Listener::bind(&socket).await?;
     loop {
-        let stream = crate::server::next_connection(&listener).await;
+        let (stream, token) = crate::server::next_connection(&mut listener).await;
         let (inbox, peer) = (inbox.clone(), peer.clone());
         tokio::spawn(async move {
-            let task = peer(crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream)));
+            let task = peer(token);
             connection(inbox, stream, task, tasks_only).await
         });
     }
@@ -96,8 +94,8 @@ fn as_task(ask: &mut Ask, task: Option<&str>) {
     }
 }
 
-async fn connection(inbox: Arc<Inbox>, stream: UnixStream, task: Option<String>, tasks_only: bool) {
-    let (read, mut out) = stream.into_split();
+async fn connection(inbox: Arc<Inbox>, stream: crate::ipc::Stream, task: Option<String>, tasks_only: bool) {
+    let (read, mut out) = tokio::io::split(stream);
     let mut lines = BufReader::new(read).lines();
     // Its request read before any refusal, so the answer isn't lost to a write on a closed socket.
     let Ok(Some(line)) = lines.next_line().await else { return };
@@ -238,7 +236,7 @@ async fn connection(inbox: Arc<Inbox>, stream: UnixStream, task: Option<String>,
 /// told) isn't waiting any more: the answer goes to its task as an --async one does (Inbox::on_the_line).
 async fn park(
     inbox: &Inbox, events: broadcast::Receiver<InboxEvent>, id: &str, mut out: OwnedWriteHalf,
-    lines: tokio::io::Lines<BufReader<tokio::net::unix::OwnedReadHalf>>,
+    lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
 ) {
     if !wait_on(inbox, events, id, &mut out, lines).await {
         inbox.on_the_line(id, false)
@@ -248,7 +246,7 @@ async fn park(
 /// Whether the client read the ask's end on its connection.
 async fn wait_on(
     inbox: &Inbox, mut events: broadcast::Receiver<InboxEvent>, id: &str, out: &mut OwnedWriteHalf,
-    mut lines: tokio::io::Lines<BufReader<tokio::net::unix::OwnedReadHalf>>,
+    mut lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
 ) -> bool {
     let Some(ask) = inbox.ask(id) else {
         send(out, error(format!("no such ask {id}"))).await;

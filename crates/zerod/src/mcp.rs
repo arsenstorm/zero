@@ -276,8 +276,8 @@ pub async fn serve(socket: &Path) {
 /// Zero.app this program is in is opened through Launch Services, which starts zerod as it always does: started here,
 /// zerod would be the caller's child and inherit its quarantine (Chrome's, for its native host), and every file its
 /// agents made would be blocked. Any other socket (a test's) isn't started.
-pub async fn connect(socket: &Path) -> Result<tokio::net::UnixStream, String> {
-    if let Ok(stream) = tokio::net::UnixStream::connect(socket).await {
+pub async fn connect(socket: &Path) -> Result<crate::ipc::Stream, String> {
+    if let Ok(stream) = crate::ipc::connect(socket).await {
         return Ok(stream);
     }
     // An isolated build's socket is never the user's: nothing of theirs is started for it.
@@ -287,7 +287,7 @@ pub async fn connect(socket: &Path) -> Result<tokio::net::UnixStream, String> {
     if tokio::task::spawn_blocking(crate::launchd::kickstart).await.unwrap_or(false) {
         for _ in 0..50 {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            if let Ok(stream) = tokio::net::UnixStream::connect(socket).await {
+            if let Ok(stream) = crate::ipc::connect(socket).await {
                 return Ok(stream);
             }
         }
@@ -310,7 +310,7 @@ pub async fn connect(socket: &Path) -> Result<tokio::net::UnixStream, String> {
     // The app's launch, then zerod's.
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        if let Ok(stream) = tokio::net::UnixStream::connect(socket).await {
+        if let Ok(stream) = crate::ipc::connect(socket).await {
             return Ok(stream);
         }
     }

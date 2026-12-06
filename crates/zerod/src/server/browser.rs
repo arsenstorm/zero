@@ -98,7 +98,11 @@ async fn call(zerod: &Zerod, request: &Request) -> Result<Value, String> {
 /// Zero Browser started if it isn't, its socket served as one more connection: its pid.
 pub(super) fn start_zero_browser(zerod: &Zerod) -> Result<i32, String> {
     let zero_browser = zerod.browsers.zero_browser().ok_or("Zero Browser isn't in this Zero")?;
+    #[cfg(windows)]
+    return zero_browser.ensure();
+    #[cfg(unix)]
     let serving = zerod.clone();
+    #[cfg(unix)]
     zero_browser.ensure(move |stream| {
         let _ = stream.set_nonblocking(true);
         if let Ok(stream) = tokio::net::UnixStream::from_std(stream) {

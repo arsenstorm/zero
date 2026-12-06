@@ -133,6 +133,19 @@ static AGENT_ENV: OnceLock<String> = OnceLock::new();
 /// (~/.local/bin): that one writes into ~/.zero. Claude Code is given it as CLAUDE_ENV_FILE and runs it ahead of every
 /// Bash command; every agent's login shell runs it before the CLI starts (adapter::login_shell). It puts `bin`, where
 /// the `zero` built from source beside the standalone is, first on PATH; with none there, a `zero` that refuses.
+///
+/// On Windows there is no shell set-up to run first and Claude Code's Bash is Git Bash, whose PATH is Windows' own: the
+/// folder itself, put first on every agent's PATH (process::environment). Without a `zero.exe` in it, none.
+#[cfg(windows)]
+pub fn agent_env(_: &Path, bin: &Path) -> std::io::Result<PathBuf> {
+    if bin.join("zero.exe").is_file() {
+        Ok(bin.to_path_buf())
+    } else {
+        Err(std::io::Error::other(format!("no zero.exe in {}", bin.display())))
+    }
+}
+
+#[cfg(unix)]
 pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     let first = if bin.join("zero").is_file() {
         bin.to_path_buf()
@@ -141,8 +154,7 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
         std::fs::create_dir_all(&refusing)?;
         let says = format!("#!/bin/sh\necho \"zerod: no zero built from source in \"{} >&2\nexit 127\n", quoted(bin));
         std::fs::write(refusing.join("zero"), says)?;
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(refusing.join("zero"), std::fs::Permissions::from_mode(0o755))?;
+        crate::sys::set_mode(&refusing.join("zero"), 0o755)?;
         refusing
     };
     std::fs::create_dir_all(folder)?;
@@ -150,10 +162,9 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     if crate::seatbelt::on() {
         let sealed = folder.join("sealed");
         std::fs::create_dir_all(&sealed)?;
-        use std::os::unix::fs::PermissionsExt;
         for (name, script) in [("swift", SWIFT), ("brew", BREW)] {
             std::fs::write(sealed.join(name), script.replace("HERE", &quoted(&sealed)))?;
-            std::fs::set_permissions(sealed.join(name), std::fs::Permissions::from_mode(0o755))?;
+            crate::sys::set_mode(&sealed.join(name), 0o755)?;
         }
         path = format!("{path}:{}", quoted(&sealed));
     }
@@ -165,6 +176,7 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
 /// `swift` for agents inside the standalone's profile (seatbelt.rs): SwiftPM sandboxes its manifests with `sandbox-exec`,
 /// which can't start inside another profile, so its subcommands run with `--disable-sandbox`. Its own folder is named,
 /// not found: the profile refuses the folders above it, so `pwd -P` can't.
+#[cfg(unix)]
 const SWIFT: &str = r#"#!/bin/sh
 here=HERE
 PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
@@ -178,6 +190,7 @@ exec swift "$@"
 /// `sandbox-exec` too, and refuses to skip that in its default prefix, so an install fails with a dump that reads as no
 /// network. It says what to do instead, with the command to give the user quoted as typed. Outside the profile (Codex and
 /// OpenCode run this env file too), and for a dry run or help, it's Homebrew's.
+#[cfg(unix)]
 const BREW: &str = r#"#!/bin/sh
 here=HERE
 PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
@@ -205,10 +218,15 @@ pub fn set_agent_env(file: &Path) {
 
 /// What `set_agent_env` set, for every agent's login shell (adapter::login_shell).
 pub fn agent_env_file() -> Option<PathBuf> {
-    AGENT_ENV.get().map(PathBuf::from)
+    AGENT_ENV.get().filter(|_| cfg!(unix)).map(PathBuf::from)
 }
 
 /// What `set_agent_env` set, for a session's environment (process.rs).
 pub fn agent_env_variable() -> Option<(String, String)> {
-    AGENT_ENV.get().map(|file| ("CLAUDE_ENV_FILE".into(), file.clone()))
+    AGENT_ENV.get().filter(|_| cfg!(unix)).map(|file| ("CLAUDE_ENV_FILE".into(), file.clone()))
+}
+
+/// Windows: the folder of the `zero` built beside the standalone, first on its agents' PATH (agent_env).
+pub fn agent_bin() -> Option<PathBuf> {
+    AGENT_ENV.get().filter(|_| cfg!(windows)).map(PathBuf::from)
 }

@@ -266,13 +266,10 @@ pub async fn stop(thing: &Thing) -> Result<(), String> {
     }
 }
 
-const SIGTERM: i32 = 15;
-const SIGKILL: i32 = 9;
+use crate::sys::{SIGKILL, SIGTERM};
 const SZOMB: u32 = 5;
 
-unsafe extern "C" {
-    safe fn kill(pid: i32, signal: i32) -> i32;
-}
+use crate::sys::kill;
 
 /// Runs a program on the user's login PATH: what it printed, or why it failed.
 async fn run(args: &[&str]) -> Result<String, String> {

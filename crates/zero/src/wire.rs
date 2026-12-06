@@ -2,7 +2,6 @@
 //! way) and zerod.sock (requests `{op, id, …}`, answered `{id, ok, result|error}`, events between them).
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
@@ -20,11 +19,7 @@ pub fn home() -> String {
 
 /// The account's home as its passwd entry has it, whatever $HOME says: where Foundation's "~" is.
 pub fn account_home() -> String {
-    // SAFETY: getpwuid's entry is read before any other call could replace it.
-    unsafe {
-        let entry = libc::getpwuid(libc::getuid());
-        if entry.is_null() { "/".into() } else { std::ffi::CStr::from_ptr((*entry).pw_dir).to_string_lossy().into_owned() }
-    }
+    crate::sys::account_home()
 }
 
 pub fn ask_socket() -> String {
@@ -43,6 +38,14 @@ pub fn agent_dir() -> PathBuf {
     }
 }
 
+/// Why an I/O call failed, in the system's words: errno's on Unix (as the Swift `zero` says it), Windows' own there.
+fn reason(error: &std::io::Error) -> String {
+    #[cfg(unix)]
+    return strerror(error.raw_os_error().unwrap_or(0));
+    #[cfg(windows)]
+    return error.to_string();
+}
+
 pub fn strerror(code: i32) -> String {
     // SAFETY: strerror returns a static string for any code.
     unsafe { std::ffi::CStr::from_ptr(libc::strerror(code)).to_string_lossy().into_owned() }
@@ -50,15 +53,15 @@ pub fn strerror(code: i32) -> String {
 
 /// One connection, read a line at a time.
 pub struct Socket {
-    writer: UnixStream,
-    reader: BufReader<UnixStream>,
+    writer: crate::sys::Pipe,
+    reader: BufReader<crate::sys::Pipe>,
 }
 
 impl Socket {
     /// Connected, or why not as "connect PATH: reason".
     pub fn connect(path: &str) -> Result<Socket, String> {
-        let stream = UnixStream::connect(path).map_err(|e| format!("connect {path}: {}", strerror(e.raw_os_error().unwrap_or(0))))?;
-        Ok(Socket { reader: BufReader::new(stream.try_clone().map_err(|e| e.to_string())?), writer: stream })
+        let (reader, writer) = crate::sys::connect(path).map_err(|e| format!("connect {path}: {}", reason(&e)))?;
+        Ok(Socket { reader: BufReader::new(reader), writer })
     }
 
     /// zero.sock, or the command fails saying Zero isn't running.

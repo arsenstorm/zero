@@ -159,8 +159,7 @@ pub fn rollout(folder: &Path, thread: &str) -> Option<PathBuf> {
 /// found as a folder, the copy written to a file of its own and moved into place (so a link there is replaced, not
 /// written through).
 fn copy_plain(file: &Path, into: &Path, rest: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut source = std::fs::File::options().read(true).custom_flags(libc::O_NOFOLLOW).open(file)?;
+    let mut source = crate::sys::no_follow(std::fs::File::options().read(true)).open(file)?;
     if !source.metadata()?.is_file() {
         return Err(std::io::Error::other("not a file"));
     }
@@ -179,7 +178,7 @@ fn copy_plain(file: &Path, into: &Path, rest: &Path) -> std::io::Result<()> {
     let n = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let copy = folder.join(format!(".zero-carry-{}-{n}", std::process::id()));
     let _ = std::fs::remove_file(&copy);
-    let mut written = std::fs::File::options().write(true).create_new(true).custom_flags(libc::O_NOFOLLOW).open(&copy)?;
+    let mut written = crate::sys::no_follow(std::fs::File::options().write(true).create_new(true)).open(&copy)?;
     std::io::copy(&mut source, &mut written)?;
     std::fs::rename(&copy, folder.join(name))
 }
@@ -828,8 +827,7 @@ impl SignIns {
         if cli == Provider::Codex {
             // The sign-in's locks, made here: no task may make them (seatbelt.rs), and Codex takes them as it refreshes.
             for lock in ["auth.json.lock", "auth.lock"] {
-                use std::os::unix::fs::OpenOptionsExt;
-                let _ = std::fs::File::options().append(true).create(true).custom_flags(libc::O_NOFOLLOW).open(folder.join(lock));
+                let _ = crate::sys::no_follow(std::fs::File::options().append(true).create(true)).open(folder.join(lock));
             }
             for name in ["auth.json", "sessions"] {
                 let (old, new) = (account.join(name), folder.join(name));
@@ -867,8 +865,7 @@ impl SignIns {
             if entry_name == sign_in || !loads(&entry_name) || folder.join(&entry_name).symlink_metadata().is_ok() {
                 continue;
             }
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(entry.path(), folder.join(&entry_name)).map_err(|e| e.to_string())?;
+            crate::sys::symlink(&entry.path(), &folder.join(&entry_name)).map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -902,8 +899,7 @@ impl SignIns {
         // With its locks, so a refresh in one mode waits for one in the other: two at once would spend the token twice.
         for name in ["auth.json", "auth.json.lock", "auth.lock"] {
             if free.join(name).symlink_metadata().is_err() {
-                #[cfg(unix)]
-                std::os::unix::fs::symlink(to_auth.join(name), free.join(name)).map_err(|e| e.to_string())?;
+                crate::sys::symlink(&to_auth.join(name), &free.join(name)).map_err(|e| e.to_string())?;
             }
         }
         Ok((free, own))
@@ -1098,7 +1094,13 @@ pub fn claude_user() -> String {
 /// Whether a Claude Code folder has a process running in it: one whose environment has CLAUDE_CONFIG_DIR set to it (a
 /// task's Claude, one the user started there, an MCP server either started). `ps` reads the environment of the user's
 /// own processes (not Apple's own programs', which Claude Code isn't). Unsure (`ps` failed) is in use.
-#[cfg(not(target_os = "macos"))]
+/// Windows: no other process's environment to read without debug rights, so unsure: in use.
+#[cfg(windows)]
+pub fn folder_in_use(_: &Path) -> bool {
+    true
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn folder_in_use(folder: &Path) -> bool {
     let wanted = format!("CLAUDE_CONFIG_DIR={}", folder.to_string_lossy());
     crate::uses::all_pids().into_iter().any(|pid| crate::uses::arguments(pid).is_some_and(|(_, env)| env.contains(&wanted)))
@@ -1202,11 +1204,7 @@ fn later(entry: &serde_json::Value, than: Option<&serde_json::Value>) -> bool {
 /// Written for the user alone to read.
 fn write_private(path: &Path, data: &[u8]) -> Result<(), String> {
     std::fs::write(path, data).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
+    let _ = crate::sys::set_mode(path, 0o600);
     Ok(())
 }
 

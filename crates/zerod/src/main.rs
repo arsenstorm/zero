@@ -7,18 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::net::UnixStream;
-use tokio::signal::unix::{SignalKind, signal};
 use zerod::eprintln;
 use zerod::inbox::Runtime;
 
-unsafe extern "C" {
-    safe fn setsid() -> i32;
-    fn dup2(from: i32, to: i32) -> i32;
-}
-
 /// Descriptors up to the hard limit (macOS takes no more than OPEN_MAX): started by the app, zerod has its 256, and
 /// two pipes an agent, their transcripts and every client's connection ran it out, failing accepts and spawns.
+#[cfg(unix)]
 fn more_descriptors() {
     const OPEN_MAX: u64 = 10240;
     let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
@@ -33,10 +27,22 @@ fn more_descriptors() {
 
 #[tokio::main]
 async fn main() {
+    // Windows sets no HOME: the user's profile is it, for zerod's ~ and every agent's (Git Bash would set the same).
+    #[cfg(windows)]
+    if std::env::var_os("HOME").is_none_or(|home| home.is_empty())
+        && let Some(profile) = std::env::var_os("USERPROFILE")
+    {
+        // Safety: Windows' environment calls take a lock of their own, and nothing reads it yet.
+        unsafe { std::env::set_var("HOME", profile) };
+    }
     // A session of its own, so the app that started it quitting (or the terminal it ran in closing) doesn't end it.
     // From a shell it is already a group leader and this fails, harmlessly.
-    setsid();
-    more_descriptors();
+    #[cfg(unix)]
+    {
+        // Safety: setsid only changes this process's session.
+        unsafe { libc::setsid() };
+        more_descriptors();
+    }
     // An isolated zerod's Keychain calls fail rather than show the user a dialog (it keeps no items; this is for any
     // missed).
     if zerod::own::isolated() {
@@ -77,7 +83,7 @@ async fn main() {
     // its lock was still held. Any other leaves at once.
     let replaced = std::env::var(zerod::process::REPLACED).is_ok_and(|pid| pid == std::process::id().to_string());
     let waited = if launchd || replaced { lock_within(&args.home, Duration::from_secs(10)).await } else { None };
-    if !replaced && UnixStream::connect(&args.socket).await.is_ok() {
+    if !replaced && zerod::ipc::connect(&args.socket).await.is_ok() {
         eprintln!("{}", zerod::own::already_running(&args.socket, args.home.parent().unwrap_or(&args.home)));
         return;
     }
@@ -110,9 +116,9 @@ async fn main() {
     // The standalone's Claude agents call the `zero` built from source in `bin` beside it (own::agent_env).
     if zerod::own::STANDALONE {
         // Beside its own file, not a link's (macOS names the program by the path it was started as).
-        let exe = std::env::current_exe().and_then(|exe| exe.canonicalize());
+        let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).map(zerod::sys::plain);
         let bin = exe.ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
-        if !bin.join("zero").is_file() {
+        if !bin.join(if cfg!(windows) { "zero.exe" } else { "zero" }).is_file() {
             eprintln!("zerod: no zero built from source in {}: its agents' `zero` refuses", bin.display())
         }
         match zerod::own::agent_env(&args.beside, &bin) {
@@ -150,7 +156,8 @@ async fn main() {
             }
         });
     }
-    let mut terminate = signal(SignalKind::terminate()).expect("a SIGTERM handler");
+    let terminate = zerod::sys::terminated();
+    tokio::pin!(terminate);
     eprintln!("zerod: {} sessions, listening on {}", daemon.list().len(), args.socket.display());
     let zerod = zerod_for(&args, &daemon, inbox, own);
     // Started only now Zero's MCP sign-ins are read (zerod_for): a task started before was given its servers without
@@ -213,7 +220,7 @@ async fn main() {
     }
     tokio::select! {
         served = zerod::server::serve(zerod, args.socket.clone()) => if let Err(error) = served { eprintln!("zerod: {error}"); std::process::exit(1) },
-        _ = terminate.recv() => {}
+        _ = &mut terminate => {}
         _ = tokio::signal::ctrl_c() => {}
     }
     // The agents end with the daemon, by their process groups: an input that closes ends no turn under way.
@@ -423,13 +430,28 @@ async fn lock_within(home: &Path, wait: Duration) -> Option<std::fs::File> {
 
 /// stdout and stderr appended to `log`, as the app has them when it starts zerod.
 fn log_to(log: &Path) {
-    use std::os::fd::AsRawFd;
     let _ = std::fs::create_dir_all(log.parent().unwrap_or(log));
     let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(log) else { return };
-    // Safety: both descriptors are open; the file's own closes when it drops, the duplicates stay.
-    unsafe {
-        dup2(file.as_raw_fd(), 1);
-        dup2(file.as_raw_fd(), 2);
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        // Safety: both descriptors are open; the file's own closes when it drops, the duplicates stay.
+        unsafe {
+            libc::dup2(file.as_raw_fd(), 1);
+            libc::dup2(file.as_raw_fd(), 2);
+        }
+    }
+    // Windows: the file's handle becomes the process's stdout and stderr, kept open for its life.
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::IntoRawHandle;
+        use windows_sys::Win32::System::Console::{STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
+        let handle = file.into_raw_handle();
+        // Safety: a handle this process owns, never closed.
+        unsafe {
+            SetStdHandle(STD_OUTPUT_HANDLE, handle);
+            SetStdHandle(STD_ERROR_HANDLE, handle);
+        }
     }
 }
 

@@ -3,7 +3,7 @@
 //! installs the tools. The caches keep their own default folders (sccache's and ccache's in ~/Library/Caches), which
 //! every process shares, the user's own builds too.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::process::Variables;
@@ -46,5 +46,5 @@ pub fn environment() -> Variables {
 
 /// `tool` on the user's login PATH.
 pub fn installed(tool: &str) -> Option<PathBuf> {
-    crate::adapter::login_path().split(':').map(|dir| Path::new(dir).join(tool)).find(|path| path.is_file())
+    std::env::split_paths(crate::adapter::login_path()).map(|dir| dir.join(tool)).find(|path| path.is_file())
 }

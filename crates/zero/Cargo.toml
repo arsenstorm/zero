@@ -8,3 +8,7 @@ description = "zero, the command agents use to reach the user through Zero: the 
 [dependencies]
 libc = "0.2"
 serde_json = "1"
+
+# Windows' forms of what libc gives on Unix: the local time, the parent process. In the lockfile through zerod's.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }

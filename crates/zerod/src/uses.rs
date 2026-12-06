@@ -7,7 +7,9 @@
 //! isn't counted; nor is what runs in a VM (containers).
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+#[cfg(unix)]
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -311,20 +313,20 @@ impl BsdInfo {
 }
 
 /// /proc/<pid>/stat's name and the fields after it (its name is in parentheses, and may hold spaces or parentheses).
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn stat(pid: i32) -> Option<(String, Vec<String>)> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let (open, close) = (stat.find('(')?, stat.rfind(')')?);
     Some((stat[open + 1..close].to_string(), stat[close + 1..].split_whitespace().map(String::from).collect()))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn ticks() -> u64 {
     static TICKS: OnceLock<u64> = OnceLock::new();
     *TICKS.get_or_init(|| (unsafe { libc::sysconf(libc::_SC_CLK_TCK) }).max(1) as u64)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn info(pid: i32) -> Option<BsdInfo> {
     static BOOTED: OnceLock<u64> = OnceLock::new();
     let booted = *BOOTED.get_or_init(|| {
@@ -344,7 +346,7 @@ pub(crate) fn info(pid: i32) -> Option<BsdInfo> {
 }
 
 /// Its CPU time so far in nanoseconds, and its resident memory in bytes.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn rusage(pid: i32) -> Option<(u64, u64)> {
     let (_, fields) = stat(pid)?;
     let number = |i: usize| fields.get(i)?.parse::<u64>().ok();
@@ -355,7 +357,7 @@ pub(crate) fn rusage(pid: i32) -> Option<(u64, u64)> {
 }
 
 /// Every process's pid.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn all_pids() -> Vec<i32> {
     let Ok(entries) = std::fs::read_dir("/proc") else { return vec![] };
     entries.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()
@@ -364,7 +366,7 @@ pub(crate) fn all_pids() -> Vec<i32> {
 /// Linux keeps no list of a process's children everywhere (/proc/<pid>/task/*/children needs a kernel option many
 /// lack): every process's parent, read in one scan of /proc, which a sample's calls share.
 // ponytail: a child started in the last 100 ms may be missed; a scan per call if that ever matters.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn children(pid: i32) -> Vec<i32> {
     type Scan = Option<(Instant, HashMap<i32, Vec<i32>>)>;
     static PARENTS: std::sync::Mutex<Scan> = std::sync::Mutex::new(None);
@@ -382,11 +384,69 @@ pub(crate) fn children(pid: i32) -> Vec<i32> {
 }
 
 /// A process's arguments and environment; another user's environment isn't given: an empty one.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn arguments(pid: i32) -> Option<(Vec<String>, Vec<String>)> {
     let split = |bytes: Vec<u8>| -> Vec<String> {
         bytes.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect()
     };
     let args = split(std::fs::read(format!("/proc/{pid}/cmdline")).ok()?);
     Some((args, split(std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default())))
+}
+
+// Windows: a snapshot of the processes, and each one's own times and memory. No groups: a process leads its own, so
+// ending "its group" (sys::kill with a negative pid) ends the tree under it.
+
+#[cfg(windows)]
+pub(crate) fn info(pid: i32) -> Option<BsdInfo> {
+    let pid = u32::try_from(pid).ok()?;
+    let ppid = *crate::sys::parents().get(&pid)?;
+    // Windows' 100 ns ticks since 1601, as seconds since 1970.
+    let start_sec = crate::peer::started(pid as i32)? / 10_000_000 - 11_644_473_600;
+    let name = crate::sys::program_of(pid).map(|path| path.rsplit('\\').next().unwrap_or_default().to_string()).unwrap_or_default();
+    Some(BsdInfo { status: 2, ppid, pgid: pid, start_sec, name })
+}
+
+/// Its CPU time so far in nanoseconds, and its working set in bytes.
+#[cfg(windows)]
+pub(crate) fn rusage(pid: i32) -> Option<(u64, u64)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let empty = || FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let ticks = |t: &FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    let (mut created, mut exited, mut kernel, mut user) = (empty(), empty(), empty(), empty());
+    // Safety: a handle opened, read into structures of the sizes given, and closed.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, u32::try_from(pid).ok()?);
+        if process.is_null() {
+            return None;
+        }
+        let mut memory: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        memory.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let times = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user);
+        let read = GetProcessMemoryInfo(process, &mut memory, memory.cb);
+        CloseHandle(process);
+        (times != 0 && read != 0).then(|| ((ticks(&kernel) + ticks(&user)) * 100, memory.WorkingSetSize as u64))
+    }
+}
+
+/// Every process's pid.
+#[cfg(windows)]
+pub(crate) fn all_pids() -> Vec<i32> {
+    crate::sys::parents().into_keys().filter_map(|pid| i32::try_from(pid).ok()).collect()
+}
+
+#[cfg(windows)]
+pub(crate) fn children(pid: i32) -> Vec<i32> {
+    crate::sys::parents()
+        .into_iter()
+        .filter(|(child, parent)| *parent as i32 == pid && *child as i32 != pid)
+        .map(|(child, _)| child as i32)
+        .collect()
+}
+
+/// Another process's arguments and environment are in its memory on Windows, not given to others: none.
+#[cfg(windows)]
+pub(crate) fn arguments(_: i32) -> Option<(Vec<String>, Vec<String>)> {
+    None
 }

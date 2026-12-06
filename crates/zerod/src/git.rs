@@ -119,11 +119,10 @@ fi
 "#;
 
 fn script(path: &Path, contents: &str) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     if std::fs::read_to_string(path).ok().as_deref() != Some(contents) {
         std::fs::write(path, contents)?;
     }
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+    crate::sys::set_mode(path, 0o700)
 }
 
 fn install_helpers(home: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
@@ -439,8 +438,7 @@ pub fn take_key(from: &Path, home: &Path) -> Result<String, String> {
     }
     let to = key_path(home);
     std::fs::copy(from, &to).map_err(|e| format!("Couldn't keep the key: {e}"))?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    crate::sys::set_mode(&to, 0o600).map_err(|e| e.to_string())?;
     Ok(String::from_utf8_lossy(&public.stdout).trim().to_string())
 }
 

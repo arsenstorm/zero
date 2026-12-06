@@ -108,10 +108,10 @@ impl Daemon {
         let script = terminal_script(&conversation, &env, &pid_file)?;
         {
             use std::io::Write;
-            use std::os::unix::fs::OpenOptionsExt;
             let _ = std::fs::remove_file(&script_file);
-            let mut file =
-                std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&script_file).map_err(|e| e.to_string())?;
+            let mut file = crate::sys::with_mode(std::fs::OpenOptions::new().write(true).create_new(true), 0o700)
+                .open(&script_file)
+                .map_err(|e| e.to_string())?;
             file.write_all(script.as_bytes()).map_err(|e| e.to_string())?;
         }
         let mark = match conversation.provider {
@@ -264,10 +264,6 @@ fn read_pid(file: &Path) -> Option<u32> {
     std::fs::read_to_string(file).ok()?.trim().parse().ok()
 }
 
-unsafe extern "C" {
-    safe fn kill(pid: i32, signal: i32) -> i32;
-}
-
 fn alive(pid: u32) -> bool {
-    kill(pid as i32, 0) == 0
+    crate::sys::alive(pid)
 }

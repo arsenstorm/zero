@@ -2,6 +2,7 @@
 //! Swift one (apps/macos/Sources/zero and ZeroFront), on the same sockets, so it runs wherever zerod does.
 
 mod asks;
+mod sys;
 mod tasks;
 mod wire;
 

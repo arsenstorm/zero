@@ -137,13 +137,14 @@ pub async fn serve(command: String, args: Vec<String>) {
             }
         }
     });
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+    let terminate = crate::sys::terminated();
+    tokio::pin!(terminate);
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let (mut real, mut hello): (Option<Real>, Option<Value>) = (None, None);
     loop {
         let line = tokio::select! {
             line = lines.next_line() => match line { Ok(Some(line)) => line, _ => break },
-            _ = async { match terminate.as_mut() { Some(t) => { t.recv().await; } None => std::future::pending().await } } => break,
+            _ = &mut terminate => break,
         };
         let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
         let method = message["method"].as_str().unwrap_or_default().to_string();

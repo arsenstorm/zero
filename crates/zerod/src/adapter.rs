@@ -258,6 +258,19 @@ pub fn login_shell(args: &[&str]) -> Vec<String> {
 
 /// As `login_shell`, `env_file` run after the user's set-up: a standalone's (own::agent_env), so its agents' `zero` is
 /// the one built beside it whichever CLI they are.
+/// Windows has no login shell: a process started at log-on has the user's environment already, and the program is
+/// found on its PATH by its own name and PATHEXT (`std::process::Command` tries `.exe` only).
+// ponytail: the standalone's env file is a shell script; on Windows the agents' `zero` goes on PATH another way (plan (b)).
+#[cfg(windows)]
+pub fn login_shell_with(_env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<String> {
+    let mut argv: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    if let Some(found) = argv.first().and_then(|program| program_on(login_path(), program)) {
+        argv[0] = found.to_string_lossy().into_owned();
+    }
+    argv
+}
+
+#[cfg(unix)]
 pub fn login_shell_with(env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<String> {
     let (shell, flags) = shell();
     let name = shell.rsplit('/').next().unwrap_or(shell);
@@ -286,7 +299,9 @@ pub fn codex_in_shell(env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<
 pub fn shell() -> (&'static str, &'static str) {
     #[cfg(target_os = "macos")]
     return ("/bin/zsh", "-lic");
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    return ("powershell.exe", "-NoProfile");
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         static SHELL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
             // Safety: the entry is read at once, before any other getpw* call could reuse it.
@@ -303,21 +318,44 @@ pub fn shell() -> (&'static str, &'static str) {
 /// (gh for every pull request followed, every minute), where a login shell each time cost ~94 ms of CPU and half a
 /// second. Agents' CLIs still start through `login_shell`, for the rest of the user's environment.
 pub fn on_login_path(args: &[&str]) -> Vec<String> {
+    #[cfg(windows)]
+    return login_shell_with(None, args);
+    #[cfg(unix)]
     ["/usr/bin/env".to_string(), format!("PATH={}", login_path())].into_iter().chain(args.iter().map(|s| s.to_string())).collect()
 }
 
 /// Whether `name` is a program in a folder of `path`: a file the user may run, as a shell would find it.
 pub fn found_on(path: &str, name: &str) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    !name.is_empty()
-        && path.split(':').filter(|folder| !folder.is_empty()).any(|folder| {
-            std::fs::metadata(std::path::Path::new(folder).join(name))
-                .is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-        })
+    program_on(path, name).is_some()
+}
+
+/// Where a shell would find program `name` on `path`: a file the user may run, in the first folder that has one. On
+/// Windows, by PATHEXT's endings too (`claude` is `claude.exe`, npm's `codex` is `codex.cmd`).
+pub fn program_on(path: &str, name: &str) -> Option<std::path::PathBuf> {
+    if name.is_empty() {
+        return None;
+    }
+    // Windows: by its endings only, as npm puts a shell script with no ending beside each `.cmd`.
+    let endings: Vec<String> = if cfg!(windows) && std::path::Path::new(name).extension().is_none() {
+        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+        pathext.split(';').filter(|e| !e.is_empty()).map(|e| e.to_lowercase()).collect()
+    } else {
+        vec![String::new()]
+    };
+    std::env::split_paths(path).filter(|folder| !folder.as_os_str().is_empty()).find_map(|folder| {
+        endings
+            .iter()
+            .map(|ending| folder.join(format!("{name}{ending}")))
+            .find(|file| std::fs::metadata(file).is_ok_and(|file| file.is_file() && crate::sys::executable(&file)))
+    })
 }
 
 /// The PATH the user's login shell gives, read once.
 pub fn login_path() -> &'static str {
+    // ponytail: the PATH zerod started with; the registry's (a PATH changed since log-on) in plan (b).
+    #[cfg(windows)]
+    static PATH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| std::env::var("PATH").unwrap_or_default());
+    #[cfg(unix)]
     static PATH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         std::process::Command::new(shell().0)
             .args([shell().1, "printf %s \"$PATH\""])

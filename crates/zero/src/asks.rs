@@ -15,14 +15,8 @@ fn is_async() -> bool {
 }
 
 fn agent_identity(session: Option<&str>) -> Value {
-    // SAFETY: getppid and gethostname only read.
-    let name = flag("agent").or_else(|| env("ZERO_AGENT")).unwrap_or_else(|| format!("shell-{}", unsafe { libc::getppid() }));
-    let mut host = [0u8; 256];
-    let host = if unsafe { libc::gethostname(host.as_mut_ptr().cast(), host.len()) } == 0 {
-        String::from_utf8_lossy(&host[..host.iter().position(|b| *b == 0).unwrap_or(host.len())]).into_owned()
-    } else {
-        "mac".into()
-    };
+    let name = flag("agent").or_else(|| env("ZERO_AGENT")).unwrap_or_else(|| format!("shell-{}", crate::sys::parent_id()));
+    let host = crate::sys::host_name().unwrap_or_else(|| "mac".into());
     let cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut agent = json!({"name": name, "host": host, "cwd": cwd});
     if let Some(ticket) = flag("ticket") {

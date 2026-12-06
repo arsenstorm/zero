@@ -10,7 +10,9 @@
 
 #[cfg(target_os = "macos")]
 use std::ffi::{CString, c_char, c_void};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -21,6 +23,7 @@ pub const IDENTIFIER: &str = "com.arsen.zero.browser";
 #[cfg(feature = "dev")]
 pub const IDENTIFIER: &str = "com.arsen.zero.dev.browser";
 
+#[cfg_attr(windows, allow(dead_code))]
 pub struct ZeroBrowser {
     app: PathBuf,
     log: PathBuf,
@@ -41,7 +44,14 @@ impl ZeroBrowser {
         app.exists().then(|| ZeroBrowser::new(app, log, true))
     }
 
+    /// Zero Browser is a Mac app, and Windows has no socket pair to hand it.
+    #[cfg(windows)]
+    pub fn ensure(self: &Arc<Self>) -> Result<i32, String> {
+        Err(format!("{} is a Mac app", self.app.display()))
+    }
+
     /// Its pid, started first if it isn't running; `serve` takes zerod's end of its socket.
+    #[cfg(unix)]
     pub fn ensure(self: &Arc<Self>, serve: impl FnOnce(UnixStream)) -> Result<i32, String> {
         let mut running = self.pid.lock().unwrap();
         if let Some(pid) = *running {
@@ -73,6 +83,7 @@ impl ZeroBrowser {
 
 /// Zero Browser is a macOS app: elsewhere there's none to start.
 #[cfg(not(target_os = "macos"))]
+#[cfg_attr(windows, allow(dead_code))]
 fn spawn(_: &Path, _: i32, _: &Path) -> Result<i32, String> {
     Err("Zero Browser runs only on macOS".into())
 }
@@ -129,6 +140,7 @@ unsafe extern "C" {
     fn _NSGetEnviron() -> *const *const *const c_char;
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     safe fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
 }

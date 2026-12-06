@@ -221,7 +221,7 @@ unsafe extern "C" {
 }
 
 // Elsewhere there is no Zero.app and no code signature to check: no peer is the app, and no bundle is signed.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn audit_token(_: std::os::fd::RawFd) -> Option<[u32; 8]> {
     None
 }
@@ -231,12 +231,52 @@ pub fn is_zero_app(_: Option<[u32; 8]>) -> bool {
     false
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn descends_from(pid: i32, ancestor: i32) -> bool {
     pid == ancestor
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Windows: by one snapshot's parents, up to 64 steps. A parent id names a process that may have ended and had its id
+/// given to another, so a step to a parent started after its child stops the walk.
+// ponytail: ancestry, as macOS's; a task's Job object (plan-windows.md 1.6) is exact, and holds what left its parent.
+#[cfg(windows)]
+pub fn descends_from(pid: i32, ancestor: i32) -> bool {
+    let parents = crate::sys::parents();
+    let mut at = pid;
+    for _ in 0..64 {
+        if at == ancestor {
+            return true;
+        }
+        let Some(&parent) = u32::try_from(at).ok().and_then(|at| parents.get(&at)) else { return false };
+        let parent = parent as i32;
+        if parent == 0 || parent == at || started(parent).zip(started(at)).is_some_and(|(p, c)| p > c) {
+            return false;
+        }
+        at = parent;
+    }
+    false
+}
+
+/// When the process started, in Windows' 100 ns ticks: compared only with itself.
+#[cfg(windows)]
+pub fn started(pid: i32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let empty = || FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut created, mut exited, mut kernel, mut user) = (empty(), empty(), empty(), empty());
+    // Safety: a handle opened, read and closed here.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, u32::try_from(pid).ok()?);
+        if process.is_null() {
+            return None;
+        }
+        let read = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user);
+        CloseHandle(process);
+        (read != 0).then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 /// /proc's start time, in clock ticks since boot: compared only with itself.
 pub fn started(pid: i32) -> Option<u64> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;

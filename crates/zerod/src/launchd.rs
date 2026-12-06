@@ -10,8 +10,16 @@ pub const LABEL: &str = "com.arsen.zero.zerod";
 /// The exit that has launchd start a fresh zerod: any but 0, which KeepAlive leaves down.
 pub const RESTART_EXIT: i32 = 75;
 
-unsafe extern "C" {
-    safe fn getuid() -> u32;
+#[cfg(unix)]
+fn getuid() -> u32 {
+    // Safety: getuid only reads.
+    unsafe { libc::getuid() }
+}
+
+/// launchd is macOS's: no job to name elsewhere, and every launchctl call fails.
+#[cfg(windows)]
+fn getuid() -> u32 {
+    0
 }
 
 /// Whether this zerod is the LaunchAgent's: launchd names each job's processes after its label.

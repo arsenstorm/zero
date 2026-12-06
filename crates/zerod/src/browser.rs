@@ -1143,10 +1143,10 @@ pub async fn host<R: AsyncRead + Unpin + Send + 'static, W: AsyncWrite + Unpin>(
 }
 
 /// zerod again after it went: tried for half a minute, as long as a restart takes.
-async fn again(socket: &Path) -> Option<tokio::net::UnixStream> {
+async fn again(socket: &Path) -> Option<crate::ipc::Stream> {
     for _ in 0..60 {
         tokio::time::sleep(Duration::from_millis(500)).await;
-        if let Ok(stream) = tokio::net::UnixStream::connect(socket).await {
+        if let Ok(stream) = crate::ipc::connect(socket).await {
             return Some(stream);
         }
     }
@@ -1161,9 +1161,9 @@ enum Gone {
 
 /// Relays between Chrome and one connection to zerod until either goes.
 async fn relay<W: AsyncWrite + Unpin>(
-    stream: tokio::net::UnixStream, hello: &Value, incoming: &mut mpsc::UnboundedReceiver<Value>, to_chrome: &mut W,
+    stream: crate::ipc::Stream, hello: &Value, incoming: &mut mpsc::UnboundedReceiver<Value>, to_chrome: &mut W,
 ) -> Gone {
-    let (read, mut write) = stream.into_split();
+    let (read, mut write) = tokio::io::split(stream);
     let attach = json!({"id": "attach", "op": "browserAttach", "browser": hello});
     if write.write_all(format!("{attach}\n").as_bytes()).await.is_err() {
         return Gone::Zerod;

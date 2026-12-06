@@ -173,8 +173,8 @@ impl Turn {
 
 /// Asks the user Yes or No as an agent's `zero ask` does, and waits for the option chosen.
 async fn ask(cli: &std::path::Path, session: &str) -> Result<String, String> {
-    let stream = tokio::net::UnixStream::connect(cli).await.map_err(|e| e.to_string())?;
-    let (read, mut write) = stream.into_split();
+    let stream = crate::ipc::connect(cli).await.map_err(|e| e.to_string())?;
+    let (read, mut write) = tokio::io::split(stream);
     let ask = json!({"id": "", "kind": "choice", "title": "Shall I go on?", "body": "The fake agent asks, for the checks.",
                      "options": ["Yes", "No"], "agent": {"name": format!("zerod-{session}"), "host": "zero"},
                      "createdAt": "2026-01-01T00:00:00Z", "expiresAt": "2026-01-01T00:00:00Z", "state": "waiting", "output": ""});

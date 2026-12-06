@@ -379,12 +379,9 @@ pub(crate) fn sample(cli: i32, command: &str) -> Option<(u64, Option<String>)> {
     Some((cpu, asking))
 }
 
-unsafe extern "C" {
-    safe fn kill(pid: i32, signal: i32) -> i32;
-}
+use crate::sys::kill;
 
-const SIGTERM: i32 = 15;
-const SIGKILL: i32 = 9;
+use crate::sys::{SIGKILL, SIGTERM};
 /// Between asking it to end and ending it.
 const GRACE: Duration = Duration::from_secs(5);
 

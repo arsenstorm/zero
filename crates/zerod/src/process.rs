@@ -28,7 +28,7 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
     let mut env: Vec<(String, String)> = login.filter(|(key, _)| !LEFT_OUT.contains(&key.as_str()) && !ours(key)).collect();
     env.extend(
         [
-            ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin".to_string()),
+            ("PATH", agents_path()),
             ("TERM", "dumb".to_string()),
             ("ZERO_SESSION", id.to_string()),
             // The name its `zero` calls go by, the same the inbox shows its approvals under.
@@ -48,6 +48,18 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
     // And a standalone's Claude agents, the `zero` built beside it (own::agent_env).
     env.extend(crate::own::agent_env_variable());
     env
+}
+
+/// The PATH an agent starts with. Unix: the system's, as its login shell then gives it the user's. Windows has no login
+/// shell: the user's own (adapter::login_path), with the standalone's `zero` first (own::agent_bin).
+fn agents_path() -> String {
+    #[cfg(unix)]
+    return "/usr/bin:/bin:/usr/sbin:/sbin".to_string();
+    #[cfg(windows)]
+    {
+        let folders = crate::own::agent_bin().into_iter().chain(std::env::split_paths(crate::adapter::login_path()));
+        std::env::join_paths(folders).map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()
+    }
 }
 
 /// The limits a command run for `conversation` has: its own profile's (by its permissions) when a task asked for
@@ -110,9 +122,13 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
         .env_clear()
         .envs(environment(std::env::vars(), id))
         .envs(crate::git::variables(cwd))
-        .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
+    #[cfg(unix)]
+    command.process_group(0);
+    // No console window for a console program started by a zerod that has none.
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
     match stderr {
         Some(path) => {
             command.stderr(std::fs::OpenOptions::new().create(true).append(true).open(path)?);
@@ -123,10 +139,19 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
     }
     let mut child = command.spawn()?;
     let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { return Err(std::io::Error::other("no stdio")) };
-    use std::os::fd::AsRawFd;
-    let fds = (input.as_raw_fd(), output.as_raw_fd());
-    Ok(Transport::new(output, input).with_child(child).with_pipes(fds.0, fds.1))
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let fds = (input.as_raw_fd(), output.as_raw_fd());
+        Ok(Transport::new(output, input).with_child(child).with_pipes(fds.0, fds.1))
+    }
+    // Nothing to hand over in a restart (plan-windows.md 1.7): its turns pause instead.
+    #[cfg(windows)]
+    Ok(Transport::new(output, input).with_child(child))
 }
+
+#[cfg(windows)]
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The program at `exe`'s path now: Linux names a running program whose file was replaced "<path> (deleted)".
 pub fn on_disk(exe: PathBuf) -> PathBuf {
@@ -143,6 +168,34 @@ pub const REPLACED: &str = "ZERO_REPLACED";
 /// This process becomes the zerod now on disk (a new build), with the same arguments. Its files close as it does, but
 /// for the agents' pipes handed over (Daemon::hand_off), which the new zerod takes over; any it couldn't hand over had
 /// their turns paused first (Daemon::pause_for_restart).
+#[cfg(windows)]
+pub fn replace_self() -> ! {
+    // No exec on Windows: the new build starts on its own, out of this one's console and job, and this one ends. It
+    // takes the pipes' names once this process has let them go (ipc::Listener::bind waits for that).
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    let exe = std::env::current_exe().unwrap_or_else(|_| "zerod".into());
+    let start = |flags: u32| {
+        std::process::Command::new(&exe)
+            .args(std::env::args_os().skip(1))
+            .env(REPLACED, std::process::id().to_string())
+            .stdin(std::process::Stdio::null())
+            .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | flags)
+            .spawn()
+    };
+    // A job that refuses breakaway (one Task Scheduler made) refuses the flag: started in it then.
+    match start(CREATE_BREAKAWAY_FROM_JOB).or_else(|_| start(0)) {
+        Ok(_) => std::process::exit(0),
+        Err(error) => {
+            eprintln!("zerod: couldn't restart as {}: {error}", exe.display());
+            std::process::exit(1)
+        }
+    }
+}
+
+#[cfg(unix)]
 pub fn replace_self() -> ! {
     use std::os::unix::process::CommandExt;
     let exe = on_disk(std::env::current_exe().unwrap_or_else(|_| "zerod".into()));

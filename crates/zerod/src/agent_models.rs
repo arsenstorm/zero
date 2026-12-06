@@ -119,8 +119,9 @@ async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, S
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .process_group(0)
         .kill_on_drop(true);
+    #[cfg(unix)]
+    command.process_group(0);
     let child = command.spawn().map_err(|e| format!("OpenCode didn't run: {e}"))?;
     let group = child.id().and_then(|pid| i32::try_from(pid).ok());
     let said = match tokio::time::timeout(Duration::from_secs(20), child.wait_with_output()).await {
@@ -128,8 +129,7 @@ async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, S
         _ => {
             // Its own server (`--standalone`) with it: the whole group.
             if let Some(group) = group {
-                // Safety: a signal to the group this run started, by its id.
-                unsafe { libc::kill(-group, libc::SIGKILL) };
+                crate::sys::kill(-group, crate::sys::SIGKILL);
             }
             String::new()
         }

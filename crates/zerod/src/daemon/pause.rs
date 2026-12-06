@@ -394,9 +394,7 @@ fn note_pause(session: &Session, words: &str) {
     session.change(Change::Item { item });
 }
 
-unsafe extern "C" {
-    safe fn kill(pid: i32, signal: i32) -> i32;
-}
+use crate::sys::kill;
 
 /// A handed-over process nothing takes over: stopped, with what it started, so it doesn't run on unseen.
 fn stop_group(pid: i32) {

@@ -97,6 +97,14 @@ const NO_SYSTEM_KEYCHAIN: &str = "this system has no Keychain";
 
 /// Whether `home` is the account's own home folder (its passwd entry), not just what HOME says: under another HOME the
 /// Keychain looks for the default keychain there, finds none, and asks the user in a dialog.
+#[cfg(windows)]
+pub fn accounts_home(home: &Path) -> bool {
+    // The account's own home is USERPROFILE (std's home_dir), whatever HOME says.
+    let own = std::env::var_os("USERPROFILE").map(std::path::PathBuf::from);
+    own.and_then(|own| std::fs::canonicalize(own).ok()).is_some_and(|own| std::fs::canonicalize(home).ok() == Some(own))
+}
+
+#[cfg(unix)]
 pub fn accounts_home(home: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let entry = unsafe { libc::getpwuid(libc::getuid()) };

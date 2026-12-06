@@ -125,7 +125,7 @@ pub fn move_uploads(zero: &Path) {
     if !std::fs::symlink_metadata(&old).is_ok_and(|m| m.is_dir()) {
         return;
     }
-    let moved = move_files(&old, &new).and_then(|_| std::fs::remove_dir_all(&old)).and_then(|_| std::os::unix::fs::symlink(&new, &old));
+    let moved = move_files(&old, &new).and_then(|_| std::fs::remove_dir_all(&old)).and_then(|_| crate::sys::symlink(&new, &old));
     if let Err(error) = moved {
         eprintln!("zerod: couldn't move {} to {}: {error}", old.display(), new.display());
     }

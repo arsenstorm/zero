@@ -339,10 +339,6 @@ pub fn label(conversation: &Conversation) -> String {
     })
 }
 
-unsafe extern "C" {
-    fn gethostname(name: *mut std::ffi::c_char, length: usize) -> i32;
-}
-
 /// The identity the inbox and the bar know a session by, on `host`.
 pub fn identity(conversation: &Conversation, host: &str) -> AgentIdentity {
     AgentIdentity {
@@ -357,10 +353,5 @@ pub fn identity(conversation: &Conversation, host: &str) -> AgentIdentity {
 }
 
 pub fn hostname() -> String {
-    let mut buffer = [0u8; 256];
-    // SAFETY: the buffer is as long as said; gethostname writes at most that and terminates it.
-    if unsafe { gethostname(buffer.as_mut_ptr().cast(), buffer.len()) } != 0 {
-        return "localhost".into();
-    }
-    std::ffi::CStr::from_bytes_until_nul(&buffer).map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|_| "localhost".into())
+    Some(crate::sys::host_name()).filter(|name| !name.is_empty()).unwrap_or_else(|| "localhost".into())
 }

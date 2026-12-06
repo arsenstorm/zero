@@ -2,7 +2,7 @@
 //! output and exit code going to files that zerod follows, and that a zerod started again picks up: detached from
 //! zerod in a shell of their own. Never as zerod's own children: its restart would cut them off mid-run.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 pub struct Runs {
@@ -17,6 +17,18 @@ impl Runs {
 
     /// Starts `command` for ask `id`, in `cwd`: the handle to find it by again ("file:<id>").
     pub async fn start(&self, id: &str, command: &str, cwd: Option<&str>) -> Result<String, String> {
+        // ponytail: plan-windows.md 1.4 (a detached PowerShell run in a job of its own); refused until then.
+        #[cfg(windows)]
+        {
+            let _ = (id, command, cwd);
+            Err("Running a command for the user isn't on Windows yet".into())
+        }
+        #[cfg(unix)]
+        self.start_unix(id, command, cwd)
+    }
+
+    #[cfg(unix)]
+    fn start_unix(&self, id: &str, command: &str, cwd: Option<&str>) -> Result<String, String> {
         let shell = format!("export ZERO_ASK_ID={id}; {command}");
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let (out, exit, pid) =
@@ -39,7 +51,7 @@ impl Runs {
             .stderr(std::process::Stdio::null());
         // In the folder its card named, or not at all.
         if let Some(cwd) = cwd {
-            if !Path::new(cwd).is_dir() {
+            if !std::path::Path::new(cwd).is_dir() {
                 return Err(format!("Its folder isn't there: {cwd}"));
             }
             start.current_dir(cwd);
@@ -85,16 +97,16 @@ impl Runs {
         let group = handle.strip_prefix("file:").and_then(|id| self.number(id, "pgid")).filter(|&g| g > 1).map(|g| g as i32);
         let all = |signal| {
             if let Some(group) = group {
-                // Safety: a signal to the run's own process group, by its id.
-                unsafe { libc::killpg(group, signal) };
+                crate::sys::kill(-group, signal);
             }
         };
+        #[cfg(unix)]
         all(libc::SIGSTOP);
         let tree = tree(pid);
         // A walk that found nothing under its shell (while it runs there's always its login shell) saw nothing: no
         // pgrep, or it's refused. Then the group goes whole, at once, rather than its shell alone.
         if tree.len() == 1 && group.is_some() {
-            return all(libc::SIGKILL);
+            return all(crate::sys::SIGKILL);
         }
         for &p in &tree {
             signal(p, "-STOP");
@@ -116,7 +128,7 @@ impl Runs {
                 signal(p, "-KILL");
             }
         }
-        all(libc::SIGKILL);
+        all(crate::sys::SIGKILL);
     }
 
     /// Let go of, once its outcome is kept on its ask: its files gone.

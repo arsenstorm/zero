@@ -21,10 +21,15 @@ fn cwd() -> String {
 
 /// `zero mcp`: zerod's MCP server on stdio, zerod beside this program run in its place.
 pub fn zerod_mcp(given: &[String]) -> ! {
-    use std::os::unix::process::CommandExt;
     let me = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_default();
-    let zerod = me.with_file_name("zerod");
-    let _ = std::process::Command::new(&zerod).arg("mcp").args(given).exec();
+    let zerod = me.with_file_name(if cfg!(windows) { "zerod.exe" } else { "zerod" });
+    #[cfg(unix)]
+    let _ = std::os::unix::process::CommandExt::exec(std::process::Command::new(&zerod).arg("mcp").args(given));
+    // No exec on Windows: zerod runs as a child on this one's stdio, and its exit is this one's.
+    #[cfg(windows)]
+    if let Ok(status) = std::process::Command::new(&zerod).arg("mcp").args(given).status() {
+        std::process::exit(status.code().unwrap_or(1))
+    }
     fail(&format!("zero: no zerod at {}", zerod.display()))
 }
 
@@ -911,11 +916,8 @@ mod clock {
     }
 
     pub fn local(at: i64) -> Local {
-        // SAFETY: localtime_r writes only the tm it's given.
-        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-        let t = at as libc::time_t;
-        unsafe { libc::localtime_r(&t, &mut tm) };
-        Local { year: tm.tm_year + 1900, month: tm.tm_mon + 1, day: tm.tm_mday, hour: tm.tm_hour, minute: tm.tm_min }
+        let (year, month, day, hour, minute) = crate::sys::local(at);
+        Local { year, month, day, hour, minute }
     }
 
     /// "5:12", "17:40".

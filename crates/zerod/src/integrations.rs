@@ -780,7 +780,6 @@ impl Integrations {
 
 /// Writes `file` readable by the user alone.
 pub fn write_private(file: &Path, data: &[u8]) -> Result<(), String> {
-    use std::os::unix::fs::OpenOptionsExt;
     // Written beside it, then renamed over it: a reader, or a zerod stopped mid-write, sees the old file or the new,
     // never a torn one (a torn secrets.json reads as damaged, open_in). ponytail: no fsync (macOS's is a full flush,
     // tens of ms a save): safe from a stopped zerod, not from power lost in the moment after; add sync_all if that matters.
@@ -789,11 +788,7 @@ pub fn write_private(file: &Path, data: &[u8]) -> Result<(), String> {
     let mut beside = file.as_os_str().to_owned();
     beside.push(format!(".{}-{n}.writing", std::process::id()));
     let beside = PathBuf::from(beside);
-    let written = std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
+    let written = crate::sys::with_mode(std::fs::OpenOptions::new().create(true).write(true).truncate(true), 0o600)
         .open(&beside)
         .and_then(|mut out| std::io::Write::write_all(&mut out, data))
         .and_then(|()| std::fs::rename(&beside, file));

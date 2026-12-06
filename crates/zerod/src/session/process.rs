@@ -3,11 +3,7 @@
 
 use super::*;
 
-unsafe extern "C" {
-    safe fn kill(pid: i32, signal: i32) -> i32;
-    safe fn dup(fd: i32) -> i32;
-    safe fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
-}
+use crate::sys::{SIGKILL, dup, kill};
 
 /// A runtime's process as one zerod hands it to the next across a restart (handoff.json): its pid, its pipes as file
 /// descriptors that stay open through exec, and what the old zerod had read of its output but not yet taken in.
@@ -337,7 +333,7 @@ impl Session {
         {
             tokio::spawn(async move {
                 for _ in 0..120 {
-                    if waitpid(pid, std::ptr::null_mut(), WNOHANG) != 0 {
+                    if crate::sys::reaped(pid) {
                         return;
                     }
                     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -360,8 +356,11 @@ impl Session {
                     let status = tokio::time::timeout(Duration::from_secs(10), child.wait()).await;
                     let how = match status {
                         Ok(Ok(status)) => {
-                            use std::os::unix::process::ExitStatusExt;
-                            match (status.code(), status.signal()) {
+                            #[cfg(unix)]
+                            let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+                            #[cfg(windows)]
+                            let signal: Option<i32> = None;
+                            match (status.code(), signal) {
                                 (Some(code), _) => format!("exit code {code}"),
                                 (None, Some(signal)) => format!("signal {signal}"),
                                 (None, None) => "no exit code".into(),
@@ -542,9 +541,6 @@ impl Session {
     }
 }
 
-const SIGKILL: i32 = 9;
-const WNOHANG: i32 = 1;
-
 /// How long a request waits for its answer. Turns run long, but the requests that wait answer at once.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -649,6 +645,12 @@ impl Transport {
     }
 
     /// The process the zerod before handed over: its pipes from their descriptors, what it had read first.
+    #[cfg(windows)]
+    pub fn adopt(_: Handoff) -> std::io::Result<Transport> {
+        Err(std::io::Error::other("a process is never handed over on Windows"))
+    }
+
+    #[cfg(unix)]
     pub fn adopt(handoff: Handoff) -> std::io::Result<Transport> {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         use tokio::net::unix::pipe;

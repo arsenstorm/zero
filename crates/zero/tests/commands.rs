@@ -2,6 +2,9 @@
 //! as zerod does), what it sends and what it prints are checked. Where the Swift `zero` is at hand (ZERO_SWIFT_BIN, the
 //! folder with its zero and zero-full), the same input is run through it too and must give the same.
 
+#![cfg(unix)]
+//! Unix only for now: the test Zero listens on Unix sockets (plan-windows.md, (a2) brings it over).
+
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};

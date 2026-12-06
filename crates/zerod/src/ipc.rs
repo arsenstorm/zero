@@ -1,0 +1,206 @@
+//! zerod's local sockets (zerod.sock, zero.sock, agents.sock, asks.sock): Unix sockets, and on Windows named pipes
+//! named after the same paths (build-dev/web/plan-windows.md 1.1), so every path stays what it is everywhere else.
+
+use std::path::Path;
+
+/// What the kernel says of a connection's peer (peer.rs): macOS's audit token; on Windows the same shape with only its
+/// pid (at 5, where the audit token has it); none on Linux yet.
+pub type Token = Option<[u32; 8]>;
+
+/// The pipe a socket's path names on Windows: `\\.\pipe\zero-<hash of the path>-<its file's name>`. A path that is a
+/// pipe's name already is kept. The same in the `zero` crate (wire.rs), which reaches zerod by these names.
+pub fn pipe_name(path: &Path) -> String {
+    let path = path.to_string_lossy();
+    if path.starts_with(r"\\.\pipe\") {
+        return path.into_owned();
+    }
+    // Windows' paths ignore case and take either slash.
+    let key = path.replace('/', "\\").to_lowercase();
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
+    let file = key.rsplit('\\').next().unwrap_or_default().trim_end_matches(".sock").to_string();
+    format!(r"\\.\pipe\zero-{hash:016x}-{file}")
+}
+
+#[cfg(unix)]
+pub use tokio::net::UnixStream as Stream;
+
+/// A socket's listener: the owner's only, as whoever can write to it runs agents.
+#[cfg(unix)]
+pub struct Listener(tokio::net::UnixListener);
+
+#[cfg(unix)]
+impl Listener {
+    /// Listening at `path`, in place of anything there before.
+    pub async fn bind(path: &Path) -> std::io::Result<Listener> {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::remove_file(path);
+        let listener = tokio::net::UnixListener::bind(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        Ok(Listener(listener))
+    }
+
+    /// The next connection, with what the kernel says of its peer.
+    pub async fn accept(&mut self) -> std::io::Result<(Stream, Token)> {
+        let (stream, _) = self.0.accept().await?;
+        let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
+        Ok((stream, token))
+    }
+}
+
+/// A connection to the socket at `path`.
+#[cfg(unix)]
+pub async fn connect(path: &Path) -> std::io::Result<Stream> {
+    Stream::connect(path).await
+}
+
+#[cfg(windows)]
+pub use self::windows::{Listener, Stream, connect};
+
+#[cfg(windows)]
+mod windows {
+    use std::io;
+    use std::path::Path;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+    use std::time::Duration;
+
+    use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions};
+
+    use super::{Token, pipe_name};
+
+    /// Either end of a pipe: the server's, as a listener accepts it, or a client's.
+    pub enum Stream {
+        Server(NamedPipeServer),
+        Client(NamedPipeClient),
+    }
+
+    impl AsyncRead for Stream {
+        fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+            match self.get_mut() {
+                Stream::Server(pipe) => Pin::new(pipe).poll_read(cx, buf),
+                Stream::Client(pipe) => Pin::new(pipe).poll_read(cx, buf),
+            }
+        }
+    }
+
+    impl AsyncWrite for Stream {
+        fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+            match self.get_mut() {
+                Stream::Server(pipe) => Pin::new(pipe).poll_write(cx, buf),
+                Stream::Client(pipe) => Pin::new(pipe).poll_write(cx, buf),
+            }
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            match self.get_mut() {
+                Stream::Server(pipe) => Pin::new(pipe).poll_flush(cx),
+                Stream::Client(pipe) => Pin::new(pipe).poll_flush(cx),
+            }
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            match self.get_mut() {
+                Stream::Server(pipe) => Pin::new(pipe).poll_shutdown(cx),
+                Stream::Client(pipe) => Pin::new(pipe).poll_shutdown(cx),
+            }
+        }
+    }
+
+    /// A pipe's server: one instance waits for the next client while the ones before are served.
+    pub struct Listener {
+        name: String,
+        next: Option<NamedPipeServer>,
+    }
+
+    impl Listener {
+        /// Listening on the pipe `path` names. The first instance must be this process's own: a pipe of that name
+        /// held by another (a zerod still handing over in a restart, or anyone squatting it) is waited out for a few
+        /// seconds, then refused.
+        pub async fn bind(path: &Path) -> io::Result<Listener> {
+            let name = pipe_name(path);
+            let mut tries = 0;
+            loop {
+                match instance(&name, true) {
+                    Ok(first) => return Ok(Listener { name, next: Some(first) }),
+                    Err(error) if tries < 50 => {
+                        tries += 1;
+                        let _ = error;
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                    Err(error) => return Err(io::Error::new(error.kind(), format!("{name}: {error}"))),
+                }
+            }
+        }
+
+        pub async fn accept(&mut self) -> io::Result<(Stream, Token)> {
+            let server = match self.next.take() {
+                Some(server) => server,
+                None => instance(&self.name, false)?,
+            };
+            server.connect().await?;
+            // The next client's instance, made now: until it is, a client finds the pipe busy and tries again.
+            self.next = instance(&self.name, false).ok();
+            let token = client_pid(&server).map(|pid| [0, 0, 0, 0, 0, pid, 0, 0]);
+            Ok((Stream::Server(server), token))
+        }
+    }
+
+    /// The process on the client's end, read while it holds the pipe open (so the id is its own).
+    fn client_pid(server: &NamedPipeServer) -> Option<u32> {
+        use std::os::windows::io::AsRawHandle;
+        let mut pid = 0u32;
+        // Safety: the server's own handle, and a u32 to write.
+        let read = unsafe { windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId(server.as_raw_handle(), &mut pid) };
+        (read != 0 && pid != 0).then_some(pid)
+    }
+
+    fn instance(name: &str, first: bool) -> io::Result<NamedPipeServer> {
+        let mut options = ServerOptions::new();
+        options.first_pipe_instance(first).reject_remote_clients(true);
+        let attributes = owner_only()?;
+        // Safety: the attributes point at a security descriptor kept for the process's life (owner_only).
+        unsafe { options.create_with_security_attributes_raw(name, attributes as *const _ as *mut _) }
+    }
+
+    /// Security attributes that let the user this process runs as, and no one else, open the pipe: Windows' 0600.
+    fn owner_only() -> io::Result<&'static windows_sys::Win32::Security::SECURITY_ATTRIBUTES> {
+        use std::sync::OnceLock;
+        use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+        // The descriptor's address, kept for the process's life: every instance of every pipe uses it.
+        static ATTRIBUTES: OnceLock<Result<usize, String>> = OnceLock::new();
+        let made = ATTRIBUTES.get_or_init(|| {
+            let sddl = format!("D:P(A;;GA;;;{})", crate::sys::user_sid()?);
+            let descriptor = crate::sys::security_descriptor(&sddl)?;
+            let attributes = Box::new(SECURITY_ATTRIBUTES {
+                nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: descriptor,
+                bInheritHandle: 0,
+            });
+            Ok(Box::into_raw(attributes) as usize)
+        });
+        match made {
+            // Safety: made from a Box above and never freed.
+            Ok(address) => Ok(unsafe { &*(*address as *const SECURITY_ATTRIBUTES) }),
+            Err(error) => Err(io::Error::other(error.clone())),
+        }
+    }
+
+    /// A connection to the pipe `path` names: tried again for a few seconds while it is busy (every instance taken,
+    /// the next not made yet).
+    pub async fn connect(path: &Path) -> io::Result<Stream> {
+        const ERROR_PIPE_BUSY: i32 = 231;
+        let name = pipe_name(path);
+        let mut tries = 0;
+        loop {
+            match ClientOptions::new().open(&name) {
+                Ok(client) => return Ok(Stream::Client(client)),
+                Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY) && tries < 100 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+}

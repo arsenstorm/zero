@@ -2,13 +2,11 @@
 //! board and notices) pushed to it.
 
 use std::collections::HashMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc};
 
 use super::{RECENT, Request, Zerod, handle};
@@ -30,21 +28,19 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
         tokio::spawn(crate::tunnel::run(zerod.clone()));
         tokio::spawn(crate::alerts::run(zerod.clone()));
     }
-    let _ = std::fs::remove_file(&socket);
-    let listener = UnixListener::bind(&socket)?;
-    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
+    let mut listener = crate::ipc::Listener::bind(&socket).await?;
     loop {
-        let stream = next_connection(&listener).await;
-        tokio::spawn(connection(zerod.clone(), stream));
+        let (stream, token) = next_connection(&mut listener).await;
+        tokio::spawn(lines(zerod.clone(), stream, token, None, false, None));
     }
 }
 
 /// The next connection, however long that takes. A failed accept (out of descriptors, a client gone before it was
 /// taken) passes: a listener that gave up on one left its socket on disk with nothing answering, until a restart.
-pub(crate) async fn next_connection(listener: &UnixListener) -> UnixStream {
+pub(crate) async fn next_connection(listener: &mut crate::ipc::Listener) -> (crate::ipc::Stream, crate::ipc::Token) {
     loop {
         match listener.accept().await {
-            Ok((stream, _)) => return stream,
+            Ok(accepted) => return accepted,
             Err(error) => {
                 eprintln!("zerod: couldn't accept a connection: {error}");
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -55,13 +51,10 @@ pub(crate) async fn next_connection(listener: &UnixListener) -> UnixStream {
 
 /// One more connection, served as the listener's are: Zero Browser's end of its socket pair. A plain function, so a
 /// request's handling can start one (an async one there would make the two futures' types depend on each other).
-pub(super) fn serve_one(zerod: Zerod, stream: UnixStream) {
-    tokio::spawn(connection(zerod, stream));
-}
-
-async fn connection(zerod: Zerod, stream: UnixStream) {
+#[cfg(unix)]
+pub(super) fn serve_one(zerod: Zerod, stream: tokio::net::UnixStream) {
     let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
-    lines(zerod, stream, token, None, false, None).await
+    tokio::spawn(lines(zerod, stream, token, None, false, None));
 }
 
 /// The ops agents' tools send (the agents' `zero`, its MCP server): all the agents' socket answers.
@@ -153,20 +146,17 @@ fn as_agent(daemon: &Daemon, task: &str, request: &mut super::Request) -> Result
 /// zerod.sock (seatbelt.rs). A connection speaks for the task its peer runs inside (Daemon::task_of), with the agents'
 /// ops only; a peer inside no task, such as a process that left its task's tree, is answered nothing.
 pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
-    let _ = std::fs::remove_file(&socket);
-    let listener = UnixListener::bind(&socket)?;
-    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
+    let mut listener = crate::ipc::Listener::bind(&socket).await?;
     loop {
-        let mut stream = next_connection(&listener).await;
+        let (mut stream, token) = next_connection(&mut listener).await;
         let zerod = zerod.clone();
         tokio::spawn(async move {
-            let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
             match zerod.daemon.task_of(token) {
                 Some(task) => lines(zerod, stream, token, None, false, Some(task)).await,
                 None => {
                     // Its first request read before the answer, so the refusal isn't lost to a write on a closed socket.
                     let mut first = String::new();
-                    let (read, mut write) = stream.split();
+                    let (read, mut write) = tokio::io::split(&mut stream);
                     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), BufReader::new(read).read_line(&mut first)).await;
                     let id = serde_json::from_str::<Value>(&first).ok().and_then(|v| v.get("id").cloned()).unwrap_or(Value::Null);
                     let error = "The agents' socket answers a Zero task's own tools, run inside it";

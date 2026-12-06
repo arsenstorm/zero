@@ -63,13 +63,13 @@ pub fn at_start(home: &Path) {
         eprintln!(
             "zerod: QUARANTINED: started under a quarantining process (parent pid {}), so every file agents make is \
              quarantined and programs they build are blocked. Quit zerod and let Zero start it again.",
-            std::os::unix::process::parent_id()
+            crate::sys::parent_id()
         );
     }
 }
 
 pub fn report(home: &Path) -> Value {
-    let parent = std::os::unix::process::parent_id();
+    let parent = crate::sys::parent_id();
     // /dev/fd lists this process's descriptors, the one reading it among them.
     let open = std::fs::read_dir("/dev/fd").map(|d| d.count().saturating_sub(1)).unwrap_or(0);
     json!({
@@ -104,6 +104,13 @@ pub fn quarantined(_: &Path) -> bool {
     false
 }
 
+/// Windows has no limit on a process's handles to report.
+#[cfg(windows)]
+fn descriptor_limit() -> u64 {
+    0
+}
+
+#[cfg(unix)]
 fn descriptor_limit() -> u64 {
     let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
     // Safety: reads the rlimit it's given.
@@ -119,7 +126,12 @@ fn path_of(pid: u32) -> Option<String> {
     (length > 0).then(|| String::from_utf8_lossy(&buffer[..length as usize]).into_owned())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn path_of(pid: u32) -> Option<String> {
+    crate::sys::program_of(pid)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn path_of(pid: u32) -> Option<String> {
     Some(std::fs::read_link(format!("/proc/{pid}/exe")).ok()?.to_string_lossy().into_owned())
 }
