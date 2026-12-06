@@ -2870,7 +2870,8 @@ class Zero {
 
   // An image, or a video's frame, as a JPEG no larger than `side`: fetched once a path and side.
   // Another Mac's (`device`, its key): fetched from that Mac.
-  image(path: string, side: number, device?: string | null) {
+  // `session`: the task whose words name the picture, which zerod serves from anywhere (a file the agent saved in /tmp).
+  image(path: string, side: number, device?: string | null, session?: string) {
     const key = `${side} ${path}`;
     let got = this.pictures.get(key);
     if (got) {
@@ -2881,6 +2882,7 @@ class Zero {
           path,
           side,
           ...(device && { device }),
+          ...(session && { session }),
         }) as Promise<string>
       ).then((data) => {
         const url = `data:image/jpeg;base64,${data}`;

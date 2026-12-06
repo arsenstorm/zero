@@ -176,9 +176,14 @@ export function TickBox({
     </span>
   );
 }
+// Where a conversation's pictures come from: its task (zerod serves a picture its words name, wherever it is) and the
+// machine it runs on. A pad's pictures have neither: this machine's zerod, from the pad's folder.
+export const PictureFrom = createContext<{
+  session?: string;
+  device?: string | null;
+}>({});
 // A picture by its path on Zero's machine (an image pasted into a pad, kept in its .assets folder): drawn through zerod,
 // as the browser can't read the path; one with an address as it is. Its room kept until it comes.
-// ponytail: from this machine's zerod; another Mac's answer naming a path of its own shows the placeholder.
 // A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
 // The words alone are drawn, as a link; the address, however long, is never on the page. Any other long word breaks.
 export function Linked({ text }: { text: string }) {
@@ -210,11 +215,14 @@ export function Picture({
     path ? (zero.seen.get(`${PICTURE_SIDE} ${path}`) ?? null) : (src ?? null)
   );
   const [failed, setFailed] = useState(false);
+  const { session, device } = useContext(PictureFrom);
   useEffect(() => {
     if (path && !zero.seen.get(`${PICTURE_SIDE} ${path}`)) {
-      zero.image(path, PICTURE_SIDE).then(setShown, () => setFailed(true));
+      zero
+        .image(path, PICTURE_SIDE, device, session)
+        .then(setShown, () => setFailed(true));
     }
-  }, [path]);
+  }, [path, device, session]);
   // Each on a line of its own, one after another set apart as paragraphs are.
   const place = "[[data-picture]+&]:mt-[0.75em]";
   const size = useMemo(() => (shown ? pictureSize(shown) : undefined), [shown]);
