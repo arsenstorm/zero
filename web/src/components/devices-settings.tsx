@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { encode } from "uqr";
+import { inApp } from "../lib/app-shell";
 import { copyWith } from "../lib/copy";
 import { type DeviceRow, deviceRows, notSeenLately } from "../lib/network";
 import {
@@ -565,7 +566,7 @@ function Offer({
   return (
     <Dialog onOpenChange={openChange} open>
       {/* The header and Done stay; the body between them scrolls on a short screen. */}
-      <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+      <DialogContent className="max-h-[calc(100dvh-32px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[min(440px,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <div className="flex flex-col gap-1.5 p-5 pb-4">
           <DialogTitle>Add a device</DialogTitle>
           <DialogDescription>
@@ -617,7 +618,8 @@ function Offer({
               </>
             )}
             {macs ? <AddMac took={took} /> : null}
-            <AddExtension />
+            {/* The iPhone app can't install an extension. */}
+            {inApp ? null : <AddExtension />}
           </div>
         </div>
         <div className="flex justify-end p-5 pt-4">

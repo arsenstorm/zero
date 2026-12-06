@@ -96,7 +96,7 @@ export default function ImageViewer({
             />
           ) : null}
           {paths.length > 1 ? (
-            <span className="absolute bottom-[18px] left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-2.5 py-[5px] text-[12px] font-medium text-white/85 tabular-nums">
+            <span className="absolute bottom-[max(18px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 rounded-full bg-black/45 px-2.5 py-[5px] text-[12px] font-medium text-white/85 tabular-nums">
               {index + 1} of {paths.length}
             </span>
           ) : null}
