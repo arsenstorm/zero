@@ -1,10 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
 import { TaskMenu, TaskRowMenu } from "../components/task-menu";
-import { primary } from "../components/ui/look";
-import { Skeleton } from "../components/ui/skeleton";
 import {
   needsOf,
   placeLine,
@@ -16,14 +14,6 @@ import { firstLine, plain } from "../lib/plain";
 import { type BoardRow, useZero } from "../lib/zero";
 
 export const Route = createFileRoute("/board")({ component: Board });
-
-const sample: BoardRow[] = [1, 2, 3, 4].map((n) => ({
-  session: `s${n}`,
-  task: n % 2 ? "A task's title" : "A longer task's title",
-  state: "idle",
-  asks: [],
-  now: "Where the agent is now, in a line",
-}));
 
 // Every task of the workspace at once, as the Mac's BoardView: Running, then Not running, each a table on a card (its
 // columns headed once, on the first card); a row opens its task, its ⋯ is the task's menu.
@@ -42,29 +32,22 @@ function Board() {
           <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
             All tasks
           </h1>
-          {!empty && (
-            <Skeleton
-              data={ready ? running : null}
-              label="Loading the tasks"
-              sample={sample}
-            >
-              {(shown) => (
-                <Table head places={places} rows={shown} title="Running" />
-              )}
-            </Skeleton>
-          )}
-          {/* No tasks at all: in the rest of the page, under the table's ghost. */}
-          {empty ? (
+          {ready && !empty ? (
+            <Table head places={places} rows={running} title="Running" />
+          ) : (
+            // No tasks at all, or none kept from last time while zerod is read: in the rest of the page, over the
+            // table's ghost.
             <EmptyState
               detail="Each task is an agent at work on one thing you asked."
               ghost="rows"
               title="No tasks yet"
+              waiting={!ready}
             >
-              <Link className={primary} to="/new">
+              <Link className={emptyAction} to="/new">
                 New task
               </Link>
             </EmptyState>
-          ) : null}
+          )}
           {offline.length > 0 && (
             <Table
               head={!running.length}
