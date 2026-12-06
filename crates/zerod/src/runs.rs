@@ -17,12 +17,8 @@ impl Runs {
 
     /// Starts `command` for ask `id`, in `cwd`: the handle to find it by again ("file:<id>").
     pub async fn start(&self, id: &str, command: &str, cwd: Option<&str>) -> Result<String, String> {
-        // ponytail: plan-windows.md 1.4 (a detached PowerShell run in a job of its own); refused until then.
         #[cfg(windows)]
-        {
-            let _ = (id, command, cwd);
-            Err("Running a command for the user isn't on Windows yet".into())
-        }
+        return self.start_windows(id, command, cwd);
         #[cfg(unix)]
         self.start_unix(id, command, cwd)
     }
@@ -77,6 +73,65 @@ impl Runs {
         Ok(format!("file:{id}"))
     }
 
+    /// Windows (plan-windows.md 1.4): PowerShell 7 where it's installed, else Windows PowerShell, waited on by another
+    /// of the same that writes the exit code whole (aside, then moved), as the `sh` above. The waiter is out of
+    /// zerod's job and in a job of the run's own (sys::into_job), so nothing of zerod's ends it and Stop ends all of it.
+    /// The command goes encoded, as no quoting of it survives Windows PowerShell's way of passing arguments on.
+    #[cfg(windows)]
+    fn start_windows(&self, id: &str, command: &str, cwd: Option<&str>) -> Result<String, String> {
+        use std::os::windows::io::AsRawHandle;
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let (out, exit, pid) =
+            (self.dir.join(format!("{id}.out")), self.dir.join(format!("{id}.exit")), self.dir.join(format!("{id}.pid")));
+        if let Some(cwd) = cwd
+            && !std::path::Path::new(cwd).is_dir()
+        {
+            return Err(format!("Its folder isn't there: {cwd}"));
+        }
+        let shell = powershell();
+        // The command's own exit code, as sh gives its last command's: `-Command` alone folds a failure to 1.
+        let run = format!("{command}\nif (-not $?) {{ if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; exit 1 }}; exit 0");
+        let encoded: Vec<u8> = run.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let waiter = "& $env:ZERO_SHELL -NoLogo -NoProfile -NonInteractive -EncodedCommand $env:ZERO_RUN; \
+            $code = if ($null -eq $LASTEXITCODE) { 1 } else { $LASTEXITCODE }; \
+            [IO.File]::WriteAllText($env:ZERO_EXIT + '.part', [string]$code); \
+            Move-Item -Force -LiteralPath ($env:ZERO_EXIT + '.part') -Destination $env:ZERO_EXIT";
+        let start = |flags: u32| -> std::io::Result<std::process::Child> {
+            let printed = std::fs::File::create(&out)?;
+            let mut start = std::process::Command::new(&shell);
+            start
+                .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", waiter])
+                .env("ZERO_ASK_ID", id)
+                .env("ZERO_SHELL", &shell)
+                .env("ZERO_RUN", crate::images::base64(&encoded))
+                .env("ZERO_EXIT", &exit)
+                .env("TERM", "dumb")
+                .stdin(std::process::Stdio::null())
+                .stderr(printed.try_clone()?)
+                .stdout(printed)
+                .creation_flags(crate::process::CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | crate::sys::CREATE_SUSPENDED | flags);
+            if let Some(cwd) = cwd {
+                start.current_dir(cwd);
+            }
+            start.spawn()
+        };
+        // A job that refuses breakaway (one Task Scheduler made) refuses the flag: started in it then, as replace_self.
+        let mut waiter = start(CREATE_BREAKAWAY_FROM_JOB).or_else(|_| start(0)).map_err(|e| format!("The command didn't start: {e}"))?;
+        let name = crate::sys::job_name(&self.dir, &format!("run-{id}"));
+        if let Err(error) = crate::sys::into_job(Some(&name), waiter.as_raw_handle(), waiter.id()) {
+            let _ = waiter.kill();
+            return Err(format!("The command didn't start: {error}"));
+        }
+        if let Err(error) = std::fs::write(&pid, waiter.id().to_string()) {
+            crate::sys::end_job(&name);
+            return Err(format!("The command didn't start: {error}"));
+        }
+        Ok(format!("file:{id}"))
+    }
+
     /// The run's output file and the file its exit code lands in.
     pub fn files(&self, handle: &str) -> Option<(PathBuf, PathBuf)> {
         let name = handle.strip_prefix("file:")?;
@@ -85,12 +140,29 @@ impl Runs {
 
     /// Whether something still runs it: false once it has ended, or nothing knows of it any more.
     pub async fn alive(&self, handle: &str) -> bool {
-        handle.strip_prefix("file:").and_then(|id| self.pid(id)).is_some_and(|pid| signal(pid, "-0"))
+        #[cfg(unix)]
+        return handle.strip_prefix("file:").and_then(|id| self.pid(id)).is_some_and(|pid| signal(pid, "-0"));
+        #[cfg(windows)]
+        return handle.strip_prefix("file:").and_then(|id| self.pid(id)).is_some_and(crate::sys::alive);
     }
 
     /// Stops it: the user cancelled the run.
     pub async fn stop(&self, handle: &str) {
         let Some(pid) = handle.strip_prefix("file:").and_then(|id| self.pid(id)) else { return };
+        // Its job, all at once; the tree from the waiter where the job is gone (a run from before jobs).
+        #[cfg(windows)]
+        {
+            let id = handle.trim_start_matches("file:");
+            if !crate::sys::end_job(&crate::sys::job_name(&self.dir, &format!("run-{id}"))) {
+                crate::sys::kill(-(pid as i32), crate::sys::SIGKILL);
+            }
+        }
+        #[cfg(unix)]
+        self.stop_unix(handle, pid).await;
+    }
+
+    #[cfg(unix)]
+    async fn stop_unix(&self, handle: &str, pid: u32) {
         // Everything under it, held still so none goes on to what's next, asked to stop, then made to: its
         // shell is an interactive one (`zsh -lic`), which ignores a polite stop, and signalled only it and its
         // own children, the command's went on.
@@ -139,6 +211,10 @@ impl Runs {
             let _ = std::fs::remove_file(out.with_extension("pid"));
             let _ = std::fs::remove_file(out.with_extension("pgid"));
         }
+        #[cfg(windows)]
+        if let Some(pid) = handle.strip_prefix("file:").and_then(|id| self.pid(id)) {
+            crate::sys::forget_job(pid);
+        }
     }
 
     fn pid(&self, id: &str) -> Option<u32> {
@@ -150,7 +226,17 @@ impl Runs {
     }
 }
 
+/// PowerShell 7 (`pwsh`) where it's on the user's PATH, else Windows PowerShell, which every Windows has.
+#[cfg(windows)]
+fn powershell() -> std::path::PathBuf {
+    std::env::split_paths(&crate::adapter::login_path())
+        .map(|folder| folder.join("pwsh.exe"))
+        .find(|pwsh| pwsh.is_file())
+        .unwrap_or_else(|| "powershell".into())
+}
+
 /// Whether a process has any under it, by `pgrep` as `tree` (`ps` is refused inside a task's profile).
+#[cfg(unix)]
 fn has_children(pid: u32) -> bool {
     std::process::Command::new("/usr/bin/pgrep").args(["-P", &pid.to_string()]).output().is_ok_and(|found| !found.stdout.is_empty())
 }

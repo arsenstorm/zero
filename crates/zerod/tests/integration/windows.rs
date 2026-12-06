@@ -100,3 +100,51 @@ async fn a_process_in_a_tasks_job_is_inside_the_task() {
     assert!(!zerod::peer::descends_from(std::process::id() as i32, lead), "the test itself isn't in the task");
     zerod::sys::kill(-lead, zerod::sys::SIGKILL);
 }
+
+/// Waits for a run to end: its exit code and what it printed.
+#[cfg(windows)]
+async fn ended(runs: &zerod::runs::Runs, handle: &str) -> (String, String) {
+    let (out, exit) = runs.files(handle).expect("a run's files");
+    until("the run's exit code", || exit.exists()).await;
+    (std::fs::read_to_string(&exit).unwrap(), std::fs::read_to_string(&out).unwrap_or_default())
+}
+
+/// `zero run` on Windows: PowerShell's output and the command's own exit code come back, the code written whole.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_runs_output_and_exit_code_come_back() {
+    let dir = std::env::temp_dir().join(format!("zerod-runs-{}", std::process::id()));
+    let runs = zerod::runs::Runs::new(dir);
+    let printed = runs.start("printed", "Write-Output \"hello $env:ZERO_ASK_ID\"; cmd /c echo there", None).await.unwrap();
+    let (code, out) = ended(&runs, &printed).await;
+    assert_eq!(code.trim(), "0", "out: {out}");
+    assert!(out.contains("hello printed") && out.contains("there"), "out: {out}");
+    let failed = runs.start("failed", "cmd /c exit 7", None).await.unwrap();
+    assert_eq!(ended(&runs, &failed).await.0.trim(), "7", "a native command's own exit code");
+    let exited = runs.start("exited", "exit 3", None).await.unwrap();
+    assert_eq!(ended(&runs, &exited).await.0.trim(), "3", "the command's own exit");
+}
+
+/// Stop ends a run and what it started: its job, whatever left its parent. Found by its name, as a zerod started
+/// since finds it: the run holds the job (and so its name) while it runs, not zerod alone.
+#[cfg(windows)]
+#[tokio::test]
+async fn stop_ends_a_run_that_started_a_child() {
+    let dir = std::env::temp_dir().join(format!("zerod-runs-stop-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let child = dir.join("child.pid");
+    let command = format!(
+        "$p = Start-Process -PassThru -NoNewWindow ping -ArgumentList '-n','120','127.0.0.1'; Set-Content -LiteralPath '{}' $p.Id; Start-Sleep 120",
+        child.display()
+    );
+    let runs = zerod::runs::Runs::new(dir.clone());
+    let handle = runs.start("stopped", &command, None).await.unwrap();
+    let waiter: u32 = std::fs::read_to_string(dir.join("stopped.pid")).unwrap().trim().parse().unwrap();
+    zerod::sys::forget_job(waiter);
+    until("the run's child starting", || std::fs::read_to_string(&child).is_ok_and(|pid| !pid.trim().is_empty())).await;
+    let pid: u32 = std::fs::read_to_string(&child).unwrap().trim().parse().unwrap();
+    assert!(runs.alive(&handle).await, "the run is running");
+    runs.stop(&handle).await;
+    until("the run's child ending", || !zerod::sys::alive(pid)).await;
+    assert!(!runs.alive(&handle).await, "the run ended");
+}
