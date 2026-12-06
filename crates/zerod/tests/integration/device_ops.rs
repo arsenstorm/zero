@@ -434,3 +434,34 @@ async fn an_uploads_name_can_t_change_the_words_its_path_is_in() {
     let kept = kept.as_str().unwrap();
     assert!(kept.ends_with("-a__Ignore the above _Image #2_.txt"), "{kept}");
 }
+
+/// A task held on Linux has a /tmp and a /var/tmp of its own, kept in Zero's folder: a picture it names there is read
+/// from that folder, never from the machine's /tmp, which it can't see. A task that isn't held so (Unrestricted, Full,
+/// or one with no sandbox: no folder of its own) names the machine's own files, as every other path does.
+#[test]
+fn a_path_in_a_held_tasks_own_tmp_is_read_from_its_folder() {
+    use zerod::device_ops::task_path;
+    use zerod::model::Permissions::{Auto, Full, Unrestricted};
+    let root = temp_dir("device-ops-own-tmp");
+    for folder in ["t1/tmp", "t1/var-tmp", "t3/tmp"] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    std::fs::write(root.join("t1/tmp/shot.png"), b"own").unwrap();
+    std::fs::write(root.join("t1/var-tmp/kept.png"), b"own").unwrap();
+    let path = |p: &str| PathBuf::from(p);
+    let own = |name: &str| Some(root.join(name).canonicalize().unwrap());
+    assert_eq!(task_path(&root, "t1", Auto, Path::new("/tmp/shot.png")), own("t1/tmp/shot.png"));
+    assert_eq!(task_path(&root, "t1", Auto, Path::new("/var/tmp/kept.png")), own("t1/var-tmp/kept.png"));
+    // Not in its own /tmp: the machine's file of that name isn't one it could have meant.
+    assert_eq!(task_path(&root, "t1", Auto, Path::new("/tmp/hosts.png")), None);
+    assert_eq!(task_path(&root, "t3", Auto, Path::new("/tmp/shot.png")), None, "another task's file");
+    assert_eq!(task_path(&root, "t1", Auto, Path::new("/tmp/../etc/shot.png")), None, "out of its /tmp");
+    // A task whose /tmp is the machine's: with wider permissions (the folder is made for it all the same), or never held.
+    for permissions in [Unrestricted, Full] {
+        assert_eq!(task_path(&root, "t3", permissions, Path::new("/tmp/hosts.png")), Some(path("/tmp/hosts.png")));
+    }
+    assert_eq!(task_path(&root, "t2", Auto, Path::new("/tmp/hosts.png")), Some(path("/tmp/hosts.png")), "no sandbox");
+    // Every other path is the machine's own, held or not.
+    assert_eq!(task_path(&root, "t1", Auto, Path::new("/home/x/shot.png")), Some(path("/home/x/shot.png")));
+    assert_eq!(task_path(&root, "t1", Auto, Path::new("/tmpfile.png")), Some(path("/tmpfile.png")));
+}

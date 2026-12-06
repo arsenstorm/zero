@@ -119,7 +119,7 @@ pub fn temporary(root: &Path, task: &str) -> Option<PathBuf> {
 }
 
 /// Where a task's own temporary folders are kept: in zerod's folder, beside its accounts' homes.
-fn tmp_root() -> Option<PathBuf> {
+pub fn tmp_root() -> Option<PathBuf> {
     Some(crate::own::agent_env_file()?.parent()?.join("zerod/tmp"))
 }
 

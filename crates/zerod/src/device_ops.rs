@@ -88,10 +88,25 @@ pub fn readable(path: &str, roots: &[PathBuf]) -> Option<PathBuf> {
     under.then_some(file)
 }
 
-/// Where a path a task names is on this machine. Itself today: a task sees the machine's own files. A sandbox that
-/// gives a task folders of its own (a per-task /tmp on Linux) maps them here, and nowhere else.
-fn host_path(_task: &crate::model::Conversation, path: &Path) -> PathBuf {
-    path.to_path_buf()
+/// Where a path a task names is on this machine. Itself, but on Linux a path in a held task's own /tmp or /var/tmp
+/// (`task_path`): the sandbox there gives a task those folders, and nowhere else are a task's files not the machine's.
+fn host_path(task: &crate::model::Conversation, path: &Path) -> Option<PathBuf> {
+    match crate::bwrap::tmp_root().filter(|_| cfg!(target_os = "linux")) {
+        Some(root) => task_path(&root, &task.id, task.permissions, path),
+        None => Some(path.to_path_buf()),
+    }
+}
+
+/// `host_path` where tasks are held on Linux, their temporary folders in `root`. A path in /tmp or /var/tmp is the
+/// task's own file there (`bwrap::host_path_in`). One it doesn't have: none for an Auto task that has such folders, as
+/// it never saw the machine's /tmp; the machine's for any other (Unrestricted, Full, or never held: no sandbox).
+pub fn task_path(root: &Path, task: &str, permissions: crate::model::Permissions, path: &Path) -> Option<PathBuf> {
+    if !path.starts_with("/tmp") && !path.starts_with("/var/tmp") {
+        return Some(path.to_path_buf());
+    }
+    let held =
+        || permissions == crate::model::Permissions::Auto && crate::bwrap::temporary(root, task).is_some_and(|f| f.join("tmp").is_dir());
+    crate::bwrap::host_path_in(root, task, path).or_else(|| (!held()).then(|| path.to_path_buf()))
 }
 
 /// Whether `text` shows `path` as a Markdown image, `![..](path)`: a path only written out, or a link to it, isn't one.
@@ -141,7 +156,7 @@ fn named(zerod: &Zerod, session: Option<&str>, path: &str) -> Option<PathBuf> {
     if !said {
         return None;
     }
-    let file = host_path(&task, asked).canonicalize().ok()?;
+    let file = host_path(&task, asked)?.canonicalize().ok()?;
     (file.is_file() && media(&file) && media_bytes(&file)).then_some(file)
 }
 
