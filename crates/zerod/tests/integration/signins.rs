@@ -711,6 +711,42 @@ fn a_new_task_starts_as_the_default_account_or_one_allowed_at_its_limit() {
     assert_eq!(starts().as_deref(), Some("team"));
 }
 
+/// Why no account of a CLI's is one a task can start as (`none_to_start`), said as it is: none signed in to Zero; the
+/// one there is signed out (by its name); every one at its limit (until the first resets, by the clock given); or
+/// free ones there are, and none the user allowed to take over. Never "add one" while accounts are there.
+#[test]
+fn why_no_account_can_start_a_task_is_said_as_it_is() {
+    use zerod::model::Usage;
+    let home = temp_dir("signins-none-to-start");
+    let store = SignIns::open(&home);
+    let why = || store.none_to_start(Provider::Codex, NOW, None, |at| format!("t+{}", at - NOW));
+    assert_eq!(why(), "Codex runs in Zero on an account signed in to Zero: add one in Settings › Agents");
+    let account = |label: &str, plan: &str| {
+        store.save(SignIn { plan: Some(plan.into()), ..signin(Provider::Codex, Kind::CodexHome, label) }).unwrap()
+    };
+    let own = account("me@example.com", "plus");
+    assert!(store.start_as(Provider::Codex, NOW, None).is_some(), "one to start as: nothing to say");
+    store.signed_out(&own.id);
+    assert_eq!(why(), "me@example.com's sign-in expired: sign in again in Settings › Agents");
+    let team = account("me@work.example", "team");
+    assert_eq!(why(), "me@example.com's sign-in expired: sign in again in Settings › Agents", "the default, by its name");
+    // Signed in again, and at its limit: the Team account is free, and not one to take over unasked.
+    // (A read of its usage with its plan's figures is what says an account is signed in again.)
+    let full = zerod::model::UsageWindow { name: "5 hours".into(), used: 1.0, resets_at: Some(NOW + 7_200), ..Default::default() };
+    store.replace_usage(&own.id, &Usage { limited: true, resets_at: Some(NOW + 7_200), windows: vec![full], ..Default::default() });
+    assert_eq!(why(), "No other Codex account is allowed to take over at a limit: allow one in Settings › Agents");
+    // Every one at its limit: until the first of them resets.
+    store.replace_usage(&team.id, &Usage { limited: true, resets_at: Some(NOW + 3_600), ..Default::default() });
+    assert_eq!(why(), "Every Codex account is at its limit until t+3600");
+    // A model no account may use.
+    store.replace_usage(&own.id, &Usage::default());
+    store.replace_usage(&team.id, &Usage::default());
+    store.refuse(&own.id, "gpt-6");
+    store.refuse(&team.id, "gpt-6");
+    let said = store.none_to_start(Provider::Codex, NOW, Some("gpt-6"), |_| String::new());
+    assert_eq!(said, "No Codex account can use gpt-6");
+}
+
 #[test]
 fn a_model_refused_is_told_from_a_busy_one() {
     use zerod::signins::refuses_model;

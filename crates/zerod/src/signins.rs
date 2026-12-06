@@ -696,6 +696,41 @@ impl SignIns {
         chosen.cloned()
     }
 
+    /// Why `start_as` has no account for a task of `cli` on `model`, in words for the user, as it is: none signed in
+    /// to Zero; its account signed out; no account that may use the model; every one at its limit (until the first
+    /// resets, `clock` its time as the user reads one); or free ones there are, none allowed to take over (`at_limit`).
+    pub fn none_to_start(&self, cli: Provider, now: i64, model: Option<&str>, clock: impl Fn(i64) -> String) -> String {
+        let title = cli.title();
+        let accounts: Vec<SignIn> = self.list().into_iter().filter(|s| s.cli == cli && !s.pending).collect();
+        let Some(first) = self.default_for(cli) else {
+            return format!("{title} runs in Zero on an account signed in to Zero: add one in Settings › Agents");
+        };
+        let signed_out = self.signed_out.lock().unwrap().clone();
+        let signed_in: Vec<&SignIn> = accounts.iter().filter(|s| !signed_out.contains(&s.id)).collect();
+        // The default first: it is the one a task starts as, and signing it in again is the user's nearest step,
+        // whatever other accounts there are.
+        if signed_out.contains(&first.id) || signed_in.is_empty() {
+            return format!("{}'s sign-in expired: sign in again in Settings › Agents", first.label);
+        }
+        let refused = |s: &&SignIn| model.is_some_and(|model| self.refused(&s.id).iter().any(|m| m == model));
+        if let Some(model) = model.filter(|_| signed_in.iter().all(refused)) {
+            return format!("No {title} account can use {model}");
+        }
+        if !self.free(cli, now, None, model).is_empty() {
+            return format!("No other {title} account is allowed to take over at a limit: allow one in Settings › Agents");
+        }
+        // When the first of them is free again: what it said of its limit, else its full windows' resets.
+        let resets = |s: &&SignIn| {
+            let usage = self.usage(&s.id)?;
+            let full = usage.windows.iter().filter(|w| w.used >= 1.0).filter_map(|w| w.resets_at);
+            usage.resets_at.into_iter().chain(full).filter(|at| *at > now).min()
+        };
+        match signed_in.iter().filter_map(resets).min() {
+            Some(at) => format!("Every {title} account is at its limit until {}", clock(at)),
+            None => format!("Every {title} account is at its limit"),
+        }
+    }
+
     /// `choose_for`; `carried`, only of the accounts a task is carried on to (`at_limit`).
     fn choose_among(&self, cli: Provider, now: i64, except: Option<&str>, model: Option<&str>, carried: bool) -> Option<SignIn> {
         self.free(cli, now, except, model).into_iter().find(|s| !carried || self.at_limit(s))

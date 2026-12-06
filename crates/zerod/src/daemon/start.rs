@@ -524,12 +524,18 @@ impl Daemon {
         }
         // Under the profile a Codex task runs on an account of Zero's: the user's own Codex sign-in is refused to tasks.
         // Full access runs Codex as the user does.
+        // A task with no account of Zero's (from before there was one, or its own removed) starts as one a new task
+        // would (signins.rs start_as); with none, the user is told which is the matter, never to add one they have.
         if conversation.provider == Provider::Codex
             && crate::seatbelt::armed()
             && conversation.permissions != crate::model::Permissions::Full
             && signin.is_none()
         {
-            return Err("Codex runs in Zero on an account signed in to Zero: add one in Settings › Agents".into());
+            let model = conversation.model.as_deref();
+            signin = self.signins.start_as(Provider::Codex, now(), model);
+            if signin.is_none() {
+                return Err(self.signins.none_to_start(Provider::Codex, now(), model, super::heard::clock));
+            }
         }
         let mut env = match &signin {
             Some(signin) => self.signins.task_environment(signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,

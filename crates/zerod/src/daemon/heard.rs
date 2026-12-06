@@ -5,7 +5,7 @@ use super::*;
 
 /// A time to come as the user's clock shows it: its hour and minute within the day, else its day too. std has no
 /// time zones: date has.
-fn clock(at: i64) -> String {
+pub(super) fn clock(at: i64) -> String {
     let format = if (at - now()).abs() < 20 * 3600 { "+%H:%M" } else { "+%-d %b %H:%M" };
     let shown = std::process::Command::new("/bin/date").args(["-r", &at.to_string(), format]).output();
     let shown = shown.ok().map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty());
