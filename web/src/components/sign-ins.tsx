@@ -261,6 +261,7 @@ export function Accounts() {
       {removing ? (
         <RemoveAccount
           finalFocus={opener}
+          machines={accounts?.machines?.[removing.id]}
           onClose={stopRemoving}
           run={runRemove}
           signin={removing}
@@ -1212,14 +1213,18 @@ function FormDialog({
 function RemoveAccount({
   signin,
   finalFocus,
+  machines,
   onClose,
   run,
 }: {
   signin: SignIn;
   finalFocus: RefObject<HTMLElement | null>;
+  machines?: string[];
   onClose: () => void;
   run: (work: Promise<unknown>) => void;
 }) {
+  // A shared account: removed here, it goes from every linked machine too (zerod passes the removal on).
+  const shared = (machines?.length ?? 0) > 1;
   const remove = useCallback(() => {
     run(zero.deleteSignIn(signin.id));
     onClose();
@@ -1243,7 +1248,7 @@ function RemoveAccount({
           <DialogDescription>
             {signin.pending
               ? "It goes from the list. Start again to sign it in."
-              : "Its tasks can't restart as it, and it has to be signed in again to come back."}
+              : `${shared ? `It goes from every machine that has it: ${machines?.join(", ")}. ` : ""}Its tasks can't restart as it, and it has to be signed in again to come back.`}
           </DialogDescription>
         </div>
         <div className="flex justify-end gap-2">
