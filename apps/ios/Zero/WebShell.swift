@@ -19,6 +19,10 @@ struct WebShell: View {
     /// Told before the page listened (a notification tapped at launch): sent on its "ready".
     private var queued: [[String: Any]] = []
     private var ready = false
+    /// The page has a level above where it is (a task's list): the edge swipe goes up to it. Said on every route change.
+    private(set) var hasParent = false
+    /// The back swipe waiting for the page to show the task again after a cancel.
+    var shown: (() -> Void)?
 
     func tell(_ detail: [String: Any]) {
         guard ready, let view else { return queued.append(detail) }
@@ -36,6 +40,8 @@ struct WebShell: View {
             let waiting = queued
             queued = []
             waiting.forEach(tell)
+        case "parent": hasParent = body["has"] as? Bool == true
+        case "shown": shown?(); shown = nil
         case "haptic": Self.haptic(body["style"] as? String)
         default: break
         }
@@ -61,7 +67,10 @@ struct WebShell: View {
     }
 
     // A page reloaded with the app: the next one says "ready" again.
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { ready = false }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        ready = false
+        hasParent = false
+    }
 
     // target=_blank: the console's in place, the rest outside.
     func webView(
@@ -79,7 +88,7 @@ struct WebShell: View {
 }
 
 private struct ShellView: UIViewRepresentable {
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> BackSwipe {
         let shell = Shell.shared
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
@@ -90,7 +99,8 @@ private struct ShellView: UIViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = shell
         view.uiDelegate = shell
-        view.allowsBackForwardNavigationGestures = true
+        // No browser history gestures (no forward at all): back is the app's own, up its hierarchy (BackSwipe).
+        view.allowsBackForwardNavigationGestures = false
         // The page draws under the bars itself (viewport-fit=cover and its safe-area insets).
         view.scrollView.contentInsetAdjustmentBehavior = .never
         // The page is the app: it doesn't stretch past its edges (bars stay put, nothing shows behind it). WebKit's
@@ -104,15 +114,15 @@ private struct ShellView: UIViewRepresentable {
         shell.view = view
         let start = UserDefaults.standard.string(forKey: "shellStart").flatMap(URL.init(string:)) ?? Shell.home
         view.load(URLRequest(url: start))
-        return view
+        return BackSwipe(view)
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: BackSwipe, context: Context) {}
 }
 
 /// The keyboard without Safari's form bar (up, down, Done) above it: the page's content view answers no accessory
 /// view. A subclass of WebKit's own content view made at run time, as WebKit names no API for it.
-private enum NoAccessoryBar {
+@MainActor private enum NoAccessoryBar {
     static func apply(to view: WKWebView) {
         guard let content = view.scrollView.subviews.first(where: { NSStringFromClass(type(of: $0)).hasPrefix("WKContent") })
         else { return }
@@ -132,5 +142,108 @@ private enum NoAccessoryBar {
                 return made
             }()
         if let made { object_setClass(content, made) }
+    }
+}
+
+/// Back as a navigation controller's: from the left edge, the screen follows the finger off to the right and the level
+/// above shows beneath, sliding in from a little to the left under a fading shade; let go past half way (or flicked)
+/// and it's there, else the screen springs back. The screen that leaves is a still picture of the page; under it the
+/// page shows its parent at once ("peek"), changes route only once the swipe is through ("commit"), or shows the task
+/// again as it was ("cancel", then "shown"). Only where the page said it has a parent, and not while typing.
+final class BackSwipe: UIView {
+    let web: WKWebView
+    private let shade = UIView()
+    private var picture: UIView?
+    private var typing = false
+
+    init(_ web: WKWebView) {
+        self.web = web
+        super.init(frame: .zero)
+        backgroundColor = .black
+        addSubview(web)
+        shade.backgroundColor = .black
+        shade.isUserInteractionEnabled = false
+        let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(panned))
+        pan.edges = .left
+        addGestureRecognizer(pan)
+        web.scrollView.panGestureRecognizer.require(toFail: pan)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboard), name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboard), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if picture == nil { web.frame = bounds }
+    }
+
+    @objc private func keyboard(_ note: Notification) { typing = note.name == UIResponder.keyboardWillShowNotification }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard gesture is UIScreenEdgePanGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
+        return Shell.shared.hasParent && !typing && picture == nil
+    }
+
+    @objc private func panned(_ pan: UIScreenEdgePanGestureRecognizer) {
+        let width = max(bounds.width, 1)
+        switch pan.state {
+        case .began:
+            guard let still = web.snapshotView(afterScreenUpdates: false) else { return pan.state = .cancelled }
+            still.frame = bounds
+            still.layer.shadowColor = UIColor.black.cgColor
+            still.layer.shadowOpacity = 0.25
+            still.layer.shadowRadius = 10
+            still.layer.shadowPath = UIBezierPath(rect: still.bounds).cgPath
+            shade.frame = bounds
+            addSubview(shade)
+            addSubview(still)
+            picture = still
+            Shell.shared.tell(["type": "back", "phase": "peek"])
+            UISelectionFeedbackGenerator().selectionChanged()
+            move(0)
+        case .changed:
+            move(min(max(pan.translation(in: self).x / width, 0), 1))
+        case .ended, .cancelled, .failed:
+            guard picture != nil else { return }
+            let done = pan.state == .ended && (pan.translation(in: self).x + pan.velocity(in: self).x * 0.2) / width > 0.5
+            let speed = abs(pan.velocity(in: self).x) / width
+            UIView.animate(
+                withDuration: 0.35, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: speed,
+                options: [.allowUserInteraction, .beginFromCurrentState]
+            ) {
+                self.move(done ? 1 : 0)
+            } completion: { _ in
+                self.settle(done)
+            }
+        default: break
+        }
+    }
+
+    /// `progress` 0 (the screen in place) to 1 (gone right, the level above in place).
+    private func move(_ progress: CGFloat) {
+        let width = bounds.width
+        picture?.transform = CGAffineTransform(translationX: progress * width, y: 0)
+        web.transform = CGAffineTransform(translationX: (progress - 1) * width * 0.3, y: 0)
+        shade.alpha = (1 - progress) * 0.12
+    }
+
+    private func settle(_ done: Bool) {
+        let finish = { [weak self] in
+            guard let self else { return }
+            self.picture?.removeFromSuperview()
+            self.picture = nil
+            self.shade.removeFromSuperview()
+            self.web.transform = .identity
+        }
+        Shell.shared.tell(["type": "back", "phase": done ? "commit" : "cancel"])
+        if done { return finish() }
+        // The picture stays over the page until it shows the task again (or a moment passes, if it never says).
+        Shell.shared.shown = finish
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            Shell.shared.shown?(); Shell.shared.shown = nil
+        }
     }
 }
