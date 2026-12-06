@@ -99,7 +99,9 @@ function Diag() {
     <main className="bg-page min-h-dvh px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[22px] font-semibold">Zero diagnostics</h1>
+          <h1 className="text-[28px] leading-tight font-semibold">
+            Zero diagnostics
+          </h1>
           <p className="text-muted text-sm text-pretty">
             What this browser keeps of a key. Throwaway keys only: nothing here
             is secret, so a screenshot is safe.

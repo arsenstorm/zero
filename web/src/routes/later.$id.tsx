@@ -94,7 +94,7 @@ function Item({ id }: { id: string }) {
         title={missing ? "Note" : (item?.note ?? null)}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
+        <div className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
           {missing ? (
             <p
               className="text-muted pt-10 text-center text-[15px]"
