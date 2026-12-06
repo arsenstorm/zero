@@ -478,10 +478,11 @@ function TaskPage() {
     (text: string) => composer.current?.quote(text),
     []
   );
-  const below = useCallback(
-    (px: number) => foot.current?.style.setProperty("--below", `${px}px`),
-    []
-  );
+  const below = useCallback((px: number) => {
+    foot.current?.style.setProperty("--below", `${px}px`);
+    // Scrolled up from the end: a docked ask folds to its title (ask-card.tsx).
+    foot.current?.toggleAttribute("data-up", px > 24);
+  }, []);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
   const menu = conversation && (
     <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />
@@ -541,7 +542,7 @@ function TaskPage() {
         {(!missing || away) && (
           // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
           <div
-            className="relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4"
+            className="group/foot relative mx-auto flex w-full max-w-[832px] flex-col gap-2 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-4"
             ref={foot}
             style={{ "--dock": `${dockRoom}px` } as React.CSSProperties}
           >

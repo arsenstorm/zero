@@ -14,9 +14,11 @@ interface Row {
 }
 // On the composer: a step in from the tray. On a docked ask: the ask's tab grown upward, its width and corners (the tab
 // sits 38 px in from the tray on a phone, 46 from md; the foot's padding is 12 and 36).
+// Over a card it reaches 36 px down behind the tab, so its grey fills the tab's round top corners: no notch.
 const insets = {
-  composer: "inset-x-6 rounded-t-[18px] md:inset-x-[52px]",
-  card: "inset-x-[50px] rounded-t-[30px] md:inset-x-[82px]",
+  composer:
+    "inset-x-6 bottom-[calc(100%-12px+var(--dock,0px))] rounded-t-[18px] md:inset-x-[52px]",
+  card: "inset-x-[50px] bottom-[calc(100%-36px+var(--dock,0px))] rounded-t-[30px] pb-6 md:inset-x-[82px]",
 };
 
 // While a browser drives the task (job 5): which, and Stop, Take over and Hand back (browserControl, said to the
@@ -82,7 +84,7 @@ export function BrowserStrip({
   return (
     <section
       aria-label="Browser"
-      className={`bg-tray absolute bottom-[calc(100%-12px+var(--dock,0px))] px-0.5 ${insets[over]}`}
+      className={`bg-tray absolute px-0.5 ${insets[over]}`}
     >
       <div className="text-muted box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium md:h-7">
         <Icon

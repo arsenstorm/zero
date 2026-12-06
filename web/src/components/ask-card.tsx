@@ -112,11 +112,8 @@ export function AskCard({
     </span>
   );
   return (
-    // Docked under the composer, its sides on the tray's, its foot tucked behind it (masked: none shows beside the
-    // tray's rounder corners), over the queue's strip as over the box. Over the conversation's end, out of
-    // the flow (the page keeps room for it, `onRoom`): scrolled up from the end (`--below`, set by the page), it sinks
-    // behind the composer one for one until its top 38 px show, its title whole (the Mac's Sinking leaves 24 pt), and comes back up while the pointer
-    // is on it or a box in it is typed in.
+    // Docked on the composer's tray as a tab, its foot tucked behind it (masked). Over the conversation's end, out of
+    // the flow (the page keeps room for it, `onRoom`): scrolled up from the end, it folds to its title line (below).
     // Its most height, the Mac's AskDock.most: 45% of the page (146 px at least) and its tuck; past it, it scrolls inside.
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
     // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
@@ -128,16 +125,18 @@ export function AskCard({
     >
       {/* A tab on the composer's tray, as a folder's: in from its sides by the tray's corner (30) and an inverse curve
           (16; 8 on a phone, where the tab needs the width), so the corner runs on up to the tab's side in one motion. The curves stay on the tray's top edge (28 px
-          over this box's foot) as the card sinks. */}
+          over this box's foot). */}
       <div className="relative mx-[38px] before:absolute before:bottom-7 before:-left-2 before:size-2 before:bg-[radial-gradient(circle_at_0_0,transparent_8px,var(--color-tray)_8.5px)] before:content-[''] after:absolute after:-right-2 after:bottom-7 after:size-2 after:bg-[radial-gradient(circle_at_100%_0,transparent_8px,var(--color-tray)_8.5px)] after:content-[''] md:mx-[46px] md:before:-left-4 md:before:size-4 md:before:bg-[radial-gradient(circle_at_0_0,transparent_16px,var(--color-tray)_16.5px)] md:after:-right-4 md:after:size-4 md:after:bg-[radial-gradient(circle_at_100%_0,transparent_16px,var(--color-tray)_16.5px)]">
         <section
           aria-label="Ask"
           // The tab: the tray's fill, the ask on a card of the box's fill inside (24 + 6, concentric), flat with a
           // hairline, so the box under it stays the raised one to type in. Its tucked foot is masked: behind the
           // composer it's hidden anyway.
-          className="bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] translate-y-[min(var(--below,0px),calc(100%-66px))] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1.5 pt-1.5 pb-7 hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none"
+          className="group/tab bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1.5 pt-1.5 pb-7"
         >
-          <div className="border-stroke bg-composer flex min-h-0 flex-col overflow-hidden rounded-[24px] border">
+          {/* Scrolled up from the end (the foot's data-up), it folds to its title line, whole and rounded, never cut by
+            the tray; under the pointer or a focus inside, it opens again. */}
+          <div className="border-stroke bg-composer flex max-h-[60dvh] min-h-0 flex-col overflow-hidden rounded-[24px] border transition-[max-height] duration-200 ease-out group-data-[up]/foot:max-h-[42px] group-data-[up]/foot:group-hover/tab:max-h-[60dvh] group-data-[up]/foot:has-[:focus-visible]:max-h-[60dvh] motion-reduce:transition-none">
             {"ask" in card ? (
               <One
                 ask={card.ask}
