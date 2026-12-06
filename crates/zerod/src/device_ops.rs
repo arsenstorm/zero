@@ -31,7 +31,7 @@ pub async fn answer(zerod: &Zerod, key: &str, op: &str, request: &Value) -> Opti
         "uploadPart" => upload_part(&zero, &device, request),
         "uploadDone" => upload_done(&zero, &device, request),
         "downloadPart" => download_part(&roots(zerod), request),
-        "image" => image(&roots(zerod), request).await,
+        "image" => image(zerod, &roots(zerod), request).await,
         "name" => Ok(json!(crate::tunnel::mac_name())),
         "home" => Ok(json!({"home": std::env::var("HOME").unwrap_or_default(), "zero": zero})),
         "mcpServers" => Ok(mcp_servers(zerod)),
@@ -86,6 +86,63 @@ pub fn readable(path: &str, roots: &[PathBuf]) -> Option<PathBuf> {
         .filter_map(|root| root.canonicalize().ok())
         .any(|root| root.parent().is_some() && file.starts_with(&root) && file != root);
     under.then_some(file)
+}
+
+/// Where a path a task names is on this machine. Itself today: a task sees the machine's own files. A sandbox that
+/// gives a task folders of its own (a per-task /tmp on Linux) maps them here, and nowhere else.
+fn host_path(_task: &crate::model::Conversation, path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+/// Whether `text` shows `path` as a Markdown image, `![..](path)`: a path only written out, or a link to it, isn't one.
+fn shows(text: &str, path: &str) -> bool {
+    let target = format!("]({path})");
+    text.match_indices(&target).any(|(at, _)| {
+        let line = &text[text[..at].rfind('\n').map_or(0, |n| n + 1)..at];
+        line.rfind("![").is_some_and(|open| !line[open + 2..].contains(']'))
+    })
+}
+
+/// Whether a file starts as an image or a video does: what it is by its content, whatever its name says.
+fn media_bytes(file: &Path) -> bool {
+    use std::io::Read;
+    let mut start = [0u8; 16];
+    let Ok(read) = std::fs::File::open(file).and_then(|mut f| f.read(&mut start)) else { return false };
+    let start = &start[..read];
+    let riff = |kind: &[u8]| start.starts_with(b"RIFF") && start.get(8..12) == Some(kind);
+    start.starts_with(&[0x89, b'P', b'N', b'G'])
+        || start.starts_with(&[0xff, 0xd8, 0xff])
+        || start.starts_with(b"GIF8")
+        || start.starts_with(b"BM")
+        || start.starts_with(&[b'I', b'I', 0x2a, 0])
+        || start.starts_with(&[b'M', b'M', 0, 0x2a])
+        || riff(b"WEBP")
+        || riff(b"AVI ")
+        // HEIC, HEIF, MP4, MOV, M4V, 3GP: an ISO media file.
+        || start.get(4..8) == Some(b"ftyp")
+        // Matroska and WebM.
+        || start.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+}
+
+/// A picture or a video the task `session` names in its own words: `path` shown as a Markdown image in one of its
+/// items (what its agent or the user wrote), wherever on this machine it is (/tmp, a put-away worker's worktree: under
+/// no root a device reads by itself). An image or a video by its name, before and after links are resolved, and by
+/// its first bytes: never another kind of file, whatever a task calls it. For that task alone.
+fn named(zerod: &Zerod, session: Option<&str>, path: &str) -> Option<PathBuf> {
+    let task = zerod.daemon.get(session?)?;
+    let asked = Path::new(path);
+    if !asked.is_absolute() || !media(asked) {
+        return None;
+    }
+    let said = task.items.iter().any(|item| match &item.kind {
+        crate::model::ItemKind::Agent { text, .. } | crate::model::ItemKind::User { text, .. } => shows(text, path),
+        _ => false,
+    });
+    if !said {
+        return None;
+    }
+    let file = host_path(&task, asked).canonicalize().ok()?;
+    (file.is_file() && media(&file) && media_bytes(&file)).then_some(file)
 }
 
 const IMAGES: &[&str] = &["jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "tif", "tiff", "bmp"];
@@ -280,11 +337,13 @@ fn download_part(roots: &[PathBuf], request: &Value) -> Result<Value, String> {
 
 /// An image in a message, or a video's frame (one the phone sent with no stills): a JPEG no larger than `side` (600
 /// unless asked, 2400 at most), for the device to show. sips makes it; Quick Look gives a video's frame first.
-async fn image(roots: &[PathBuf], request: &Value) -> Result<Value, String> {
+/// With `session`, a task's id: also a picture that task's own words name (`named`).
+async fn image(zerod: &Zerod, roots: &[PathBuf], request: &Value) -> Result<Value, String> {
     // Two at a time, as the app made them one by one: a device can't start sips without end.
     static MAKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let _making = MAKING.acquire().await.map_err(|e| e.to_string())?;
-    let path = readable(request["path"].as_str().unwrap_or(""), roots).ok_or("Not a file a device may read")?;
+    let asked = request["path"].as_str().unwrap_or("");
+    let path = readable(asked, roots).or_else(|| named(zerod, request["session"].as_str(), asked)).ok_or("Not a file a device may read")?;
     let side = request["side"].as_u64().unwrap_or(600).clamp(1, 2400).to_string();
     let made = std::env::temp_dir().join(format!("zero-image-{}", base64(&crate::noise::random::<9>()).replace(['/', '+'], "_")));
     std::fs::create_dir_all(&made).map_err(|e| e.to_string())?;

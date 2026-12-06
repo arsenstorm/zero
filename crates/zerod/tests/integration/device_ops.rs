@@ -156,6 +156,71 @@ async fn an_image_comes_back_as_a_jpeg_no_wider_than_asked() {
     }
 }
 
+/// A picture a task names in its own words is shown for that task (`session`), wherever the file is: one in /tmp, or
+/// in a put-away worker's worktree, is under no folder a device reads by itself. Only as a Markdown image
+/// (`![..](/abs/path)`) in that task's own items, only a file that is an image or a video by its name AND by its
+/// first bytes, and never for another task, nor with no task named: everything else is refused as before.
+// macOS makes the picture (qlmanage, sips).
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_picture_a_task_names_in_its_own_words_is_shown_for_that_task() {
+    use zerod::model::{Change, Item, ItemKind, ItemStatus, Provider};
+    let (zero, relay) = (temp_dir("device-ops-6").join(".zero"), relay().await);
+    let home = zero.join("zerod");
+    std::fs::create_dir_all(&home).unwrap();
+    let (socket, zerod, mac) = host(&home, &relay, "device-ops-6").await;
+    let invite = code(&socket, "work").await;
+    let mut device = phone(&relay, "device-ops-6", mac.public(), &Key::random(), hello("Phone", &invite.code)).await.unwrap();
+    // Two tasks, each in a folder of its own; the pictures are in neither, nor in Zero's.
+    let (project, elsewhere) = (temp_dir("device-ops-6-project"), temp_dir("device-ops-6-elsewhere"));
+    let task = |name: &str| {
+        let folder = project.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let options = zerod::daemon::Options { cwd: Some(folder.to_str().unwrap().into()), ..Default::default() };
+        zerod.daemon.start(Provider::Claude, "hi", options).unwrap()
+    };
+    let (shows, other) = (task("shows"), task("other"));
+    let file = |name: &str, data: &[u8]| {
+        let path = elsewhere.join(name);
+        std::fs::write(&path, data).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let shot = file("shot.bmp", &bmp(300, 200));
+    let unnamed = file("unnamed.bmp", &bmp(10, 10));
+    let linked = file("linked.bmp", &bmp(10, 10));
+    let not_one = file("notes.png", b"plain text under an image's name");
+    let no_kind = file("data.bin", &bmp(10, 10));
+    let words = format!(
+        "Here it is:\n\n![the shot]({shot})\n\nA link is no picture: [see]({linked}). Its notes: ![notes]({not_one}) and ![data]({no_kind}).\nNot shown: {unnamed}"
+    );
+    let said =
+        Item { at: None, id: "a1".into(), turn: None, kind: ItemKind::Agent { text: words, final_answer: true }, status: ItemStatus::Done };
+    zerod.daemon.session(&shows).unwrap().change(Change::Item { item: said });
+
+    let image = |path: &str, session: Option<&str>| json!({"op": "image", "path": path, "side": 40, "session": session});
+    let shown = device.call(image(&shot, Some(&shows))).await.expect("the picture its own words name");
+    let shown = unbase64(shown.as_str().unwrap()).unwrap();
+    assert_eq!(&shown[..2], [0xff, 0xd8], "a JPEG");
+    assert_eq!(width_of(&shown, &elsewhere), 40);
+    // The same file for a task that doesn't name it, for no task, and for a task that isn't one.
+    for session in [Some(other.as_str()), None, Some("no-such-task")] {
+        let answer = device.call(image(&shot, session)).await;
+        assert!(answer.is_err(), "for {session:?}: {answer:?}");
+    }
+    // In its words, and not a picture it names: a path with no Markdown, a link, a file that isn't an image by its
+    // bytes, one that isn't by its name.
+    for refused in [&unnamed, &linked, &not_one, &no_kind] {
+        let answer = device.call(image(refused, Some(&shows))).await;
+        assert!(answer.is_err(), "{refused}: {answer:?}");
+    }
+    // What a device read before, it reads as before, with a task named or not.
+    std::fs::write(project.join("shows").join("own.bmp"), bmp(20, 20)).unwrap();
+    let own = project.join("shows").join("own.bmp");
+    for session in [Some(other.as_str()), None] {
+        device.call(image(own.to_str().unwrap(), session)).await.expect("in a task's folder, as before");
+    }
+}
+
 // macOS makes the picture (qlmanage, sips).
 #[cfg(target_os = "macos")]
 #[tokio::test]
