@@ -51,6 +51,8 @@ struct Inner {
     dir: Option<PathBuf>,
     /// Lines in its transcript, so a park file can tell whether it's caught up.
     lines: u64,
+    /// The numbers kept ahead in its transcript (`reserve`): read back, it starts no lower than this.
+    reserved: u64,
     /// When its conversation was last wanted: one left offline and unwanted is parked again.
     touched: Instant,
     events: broadcast::Sender<Event>,
@@ -154,6 +156,7 @@ impl Session {
                 summary: None,
                 dir: Some(dir.into()),
                 lines,
+                reserved: 0,
                 touched: Instant::now(),
                 events,
                 transcript: None,
@@ -177,7 +180,8 @@ impl Session {
             })));
             return Ok(session);
         }
-        let (core, lines) = replay(dir, false)?;
+        let (mut core, lines, reserved) = replay(dir, false)?;
+        core.number_from(reserved);
         let session = Session::with(core, None, events, lines + 1);
         {
             let mut inner = session.lock();
@@ -192,7 +196,8 @@ impl Session {
     /// mid-turn and all (not offline, as a load leaves it), and the process attached where the other zerod left off.
     pub fn adopt(&self, handoff: Handoff) -> io::Result<()> {
         let dir = self.lock().dir.clone().ok_or_else(|| io::Error::other("a session kept nowhere has nothing to take over"))?;
-        let (core, lines) = replay(&dir, true)?;
+        let (mut core, lines, reserved) = replay(&dir, true)?;
+        core.number_from(reserved);
         let transport = Transport::adopt(handoff)?;
         {
             let mut inner = self.lock();
@@ -253,6 +258,7 @@ impl Session {
             summary: None,
             dir: None,
             lines: 0,
+            reserved: 0,
             touched: Instant::now(),
             events,
             transcript,
@@ -534,7 +540,7 @@ impl Inner {
         self.touched = Instant::now();
         if self.core.is_none() {
             let parked = self.parked.as_ref().map_or(0, |p| p.summary.seq);
-            let loaded = self.dir.as_deref().and_then(|dir| replay(dir, false).ok()).map(|(core, _)| core);
+            let loaded = self.dir.as_deref().and_then(|dir| replay(dir, false).ok()).map(|(core, ..)| core);
             let mut core = loaded.unwrap_or_else(|| {
                 Core::new(self.parked.as_ref().map(|p| p.summary.clone()).unwrap_or_else(|| Conversation::new("", Provider::Claude, "")))
             });
@@ -577,8 +583,22 @@ impl Inner {
         }
     }
 
+    /// Keeps a block of numbers ahead in the transcript as the conversation's number enters it. A session read back
+    /// counts fewer changes than the live one made (a reply's pieces as they stream and zerod's own changes aren't
+    /// kept), so it would start below the number its clients hold, and they would take what comes next for old news:
+    /// read back, it starts at the end of the block instead (`replay`), above every number given. A line for each
+    /// AHEAD numbers, not for each change.
+    fn reserve(&mut self) {
+        let Some(seq) = self.core.as_ref().map(|core| core.conversation().seq) else { return };
+        if seq > self.reserved {
+            self.reserved = (seq / AHEAD + 1) * AHEAD;
+            self.record(json!({"reserved": self.reserved}));
+        }
+    }
+
     /// Sends changes the core has already applied, numbered after the ones before them.
-    fn broadcast(&self, changes: Vec<Change>) {
+    fn broadcast(&mut self, changes: Vec<Change>) {
+        self.reserve();
         // Changes come from a loaded conversation.
         let Some(core) = self.core.as_ref() else { return };
         let conversation = core.conversation();
@@ -635,10 +655,15 @@ fn count_lines(path: &Path) -> u64 {
 fn append(dir: &Path) -> io::Result<File> {
     OpenOptions::new().create(true).append(true).open(dir.join("transcript.jsonl"))
 }
+/// How many numbers a session keeps ahead in its transcript at a time (Inner::reserve).
+const AHEAD: u64 = 1024;
 
 /// The session in `dir` replayed from its transcript, with how many lines it read: offline, unless its process is
 /// still `running` (taken over across a restart).
-fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64)> {
+/// With the numbers it kept ahead (Inner::reserve): zerod started again, it numbers on from there (`Core::number_from`),
+/// never below a number the live session gave. A session woken in the same zerod numbers on from where it was parked
+/// instead, which it knows exactly.
+fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64, u64)> {
     let meta: Meta = serde_json::from_slice(&std::fs::read(dir.join("meta.json"))?)?;
     let mut conversation = Conversation::new(&meta.id, meta.provider, &meta.cwd);
     conversation.thread = meta.thread;
@@ -646,12 +671,17 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64)> {
     conversation.parent = meta.parent;
     conversation.branch = meta.branch;
     let mut core = Core::new(conversation);
-    let (mut lines, mut ended) = (0, false);
+    let (mut lines, mut ended, mut reserved) = (0, false, 0);
     if let Ok(file) = File::open(dir.join("transcript.jsonl")) {
         for line in io::BufReader::new(file).lines() {
             lines += 1;
             // A line cut short by a crash is the last one; everything before it still counts.
             let Ok(entry) = serde_json::from_str::<Value>(&line?) else { continue };
+            // The numbers kept ahead (Inner::reserve): no change of the conversation's, and no end of it.
+            if let Some(ahead) = entry["reserved"].as_u64() {
+                reserved = reserved.max(ahead);
+                continue;
+            }
             replay_entry(&mut core, &entry);
             ended = entry.get("offline").is_some();
         }
@@ -664,7 +694,7 @@ fn replay(dir: &Path, running: bool) -> io::Result<(Core, u64)> {
             core.number_at(seq)
         }
     }
-    Ok((core, lines))
+    Ok((core, lines, reserved))
 }
 
 /// One record of a transcript, read back into its session.

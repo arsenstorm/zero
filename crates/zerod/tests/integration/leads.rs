@@ -947,6 +947,48 @@ async fn a_session_read_back_keeps_its_messages_ids_and_a_stopped_replys_words()
     assert_eq!(shape(&again.get(&lead).unwrap()), live, "read back, every message has its id and its words");
 }
 
+/// A session's number never goes back across a restart. Read back from its transcript it counts fewer changes than the
+/// live one made (a reply's pieces as they stream and zerod's own changes aren't kept), so a page that holds the live
+/// number would take everything after the restart for old news. It starts again above every number it gave, with no
+/// write for each change: a block of numbers ahead is kept in the transcript as it is entered.
+#[tokio::test]
+async fn a_sessions_number_never_goes_back_across_a_restart() {
+    let w = world("leads-seq-restart");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "say hello");
+    let seen = lead_runtime(&w).await;
+    seen.said("user", 1).await;
+    // A long reply cut by the restart: hundreds of pieces counted live, none of them kept.
+    seen.say(json!({"type": "stream_event", "api_message_id": "m1", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}}));
+    for n in 0..3000 {
+        let delta = json!({"type": "text_delta", "text": format!("word{n} ")});
+        seen.say(
+            json!({"type": "stream_event", "api_message_id": "m1", "event": {"type": "content_block_delta", "index": 0, "delta": delta}}),
+        );
+    }
+    until(&w.daemon, &lead, |c| c.seq > 3000).await;
+    // And changes zerod makes itself, after the last thing its transcript holds.
+    let session = w.daemon.session(&lead).unwrap();
+    for _ in 0..5 {
+        session.change(Change::Usage { usage: zerod::model::Usage::default() });
+    }
+    let live = w.daemon.get(&lead).unwrap().seq;
+
+    let again = Daemon::open(&w.home, runtime(w.claude.clone())).unwrap();
+    let back = again.get(&lead).unwrap().seq;
+    assert!(back >= live, "read back at {back}, below the {live} a page holds");
+    // Not by a write for each change: a few lines for thousands of numbers.
+    let transcript = std::fs::read_to_string(w.home.join("sessions").join(&lead).join("transcript.jsonl")).unwrap();
+    let kept = transcript.lines().filter(|line| line.contains("\"reserved\"")).count();
+    assert!((1..=8).contains(&kept), "{kept} lines keep its numbers ahead");
+    // And it counts on from there: a change after the restart is numbered above all before it, and a second restart
+    // holds that too.
+    again.session(&lead).unwrap().change(Change::Usage { usage: zerod::model::Usage::default() });
+    let next = again.get(&lead).unwrap().seq;
+    assert!(next > back, "{next} after {back}");
+    let third = Daemon::open(&w.home, runtime(w.claude.clone())).unwrap();
+    assert!(third.get(&lead).unwrap().seq >= next);
+}
+
 /// Claude says who it is (system/init, 15 KB with its tools and skills) on every start: the transcript keeps it only
 /// when it says something new, not again for a fresh uuid or socket. Replayed, the latest is what counts.
 #[tokio::test]
