@@ -798,63 +798,131 @@ describe("passkeys", () => {
   });
 });
 
+/**
+ * The limiter counts by the clock's minute (a window starts on the minute, as the Workers one's does here), so tries
+ * that fall either side of a minute's start are counted apart, and the last of them isn't refused. `tries` is run
+ * again, whole and on new keys of its own, until all of it fell in one window: once more at the most, as its few
+ * requests take far less than a minute.
+ */
+async function inOneWindow<T>(
+  tries: () => Promise<T>,
+  now: () => number = Date.now
+): Promise<T> {
+  for (;;) {
+    const minute = Math.floor(now() / 60_000);
+    const result = await tries();
+    if (Math.floor(now() / 60_000) === minute) {
+      return result;
+    }
+  }
+}
+
 describe("the rate limiter", () => {
-  test("the 11th sign-in a minute from one address is 429", async () => {
-    const { email: address } = await signedUp();
-    const browser = new Browser();
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) {
-      statuses.push(
-        (
-          await browser.json("/sign-in/email", {
-            body: { email: address, password: "wrong password!" },
-          })
-        ).status
-      );
-    }
-    expect(statuses.slice(0, 10)).not.toContain(429);
-    expect(statuses[10]).toBe(429);
+  // Eleven sign-ins each hash a password: seconds of work where the machine gives tests little (a build at low
+  // priority), and twice that when a minute starts in between.
+  const MANY_TRIES = 120_000;
+
+  test("tries either side of a minute's start are made again, in one window", async () => {
+    // A clock that passes a minute's start during the first run, and stays within the next one after.
+    const clock = [59_000, 61_000, 61_000, 62_000];
+    let runs = 0;
+    const result = await inOneWindow(
+      () => Promise.resolve(++runs),
+      () => clock.shift() ?? 62_000
+    );
+    expect([result, runs]).toEqual([2, 2]);
+    expect(
+      await inOneWindow(
+        () => Promise.resolve("once"),
+        () => 5000
+      )
+    ).toBe("once");
   });
 
-  test("the 11th sign-in a minute for one e-mail is 429, whatever the address", async () => {
-    const { email: address } = await signedUp();
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) {
-      statuses.push(
-        (
-          await new Browser().json("/sign-in/email", {
-            body: { email: address, password: "wrong password!" },
-          })
-        ).status
-      );
-    }
-    expect(statuses[10]).toBe(429);
-  });
+  test(
+    "the 11th sign-in a minute from one address is 429",
+    async () => {
+      const statuses = await inOneWindow(async () => {
+        const { email: address } = await signedUp();
+        const browser = new Browser();
+        const tried: number[] = [];
+        for (let i = 0; i < 11; i++) {
+          tried.push(
+            (
+              await browser.json("/sign-in/email", {
+                body: { email: address, password: "wrong password!" },
+              })
+            ).status
+          );
+        }
+        return tried;
+      });
+      expect(statuses.slice(0, 10)).not.toContain(429);
+      expect(statuses[10]).toBe(429);
+    },
+    MANY_TRIES
+  );
 
-  test("the 11th backup-code try a minute for one e-mail is 429", async () => {
-    const { email: address } = await withPasskey();
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) {
-      statuses.push((await backupSignIn(address, "ZB-WRONG")).status);
-    }
-    expect(statuses[10]).toBe(429);
-  });
+  test(
+    "the 11th sign-in a minute for one e-mail is 429, whatever the address",
+    async () => {
+      const statuses = await inOneWindow(async () => {
+        const { email: address } = await signedUp();
+        const tried: number[] = [];
+        for (let i = 0; i < 11; i++) {
+          tried.push(
+            (
+              await new Browser().json("/sign-in/email", {
+                body: { email: address, password: "wrong password!" },
+              })
+            ).status
+          );
+        }
+        return tried;
+      });
+      expect(statuses[10]).toBe(429);
+    },
+    MANY_TRIES
+  );
 
-  test("mail to one e-mail: the 4th a minute is 429", async () => {
-    const { email: address } = await signedUp();
-    const statuses: number[] = [];
-    for (let i = 0; i < 4; i++) {
-      statuses.push(
-        (
-          await new Browser().json("/zero/reset/request", {
-            body: { email: address },
-          })
-        ).status
-      );
-    }
-    expect(statuses.slice(0, 2)).not.toContain(429);
-    expect(statuses[3]).toBe(429);
-  });
+  test(
+    "the 11th backup-code try a minute for one e-mail is 429",
+    async () => {
+      const statuses = await inOneWindow(async () => {
+        const { email: address } = await withPasskey();
+        const tried: number[] = [];
+        for (let i = 0; i < 11; i++) {
+          tried.push((await backupSignIn(address, "ZB-WRONG")).status);
+        }
+        return tried;
+      });
+      expect(statuses[10]).toBe(429);
+    },
+    MANY_TRIES
+  );
+
+  test(
+    "mail to one e-mail: the 4th a minute is 429",
+    async () => {
+      const statuses = await inOneWindow(async () => {
+        const { email: address } = await signedUp();
+        const tried: number[] = [];
+        for (let i = 0; i < 4; i++) {
+          tried.push(
+            (
+              await new Browser().json("/zero/reset/request", {
+                body: { email: address },
+              })
+            ).status
+          );
+        }
+        return tried;
+      });
+      expect(statuses.slice(0, 2)).not.toContain(429);
+      expect(statuses[3]).toBe(429);
+    },
+    MANY_TRIES
+  );
 
   test("reading the session isn't limited", async () => {
     const { browser } = await signedUp();
@@ -865,16 +933,24 @@ describe("the rate limiter", () => {
     expect(statuses).not.toContain(429);
   });
 
-  test("making passkey options is", async () => {
-    const browser = new Browser();
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) {
-      statuses.push(
-        (await browser.fetch("/passkey/generate-authenticate-options")).status
-      );
-    }
-    expect(statuses[10]).toBe(429);
-  });
+  test(
+    "making passkey options is",
+    async () => {
+      const statuses = await inOneWindow(async () => {
+        const browser = new Browser();
+        const tried: number[] = [];
+        for (let i = 0; i < 11; i++) {
+          tried.push(
+            (await browser.fetch("/passkey/generate-authenticate-options"))
+              .status
+          );
+        }
+        return tried;
+      });
+      expect(statuses[10]).toBe(429);
+    },
+    MANY_TRIES
+  );
 });
 
 describe("the secret", () => {

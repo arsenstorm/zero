@@ -18,5 +18,10 @@ export default defineConfig(async () => ({
       wrangler: { configPath: "./wrangler.toml" },
     }),
   ],
-  test: { setupFiles: ["./test/setup.ts"] },
+  test: {
+    setupFiles: ["./test/setup.ts"],
+    // Builds and tests run at low priority on the user's machine (AGENTS.md), where a test that hashes passwords
+    // takes several times its usual second or two: vitest's 5 seconds failed tests that were only slow.
+    testTimeout: 60_000,
+  },
 }));
