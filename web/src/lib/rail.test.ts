@@ -8,6 +8,7 @@ import {
   fullest,
   level,
   limited,
+  machinesLine,
   makesWay,
   middle,
   movedTo,
@@ -222,4 +223,14 @@ test("a dragged tile lands past each tile whose middle it crossed; those between
   expect(movedTo(["a", "b", "c", "d"], 1, 3)).toEqual(["a", "c", "d", "b"]);
   expect(movedTo(["a", "b", "c", "d"], 3, 0)).toEqual(["d", "a", "b", "c"]);
   expect(movedTo(["a", "b"], 1, 1)).toEqual(["a", "b"]);
+});
+
+test("machinesLine: nothing when only here; here and the linked machines that have it", () => {
+  expect(machinesLine(undefined)).toBeNull();
+  expect(machinesLine(["MacBook"])).toBeNull();
+  expect(machinesLine(["MacBook", "Studio"])).toBe("Here and on Studio");
+  expect(machinesLine(["MacBook", "Studio", "M1"])).toBe(
+    "Here, on Studio and M1"
+  );
+  expect(machinesLine(["a", "b", "c", "d"])).toBe("Here and on 3 more");
 });

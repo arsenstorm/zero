@@ -13,7 +13,7 @@ import {
 } from "react";
 import { cameBack } from "../lib/came-back";
 import { capital, guessName } from "../lib/models";
-import { accountsOf, limited, type Usage } from "../lib/rail";
+import { accountsOf, limited, machinesLine, type Usage } from "../lib/rail";
 import { type CustomModel, outcome, withModel } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import {
@@ -233,6 +233,7 @@ export function Accounts() {
                       <Row
                         isDefault={listed.defaults[cli] === signin.id}
                         key={signin.id}
+                        machines={listed.machines?.[signin.id]}
                         makeDefault={makeDefault}
                         now={now}
                         remove={startRemove}
@@ -498,6 +499,7 @@ function AgentTile({
 function AccountLine({
   signin,
   isDefault,
+  machines,
   usage,
   now,
   makeDefault,
@@ -507,6 +509,7 @@ function AccountLine({
 }: {
   signin: SignIn;
   isDefault: boolean;
+  machines?: string[];
   usage?: Usage;
   now: number;
   makeDefault: (signin: SignIn) => void;
@@ -584,7 +587,10 @@ function AccountLine({
               >
                 {signin.label}
               </span>
-              <span className="text-muted flex items-center gap-1.5 truncate text-[13px] leading-4 md:text-xs">
+              <span
+                className="text-muted flex items-center gap-1.5 truncate text-[13px] leading-4 md:text-xs"
+                title={machines?.length ? machines.join(", ") : undefined}
+              >
                 {signin.pending ? (
                   <>
                     <Icon
@@ -594,7 +600,9 @@ function AccountLine({
                     Signing in…
                   </>
                 ) : (
-                  detail(signin)
+                  [detail(signin), machinesLine(machines)]
+                    .filter(Boolean)
+                    .join(" · ")
                 )}
               </span>
             </span>

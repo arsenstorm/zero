@@ -5466,8 +5466,20 @@ export const ops: Record<
       ),
     };
     // As zerod's `found` (signins.rs clis_found): each CLI on the PATH or not; a check takes one away (mockFound).
+    // Shared sign-ins: keys and setup-tokens are on every linked machine too; a login a CLI refreshes stays here.
+    const machines = Object.fromEntries(
+      accounts
+        .filter((a) => !a.pending)
+        .map((a) => [
+          a.id,
+          a.kind === "apiKey" || a.kind === "token"
+            ? ["MacBook Pro", "Studio"]
+            : ["MacBook Pro"],
+        ])
+    );
     return {
       signins: accounts,
+      machines,
       defaults,
       usage,
       refused,

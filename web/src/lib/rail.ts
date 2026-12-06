@@ -41,6 +41,8 @@ export interface Accounts {
     fallback?: KeychainNote;
   };
   lastTurn: Record<string, number>;
+  /** Each account, the machines that have it: this one first, then each linked one. An older zerod leaves it out. */
+  machines?: Record<string, string[]>;
   refused: Record<string, string[]>;
   /** A sign-in made again: its pending id to the account it went into (kept ten minutes, as `failed`). */
   replaced: Record<string, string>;
@@ -66,7 +68,22 @@ export const accountsOf = (
   keychainOpen: answer?.keychainOpen,
   found: answer?.found,
   atLimit: answer?.atLimit,
+  machines: answer?.machines,
 });
+
+// Where an account is, under its name: nothing when only here, else here and the linked machines that have it too.
+export function machinesLine(names: string[] | undefined) {
+  const others = names?.slice(1) ?? [];
+  if (others.length === 0) {
+    return null;
+  }
+  if (others.length === 1) {
+    return `Here and on ${others[0]}`;
+  }
+  return others.length === 2
+    ? `Here, on ${others[0]} and ${others[1]}`
+    : `Here and on ${others.length} more`;
+}
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.
 export type Level = "normal" | "high" | "critical";
