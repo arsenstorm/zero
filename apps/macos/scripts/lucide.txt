@@ -88,6 +88,7 @@ moon                     moon                      outline glyph
 note-3                   notepad-text              outline glyph
 ordered-list             list-ordered
 paper-plane              send                      outline glyph
+paperclip                paperclip                 outline
 pen                      pen                       glyph
 pin-tack                 pin
 plug                     plug

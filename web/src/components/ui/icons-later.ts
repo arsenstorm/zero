@@ -29,6 +29,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  Paperclip,
   Play,
   Plug,
   RotateCw,
@@ -96,6 +97,7 @@ import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
 import mediaPlay from "virtual:nucleo/media-play-outline";
 import minus from "virtual:nucleo/minus-outline";
 import orderedList from "virtual:nucleo/ordered-list-outline";
+import paperclip from "virtual:nucleo/paperclip-outline";
 import penGlyph from "virtual:nucleo/pen-glyph";
 import plugGlyph from "virtual:nucleo/plug-glyph";
 import plug from "virtual:nucleo/plug-outline";
@@ -188,6 +190,7 @@ export const icons = {
   "select-area": [SquareDashedMousePointer, selectArea, selectAreaGlyph],
   image: [null, null, imageGlyph],
   keyboard: [Keyboard, keyboard, null],
+  paperclip: [Paperclip, paperclip, null],
   pen: [null, null, penGlyph],
   sliders: [SlidersHorizontal, sliders, null],
   trash: [Trash2, trash, trashGlyph],
