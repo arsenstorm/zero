@@ -12,7 +12,7 @@ use crate::model::Provider;
 pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     match request.op.as_str() {
-        "signIns" => Ok(list(daemon)),
+        "signIns" => Ok(list(zerod)),
         // Every account's finished turns by the hour (Unix hours), for the Activity graph, and what each id is (removed
         // sign-ins too; an id that's a CLI's name is its own sign-in): asked for apart from the list, read every minute.
         "accountActivity" => Ok(json!({"hours": daemon.signins.activity(), "accounts": daemon.signins.named()})),
@@ -230,7 +230,8 @@ async fn usage_of(daemon: &Daemon, signin: &crate::signins::SignIn) -> Option<Re
 }
 
 /// Every sign-in, each CLI's default and each sign-in's usage.
-fn list(daemon: &Daemon) -> Value {
+fn list(zerod: &Zerod) -> Value {
+    let daemon = &zerod.daemon;
     let list = daemon.signins.list();
     let defaults: serde_json::Map<String, Value> = [Provider::Claude, Provider::Codex, Provider::Opencode]
         .into_iter()
@@ -250,6 +251,18 @@ fn list(daemon: &Daemon) -> Value {
     // Which accounts a task is carried on to when another can't go on: each one's, as it stands (set or by its kind).
     let at_limit: serde_json::Map<String, Value> = list.iter().map(|s| (s.id.clone(), json!(daemon.signins.at_limit(s)))).collect();
     listed["atLimit"] = json!(at_limit);
+    // The machines that have each account, by name: this one, and each linked Mac that said it has it.
+    let elsewhere = daemon.signins.elsewhere();
+    let devices = zerod.integrations.devices.list();
+    let machines: serde_json::Map<String, Value> = list
+        .iter()
+        .filter(|s| !s.pending)
+        .map(|s| {
+            let others = elsewhere.get(&s.id).into_iter().flatten().filter_map(|key| devices.iter().find(|d| &d.key == key));
+            (s.id.clone(), json!(std::iter::once(crate::tunnel::mac_name()).chain(others.map(|d| d.name.clone())).collect::<Vec<_>>()))
+        })
+        .collect();
+    listed["machines"] = json!(machines);
     if crate::seatbelt::on() && cfg!(target_os = "macos") {
         listed["keychainOpen"] = keychain_open(daemon, &list);
     }

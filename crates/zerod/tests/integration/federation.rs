@@ -14,10 +14,10 @@ use zerod::images::base64;
 use zerod::model::{Change, Provider, Status};
 use zerod::noise::Key;
 
-struct Mac {
-    home: PathBuf,
-    socket: PathBuf,
-    zerod: zerod::server::Zerod,
+pub(crate) struct Mac {
+    pub(crate) home: PathBuf,
+    pub(crate) socket: PathBuf,
+    pub(crate) zerod: zerod::server::Zerod,
     key: Key,
 }
 
@@ -54,7 +54,7 @@ impl Mac {
     }
 }
 
-async fn mac(name: &str) -> Mac {
+pub(crate) async fn mac(name: &str) -> Mac {
     let home = temp_dir(name);
     let (socket, zerod) = zerod_at(&home).await;
     let key = Key::random();
@@ -64,7 +64,7 @@ async fn mac(name: &str) -> Mac {
 }
 
 /// Each lists the other at Owner. No `mac` field: neither dials the other on its own, the plugs do.
-fn pair(a: &Mac, b: &Mac) {
+pub(crate) fn pair(a: &Mac, b: &Mac) {
     for (here, there) in [(a, b), (b, a)] {
         let device = json!({"key": there.device(), "name": format!("Mac {}", there.short()), "kind": "mac", "level": "owner"});
         here.zerod.integrations.save_device(serde_json::from_value(device).unwrap()).unwrap();
@@ -72,7 +72,7 @@ fn pair(a: &Mac, b: &Mac) {
 }
 
 /// A's link out to B over a plug; aborting what this gives pulls it.
-fn plug(a: &Mac, b: &Mac) -> tokio::task::JoinHandle<()> {
+pub(crate) fn plug(a: &Mac, b: &Mac) -> tokio::task::JoinHandle<()> {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let (near, far) = tokio::io::duplex(1 << 16);
     tokio::spawn(zerod::tunnel::accept(b.zerod.clone(), theirs, "192.168.1.60".parse().unwrap()));

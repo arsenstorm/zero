@@ -1592,12 +1592,20 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
         }
     });
     let mut changed = zerod.integrations.devices.subscribe();
+    let mut notices = zerod.notices.subscribe();
     let mut tick = tokio::time::interval(Duration::from_secs(30));
     let mut quiet = Box::pin(tokio::time::sleep(Duration::from_secs(60)));
     let mut live = None;
     loop {
         tokio::select! {
-            _ = tick.tick() => crate::federation::tick(zerod, key),
+            _ = tick.tick() => {
+                crate::federation::tick(zerod, key);
+                if live.is_some() {
+                    share_signins(zerod, &lines)
+                }
+            }
+            // This Mac's sign-ins changed: the other's copies follow at once.
+            notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, &lines) },
             changed = changed.changed() => if changed.is_err() { break },
             _ = &mut quiet => break,
             _ = &mut sealing => break,
@@ -1619,6 +1627,12 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
                             true => crate::federation::linked(zerod, key, lines.clone()),
                             false => crate::federation::older(zerod, key),
                         }
+                        share_signins(zerod, &lines);
+                    }
+                } else if said["id"] == "signins" {
+                    // Its sign-ins, values and all: never logged. An older zerod refuses the op; nothing is taken.
+                    if said["ok"] == true && zerod.daemon.signins.take_shared(key, &said["result"]) {
+                        let _ = zerod.notices.send("signins");
                     }
                 } else if said["id"] != "mirror" {
                     crate::federation::heard(zerod, key, said);
@@ -1638,6 +1652,14 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
     }
     sealing.abort();
     live.is_some()
+}
+
+/// This Mac's sign-ins given to the Mac at the other end of `lines` (`peerSignIns`), which answers with its own: each
+/// keeps the other's keys and tokens (signins.rs `take_shared`). Sealed in the link's Noise end to end. A line the
+/// link has no room for now goes at the next tick.
+fn share_signins(zerod: &Zerod, lines: &mpsc::Sender<Vec<u8>>) {
+    let said = json!({"id": "signins", "op": "peerSignIns", "args": zerod.daemon.signins.shared()});
+    let _ = lines.try_send(said.to_string().into_bytes());
 }
 
 /// A link out to the paired Mac `key` over `stream`, framed as the direct path is: what a test joins two zerods with.
@@ -1671,6 +1693,17 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             }
             // What this zerod honours of what the other one sends: a forwarded request's `cap`.
             Ok(json!({"honours": ["cap"]}))
+        }
+        // Its sign-ins that are values alone, taken here, and this Mac's given back (share_signins): a linked Mac's
+        // alone, at a level above Never, never a phone's, a page's or an agent's (connection.rs PEER_OPS).
+        "peerSignIns" => {
+            if zerod.integrations.devices.level(key).is_none_or(|level| level == Level::Never) {
+                return Err("No such device".into());
+            }
+            if zerod.daemon.signins.take_shared(key, args) {
+                let _ = zerod.notices.send("signins");
+            }
+            Ok(zerod.daemon.signins.shared())
         }
         other => Err(format!("Unknown peer op {other}")),
     }

@@ -94,6 +94,10 @@ struct Kept {
     /// The MCP servers' sign-ins Zero keeps (each in the Keychain), by Claude Code's name for each.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     mcp: std::collections::BTreeSet<String>,
+    /// When each sign-in was last saved or renamed here (Unix ms), by id: between linked machines the later one wins
+    /// (`take_shared`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    changed: std::collections::BTreeMap<String, i64>,
 }
 
 pub struct SignIns {
@@ -126,6 +130,8 @@ pub struct SignIns {
     /// Pending sign-ins that became an account signed in again (`signed_in_again`), by their id: that account's, and
     /// when. Kept ten minutes, for the client that started one to see where it went.
     replaced: Mutex<std::collections::HashMap<String, (String, i64)>>,
+    /// The sign-ins each linked Mac has, by its device key, as its last `peerSignIns` said: where an account is.
+    elsewhere: Mutex<std::collections::HashMap<String, std::collections::BTreeSet<String>>>,
 }
 
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
@@ -235,6 +241,7 @@ impl SignIns {
             signed_out: Mutex::default(),
             failed: Mutex::default(),
             replaced: Mutex::default(),
+            elsewhere: Mutex::default(),
         }
     }
 
@@ -488,6 +495,7 @@ impl SignIns {
             }
             None => kept.signins.push(signin.clone()),
         }
+        kept.changed.insert(signin.id.clone(), now_ms());
         self.persist(&kept)?;
         Ok(signin)
     }
@@ -500,6 +508,7 @@ impl SignIns {
         let signin = kept.signins.iter_mut().find(|s| s.id == id && !s.pending).ok_or("No such account")?;
         signin.label = label;
         let renamed = signin.clone();
+        kept.changed.insert(id.into(), now_ms());
         self.persist(&kept)?;
         Ok(renamed)
     }
@@ -534,6 +543,88 @@ impl SignIns {
             }
         }
         self.persist(&kept)
+    }
+
+    /// What this machine gives a linked Mac of its sign-ins (tunnel.rs `peerSignIns`, over their link alone): each one
+    /// that's a value alone (`shared_kind`) with its value and when it last changed, the ids of those removed here, and
+    /// the ids of every sign-in it has.
+    pub fn shared(&self) -> serde_json::Value {
+        let (signins, changed, removed) = {
+            let kept = self.kept.lock().unwrap();
+            (kept.signins.clone(), kept.changed.clone(), kept.former.keys().cloned().collect::<Vec<_>>())
+        };
+        let read = self.secrets.lock().unwrap().clone();
+        let values: Vec<serde_json::Value> = signins
+            .iter()
+            .filter(|s| shared_kind(s))
+            .filter_map(|s| {
+                read(KEYCHAIN, &s.id).map(|value| serde_json::json!({"signin": s, "value": value, "changed": changed.get(&s.id)}))
+            })
+            .collect();
+        let has: Vec<&str> = signins.iter().filter(|s| !s.pending).map(|s| s.id.as_str()).collect();
+        serde_json::json!({"signins": values, "removed": removed, "has": has})
+    }
+
+    /// What the linked Mac `from` gave (`shared`), taken: a sign-in it has that this one lacks is kept here with its
+    /// value, one it changed later than this one did replaces this one's name and value, and one it removed goes. One
+    /// removed here is never taken back. Whether anything changed.
+    pub fn take_shared(&self, from: &str, given: &serde_json::Value) -> bool {
+        let ids = |field: &str| -> Vec<String> {
+            given[field].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(String::from)).collect()
+        };
+        self.elsewhere.lock().unwrap().insert(from.into(), ids("has").into_iter().collect());
+        let mut changed = false;
+        for id in ids("removed") {
+            // Its value too: no app here removed it, as one does a sign-in it removes itself.
+            if self.get(&id).is_some_and(|s| shared_kind(&s)) && self.delete(&id).is_ok() {
+                let _ = self.keep_value(&id, None);
+                changed = true
+            }
+        }
+        for entry in given["signins"].as_array().into_iter().flatten() {
+            let Ok(mut signin) = serde_json::from_value::<SignIn>(entry["signin"].clone()) else { continue };
+            let Some(value) = entry["value"].as_str().filter(|v| !v.trim().is_empty()) else { continue };
+            let Some(label) = crate::devices::plain_name(&signin.label) else { continue };
+            let at = entry["changed"].as_i64().unwrap_or(0);
+            let checked = shared_kind(&signin)
+                && own_id(&signin.id).is_ok()
+                && (signin.cli != Provider::Opencode || signin.variable.as_deref().is_some_and(|v| key_variable(v).is_ok()));
+            if !checked {
+                continue;
+            }
+            {
+                let kept = self.kept.lock().unwrap();
+                let mine = kept.signins.iter().find(|s| s.id == signin.id);
+                let newer = mine.is_none_or(|_| at > kept.changed.get(&signin.id).copied().unwrap_or(0));
+                if kept.former.contains_key(&signin.id) || !newer || mine.is_some_and(|s| !shared_kind(s)) {
+                    continue;
+                }
+            }
+            if self.keep_value(&signin.id, Some(value)).is_err() {
+                continue;
+            }
+            let mut kept = self.kept.lock().unwrap();
+            signin.label = label;
+            match kept.signins.iter_mut().find(|s| s.id == signin.id) {
+                // Whether tasks carry on to it is this machine's word.
+                Some(mine) => *mine = SignIn { at_limit: mine.at_limit, ..signin.clone() },
+                None => kept.signins.push(SignIn { at_limit: None, ..signin.clone() }),
+            }
+            kept.changed.insert(signin.id.clone(), at);
+            changed |= self.persist(&kept).is_ok();
+        }
+        changed
+    }
+
+    /// The linked Macs that have each sign-in, by its id: their device keys, as each last said.
+    pub fn elsewhere(&self) -> std::collections::BTreeMap<String, Vec<String>> {
+        let mut by_id: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for (key, ids) in self.elsewhere.lock().unwrap().iter() {
+            for id in ids {
+                by_id.entry(id.clone()).or_default().push(key.clone());
+            }
+        }
+        by_id
     }
 
     pub fn set_default(&self, cli: Provider, id: &str) -> Result<(), String> {
@@ -1028,6 +1119,16 @@ impl SignIns {
 
 /// A sign-in's id as zerod makes one (`ask::new_id`) or Zero.app did (a UUID): letters, digits, - and _. It names the
 /// account's folders, which `delete` removes, so no other id is taken: none reaches a folder elsewhere.
+/// A sign-in that is a value alone (a Claude Code token, an API key): the same value works on every machine at once,
+/// so linked machines each keep a copy. A login its CLI refreshes isn't: its refresh token is spent by one use.
+pub fn shared_kind(signin: &SignIn) -> bool {
+    !signin.pending && matches!(signin.kind, Kind::Token | Kind::ApiKey) && signin.cli != Provider::Codex
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
 fn own_id(id: &str) -> Result<(), String> {
     match !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         true => Ok(()),

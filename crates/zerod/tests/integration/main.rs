@@ -203,6 +203,8 @@ mod session;
 #[cfg(unix)]
 mod settled;
 #[cfg(unix)]
+mod shared_signins;
+#[cfg(unix)]
 mod signins;
 #[cfg(unix)]
 mod snapshots;
