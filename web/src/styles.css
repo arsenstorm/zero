@@ -650,3 +650,24 @@ html[data-app],
 html[data-app] body {
   overscroll-behavior: none;
 }
+
+/* In the app, the chrome is an app's: a long press never selects a bar's or a row's words nor offers a callout. The
+   words someone may copy stay selectable: messages and answers, code, pads, notes and fields. The app is WebKit, which
+   reads the prefixed property. */
+html[data-app] body {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+html[data-app]
+  :is(
+    .prose-zero,
+    pre,
+    code,
+    input,
+    textarea,
+    [contenteditable],
+    .select-text
+  ) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+}
