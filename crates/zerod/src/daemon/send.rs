@@ -17,7 +17,6 @@ impl Daemon {
         if text.trim().is_empty() && images.is_empty() {
             return Err("A message needs words or an image".into());
         }
-        self.heard_from_user(id);
         let item = sent.filter(|s| !s.is_empty()).map_or_else(new_id, String::from);
         let queued = Queued { id: item, text: text.into(), images: images.to_vec(), report: false, urgent: false, held: false };
         self.pending.lock().unwrap().entry(id.into()).or_default().push(queued.clone());
@@ -44,7 +43,6 @@ impl Daemon {
     pub fn release(&self, id: &str) -> Result<(), String> {
         self.session(id)?;
         self.let_go(id);
-        self.heard_from_user(id);
         let _ = self.queues.send(());
         self.deliver(id);
         Ok(())
@@ -90,7 +88,6 @@ impl Daemon {
     /// The user's words to a session, with images (their files), resuming it first if it is offline.
     pub async fn send(&self, id: &str, message: Message<'_>, choice: ModelChoice<'_>) -> Result<(), String> {
         let session = self.session(id)?;
-        self.heard_from_user(id);
         if let Some(conversation) = self.get(id)
             && conversation.terminal.is_some()
         {
@@ -478,15 +475,11 @@ impl Daemon {
             self.unarchive(&root)?;
         }
         let session = self.session(id)?;
-        // Its lead's word lets it carry on with another task (the pair's hold lifted, counted afresh), and brings it
-        // back past what it left when put away. The user's Stop holds it still: that's theirs to lift.
-        if session.summary().parent.as_deref() == Some(from) {
-            self.lift_crossing(id);
-            if unarchived {
-                self.hold(id, false);
-            }
+        // Its lead's word brings it back past what it left when put away. The user's Stop holds it still: that's theirs
+        // to lift. Tasks write to each other as often as they like: nothing counts their messages (the user, 2026-12-06).
+        if unarchived && session.summary().parent.as_deref() == Some(from) {
+            self.hold(id, false);
         }
-        self.count_crossing(id, from);
         self.tell_as(id, crate::model::from_line(from, text), urgent);
         Ok(self.holding(&session.summary()).reason(Some(from)))
     }
@@ -495,98 +488,14 @@ impl Daemon {
     /// inbox or other sessions.
     pub(super) fn holding(&self, conversation: &Conversation) -> Holding {
         let id = conversation.id.as_str();
-        let crossing: Vec<(String, bool)> = self
-            .crossing
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|((to, _), _)| to == id)
-            .map(|((_, from), ceiling)| (from.clone(), *ceiling))
-            .collect();
         let everyone = self.held_signed_out(conversation).then_some("is signed out: it hears this once its account works again");
-        Holding {
-            paused: self.is_paused(id),
-            stopped: self.held.lock().unwrap().contains(id),
-            everyone,
-            asking: self.blocked_by_ask(id),
-            senders: crossing
-                .into_iter()
-                .filter(|(from, ceiling)| *ceiling || !self.waits_on_task(conversation, from))
-                .map(|(from, ceiling)| (from.clone(), (self.summary(&from).map_or(from, |c| crate::bridge::label(&c)), ceiling)))
-                .collect(),
-        }
+        Holding { paused: self.is_paused(id), stopped: self.held.lock().unwrap().contains(id), everyone, asking: self.blocked_by_ask(id) }
     }
 
     /// Whether `waiter`'s last answer ends `[zero: waiting on <task>]`, by `task`'s id or name.
     pub(super) fn waits_on_task(&self, waiter: &Conversation, task: &str) -> bool {
         let Some(on) = waiter.answer().and_then(crate::board::waits_on) else { return false };
         on == task || self.summary(task).is_some_and(|c| on.eq_ignore_ascii_case(&crate::bridge::label(&c)))
-    }
-
-    /// One more message between two tasks (neither the other's lead) without the user: past BETWEEN_TASKS, the
-    /// receiver holds the sender's messages for the user's word, and says so. Past WAITING_CEILING for the task it
-    /// waits on, whose words are what it waits for: its lead (the user, for a task of their own) is told once.
-    fn count_crossing(&self, to: &str, from: &str) {
-        let (Some(receiver), Some(sender)) = (self.summary(to), self.summary(from)) else { return };
-        if receiver.parent.as_deref() == Some(from) || sender.parent.as_deref() == Some(to) {
-            return;
-        }
-        let ceiling = self.waits_on_task(&receiver, from);
-        let pair = if to < from { (to.to_string(), from.to_string()) } else { (from.to_string(), to.to_string()) };
-        let count = {
-            let mut crossed = self.crossed.lock().unwrap();
-            let n = crossed.entry(pair).or_insert(0);
-            *n += 1;
-            *n
-        };
-        if count <= if ceiling { WAITING_CEILING } else { BETWEEN_TASKS } {
-            return;
-        }
-        // Once each: held already (at the ceiling, or at the lower limit for a task it doesn't wait on), nothing new.
-        {
-            let mut crossing = self.crossing.lock().unwrap();
-            let key = (to.to_string(), from.to_string());
-            if crossing.get(&key).is_some_and(|held| *held || !ceiling) {
-                return;
-            }
-            crossing.insert(key, ceiling);
-        }
-        let (name, other) = (crate::bridge::label(&sender), crate::bridge::label(&receiver));
-        match (ceiling, receiver.parent.as_deref()) {
-            (true, Some(lead)) => self.tell(
-                lead,
-                crate::model::from_line(
-                    "zero",
-                    &format!("Zero is holding messages from \"{name}\" to \"{other}\", which waits on it: the two wrote to each other {WAITING_CEILING} times. Write to {to} (`zero send {to} \"…\"`) to let them carry on."),
-                ),
-            ),
-            (true, None) => {
-                if let Ok(session) = self.session(to) {
-                    session.report(&format!("Zero is holding messages from \"{name}\", which this task waits on: the two tasks have written to each other {WAITING_CEILING} times without you. Write to this task to let them carry on."))
-                }
-            }
-            (false, _) => {
-                if let Ok(session) = self.session(to) {
-                    session.report(&format!("Zero is holding messages from \"{name}\": the two tasks have written to each other {BETWEEN_TASKS} times without you. Write to this task to let them carry on."))
-                }
-            }
-        }
-    }
-
-    /// Holding another task's messages for the user's word (count_crossing).
-    pub fn holding_crossed(&self, id: &str) -> bool {
-        self.crossing.lock().unwrap().keys().any(|(to, _)| to == id)
-    }
-
-    /// Its exchanges with other tasks start counting again, and what they held goes.
-    fn lift_crossing(&self, id: &str) {
-        self.crossing.lock().unwrap().retain(|(to, _), _| to != id);
-        self.crossed.lock().unwrap().retain(|(a, b), _| a != id && b != id);
-    }
-
-    /// The user wrote to a task: its exchanges with other tasks start counting again, and what was held goes.
-    fn heard_from_user(&self, id: &str) {
-        self.lift_crossing(id)
     }
 
     /// Stops a task's running command (the user's Stop it, or Zero's own per Settings › Stuck commands) and tells its
@@ -975,8 +884,6 @@ pub(super) struct Holding {
     everyone: Option<&'static str>,
     /// Blocked on its own ask: as `everyone`, but urgent words go (Queued::urgent).
     asking: bool,
-    /// Tasks whose words wait for the user's (count_crossing), with their names, and whether past WAITING_CEILING.
-    senders: HashMap<String, (String, bool)>,
 }
 
 impl Holding {
@@ -992,17 +899,14 @@ impl Holding {
         if self.stopped {
             return Some("has its queue held since the user stopped it: it goes on when they write to it".into());
         }
-        let from = from?;
+        from?;
         if let Some(why) = self.everyone {
             return Some(why.into());
         }
         if self.asking && !urgent {
             return Some("waits on the user's answer to its blocking ask".into());
         }
-        self.senders.get(from).map(|(name, ceiling)| match ceiling {
-            true => format!("holds messages from {name}, which it waits on: the two wrote to each other {WAITING_CEILING} times, until its lead or the user writes to it"),
-            false => format!("holds messages from {name}: the two wrote to each other {BETWEEN_TASKS} times without the user, until the user writes to it"),
-        })
+        None
     }
 
     pub(super) fn may_go(&self, queued: &Queued) -> bool {

@@ -53,27 +53,36 @@ async fn introducing_two_tasks_tells_each_how_to_reach_the_other() {
     assert!(daemon.introduce(&zero, &zero).is_err(), "not to itself");
 }
 
+/// No limit on how often tasks write to each other (the user, 2026-12-06): two tasks send a hundred messages
+/// back and forth without the user, every one goes, none is held and no note of a hold is left in either
+/// conversation.
 #[tokio::test]
-async fn two_tasks_writing_to_each_other_without_the_user_are_held_after_ten() {
-    let (daemon, zero, dashboard, _) = two("coordination-guard").await;
-    for n in 0..10 {
+async fn two_tasks_write_to_each_other_as_often_as_they_like() {
+    let (daemon, zero, dashboard, sent) = two("coordination-no-limit").await;
+    for n in 0..100 {
         let (to, from) = if n % 2 == 0 { (&zero, &dashboard) } else { (&dashboard, &zero) };
-        daemon.notify_from(to, from, &format!("message {n}")).unwrap();
-        assert!(!daemon.holding_crossed(to), "message {n} goes");
+        let held = daemon.notify_from(to, from, &format!("message {n}.")).unwrap();
+        assert_eq!(held, None, "message {n} goes: nothing holds it");
     }
-    daemon.notify_from(&zero, &dashboard, "message 10").unwrap();
-    assert!(daemon.holding_crossed(&zero), "eleven without the user: held for them");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let notices = daemon
-        .get(&zero)
-        .unwrap()
-        .items
-        .iter()
-        .any(|i| matches!(&i.kind, zerod::model::ItemKind::Notice { text, .. } if text.contains("Server status dashboard")));
-    assert!(notices, "said where it happens, naming the other task");
-    // The user writing to it lets them carry on.
-    daemon.queue(&zero, "carry on, you two", &[]).unwrap();
-    assert!(!daemon.holding_crossed(&zero));
-    daemon.notify_from(&zero, &dashboard, "message 11").unwrap();
-    assert!(!daemon.holding_crossed(&zero), "the count starts again");
+    // Each reached its task's agent, the last as the first. A task hears others between its turns: each turn ended
+    // here (its agent is a stand-in that never ends one), until all of them went.
+    let all = |told: &str| (0..100).all(|n| told.contains(&format!("message {n}.")));
+    for _ in 0..600 {
+        if all(&sent.lock().unwrap()) {
+            break;
+        }
+        for id in [&zero, &dashboard] {
+            daemon.session(id).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None })
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
+    let told = sent.lock().unwrap().clone();
+    assert!(all(&told), "every message reached its agent: {}", &told[told.len().saturating_sub(600)..]);
+    for task in [&zero, &dashboard] {
+        let noted = daemon.get(task).unwrap().items.iter().any(
+            |i| matches!(&i.kind, zerod::model::ItemKind::Notice { text, .. } if text.contains("holding messages") || text.contains("wrote to each other")),
+        );
+        assert!(!noted, "no note of a hold");
+        assert_eq!(daemon.queued(task).0.len(), 0, "nothing left waiting");
+    }
 }

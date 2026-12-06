@@ -1,7 +1,7 @@
 //! What holds a task's messages, and what gets past: the user's and its lead's words always do (unless the user paused
-//! it, it's blocked on an ask, or signed out), as do the words of the task it waits on. Only the other task of a pair
-//! that wrote to each other too often without the user is held. No queue outlives its reason: a task it waited on put
-//! away wakes it, and words a restart or an unarchiving left behind go.
+//! it, it's blocked on an ask, or signed out), as do every other task's, however often they write (no limit: the user,
+//! 2026-12-06). No queue outlives its reason: a task it waited on put away wakes it, and words a restart or an
+//! unarchiving left behind go.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -40,60 +40,8 @@ async fn idle(daemon: &Daemon, id: &str) {
     tokio::time::sleep(Duration::from_millis(100)).await;
 }
 
-/// The fixer and the verifier write to each other eleven times: past the limit, the fixer holds the verifier's words.
-async fn cross(t: &Team) {
-    for n in 0..11 {
-        let (to, from) = if n % 2 == 0 { (&t.fixer, &t.verifier) } else { (&t.verifier, &t.fixer) };
-        t.daemon.notify_from(to, from, &format!("crossing {n}")).unwrap();
-    }
-    idle(&t.daemon, &t.fixer).await;
-    idle(&t.daemon, &t.verifier).await;
-}
-
 fn said(t: &Team) -> String {
     t.sent.lock().unwrap().clone()
-}
-
-#[tokio::test]
-async fn a_leads_words_and_zeros_reach_a_worker_holding_a_siblings() {
-    let t = team("held-lead").await;
-    cross(&t).await;
-    assert!(t.daemon.holding_crossed(&t.fixer));
-    t.daemon.notify_from(&t.verifier, &t.fixer, "fixer to verifier").unwrap();
-    idle(&t.daemon, &t.fixer).await;
-    let held = "verifier to fixer, held";
-    t.daemon.notify_from(&t.fixer, &t.verifier, held).unwrap();
-    idle(&t.daemon, &t.fixer).await;
-    assert!(!said(&t).contains(held), "the verifier's words wait for the user: {}", said(&t));
-
-    let lead = t.daemon.notify_from(&t.fixer, &t.lead, "lead: carry on").unwrap();
-    assert_eq!(lead, None, "not held");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(said(&t).contains("lead: carry on"), "its lead's words go at once: {}", said(&t));
-    idle(&t.daemon, &t.fixer).await;
-    assert!(said(&t).contains(held), "and they lift the pair's hold: {}", said(&t));
-
-    idle(&t.daemon, &t.fixer).await;
-    t.daemon.notify(&t.fixer, "1 new event on what you follow").unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(said(&t).contains("1 new event on what you follow"), "Zero's own go too: {}", said(&t));
-}
-
-#[tokio::test]
-async fn the_task_it_waits_on_reaches_it_past_the_limit() {
-    let t = team("held-awaited").await;
-    let fixing = t.daemon.session(&t.fixer).unwrap();
-    turn(&fixing, 1, "fix it", "Fix pushed.\n\n[zero: waiting on verifier]").await;
-    cross(&t).await;
-    assert!(said(&t).contains("crossing 10"), "the verifier's words reach the fixer waiting on it: {}", said(&t));
-    let notices = t
-        .daemon
-        .get(&t.fixer)
-        .unwrap()
-        .items
-        .iter()
-        .any(|i| matches!(&i.kind, zerod::model::ItemKind::Notice { text, .. } if text.contains("holding messages")));
-    assert!(!notices, "nothing held, so nothing said to be");
 }
 
 #[tokio::test]
@@ -171,9 +119,8 @@ async fn a_leads_words_bring_a_put_away_worker_back_past_what_it_left() {
 #[tokio::test]
 async fn a_message_held_says_why() {
     let t = team("held-why").await;
-    cross(&t).await;
-    let why = t.daemon.notify_from(&t.fixer, &t.verifier, "once more").unwrap().expect("held");
-    assert!(why.contains("verifier") && why.contains("writes to it"), "{why}");
+    // Another task's words, however many came before: nothing holds them.
+    assert_eq!(t.daemon.notify_from(&t.fixer, &t.verifier, "once more").unwrap(), None);
     t.daemon.pause(std::slice::from_ref(&t.fixer), Duration::from_millis(10)).await;
     let why = t.daemon.notify_from(&t.fixer, &t.lead, "lead").unwrap().expect("held while paused");
     assert!(why.contains("paused"), "{why}");
@@ -222,67 +169,6 @@ async fn the_users_own_message_lifts_their_stops_hold() {
         tokio::time::sleep(Duration::from_millis(50)).await
     }
     assert!(said(&t).contains("the user's next words"), "{}", said(&t));
-}
-
-#[tokio::test]
-async fn a_leads_words_lift_the_pairs_hold() {
-    let t = team("held-lifted").await;
-    cross(&t).await;
-    assert!(t.daemon.holding_crossed(&t.fixer));
-    t.daemon.notify_from(&t.fixer, &t.lead, "lead: carry on, you two").unwrap();
-    assert!(!t.daemon.holding_crossed(&t.fixer), "lifted");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    idle(&t.daemon, &t.fixer).await;
-    assert_eq!(t.daemon.notify_from(&t.fixer, &t.verifier, "after the lead").unwrap(), None, "the count starts again");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(said(&t).contains("after the lead"), "{}", said(&t));
-}
-
-#[tokio::test]
-async fn a_task_and_the_one_it_waits_on_are_held_at_a_higher_ceiling_and_its_lead_told() {
-    let t = team("held-ceiling").await;
-    let fixing = t.daemon.session(&t.fixer).unwrap();
-    turn(&fixing, 1, "fix it", "Fix pushed.\n\n[zero: waiting on verifier]").await;
-    for n in 0..40 {
-        t.daemon.notify_from(&t.fixer, &t.verifier, &format!("round {n}")).unwrap();
-    }
-    assert!(!t.daemon.holding_crossed(&t.fixer), "forty go");
-    let why = t.daemon.notify_from(&t.fixer, &t.verifier, "round 40").unwrap().expect("past the ceiling");
-    assert!(why.contains("40"), "{why}");
-    t.daemon.notify_from(&t.fixer, &t.verifier, "round 41").unwrap();
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let pending = std::fs::read_to_string(t.daemon.home().join("sessions").join(&t.lead).join("pending.json")).unwrap_or_default();
-    let told = said(&t).matches("wrote to each other 40 times").count() + pending.matches("wrote to each other 40 times").count();
-    assert_eq!(told, 1, "its lead hears it once: {} {pending}", said(&t));
-    // Its lead's word lets them carry on.
-    t.daemon.notify_from(&t.fixer, &t.lead, "lead: one more round").unwrap();
-    assert!(!t.daemon.holding_crossed(&t.fixer));
-}
-
-#[tokio::test]
-async fn a_top_task_past_the_ceiling_tells_the_user() {
-    let home = temp_dir("held-ceiling-top");
-    let sent = Arc::new(Mutex::new(String::new()));
-    let daemon = Daemon::open(&home.join("zerod"), listening(sent.clone())).unwrap();
-    let start = |label: &str| {
-        let options = Options { cwd: Some(home.to_str().unwrap().into()), label: Some(label.into()), ..Default::default() };
-        daemon.start(Provider::Claude, "hi", options).unwrap()
-    };
-    let (waiter, other) = (start("waiter"), start("other"));
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    idle(&daemon, &other).await;
-    turn(&daemon.session(&waiter).unwrap(), 1, "hi", "Asked.\n\n[zero: waiting on other]").await;
-    for n in 0..41 {
-        daemon.notify_from(&waiter, &other, &format!("round {n}")).unwrap();
-    }
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let noted = daemon
-        .get(&waiter)
-        .unwrap()
-        .items
-        .iter()
-        .any(|i| matches!(&i.kind, zerod::model::ItemKind::Notice { text, .. } if text.contains("40 times")));
-    assert!(noted, "said in its conversation, for the user");
 }
 
 #[tokio::test]
