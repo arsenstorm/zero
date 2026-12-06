@@ -710,6 +710,7 @@ html[data-app]
 @media (width < 48rem) {
   html[data-app] .stack-root {
     display: flex;
+    isolation: isolate;
   }
   html[data-app] #page {
     position: absolute;
