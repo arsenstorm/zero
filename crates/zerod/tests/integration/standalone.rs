@@ -3715,6 +3715,7 @@ pub(crate) mod isolated {
     /// F2: the page is told which Claude accounts keep their sign-in in the Keychain, which their tasks can still read
     /// (seatbelt.rs), with what to do about it; a token never, and the user's own ~/.claude while it's what tasks use.
     #[tokio::test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the Keychain is macOS's: a Linux task's view has no session bus (bwrap.rs)")]
     async fn the_page_is_told_which_accounts_leave_the_keychain_open() {
         let (port, daemon, _) = served("web-keychain-open").await;
         let mut socket = paired(port).await;
@@ -4023,7 +4024,8 @@ async fn a_machine_with_no_sandbox_says_so_and_starts_tasks_at_full_access_only(
     let (port, daemon, _) = served("web-no-sandbox").await;
     let mut socket = paired(port).await;
     let held = socket.call("hello", json!({})).await["result"]["sandbox"].clone();
-    assert!(held == "seatbelt" || held == "off", "a machine that holds its tasks in, or a build that never did: {held}");
+    let holds = ["seatbelt", "bubblewrap+landlock", "bubblewrap", "off"];
+    assert!(holds.iter().any(|h| held == *h), "a machine that holds its tasks in, or a build that never did: {held}");
     let task = |permissions: Option<&str>| json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "permissions": permissions});
     assert_eq!(socket.call("start", task(None)).await["ok"], true, "with a sandbox, as before");
 

@@ -115,6 +115,8 @@ if [ $os = linux ]; then
     view || echo "This machine restricts user namespaces, so tasks start at Full access only. To allow bubblewrap: \
 sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict (Ubuntu), or sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0"
   fi
+  # The unit's environment, made here (empty) if it isn't: a task's view holds it read-only only where it's there.
+  mkdir -p "$HOME/.config" && [ -e "$HOME/.config/zerod.env" ] || : >"$HOME/.config/zerod.env"
   units=${UNIT_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
   mkdir -p "$units"
   cat >"$units/zerod.service" <<EOF

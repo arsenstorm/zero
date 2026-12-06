@@ -194,6 +194,7 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
         ("Claude's hooks", "mkdir -p .claude/hooks && echo x > .claude/hooks/x.sh"),
         ("a folder holding Zero's, moved", "mv .config .config-old && mkdir -p .config/systemd/user"),
         ("a hard link to a start-up file", "ln .bashrc projects/rc && echo x >> projects/rc"),
+        ("zerod's own unit's environment", "echo 'FLAGS=--x' > .config/zerod.env"),
     ] {
         assert!(!home(command), "a task in HOME wrote {what}");
     }
@@ -348,4 +349,48 @@ fn a_machine_whose_bubblewrap_cant_make_a_view_has_no_sandbox() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(said.contains("restricts user namespaces"), "{said}");
+}
+
+/// A task's watch (process::run) starts in the task's view, as its agent does: Zero's pairing code isn't there, its
+/// folder is its own, and a write outside is the task's mode's to allow.
+#[test]
+fn a_tasks_watch_runs_in_the_tasks_view() {
+    if !ready() {
+        return;
+    }
+    for (name, permissions) in [("watch-a", Permissions::Auto), ("watch-u", Permissions::Unrestricted)] {
+        let w = world(name, permissions);
+        let run = |command: &str| {
+            let argv = zerod::process::shell_command(command, Some(&w.file), "s1");
+            Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).output().unwrap()
+        };
+        let code = run(&format!("cat '{}'", w.beside.join("code").display()));
+        assert!(!code.status.success() && !String::from_utf8_lossy(&code.stdout).contains("123456"), "{name}: a watch read the code");
+        assert!(run("echo fine > in-the-task.txt && cat in-the-task.txt").status.success(), "{name}: its own folder");
+        let outside = w.home.join(".config/tool/state");
+        let wrote = run(&format!("mkdir -p '{0}' && echo x > '{0}/file'", outside.display())).status.success();
+        assert_eq!(wrote, permissions == Permissions::Unrestricted, "{name}: a write outside the task's folder");
+    }
+}
+
+/// Landlock inside the view, its second wall: an abstract socket made outside (as a session bus may be, on a machine
+/// whose D-Bus isn't a file) isn't reached from inside, in either mode. Needs Landlock's scopes (ABI 6).
+#[test]
+fn a_task_reaches_no_abstract_socket_made_outside() {
+    if !ready() || zerod::bwrap::landlock_abi() < 6 {
+        return eprintln!("skipped: no Landlock scopes");
+    }
+    let name = format!("zero-bwrap-{}", std::process::id());
+    let listener = {
+        use std::os::linux::net::SocketAddrExt;
+        let at = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+        std::os::unix::net::UnixListener::bind_addr(&at).unwrap()
+    };
+    let connect = format!("python3 -I -c \"import socket; s = socket.socket(socket.AF_UNIX); s.connect(b'\\\\0{name}')\"");
+    assert!(Command::new("/bin/sh").args(["-c", &connect]).status().unwrap().success(), "the check itself reaches it outside");
+    for permissions in [Permissions::Auto, Permissions::Unrestricted] {
+        let w = world(&format!("abstract-{permissions:?}"), permissions);
+        assert!(!runs(&w, &connect), "{permissions:?}: a task reached an abstract socket made outside");
+    }
+    drop(listener);
 }

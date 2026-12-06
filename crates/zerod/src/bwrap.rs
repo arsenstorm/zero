@@ -47,6 +47,8 @@ pub struct Profile {
     pub folders: Vec<PathBuf>,
     /// Folders no task moves away.
     pub held: Vec<PathBuf>,
+    /// The session's folders (/run/user/<uid>, XDG_RUNTIME_DIR): hidden, but for the user's ssh-agent in them.
+    pub runtime: Vec<PathBuf>,
     /// The user's ~/.claude, and ~/.claude.json, which a task writes only when ~/.claude is its own.
     pub claude: PathBuf,
     pub claude_json: PathBuf,
@@ -139,7 +141,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     hidden.extend(["/var/log", "/run/log"].map(PathBuf::from));
     // Safety: getuid can't fail.
     let uid = unsafe { libc::getuid() };
-    hidden.push(std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| format!("/run/user/{uid}").into()));
+    let mut runtime = vec![PathBuf::from(format!("/run/user/{uid}"))];
+    runtime.extend(std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_absolute()));
+    hidden.extend(runtime.iter().cloned());
     let beside = |name: &str| places.beside.join(name);
     let mut shown =
         vec![beside("agent-env.sh"), beside("plugin"), beside("no-zero"), beside("sealed"), beside("uploads"), beside("agents")];
@@ -155,7 +159,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     // Zero's own: its program, its `bin`, its page and launcher, the uploads every task reads; and what systemd starts
     // outside every task (the user's units, the desktop's autostart, their environment).
     let mut denied = vec![places.exe.clone(), places.bin.clone(), install.join("web"), install.join("launch"), every_zeros.clone()];
-    denied.extend([at(".config/systemd/user"), at(".config/autostart"), at(".config/environment.d")]);
+    // And zerod's own unit's environment (scripts/install-zerod.sh), its flags: install-zerod.sh makes it, so it's
+    // there to be held for an Unrestricted task too.
+    denied.extend([at(".config/systemd/user"), at(".config/autostart"), at(".config/environment.d"), at(".config/zerod.env")]);
     let mut folders = vec![at(".config/systemd/user"), at(".config/autostart"), at(".config/environment.d")];
     let mut writable = vec![];
     if permissions == Permissions::Auto {
@@ -202,6 +208,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         denied,
         folders,
         held,
+        runtime,
         claude: at(".claude"),
         claude_json: at(".claude.json"),
         codex_homes: places.beside.join("zerod/codex-homes"),
@@ -340,8 +347,11 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
     }
     let in_hidden = |p: &Path| hidden.iter().any(|h| p.starts_with(h) && p != h);
     let mut shown: Vec<PathBuf> = profile.shown.iter().map(|s| named(s)).collect();
-    // The user's ssh-agent, as their login shell gave it (in /run/user, which is hidden).
-    shown.extend(std::env::var_os("SSH_AUTH_SOCK").map(|s| named(Path::new(&s))));
+    // The user's ssh-agent, as their login shell gave it, when it's in the session's folder (hidden): never anything
+    // else that variable names, which the shell set-up has the last word on.
+    let runtime: Vec<PathBuf> = profile.runtime.iter().map(|r| named(r)).collect();
+    let agent = std::env::var_os("SSH_AUTH_SOCK").map(|s| named(Path::new(&s)));
+    shown.extend(agent.filter(|a| runtime.iter().any(|r| a.starts_with(r) && a != r)));
     let params = [&at.key, &at.key, &at.hooks, &at.helper, &at.signer];
     for (file, param) in profile.git.iter().zip(params) {
         if given(param).is_some_and(|p| p.as_os_str() == crate::seatbelt::resolved(file).as_str()) {
