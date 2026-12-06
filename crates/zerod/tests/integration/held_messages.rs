@@ -177,15 +177,25 @@ async fn the_users_own_message_lifts_their_stops_hold() {
 /// couldn't be passed on.
 #[tokio::test]
 async fn words_that_could_not_be_passed_on_wait_for_the_agent_to_be_back() {
+    use tokio::io::AsyncReadExt;
     let home = temp_dir("held-not-passed");
-    let started: Arc<Mutex<Vec<tokio::io::DuplexStream>>> = Arc::default();
+    // Each agent started: what ends it when dropped (its output closes), by its task; and all zerod writes to them.
+    let started: Arc<Mutex<Vec<(String, tokio::io::DuplexStream)>>> = Arc::default();
+    let written: Arc<Mutex<String>> = Arc::default();
     let runtime: zerod::daemon::Runtime = {
-        let started = started.clone();
-        Arc::new(move |_, _, _| {
-            let (ours, theirs) = tokio::io::duplex(1 << 16);
-            started.lock().unwrap().push(theirs);
-            let (read, write) = tokio::io::split(ours);
-            Ok(zerod::session::Transport::new(read, write))
+        let (started, written) = (started.clone(), written.clone());
+        Arc::new(move |conversation, _, _| {
+            let (reads, ends) = tokio::io::duplex(1 << 16);
+            let (writes, mut drain) = tokio::io::duplex(1 << 20);
+            started.lock().unwrap().push((conversation.id.clone(), ends));
+            let written = written.clone();
+            tokio::spawn(async move {
+                let mut chunk = [0u8; 4096];
+                while let Ok(n @ 1..) = drain.read(&mut chunk).await {
+                    written.lock().unwrap().push_str(&String::from_utf8_lossy(&chunk[..n]))
+                }
+            });
+            Ok(zerod::session::Transport::new(reads, writes))
         })
     };
     let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
@@ -204,15 +214,29 @@ async fn words_that_could_not_be_passed_on_wait_for_the_agent_to_be_back() {
     daemon.signins.save(account).unwrap();
     let worker = daemon.spawn(&lead, Provider::Codex, "work", Default::default()).unwrap();
     let other = daemon.spawn(&lead, Provider::Claude, "other", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Every step waited for by what it brings about, a minute at the most, never by a time that a busy machine
+    // outlasts (it failed so in CI and under load).
+    let until = async |what: &str, there: &dyn Fn() -> bool| {
+        for _ in 0..1200 {
+            if there() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await
+        }
+        panic!("never: {what}")
+    };
     let session = daemon.session(&worker).unwrap();
+    until("its Codex started", &|| session.is_attached()).await;
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
-    // A sibling's words wait for its turn to end; its lead's go at once, mid-turn.
+    let pending = || std::fs::read_to_string(home.join("zerod/sessions").join(&worker).join("pending.json")).unwrap_or_default();
+    // A sibling's words wait for its turn to end; its lead's go at once, mid-turn: taken from its queue to be sent.
     daemon.notify_from(&worker, &other, "from its sibling").unwrap();
+    until("its sibling's words wait", &|| pending().contains("from its sibling")).await;
     daemon.notify_from(&worker, &lead, "from its lead").unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    // Its Codex ends before it took them (the second process started here: the lead's, then the worker's).
-    drop(started.lock().unwrap().remove(1));
+    until("its lead's words are taken to be sent", &|| !pending().contains("from its lead")).await;
+    // Its Codex ends before it took them.
+    let sent_before = written.lock().unwrap().len();
+    started.lock().unwrap().retain(|(task, _)| *task != worker);
     let noted = || {
         let items = daemon.get(&worker).unwrap().items;
         items.into_iter().find_map(|i| match i.kind {
@@ -220,18 +244,17 @@ async fn words_that_could_not_be_passed_on_wait_for_the_agent_to_be_back() {
             _ => None,
         })
     };
-    for _ in 0..1200 {
-        if noted().is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await
-    }
-    let note = noted().expect("said in its conversation");
+    until("said in its conversation", &|| noted().is_some()).await;
+    let note = noted().unwrap();
     assert!(note.contains("goes when Codex is back"), "{note}");
-    let kept = std::fs::read_to_string(home.join("zerod/sessions").join(&worker).join("pending.json")).expect("its waiting words, kept");
-    let (leads, siblings) = (kept.find("from its lead").expect("the lead's words are back"), kept.find("from its sibling").expect("kept"));
-    assert!(leads < siblings, "back at the front, before what waited behind them: {kept}");
-    assert_eq!(kept.matches("from its lead").count(), 1, "once: {kept}");
+    // Not lost: back in its queue, or already given to the Codex zerod started again for them.
+    let given_again = || written.lock().unwrap()[sent_before..].contains("from its lead");
+    until("its lead's words are back, or went to its Codex started again", &|| pending().contains("from its lead") || given_again()).await;
+    let kept = pending();
+    assert!(kept.matches("from its lead").count() <= 1, "once: {kept}");
+    if let (Some(leads), Some(siblings)) = (kept.find("from its lead"), kept.find("from its sibling")) {
+        assert!(leads < siblings, "back at the front, before what waited behind them: {kept}");
+    }
 }
 
 #[tokio::test]
