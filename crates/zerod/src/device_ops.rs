@@ -92,20 +92,22 @@ pub fn readable(path: &str, roots: &[PathBuf]) -> Option<PathBuf> {
 /// (`task_path`): the sandbox there gives a task those folders, and nowhere else are a task's files not the machine's.
 fn host_path(task: &crate::model::Conversation, path: &Path) -> Option<PathBuf> {
     match crate::bwrap::tmp_root().filter(|_| cfg!(target_os = "linux")) {
-        Some(root) => task_path(&root, &task.id, task.permissions, path),
+        Some(root) => task_path(&root, &task.id, task.permissions, crate::seatbelt::on(), path),
         None => Some(path.to_path_buf()),
     }
 }
 
 /// `host_path` where tasks are held on Linux, their temporary folders in `root`. A path in /tmp or /var/tmp is the
-/// task's own file there (`bwrap::host_path_in`). One it doesn't have: none for an Auto task that has such folders, as
-/// it never saw the machine's /tmp; the machine's for any other (Unrestricted, Full, or never held: no sandbox).
-pub fn task_path(root: &Path, task: &str, permissions: crate::model::Permissions, path: &Path) -> Option<PathBuf> {
+/// task's own file there (`bwrap::host_path_in`). One it doesn't have: none for an Auto task that was held, as it
+/// never saw the machine's /tmp; the machine's for any other (Unrestricted, Full, or never held). Held: this machine
+/// holds its tasks (`sandbox`: it then starts no Auto task any other way, Daemon::unheld), which stays so once the
+/// task is put away and its folders are gone; or the folders are there.
+pub fn task_path(root: &Path, task: &str, permissions: crate::model::Permissions, sandbox: bool, path: &Path) -> Option<PathBuf> {
     if !path.starts_with("/tmp") && !path.starts_with("/var/tmp") {
         return Some(path.to_path_buf());
     }
-    let held =
-        || permissions == crate::model::Permissions::Auto && crate::bwrap::temporary(root, task).is_some_and(|f| f.join("tmp").is_dir());
+    let folders = || crate::bwrap::temporary(root, task).is_some_and(|f| f.join("tmp").is_dir());
+    let held = || permissions == crate::model::Permissions::Auto && (sandbox || folders());
     crate::bwrap::host_path_in(root, task, path).or_else(|| (!held()).then(|| path.to_path_buf()))
 }
 
