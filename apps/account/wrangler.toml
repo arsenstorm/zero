@@ -26,7 +26,7 @@ not_found_handling = "single-page-application"
 # The Worker answers the hashed files itself, so one a newer build removed is a 404 and never the page's HTML
 # (src/index.ts), and the build's commit at /version.json.
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/assets/*", "/version.json", "/refresh"]
+run_worker_first = ["/api/*", "/assets/*", "/version.json", "/refresh", "/.well-known/apple-app-site-association"]
 
 [[d1_databases]]
 binding = "DB"

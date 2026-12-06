@@ -71,3 +71,12 @@ test("/refresh clears the site's cache only, then goes to the page", async () =>
   expect(refresh.headers.get("clear-site-data")).toBe('"cache"');
   expect(refresh.headers.get("cache-control")).toBe("no-store");
 });
+
+test("the iPhone app's association file is JSON naming the app, never the page's HTML", async () => {
+  const file = await get("/.well-known/apple-app-site-association");
+  expect(file.status).toBe(200);
+  expect(file.headers.get("content-type")).toContain("application/json");
+  expect(await file.json()).toEqual({
+    webcredentials: { apps: ["K667TL7H29.com.arsen.zero.ios"] },
+  });
+});

@@ -1,5 +1,5 @@
 // The console's Worker: the account API at /api/auth/*, the console's static files for everything else (wrangler.toml
-// runs this first only for /api/*, /assets/* and /version.json). Cloudflare's rate limiter stands in front, per address and path, and per e-mail
+// runs this first only for /api/*, /assets/*, /version.json, /refresh and the iPhone app's association file). Cloudflare's rate limiter stands in front, per address and path, and per e-mail
 // for the routes that take an e-mail with no session; a second one caps the mail any one e-mail gets.
 
 import { Hono } from "hono";
@@ -109,6 +109,11 @@ app.get("/version.json", async (c) => {
   file.headers.set("cache-control", "no-store");
   return file;
 });
+
+// The iPhone app's claim on this site: passkeys for the console in its web view (Apple reads this file).
+app.get("/.well-known/apple-app-site-association", (c) =>
+  c.json({ webcredentials: { apps: ["K667TL7H29.com.arsen.zero.ios"] } })
+);
 
 // The way out of a stale page: the browser drops everything it cached of this site (never its storage or cookies, so a
 // pairing and a sign-in stay), then loads the page anew. The guard's Reload and the page's own "Clear cache" go here.
