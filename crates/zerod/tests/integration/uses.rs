@@ -26,13 +26,24 @@ async fn a_tasks_cli_its_mcp_servers_and_its_commands_are_measured_apart() {
     let mut sampler = Sampler::default();
     let first = sampler.sample(&[("s1".into(), pid)]).expect("a task seen for the first time is news");
     assert_eq!(first["s1"].commands.cpu, 0.0, "no CPU before there's an interval to measure it over");
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let tasks = sampler.sample(&[("s1".into(), pid)]).expect("a core taken up is news");
+    // Sampled until the busy child shows, each sample over a second of its own: how much of a core it gets is the
+    // machine's to give (little at background QoS beside a build), so a fixed share after one second failed there.
+    let mut tasks = first;
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if let Some(sampled) = sampler.sample(&[("s1".into(), pid)]) {
+            tasks = sampled;
+        }
+        if tasks.get("s1").is_some_and(|uses: &zerod::uses::Uses| uses.commands.cpu > 10.0) {
+            break;
+        }
+    }
     let uses = &tasks["s1"];
     session.stop();
     eprintln!("{uses:?}");
-    // A core of its own isn't promised on a busy machine (nor at background QoS): it takes far more than the others.
-    assert!(uses.commands.cpu > 10.0, "the command's child keeps a core busy: {uses:?}");
+    // A core of its own isn't promised on a busy machine: it takes far more than the others, which are idle.
+    assert!(uses.commands.cpu > 1.0, "the command's child is busy: {uses:?}");
+    assert!(uses.commands.cpu > 4.0 * (uses.cli.cpu + uses.mcp.cpu), "and the CLI and its server aren't: {uses:?}");
     assert!(uses.cli.cpu < 20.0 && uses.mcp.cpu < 20.0, "the CLI and its server are idle: {uses:?}");
     assert!(uses.cli.memory > 0 && uses.mcp.memory > 0 && uses.commands.memory > 0, "{uses:?}");
 }

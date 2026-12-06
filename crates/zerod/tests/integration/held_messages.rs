@@ -213,7 +213,14 @@ async fn the_users_own_message_lifts_their_stops_hold() {
     assert!(!said(&t).contains("the user's next words"), "still held for the user: {}", said(&t));
     assert!(t.daemon.queued(&t.fixer).1, "and shown held");
     t.daemon.release(&t.fixer).unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Waited for, not timed: released words go to its agent as fast as the machine gives the work, and a fixed fifth
+    // of a second was too short at low priority.
+    for _ in 0..1200 {
+        if said(&t).contains("the user's next words") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
     assert!(said(&t).contains("the user's next words"), "{}", said(&t));
 }
 

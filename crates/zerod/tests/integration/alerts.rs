@@ -376,6 +376,20 @@ fn ask(zerod: &zerod::server::Zerod, id: &str, title: &str) -> String {
     zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Choice, title, agent, 3600), false).id
 }
 
+/// The pushes the relay was given, once `there` holds of them: waited for, a minute at the most, as a push is sent
+/// when its work is done and that takes as long as the machine gives it (a build at low priority gives little).
+/// What is expected NOT to come is still waited out by time (`pushes_after`): nothing else can show that.
+async fn pushes_when(relay: &Relay, there: impl Fn(&[serde_json::Value]) -> bool) -> Vec<serde_json::Value> {
+    for _ in 0..1200 {
+        let pushes = relay.pushes.lock().unwrap().clone();
+        if there(&pushes) {
+            return pushes;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
+    relay.pushes.lock().unwrap().clone()
+}
+
 async fn pushes_after(relay: &Relay, wait: Duration) -> Vec<serde_json::Value> {
     tokio::time::sleep(wait).await;
     relay.pushes.lock().unwrap().clone()
@@ -387,7 +401,7 @@ async fn pushes_after(relay: &Relay, wait: Duration) -> Vec<serde_json::Value> {
 async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each_phone() {
     let (_socket, zerod, mac, relay, phones, id) = mac_with_phones("alerts-1").await;
     let asked = ask(&zerod, &id, "Merge it?");
-    let pushes = pushes_after(&relay, Duration::from_millis(1500)).await;
+    let pushes = pushes_when(&relay, |pushes| pushes.len() >= 2).await;
     assert_eq!(pushes.len(), 2, "one per phone: {pushes:?}");
     for (key, _) in &phones {
         let push = pushes
@@ -405,7 +419,7 @@ async fn with_the_app_closed_a_task_that_needs_the_user_is_pushed_sealed_to_each
         assert!(!push.to_string().contains("Merge it?"), "the words go only sealed");
     }
     zerod.inbox.withdraw(&asked, None);
-    let pushes = pushes_after(&relay, Duration::from_millis(1500)).await;
+    let pushes = pushes_when(&relay, |pushes| pushes.iter().filter(|p| p["quiet"] == true).count() >= 2).await;
     let quiet: Vec<_> = pushes.iter().filter(|p| p["quiet"] == true).collect();
     assert_eq!(quiet.len(), 2, "the clear, quietly, to each phone: {pushes:?}");
     assert_eq!(quiet[0]["payload"]["clear"], json!([id]));
@@ -442,10 +456,12 @@ async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has
 async fn a_phone_looking_at_a_task_clears_its_push_from_the_others() {
     let (_socket, zerod, _mac, relay, mut phones, id) = mac_with_phones("alerts-3").await;
     ask(&zerod, &id, "Merge it?");
-    assert_eq!(pushes_after(&relay, Duration::from_millis(1500)).await.len(), 2);
+    assert_eq!(pushes_when(&relay, |pushes| pushes.len() >= 2).await.len(), 2);
     phones[0].1.call(json!({"op": "looked", "session": id})).await.unwrap();
-    let pushes = pushes_after(&relay, Duration::from_millis(300)).await;
-    assert_eq!(pushes.iter().filter(|p| p["quiet"] == true && p["payload"]["clear"] == json!([id])).count(), 2, "{pushes:?}");
+    let cleared =
+        |pushes: &[serde_json::Value]| pushes.iter().filter(|p| p["quiet"] == true && p["payload"]["clear"] == json!([id])).count();
+    let pushes = pushes_when(&relay, |pushes| cleared(pushes) >= 2).await;
+    assert_eq!(cleared(&pushes), 2, "{pushes:?}");
     let told = phones[1].1.line().await.unwrap();
     assert_eq!((told["event"].as_str(), told["ids"].clone()), (Some("clear"), json!([id])), "a phone linked now is told at once");
 }
@@ -500,7 +516,7 @@ async fn a_push_the_relay_refuses_goes_again_later() {
     ask(&zerod, &id, "Merge it?");
     assert!(pushes_after(&relay, Duration::from_millis(1500)).await.is_empty(), "both refused");
     zerod::alerts::retry(&zerod, zerod::now_ms() + 61_000).await;
-    let pushes = pushes_after(&relay, Duration::from_millis(100)).await;
+    let pushes = pushes_when(&relay, |pushes| pushes.iter().filter(|p| p["collapse"] == json!(id)).count() >= 2).await;
     assert_eq!(pushes.iter().filter(|p| p["collapse"] == json!(id)).count(), 2, "{pushes:?}");
 }
 
