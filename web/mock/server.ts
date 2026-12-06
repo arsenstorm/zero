@@ -1149,6 +1149,11 @@ Object.assign(
 Object.assign(
   session("s-w-beta", "Beta daemon", "idle", [
     user("wb1", "Build zerod's device ops.", minutes(229)),
+    agent(
+      "wb2",
+      "Opened zero#415 for WEB-14. `zero#415` in code stays words.",
+      minutes(228)
+    ),
   ]),
   // On the lead's WEB-14: its ask and its PR show on that issue (IssueStrip).
   {
@@ -1183,9 +1188,10 @@ asks.push({
 asks.push({
   id: "ask-worker",
   kind: "choice",
-  title: "Refuse saveSignIn for browsers?",
-  body: "A browser could replace a sign-in it can't read.",
-  options: ["Refuse it", "Allow it"],
+  // Its ids link (lib/refs): WEB-14 by the mock's Linear team once connected, zero#415 by the task's PR.
+  title: "Merge zero#415 (WEB-14)?",
+  body: "Checks pass. you/site#40 follows it; `WEB-15` stays words in code.",
+  options: ["Merge", "Not yet"],
   state: "waiting",
   output: "",
   agent: { name: "zerod-s-w-beta", label: "Beta daemon", host: "mac" },

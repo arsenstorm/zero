@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { age, boardState, counts, kept, sorted } from "../lib/issues";
+import { linearUrl } from "../lib/refs";
 import { withKeys } from "../lib/with-keys";
 import {
   type Ask,
@@ -20,9 +21,9 @@ import {
   stateTitle,
   useZero,
   waiting,
-  zero,
 } from "../lib/zero";
 import { One } from "./ask-card";
+import { useLinearTeams } from "./prose";
 import { StateIcon, StatePill, stateTint } from "./state-icon";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
@@ -576,13 +577,7 @@ interface Known {
 function useKnown(lead: string): Known {
   const tasks = useZero((s) => s.tasks);
   const asks = useZero((s) => s.asks);
-  const teams = useZero((s) => s.integrations?.linearTeams);
-  const ready = useZero((s) => s.status === "ready");
-  useEffect(() => {
-    if (ready && !zero.state.integrations) {
-      zero.loadIntegrations().catch(() => undefined);
-    }
-  }, [ready]);
+  const spaces = useLinearTeams();
   const workerOf = (issue: Issue): Summary | undefined =>
     tasks.find((t) => t.parent === lead && t.ticket === issue.ticket);
   const ask = (issue: Issue) => {
@@ -594,7 +589,6 @@ function useKnown(lead: string): Known {
           (worker !== undefined && askTask(a) === worker))
     );
   };
-  const spaces = (teams ?? {}) as Record<string, string>;
   return {
     worker: (issue) => workerOf(issue)?.id,
     ask,
@@ -611,10 +605,7 @@ function useKnown(lead: string): Known {
         PULL.test(v)
       ) ??
         null),
-    url: (ticket) => {
-      const space = spaces[ticket.split("-")[0]];
-      return space ? `https://linear.app/${space}/issue/${ticket}` : null;
-    },
+    url: (ticket) => linearUrl(ticket, spaces),
   };
 }
 

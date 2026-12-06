@@ -6,6 +6,7 @@ import {
   type HTMLAttributes,
   type MouseEvent,
   memo,
+  type ReactNode,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -24,11 +25,13 @@ import {
   padHref,
 } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
+import { githubIn, type Known, type Piece, refs } from "../lib/refs";
 import { slashCommands, TOKEN } from "../lib/token-links";
 import { withKeys } from "../lib/with-keys";
 import { useZero, zero } from "../lib/zero";
 import { Anchor } from "./ui/anchor";
 import { Icon } from "./ui/icon";
+import { propertyLink } from "./ui/look";
 
 const HTTPS = /(?<link>\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/u;
 const MARKDOWN_LINK = /^\[(?<text>.+)\]\((?<url>.+)\)$/u;
@@ -63,6 +66,9 @@ export const OpenImage = createContext<
 >(null);
 function ProseLink({ node: _, ...rest }: ComponentProps<"a"> & Node) {
   const open = useContext(OpenImage);
+  if ("data-ref" in rest) {
+    return <Anchor {...rest} className={propertyLink} />;
+  }
   if (!rest.href?.startsWith(TOKEN)) {
     return <Anchor {...rest} />;
   }
@@ -186,21 +192,94 @@ export const PictureFrom = createContext<{
 // as the browser can't read the path; one with an address as it is. Its room kept until it comes.
 // A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
 // The words alone are drawn, as a link; the address, however long, is never on the page. Any other long word breaks.
+// An issue's or pull request's id in its other words ("ENG-12", "web#20") is a link too, where Zero can place it
+// (lib/refs).
 export function Linked({ text }: { text: string }) {
+  const known = useKnown();
   return withKeys(text.split(HTTPS)).map(({ key, item: piece }, i) => {
     const [, words, href] = (i % 2 && piece.match(MARKDOWN_LINK)) || [];
-    return href ? (
-      <Anchor
-        className="text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
-        href={href}
-        key={key}
-      >
-        {words}
-      </Anchor>
-    ) : (
-      piece
+    if (href) {
+      return (
+        <Anchor
+          className="text-ink decoration-muted hover:decoration-ink font-medium underline decoration-dashed underline-offset-[3px] transition-colors duration-150"
+          href={href}
+          key={key}
+        >
+          {words}
+        </Anchor>
+      );
+    }
+    return (
+      <Fragment key={key}>
+        {withKeys(refs(piece, known), (p) =>
+          typeof p === "string" ? p : p.text
+        ).map(({ key: k, item: p }) =>
+          typeof p === "string" ? (
+            p
+          ) : (
+            <Anchor className={propertyLink} href={p.url} key={k}>
+              {p.text}
+            </Anchor>
+          )
+        )}
+      </Fragment>
     );
   });
+}
+
+// The GitHub addresses of the task whose words are drawn (its RefsFor), where repo#N finds its owner.
+const RefsFrom = createContext<string[]>([]);
+const SAID = new Set(["user", "agent", "notice"]);
+let teamsAsked = false;
+// The connected Linear workspace's teams, read once the page is ready (no read of its own while Settings has one).
+export function useLinearTeams() {
+  const teams = useZero((s) => s.integrations?.linearTeams);
+  const ready = useZero((s) => s.status === "ready");
+  useEffect(() => {
+    if (ready && !zero.state.integrations && !teamsAsked) {
+      teamsAsked = true;
+      zero.loadIntegrations().catch(() => {
+        teamsAsked = false;
+      });
+    }
+  }, [ready]);
+  return (teams ?? {}) as Record<string, string>;
+}
+function useKnown(): Known {
+  const teams = useLinearTeams();
+  const github = useContext(RefsFrom);
+  return useMemo(() => ({ teams, github }), [teams, github]);
+}
+// What a task's words may name: its attributes, its issues' PRs, its follows and its conversation's words, and `words`
+// of the card drawn (an ask's own). The list kept while its addresses stay the same, so a reply streaming in parses
+// nothing again.
+export function RefsFor({
+  task,
+  words = [],
+  children,
+}: {
+  task?: string | null;
+  words?: (string | null | undefined)[];
+  children: ReactNode;
+}) {
+  const summary = useZero((s) => s.tasks.find((t) => t.id === task));
+  const conversation = useZero((s) =>
+    task ? s.conversations[task] : undefined
+  );
+  const follows = useZero((s) => (task ? s.follows?.[task] : undefined));
+  const all = [
+    ...words,
+    ...Object.values(summary?.attributes ?? {}),
+    ...Object.values(conversation?.attributes ?? {}),
+    ...(conversation?.issues ?? []).map((i) => i.pr),
+    ...(follows ?? []).flatMap((f) => [f.topic, f.summary]),
+    ...(conversation?.items ?? []).map((i) =>
+      SAID.has(i.kind.type) && "text" in i.kind ? i.kind.text : null
+    ),
+  ];
+  const key = githubIn(all).join("\n");
+  const github = useMemo(() => (key ? key.split("\n") : []), [key]);
+  return <RefsFrom.Provider value={github}>{children}</RefsFrom.Provider>;
 }
 
 const PICTURE_SIDE = 1600;
@@ -529,6 +608,32 @@ const fading = (fade: Fade, source: string) => () => (tree: Hast) => {
   walk(tree, 0);
 };
 
+// The ids in its words linked as Linked links them (lib/refs): never in code or in a link.
+const NOT_IN = new Set(["a", "code", "pre"]);
+const refNode = (p: Piece): Hast =>
+  typeof p === "string"
+    ? { type: "text", value: p }
+    : {
+        type: "element",
+        tagName: "a",
+        properties: { href: p.url, dataRef: true },
+        children: [{ type: "text", value: p.text }],
+      };
+const refLinks = (known: Known) => () => {
+  const walk = (node: Hast) => {
+    node.children = node.children?.flatMap((child) => {
+      if (child.type === "element" && !NOT_IN.has(child.tagName ?? "")) {
+        walk(child);
+      }
+      if (child.type !== "text" || !child.value) {
+        return [child];
+      }
+      return refs(child.value, known).map(refNode);
+    });
+  };
+  return walk;
+};
+
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors.
 // Memoized: a conversation draws many, and a reply streaming in parses only its own again.
 // `fade`: its words fading in as they're read out.
@@ -559,11 +664,17 @@ export const Prose = memo(function ProseText({
     () => (sections ? text : withMath(text)),
     [text, sections]
   );
+  const known = useKnown();
+  // After the fade, which places its runs by the text nodes as Markdown made them.
+  const rehype = useMemo(
+    () => [...(fade ? [fading(fade, source)] : []), refLinks(known)],
+    [fade, source, known]
+  );
   return (
     <Anchors.Provider value={anchors}>
       <Markdown
         components={components}
-        rehypePlugins={fade ? [fading(fade, source)] : undefined}
+        rehypePlugins={rehype}
         remarkPlugins={pluginsFor(yours, sections)}
         urlTransform={urlTransform}
       >

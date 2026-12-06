@@ -98,7 +98,7 @@ import {
 import { FileTile, PlayMark } from "./file-tile";
 import { MessageActions, MessageRowMenu, Quoting } from "./message-menu";
 import { MessageRail } from "./message-rail";
-import { Linked, OpenImage, PictureFrom, Prose } from "./prose";
+import { Linked, OpenImage, PictureFrom, Prose, RefsFor } from "./prose";
 import { StatePill } from "./state-icon";
 import { Anchor } from "./ui/anchor";
 import { Icon, type IconName } from "./ui/icon";
@@ -902,73 +902,75 @@ export function Conversation({
               ref={top}
             />
           ) : null}
-          <Machine.Provider value={conversation.device}>
-            <PictureFrom.Provider value={pictures}>
-              <Turn.Provider value={task}>
-                <Waits.Provider value={waits}>
-                  <Deliveries.Provider value={deliveries}>
-                    <Last.Provider value={lastId}>
-                      <Rewinding.Provider value={rewinds ? setPicked : null}>
-                        <Played.Provider value={playback}>
-                          <Folder value={conversation.cwd}>
-                            {shown.map((row, at) => {
-                              if (row.type === "quiet") {
+          <RefsFor task={conversation.id}>
+            <Machine.Provider value={conversation.device}>
+              <PictureFrom.Provider value={pictures}>
+                <Turn.Provider value={task}>
+                  <Waits.Provider value={waits}>
+                    <Deliveries.Provider value={deliveries}>
+                      <Last.Provider value={lastId}>
+                        <Rewinding.Provider value={rewinds ? setPicked : null}>
+                          <Played.Provider value={playback}>
+                            <Folder value={conversation.cwd}>
+                              {shown.map((row, at) => {
+                                if (row.type === "quiet") {
+                                  return (
+                                    <Quiet
+                                      key={row.id}
+                                      row={row}
+                                      target={target}
+                                    />
+                                  );
+                                }
+                                const { block } = row;
+                                const next = shown[at + 1];
                                 return (
-                                  <Quiet
-                                    key={row.id}
-                                    row={row}
-                                    target={target}
-                                  />
-                                );
-                              }
-                              const { block } = row;
-                              const next = shown[at + 1];
-                              return (
-                                <Fragment
-                                  key={
-                                    block.type === "work"
-                                      ? block.id
-                                      : block.item.id
-                                  }
-                                >
-                                  <BlockRow
-                                    answered={
-                                      next?.type === "block" &&
-                                      next.block.type === "answer"
+                                  <Fragment
+                                    key={
+                                      block.type === "work"
+                                        ? block.id
+                                        : block.item.id
                                     }
-                                    block={block}
-                                    followed={at < lastUser}
-                                    target={target}
-                                  />
-                                  {rewinds &&
-                                    block.type === "user" &&
-                                    rewinding === block.item.id && (
-                                      <RewindAt
-                                        choice={choice}
-                                        message={rewinding}
-                                        mine={mine}
-                                        pick={setPicked}
-                                        rewinds={rewinds}
-                                        session={conversation.id}
-                                        setChoice={setChoice}
-                                        working={
-                                          working ||
-                                          conversation.status === "waiting"
-                                        }
-                                      />
-                                    )}
-                                </Fragment>
-                              );
-                            })}
-                          </Folder>
-                        </Played.Provider>
-                      </Rewinding.Provider>
-                    </Last.Provider>
-                  </Deliveries.Provider>
-                </Waits.Provider>
-              </Turn.Provider>
-            </PictureFrom.Provider>
-          </Machine.Provider>
+                                  >
+                                    <BlockRow
+                                      answered={
+                                        next?.type === "block" &&
+                                        next.block.type === "answer"
+                                      }
+                                      block={block}
+                                      followed={at < lastUser}
+                                      target={target}
+                                    />
+                                    {rewinds &&
+                                      block.type === "user" &&
+                                      rewinding === block.item.id && (
+                                        <RewindAt
+                                          choice={choice}
+                                          message={rewinding}
+                                          mine={mine}
+                                          pick={setPicked}
+                                          rewinds={rewinds}
+                                          session={conversation.id}
+                                          setChoice={setChoice}
+                                          working={
+                                            working ||
+                                            conversation.status === "waiting"
+                                          }
+                                        />
+                                      )}
+                                  </Fragment>
+                                );
+                              })}
+                            </Folder>
+                          </Played.Provider>
+                        </Rewinding.Provider>
+                      </Last.Provider>
+                    </Deliveries.Provider>
+                  </Waits.Provider>
+                </Turn.Provider>
+              </PictureFrom.Provider>
+            </Machine.Provider>
+          </RefsFor>
           {later > 0 && <div className="h-6" ref={foot} />}
           {sending.map((s) => (
             <Bubble fresh images={s.images} key={s.id} text={s.text} />
@@ -2929,7 +2931,11 @@ function AskedStep({ asked }: { asked: Ask }) {
         className={`min-w-0 truncate ${run && asked.command ? "font-mono" : ""}`}
         title={what}
       >
-        {what.split("\n")[0]}
+        {run && asked.command ? (
+          what.split("\n")[0]
+        ) : (
+          <Linked text={what.split("\n")[0]} />
+        )}
       </span>
       <span className={`shrink-0 ${state.tone ? toneText[state.tone] : ""}`}>
         · {state.words}

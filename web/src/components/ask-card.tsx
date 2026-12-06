@@ -28,7 +28,7 @@ import {
   takeFiles,
   useFileDrop,
 } from "./attachments";
-import { Linked } from "./prose";
+import { Linked, RefsFor } from "./prose";
 import { Icon } from "./ui/icon";
 
 const TRAILING_ELLIPSIS = /(?<ellipsis>…|\.\.\.)$/u;
@@ -329,40 +329,42 @@ function Allow({
   // Its question and choices always in view: only the lines of what it would run give way, folded, and scroll in their
   // box.
   return (
-    <div className={`flex min-h-0 flex-col ${tight}`} data-ask>
-      <div className="flex shrink-0 flex-col gap-0.5">
-        <div className="flex items-start justify-between gap-2">
-          <h2 className={heading} ref={title} tabIndex={-1}>
-            {question}
-          </h2>
-          {pager}
+    <RefsFor task={session} words={[approval.title, approval.reason]}>
+      <div className={`flex min-h-0 flex-col ${tight}`} data-ask>
+        <div className="flex shrink-0 flex-col gap-0.5">
+          <div className="flex items-start justify-between gap-2">
+            <h2 className={heading} ref={title} tabIndex={-1}>
+              <Linked text={question} />
+            </h2>
+            {pager}
+          </div>
+          {reason ? <Why text={reason} /> : null}
         </div>
-        {reason ? <Why text={reason} /> : null}
+        <div className="flex min-h-0 flex-col gap-2 empty:hidden">
+          {approval.command ? <Folded text={approval.command} /> : null}
+          <ApprovalChanges changes={approval.changes} cwd={approval.cwd} />
+        </div>
+        <ol className={`${rows} shrink-0`}>
+          {approval.choices.map((choice, index) => (
+            <li key={choice.id}>
+              <Row
+                carry={carriesFocus(approval)}
+                index={index}
+                pick={pick}
+                picked={picked}
+              >
+                {choice.label}
+              </Row>
+            </li>
+          ))}
+        </ol>
+        {error ? (
+          <p className="text-red shrink-0 text-sm" role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
-      <div className="flex min-h-0 flex-col gap-2 empty:hidden">
-        {approval.command ? <Folded text={approval.command} /> : null}
-        <ApprovalChanges changes={approval.changes} cwd={approval.cwd} />
-      </div>
-      <ol className={`${rows} shrink-0`}>
-        {approval.choices.map((choice, index) => (
-          <li key={choice.id}>
-            <Row
-              carry={carriesFocus(approval)}
-              index={index}
-              pick={pick}
-              picked={picked}
-            >
-              {choice.label}
-            </Row>
-          </li>
-        ))}
-      </ol>
-      {error ? (
-        <p className="text-red shrink-0 text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    </RefsFor>
   );
 }
 
@@ -543,42 +545,44 @@ export function One({
   const live = ask.kind === "run" && ask.state !== "waiting";
 
   return (
-    <div
-      className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
-      data-ask
-    >
-      <Head
-        about={<About ask={ask} said={said} />}
-        ask={ask}
-        body={body}
-        docked={docked}
-        live={live}
-        pager={pager}
-        state={live ? <RunPill ask={ask} /> : null}
-        task={task}
-        title={title}
-      />
-      {live ? (
-        <Run ask={ask} docked={docked} />
-      ) : (
-        <Asked ask={ask} docked={docked} />
-      )}
-      <Foot
-        act={act}
-        ask={ask}
-        docked={docked}
-        fold={fold}
-        keyed={keyed}
-        pick={pick}
-        picked={picked}
-        typing={typing}
-      />
-      {error ? (
-        <p className="text-red text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <RefsFor task={askTask(ask)} words={[ask.title, ask.body]}>
+      <div
+        className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain ${docked ? tight : "gap-4 p-4 md:p-5"}`}
+        data-ask
+      >
+        <Head
+          about={<About ask={ask} said={said} />}
+          ask={ask}
+          body={body}
+          docked={docked}
+          live={live}
+          pager={pager}
+          state={live ? <RunPill ask={ask} /> : null}
+          task={task}
+          title={title}
+        />
+        {live ? (
+          <Run ask={ask} docked={docked} />
+        ) : (
+          <Asked ask={ask} docked={docked} />
+        )}
+        <Foot
+          act={act}
+          ask={ask}
+          docked={docked}
+          fold={fold}
+          keyed={keyed}
+          pick={pick}
+          picked={picked}
+          typing={typing}
+        />
+        {error ? (
+          <p className="text-red text-sm" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </RefsFor>
   );
 }
 
@@ -660,7 +664,7 @@ function Head({
       <div className="flex flex-col gap-0.5">
         <div className="flex items-start gap-2">
           <h2 className={`${heading} min-w-0 flex-1`} ref={title} tabIndex={-1}>
-            {ask.title}
+            <Linked text={ask.title} />
           </h2>
           <span className="flex h-[22px] shrink-0 items-center gap-2 empty:hidden">
             {state}
@@ -676,7 +680,7 @@ function Head({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-start justify-between gap-3">
         <h2 className={heading} ref={title} tabIndex={-1}>
-          {ask.title}
+          <Linked text={ask.title} />
         </h2>
         {state}
       </div>
