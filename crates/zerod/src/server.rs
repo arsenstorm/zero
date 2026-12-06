@@ -416,6 +416,10 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "storageClear",
     "worktrees",
     "worktreeRemove",
+    "tailscale",
+    "tailscaleServe",
+    "tailscaleStop",
+    "tailscaleCode",
     "machineInvite",
     "machineTake",
     "machineConfirm",
@@ -768,6 +772,10 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),
         "storageClear" => crate::storage::clear(&zerod.daemon, request.kind.as_ref().and_then(Value::as_str).unwrap_or("")).await,
         "worktrees" => Ok(crate::storage::worktrees(&zerod.daemon)),
+        "tailscale" => Ok(zerod.integrations.tailscale.read().await),
+        "tailscaleServe" => zerod.integrations.tailscale.serve().await,
+        "tailscaleStop" => zerod.integrations.tailscale.stop().await,
+        "tailscaleCode" => zerod.integrations.tailscale.code(),
         "worktreeRemove" => {
             let path = request.path.as_deref().ok_or("Which worktree?")?;
             crate::storage::remove(&zerod.daemon, path, request.force.unwrap_or(false)).await

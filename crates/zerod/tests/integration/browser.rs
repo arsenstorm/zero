@@ -372,6 +372,8 @@ fn zeros_own_consoles_are_matched_by_host_and_port() {
     let defaults = zerod::browser::consoles(&home);
     std::fs::create_dir_all(zerod::own::zero_dir(&home)).unwrap();
     std::fs::write(zerod::own::web_port_file(&zerod::own::zero_dir(&home)), "47302\n").unwrap();
+    // Served over Tailscale (tailscale.rs): its name too, while the file names it.
+    std::fs::write(zerod::own::web_tailnet_file(&zerod::own::zero_dir(&home)), "mac.tail1234.ts.net").unwrap();
     let consoles = zerod::browser::consoles(&home);
     for (url, console) in [
         ("http://127.0.0.1:47300/", true),
@@ -382,6 +384,8 @@ fn zeros_own_consoles_are_matched_by_host_and_port() {
         ("http://127.0.0.1:47302/pair", true),
         ("ws://127.0.0.1:47302/ws", true),
         ("https://console.withzero.dev/x", true),
+        ("https://mac.tail1234.ts.net/tasks/abc", true),
+        ("https://other.tail1234.ts.net/", false),
         ("http://127.0.0.1:3000/", false),
         ("http://localhost:5173", false),
         ("http://127.0.0.1/", false),

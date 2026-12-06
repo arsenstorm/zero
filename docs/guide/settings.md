@@ -83,6 +83,26 @@ See [The control bar](/docs/control-bar) for the bar, and [The inbox and asks](/
 | Each paired device | Settings › Devices › Paired | The device's name, when it was paired, and what it can do on this Mac. A device at **Work** reads and runs tasks, and approves commands that run as you on this Mac, outside a task's limits. A browser at **Work** is you in full on this Mac, whether you paired it or it joined with your account's sign-in and Secret Key. Its **⋯** menu has **Remove…**, which asks again in its row: **Remove** unpairs it, **Cancel** keeps it. **None yet** until you pair one. |
 | Other Macs | Settings › Devices › Other Macs | **Enter a code…** joins another Mac. **None yet** until you join one. **Tasks from** picks whose tasks this window shows: **This Mac** or a joined Mac. A joined Mac's **⋯** menu has **Leave…**, which asks again in its row: **Leave** leaves it, **Cancel** keeps it. |
 
+### Zero over Tailscale
+
+If your devices are on one [Tailscale](https://tailscale.com) network (a tailnet), a browser on that tailnet can open Zero at this Mac's tailnet address. No relay is in the path.
+
+Before you start, make sure that:
+
+- Tailscale runs on this Mac and you are signed in.
+- MagicDNS and HTTPS Certificates are on for your tailnet. Turn them on in Tailscale's admin console, on the **DNS** page.
+- Nothing else on this Mac uses `tailscale serve` on port 443. Zero does not replace it.
+
+To turn it on:
+
+1. Go to Settings › Devices › Tailscale and click **Use Tailscale**. Zero runs `tailscale serve --bg --https=443` for its page on this Mac.
+2. Click **New code**. Zero shows the address, such as `https://your-mac.your-tailnet.ts.net`, and a six-digit code. The code works once, for 10 minutes.
+3. On the other device, open that address and type the code.
+
+A browser on the tailnet is not let in because of its address. It must pair with a code, and it then proves its own key each time it connects. **Stop** removes Zero's page from `tailscale serve`. Browsers paired this way stay paired. Remove them in **Paired** if you want.
+
+The Zero account is not available on the tailnet address: sign-in, passkeys and joining with your Secret Key work only at console.withzero.dev.
+
 The iPhone app, coming soon, calls this Mac **Your Mac** and unpairs with **Unpair this phone**. See [The iPhone app](/docs/iphone).
 
 ## Agents

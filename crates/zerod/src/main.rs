@@ -523,7 +523,8 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(web.port);
     // Where the user's Zero reads it, so its browser tools keep off this console too (browser::consoles).
-    if let Err(error) = std::fs::write(zerod::own::web_port_file(args.home.parent().unwrap_or(&args.home)), port.to_string()) {
+    let args_zero_folder = args.home.parent().unwrap_or(&args.home).to_path_buf();
+    if let Err(error) = std::fs::write(zerod::own::web_port_file(&args_zero_folder), port.to_string()) {
         eprintln!("zerod: couldn't note the port in {}: {error}", args.home.display())
     }
     let files = match &web.folder {
@@ -533,6 +534,14 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
             None => zerod::web::Files::Built(zerod::web::BUILT),
         },
     };
+    // Tailscale may serve this page still (`serve --bg` outlives zerod): read as it is now, never changed here.
+    let tailscale = zerod.clone();
+    tokio::spawn(async move {
+        let tailscale = &tailscale.integrations.tailscale;
+        tailscale.note_in(zerod::own::web_tailnet_file(&args_zero_folder));
+        tailscale.listening(port);
+        tailscale.read().await;
+    });
     let code = zerod::web::new_code();
     if let Some(file) = &web.code_file
         && let Err(error) = zerod::integrations::write_private(file, code.as_bytes())

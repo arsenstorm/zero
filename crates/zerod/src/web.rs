@@ -129,6 +129,9 @@ pub fn again(socket: &std::path::Path, code_file: Option<&std::path::Path>) -> V
 pub async fn serve(listener: TcpListener, web: Arc<Web>) -> std::io::Result<()> {
     let address = listener.local_addr()?;
     let (port, sealed) = (address.port(), sealed(&address));
+    if sealed {
+        web.zerod.integrations.tailscale.listening(port);
+    }
     loop {
         let (stream, _) = listener.accept().await?;
         tokio::spawn(request(web.clone(), stream, port, sealed));
@@ -247,6 +250,10 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
     let Some(head) = read_head(&mut read).await else { return };
     // What the head's reader read beyond it: a request's body, or a socket's first frame.
     let early = read.buffer().to_vec();
+    // Passed on by a proxy (Tailscale sets both, whatever the client sent): never this machine's own page.
+    if head.header("x-forwarded-for").is_some() || head.header("x-forwarded-host").is_some() {
+        return tailnet(web, stream, head, early).await;
+    }
     if !ours(head.header("host"), port) {
         return refuse(&mut stream, "403 Forbidden", "Not this server's name").await;
     }
@@ -257,7 +264,7 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         // A tab still open on an old name keeps its socket (its key is bound there) until it loads again.
         ("POST", "/pair") if !named(origin) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
         ("GET", "/ws") if !ours(origin, port) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
-        ("POST", "/pair") => pair(&web, &mut stream, &head, early).await,
+        ("POST", "/pair") => pair(&web, &mut stream, &head, early, &*web.admit).await,
         ("GET", "/pair") => respond(&mut stream, "200 OK", "application/json", web.again.to_string().as_bytes()).await,
         ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
         // Zero for Chrome's link build on this Mac, and nothing else: no page, no other extension.
@@ -271,7 +278,36 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
     }
 }
 
-async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>) {
+/// A request Tailscale passed on (tailscale.rs), from a browser elsewhere on the user's tailnet: served only while
+/// Tailscale serves this bridge, by this machine's own MagicDNS name, at https on 443. The page and its socket, and a
+/// pairing by a code a paired page made (never the startup code, nor Tailscale's word of who it is); none of the rest.
+async fn tailnet(web: Arc<Web>, mut stream: TcpStream, head: Head, early: Vec<u8>) {
+    let tailscale = &web.zerod.integrations.tailscale;
+    let Some(name) = tailscale.name().filter(|name| [name.clone(), format!("{name}:443")].iter().any(|n| head.header("host") == Some(n)))
+    else {
+        return refuse(&mut stream, "403 Forbidden", "Not this server's name").await;
+    };
+    let origin = head.header("origin") == Some(format!("https://{name}").as_str());
+    let path = head.path.split('?').next().unwrap_or("/").to_string();
+    match (head.method.as_str(), path.as_str()) {
+        ("POST", "/pair") | ("GET", "/ws") if !origin => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
+        ("POST", "/pair") => {
+            // Who Tailscale says it is, for the log only: a tailnet address never admits a browser by itself.
+            let who = head.header("tailscale-user-login").unwrap_or("someone");
+            eprintln!("zerod: a browser on the tailnet ({who}, by {:?}) tries to pair", head.header("x-forwarded-for").unwrap_or(""));
+            pair(&web, &mut stream, &head, early, &|typed: &str| tailscale.admit(typed)).await
+        }
+        ("GET", "/ws") => socket(web.clone(), stream, &head, early, false).await,
+        ("GET", "/pair") => {
+            refuse(&mut stream, "404 Not Found", "Make a code in Settings › Devices on a page that's paired, under Tailscale").await
+        }
+        ("GET", "/link") => refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await,
+        ("GET", _) => file(&web, &mut stream, &path).await,
+        _ => refuse(&mut stream, "405 Method Not Allowed", "No such request").await,
+    }
+}
+
+async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>, admit: &(dyn Fn(&str) -> Result<(), Refused> + Sync)) {
     let length: usize = head.header("content-length").and_then(|l| l.parse().ok()).unwrap_or(0);
     if length > 1024 {
         return refuse(stream, "413 Payload Too Large", "Too long").await;
@@ -288,7 +324,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
     let Some(key) = body["key"].as_str().and_then(browser_key) else {
         return refuse(stream, "400 Bad Request", "That isn't a P-256 public key.").await;
     };
-    match (web.admit)(body["code"].as_str().unwrap_or_default()) {
+    match admit(body["code"].as_str().unwrap_or_default()) {
         Err(Refused::Wrong) => refuse(stream, "403 Forbidden", "That code isn't right.").await,
         Err(Refused::Gone) => refuse(stream, "410 Gone", "That code was used or has expired. Start zerod serve again for a new one.").await,
         Ok(()) => {

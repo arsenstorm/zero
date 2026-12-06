@@ -174,6 +174,8 @@ pub struct Integrations {
     devices_adopted: std::sync::atomic::AtomicBool,
     /// Its keys kept in the vault with the rest: changed through adopt_tunnel and set_relay.
     pub tunnel: crate::tunnel::Tunnel,
+    /// Zero's page over Tailscale (tailscale.rs), on the user's click.
+    pub tailscale: crate::tailscale::Tailscale,
     /// Why the vault couldn't be read, if it couldn't: nothing is saved over it then.
     damaged: Option<String>,
     told_damaged: std::sync::atomic::AtomicBool,
@@ -238,6 +240,7 @@ impl Integrations {
             devices_adopted: (secrets.devices_adopted || !secrets.devices.is_empty()).into(),
             devices: crate::devices::Devices::new(secrets.devices),
             tunnel: crate::tunnel::Tunnel::new(secrets.tunnel),
+            tailscale: Default::default(),
             damaged,
             told_damaged: false.into(),
         });

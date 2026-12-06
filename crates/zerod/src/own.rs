@@ -40,6 +40,11 @@ pub fn web_port_file(zero_folder: &Path) -> PathBuf {
     zero_folder.join("web-port")
 }
 
+/// This machine's MagicDNS name while Tailscale serves the page (tailscale.rs), for browser::consoles.
+pub fn web_tailnet_file(zero_folder: &Path) -> PathBuf {
+    zero_folder.join("web-tailnet")
+}
+
 /// What `zerod serve` says when a Zero already runs on `socket`: how a browser pairs with that one (its page on this
 /// Mac, at the port noted in `zero_folder` when there is one), never a dead end.
 pub fn already_running(socket: &Path, zero_folder: &Path) -> String {

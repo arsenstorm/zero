@@ -1044,6 +1044,11 @@ fn a_browser_in_the_standalone_makes_the_users_own_ops_a_day_needs() {
         "accountSecretKey",
         "accountKept",
         "accountKey",
+        // Zero's page over Tailscale (tailscale.rs): read, served on the user's click, stopped, and a code for a browser there.
+        "tailscale",
+        "tailscaleServe",
+        "tailscaleStop",
+        "tailscaleCode",
     ];
     // A task's files (files.rs) as well: a browser's, and a linked standalone's for its page (job 24); no phone.
     for op in day.into_iter().chain(zerod::devices::FILES) {
@@ -4074,4 +4079,168 @@ fn already_running_says_how_to_pair_a_browser_with_the_zero_running() {
     std::fs::write(zerod::own::web_port_file(&folder), "8123").unwrap();
     let said = zerod::own::already_running(&socket, &folder);
     assert!(said.contains("http://zero.localhost:8123"), "the page's address, as noted: {said}");
+}
+
+/// A fake `tailscale` (never the user's own): `status --json` says this machine is `mac.tail1234.ts.net` with HTTPS
+/// certificates unless `no-https` is in its folder, `serve status --json` reads `serve.json`, and `serve` writes it.
+/// Every call is logged to `calls`.
+fn fake_tailscale(name: &str) -> std::path::PathBuf {
+    let dir = temp_dir(name);
+    let program = dir.join("tailscale");
+    let script = r#"#!/bin/sh
+dir=$(dirname "$0")
+echo "$*" >> "$dir/calls"
+case "$*" in
+  "status --json")
+    certs='["mac.tail1234.ts.net"]'; [ -e "$dir/no-https" ] && certs='[]'
+    echo "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"mac.tail1234.ts.net.\"},\"CertDomains\":$certs}" ;;
+  "serve status --json") cat "$dir/serve.json" 2>/dev/null || echo "{}" ;;
+  "serve --bg --https=443 "*)
+    echo "{\"TCP\":{\"443\":{\"HTTPS\":true}},\"Web\":{\"mac.tail1234.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"$4\"}}}}}" > "$dir/serve.json" ;;
+  "serve --https=443 off") echo "{}" > "$dir/serve.json" ;;
+  *) echo "unknown: $*" >&2; exit 1 ;;
+esac
+"#;
+    std::fs::write(&program, script).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+fn calls(program: &std::path::Path) -> String {
+    std::fs::read_to_string(program.with_file_name("calls")).unwrap_or_default()
+}
+
+const TAILNET: &str = "mac.tail1234.ts.net";
+
+/// A request as Tailscale passes it on: its Host the tailnet name, X-Forwarded-For and -Host set.
+fn tailnet(extra: &[&str]) -> Vec<String> {
+    let mut headers = vec![format!("Host: {TAILNET}"), "X-Forwarded-For: 100.64.0.7".into(), format!("X-Forwarded-Host: {TAILNET}")];
+    headers.extend(extra.iter().map(|h| h.to_string()));
+    headers
+}
+
+async fn http_as(port: u16, method: &str, path: &str, headers: &[String], body: &str) -> (u16, String) {
+    http(port, method, path, &headers.iter().map(String::as_str).collect::<Vec<_>>(), body).await
+}
+
+/// Tailscale serves the bridge only on the user's word, and Stop takes it off; reading changes nothing.
+#[tokio::test]
+async fn tailscale_serves_the_page_only_when_asked_and_stops() {
+    let (port, zerod) = served_with("ts-serve", Arc::new(zerod::integrations::Commands::default())).await;
+    let tailscale = &zerod.integrations.tailscale;
+    let program = fake_tailscale("ts-serve-cli");
+    tailscale.use_program(program.clone());
+    http(port, "GET", "/", &[&host(port)], "").await;
+    let read = tailscale.read().await;
+    assert_eq!(
+        (&read["installed"], &read["running"], &read["name"], &read["https"], &read["serving"], &read["taken"]),
+        (&json!(true), &json!(true), &json!(TAILNET), &json!(true), &json!(false), &json!(false)),
+        "{read}"
+    );
+    assert!(!calls(&program).contains("--bg"), "read alone serves nothing: {}", calls(&program));
+    assert!(tailscale.name().is_none());
+
+    let served = tailscale.serve().await.unwrap();
+    assert!(calls(&program).contains(&format!("serve --bg --https=443 http://127.0.0.1:{port}")), "{}", calls(&program));
+    assert_eq!((&served["serving"], &served["url"]), (&json!(true), &json!(format!("https://{TAILNET}"))), "{served}");
+    assert_eq!(tailscale.name().as_deref(), Some(TAILNET));
+
+    let stopped = tailscale.stop().await.unwrap();
+    assert!(calls(&program).contains("serve --https=443 off"), "{}", calls(&program));
+    assert_eq!(stopped["serving"], false, "{stopped}");
+    assert!(tailscale.name().is_none());
+    assert!(tailscale.code().is_err(), "no code while not served");
+}
+
+/// What's on 443 already isn't Zero's to replace, nor to stop; and with no HTTPS certificates it says how to turn them on.
+#[tokio::test]
+async fn tailscale_leaves_another_server_on_443_and_asks_for_https() {
+    let (port, zerod) = served_with("ts-taken", Arc::new(zerod::integrations::Commands::default())).await;
+    let tailscale = &zerod.integrations.tailscale;
+    let program = fake_tailscale("ts-taken-cli");
+    tailscale.use_program(program.clone());
+    http(port, "GET", "/", &[&host(port)], "").await;
+    let other = json!({"TCP": {"443": {"HTTPS": true}}, "Web": {"mac.tail1234.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}}}});
+    std::fs::write(program.with_file_name("serve.json"), other.to_string()).unwrap();
+    assert_eq!(tailscale.read().await["taken"], true);
+    let refused = tailscale.serve().await.unwrap_err();
+    assert!(refused.contains("something else on port 443"), "{refused}");
+    tailscale.stop().await.unwrap();
+    assert!(!calls(&program).contains("--bg") && !calls(&program).contains("off"), "{}", calls(&program));
+    assert_eq!(std::fs::read_to_string(program.with_file_name("serve.json")).unwrap(), other.to_string());
+
+    std::fs::write(program.with_file_name("serve.json"), "{}").unwrap();
+    std::fs::write(program.with_file_name("no-https"), "").unwrap();
+    let refused = tailscale.serve().await.unwrap_err();
+    assert!(refused.contains("HTTPS Certificates"), "{refused}");
+
+    tailscale.use_program(temp_dir("ts-none").join("tailscale"));
+    assert_eq!(tailscale.read().await["running"], false);
+}
+
+/// A tailnet request is never this Mac's page: its name only while Tailscale serves the bridge, no /link, no startup
+/// code, and a browser there is in only by a code a paired page made and its key proved after, bound to the ts.net origin.
+#[tokio::test]
+async fn a_tailnet_browser_pairs_only_by_a_code_made_for_it() {
+    let (port, zerod) = served_with("ts-pair", Arc::new(zerod::integrations::Commands::default())).await;
+    let tailscale = &zerod.integrations.tailscale;
+    tailscale.use_program(fake_tailscale("ts-pair-cli"));
+    let origin = format!("Origin: https://{TAILNET}");
+    // Not served yet: the name is no name of this server's.
+    assert_eq!(http_as(port, "GET", "/", &tailnet(&[]), "").await.0, 403);
+    tailscale.serve().await.unwrap();
+    assert_eq!(http_as(port, "GET", "/tasks/abc", &tailnet(&[]), "").await, (200, "<p>Zero</p>".into()));
+    // The name without the proxy's headers is a client's own claim: not served.
+    assert_eq!(http(port, "GET", "/", &[&format!("Host: {TAILNET}")], "").await.0, 403);
+    // The local names through the proxy are refused, never sent on to zero.localhost.
+    assert_eq!(http_as(port, "GET", "/", &[host(port), "X-Forwarded-For: 100.64.0.7".into()], "").await.0, 403);
+    for name in ["evil.tail1234.ts.net", "mac.tail1234.ts.net.evil.example", "other.ts.net"] {
+        let headers = vec![format!("Host: {name}"), "X-Forwarded-For: 100.64.0.7".into()];
+        assert_eq!(http_as(port, "GET", "/", &headers, "").await.0, 403, "{name}");
+    }
+    let link = tailnet(&[&format!("Origin: chrome-extension://{}", zerod::browser::LINK_EXTENSION)]);
+    assert_eq!(http_as(port, "GET", "/link", &link, "").await.0, 403);
+    assert_eq!(http_as(port, "GET", "/pair", &tailnet(&[]), "").await.0, 404, "how to restart this Mac's zerod isn't the tailnet's");
+
+    let browser = Browser::new();
+    let body = |code: &str| json!({"code": code, "key": browser.public()}).to_string();
+    // The startup code is this Mac's page's; Tailscale's identity alone is nothing.
+    let mut headers = tailnet(&[&origin, "Tailscale-User-Login: user@example.com"]);
+    assert_eq!(http_as(port, "POST", "/pair", &headers, &body("123456")).await.0, 410, "no tailnet code open yet");
+    let code = tailscale.code().unwrap();
+    assert_eq!(code["url"], format!("https://{TAILNET}"));
+    let code = code["code"].as_str().unwrap().to_string();
+    // From another origin, refused without spending it.
+    let foreign = tailnet(&["Origin: https://evil.example"]);
+    assert_eq!(http_as(port, "POST", "/pair", &foreign, &body(&code)).await.0, 403);
+    headers.retain(|h| !h.starts_with("Tailscale-User-Login"));
+    assert_eq!(http_as(port, "POST", "/pair", &headers, &body(&code)).await.0, 200);
+    assert_eq!(http_as(port, "POST", "/pair", &headers, &body(&code)).await.0, 410, "once");
+
+    // Its socket, proved over the ts.net origin, isn't the sealed bridge.
+    let open = |extra: Vec<String>| async move {
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let mut headers = vec!["X-Forwarded-For: 100.64.0.7".to_string()];
+        headers.extend(extra);
+        let (send, receive) = zerod::websocket::over(stream, TAILNET, "/ws", &headers).await?;
+        Ok::<_, String>(Socket { send, receive, next: 0 })
+    };
+    assert!(open(vec!["Origin: https://evil.example".into()]).await.is_err());
+    let mut socket = open(vec![origin.clone()]).await.unwrap();
+    let challenge = socket.next().await["challenge"].as_str().unwrap().to_string();
+    socket.say(browser.auth(&format!("https://{TAILNET}"), &challenge));
+    assert_eq!(socket.next().await["event"], "authed");
+    // A browser never paired is refused there as anywhere.
+    let mut stranger = open(vec![origin.clone(), "Tailscale-User-Login: user@example.com".into()]).await.unwrap();
+    let challenge = stranger.next().await["challenge"].as_str().unwrap().to_string();
+    stranger.say(Browser::new().auth(&format!("https://{TAILNET}"), &challenge));
+    assert_eq!(stranger.next().await["event"], "refused");
+
+    // Stopped, the name is gone, and so are the codes.
+    let spare = tailscale.code().unwrap()["code"].as_str().unwrap().to_string();
+    tailscale.stop().await.unwrap();
+    assert_eq!(http_as(port, "GET", "/", &tailnet(&[]), "").await.0, 403);
+    let another = json!({"code": spare, "key": Browser::new().public()}).to_string();
+    assert_eq!(http_as(port, "POST", "/pair", &tailnet(&[&origin]), &another).await.0, 403);
 }

@@ -74,6 +74,7 @@ pub mod signins;
 pub mod snapshots;
 pub mod storage;
 pub mod stuck;
+pub mod tailscale;
 pub mod tunnel;
 pub mod uses;
 pub mod vault;
