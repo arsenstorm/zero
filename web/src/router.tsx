@@ -2,6 +2,7 @@ import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { EmptyState, emptyAction } from "./components/empty-state";
 import { PhoneBar } from "./components/phone-bar";
+import { stackSlide } from "./lib/stack";
 import { routeTree } from "./routeTree.gen";
 
 // A page that threw: said in the page's own place, the bar and the list still there, with the one way on.
@@ -40,6 +41,8 @@ export function getRouter() {
     // case the click comes before the idle load (__root.tsx) has it.
     defaultPreload: "intent",
     defaultErrorComponent: Broken,
+    // In the iPhone app, a page slides in over its list and back out (lib/stack.ts); elsewhere none.
+    defaultViewTransition: stackSlide(),
   });
 }
 

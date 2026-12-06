@@ -35,6 +35,7 @@ import { useAppShell } from "../lib/app-shell";
 import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
+import { useStacked } from "../lib/stack";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
 
@@ -163,6 +164,7 @@ function App() {
       s.location.pathname === "/account" || s.location.pathname === "/diag",
   });
   const home = useRouterState({ select: (s) => s.location.pathname === "/" });
+  const stacked = useStacked();
   useEffect(() => {
     setMounted(true);
     zero.connect();
@@ -242,15 +244,16 @@ function App() {
     );
   }
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
-  // The sidebar for where the page is: Settings', the Inbox's, else the tasks'.
+  // The sidebar for where the page is: Settings', the Inbox's, else the tasks'. The app on a phone keeps the tasks' under
+  // every page (lib/stack.ts): the others are hidden on a phone.
   let side = <Sidebar />;
-  if (settings) {
+  if (settings && !stacked) {
     side = (
       <Suspense fallback={<SidebarFrame title="Settings" />}>
         <SettingsSidebar />
       </Suspense>
     );
-  } else if (inbox) {
+  } else if (inbox && !stacked) {
     side = <InboxSidebar />;
   }
   return (
@@ -269,7 +272,7 @@ function App() {
         </button>
         <Rail />
         <Places />
-        <div className="md:border-stroke flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
+        <div className="md:border-stroke relative flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
           {side}
           <main
             className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"

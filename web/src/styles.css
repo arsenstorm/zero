@@ -689,3 +689,65 @@ html[data-app]
   ):not(:disabled, [aria-disabled="true"]):active {
   background-image: linear-gradient(var(--press), var(--press));
 }
+
+/* The app's navigation stack on a phone (lib/stack.ts): the root list always laid out, the page open over it (the card
+   is its frame), so the list keeps its place and the app's back swipe can show it at once (data-peek). */
+@media (width < 48rem) {
+  html[data-app] nav:has(+ #page) {
+    display: flex;
+  }
+  html[data-app] #page {
+    position: absolute;
+    inset: 0;
+  }
+  html[data-app][data-peek] #page {
+    visibility: hidden;
+  }
+}
+
+/* A page pushed over its list slides in from the right as the list moves a third of the way left and dims; the page's
+   own back reverses it (lib/stack.ts picks the type; reduced motion gets none). */
+@keyframes stack-in {
+  from {
+    translate: 100% 0;
+  }
+}
+@keyframes stack-out {
+  to {
+    translate: 100% 0;
+  }
+}
+@keyframes stack-under {
+  to {
+    filter: brightness(0.8);
+    translate: -30% 0;
+  }
+}
+@keyframes stack-back {
+  from {
+    filter: brightness(0.8);
+    translate: -30% 0;
+  }
+}
+html:active-view-transition-type(push, pop)::view-transition-old(root),
+html:active-view-transition-type(push, pop)::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation-duration: 350ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-fill-mode: both;
+}
+html:active-view-transition-type(push)::view-transition-old(root) {
+  animation-name: stack-under;
+}
+html:active-view-transition-type(push)::view-transition-new(root) {
+  box-shadow: -6px 0 24px oklch(0 0 0 / 0.18);
+  animation-name: stack-in;
+}
+html:active-view-transition-type(pop)::view-transition-old(root) {
+  z-index: 1;
+  box-shadow: -6px 0 24px oklch(0 0 0 / 0.18);
+  animation-name: stack-out;
+}
+html:active-view-transition-type(pop)::view-transition-new(root) {
+  animation-name: stack-back;
+}

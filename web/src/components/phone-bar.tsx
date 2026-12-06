@@ -1,6 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { inApp } from "../lib/app-shell";
 import { plain } from "../lib/plain";
+import { backPressed, listTitles, parentOf } from "../lib/stack";
 import {
   joinAgain,
   linkLost,
@@ -47,26 +49,35 @@ export function PhoneBar({
   if (title !== null) {
     whole = lead ? `${lead} › ${title}` : title;
   }
+  // Its start: in the app, up the app's hierarchy; else back where the page says, or the round button to the list.
+  let start: ReactNode;
+  if (inApp) {
+    start = <AppBack />;
+  } else if (back) {
+    start = (
+      <Link
+        aria-label={back.label}
+        className="hover:bg-hover mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
+        to={back.to}
+      >
+        <Icon className="size-5 rotate-180" name="chevron-right" />
+      </Link>
+    );
+  } else {
+    start = (
+      // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
+      <Link
+        aria-label="Tasks"
+        className="bg-well hover:bg-hover relative mr-[3px] ml-[7px] flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color,scale] duration-150 after:absolute after:-inset-0.5 active:scale-[0.96]"
+        to="/"
+      >
+        <Icon className="size-5" name="menu-2" />
+      </Link>
+    );
+  }
   return (
     <header className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden">
-      {back ? (
-        <Link
-          aria-label={back.label}
-          className="hover:bg-hover mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150"
-          to={back.to}
-        >
-          <Icon className="size-5 rotate-180" name="chevron-right" />
-        </Link>
-      ) : (
-        // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
-        <Link
-          aria-label="Tasks"
-          className="bg-well hover:bg-hover relative mr-[3px] ml-[7px] flex size-10 shrink-0 items-center justify-center rounded-full transition-[background-color,scale] duration-150 after:absolute after:-inset-0.5 active:scale-[0.96]"
-          to="/"
-        >
-          <Icon className="size-5" name="menu-2" />
-        </Link>
-      )}
+      {start}
       <h1
         className="flex min-w-0 flex-1 text-[15px] font-semibold"
         title={whole}
@@ -133,5 +144,31 @@ export function PhoneBar({
         </span>
       ) : null}
     </header>
+  );
+}
+
+// In the iPhone app, an iOS back button: a chevron and the parent's title, up the app's hierarchy (lib/stack.ts) in place
+// of this page in history, sliding the page back out.
+function AppBack() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const name = useZero(
+    (s) => s.workspaces.find((w) => w.id === s.workspace)?.name ?? "Zero"
+  );
+  const up = parentOf(path);
+  if (!up) {
+    return null;
+  }
+  const title = listTitles[up] ?? name;
+  return (
+    <Link
+      aria-label={`Back to ${title}`}
+      className="-ml-1 flex h-11 max-w-[40%] shrink-0 items-center gap-0.5 rounded-lg pr-2 text-[17px]"
+      onClick={backPressed}
+      replace
+      to={up}
+    >
+      <Icon className="size-6 shrink-0 rotate-180" name="chevron-right" />
+      <span className="truncate">{title}</span>
+    </Link>
   );
 }
