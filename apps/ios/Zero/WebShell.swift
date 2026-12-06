@@ -5,7 +5,9 @@ import WebKit
 /// underneath: push and its notifications, the share sheet, Siri and the Watch, through the phone's own pairing.
 struct WebShell: View {
     var body: some View {
-        ShellView().ignoresSafeArea()
+        // Under the bars, as the page draws its own insets; never under the keyboard: the view ends where it starts,
+        // so the page's bottom (its composer) sits on the keyboard, as a native app's does.
+        ShellView().ignoresSafeArea(.container)
     }
 }
 
@@ -96,6 +98,9 @@ private struct ShellView: UIViewRepresentable {
         view.scrollView.bounces = false
         view.scrollView.alwaysBounceVertical = false
         view.isInspectable = true
+        // A long press is the page's (its own menus), not Safari's link preview.
+        view.allowsLinkPreview = false
+        NoAccessoryBar.apply(to: view)
         shell.view = view
         let start = UserDefaults.standard.string(forKey: "shellStart").flatMap(URL.init(string:)) ?? Shell.home
         view.load(URLRequest(url: start))
@@ -103,4 +108,29 @@ private struct ShellView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {}
+}
+
+/// The keyboard without Safari's form bar (up, down, Done) above it: the page's content view answers no accessory
+/// view. A subclass of WebKit's own content view made at run time, as WebKit names no API for it.
+private enum NoAccessoryBar {
+    static func apply(to view: WKWebView) {
+        guard let content = view.scrollView.subviews.first(where: { NSStringFromClass(type(of: $0)).hasPrefix("WKContent") })
+        else { return }
+        let base: AnyClass = type(of: content)
+        let name = NSStringFromClass(base) + "_ZeroNoBar"
+        let made: AnyClass? =
+            NSClassFromString(name)
+            ?? {
+                guard let made = objc_allocateClassPair(base, name, 0),
+                    let method = class_getInstanceMethod(UIView.self, #selector(getter: UIResponder.inputAccessoryView))
+                else { return nil }
+                let none: @convention(block) (AnyObject) -> UIView? = { _ in nil }
+                class_addMethod(
+                    made, #selector(getter: UIResponder.inputAccessoryView), imp_implementationWithBlock(none),
+                    method_getTypeEncoding(method))
+                objc_registerClassPair(made)
+                return made
+            }()
+        if let made { object_setClass(content, made) }
+    }
 }
