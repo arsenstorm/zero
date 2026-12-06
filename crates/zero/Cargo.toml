@@ -6,9 +6,11 @@ license = "GPL-3.0-or-later"
 description = "zero, the command agents use to reach the user through Zero: the Swift zero's commands, in Rust, for any system"
 
 [dependencies]
-libc = "0.2"
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # Windows' forms of what libc gives on Unix: the local time, the parent process. In the lockfile through zerod's.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Time", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Time", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }

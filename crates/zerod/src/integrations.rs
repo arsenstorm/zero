@@ -1082,11 +1082,7 @@ fn curl() -> Vec<String> {
 }
 
 fn random() -> String {
-    let mut bytes = [0u8; 32];
-    if let Ok(mut source) = std::fs::File::open("/dev/urandom") {
-        let _ = std::io::Read::read_exact(&mut source, &mut bytes);
-    }
-    base64url(&bytes)
+    base64url(&crate::noise::random::<32>())
 }
 
 fn encode_form(pairs: &[(&str, &str)]) -> String {

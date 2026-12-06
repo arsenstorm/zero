@@ -46,9 +46,13 @@ fn reason(error: &std::io::Error) -> String {
     return error.to_string();
 }
 
+/// errno's words, as C's strerror has them (the Swift `zero`'s); Windows' own words for its codes there.
 pub fn strerror(code: i32) -> String {
+    #[cfg(unix)]
     // SAFETY: strerror returns a static string for any code.
-    unsafe { std::ffi::CStr::from_ptr(libc::strerror(code)).to_string_lossy().into_owned() }
+    return unsafe { std::ffi::CStr::from_ptr(libc::strerror(code)).to_string_lossy().into_owned() };
+    #[cfg(windows)]
+    return std::io::Error::from_raw_os_error(code).to_string();
 }
 
 /// One connection, read a line at a time.
@@ -169,9 +173,7 @@ pub fn iso(seconds: i64) -> String {
 /// An ask's id: six letters and digits that can't be mistaken for one another.
 pub fn new_id() -> String {
     const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
-    let mut bytes = [0u8; 6];
-    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes));
-    bytes.iter().map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char).collect()
+    crate::sys::random::<6>().iter().map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char).collect()
 }
 
 /// A JSON string, as the Swift `zero` writes one.

@@ -205,10 +205,7 @@ fn variable(name: &str) -> String {
 
 /// A fresh conversation id for a new Claude session, a UUID as `--session-id` wants.
 pub fn new_session_id() -> String {
-    let mut bytes = [0u8; 16];
-    if let Ok(mut random) = std::fs::File::open("/dev/urandom") {
-        let _ = std::io::Read::read_exact(&mut random, &mut bytes);
-    }
+    let mut bytes = crate::noise::random::<16>();
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();

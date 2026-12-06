@@ -526,10 +526,7 @@ impl Pads {
 
     fn new_id_in(&self, index: &BTreeMap<String, String>) -> String {
         loop {
-            let mut bytes = [0u8; 6];
-            if let Ok(mut source) = std::fs::File::open("/dev/urandom") {
-                let _ = std::io::Read::read_exact(&mut source, &mut bytes);
-            }
+            let bytes = crate::noise::random::<6>();
             let id: String = bytes.iter().map(|b| crate::SHORT_ID[(*b % 32) as usize] as char).collect();
             // Nor a trashed pad's: it comes back under its own.
             if !index.contains_key(&id) && !self.trash.lock().unwrap().contains_key(&id) {

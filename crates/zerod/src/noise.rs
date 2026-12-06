@@ -34,11 +34,23 @@ impl Key {
     }
 }
 
-/// Bytes from the system's generator.
+/// Bytes from the system's generator: zerod's one source of randomness, keys and ids alike. None to be had is a panic,
+/// never bytes that only look random.
 pub fn random<const N: usize>() -> [u8; N] {
-    use std::io::Read;
     let mut bytes = [0u8; N];
-    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).expect("no /dev/urandom");
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).expect("no /dev/urandom");
+    }
+    // Windows has no /dev/urandom: the system's preferred generator.
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
+        // Safety: a buffer of the length given; no algorithm handle with the system's preferred generator.
+        let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), N as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+        assert!(status >= 0, "no random bytes from the system: {status:#x}");
+    }
     bytes
 }
 

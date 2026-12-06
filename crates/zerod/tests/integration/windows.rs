@@ -170,3 +170,13 @@ async fn a_runs_job_is_found_by_name_after_zerod_lets_go() {
     until("the run's child ending", || !zerod::sys::alive(pid)).await;
     assert!(!runs.alive(&handle).await, "the run ended");
 }
+
+/// Every system has a source of random bytes (Windows has no /dev/urandom): ids and keys are never all zeros, and two
+/// are never the same.
+#[test]
+fn random_bytes_come_from_the_system_everywhere() {
+    let (one, two) = (zerod::noise::random::<32>(), zerod::noise::random::<32>());
+    assert_ne!(one, [0u8; 32]);
+    assert_ne!(one, two);
+    assert_ne!(zerod::ask::new_id(), zerod::ask::new_id());
+}

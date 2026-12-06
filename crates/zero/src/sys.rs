@@ -43,6 +43,20 @@ pub fn connect(path: &str) -> std::io::Result<(std::fs::File, std::fs::File)> {
     }
 }
 
+/// Bytes from the system's generator (/dev/urandom; Windows has none, so its preferred generator there).
+pub fn random<const N: usize>() -> [u8; N] {
+    let mut bytes = [0u8; N];
+    #[cfg(unix)]
+    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes));
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
+        // Safety: a buffer of the length given; no algorithm handle with the system's preferred generator.
+        unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), N as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    }
+    bytes
+}
+
 /// The process that started this one.
 pub fn parent_id() -> u32 {
     #[cfg(unix)]
