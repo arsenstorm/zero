@@ -40,6 +40,8 @@
   /* The composer's tray: a recess the box sits in, darker than the box in both themes. */
   --tray: var(--well);
   --hover: oklch(0 0 0 / 0.045);
+  /* A finger on a control in the iPhone app, laid over its own fill. */
+  --press: oklch(0 0 0 / 0.09);
   /* A sidebar row under the pointer (the Mac's Theme.hover, 241 on the sidebar's 249): --hover there comes out at 238,
      a level from the selected fill. */
   --row-hover: rgb(241 241 241);
@@ -102,6 +104,7 @@
   --well: oklch(0.31 0 0);
   --tray: rgb(36 36 36);
   --hover: oklch(1 0 0 / 0.05);
+  --press: oklch(1 0 0 / 0.11);
   --row-hover: oklch(1 0 0 / 0.05);
   --sunk: oklch(0 0 0 / 0.35);
   --key: oklch(1 0 0 / 0.1);
@@ -670,4 +673,19 @@ html[data-app]
   ) {
   -webkit-touch-callout: default;
   -webkit-user-select: text;
+}
+/* A finger on a control darkens it at once (app-shell.ts's touchstart listener lets iOS show :active), over its own
+   fill, so a selected row or a filled button shows it too. */
+html[data-app]
+  :is(
+    a[href],
+    button,
+    summary,
+    [role="button"],
+    [role="menuitem"],
+    [role="option"],
+    [role="tab"],
+    [role="switch"]
+  ):not(:disabled, [aria-disabled="true"]):active {
+  background-image: linear-gradient(var(--press), var(--press));
 }

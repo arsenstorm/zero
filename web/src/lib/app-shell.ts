@@ -82,6 +82,9 @@ export function useAppShell() {
     }
     // No rubber band past the page's edge, nor an inner list's overscroll handed on to it (styles.css [data-app]).
     document.documentElement.dataset.app = "";
+    // iOS draws :active under a finger only while some touchstart listener is there (styles.css's press fill).
+    const touched = () => undefined;
+    document.addEventListener("touchstart", touched, { passive: true });
     const open = (e: Event) => {
       const { detail } = e as CustomEvent<{ type?: string; session?: unknown }>;
       const to = detail?.type === "open" && openTarget(detail.session);
@@ -94,6 +97,9 @@ export function useAppShell() {
       told = true;
       post({ type: "ready" });
     }
-    return () => removeEventListener("zero-shell", open);
+    return () => {
+      removeEventListener("zero-shell", open);
+      document.removeEventListener("touchstart", touched);
+    };
   }, [navigate]);
 }
