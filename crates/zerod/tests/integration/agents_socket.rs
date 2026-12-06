@@ -94,7 +94,10 @@ async fn an_agent_acts_on_its_own_tree_and_messages_any_task() {
 /// A task open in the user's terminal (daemon/terminals.rs): its CLI runs there, under the terminal's shell rather
 /// than a process of zerod's, and its `zero` still speaks for the task.
 #[tokio::test]
-#[cfg_attr(not(target_os = "macos"), ignore = "zerod knows a socket's peer by its audit token, which only macOS has (peer.rs)")]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux")),
+    ignore = "zerod knows a socket's peer by the kernel's word, on macOS and Linux (peer.rs)"
+)]
 async fn a_task_open_in_its_terminal_speaks_on_the_agents_socket() {
     let (socket, zerod) = serving("agents-socket-terminal").await;
     let id = task(&zerod, "own");

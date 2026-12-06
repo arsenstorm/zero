@@ -37,7 +37,9 @@ fn the_users_own_zerod_keeps_its_secrets_in_its_keychain_items_and_any_other_in_
 #[test]
 fn nothing_on_the_socket_is_zero_app_and_no_bundle_is_signed() {
     let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
-    assert_eq!(zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&a)), None);
+    // The peer is known by the kernel's word (its pid, which agents_socket's checks follow), never as the app.
+    let token = zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&a));
+    assert_eq!(token.map(|t| t[5]), Some(std::process::id()));
     assert!(!zerod::peer::is_zero_app(Some([0; 8])));
     assert!(!zerod::peer::is_signed_app(std::path::Path::new("/"), "com.arsen.zero.browser"));
     assert!(!zerod::self_check::quarantined(&temp_dir("linux-quarantine")), "only macOS quarantines");

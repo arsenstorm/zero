@@ -220,8 +220,18 @@ unsafe extern "C" {
     fn SecStaticCodeCheckValidity(code: CFTypeRef, flags: u32, requirement: CFTypeRef) -> i32;
 }
 
+/// Linux: the peer's credentials as the kernel took them at connect (SO_PEERCRED), in the audit token's places (uid
+/// second, gid third, pid sixth), its pid as zerod's PID namespace numbers it (a sandboxed task's own is another).
+#[cfg(target_os = "linux")]
+pub fn audit_token(fd: std::os::fd::RawFd) -> Option<[u32; 8]> {
+    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut length = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let read = unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut length) };
+    (read == 0 && cred.pid > 0).then_some([0, cred.uid, cred.gid, 0, 0, cred.pid as u32, 0, 0])
+}
+
 // Elsewhere there is no Zero.app and no code signature to check: no peer is the app, and no bundle is signed.
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
 pub fn audit_token(_: std::os::fd::RawFd) -> Option<[u32; 8]> {
     None
 }
@@ -231,7 +241,31 @@ pub fn is_zero_app(_: Option<[u32; 8]>) -> bool {
     false
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+/// Linux: by /proc's parents, up to 64 steps. A parent id names a process that may have ended and had its id given to
+/// another, so a step to a parent started after its child stops the walk.
+#[cfg(target_os = "linux")]
+pub fn descends_from(pid: i32, ancestor: i32) -> bool {
+    // Its parent and its start, from /proc/<pid>/stat: fields 4 and 22, counted after the name's closing parenthesis.
+    let stat = |pid: i32| -> Option<(i32, u64)> {
+        let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let fields: Vec<&str> = text.rsplit_once(')')?.1.split_whitespace().collect();
+        Some((fields.get(1)?.parse().ok()?, fields.get(19)?.parse().ok()?))
+    };
+    let mut at = pid;
+    for _ in 0..64 {
+        if at == ancestor {
+            return true;
+        }
+        let Some((parent, started)) = stat(at) else { return false };
+        if parent <= 0 || stat(parent).is_none_or(|(_, before)| before > started) {
+            return false;
+        }
+        at = parent;
+    }
+    false
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
 pub fn descends_from(pid: i32, ancestor: i32) -> bool {
     pid == ancestor
 }
