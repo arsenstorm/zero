@@ -768,6 +768,20 @@ pub fn keychain_check(signin: Option<&crate::signins::SignIn>, refused: bool) ->
     }
 }
 
+/// Said of a task below Full access on a machine with no sandbox (Daemon::unheld).
+pub const NO_SANDBOX: &str = "This machine has no sandbox, so Zero can't hold a task to Auto or Unrestricted here: start it at Full access, which runs as you with no limits";
+
+/// What holds this zerod's tasks in, for its pages (hello's `sandbox`): "seatbelt", the profile; "none", a standalone
+/// with nothing to hold them in (`none`: Daemon::no_sandbox), where only Full access starts; "off", a build that never
+/// held its tasks in (Zero's own, with its app).
+pub fn sandbox(none: bool) -> &'static str {
+    match (none, on()) {
+        (true, _) => "none",
+        (false, true) => "seatbelt",
+        (false, false) => "off",
+    }
+}
+
 /// Whether this zerod starts its Claude agents under the profile: the standalone on macOS, unless `ZERO_NO_SEATBELT` is set.
 pub fn on() -> bool {
     crate::own::STANDALONE && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()

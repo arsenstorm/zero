@@ -23,9 +23,10 @@ impl Daemon {
             return Err(format!("{} isn't set up in this Zero: start the worker with Claude", provider.title()));
         }
         options.cwd = options.cwd.or(Some(parent.cwd.clone()));
-        // Full access is never inherited: the lead's worker acts freely, inside its profile.
+        // Full access is never inherited: the lead's worker acts freely, inside its profile. But where there is no
+        // profile to be inside (no sandbox on this machine), Full is all there is, and its worker is that too.
         let inherited = match parent.permissions {
-            crate::model::Permissions::Full => crate::model::Permissions::Unrestricted,
+            crate::model::Permissions::Full if !self.no_sandbox() => crate::model::Permissions::Unrestricted,
             permissions => permissions,
         };
         options.permissions = options.permissions.or(Some(inherited));
@@ -140,6 +141,26 @@ impl Daemon {
         self.fake.load(Ordering::Relaxed)
     }
 
+    /// This machine has nothing to hold a task in: said once by the real standalone as it starts where it writes no
+    /// profile (main.rs: off macOS, or with the profile switched off). From then on a task starts at Full access
+    /// only (`unheld`): Auto and Unrestricted promise limits there are none of here.
+    pub fn has_no_sandbox(&self) {
+        self.no_sandbox.store(true, Ordering::Relaxed)
+    }
+
+    pub fn no_sandbox(&self) -> bool {
+        self.no_sandbox.load(Ordering::Relaxed)
+    }
+
+    /// Refused: a task below Full access on a machine with no sandbox, where it would run with no limits and read as
+    /// limited.
+    pub(super) fn unheld(&self, permissions: crate::model::Permissions) -> Result<(), String> {
+        if self.no_sandbox() && permissions != crate::model::Permissions::Full {
+            return Err(crate::seatbelt::NO_SANDBOX.into());
+        }
+        Ok(())
+    }
+
     /// The caller's id for a new task (`caller_id`), held by its folder made new: refused if a task, live or archived,
     /// has it.
     fn claim_id(&self, id: &str) -> Result<String, String> {
@@ -164,6 +185,7 @@ impl Daemon {
         if !new_folder && (!folder.is_absolute() || !folder.is_dir()) {
             return Err(format!("{cwd} isn't a folder"));
         }
+        self.unheld(options.permissions.unwrap_or_default())?;
         // The limit a task last reported is its own account's: with another account free (or one asked for), the
         // new task starts as that one (new_conversation), so only a CLI with none free is refused.
         let free = options.signin.is_some() || self.signins.start_as(provider, now(), options.model.as_deref()).is_some();
@@ -518,6 +540,8 @@ impl Daemon {
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
         }
+        // A task from before this machine said it has no sandbox, resumed: not below Full access either.
+        self.unheld(conversation.permissions)?;
         // A task whose profile can't be written doesn't start: never with no limits in its place (Full access has none).
         if crate::seatbelt::on() {
             crate::seatbelt::limits(conversation.permissions)?;

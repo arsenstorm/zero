@@ -113,6 +113,8 @@ pub struct Daemon {
     naming: std::sync::atomic::AtomicBool,
     /// Its agents are the fake (fake_agent.rs): Claude's models are its fixed list, no Claude Code started for them.
     fake: std::sync::atomic::AtomicBool,
+    /// This machine has nothing to hold a task in (`has_no_sandbox`): tasks start at Full access only.
+    no_sandbox: std::sync::atomic::AtomicBool,
     /// Whether a task has a blocking ask open (Ask::blocks), as the inbox says: its events and reports wait then.
     blocked: std::sync::OnceLock<Blocked>,
     offer: std::sync::OnceLock<Offer>,
@@ -496,6 +498,7 @@ impl Daemon {
             told_nothing_wakes: Mutex::default(),
             naming: Default::default(),
             fake: Default::default(),
+            no_sandbox: Default::default(),
             signed_out: Mutex::default(),
             endings: Default::default(),
             workspaces: crate::workspaces::Workspaces::open(home),

@@ -126,6 +126,13 @@ async fn main() {
         zerod::seatbelt::arm()
     }
     let daemon = open_daemon(&args);
+    // A standalone with nothing to hold a task in (off macOS, or with the profile switched off): it says so, and
+    // starts tasks at Full access only, never one that reads as limited and isn't (Daemon::unheld). Its checks' agent
+    // is a stand-in that runs nothing, and starts as before.
+    if zerod::own::STANDALONE && !zerod::seatbelt::on() && !daemon.fake() {
+        eprintln!("zerod: no sandbox on this machine: tasks start at Full access only");
+        daemon.has_no_sandbox()
+    }
     let inbox = open_inbox(&daemon, &args);
     keep_liveness(&inbox);
     // The CLI's socket answers a task's `zero` as that task, by who the kernel says its peer is; a peer inside no

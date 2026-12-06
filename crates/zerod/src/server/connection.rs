@@ -436,7 +436,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             // The standalone tells its page from the start whether it's on a relay and whether this is the loopback bridge.
             if request.op == "hello" && crate::own::isolated() {
                 let relay = zerod.integrations.tunnel.keys().is_some();
-                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "events": super::EVENTS});
+                let sandbox = crate::seatbelt::sandbox(zerod.daemon.no_sandbox());
+                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed, "events": super::EVENTS, "sandbox": sandbox});
                 let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
                 continue;
             }

@@ -4013,6 +4013,45 @@ pub(crate) mod isolated {
     }
 }
 
+/// A machine with no sandbox says so and promises no limits. Where the standalone has nothing to hold a task in
+/// (Linux today: no profile is written off macOS), a task below Full access would run with none while it reads as
+/// limited. There hello says `sandbox: "none"`, a task starts only at Full access, the user's own pick, and Auto and
+/// Unrestricted are refused in words that say why, at a start, for a worker, and at a switch; a worker of a Full
+/// task is Full too, as there is nothing lower to give it. A machine with a sandbox says which, and is as before.
+#[tokio::test]
+async fn a_machine_with_no_sandbox_says_so_and_starts_tasks_at_full_access_only() {
+    let (port, daemon, _) = served("web-no-sandbox").await;
+    let mut socket = paired(port).await;
+    let held = socket.call("hello", json!({})).await["result"]["sandbox"].clone();
+    assert!(held == "seatbelt" || held == "off", "a machine that holds its tasks in, or a build that never did: {held}");
+    let task = |permissions: Option<&str>| json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "permissions": permissions});
+    assert_eq!(socket.call("start", task(None)).await["ok"], true, "with a sandbox, as before");
+
+    daemon.has_no_sandbox();
+    assert_eq!(socket.call("hello", json!({})).await["result"]["sandbox"], "none");
+    let before = daemon.list().len();
+    for limited in [None, Some("auto"), Some("unrestricted")] {
+        let answer = socket.call("start", task(limited)).await;
+        let said = answer["error"].as_str().unwrap_or_else(|| panic!("{limited:?}: {answer}"));
+        assert!(said.contains("no sandbox") && said.contains("Full access"), "{limited:?}: {said}");
+    }
+    assert_eq!(daemon.list().len(), before, "refused, not started with no limits in its place");
+    let started = socket.call("start", task(Some("full"))).await;
+    let lead = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    assert_eq!(daemon.get(&lead).unwrap().permissions, zerod::model::Permissions::Full);
+    // A switch to less is refused too, and a worker with none named takes Full, never a mode with no meaning here.
+    for limited in ["auto", "unrestricted"] {
+        let answer = socket.call("setPermissions", json!({"session": lead, "permissions": limited})).await;
+        assert!(answer["error"].as_str().is_some_and(|e| e.contains("no sandbox")), "{limited}: {answer}");
+    }
+    assert_eq!(daemon.get(&lead).unwrap().permissions, zerod::model::Permissions::Full);
+    let worker = daemon.spawn(&lead, zerod::model::Provider::Claude, "work", Default::default()).expect("a worker of a Full task");
+    assert_eq!(daemon.get(&worker).unwrap().permissions, zerod::model::Permissions::Full);
+    let limited = zerod::daemon::Options { permissions: Some(zerod::model::Permissions::Auto), ..Default::default() };
+    let refused = daemon.spawn(&lead, zerod::model::Provider::Claude, "work", limited);
+    assert!(refused.as_ref().is_err_and(|e| e.contains("no sandbox")), "{refused:?}");
+}
+
 /// A paired browser is the user (DIRECTION.md's bar for the user's own ops): on the loopback bridge it sets a task's
 /// permissions, as 62% of the user's tasks start Unrestricted. An agent's `zero` never does: not on the CLI socket,
 /// nor on zerod's socket unbound (only Zero.app makes it there).

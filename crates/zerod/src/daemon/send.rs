@@ -335,6 +335,7 @@ impl Daemon {
     /// Changes what the task's agent may do without asking, between turns: its process is stopped, and the next message
     /// resumes its thread started with the new permissions.
     pub async fn set_permissions(&self, id: &str, permissions: crate::model::Permissions) -> Result<(), String> {
+        self.unheld(permissions)?;
         let session = self.session(id)?;
         let conversation = session.snapshot();
         // Mid-turn: kept for the next turn, applied as this one ends (the agent starts again with them then).
