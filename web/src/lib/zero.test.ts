@@ -1663,3 +1663,51 @@ test("after a new link, zerod's answer wins over a conversation held from before
     zero.request = was;
   }
 });
+
+test("an earlier page asked again while it comes in is asked once, the next page once more", async () => {
+  const item = (n: number) =>
+    ({ id: `p-${n}`, kind: { type: "user", text: `${n}` } }) as never;
+  truth({
+    conversations: { "q-pages": { id: "q-pages", seq: 1, items: [item(80)] } },
+    earlier: { "q-pages": 80 },
+  });
+  const was = zero.request;
+  const sent = made();
+  try {
+    // Every part of the page that sees the top in reach asks at once (a render, an observer): one read goes.
+    const reads = [1, 2, 3].map(() => zero.loadEarlier("q-pages"));
+    await tick();
+    expect(sent.map((s) => s.op)).toEqual(["items"]);
+    sent[0].resolve(Array.from({ length: 40 }, (_, n) => item(40 + n)));
+    await Promise.all(reads);
+    expect(zero.state.conversations["q-pages"].items.length).toBe(41);
+    // The page before that one: asked once more.
+    const next = [zero.loadEarlier("q-pages"), zero.loadEarlier("q-pages")];
+    await tick();
+    expect(sent.map((s) => s.fields.before)).toEqual(["p-80", "p-40"]);
+    sent[1].resolve([]);
+    await Promise.all(next);
+  } finally {
+    zero.request = was;
+  }
+});
+
+test("a later page asked again while it comes in is asked once", async () => {
+  const item = (n: number) =>
+    ({ id: `l-${n}`, kind: { type: "user", text: `${n}` } }) as never;
+  truth({
+    conversations: { "q-later": { id: "q-later", seq: 1, items: [item(0)] } },
+    newer: { "q-later": 80 },
+  });
+  const was = zero.request;
+  const sent = made();
+  try {
+    const reads = [1, 2].map(() => zero.loadLater("q-later"));
+    await tick();
+    expect(sent.map((s) => s.op)).toEqual(["window"]);
+    sent[0].resolve({ items: [item(1)], later: 79 });
+    await Promise.all(reads);
+  } finally {
+    zero.request = was;
+  }
+});

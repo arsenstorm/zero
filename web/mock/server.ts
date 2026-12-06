@@ -4236,6 +4236,31 @@ export const ops: Record<
     board();
     return { items: task("s-huge").items.length };
   },
+  // A lead's task: `turns` turns of `steps` steps each, so a page of 40 items is a few steps under one folded line
+  // (curl -d '{"op":"mockSteps"}' 127.0.0.1:5198/op).
+  mockSteps: (_ws, r) => {
+    const turns = Number(r.turns ?? 200);
+    const steps = Number(r.steps ?? 150);
+    if (!sessions.has("s-steps")) {
+      session(
+        "s-steps",
+        "A lead's long turns",
+        "idle",
+        Array.from({ length: turns }, (_, t) => {
+          const born = minutes((turns - t) * 30);
+          return [
+            user(`st${t}u`, `Round ${t + 1}: carry on with the workers.`, born),
+            ...Array.from({ length: steps }, (_step, n) =>
+              command(`st${t}c${n}`, `zero tasks --mine # ${n}`, born + n * 100)
+            ),
+            agent(`st${t}a`, `Round ${t + 1} is done.`, born + steps * 100),
+          ];
+        }).flat()
+      );
+    }
+    board();
+    return { items: task("s-steps").items.length };
+  },
   mockStreams: (_ws, r) => {
     const count = Number(r.count ?? 50);
     streams = r.on !== false;

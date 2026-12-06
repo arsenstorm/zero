@@ -2567,13 +2567,29 @@ class Zero {
     });
   }
 
+  // A page of a conversation read once while it comes in: every part of the page that asks for it gets that one read.
+  private readonly paging = new Map<string, Promise<void>>();
+  private page(key: string, read: () => Promise<void>) {
+    let going = this.paging.get(key);
+    if (!going) {
+      going = read().finally(() => this.paging.delete(key));
+      this.paging.set(key, going);
+    }
+    return going;
+  }
+
   // The page after the last item held, put after it, while the window doesn't reach the end.
-  async loadLater(session: string) {
+  loadLater(session: string) {
     const last = this.truth.conversations[session]?.items.at(-1);
     const before = this.truth.newer[session];
     if (!(last && before)) {
-      return;
+      return Promise.resolve();
     }
+    return this.page(`later ${session} ${last.id}`, () =>
+      this.pageAfter(session, last, before)
+    );
+  }
+  private async pageAfter(session: string, last: Item, before: number) {
     const got = (await this.call("window", {
       session,
       after: last.id,
@@ -2607,6 +2623,7 @@ class Zero {
   // Only items [from, to) kept: what's let go is counted as earlier and later, read again as the page scrolls to it.
   trim(session: string, from: number, to: number) {
     const held = this.truth.conversations[session];
+
     if (!held || (from <= 0 && to >= held.items.length)) {
       return;
     }
@@ -2639,12 +2656,21 @@ class Zero {
 
   // The page before the first item held, put in front of it; `landing` runs just before it does. `from`: every item
   // from that one instead (the rail's jump to a message not loaded yet).
-  async loadEarlier(session: string, landing?: () => void, from?: string) {
-    const held = this.truth.conversations[session];
-    const first = held?.items[0];
+  loadEarlier(session: string, landing?: () => void, from?: string) {
+    const first = this.truth.conversations[session]?.items[0];
     if (!(first && this.truth.earlier[session])) {
-      return;
+      return Promise.resolve();
     }
+    return this.page(`earlier ${session} ${first.id} ${from ?? ""}`, () =>
+      this.pageBefore(session, first, landing, from)
+    );
+  }
+  private async pageBefore(
+    session: string,
+    first: Item,
+    landing?: () => void,
+    from?: string
+  ) {
     const page =
       ((await this.call("items", {
         session,

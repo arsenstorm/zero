@@ -36,6 +36,7 @@ import { looking } from "../lib/notify";
 import { padHref } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
 import { Playback, type Readout } from "../lib/playback";
+import { whileInReach } from "../lib/reach";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { blockStarts, streaming } from "../lib/streaming";
 import {
@@ -455,24 +456,12 @@ export function Conversation({
     if (!(el && mark && later)) {
       return;
     }
-    let loading = false;
-    const watch = new IntersectionObserver(
-      async ([entry]) => {
-        if (!entry.isIntersecting || loading) {
-          return;
-        }
-        loading = true;
-        await zero
-          .loadLater(conversation.id)
-          .catch((e) => setEarlierError(errorText(e)));
-        loading = false;
-        watch.unobserve(mark);
-        watch.observe(mark);
-      },
-      { root: el, rootMargin: "0px 0px 600px 0px" }
-    );
-    watch.observe(mark);
-    return () => watch.disconnect();
+    return whileInReach(el, mark, "0px 0px 600px 0px", async () => {
+      await zero
+        .loadLater(conversation.id)
+        .catch((e) => setEarlierError(errorText(e)));
+      return true;
+    });
   }, [conversation.id, later]);
 
   // Near the top, the page before: one at a time, again while the top stays in reach.
@@ -482,37 +471,21 @@ export function Conversation({
     if (!(el && mark && earlier) || earlierError) {
       return;
     }
-    let loading = false;
-    const watch = new IntersectionObserver(
-      async ([entry]) => {
-        if (!entry.isIntersecting || loading) {
-          return;
-        }
-        loading = true;
-        setLoadingEarlier(true);
-        let failed = false;
-        try {
-          await zero.loadEarlier(conversation.id, hold);
-        } catch (e) {
-          // Refused (the link down, the task gone): said at the top, with the way to try again.
-          failed = true;
-          setEarlierError(errorText(e));
-        } finally {
-          requestAnimationFrame(() => {
-            loading = false;
-            setLoadingEarlier(false);
-            // A page dropped, or the top still in reach: watched afresh, so it asks again without a scroll.
-            if (!failed) {
-              watch.unobserve(mark);
-              watch.observe(mark);
-            }
-          });
-        }
-      },
-      { root: el, rootMargin: "600px 0px 0px 0px" }
-    );
-    watch.observe(mark);
-    return () => watch.disconnect();
+    return whileInReach(el, mark, "600px 0px 0px 0px", async () => {
+      setLoadingEarlier(true);
+      let failed = false;
+      try {
+        await zero.loadEarlier(conversation.id, hold);
+      } catch (e) {
+        // Refused (the link down, the task gone): said at the top, with the way to try again.
+        failed = true;
+        setEarlierError(errorText(e));
+      }
+      // Once the page is drawn: a page dropped, or the top still in reach, is watched afresh without a scroll.
+      await new Promise((drawn) => requestAnimationFrame(drawn));
+      setLoadingEarlier(false);
+      return !failed;
+    });
   }, [conversation.id, earlier, earlierError, hold]);
   // A task opens at its end (the page is keyed by its task), and stays there as its newest page comes in.
   useEffect(() => {
