@@ -58,11 +58,15 @@ pub struct Profile {
     /// The Codex accounts' homes, and what Codex loads from one, which no task in it writes.
     pub codex_homes: PathBuf,
     pub codex_loads: Vec<String>,
+    /// Where each task's temporary folders are kept on the host (`temporary`), in Zero's folder: no task sees another's.
+    pub tmp_root: PathBuf,
 }
 
 /// What START gives `zerod sandbox`, in this order, after the profile's file.
 #[derive(Default, Debug)]
 pub struct Params {
+    /// The task, as zerod names it (`seatbelt::wrapped_task`): empty for a run that is no task's.
+    pub task: String,
     pub cwd: PathBuf,
     pub git: PathBuf,
     pub own: PathBuf,
@@ -80,10 +84,13 @@ pub struct Params {
 const PARAMS: usize = 13;
 
 impl Params {
-    /// START's values (the Keychain's first, which Linux has no use for: the session bus is never in the view).
+    /// START's values: first the Keychain's (which Linux has no use for: the session bus is never in the view) with the
+    /// task after a colon, then the paths.
     fn from(values: &[String]) -> Params {
         let at = |i: usize| PathBuf::from(&values[i]);
+        let task = values[0].split_once(':').map(|(_, task)| task).unwrap_or_default();
         Params {
+            task: Some(task).filter(|t| is_task(t)).unwrap_or_default().to_string(),
             cwd: at(1),
             git: at(2),
             own: at(3),
@@ -98,6 +105,74 @@ impl Params {
             worktree: at(12),
         }
     }
+}
+
+/// Whether `id` can name a task's folder: letters, digits, dashes and underscores, never a path.
+fn is_task(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// A task's own temporary folders on the host, in `root` (Profile::tmp_root): its /tmp and its /var/tmp, bound in
+/// (zerod reads what the task saved there: `host_path`), and the record of the repository its view was planned with.
+pub fn temporary(root: &Path, task: &str) -> Option<PathBuf> {
+    is_task(task).then(|| root.join(task))
+}
+
+/// Where a task's own temporary folders are kept: in zerod's folder, beside its accounts' homes.
+fn tmp_root() -> Option<PathBuf> {
+    Some(crate::own::agent_env_file()?.parent()?.join("zerod/tmp"))
+}
+
+/// The host's file for `path` as task `task` named it (a picture in its answer, an attachment): one in its own /tmp or
+/// /var/tmp, its real path inside that folder (no link out of it), where zerod reads it. None for any other path.
+pub fn host_path(task: &str, path: &Path) -> Option<PathBuf> {
+    host_path_in(&tmp_root()?, task, path)
+}
+
+/// `host_path`, with the tasks' temporary folders in `root`.
+pub fn host_path_in(root: &Path, task: &str, path: &Path) -> Option<PathBuf> {
+    let folder = temporary(root, task)?;
+    let (inside, rest) =
+        [("tmp", "/tmp"), ("var-tmp", "/var/tmp")].iter().find_map(|(name, at)| Some((folder.join(name), path.strip_prefix(at).ok()?)))?;
+    let real = inside.join(rest).canonicalize().ok()?;
+    real.starts_with(inside.canonicalize().ok()?).then_some(real)
+}
+
+/// A task's temporary folders taken away with it (when it's put away).
+pub fn forget(root: &Path, task: &str) {
+    if let Some(folder) = temporary(root, task) {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+/// The user's private ssh keys: each `id_*` in ~/.ssh but a public half, and each file ~/.ssh/config names in an
+/// IdentityFile (~/, %d and absolute paths, and relative ones, as in ~/.ssh). known_hosts and the config stay readable.
+/// ponytail: a config's Include, and keys named only on a command line, aren't followed.
+fn private_keys(home: &Path) -> Vec<PathBuf> {
+    let ssh = home.join(".ssh");
+    let mut keys: Vec<PathBuf> = std::fs::read_dir(&ssh)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("id_")) && p.extension().is_none_or(|e| e != "pub"))
+        .collect();
+    let config = std::fs::read_to_string(ssh.join("config")).unwrap_or_default();
+    for line in config.lines() {
+        let line = line.trim();
+        let Some((key, value)) = line.split_once(|c: char| c.is_whitespace() || c == '=') else { continue };
+        if !key.eq_ignore_ascii_case("IdentityFile") {
+            continue;
+        }
+        let value = value.trim_start_matches(|c: char| c.is_whitespace() || c == '=').trim_matches('"');
+        let path = match value.strip_prefix("~/").or_else(|| value.strip_prefix("%d/")) {
+            Some(rest) => home.join(rest),
+            None if value.starts_with('/') => PathBuf::from(value),
+            None => ssh.join(value),
+        };
+        keys.push(path);
+    }
+    keys
 }
 
 /// The shell start-up files of the shells Linux has, which run later outside every task.
@@ -147,6 +222,9 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     hidden.extend(std::env::var_os("XAUTHORITY").map(PathBuf::from).filter(|p| p.is_absolute()));
     hidden.push("/run/screen".into());
     if permissions == Permissions::Auto {
+        // The user's private ssh keys: with one that opens this machine (an sshd on it, the key in authorized_keys),
+        // `ssh localhost` would be a shell outside. Git over ssh goes through the user's ssh-agent instead.
+        hidden.extend(private_keys(home));
         // Docker's socket (its group is root through it) and the system bus: an Auto task needs neither.
         hidden.extend(["/run/docker.sock", "/var/run/docker.sock", "/run/dbus/system_bus_socket"].map(PathBuf::from));
     }
@@ -230,6 +308,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         claude_json: at(".claude.json"),
         codex_homes: places.beside.join("zerod/codex-homes"),
         codex_loads: crate::signins::CODEX_LOADS.iter().map(|s| s.to_string()).collect(),
+        tmp_root: places.beside.join("zerod/tmp"),
     };
     format!("exec {} sandbox \"$0\" \"$@\"\n{}\n", crate::own::quoted(&places.exe), serde_json::to_string(&profile).unwrap_or_default())
 }
@@ -388,8 +467,15 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
     let root = mounts.remove(Path::new("/"));
     mounts.retain(|path, _| !path.starts_with("/dev") && !path.starts_with("/proc"));
     // Emptied before anything is bound in them (a task's folder in /tmp is bound after, from the host's).
+    let mut sources: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
+    let task = temporary(&profile.tmp_root, &at.task);
     for folder in profile.own_temporary.iter().filter(|f| !f.starts_with("/dev")) {
         mounts.insert(folder.clone(), Mount::Own);
+        // Kept on the host for a task's run (zerod reads them): /tmp as tmp, /var/tmp as var-tmp.
+        let name = folder.to_string_lossy().trim_start_matches('/').replace('/', "-");
+        if let Some(source) = task.as_ref().map(|t| t.join(name)).filter(|s| s.is_dir()) {
+            sources.insert(folder.clone(), source);
+        }
     }
     let mut args: Vec<String> = ["--die-with-parent", "--new-session", "--unshare-pid"].map(String::from).to_vec();
     let top = if root == Some(Mount::Writable) { "--bind" } else { "--ro-bind" };
@@ -400,6 +486,10 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
     let mut ordered: Vec<(&PathBuf, &Mount)> = mounts.iter().collect();
     ordered.sort_by_key(|(path, _)| (path.components().count(), path.to_path_buf()));
     for (path, mount) in ordered {
+        if let (Mount::Own, Some(source)) = (mount, sources.get(path)) {
+            args.extend(["--bind".into(), source.to_string_lossy().into_owned(), path.to_string_lossy().into_owned()]);
+            continue;
+        }
         let path = path.to_string_lossy().into_owned();
         let [flag, source] = match mount {
             Mount::ReadOnly => ["--ro-bind-try", path.as_str()],
@@ -438,7 +528,18 @@ pub fn sandbox(args: Vec<String>) -> ! {
     let text = std::fs::read_to_string(&args[0]).unwrap_or_else(|e| refuse(format!("couldn't read the task's profile: {e}")));
     let json = text.split_once('\n').map(|(_, rest)| rest).unwrap_or_default();
     let profile: Profile = serde_json::from_str(json).unwrap_or_else(|e| refuse(format!("the task's profile isn't one: {e}")));
-    let (mut view, writes) = plan(&profile, &Params::from(&args[1..=PARAMS]));
+    let params = Params::from(&args[1..=PARAMS]);
+    // The task's own temporary folders, made before its view is planned, and the repository the view is planned with,
+    // which zerod alone reads (`unplant`).
+    if let Some(folder) = temporary(&profile.tmp_root, &params.task) {
+        use std::os::unix::fs::DirBuilderExt;
+        let made = |path: &Path| std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path);
+        let kept = ["tmp", "var-tmp"].iter().try_for_each(|name| made(&folder.join(name)));
+        kept.unwrap_or_else(|e| refuse(format!("couldn't make the task's temporary folders in {}: {e}", folder.display())));
+        let repo = given(&params.repo).map(|r| r.to_string_lossy().into_owned()).unwrap_or_default();
+        let _ = std::fs::write(folder.join("repo"), repo);
+    }
+    let (mut view, writes) = plan(&profile, &params);
     view.push("--".into());
     // Always under Landlock's scope (abstract sockets, signals), and an Auto task's writes too: a kernel that can't is
     // refused there (`restrict`), never run with the view alone.
@@ -654,23 +755,15 @@ pub fn probe_with(bwrap: &Path, abi: i64) -> Result<&'static str, String> {
 /// Files a task may have planted in its repository's git folder that no mount could hold (bwrap.rs's ponytail), taken
 /// away from outside, before a task starts and as each turn ends: a `commondir` in the repository's own git folder
 /// (git keeps one only in a worktree's), which would point the user's git at a folder of the task's with its hooks and
-/// config. Which were taken.
-pub fn unplant(folder: &Path) -> Vec<PathBuf> {
-    let Some(top) = folder.ancestors().find(|f| f.join(".git").symlink_metadata().is_ok()) else { return vec![] };
-    let dot = top.join(".git");
-    // The repository's own git folder: the .git, or for a worktree the one its own git folder's commondir names.
-    let common = if dot.is_dir() {
-        dot
-    } else {
-        let Some(own) = std::fs::read_to_string(&dot).ok().and_then(|t| t.strip_prefix("gitdir:").map(|g| top.join(g.trim()))) else {
-            return vec![];
-        };
-        match std::fs::read_to_string(own.join("commondir")) {
-            Ok(common) => own.join(common.trim()),
-            Err(_) => return vec![],
-        }
-    };
-    let planted = common.join("commondir");
+/// config. Only in the git folder its view was last planned with (START's, recorded by `sandbox` where no task writes),
+/// never one a `.git` file the task can write leads to. Which were taken.
+pub fn unplant(root: &Path, task: &str) -> Vec<PathBuf> {
+    let Some(repo) = temporary(root, task).and_then(|f| std::fs::read_to_string(f.join("repo")).ok()) else { return vec![] };
+    let repo = PathBuf::from(repo.trim());
+    if !repo.is_absolute() || !repo.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return vec![];
+    }
+    let planted = repo.join("commondir");
     let gone = planted.symlink_metadata().is_ok_and(|m| !m.is_dir()) && std::fs::remove_file(&planted).is_ok();
     if gone { vec![planted] } else { vec![] }
 }

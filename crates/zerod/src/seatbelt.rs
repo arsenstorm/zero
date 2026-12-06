@@ -696,13 +696,21 @@ pub fn own_of(id: &str) -> (PathBuf, bool) {
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is), with `own` its own
 /// folder and the Keychain open or not (`own_of`).
 pub fn wrapped(file: &Path, own: &(PathBuf, bool), args: &[&str]) -> Vec<String> {
-    crate::adapter::login_shell(&under_profile(file, own, args).iter().map(String::as_str).collect::<Vec<_>>())
+    wrapped_task(file, own, "", args)
 }
 
-/// `args` as START runs them under the profile in `file`, before the user's shell set-up is put round them.
-fn under_profile(file: &Path, own: &(PathBuf, bool), args: &[&str]) -> Vec<String> {
+/// `wrapped`, for task `task`: on Linux its temporary folders are its own (bwrap::temporary).
+pub fn wrapped_task(file: &Path, own: &(PathBuf, bool), task: &str, args: &[&str]) -> Vec<String> {
+    crate::adapter::login_shell(&under_profile(file, own, task, args).iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// `args` as START runs them under the profile in `file`, before the user's shell set-up is put round them. On Linux
+/// the task goes with the Keychain's word, after a colon (bwrap::Params): zerod's word, as its own folder is.
+fn under_profile(file: &Path, own: &(PathBuf, bool), task: &str, args: &[&str]) -> Vec<String> {
     let (file, folder) = (file.to_string_lossy(), own.0.to_string_lossy());
-    let all = ["/bin/sh", "-c", START, &file, &folder, if own.1 { "open" } else { "closed" }];
+    let keychain = if own.1 { "open" } else { "closed" };
+    let keychain = if cfg!(target_os = "linux") && !task.is_empty() { format!("{keychain}:{task}") } else { keychain.to_string() };
+    let all = ["/bin/sh", "-c", START, &file, &folder, &keychain];
     all.iter().chain(args).map(|s| s.to_string()).collect()
 }
 
@@ -712,7 +720,7 @@ pub fn codex_shell(args: &[&str], permissions: Permissions, id: &str) -> Vec<Str
     let env = crate::own::agent_env_file();
     match limits(permissions) {
         Ok(Some(file)) => {
-            let all = under_profile(&file, &own_of(id), args);
+            let all = under_profile(&file, &own_of(id), id, args);
             crate::adapter::codex_in_shell(env.as_deref(), &all.iter().map(String::as_str).collect::<Vec<_>>())
         }
         Ok(None) => crate::adapter::codex_in_shell(env.as_deref(), args),
@@ -739,7 +747,7 @@ fn refusal(why: &str) -> Vec<String> {
 /// fresh for its web port. Any other build's, or where the profile can't be written, as before.
 pub fn login_shell(args: &[&str], permissions: Permissions, id: &str) -> Vec<String> {
     match limits(permissions) {
-        Ok(Some(file)) => wrapped(&file, &own_of(id), args),
+        Ok(Some(file)) => wrapped_task(&file, &own_of(id), id, args),
         Ok(None) => crate::adapter::login_shell(args),
         // A start is refused before this (daemon/start.rs); this is for any path that isn't.
         Err(why) => refusal(&why),

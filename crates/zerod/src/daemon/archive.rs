@@ -59,6 +59,9 @@ impl Daemon {
         self.archiving.lock().unwrap().insert(id.into());
         self.take_offline(&session).await;
         self.archiving.lock().unwrap().remove(id);
+        // Its temporary folders on Linux (bwrap::temporary), now that nothing of it runs.
+        #[cfg(unix)]
+        crate::bwrap::forget(&self.home.join("tmp"), id);
         let seq = session.summary().seq;
         self.sessions.lock().unwrap().retain(|s| s.id() != id);
         self.attention.lock().unwrap().remove(id);

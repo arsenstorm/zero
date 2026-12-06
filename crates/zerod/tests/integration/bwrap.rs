@@ -82,7 +82,12 @@ fn world(name: &str, permissions: Permissions) -> World {
 
 /// An agent's shell command in the task's view, started in `folder`, on a token (the Keychain closed).
 fn output_in(world: &World, folder: &Path, command: &str) -> std::process::Output {
-    let argv = wrapped(&world.file, &(world.own.clone(), false), &["/bin/sh", "-c", command]);
+    output_as(world, folder, "", command)
+}
+
+/// The same, as task `task` (its temporary folders its own on the host: bwrap::temporary).
+fn output_as(world: &World, folder: &Path, task: &str, command: &str) -> std::process::Output {
+    let argv = zerod::seatbelt::wrapped_task(&world.file, &(world.own.clone(), false), task, &["/bin/sh", "-c", command]);
     Command::new(&argv[0])
         .args(&argv[1..])
         .current_dir(folder)
@@ -489,11 +494,88 @@ fn an_auto_task_plants_nothing_in_a_repository_without_hooks() {
     assert!(!runs(&w, "mkdir -p .git/hooks && echo 'touch /tmp/x' > .git/hooks/pre-commit"), "a task planted a hook");
     assert!(!w.repo.join(".git/hooks/pre-commit").exists());
     assert!(runs(&w, "echo a > a.txt && git add a.txt && git commit -qm a"), "git still works");
-    assert!(runs(&w, "mkdir -p planted/hooks && echo ../planted > .git/commondir"), "the plant itself (not held)");
-    let removed = zerod::bwrap::unplant(&w.repo);
-    assert_eq!(removed, vec![w.repo.join(".git/commondir")], "found from outside");
+    let plant = "mkdir -p planted/hooks && echo ../planted > .git/commondir";
+    assert!(output_as(&w, &w.repo, "t1", plant).status.success(), "the plant itself (not held)");
+    let tmp = w.beside.join("zerod/tmp");
+    let removed = zerod::bwrap::unplant(&tmp, "t1");
+    let git = w.repo.join(".git").canonicalize().unwrap();
+    assert_eq!(removed, vec![git.join("commondir")], "found from outside");
     assert!(!w.repo.join(".git/commondir").exists());
-    assert!(zerod::bwrap::unplant(&w.repo).is_empty(), "and nothing after");
+    assert!(zerod::bwrap::unplant(&tmp, "t1").is_empty(), "and nothing after");
+}
+
+/// S1: zerod takes away only what's in the git folder the task's view was planned with (START's, recorded where no
+/// task writes), never one a `.git` file the task wrote leads to: a repository elsewhere keeps its files.
+#[test]
+fn unplant_follows_no_git_file_the_task_wrote() {
+    if !ready() {
+        return;
+    }
+    let w = world("unplant-elsewhere", Permissions::Auto);
+    // A repository of the user's elsewhere, with a worktree's git folder whose commondir is its own.
+    let main = w.root.join("elsewhere/main.git");
+    write(&main.join("commondir"), "kept");
+    write(&w.root.join("elsewhere/wt/commondir"), "../main.git");
+    // The task's folder, its .git a file the task wrote, naming that worktree.
+    let folder = w.root.join("work/turned");
+    write(&folder.join(".git"), &format!("gitdir: {}\n", w.root.join("elsewhere/wt").display()));
+    assert!(output_as(&w, &folder, "t2", "true").status.success());
+    assert!(zerod::bwrap::unplant(&w.beside.join("zerod/tmp"), "t2").is_empty());
+    assert_eq!(std::fs::read_to_string(main.join("commondir")).unwrap(), "kept", "a repository elsewhere lost a file");
+    assert!(zerod::bwrap::unplant(&w.beside.join("zerod/tmp"), "never-ran").is_empty());
+}
+
+/// The lead's change: an Auto task's /tmp and /var/tmp are its own folders on the host, in Zero's folder (0700), so
+/// zerod reads what it saved there (a picture in its answer) by `host_path`; nothing outside them, nor another task's.
+#[test]
+fn a_tasks_temporary_files_are_on_the_host_for_zerod() {
+    if !ready() {
+        return;
+    }
+    let w = world("host-tmp", Permissions::Auto);
+    let made = output_as(&w, &w.repo, "t3", "echo picture > /tmp/shot.png && echo kept > /var/tmp/k && ln -s /etc/passwd /tmp/out");
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let root = w.beside.join("zerod/tmp");
+    let shot = zerod::bwrap::host_path_in(&root, "t3", Path::new("/tmp/shot.png")).expect("the task's /tmp on the host");
+    assert_eq!(std::fs::read_to_string(&shot).unwrap(), "picture\n");
+    assert!(shot.starts_with(root.join("t3/tmp").canonicalize().unwrap()));
+    assert!(zerod::bwrap::host_path_in(&root, "t3", Path::new("/var/tmp/k")).is_some(), "its /var/tmp too");
+    assert_eq!(zerod::bwrap::host_path_in(&root, "t3", Path::new("/tmp/out")), None, "a link out of it");
+    assert_eq!(zerod::bwrap::host_path_in(&root, "t3", Path::new("/tmp/../etc/passwd")), None);
+    assert_eq!(zerod::bwrap::host_path_in(&root, "t3", Path::new("/home/x/shot.png")), None, "a path not in its temporary folders");
+    assert_eq!(zerod::bwrap::host_path_in(&root, "../t3", Path::new("/tmp/shot.png")), None, "a task's name is never a path");
+    let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(root.join("t3/tmp")).unwrap().permissions());
+    assert_eq!(mode & 0o777, 0o700);
+    // Another task sees none of it.
+    assert!(!output_as(&w, &w.repo, "t4", "test -e /tmp/shot.png").status.success(), "another task saw t3's /tmp");
+    zerod::bwrap::forget(&root, "t3");
+    assert!(!root.join("t3").exists(), "put away with the task");
+}
+
+/// L5: an Auto task reads no private ssh key (`id_*` but the public half, and what ~/.ssh/config names), so no key of
+/// the user's opens this machine to it through `ssh localhost`; known_hosts and the config stay readable.
+#[test]
+fn an_auto_task_reads_no_private_ssh_key() {
+    if !ready() {
+        return;
+    }
+    let w = world("ssh-keys", Permissions::Auto);
+    write(&w.home.join(".ssh/id_ed25519"), "PRIVATE");
+    write(&w.home.join(".ssh/id_ed25519.pub"), "ssh-ed25519 public");
+    write(&w.home.join(".ssh/work_key"), "PRIVATE");
+    write(&w.home.join(".keys/deploy"), "PRIVATE");
+    write(&w.home.join(".ssh/known_hosts"), "github.com ssh-ed25519 x");
+    write(&w.home.join(".ssh/config"), "Host *\n  IdentityFile ~/.ssh/work_key\nHost d\n  IdentityFile=~/.keys/deploy\n");
+    let w = World { file: rewrite(&w, Permissions::Auto), ..w };
+    for key in [".ssh/id_ed25519", ".ssh/work_key", ".keys/deploy"] {
+        assert!(!runs(&w, &format!("grep -q PRIVATE ~/{key}")), "an Auto task read {key}");
+    }
+    for file in [".ssh/id_ed25519.pub", ".ssh/known_hosts", ".ssh/config"] {
+        assert!(runs(&w, &format!("test -s ~/{file}")), "an Auto task couldn't read {file}");
+    }
+    let unrestricted = world("ssh-keys-u", Permissions::Unrestricted);
+    write(&unrestricted.home.join(".ssh/id_ed25519"), "PRIVATE");
+    assert!(runs(&unrestricted, "grep -q PRIVATE ~/.ssh/id_ed25519"), "an Unrestricted task reads them, as on a Mac");
 }
 
 /// L4: what the user's session starts, beyond the units in ~/.config: systemd's units in ~/.local/share, the session

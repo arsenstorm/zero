@@ -74,7 +74,7 @@ pub fn limits_of(conversation: &crate::model::Conversation, from_task: bool) -> 
 pub fn shell_command(command: &str, profile: Option<&Path>, id: &str) -> Vec<String> {
     let (program, flags) = crate::adapter::shell();
     match profile {
-        Some(file) => crate::seatbelt::wrapped(file, &crate::seatbelt::own_of(id), &[program, "-c", command]),
+        Some(file) => crate::seatbelt::wrapped_task(file, &crate::seatbelt::own_of(id), id, &[program, "-c", command]),
         None => [program, flags, command].map(String::from).to_vec(),
     }
 }

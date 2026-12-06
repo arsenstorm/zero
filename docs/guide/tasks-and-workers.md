@@ -39,6 +39,15 @@ For an **Unrestricted** task, these limits guard against accidents only. The tas
 
 Zero keeps what you write on this page as a draft until you send it, and remembers the provider and project you used last, and each provider's model and effort. For accounts and models, see [Accounts and models](/docs/accounts-and-models).
 
+### On Linux
+
+On Linux, Zero runs each **Auto** and **Unrestricted** task in a sandbox made with bubblewrap and Landlock. The limits are the same as on a Mac, with these differences:
+
+- Zero's installer installs bubblewrap. If bubblewrap can't start, or the kernel is older than Linux 6.12, the machine has no sandbox. Then tasks start only at **Full access**, and Zero says why.
+- An **Auto** task has its own `/tmp`, `/var/tmp` and `/dev/shm`. Your tmux, screen, X server and editors' sockets aren't there, so the task can't type into your terminals.
+- An **Auto** task can't read your private SSH keys: the `id_*` files in `~/.ssh` and the files that `~/.ssh/config` names in `IdentityFile`. It can still read `known_hosts`, your config and the public keys. Git over SSH works through your SSH agent.
+- The sandbox doesn't limit the network. If your SSH agent holds a key that opens this machine, a task can still run `ssh localhost`, which is a shell outside the sandbox. If that matters, don't keep such a key in the agent on this machine.
+
 ### Installs and the network
 
 The sandbox doesn't limit the network. A task reaches every host your Mac reaches, except Zero's own page and sockets. If one host fails while others work, such as with a TLS error or a refused connection, your Mac's own set-up causes it: its hosts file, a proxy, a filter, or a mirror that a package manager must use. The same command fails in Terminal too.

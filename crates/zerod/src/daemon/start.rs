@@ -159,7 +159,7 @@ impl Daemon {
     pub(super) fn unplant(&self, conversation: &crate::model::Conversation) {
         #[cfg(target_os = "linux")]
         if conversation.permissions == crate::model::Permissions::Auto && crate::seatbelt::armed() {
-            for planted in crate::bwrap::unplant(std::path::Path::new(&conversation.cwd)) {
+            for planted in crate::bwrap::unplant(&self.home.join("tmp"), &conversation.id) {
                 let words = format!(
                     "Zero took away {}: git would have followed it outside this task's sandbox. Don't make it again.",
                     planted.display()
