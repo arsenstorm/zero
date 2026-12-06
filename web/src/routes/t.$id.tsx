@@ -549,7 +549,7 @@ function TaskPage() {
             {conversation && !away && !conversation.device && (
               <BrowserStrip
                 fail={failed("pass that to the browser for")}
-                over={dockedOver(open.length + approvals.length, stripped)}
+                over={dockedOver(open.length + approvals.length)}
                 session={id}
               />
             )}
@@ -672,12 +672,7 @@ const showsConversation = (
   conversation ? !(away && !conversation.items.length) : !(away || missing);
 
 // What the browser's strip sits over: the docked card (narrowed over a strip of the queue), else the box.
-function dockedOver(cards: number, stripped: boolean) {
-  if (!cards) {
-    return "composer";
-  }
-  return stripped ? "narrow card" : "card";
-}
+const dockedOver = (cards: number) => (cards ? "card" : "composer");
 
 // The rewind that can be undone, for `id`'s page: gone after 6 s, a wait held while the pointer or the focus is on its
 // notice (`setHolding`) and started again as they leave.

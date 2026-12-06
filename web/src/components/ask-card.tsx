@@ -422,12 +422,14 @@ function Folded({ title, text }: { title?: string; text: string }) {
 
 // The rows of a card's answers. Bled into the card's padding by their own inset, so their words line up with the
 // title's and their corners are the card's less that inset (16 - 8).
-const rows = "-mx-2 flex flex-col gap-0.5";
+const rows = "flex flex-col gap-1";
 // One row for every answer a card gives: an option, a run's Run or Don't run, an approval's choice, and the box an
-// option that asks for words opens into (Words). One height (34 px, 44 on touch), quiet until the pointer or the
-// focus is on it; the one picked filled.
+// option that asks for words opens into (Words). A soft shape of its own (34 px at least, 44 on touch), darker under
+// the pointer or the focus, the one picked filled: each answer reads as one to press.
 const row =
-  "flex min-h-[34px] w-full items-start gap-2.5 rounded-lg px-2 py-[7px] text-left text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5 pointer-coarse:text-base";
+  "flex min-h-[34px] w-full items-start gap-2.5 rounded-xl bg-hover px-2.5 py-2 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5 pointer-coarse:text-base";
+// An option that asks for words: outlined, no fill, as a box still to type in.
+const open = "!bg-transparent border border-dashed border-stroke";
 
 // An answer's row; `keyed` false (no digit picks it), its key's room isn't kept, as no row on the card has one.
 function Row({
@@ -436,6 +438,7 @@ function Row({
   picked,
   carry,
   pick,
+  words,
   children,
 }: {
   index: number;
@@ -443,6 +446,8 @@ function Row({
   picked: number | null;
   carry?: boolean;
   pick: (index: number) => void;
+  // It opens a box to type in ("Something else"): outlined.
+  words?: boolean;
   children: ReactNode;
 }) {
   const ref = useCarried<HTMLButtonElement>(carry);
@@ -450,16 +455,14 @@ function Row({
   const choose = useCallback(() => pick(index), [pick, index]);
   return (
     <button
-      className={`${row} enabled:hover:bg-row-hover focus-visible:bg-row-hover transition-[background-color,scale,opacity] duration-150 ease-out enabled:active:scale-[0.99] disabled:cursor-default ${chosen ? "bg-selected" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
+      className={`${row} ${words ? open : ""} enabled:hover:bg-selected focus-visible:bg-selected transition-[background-color,scale,opacity] duration-150 ease-out enabled:active:scale-[0.99] disabled:cursor-default ${chosen ? "!bg-selected" : ""} ${picked !== null && !chosen ? "opacity-50" : ""}`}
       disabled={picked !== null}
       onClick={choose}
       ref={index === 0 ? ref : undefined}
       type="button"
     >
       {keyed ? <Key chosen={chosen} number={index + 1} /> : null}
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-        {children}
-      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">{children}</span>
     </button>
   );
 }
@@ -551,14 +554,13 @@ export function One({
 
 type Act = ReturnType<typeof usePick>["act"];
 
-// What an option's row says after its words: what picking it does, and why the first is the one recommended.
+// What an option's row says under its words: what picking it does, and why the first is the one recommended (that one
+// also marked Recommended beside its words).
 const notes = (ask: Ask, index: number) =>
-  [
-    ask.consequences?.[index],
-    index === 0 && ask.why ? `Recommended: ${ask.why}` : null,
-  ]
+  [ask.consequences?.[index], index === 0 ? ask.why : null]
     .filter(Boolean)
     .join(" · ");
+const recommended = (ask: Ask, index: number) => index === 0 && !!ask.why;
 
 // What it's about, as on the Mac: a link to those words in its conversation, unless they're just above.
 // A line of its own under the title, its link whole: cut, it read as a sentence broken off.
@@ -774,10 +776,22 @@ function Options({ ask, typing, picked, act, pick, keyed }: FootProps) {
               keyed={keyed}
               pick={pick}
               picked={picked}
+              words={wantsWords(option)}
             >
               {/* An option that asks for words reads as its box's placeholder: picked, the box takes its place. */}
-              <span className={wantsWords(option) ? "text-muted" : ""}>
+              <span
+                className={
+                  wantsWords(option)
+                    ? "text-muted"
+                    : "flex items-center gap-1.5 font-medium"
+                }
+              >
                 {plain(option)}
+                {recommended(ask, index) ? (
+                  <span className="bg-green/10 text-green rounded-full px-1.5 text-[11px] leading-4 font-semibold">
+                    Recommended
+                  </span>
+                ) : null}
               </span>
               {notes(ask, index) ? (
                 <span className="text-muted text-[13px]">
@@ -958,7 +972,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
   return (
     <span
       aria-hidden
-      className="text-faint flex h-5 w-3 shrink-0 items-center justify-center text-[13px] tabular-nums pointer-coarse:h-6"
+      className="border-stroke bg-composer text-muted flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md border px-1 text-[11px] tabular-nums pointer-coarse:h-6 pointer-coarse:min-w-6"
     >
       {mark}
     </span>
@@ -997,7 +1011,7 @@ function Words({
   );
   return (
     <form
-      className={`${row} has-[input:focus]:bg-row-hover hover:bg-row-hover transition-[background-color] duration-150 ease-out`}
+      className={`${row} has-[input:focus]:bg-selected hover:bg-selected transition-[background-color] duration-150 ease-out`}
       onSubmit={submit}
     >
       {number ? <Key chosen={false} number={number} /> : null}
