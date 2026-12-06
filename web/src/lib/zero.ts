@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { ActivityAnswer } from "./activity";
 import { noticed, staged } from "./answers";
 import { browserName } from "./browser-name";
+import { keepClose } from "./closes";
 import type { Followed, Left, Uses } from "./details";
 import { inTurn } from "./in-turn";
 import type { Loop } from "./loops";
@@ -14,7 +15,7 @@ import { extend, type Mark, type Outline } from "./outline";
 import type { PadList, PadSummary } from "./pads";
 import { type Accounts, accountsOf } from "./rail";
 import { JOINED, RemoteSocket, relayPaired } from "./remote";
-import { FORGOTTEN, relayLimit } from "./remote-link";
+import { closedWords, FORGOTTEN, relayLimit } from "./remote-link";
 import type { RewindPreview, Rewound } from "./rewind";
 import type {
   CustomModel,
@@ -381,6 +382,8 @@ interface State {
   // Archived tasks, once the archived page asks.
   archived?: Archived[];
   asks: Ask[];
+  // A link that was in dropped less than WAIT.blip ago: nothing said of it yet (linkWord, linkLost).
+  blip?: boolean;
   // `browsers` events counted: zerod's word that its browsers changed (one comes or goes, a task drives one, a tab is
   // taken over). A list of them reads itself again on each; unset, this zerod has sent none (lib/browsers.ts).
   browsersSeen?: number;
@@ -725,13 +728,26 @@ export const archivedWhileOpen = (s: {
 const LINK_FAILED =
   /^(?:Not connected to Zero|Zero closed the connection|Zero didn't answer)$/u;
 export const linkFailed = (why: string) => LINK_FAILED.test(why);
-// `answer`: a conversation's read (zerod answers it in a tenth of a second): past it, the link counts as stuck.
-export const WAIT = { link: 20_000, load: 15_000, answer: 15_000 };
+/** A conversation's read with no answer in WAIT.answer: it fails alone (its page offers Try again). */
+export const UNANSWERED = "Zero didn't answer";
+// `answer`: a conversation's read (zerod answers it in a tenth of a second): past it, that read fails, and the link is
+// asked whether it's there with a `hello` (`hello`: past it, the link counts as stuck). `away`: hidden this long, the
+// page asks it too on its return. `blip`: a drop of a link that was in says nothing this long (a restart is back in 1-4 s).
+export const WAIT = {
+  link: 20_000,
+  load: 15_000,
+  answer: 15_000,
+  hello: 5000,
+  away: 10_000,
+  blip: 3000,
+};
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (
-  s: Pick<State, "status" | "tries" | "limited" | "damaged">
+  s: Pick<State, "status" | "tries" | "limited" | "damaged" | "blip">
 ) =>
-  s.status !== "ready" && ((s.tries ?? 0) >= 4 || !!s.limited || !!s.damaged);
+  s.status !== "ready" &&
+  !s.blip &&
+  ((s.tries ?? 0) >= 4 || !!s.limited || !!s.damaged);
 /** What the lost line says in Can't reach's place: the relay's limit or zerod's damaged secrets, in their words. */
 export const lostWords = (s: Pick<State, "limited" | "damaged">) =>
   s.limited?.text ?? s.damaged ?? undefined;
@@ -745,8 +761,12 @@ export const lostTip = (s: Pick<State, "limited" | "damaged" | "closed">) =>
 export const lostLine = (s: Pick<State, "limited" | "damaged">) =>
   s.limited?.text ?? (s.damaged ? "Secrets unreadable" : undefined);
 const DAMAGED_RETRY = 30_000;
-/** The link not in yet, short: a reload's kept list (lib/shown.ts) draws while "connecting", so the page says so. */
-export const linkWord = (status: Status) => {
+/** The link not in yet, short: a reload's kept list (lib/shown.ts) draws while "connecting", so the page says so. Not
+ * in a drop's first moments (`blip`): a restart is back before it would be read. */
+export const linkWord = ({ status, blip }: Pick<State, "status" | "blip">) => {
+  if (blip) {
+    return null;
+  }
   if (status === "connecting") {
     return "Connecting…";
   }
@@ -1581,14 +1601,17 @@ class Zero {
     if (!this.woken && typeof window !== "undefined") {
       this.woken = true;
       // Kept as the page goes out of sight (a reload, Update, a phone locked): what the next load draws first.
-      const hide = () =>
-        document.visibilityState === "hidden" && this.keepWhatShows();
-      document.addEventListener("visibilitychange", hide);
+      let hidden = 0;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+          hidden = Date.now();
+          this.keepWhatShows();
+        } else {
+          this.woke(hidden > 0 && Date.now() - hidden > WAIT.away);
+        }
+      });
       window.addEventListener("pagehide", () => this.keepWhatShows());
-      const wake = () =>
-        document.visibilityState === "visible" && this.retryNow();
-      document.addEventListener("visibilitychange", wake);
-      window.addEventListener("online", wake);
+      window.addEventListener("online", () => this.woke(true));
     }
     if (this.socket) {
       return;
@@ -1643,7 +1666,8 @@ class Zero {
         : null;
     this.retries += 1;
     this.set({ status: "offline", tries: this.retries, limited });
-    let wait = backoff(this.retries - 1, this.relay ?? false);
+    let wait = this.atOnce ? 0 : backoff(this.retries - 1, this.relay ?? false);
+    this.atOnce = false;
     if (limited) {
       wait = limited.until - Date.now();
     } else if (this.truth.damaged) {
@@ -1695,7 +1719,13 @@ class Zero {
       : new WebSocket(socketUrl());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
-    socket.onclose = () => this.closed(socket);
+    // A close's code and words: zerod's over the relay come as its `closed` event; /ws's own, here.
+    socket.onclose = (event?: CloseEvent) => {
+      if (event?.code && this.socket === socket) {
+        keepClose(closedWords(event));
+      }
+      this.closed(socket);
+    };
     // Not in after this long (a relay that took the socket, a machine that stays silent): closed, so it's tried again
     // and said, never Connecting for good.
     // Over the relay the link itself goes (remote.ts drop): one that never came up would be the one every Retry got.
@@ -1791,6 +1821,7 @@ class Zero {
     this.retries = 0;
     this.readOnce = true;
     this.relinked();
+    this.calm();
     this.set({
       status: "ready",
       tries: 0,
@@ -1875,8 +1906,66 @@ class Zero {
     if (this.truth.status === "pairing" && !this.key) {
       return;
     }
+    // A link that was in: said only past its first moments, so a restart's drop shows nothing.
+    if (this.truth.status === "ready") {
+      this.calm();
+      this.set({ blip: true });
+      this.blipping = setTimeout(() => this.set({ blip: false }), WAIT.blip);
+    }
     this.tryLater();
   }
+  private blipping: ReturnType<typeof setTimeout> | null = null;
+  private calm() {
+    if (this.blipping) {
+      clearTimeout(this.blipping);
+      this.blipping = null;
+    }
+    if (this.truth.blip) {
+      this.set({ blip: false });
+    }
+  }
+
+  // Back in front after WAIT.away hidden, or online again (a phone unlocked, a laptop opened): a link gone is tried at
+  // once, and one that says it's in is asked whether it is (one that died meanwhile still says so).
+  private woke(stale: boolean) {
+    if (this.truth.status === "offline") {
+      this.retryNow();
+    } else if (stale && this.truth.status === "ready") {
+      this.check().catch(() => undefined);
+    }
+  }
+
+  // Whether the link answers: a `hello` with none in WAIT.hello gives it up, and the next is tried at once (no
+  // backoff). One check at a time. A hello refused (the link closing already) is an answer: its close tries again.
+  private checking: Promise<void> | null = null;
+  check() {
+    this.checking ??= this.hello().finally(() => {
+      this.checking = null;
+    });
+    return this.checking;
+  }
+  private async hello() {
+    const { socket } = this;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), WAIT.hello);
+      return timer;
+    });
+    const inTime = await Promise.race([
+      this.request("hello").then(
+        () => true,
+        () => true
+      ),
+      late,
+    ]);
+    clearTimeout(timer);
+    if (!inTime && this.socket === socket) {
+      keepClose(`Given up here: no answer to hello in ${WAIT.hello / 1000} s`);
+      this.atOnce = true;
+      this.unanswered();
+    }
+  }
+  private atOnce?: boolean;
 
   // A read that never came: the link given up (its close tries again), whatever kind it is.
   private unanswered() {
@@ -1901,6 +1990,8 @@ class Zero {
     if (this.truth.status !== "offline") {
       return;
     }
+    // Asked for (Retry, the page back in front): what comes of it is said at once.
+    this.calm();
     this.close();
     this.connect();
   }
@@ -2064,6 +2155,7 @@ class Zero {
       case "damaged":
         return this.set({ damaged: String(message.error) });
       case "closed":
+        keepClose(String(message.why));
         return this.set({ closed: String(message.why) });
       case "authed":
         this.proved = true;
@@ -2503,12 +2595,13 @@ class Zero {
     if (this.left(session) || !(await this.ready(session))) {
       return;
     }
-    // Never answered: the link is given up, so a new one reads it again, rather than skeletons for good.
+    // Never answered: this read fails (its page says so, with Try again), and the link is asked whether it's there;
+    // only a link that doesn't answer that either is given up, for every tab.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, fail) => {
       timer = setTimeout(() => {
-        this.unanswered();
-        fail(new Error("Zero didn't answer"));
+        this.check().catch(() => undefined);
+        fail(new Error(UNANSWERED));
       }, WAIT.answer);
       return timer;
     });

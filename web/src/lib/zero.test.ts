@@ -8,6 +8,7 @@ import {
   inInbox,
   linkFailed,
   linkLost,
+  linkWord,
   lostLine,
   lostTip,
   lostWords,
@@ -1562,26 +1563,111 @@ test("the lost line's tip says why the link last ended", () => {
   );
 });
 
-test("a conversation's read that is never answered gives the link up, so it is read again on the next one", async () => {
-  truth({ conversations: {} });
-  const was = { request: zero.request, answer: WAIT.answer };
-  made();
+// A late read fails alone; the link goes only if a `hello` sent then isn't answered either (WAIT.hello).
+async function lateRead(helloAnswered: boolean) {
+  truth({ conversations: {}, status: "ready" });
+  const was = { request: zero.request, wait: { ...WAIT } };
+  const sent = made();
   WAIT.answer = 5;
-  let dropped = false;
-  const store = zero as unknown as { unanswered: () => void };
+  WAIT.hello = 20;
+  let dropped = 0;
+  const store = zero as unknown as { unanswered: () => void; atOnce?: boolean };
   store.unanswered = () => {
-    dropped = true;
+    dropped += 1;
   };
   const close = zero.openTask("q-silent");
   try {
     await expect(zero.recent("q-silent")).rejects.toThrow("Zero didn't answer");
-    expect(dropped).toBe(true);
+    // The read failed; the link is only asked about.
+    expect(dropped).toBe(0);
+    expect(sent.map((s) => s.op)).toEqual(["recent", "hello"]);
+    if (helloAnswered) {
+      sent[1].resolve({});
+    }
+    await sleep(40);
+    return { dropped, atOnce: !!store.atOnce };
   } finally {
     close();
     Reflect.deleteProperty(store, "unanswered");
+    store.atOnce = false;
     zero.request = was.request;
-    WAIT.answer = was.answer;
+    Object.assign(WAIT, was.wait);
   }
+}
+
+test("a conversation's late read fails alone while the link answers a hello", async () => {
+  expect(await lateRead(true)).toEqual({ dropped: 0, atOnce: false });
+});
+
+test("a conversation's late read gives the link up when a hello isn't answered either, and the next try is at once", async () => {
+  expect(await lateRead(false)).toEqual({ dropped: 1, atOnce: true });
+});
+
+test("back after a while hidden, or online, a link that says it's in is asked with a hello; a short look away asks nothing", async () => {
+  const was = zero.request;
+  const sent = made();
+  const z = zero as unknown as {
+    woke: (stale: boolean) => void;
+    checking: Promise<void> | null;
+  };
+  try {
+    truth({ status: "ready" });
+    z.woke(false);
+    expect(sent).toEqual([]);
+    z.woke(true);
+    z.woke(true);
+    // One check at a time.
+    expect(sent.map((s) => s.op)).toEqual(["hello"]);
+    sent[0].resolve({});
+    await z.checking;
+    // Not while it connects: its own limits hold there.
+    truth({ status: "connecting" });
+    z.woke(true);
+    expect(sent.length).toBe(1);
+  } finally {
+    zero.request = was;
+    truth({ status: "ready" });
+  }
+});
+
+test("a drop of a link that was in says nothing for its first moments, then the usual line", async () => {
+  const was = { wait: WAIT.blip };
+  WAIT.blip = 20;
+  const z = zero as unknown as {
+    closed: (socket: unknown) => void;
+    socket: unknown;
+    retry: ReturnType<typeof setTimeout> | null;
+    retries: number;
+    key: unknown;
+  };
+  const socket = {};
+  truth({ status: "ready", tries: 0, limited: null, damaged: null });
+  z.socket = socket;
+  z.key = {};
+  try {
+    z.closed(socket);
+    if (z.retry) {
+      clearTimeout(z.retry);
+    }
+    expect(zero.state.status).toBe("offline");
+    expect(linkWord(zero.state)).toBeNull();
+    // Still nothing past a blip's few tries.
+    expect(linkLost({ ...zero.state, tries: 4 })).toBe(false);
+    await sleep(40);
+    expect(linkWord(zero.state)).toBe("Reconnecting…");
+    expect(linkLost({ ...zero.state, tries: 4 })).toBe(true);
+  } finally {
+    WAIT.blip = was.wait;
+    z.retries = 0;
+    z.key = undefined;
+    truth({ status: "ready", tries: 0, blip: false });
+  }
+});
+
+test("a first connect isn't a blip: Connecting… shows at once", () => {
+  expect(linkWord({ status: "connecting" })).toBe("Connecting…");
+  expect(linkWord({ status: "offline" })).toBe("Reconnecting…");
+  expect(linkWord({ status: "ready" })).toBeNull();
 });
 
 test("only the page's own link failures are read again; zerod's refusals are said", () => {

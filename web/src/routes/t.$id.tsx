@@ -73,6 +73,7 @@ import {
   queueOf,
   type Conversation as TaskConversation,
   teamOf,
+  UNANSWERED,
   useZero,
   zero,
 } from "../lib/zero";
@@ -351,21 +352,11 @@ function TaskPage() {
   // Open while this page shows it: zerod follows it, and leaves it once nothing here holds it (lib/zero.ts openTask).
   useEffect(() => zero.openTask(id), [id]);
   // Opened: its latest items fetched, once connected.
-  // A refusal counts for the task it was asked for, never for the one opened since.
-  const [gone, setGone] = useState<Kept<string>>(null);
-  const missing = forTask(gone, id);
-  useEffect(() => {
-    setGone(null);
-    if (status === "ready") {
-      // zerod's refusal is said; a link that dropped or a read never answered isn't: the link's return changes the
-      // status, which reads it again, never the composer gone for good.
-      zero
-        .recent(id)
-        .catch((e: Error) =>
-          linkFailed(e.message) ? undefined : setGone({ id, value: e.message })
-        );
-    }
-  }, [id, status]);
+  const { missing, setGone, unanswered, read } = useConversationRead(
+    id,
+    status,
+    !!conversation
+  );
   // Archived while open (from the Mac, or another tab): its conversation and its row leave the store, and so does
   // the page. Its conversation alone gone is a kept copy let go as another task was left: it's read again.
   const loaded = useRef<string | null>(null);
@@ -388,7 +379,7 @@ function TaskPage() {
     ) {
       setGone({ id, value: "it was archived." });
     }
-  }, [id, status, present, listed]);
+  }, [id, status, present, listed, setGone]);
 
   const own = tasks.find((t) => t.id === id);
   // Another Mac's task: that Mac's name before its own; away, nothing goes to it (zerod's words, federation.rs).
@@ -537,6 +528,7 @@ function TaskPage() {
                 </Quoting.Provider>
               )}
             </Skeleton>
+            <Unanswered onRetry={read} shown={unanswered} />
             {conversation?.issues?.length ? (
               <IssueStrip issues={conversation.issues} key={id} lead={id} />
             ) : null}
@@ -866,6 +858,68 @@ function crumbsFor(
       {space}
     </CrumbLink>,
   ];
+}
+
+// A task's latest items read once connected. A refusal counts for the task it was asked for, never for the one opened
+// since. `unanswered`: its read never answered while the link still does: the skeleton stays, with Try again over it.
+function useConversationRead(id: string, status: string, held: boolean) {
+  const [gone, setGone] = useState<Kept<string>>(null);
+  const [late, setLate] = useState<Kept<boolean>>(null);
+  const read = useCallback(() => {
+    setGone(null);
+    setLate(null);
+    // zerod's refusal is said; a link that dropped isn't: the link's return changes the status, which reads it again,
+    // never the composer gone for good.
+    zero.recent(id).catch((e: Error) => {
+      if (e.message === UNANSWERED) {
+        setLate({ id, value: true });
+      } else if (!linkFailed(e.message)) {
+        setGone({ id, value: e.message });
+      }
+    });
+  }, [id]);
+  useEffect(() => {
+    if (status === "ready") {
+      read();
+    } else {
+      setGone(null);
+      setLate(null);
+    }
+  }, [status, read]);
+  return {
+    missing: forTask(gone, id),
+    setGone,
+    unanswered: !!forTask(late, id) && !held,
+    read,
+  };
+}
+
+// Over the conversation's skeleton, out of the flow: its read went unanswered (the link still answers), and Try again.
+function Unanswered({
+  onRetry,
+  shown,
+}: {
+  onRetry: () => void;
+  shown: boolean;
+}) {
+  if (!shown) {
+    return null;
+  }
+  return (
+    <p
+      className="text-muted bg-page absolute inset-x-0 top-1/2 mx-auto flex h-8 w-fit max-w-[calc(100%-40px)] -translate-y-1/2 items-center gap-2 rounded-full px-4 text-sm"
+      role="alert"
+    >
+      <span className="truncate">Zero didn't answer in time.</span>
+      <button
+        className="text-ink relative shrink-0 font-medium before:absolute before:-inset-2"
+        onClick={onRetry}
+        type="button"
+      >
+        Try again
+      </button>
+    </p>
+  );
 }
 
 // In the conversation's place: its machine offline, or why Zero can't open it.

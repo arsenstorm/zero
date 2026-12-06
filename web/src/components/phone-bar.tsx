@@ -41,7 +41,7 @@ export function PhoneBar({
   const lostWhole = useZero(lostTip);
   // Its short line keeps its width: the workspace's name gives way, not the word.
   const damaged = useZero((s) => !!s.damaged);
-  const word = useZero((s) => linkWord(s.status));
+  const word = useZero(linkWord);
   // Its tip: the whole of it, the lead's name first; none while it loads.
   let whole: string | undefined;
   if (title !== null) {

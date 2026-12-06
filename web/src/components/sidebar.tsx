@@ -906,7 +906,7 @@ function retry() {
 const placeHeading = (props: ComponentProps<"h3">) => <h3 {...props} />;
 
 export function LinkLine() {
-  const status = useZero((s) => s.status);
+  const word = useZero(linkWord);
   const lost = useZero(linkLost);
   const join = useZero(joinAgain);
   // The relay's daily limit: its own words in Can't reach's place, cut to the line, whole on hover.
@@ -915,7 +915,6 @@ export function LinkLine() {
   // Its short line keeps its width: the workspace's name gives way, not the word.
   const damaged = useZero((s) => !!s.damaged);
   if (!lost) {
-    const word = linkWord(status);
     return word ? (
       <span
         className="text-muted icons:hidden ml-auto shrink-0 text-[13px] whitespace-nowrap"
