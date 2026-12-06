@@ -767,3 +767,30 @@ html:active-view-transition-type(pop)::view-transition-old(root) {
 html:active-view-transition-type(pop)::view-transition-new(root) {
   animation-name: stack-back;
 }
+
+/* In the iPhone app on a phone, iOS's text sizes: 17 px body (the conversation, rows' titles, fields, menus), 15 px for
+   secondary lines, 13 px for captions; the phone layout's own sizes mapped onto them, a touch screen's last as they
+   are on a phone. Desktop and browsers keep theirs. */
+@media (width < 48rem) {
+  html[data-app]
+    :is(.text-\[13\.5px\], .text-\[14\.5px\], .text-\[15px\], .text-base) {
+    font-size: 17px;
+  }
+  html[data-app] :is(.text-sm, .text-\[13px\], .text-\[14px\]) {
+    font-size: 15px;
+  }
+  html[data-app] :is(.text-xs, .text-\[12px\], .text-\[12\.5px\]) {
+    font-size: 13px;
+  }
+  html[data-app] :is(.text-\[11px\], .text-\[11\.5px\]) {
+    font-size: 12px;
+  }
+  html[data-app]
+    :is(.pointer-coarse\:text-\[13px\], .pointer-coarse\:text-\[14px\]) {
+    font-size: 15px;
+  }
+  html[data-app]
+    :is(.pointer-coarse\:text-base, .pointer-coarse\:text-\[15px\]) {
+    font-size: 17px;
+  }
+}

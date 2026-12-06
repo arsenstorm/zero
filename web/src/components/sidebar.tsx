@@ -353,7 +353,7 @@ export function Sidebar() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={`Workspace: ${shown}`}
-                className="hover:bg-hover data-popup-open:bg-hover app:text-[30px] app:font-bold app:tracking-tight -ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150"
+                className="hover:bg-hover data-popup-open:bg-hover app:text-[30px]! app:font-bold app:tracking-tight -ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150"
               >
                 {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
                 <span className="relative shrink-0">
