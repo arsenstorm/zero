@@ -68,6 +68,8 @@ impl Session {
             return false;
         }
         end_under(kept.pid);
+        // ponytail: on Windows this is taskkill's walk, as the job zerod put it in isn't known by pid after a restart;
+        // reopening it by name (sys::end_job, the task's id) when Windows hands agents over (plan 1.7, later).
         kill(-kept.pid, SIGKILL);
         // Gone before anything resumes the task: a moment, as the signal is the kernel's to deliver.
         for _ in 0..200 {

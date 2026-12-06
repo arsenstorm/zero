@@ -95,7 +95,7 @@ impl Runs {
         // The command's own exit code, as sh gives its last command's: `-Command` alone folds a failure to 1.
         let run = format!("{command}\nif (-not $?) {{ if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}; exit 1 }}; exit 0");
         let encoded: Vec<u8> = run.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let waiter = "& $env:ZERO_SHELL -NoLogo -NoProfile -NonInteractive -EncodedCommand $env:ZERO_RUN; \
+        let waiter = "& $env:ZERO_SHELL -NoLogo -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $env:ZERO_RUN; \
             $code = if ($null -eq $LASTEXITCODE) { 1 } else { $LASTEXITCODE }; \
             [IO.File]::WriteAllText($env:ZERO_EXIT + '.part', [string]$code); \
             Move-Item -Force -LiteralPath ($env:ZERO_EXIT + '.part') -Destination $env:ZERO_EXIT";
@@ -205,15 +205,16 @@ impl Runs {
 
     /// Let go of, once its outcome is kept on its ask: its files gone.
     pub async fn release(&self, handle: &str) {
+        // Its job let go of (read before its pid file goes): ended, so nothing in it needs ending.
+        #[cfg(windows)]
+        if let Some(pid) = handle.strip_prefix("file:").and_then(|id| self.pid(id)) {
+            crate::sys::forget_job(pid);
+        }
         if let Some((out, exit)) = self.files(handle) {
             let _ = std::fs::remove_file(&out);
             let _ = std::fs::remove_file(&exit);
             let _ = std::fs::remove_file(out.with_extension("pid"));
             let _ = std::fs::remove_file(out.with_extension("pgid"));
-        }
-        #[cfg(windows)]
-        if let Some(pid) = handle.strip_prefix("file:").and_then(|id| self.pid(id)) {
-            crate::sys::forget_job(pid);
         }
     }
 

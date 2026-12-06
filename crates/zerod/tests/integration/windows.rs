@@ -71,7 +71,8 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 #[cfg(windows)]
 async fn an_orphan_in_a_task(task: &str) -> (zerod::session::Transport, i32, Vec<u32>) {
     let comspec = std::env::var("ComSpec").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into());
-    let argv = [comspec.as_str(), "/c", "start /b ping -n 120 127.0.0.1"].map(String::from);
+    let ping = std::path::Path::new(&std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\ping.exe");
+    let argv = [comspec, "/c".into(), format!("start /b {} -n 120 127.0.0.1", ping.display())];
     let agent = zerod::process::spawn(&argv, &std::env::temp_dir(), task, None).expect("the agent starts");
     let lead = agent.pid().expect("the agent has a pid");
     until("the agent's shell ending", || !zerod::sys::alive(lead as u32)).await;
@@ -123,14 +124,16 @@ async fn a_runs_output_and_exit_code_come_back() {
     assert_eq!(ended(&runs, &failed).await.0.trim(), "7", "a native command's own exit code");
     let exited = runs.start("exited", "exit 3", None).await.unwrap();
     assert_eq!(ended(&runs, &exited).await.0.trim(), "3", "the command's own exit");
+    let errored = runs.start("errored", "Write-Error boom", None).await.unwrap();
+    let (code, out) = ended(&runs, &errored).await;
+    assert_eq!(code.trim(), "1", "a failed cmdlet; out: {out}");
+    assert!(out.contains("boom") && !out.contains("CLIXML"), "an error as text: {out}");
 }
 
-/// Stop ends a run and what it started: its job, whatever left its parent. Found by its name, as a zerod started
-/// since finds it: the run holds the job (and so its name) while it runs, not zerod alone.
+/// A run whose command started a child: the run's handle, its folder, and the child's pid.
 #[cfg(windows)]
-#[tokio::test]
-async fn stop_ends_a_run_that_started_a_child() {
-    let dir = std::env::temp_dir().join(format!("zerod-runs-stop-{}", std::process::id()));
+async fn a_run_with_a_child(name: &str) -> (zerod::runs::Runs, String, std::path::PathBuf, u32) {
+    let dir = std::env::temp_dir().join(format!("zerod-runs-{name}-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let child = dir.join("child.pid");
     let command = format!(
@@ -138,13 +141,32 @@ async fn stop_ends_a_run_that_started_a_child() {
         child.display()
     );
     let runs = zerod::runs::Runs::new(dir.clone());
-    let handle = runs.start("stopped", &command, None).await.unwrap();
-    let waiter: u32 = std::fs::read_to_string(dir.join("stopped.pid")).unwrap().trim().parse().unwrap();
-    zerod::sys::forget_job(waiter);
+    let handle = runs.start(name, &command, None).await.unwrap();
     until("the run's child starting", || std::fs::read_to_string(&child).is_ok_and(|pid| !pid.trim().is_empty())).await;
-    let pid: u32 = std::fs::read_to_string(&child).unwrap().trim().parse().unwrap();
+    let pid = std::fs::read_to_string(&child).unwrap().trim().parse().unwrap();
     assert!(runs.alive(&handle).await, "the run is running");
+    (runs, handle, dir, pid)
+}
+
+/// Stop ends a run and what it started: its job, whatever left its parent.
+#[cfg(windows)]
+#[tokio::test]
+async fn stop_ends_a_run_that_started_a_child() {
+    let (runs, handle, _, pid) = a_run_with_a_child("stopped").await;
     runs.stop(&handle).await;
+    until("the run's child ending", || !zerod::sys::alive(pid)).await;
+    assert!(!runs.alive(&handle).await, "the run ended");
+}
+
+/// A run's job is found by its name once zerod has let go of it, as a zerod started since finds it: the run holds the
+/// job, and so its name, while it runs.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_runs_job_is_found_by_name_after_zerod_lets_go() {
+    let (runs, handle, dir, pid) = a_run_with_a_child("named").await;
+    let waiter: u32 = std::fs::read_to_string(dir.join("named.pid")).unwrap().trim().parse().unwrap();
+    zerod::sys::forget_job(waiter);
+    assert!(zerod::sys::end_job(&zerod::sys::job_name(&dir, "run-named")), "the job is opened by its name and ended");
     until("the run's child ending", || !zerod::sys::alive(pid)).await;
     assert!(!runs.alive(&handle).await, "the run ended");
 }
