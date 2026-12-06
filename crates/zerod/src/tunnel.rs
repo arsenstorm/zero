@@ -252,6 +252,8 @@ pub struct Tunnel {
     pub(crate) federation: crate::federation::Federation,
     /// Browsers asking to join (join.rs): the one open, and when each was asked.
     pub(crate) joins: Mutex<crate::join::Asks>,
+    /// The last device links ended or refused, as zerod's log said them (link_ended).
+    ended: Mutex<std::collections::VecDeque<String>>,
 }
 
 impl Tunnel {
@@ -274,6 +276,7 @@ impl Tunnel {
             states: Default::default(),
             federation: Default::default(),
             joins: Mutex::default(),
+            ended: Mutex::default(),
         }
     }
 
@@ -297,6 +300,24 @@ impl Tunnel {
         if let Some(line) = link_change(&was, status) {
             eprintln!("zerod: {line}")
         }
+    }
+
+    /// A device link ended or refused, one line in zerod's log: its name, its key's first 6 characters (enough to
+    /// match devices-seen.json), how it went and `what` happened. Never the key, nor a value it carried.
+    pub(crate) fn link_ended(&self, name: &str, key: &str, via: &str, what: &str) {
+        let way = if via == "relay" { "through the relay" } else { "direct" };
+        let line = format!("a link with {name:?} ({}…) {way} {what}", key.chars().take(6).collect::<String>());
+        eprintln!("zerod: {line}");
+        let mut ended = self.ended.lock().unwrap();
+        if ended.len() >= 20 {
+            ended.pop_front();
+        }
+        ended.push_back(line);
+    }
+
+    /// The last 20 lines link_ended said.
+    pub fn ended_links(&self) -> Vec<String> {
+        self.ended.lock().unwrap().iter().cloned().collect()
     }
 
     /// The relay link's state for the user's own reading (`relayStatus`): none of the keys, this Mac's id on the
@@ -932,10 +953,15 @@ struct Writer {
 impl Reader {
     /// The next whole line; none once the link has closed, or a frame doesn't open. Safe to drop while waiting.
     async fn line(&mut self) -> Option<Vec<u8>> {
+        self.next().await.ok()
+    }
+
+    /// The next whole line, or why there's none.
+    async fn next(&mut self) -> Result<Vec<u8>, String> {
         loop {
-            let frame = self.frames.recv().await?;
-            if let Some(line) = self.joiner.add(&frame, &mut self.opening).ok()? {
-                return Some(line);
+            let frame = self.frames.recv().await.ok_or("its frames ended (the device or the relay closed it)")?;
+            if let Some(line) = self.joiner.add(&frame, &mut self.opening).map_err(|e| format!("a frame didn't open: {e}"))? {
+                return Ok(line);
             }
         }
     }
@@ -944,13 +970,19 @@ impl Reader {
 impl Writer {
     /// A line sealed and sent; false once the link is gone, or hasn't taken a frame for STUCK.
     async fn say(&mut self, line: &[u8]) -> bool {
-        let Ok(frames) = pieces(line, &mut self.sealing) else { return false };
+        self.send(line).await.is_ok()
+    }
+
+    /// A line sealed and sent, or why not.
+    async fn send(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        let frames = pieces(line, &mut self.sealing).map_err(|_| "a line didn't seal")?;
         for frame in frames {
-            if self.send.send_timeout(frame, STUCK).await.is_err() {
-                return false;
-            }
+            self.send.send_timeout(frame, STUCK).await.map_err(|e| match e {
+                mpsc::error::SendTimeoutError::Timeout(_) => "the device took nothing for 30 s",
+                mpsc::error::SendTimeoutError::Closed(_) => "its frames ended (the device or the relay closed it)",
+            })?;
         }
-        true
+        Ok(())
     }
 }
 
@@ -1082,7 +1114,19 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
     // The standalone serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
     let allowed = |kind: Kind| !crate::own::isolated() || kind != Kind::Phone;
+    // A link refused after its handshake: one line in zerod's log, by the name kept for it or the one it said.
+    let refused = |why: &str| {
+        let kept = devices.list().into_iter().find(|d| d.key == device).map(|d| d.name);
+        tunnel.link_ended(kept.as_deref().unwrap_or(&hello.name), &device, via(direct), &format!("refused: {why}"))
+    };
     let Some((level, meant)) = offer else {
+        let kept = devices.list().into_iter().find(|d| d.key == device);
+        match (&known, &kept) {
+            (Some(known), _) if !allowed(known.kind) => refused("a phone, which this build doesn't serve"),
+            (None, Some(_)) => refused("its level is Never"),
+            (None, None) => refused("a key this machine doesn't know, and no pair code taken"),
+            _ => {}
+        }
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
             crate::join::seen(&zerod, &device);
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
@@ -1107,7 +1151,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let says_browser = (hello.kind == Some(Kind::Browser)) != (kind == Kind::Browser);
     let says_extension = (hello.kind == Some(Kind::Extension)) != (kind == Kind::Extension);
     if says_mac || says_browser || says_extension || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
-        return;
+        return refused("its hello's kind isn't its pair code's, or this build doesn't serve it");
     }
     // A browser's name is its page's (its browser and system), an extension's what the user named it: plain text.
     let name = match kind {
@@ -1141,7 +1185,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         return;
     }
     let Ok(saved) = zerod.integrations.save_device(saving) else {
-        return;
+        return refused("it couldn't be saved");
     };
     let _ = zerod.notices.send("devices");
     // A device added by a pair link: said by its name, apart from the note of who made the link.
@@ -1163,17 +1207,21 @@ fn via(direct: bool) -> &'static str {
 /// only the app answers (DeviceOps) taken out on the way.
 async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String, kind: Kind, via: &'static str) {
     let _live = crate::device_state::up(&zerod, &key, via);
+    let (started, mut heard) = (tokio::time::Instant::now(), 0usize);
+    let said = std::sync::Arc::new(AtomicUsize::new(0));
+    let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_default();
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let connection = tokio::spawn(crate::server::serve_device(zerod.clone(), theirs, key.clone()));
     let (read, mut write) = tokio::io::split(ours);
     let (lines, mut to_device) = mpsc::channel::<Vec<u8>>(QUEUE);
     zerod.integrations.tunnel.told.lock().unwrap().push(lines.clone());
+    let saying = said.clone();
     let mut sealing = tokio::spawn(async move {
         while let Some(line) = to_device.recv().await {
-            if !writer.say(&line).await {
-                break;
-            }
+            writer.send(&line).await?;
+            saying.fetch_add(1, Ordering::Relaxed);
         }
+        Err::<(), _>("zerod let it go")
     });
     let from_zerod = lines.clone();
     let mut answers = tokio::spawn(async move {
@@ -1184,12 +1232,18 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
             }
         }
     });
-    loop {
+    // Why the link ended, for zerod's log: zerod's connection for it ending is its session's end.
+    let session = || match zerod.integrations.devices.level(&key) {
+        None => "the device was removed".to_string(),
+        Some(_) => "zerod's connection for it ended".to_string(),
+    };
+    let why = loop {
         let line = tokio::select! {
-            line = reader.line() => match line { Some(line) => line, None => break },
-            _ = &mut answers => break,
-            _ = &mut sealing => break,
+            line = reader.next() => match line { Ok(line) => line, Err(why) => break why },
+            _ = &mut answers => break session(),
+            sealed = &mut sealing => break sealed.ok().and_then(Result::err).unwrap_or("its writer stopped").to_string(),
         };
+        heard += 1;
         if kind == Kind::Phone {
             zerod.integrations.tunnel.heard.store(crate::now_ms(), Ordering::SeqCst)
         }
@@ -1198,7 +1252,7 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
             Screened::Zerod => {}
             Screened::Refused(answer) => {
                 if lines.send(answer.to_string().into_bytes()).await.is_err() {
-                    break;
+                    break session();
                 }
                 continue;
             }
@@ -1220,18 +1274,17 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
         }
         let mut line = line;
         line.push(b'\n');
-        let written = tokio::select! {
-            written = write.write_all(&line) => written.is_ok(),
-            _ = &mut answers => false,
-            _ = &mut sealing => false,
-        };
-        if !written {
-            break;
+        tokio::select! {
+            written = write.write_all(&line) => if written.is_err() { break session() },
+            _ = &mut answers => break session(),
+            sealed = &mut sealing => break sealed.ok().and_then(Result::err).unwrap_or("its writer stopped").to_string(),
         }
-    }
-    for task in [connection, sealing, answers] {
-        task.abort()
-    }
+    };
+    connection.abort();
+    sealing.abort();
+    answers.abort();
+    let what = format!("ended after {:.1?}, heard {heard}, said {}: {why}", started.elapsed(), said.load(Ordering::Relaxed));
+    zerod.integrations.tunnel.link_ended(&name, &key, via, &what);
     zerod.integrations.tunnel.told.lock().unwrap().retain(|told| !told.same_channel(&lines));
 }
 

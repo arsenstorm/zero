@@ -22,7 +22,11 @@ use zerod::websocket::{Message, over, read_frame, server_frame};
 
 /// A zerod on its own home, not yet serving its socket. Its tasks' agents hear what they're sent and say nothing.
 pub(crate) fn zerod_in(home: &Path) -> zerod::server::Zerod {
-    let runtime = crate::endings::listening(Arc::new(Mutex::new(String::new())));
+    zerod_with(home, crate::endings::listening(Arc::new(Mutex::new(String::new()))))
+}
+
+/// A zerod on its own home whose tasks run `runtime`.
+fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod::server::Zerod {
     let commands = || Arc::new(zerod::integrations::Commands::default());
     let integrations = zerod::integrations::Integrations::open(home, commands());
     zerod::server::Zerod {
@@ -44,8 +48,11 @@ pub(crate) fn zerod_in(home: &Path) -> zerod::server::Zerod {
 
 /// A zerod on its own home, the app's ops allowed, and its socket.
 pub(crate) async fn zerod_at(home: &Path) -> (PathBuf, zerod::server::Zerod) {
+    served(home, zerod_in(home)).await
+}
+
+async fn served(home: &Path, zerod: zerod::server::Zerod) -> (PathBuf, zerod::server::Zerod) {
     let socket = home.join("zerod.sock");
-    let zerod = zerod_in(home);
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
     for _ in 0..200 {
         if UnixStream::connect(&socket).await.is_ok() {
@@ -87,7 +94,11 @@ pub(crate) async fn until(socket: &Path, check: impl Fn(&Value) -> bool) -> Valu
 
 /// A zerod with the tunnel the app hands over (its key, token and relay id), on `relay`, connected to it.
 pub(crate) async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
-    let (socket, zerod) = zerod_at(home).await;
+    host_with(home, zerod_in(home), relay, mac).await
+}
+
+async fn host_with(home: &Path, zerod: zerod::server::Zerod, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
+    let (socket, zerod) = served(home, zerod).await;
     let key = Key::random();
     let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});
     assert_eq!(call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.unwrap()["adopted"], true);
@@ -1071,4 +1082,107 @@ async fn the_relay_links_state_is_read_without_its_keys_and_each_change_is_logge
     assert_eq!(line("connecting", "connected").as_deref(), Some("the relay link: connected (was connecting)"));
     assert_eq!(line("connected", "connected"), None, "said once, when it changes");
     assert!(line("connected", "failed: timed out").unwrap().contains("failed: timed out"));
+}
+
+/// A browser saved as paired, under `name`, at `level`.
+fn browser_at(zerod: &zerod::server::Zerod, name: &str, level: zerod::devices::Level) -> Key {
+    let key = Key::random();
+    let device = zerod::devices::Device {
+        key: base64(&key.public()),
+        name: name.into(),
+        kind: zerod::devices::Kind::Browser,
+        level,
+        added_at: 0,
+        relay: None,
+        mac: None,
+        push: None,
+        addresses: vec![],
+        trusted: false,
+        theirs: None,
+        by_key: false,
+        read_key: false,
+    };
+    zerod.integrations.save_device(device).unwrap();
+    key
+}
+
+/// zerod's log lines of links ended, once one holds `what`, for up to five seconds.
+async fn ended_with(zerod: &zerod::server::Zerod, what: &str) -> String {
+    for _ in 0..250 {
+        if let Some(line) = zerod.integrations.tunnel.ended_links().into_iter().find(|l| l.contains(what)) {
+            return line;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("no line with {what}: {:?}", zerod.integrations.tunnel.ended_links())
+}
+
+/// Each device link zerod served, or refused after its handshake, is one line in zerod's log when it ends: the
+/// device's name (escaped), its key's first 6 characters, the way, how long it lived, what it heard and said, and why.
+/// Never the whole key.
+#[tokio::test]
+async fn each_device_link_ending_is_one_line_with_why_and_no_key() {
+    let (dir, relay) = (temp_dir("tunnel-ended"), relay().await);
+    let (_socket, zerod, mac) = host(&dir, &relay, "m-ended").await;
+    let key = browser_at(&zerod, "M1\nChrome", zerod::devices::Level::Work);
+    let full = base64(&key.public());
+    let mut browser = phone(&relay, "m-ended", mac.public(), &key, json!({"name": "M1", "kind": "browser"})).await.unwrap();
+    browser.call(json!({"op": "list"})).await.unwrap();
+    drop(browser);
+    let line = ended_with(&zerod, &full[..6]).await;
+    assert!(line.contains(r#""M1\nChrome""#), "the name escaped: {line}");
+    assert!(line.contains("through the relay") && line.contains("heard 1"), "{line}");
+    assert!(line.contains("its frames ended"), "the device or the relay closed it: {line}");
+    assert!(!line.contains(&full), "never the whole key: {line}");
+
+    let stranger = Key::random();
+    let full = base64(&stranger.public());
+    let _refused = phone(&relay, "m-ended", mac.public(), &stranger, json!({"name": "Stranger", "kind": "browser"})).await;
+    let line = ended_with(&zerod, &full[..6]).await;
+    assert!(line.contains(r#""Stranger""#) && line.contains("refused: a key this machine doesn't know"), "which refusal: {line}");
+    assert!(!line.contains(&full), "{line}");
+}
+
+/// Busy tasks streaming their replies to a browser through the relay: a `window` asked meanwhile is answered in good
+/// time, not after the stream's events queued ahead of it on the link.
+#[tokio::test]
+async fn an_answer_isnt_stuck_behind_a_busy_tasks_stream() {
+    let (dir, relay) = (temp_dir("tunnel-busy"), relay().await);
+    let runtime = zerod::fake_agent::runtime(dir.join("cli.sock"), Duration::from_millis(1));
+    let (socket, zerod, mac) = host_with(&dir, zerod_with(&dir, runtime), &relay, "m-busy").await;
+    let key = browser_at(&zerod, "Busy", zerod::devices::Level::Owner);
+    let mut browser = phone(&relay, "m-busy", mac.public(), &key, json!({"name": "Busy", "kind": "browser"})).await.unwrap();
+    browser.quiet = Duration::from_secs(30);
+    browser.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
+    // Three tasks, each a reply of 20000 short words a millisecond apart, open on this link and on a counter's.
+    let long = vec!["w"; 20000].join(" ");
+    let mut sessions = vec![];
+    for _ in 0..3 {
+        let started = call(&socket, json!({"op": "start", "provider": "claude", "prompt": long, "workspace": "zero"})).await.unwrap();
+        let session = started["session"].as_str().expect("a session").to_string();
+        browser.call(json!({"op": "recent", "session": session})).await.unwrap();
+        sessions.push(session);
+    }
+    browser.kept.clear();
+    // The browser asks once 700 events have gone out to a subscriber on zerod's socket: as many queue for it.
+    let counter = UnixStream::connect(&socket).await.unwrap();
+    let (read, mut write) = counter.into_split();
+    let mut asks = json!({"id": 0, "op": "subscribe", "lazy": true}).to_string() + "\n";
+    for session in &sessions {
+        asks += &(json!({"id": 1, "op": "recent", "session": session}).to_string() + "\n");
+    }
+    write.write_all(asks.as_bytes()).await.unwrap();
+    let mut lines = BufReader::new(read).lines();
+    let mut events = 0;
+    while events < 700 {
+        let line = tokio::time::timeout(Duration::from_secs(10), lines.next_line()).await.expect("the stream goes on").unwrap().unwrap();
+        events += usize::from(line.contains(r#""event""#));
+    }
+    let asked = tokio::time::Instant::now();
+    let window = browser.call(json!({"op": "window", "session": sessions[0]})).await.unwrap();
+    let took = asked.elapsed();
+    eprintln!("window: {} bytes in {took:?}, {} events read on the way", window.to_string().len(), browser.kept.len());
+    // Past the 500 frames a paced link once let through at once (60 a second after): 20 s behind such a stream.
+    assert!(browser.kept.len() > 500, "the stream ahead of the answer: {} events", browser.kept.len());
+    assert!(took < Duration::from_secs(1), "{took:?}");
 }
