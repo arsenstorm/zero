@@ -217,10 +217,21 @@ body {
   }
 }
 
+/* No double-tap zoom on a control, so its tap is a click at once. */
 button,
 a,
 input,
-textarea {
+textarea,
+select,
+summary,
+label,
+[role="button"],
+[role="menuitem"],
+[role="option"],
+[role="tab"],
+[role="switch"],
+[role="checkbox"],
+[role="radio"] {
   touch-action: manipulation;
 }
 
