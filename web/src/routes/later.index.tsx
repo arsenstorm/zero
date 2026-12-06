@@ -11,8 +11,14 @@ import { EmptyState } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
-import { field, ghost, iconButton } from "../components/ui/look";
-import { Skeleton } from "../components/ui/skeleton";
+import {
+  button,
+  field,
+  ghost,
+  iconButton,
+  primary,
+} from "../components/ui/look";
+import { grows, Skeleton } from "../components/ui/skeleton";
 import { searchField } from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
@@ -50,6 +56,7 @@ function LaterPage() {
     (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
     []
   );
+  const clear = useCallback(() => setSearch(""), []);
   const key = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
     []
@@ -63,17 +70,27 @@ function LaterPage() {
   let listing: ReactNode = null;
   if (error) {
     listing = (
-      <p className="text-red text-sm" role="alert">
-        Zero couldn't list them: {error}
-      </p>
+      <EmptyState
+        detail={error}
+        icon="triangle-warning"
+        role="alert"
+        title="Zero couldn't list Later"
+      />
     );
   } else if (items || kept) {
     listing = (
-      <Skeleton data={items} label="Loading Later" sample={bones}>
+      <Skeleton
+        className={grows}
+        data={items}
+        label="Loading Later"
+        sample={bones}
+      >
         {(list) => (
           <Listed
             items={list}
+            onClear={clear}
             onUnfold={unfold}
+            onWrite={write}
             unfolded={unfolded}
             words={words}
           />
@@ -85,7 +102,7 @@ function LaterPage() {
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+        <div className="mx-auto flex min-h-full max-w-[832px] flex-col gap-4 px-3 pt-4 pb-10 md:px-9 md:pt-10">
           <div className="flex items-center justify-between max-md:hidden">
             <h1 className="text-[28px] leading-tight font-semibold">Later</h1>
             <button className={ghost} onClick={write} type="button">
@@ -157,11 +174,15 @@ function Listed({
   words,
   unfolded,
   onUnfold,
+  onWrite,
+  onClear,
 }: {
   items: LaterItem[];
   words: string;
   unfolded: boolean;
   onUnfold: () => void;
+  onWrite: () => void;
+  onClear: () => void;
 }) {
   const found = items.filter(
     (i) => !words || `${i.note}\n${i.task ?? ""}`.toLowerCase().includes(words)
@@ -172,15 +193,26 @@ function Listed({
     return (
       <EmptyState
         detail="Tasks you save for later wait here, paused, with the notes agents save for you."
+        ghost="rows"
         title="No notes yet"
-      />
+      >
+        <button className={primary} onClick={onWrite} type="button">
+          New note
+        </button>
+      </EmptyState>
     );
   }
   if (!found.length) {
     return (
-      <p className="text-faint pt-6 text-center text-sm">
-        Nothing in Later matches
-      </p>
+      <EmptyState
+        detail="No note or task in Later has these words."
+        icon="magnifier"
+        title="Nothing in Later matches"
+      >
+        <button className={button} onClick={onClear} type="button">
+          Clear search
+        </button>
+      </EmptyState>
     );
   }
   // Its own gap: inside Skullet's wrapper the page's doesn't reach these.

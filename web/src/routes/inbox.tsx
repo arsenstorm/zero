@@ -340,7 +340,7 @@ function Nothing({
   if (!read) {
     return <Loading />;
   }
-  return <EmptyState className="mt-6 md:-mx-4" detail={detail} title={title} />;
+  return <EmptyState detail={detail} icon="inbox" title={title} />;
 }
 
 function Loading() {

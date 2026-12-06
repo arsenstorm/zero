@@ -38,7 +38,7 @@ function Board() {
     <div className="relative flex h-full flex-col">
       <PhoneBar title="All tasks" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[1040px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+        <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
           <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">
             All tasks
           </h1>
@@ -53,13 +53,14 @@ function Board() {
               )}
             </Skeleton>
           )}
-          {/* No tasks at all: the table's shape, empty, where it would be. */}
+          {/* No tasks at all: in the rest of the page, under the table's ghost. */}
           {empty ? (
             <EmptyState
               detail="Each task is an agent at work on one thing you asked."
+              ghost="rows"
               title="No tasks yet"
             >
-              <Link className={`${primary} flex items-center`} to="/new">
+              <Link className={primary} to="/new">
                 New task
               </Link>
             </EmptyState>

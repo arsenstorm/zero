@@ -9,10 +9,11 @@ import {
 import { foundIn, workerCount } from "../lib/board";
 import { stamp } from "../lib/words";
 import { type Archived, useZero, zero } from "../lib/zero";
+import { EmptyState } from "./empty-state";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { primary } from "./ui/look";
-import { Skeleton } from "./ui/skeleton";
+import { button, primary } from "./ui/look";
+import { grows, Skeleton } from "./ui/skeleton";
 
 // The tasks archived, newest first, as the Mac's Archived tasks: each with when it went, its workers and workspace, and
 // Unarchive, which brings it back with the workers that went with it. A worker archived on its own is folded under its
@@ -53,6 +54,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
     (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
     []
   );
+  const clear = useCallback(() => setSearch(""), []);
 
   return (
     <>
@@ -68,22 +70,29 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
         value={search}
       />
       <div
-        className={
-          fills ? "-mx-1 min-h-0 flex-1 overflow-y-auto px-1" : undefined
-        }
+        className={`flex flex-1 flex-col ${fills ? "-mx-1 min-h-0 overflow-y-auto px-1" : ""}`}
       >
         {error ? (
-          <p className="text-red text-sm" role="alert">
-            Zero couldn't list them: {error}
-          </p>
+          <EmptyState
+            detail={error}
+            icon="triangle-warning"
+            role="alert"
+            title="Zero couldn't list the archived tasks"
+          />
         ) : (
           <Skeleton
+            className={grows}
             data={archived}
             label="Loading archived tasks"
             sample={sample}
           >
             {(list) => (
-              <List archived={list} ops={ops} search={search.trim()} />
+              <List
+                archived={list}
+                clear={clear}
+                ops={ops}
+                search={search.trim()}
+              />
             )}
           </Skeleton>
         )}
@@ -136,19 +145,33 @@ function List({
   archived,
   search,
   ops,
+  clear,
 }: {
   archived: Archived[];
   search: string;
   ops: Ops;
+  clear: () => void;
 }) {
   const shown = foundIn(archived, search);
   const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
   if (!shown.length) {
-    return (
-      <p className="text-faint pt-6 text-center text-sm">
-        {archived.length ? "No archived task matches" : "Nothing archived"}
-      </p>
+    return archived.length ? (
+      <EmptyState
+        detail="No archived task's name has these words."
+        icon="magnifier"
+        title="No archived task matches"
+      >
+        <button className={button} onClick={clear} type="button">
+          Clear search
+        </button>
+      </EmptyState>
+    ) : (
+      <EmptyState
+        detail="Tasks you archive wait here, with their workers, until you unarchive them."
+        ghost="rows"
+        title="No archived tasks"
+      />
     );
   }
   return (
