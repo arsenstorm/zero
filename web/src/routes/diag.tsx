@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { primary } from "../components/ui/look";
 import { BUILD } from "../lib/account";
+import { closes } from "../lib/closes";
 import {
   afterReload,
   host,
@@ -42,6 +43,13 @@ function Diag() {
     }
   });
   const [prf, setPrf] = useState<Line[] | "asking" | null>(null);
+  const [shut] = useState<Line[]>(() =>
+    closes().map((c) => ({
+      name: new Date(c.at).toLocaleString(),
+      ok: null,
+      said: c.why,
+    }))
+  );
   const started = useRef<boolean>(false);
   useEffect(() => {
     if (started.current) {
@@ -145,6 +153,21 @@ function Diag() {
             </button>
           </div>
           {Array.isArray(prf) && <Lines lines={prf} />}
+        </section>
+        <section
+          aria-label="Link closes"
+          className="border-line flex flex-col gap-2 border-t pt-4"
+        >
+          <h2 className="text-[15px] font-semibold">The link's last closes</h2>
+          <p className="text-muted text-sm text-pretty">
+            Newest first. Code 1000 with words: a side closed it and said why.
+            1006: the network, the tab or the relay's edge.
+          </p>
+          {shut.length ? (
+            <Lines lines={shut} />
+          ) : (
+            <p className="text-muted text-[13px]">None kept yet.</p>
+          )}
         </section>
         {last ? (
           <details className="text-sm">
