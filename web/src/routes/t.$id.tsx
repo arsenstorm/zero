@@ -495,6 +495,7 @@ function TaskPage() {
   const shows = showsConversation(conversation, away, !!missing);
   // A strip of queued messages, held ones or Resume over the box: the ask card narrows above it.
   const stripped = queued.length > 0 || held || paused;
+  const following = (row ?? member)?.next;
   return (
     <div className="flex h-full">
       <div className="relative flex min-w-0 flex-1 flex-col">
@@ -571,6 +572,13 @@ function TaskPage() {
             {/* Over the docked card, whose foot runs behind the strip and the composer. */}
             <div className="relative z-10">
               <Over
+                notice={
+                  <NoSandbox
+                    conversation={conversation}
+                    id={id}
+                    next={following?.permissions}
+                  />
+                }
                 problem={queueError ?? composerProblem}
                 rewound={
                   undoable ? (
@@ -605,7 +613,7 @@ function TaskPage() {
                 limited={limited}
                 lost={lost}
                 macName={macName}
-                next={(row ?? member)?.next}
+                next={following}
                 paused={paused}
                 problem={setComposerProblem}
                 queue={queue}
@@ -905,12 +913,64 @@ function Unopened({
 }
 
 // Out of the flow, over the conversation's end: a refusal or a rewind's Undo moves nothing.
+// No sandbox on Zero's machine (hello's sandbox "none"): a task of its own not at Full access (its next turn's mode
+// first) can't start or resume there.
+function useUnheld(conversation?: TaskConversation, next?: Permissions) {
+  const bare = useZero((z) => z.sandbox === "none");
+  return (
+    bare &&
+    !!conversation &&
+    !conversation.device &&
+    (next ?? conversation.permissions) !== "full"
+  );
+}
+
+// A task this machine can't hold at its mode (no sandbox here, hello's sandbox "none"): said in place, with the one
+// mode zerod takes (it refuses the others, a resume too).
+function NoSandbox({
+  id,
+  conversation,
+  next,
+}: {
+  id: string;
+  conversation?: TaskConversation;
+  next?: Permissions;
+}) {
+  const unheld = useUnheld(conversation, next);
+  const [refused, setRefused] = useState<string | null>(null);
+  const toFull = useCallback(() => {
+    setRefused(null);
+    zero
+      .setPermissions(id, "full")
+      .catch((e: unknown) =>
+        setRefused(e instanceof Error ? e.message : String(e))
+      );
+  }, [id]);
+  if (!unheld) {
+    return null;
+  }
+  return (
+    <p
+      className="border-line bg-composer shadow-card max-w-full rounded-2xl border px-3 py-1 text-[13px] text-pretty"
+      role="status"
+    >
+      {refused ??
+        "This machine has no sandbox, so its tasks run at Full access."}{" "}
+      <button className="text-ink font-medium" onClick={toFull} type="button">
+        Set to Full access
+      </button>
+    </p>
+  );
+}
+
 function Over({
   problem,
   rewound,
+  notice,
 }: {
   problem: string | null;
   rewound: ReactNode;
+  notice?: ReactNode;
 }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex flex-col items-center gap-2 px-4 *:pointer-events-auto">
@@ -922,6 +982,7 @@ function Over({
           {problem}
         </p>
       ) : null}
+      {notice}
       {rewound}
     </div>
   );
