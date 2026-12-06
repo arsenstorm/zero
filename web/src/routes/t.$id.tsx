@@ -561,7 +561,6 @@ function TaskPage() {
                 conversation?.items.findLast((i) => i.kind.type === "agent")?.id
               }
               session={id}
-              strip={stripped}
             />
             {/* Over the docked card, whose foot runs behind the strip and the composer. */}
             <div className="relative z-10">

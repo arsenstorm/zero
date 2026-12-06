@@ -74,7 +74,7 @@ export function QueueStrip({
         ) : null}
       </div>
       {queued.length > 0 && (
-        <ul className="bg-composer shadow-card overflow-hidden rounded-2xl">
+        <ul className="bg-composer overflow-hidden rounded-2xl">
           {queued.map((item) => (
             <QueueRow
               edit={edit}

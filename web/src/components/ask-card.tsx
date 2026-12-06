@@ -29,22 +29,19 @@ const plain = (option: string) => option.replace(TRAILING_ELLIPSIS, "");
 
 // What the task waits on, one at a time ("1 of 3"), answered in place: the provider's approvals first (the agent is
 // held on them), then its asks: an option, the words an option asks for, or a reply where there are no options.
-// `said`: the conversation's last words from the agent, which an ask about them needn't link back to. `strip`: the
-// queue's strip sits between it and the composer.
+// `said`: the conversation's last words from the agent, which an ask about them needn't link back to.
 // `onRoom`: told the height it takes over the page's end (0 with no card), for the conversation to keep under its last row.
 export function AskCard({
   asks,
   approvals,
   session,
   said,
-  strip,
   onRoom,
 }: {
   asks: Ask[];
   approvals: Approval[];
   session: string;
   said?: string;
-  strip?: boolean;
   onRoom?: (px: number) => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -115,8 +112,8 @@ export function AskCard({
     </span>
   );
   return (
-    // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it. Over the queue's strip,
-    // inset within the strip's sides, so none of its foot shows beside the strip's. Over the conversation's end, out of
+    // Docked under the composer, its sides on the tray's, its foot tucked behind it (masked: none shows beside the
+    // tray's rounder corners), over the queue's strip as over the box. Over the conversation's end, out of
     // the flow (the page keeps room for it, `onRoom`): scrolled up from the end (`--below`, set by the page), it sinks
     // behind the composer one for one until its top 38 px show, its title whole (the Mac's Sinking leaves 24 pt), and comes back up while the pointer
     // is on it or a box in it is typed in.
@@ -124,7 +121,9 @@ export function AskCard({
     // ponytail: 45% of the window, not of the conversation's pane (a top bar taller).
     // The outer box clips its rise: it comes up from behind the composer, never from under the page's foot.
     <div
-      className={`${strip ? "px-9 md:px-16" : "px-6 md:px-12"} pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip`}
+      className={
+        "pointer-events-none absolute inset-x-0 bottom-[calc(100%-28px)] z-10 mx-auto max-w-[832px] overflow-clip px-3 md:px-9"
+      }
       ref={docked}
     >
       <section
