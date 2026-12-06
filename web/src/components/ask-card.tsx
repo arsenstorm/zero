@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { ApprovalChanges } from "../files/change-step";
+import { haptic } from "../lib/app-shell";
 import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
@@ -257,9 +258,11 @@ function usePick(id: string) {
       remember();
       try {
         await run();
+        haptic("success");
       } catch (e) {
         setPicked(null);
         setError(e instanceof Error ? e.message : String(e));
+        haptic("error");
       }
     },
     []

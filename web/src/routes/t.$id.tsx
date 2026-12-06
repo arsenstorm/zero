@@ -38,6 +38,7 @@ import { Icon } from "../components/ui/icon";
 import { fact } from "../components/ui/look";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
+import { haptic } from "../lib/app-shell";
 import { shownState, taskGone } from "../lib/board";
 import { forTask, type Kept } from "../lib/kept";
 import {
@@ -172,10 +173,12 @@ function TaskPage() {
     [id]
   );
   const failed = useCallback(
-    (what: string) => (e: unknown) =>
+    (what: string) => (e: unknown) => {
+      haptic("error");
       setQueueError(
         `Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`
-      ),
+      );
+    },
     [setQueueError]
   );
   const composer = useRef<{
@@ -200,6 +203,7 @@ function TaskPage() {
   const queue = useCallback(
     (text: string, images: string[], previews: string[]) => {
       setQueueError(null);
+      haptic("light");
       zero.queue(id, text, images, previews).catch((e) => {
         back({ text, images });
         failed("queue")(e);
@@ -1148,6 +1152,7 @@ function TaskComposer({
         model,
         effort,
       });
+      haptic("light");
       setPicked({});
     },
     [id, picked, conversation?.provider]

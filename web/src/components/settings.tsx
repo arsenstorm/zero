@@ -19,6 +19,7 @@ import {
 } from "react";
 import linearMark from "../assets/linear.png";
 import { session } from "../lib/account";
+import { haptic } from "../lib/app-shell";
 import { keys, pressed } from "../lib/keys";
 import { openTab } from "../lib/links";
 import { allow, type Permission, turn, usePermission } from "../lib/notify";
@@ -721,7 +722,10 @@ export function Switch({
   disabled?: boolean;
   title?: string;
 }) {
-  const flip = useCallback(() => onChange(!on), [onChange, on]);
+  const flip = useCallback(() => {
+    haptic("selection");
+    onChange(!on);
+  }, [onChange, on]);
   return (
     <button
       aria-checked={on}

@@ -21,6 +21,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { insertAt } from "../lib/add";
+import { haptic } from "../lib/app-shell";
 import { keys, pressed } from "../lib/keys";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import {
@@ -550,6 +551,7 @@ export function Composer({
           setFiles((current) => keptWith(sent, current));
         }
         setError(e instanceof Error ? e.message : String(e));
+        haptic("error");
       } finally {
         setSending(false);
         box.current?.focus();

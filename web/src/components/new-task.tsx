@@ -1,5 +1,6 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { haptic } from "../lib/app-shell";
 import { takesPicks } from "../lib/browsers";
 import { givenBack } from "../lib/message";
 import {
@@ -185,6 +186,7 @@ export function NewTask({ home }: { home?: boolean }) {
         images,
         previews
       );
+      haptic("medium");
       navigate({ to: "/t/$id", params: { id } });
       const shown = () => router.state.location.pathname === `/t/${id}`;
       started.then(

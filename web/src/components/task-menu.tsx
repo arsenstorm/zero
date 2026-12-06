@@ -8,9 +8,11 @@ import {
   type RefObject,
   Suspense,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
+import { haptic } from "../lib/app-shell";
 import { copy } from "../lib/copy";
 import { openTargets } from "../lib/open-in";
 import { RowMenu } from "./ui/context-menu";
@@ -216,6 +218,11 @@ export function Failed({
     (open: boolean) => !open && onClose(),
     [onClose]
   );
+  useEffect(() => {
+    if (said) {
+      haptic("error");
+    }
+  }, [said]);
   return (
     <Dialog onOpenChange={openChange} open={!!said}>
       <DialogContent
