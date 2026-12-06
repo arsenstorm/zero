@@ -73,7 +73,11 @@ export function AskCard({
   const docked = useCallback((el: HTMLDivElement) => {
     dock.current = el;
     const tell = () => {
-      room.current?.(Math.max(0, el.offsetHeight - TUCK));
+      const px = Math.max(0, el.offsetHeight - TUCK);
+      room.current?.(px);
+      // On the foot at once, as the page's state takes a frame: the browser's strip over the card (placed by --dock)
+      // moves in the same frame as the card it sits on.
+      el.parentElement?.style.setProperty("--dock", `${px}px`);
       // How far it slides down to fold (below): all of its card but the title line. A transform, so its room
       // above stays the same and nothing on the page moves as it folds.
       const card = el.querySelector("section > div");
