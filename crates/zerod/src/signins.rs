@@ -100,8 +100,12 @@ struct Kept {
     changed: std::collections::BTreeMap<String, i64>,
     /// Claude logins held on another machine, by id: this one has their access token alone, given by the holder
     /// (`take_shared`), and never a refresh token.
+    /// Its holder's device key, by id: only that Mac gives a copy its token, name and removal (`take_login`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    copies: std::collections::BTreeMap<String, String>,
+    /// The linked Macs, by device key, this one has given its sign-ins to: each is named once in a note (tunnel.rs).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
-    copies: std::collections::BTreeSet<String>,
+    given: std::collections::BTreeSet<String>,
 }
 
 pub struct SignIns {
@@ -620,9 +624,48 @@ impl SignIns {
         }
     }
 
-    /// Whether `id` is a copy of a Claude login held on another machine.
+    /// The access token a copy's CLI has now: what a renewal (daemon `renew_copy`) waits to see change.
+    pub fn copy_token(&self, id: &str) -> Option<serde_json::Value> {
+        self.claude_login(id).map(|l| l["accessToken"].clone())
+    }
+
+    /// Whether `id` is a copy of a login held on another machine.
     pub fn is_copy(&self, id: &str) -> bool {
-        self.kept.lock().unwrap().copies.contains(id)
+        self.kept.lock().unwrap().copies.contains_key(id)
+    }
+
+    /// Whether this is the first time this machine gives its sign-ins to the Mac `key`: kept, so it's said once.
+    pub fn first_given(&self, key: &str) -> bool {
+        let mut kept = self.kept.lock().unwrap();
+        let first = kept.given.insert(key.into());
+        if first {
+            let _ = self.persist(&kept);
+        }
+        first
+    }
+
+    /// What this machine gives a linked Mac, in the user's words: what `shared` would carry now.
+    pub fn shares(&self) -> Vec<&'static str> {
+        self.shares_for(None)
+    }
+
+    /// The same, but what the Mac `key` said it has already (its own, given back): what it gets that's new.
+    pub fn shares_for(&self, key: Option<&str>) -> Vec<&'static str> {
+        let has = key.and_then(|key| self.elsewhere.lock().unwrap().get(key).cloned()).unwrap_or_default();
+        let signins: Vec<SignIn> = self.list().into_iter().filter(|s| !has.contains(&s.id)).collect();
+        let any = |test: &dyn Fn(&SignIn) -> bool| signins.iter().any(|s| !s.pending && test(s));
+        let mut shares = vec![];
+        if any(&|s| s.kind == Kind::ApiKey && shared_kind(s)) {
+            shares.push("API keys")
+        }
+        if any(&|s| s.kind == Kind::Token) {
+            shares.push("Claude Code tokens")
+        }
+        let held = |s: &SignIn| !self.is_copy(&s.id);
+        if any(&|s| s.kind == Kind::ClaudeHome && held(s) && self.claude_login(&s.id).is_some_and(|l| l["refreshToken"].is_string())) {
+            shares.push("Claude logins")
+        }
+        shares
     }
 
     /// A copy's token ran out here: every linked Mac is asked for its sign-ins, so its holder gives the new one.
@@ -642,11 +685,14 @@ impl SignIns {
         let ids = |field: &str| -> Vec<String> {
             given[field].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(String::from)).collect()
         };
-        self.elsewhere.lock().unwrap().insert(from.into(), ids("has").into_iter().collect());
+        // ponytail: as many ids as a machine has sign-ins for, a thousand at most.
+        self.elsewhere.lock().unwrap().insert(from.into(), ids("has").into_iter().take(1000).collect());
         let mut changed = false;
         for id in ids("removed") {
-            // Its value too: no app here removed it, as one does a sign-in it removes itself.
-            if (self.is_copy(&id) || self.get(&id).is_some_and(|s| shared_kind(&s))) && self.delete(&id).is_ok() {
+            let holder = self.kept.lock().unwrap().copies.get(&id).cloned();
+            // A copy by its holder alone; a value alone by any linked Mac, its value too (no app here removed it).
+            let removable = holder.map_or_else(|| self.get(&id).is_some_and(|s| shared_kind(&s)), |holder| holder == from);
+            if removable && self.delete(&id).is_ok() {
                 let _ = self.keep_value(&id, None);
                 changed = true
             }
@@ -656,6 +702,9 @@ impl SignIns {
             let Some(value) = entry["value"].as_str().filter(|v| !v.trim().is_empty()) else { continue };
             let Some(label) = crate::devices::plain_name(&signin.label) else { continue };
             let at = entry["changed"].as_i64().unwrap_or(0);
+            if ahead(at) {
+                continue;
+            }
             let checked = shared_kind(&signin)
                 && own_id(&signin.id).is_ok()
                 && (signin.cli != Provider::Opencode || signin.variable.as_deref().is_some_and(|v| key_variable(v).is_ok()));
@@ -684,7 +733,7 @@ impl SignIns {
             changed |= self.persist(&kept).is_ok();
         }
         for entry in given["logins"].as_array().into_iter().flatten() {
-            changed |= self.take_login(entry);
+            changed |= self.take_login(from, entry);
         }
         changed
     }
@@ -692,19 +741,25 @@ impl SignIns {
     /// A Claude login held on a linked Mac, as it gave it: kept here as a copy (its account, and its access token in
     /// the account's folder, where Claude Code reads it), or the copy's token renewed. Never over a login of this
     /// machine's own, and never one removed here.
-    fn take_login(&self, entry: &serde_json::Value) -> bool {
+    fn take_login(&self, from: &str, entry: &serde_json::Value) -> bool {
         let Ok(signin) = serde_json::from_value::<SignIn>(entry["signin"].clone()) else { return false };
         let login = access_alone(&entry["login"]);
+        let token = |login: &serde_json::Value| login["accessToken"].clone();
         let fits = signin.cli == Provider::Claude && signin.kind == Kind::ClaudeHome && !signin.pending && own_id(&signin.id).is_ok();
-        let Some(label) = crate::devices::plain_name(&signin.label).filter(|_| fits && login["accessToken"].is_string()) else {
+        let Some(label) = crate::devices::plain_name(&signin.label).filter(|_| fits && token(&login).is_string()) else {
             return false;
         };
         let at = entry["changed"].as_i64().unwrap_or(0);
+        if ahead(at) {
+            return false;
+        }
         let mut changed = false;
         {
             let mut kept = self.kept.lock().unwrap();
             let mine = kept.signins.iter().any(|s| s.id == signin.id);
-            if kept.former.contains_key(&signin.id) || (mine && !kept.copies.contains(&signin.id)) {
+            // Held here, removed here, or a copy of another Mac's: nothing of it taken from this one.
+            let held_by = kept.copies.get(&signin.id);
+            if kept.former.contains_key(&signin.id) || (mine && held_by.is_none_or(|holder| holder != from)) {
                 return false;
             }
             let renamed = mine && at > kept.changed.get(&signin.id).copied().unwrap_or(0);
@@ -714,12 +769,12 @@ impl SignIns {
                     Some(old) => *old = SignIn { at_limit: old.at_limit, ..copy },
                     None => kept.signins.push(copy),
                 }
-                kept.copies.insert(signin.id.clone());
+                kept.copies.insert(signin.id.clone(), from.into());
                 kept.changed.insert(signin.id.clone(), at);
                 changed |= self.persist(&kept).is_ok();
             }
         }
-        if self.claude_login(&signin.id).is_none_or(|ours| ours["accessToken"] != login["accessToken"]) {
+        if self.copy_token(&signin.id).is_none_or(|ours| ours != token(&login)) {
             changed |= self.set_claude_login(&signin.id, &login).is_ok();
             self.signed_out.lock().unwrap().remove(&signin.id);
         }
@@ -1229,6 +1284,12 @@ impl SignIns {
 
 /// A sign-in's id as zerod makes one (`ask::new_id`) or Zero.app did (a UUID): letters, digits, - and _. It names the
 /// account's folders, which `delete` removes, so no other id is taken: none reaches a folder elsewhere.
+/// A change stamped further ahead of this machine's clock than a clock's skew (five minutes): refused, as it would win
+/// every later exchange for that sign-in.
+fn ahead(at: i64) -> bool {
+    at > crate::now_ms() + 5 * 60_000
+}
+
 /// A Claude login without what renews it (its refresh token and that token's expiry): what another machine is given.
 fn access_alone(login: &serde_json::Value) -> serde_json::Value {
     let mut login = login.clone();

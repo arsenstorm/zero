@@ -175,3 +175,74 @@ async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_tok
     listed(&a, |l| !has(l, &id)).await;
     assert!(a.zerod.daemon.signins.claude_login(&id).is_none(), "its copy goes with it");
 }
+
+/// What a linked Mac gives of one Claude login it holds, as `shared` says it.
+fn given(id: &str, label: &str, access: &str, changed: i64) -> Value {
+    json!({"logins": [{"signin": {"id": id, "cli": "claude", "kind": "claudeHome", "label": label},
+                       "login": {"accessToken": access, "expiresAt": zerod::now() * 1000 + 3_600_000}, "changed": changed}],
+           "has": [id]})
+}
+
+#[tokio::test]
+async fn a_copy_takes_its_token_its_name_and_its_removal_from_its_holder_alone() {
+    let (a, _) = machine("shared-6").await;
+    let signins = &a.zerod.daemon.signins;
+    assert!(signins.take_shared("holder-key", &given("held", "me@example.com", "at-1", 1)));
+    assert_eq!(signins.copy_token("held"), Some(json!("at-1")));
+
+    // Another linked Mac: neither its token, nor a name, nor a removal of the copy is taken.
+    assert!(!signins.take_shared("other-key", &given("held", "someone else", "at-other", zerod::now_ms())));
+    assert_eq!(signins.copy_token("held"), Some(json!("at-1")), "the holder's token stays");
+    assert_eq!(signins.get("held").unwrap().label, "me@example.com");
+    assert!(!signins.take_shared("other-key", &json!({"removed": ["held"]})));
+    assert!(signins.get("held").is_some(), "only its holder removes a copy");
+
+    // Its holder: all three.
+    assert!(signins.take_shared("holder-key", &given("held", "Work", "at-2", 2)));
+    assert_eq!((signins.copy_token("held"), signins.get("held").unwrap().label), (Some(json!("at-2")), "Work".into()));
+    assert!(signins.take_shared("holder-key", &json!({"removed": ["held"]})));
+    assert!(signins.get("held").is_none());
+}
+
+#[tokio::test]
+async fn a_change_dated_ahead_of_this_machines_clock_is_refused() {
+    let (a, values) = machine("shared-7").await;
+    let signins = &a.zerod.daemon.signins;
+    let key = |label: &str, value: &str, changed: i64| json!({"signins": [{"signin": {"id": "key-1", "cli": "claude", "kind": "apiKey", "label": label}, "value": value, "changed": changed}]});
+    // A day ahead: never kept, so it can't win every later exchange.
+    assert!(!signins.take_shared("mac", &key("Ahead", "sk-ahead", zerod::now_ms() + 86_400_000)));
+    assert!(signins.get("key-1").is_none());
+    assert!(signins.take_shared("mac", &key("Console key", "sk-1", zerod::now_ms())));
+    // A second ahead of this clock is a clock's skew: taken.
+    assert!(signins.take_shared("mac", &key("Renamed", "sk-1", zerod::now_ms() + 1000)));
+    assert_eq!(signins.get("key-1").unwrap().label, "Renamed");
+    assert!(!signins.take_shared("mac", &key("Ahead", "sk-2", zerod::now_ms() + 86_400_000)), "nor over one kept");
+    assert_eq!(value(&values, "key-1").as_deref(), Some("sk-1"));
+}
+
+#[tokio::test]
+async fn the_mac_that_gives_its_sign_ins_to_another_for_the_first_time_leaves_a_note_naming_it() {
+    let ((a, _), (b, _)) = (machine("shared-8a").await, machine("shared-8b").await);
+    pair(&a, &b);
+    let key = keep(&b, signin(Provider::Claude, Kind::ApiKey, "Console key", None), Some("sk-noted"));
+    let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
+    listed(&a, |l| has(l, &key)).await;
+    let name = b.zerod.integrations.devices.list().into_iter().find(|d| d.kind == zerod::devices::Kind::Mac).unwrap().name;
+    let notes =
+        |mac: &Mac| mac.zerod.inbox.asks().into_iter().filter(|ask| ask.security && ask.body.contains("now has")).collect::<Vec<_>>();
+    for _ in 0..250 {
+        if !notes(&b).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let noted = notes(&b);
+    assert_eq!(noted.len(), 1, "once: {noted:?}");
+    assert!(noted[0].body.contains(&name) && noted[0].body.contains("API keys"), "{}", noted[0].body);
+    assert!(!noted[0].body.contains("sk-noted"));
+    // Given again (a tick, a change): no second note.
+    keep(&b, signin(Provider::Opencode, Kind::ApiKey, "Kimi", Some("OPENCODE_API_KEY")), Some("sk-2"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(notes(&b).len(), 1);
+    assert!(notes(&a).is_empty(), "A gave nothing: no note");
+}

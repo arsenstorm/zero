@@ -137,7 +137,7 @@ impl Daemon {
     /// signed out (`switch_away`).
     fn renew_copy(&self, conversation: &Conversation, signin: &str) {
         let signin = signin.to_string();
-        let token = move |daemon: &Daemon| daemon.signins.claude_login(&signin).map(|login| login["accessToken"].clone());
+        let token = move |daemon: &Daemon| daemon.signins.copy_token(&signin);
         let before = token(self);
         self.switching.lock().unwrap().insert(conversation.id.clone());
         self.signins.want_fresh();

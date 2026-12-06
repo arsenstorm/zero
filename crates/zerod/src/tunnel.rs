@@ -188,6 +188,8 @@ struct Hello {
 struct Pairing {
     name: String,
     check: String,
+    /// What this Mac gives the other once they're linked (signins.rs `shares`): said before the user says Pair.
+    shares: Vec<&'static str>,
     decide: Option<oneshot::Sender<Decision>>,
 }
 
@@ -337,8 +339,13 @@ impl Tunnel {
 
     fn status(&self) -> Value {
         let keys = self.keys();
-        let pairings: Vec<Value> =
-            self.pairings.lock().unwrap().iter().map(|(id, p)| json!({"id": id, "name": p.name, "check": p.check})).collect();
+        let pairings: Vec<Value> = self
+            .pairings
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, p)| json!({"id": id, "name": p.name, "check": p.check, "shares": p.shares}))
+            .collect();
         json!({
             "adopted": keys.is_some(),
             "relay": keys.as_ref().map(|k| k.relay.clone()),
@@ -1427,7 +1434,13 @@ fn pending(
 ) -> (String, tokio::task::JoinHandle<()>) {
     let id = crate::noise::random::<6>().iter().map(|b| format!("{b:02x}")).collect::<String>();
     let (decide, mut decided) = oneshot::channel();
-    zerod.integrations.tunnel.pairings.lock().unwrap().insert(id.clone(), Pairing { name, check, decide: Some(decide) });
+    zerod
+        .integrations
+        .tunnel
+        .pairings
+        .lock()
+        .unwrap()
+        .insert(id.clone(), Pairing { name, check, shares: zerod.daemon.signins.shares(), decide: Some(decide) });
     let (zerod, pairing) = (zerod.clone(), id.clone());
     let agreeing = tokio::spawn(async move {
         let mut mine: Option<oneshot::Sender<Result<Device, String>>> = None;
@@ -1602,13 +1615,13 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
             _ = tick.tick() => {
                 crate::federation::tick(zerod, key);
                 if live.is_some() {
-                    share_signins(zerod, &lines)
+                    share_signins(zerod, key, &lines)
                 }
             }
             // This Mac's sign-ins changed: the other's copies follow at once.
-            notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, &lines) },
+            notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, key, &lines) },
             // A copy's token ran out here: the other's answer brings its holder's new one.
-            _ = wanted.changed() => if live.is_some() { share_signins(zerod, &lines) },
+            _ = wanted.changed() => if live.is_some() { share_signins(zerod, key, &lines) },
             changed = changed.changed() => if changed.is_err() { break },
             _ = &mut quiet => break,
             _ = &mut sealing => break,
@@ -1630,7 +1643,7 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
                             true => crate::federation::linked(zerod, key, lines.clone()),
                             false => crate::federation::older(zerod, key),
                         }
-                        share_signins(zerod, &lines);
+                        share_signins(zerod, key, &lines);
                     }
                 } else if said["id"] == "signins" {
                     // Its sign-ins, values and all: never logged. An older zerod refuses the op; nothing is taken.
@@ -1660,9 +1673,28 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
 /// This Mac's sign-ins given to the Mac at the other end of `lines` (`peerSignIns`), which answers with its own: each
 /// keeps the other's keys and tokens (signins.rs `take_shared`). Sealed in the link's Noise end to end. A line the
 /// link has no room for now goes at the next tick.
-fn share_signins(zerod: &Zerod, lines: &mpsc::Sender<Vec<u8>>) {
+fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
     let said = json!({"id": "signins", "op": "peerSignIns", "args": zerod.daemon.signins.shared()});
-    let _ = lines.try_send(said.to_string().into_bytes());
+    if lines.try_send(said.to_string().into_bytes()).is_ok() {
+        gave_signins(zerod, key)
+    }
+}
+
+/// The first time this Mac gives its sign-ins to the Mac `key`: a note in its inbox naming it, so the user sees which
+/// machines hold their keys.
+fn gave_signins(zerod: &Zerod, key: &str) {
+    let shares = zerod.daemon.signins.shares_for(Some(key));
+    if shares.is_empty() || !zerod.daemon.signins.first_given(key) {
+        return;
+    }
+    let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map_or("A linked Mac".into(), |d| d.name);
+    let what = match shares.split_last() {
+        Some((last, [])) => last.to_string(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => return,
+    };
+    let text = format!("{name} now has your {what}: linked Macs share them. Remove it in Devices to stop that.");
+    zerod.inbox.note_security("Your devices", text);
 }
 
 /// A link out to the paired Mac `key` over `stream`, framed as the direct path is: what a test joins two zerods with.
@@ -1706,6 +1738,7 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
             if zerod.daemon.signins.take_shared(key, args) {
                 let _ = zerod.notices.send("signins");
             }
+            gave_signins(zerod, key);
             Ok(zerod.daemon.signins.shared())
         }
         other => Err(format!("Unknown peer op {other}")),
@@ -1878,7 +1911,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     };
     let check = check(hash);
     let (id, _) = pending(zerod, reader, writer, name.clone(), check.clone(), device);
-    Ok(json!({"pairing": id, "check": check, "name": name}))
+    Ok(json!({"pairing": id, "check": check, "name": name, "shares": zerod.daemon.signins.shares()}))
 }
 
 /// A notification for every phone that takes them: `note` (its words) sealed for each with this Mac's key, so Apple
