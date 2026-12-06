@@ -659,10 +659,9 @@ const placeIcon = "size-[15px] max-md:size-6 md:mx-[1.5px] app:size-[22px]";
 const placeItem =
   "app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-[50px] app:after:h-px app:after:bg-stroke app:last:after:hidden";
 const placeChevron = (
-  <Icon
-    className="text-faint app:block ml-auto hidden size-4 shrink-0"
-    name="chevron-right"
-  />
+  <span className="app:flex ml-auto hidden shrink-0">
+    <Icon className="text-faint size-4" name="chevron-right" />
+  </span>
 );
 
 // The leads' list with its glide: a component of its own, so the glide measures the list as it mounts (Skullet swaps
