@@ -1,11 +1,9 @@
 import {
   type ChangeEvent,
   type ClipboardEvent,
-  type DragEvent,
   type FormEvent,
   type KeyboardEvent as KeyEvent,
   lazy,
-  type MouseEvent,
   type ReactNode,
   type Ref,
   Suspense,
@@ -38,19 +36,26 @@ import {
   compact,
   FILES,
   kindOf,
-  LARGEST,
   namedIn,
-  nameOf,
   naming,
   removed,
   shifted,
-  takes,
   tokenOf,
-  typeOf,
 } from "../lib/tokens";
 import { CONTROLS, COVERS, FIELDS, keyGoes } from "../lib/typing";
 import { MESSAGE_SIDE, useZero, zero } from "../lib/zero";
-import { FileTile, PlayMark } from "./file-tile";
+import {
+  type Attached,
+  Attachments,
+  byPath,
+  DropCover,
+  keepFailure,
+  kindOfPath,
+  openPreview,
+  pastedFiles,
+  takeFiles,
+  useFileDrop,
+} from "./attachments";
 import { Suggestions } from "./suggestions";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -264,8 +269,6 @@ export function Composer({
   const [cut, setCut] = useState<Cut>("none");
   // More words above or below what the box shows.
   const [edges, setEdges] = useState<Cut>("none");
-  // Files dragged over the card (enters less leaves, as children fire both).
-  const [dropping, setDropping] = useState(0);
   // As the row or what's in it changes size (a longer model name, a turned phone), and as picks come or go.
   useEffect(() => {
     const row = picks.current;
@@ -292,40 +295,20 @@ export function Composer({
   // Whether any files were taken; one too large or not a kind taken is left, and said so.
   const attach = useCallback(
     (list: Iterable<File>) => {
-      const all = [...list];
       if (!upload) {
         return false;
       }
-      const large = all.find((file) => file.size > LARGEST);
-      if (all.length) {
-        const tooBig = large ? tooLarge(large.name) : null;
-        setRefused(all.some((file) => !takes(file.type)) ? ONLY : tooBig);
-      }
-      const taken = all.filter(
-        (file) => file.size <= LARGEST && takes(file.type)
+      const { added, refused: why } = takeFiles(list, upload, (id, change) =>
+        setFiles((current) =>
+          current.map((a) => (a.id === id ? { ...a, ...change } : a))
+        )
       );
-      if (!taken.length) {
+      if (why !== null || added.length) {
+        setRefused(why);
+      }
+      if (!added.length) {
         return false;
       }
-      const added = taken.map((file) => {
-        const id = crypto.randomUUID();
-        const kept = upload(file);
-        const settle = (change: Partial<Attached>) =>
-          setFiles((current) =>
-            current.map((a) => (a.id === id ? { ...a, ...change } : a))
-          );
-        kept.then(
-          (path) => settle({ path }),
-          (e) => settle({ error: e instanceof Error ? e.message : String(e) })
-        );
-        return {
-          id,
-          file,
-          preview:
-            kindOf(file.type) === "File" ? "" : URL.createObjectURL(file),
-          kept,
-        };
-      });
       setFiles((current) => [...current, ...added]);
       // Each leaves its token in the words at the caret: the sentence there is about it.
       insert(
@@ -576,33 +559,7 @@ export function Composer({
   );
 
   // Files over it: the Mac's edge and "Drop to attach", gone as the drag leaves.
-  const dragEnter = useCallback(
-    (e: DragEvent) =>
-      upload &&
-      e.dataTransfer.types.includes("Files") &&
-      setDropping((n) => n + 1),
-    [upload]
-  );
-  const dragLeave = useCallback(
-    () => setDropping((n) => Math.max(0, n - 1)),
-    []
-  );
-  const dragOver = useCallback(
-    (e: DragEvent) =>
-      upload && e.dataTransfer.types.includes("Files") && e.preventDefault(),
-    [upload]
-  );
-  const drop = useCallback(
-    (e: DragEvent) => {
-      setDropping(0);
-      if (!(upload && e.dataTransfer.types.includes("Files"))) {
-        return;
-      }
-      e.preventDefault();
-      attach(e.dataTransfer.files);
-    },
-    [upload, attach]
-  );
+  const { dropping, handlers: dropHandlers } = useFileDrop(!!upload, attach);
   const blur = useCallback(() => setWord(null), [setWord]);
   const typed = useCallback(
     (e: ChangeEvent<HTMLTextAreaElement>) => {
@@ -638,14 +595,7 @@ export function Composer({
   );
   const paste = useCallback(
     (e: ClipboardEvent<HTMLTextAreaElement>) => {
-      // As the Mac: files copied are attached (their names come as words too), but an image beside other
-      // words, as a spreadsheet's cells copy, pastes the words.
-      const pasted = [...e.clipboardData.files];
-      const words = e.clipboardData.getData("text/plain");
-      if (words && !pasted.every((file) => words.includes(file.name))) {
-        return;
-      }
-      if (attach(pasted)) {
+      if (attach(pastedFiles(e.clipboardData))) {
         e.preventDefault();
       }
     },
@@ -675,13 +625,10 @@ export function Composer({
     // The tray: the well behind the box, its band of context on top, its corners concentric with the box's (26 + 4).
     <div className="bg-tray relative rounded-[30px] px-1 pb-1">
       <div className="flex h-9 items-center gap-0.5 px-2 md:h-8">{band}</div>
-      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: files dropped anywhere on the card attach; a drop target is no control (allowed by the user, 2026-12-04) */}
+      {/* Files dropped anywhere on the card attach (useFileDrop). */}
       <form
         className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
-        onDragEnter={dragEnter}
-        onDragLeave={dragLeave}
-        onDragOver={dragOver}
-        onDrop={drop}
+        {...dropHandlers}
         onSubmit={submit}
         ref={card}
       >
@@ -800,11 +747,7 @@ export function Composer({
             selected={at}
           />
         ) : null}
-        {dropping > 0 && (
-          <span className="bg-composer/90 text-blue ring-blue dark:text-ink dark:ring-ink pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] text-[13px] font-medium ring-[1.5px] ring-inset">
-            Drop to attach
-          </span>
-        )}
+        {dropping ? <DropCover round="rounded-[26px]" /> : null}
       </form>
     </div>
   );
@@ -907,81 +850,6 @@ function useSuggest(session: string | undefined) {
   };
 }
 
-// The attachments the words name, each with its upload's spinner or failure, and its Remove.
-function Attachments({
-  shown,
-  remove,
-  click,
-}: {
-  shown: Attached[];
-  remove: (id: string) => void;
-  click: (id: string, withAlt: boolean) => void;
-}) {
-  if (shown.length === 0) {
-    return null;
-  }
-  return (
-    <ul aria-label="Attached" className="flex gap-2 overflow-x-auto">
-      {shown.map((a) => (
-        <AttachedItem attached={a} click={click} key={a.id} remove={remove} />
-      ))}
-    </ul>
-  );
-}
-
-function AttachedItem({
-  attached: a,
-  remove,
-  click,
-}: {
-  attached: Attached;
-  remove: (id: string) => void;
-  click: (id: string, withAlt: boolean) => void;
-}) {
-  const { id } = a;
-  const drop = useCallback(() => remove(id), [remove, id]);
-  const opened = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => click(id, e.altKey),
-    [click, id]
-  );
-  return (
-    <li
-      className={`group/tile relative h-[72px] shrink-0 ${kindOf(a.file.type) === "File" ? "w-[184px]" : "w-[72px]"}`}
-      key={a.id}
-      title={a.error ?? a.file.name}
-    >
-      <button
-        aria-label={`Open ${a.file.name}`}
-        className="block size-full rounded-[10px] text-left"
-        onClick={opened}
-        type="button"
-      >
-        <AttachedTile attached={a} />
-      </button>
-      {!(a.path || a.error) && (
-        <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-          <Icon
-            className="size-4 animate-spin text-white"
-            label="Uploading"
-            name="loader"
-          />
-        </span>
-      )}
-      {a.error ? (
-        <span className="ring-red absolute inset-0 rounded-[10px] ring-2 ring-inset" />
-      ) : null}
-      <button
-        aria-label={`Remove ${a.file.name}`}
-        className="bg-knob text-on-knob absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full opacity-0 transition-opacity duration-150 group-hover/tile:opacity-100 before:absolute before:-inset-[13px] focus-visible:opacity-100 pointer-coarse:opacity-100"
-        onClick={drop}
-        type="button"
-      >
-        <Icon className="size-2.5" name="xmark" />
-      </button>
-    </li>
-  );
-}
-
 // The round button at the row's end: Stop while the agent works, else Send (Queue on touch, with words in the box).
 function SendOrStop({
   stop,
@@ -1053,110 +921,6 @@ const sendTipOf = (queue: boolean, mac: boolean) =>
 const takesSuggestion = (e: KeyEvent<HTMLTextAreaElement>) =>
   (e.key === "Tab" && !e.shiftKey) ||
   (e.key === "Enter" && !e.shiftKey && !e.altKey);
-// The first attachment that couldn't be kept on the Mac, said.
-const keepFailure = (files: Attached[]) => {
-  const failed = files.find((a) => a.error);
-  return failed
-    ? `Zero couldn't keep ${failed.file.name}: ${failed.error}`
-    : null;
-};
-
-// A video's tile, as the Mac's VideoBadge: a play mark over it, and its length once its metadata is read.
-function VideoTile({ src }: { src: string }) {
-  const [seconds, setSeconds] = useState<number | null>(null);
-  const loaded = useCallback(
-    (e: SyntheticEvent<HTMLVideoElement>) =>
-      Number.isFinite(e.currentTarget.duration) &&
-      setSeconds(e.currentTarget.duration),
-    []
-  );
-  return (
-    <>
-      <video
-        className="border-stroke size-full rounded-[10px] border object-cover"
-        muted
-        onLoadedMetadata={loaded}
-        playsInline
-        preload="metadata"
-        src={src}
-      />
-      <PlayMark />
-      {seconds !== null && (
-        <span className="pointer-events-none absolute right-[5px] bottom-[5px] rounded-full bg-black/55 px-[5px] py-px text-[10px] font-semibold text-white tabular-nums">
-          {Math.floor(seconds / 60)}:
-          {String(Math.floor(seconds % 60)).padStart(2, "0")}
-        </span>
-      )}
-    </>
-  );
-}
-
-// In a tab of its own: a data URL can't be opened there (Chrome refuses it), so it goes as a blob.
-function openPreview(preview: string) {
-  if (!preview.startsWith("data:")) {
-    open(preview, "_blank", "noopener");
-    return;
-  }
-  fetch(preview)
-    .then((r) => r.blob())
-    .then((blob) => open(URL.createObjectURL(blob), "_blank", "noopener"))
-    .catch(() => undefined);
-}
-
-const ONLY = "Only images and videos";
-const tooLarge = (name: string) =>
-  `${name} is over 1 GB: it goes to the Mac in parts, and that would take 15 minutes or more.`;
-
-// A file taken for the message: an image's or video's preview at once, its path once kept on the Mac.
-interface Attached {
-  error?: string;
-  file: File;
-  id: string;
-  kept: Promise<string>;
-  path?: string;
-  preview: string;
-}
-const kindOfPath = (path: string) => kindOf(typeOf(nameOf(path)));
-// One already kept on the machine, known by its path: given back to the box, or a draft's.
-const byPath = (path: string, preview?: string): Attached => {
-  const name = nameOf(path);
-  return {
-    id: crypto.randomUUID(),
-    file: new File([], name, { type: typeOf(name) }),
-    preview: preview ?? "",
-    kept: Promise.resolve(path),
-    path,
-  };
-};
-
-// An attachment's tile: a file's name and size, a video, else its picture.
-function AttachedTile({ attached: a }: { attached: Attached }) {
-  const kind = kindOf(a.file.type);
-  if (kind === "File") {
-    // A draft's, by its path: no size to say.
-    return <FileTile name={a.file.name} size={a.file.size || undefined} />;
-  }
-  if (kind === "Video") {
-    return <VideoTile src={a.preview} />;
-  }
-  // Not come yet (a draft's, by its path): its place kept, no broken image.
-  return a.preview ? (
-    <img
-      alt={a.file.name}
-      className="border-stroke size-full rounded-[10px] border object-cover"
-      height={72}
-      src={a.preview}
-      width={72}
-    />
-  ) : (
-    <span
-      aria-label={a.file.name}
-      className="border-stroke bg-selected block size-full rounded-[10px] border"
-      role="img"
-    />
-  );
-}
-
 // Which ends of the picks row hide a pick: those fade.
 type Cut = "none" | "start" | "end" | "both";
 function cutAt(start: boolean, end: boolean): Cut {
