@@ -166,7 +166,7 @@ impl Daemon {
         }
         // The limit a task last reported is its own account's: with another account free (or one asked for), the
         // new task starts as that one (new_conversation), so only a CLI with none free is refused.
-        let free = options.signin.is_some() || self.signins.choose_for(provider, now(), None, options.model.as_deref()).is_some();
+        let free = options.signin.is_some() || self.signins.start_as(provider, now(), options.model.as_deref()).is_some();
         if !options.force
             && !free
             && let Some((_, usage)) =
@@ -207,10 +207,8 @@ impl Daemon {
             .filter(|lead| lead.provider == provider)
             .and_then(|lead| lead.signin);
         conversation.signin = options.signin.clone().or(lead).or_else(|| {
-            self.signins
-                .choose_for(provider, now(), None, options.model.as_deref())
-                .or_else(|| self.signins.default_for(provider))
-                .map(|s| s.id)
+            // The default, or with it not free an account the user would have used so (signins.rs start_as).
+            self.signins.start_as(provider, now(), options.model.as_deref()).or_else(|| self.signins.default_for(provider)).map(|s| s.id)
         });
         conversation.branch = branch(Path::new(cwd));
         // Claude takes its conversation's id from Zero, so the session can be resumed even if it never answered.

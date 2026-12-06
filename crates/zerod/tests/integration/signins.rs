@@ -671,6 +671,46 @@ fn an_account_is_carried_on_to_at_a_limit_only_if_it_is_one_to_use_so() {
     assert!(again.set_at_limit("no-such", Some(true)).is_err());
 }
 
+/// Which account a new task starts as (`start_as`): its CLI's default; with that one at its limit (or signed out, or
+/// refused the task's model), an account the user would have used so (`at_limit`), by the usual order; never, by
+/// itself, a Team account or a key. None: no account to start as.
+#[test]
+fn a_new_task_starts_as_the_default_account_or_one_allowed_at_its_limit() {
+    use zerod::model::Usage;
+    let home = temp_dir("signins-start-as");
+    let store = SignIns::open(&home);
+    let account = |kind: Kind, label: &str, plan: Option<&str>| {
+        store.save(SignIn { plan: plan.map(String::from), ..signin(Provider::Claude, kind, label) }).unwrap()
+    };
+    let team = account(Kind::ClaudeHome, "team", Some("team"));
+    let own = account(Kind::ClaudeHome, "me", Some("max"));
+    let other = account(Kind::ClaudeHome, "other", Some("pro"));
+    let key = account(Kind::ApiKey, "key", None);
+    let starts = || store.start_as(Provider::Claude, NOW, None).map(|s| s.label);
+    // The first is the default until the user picks one: here the Team account, their own choice by being first.
+    assert_eq!(starts().as_deref(), Some("team"));
+    store.set_default(Provider::Claude, &own.id).unwrap();
+    assert_eq!(starts().as_deref(), Some("me"), "the default, whatever the others have left");
+    // Used more than the default, the other is still not what a task starts as: the default is.
+    let week = |used: f64| Usage {
+        windows: vec![zerod::model::UsageWindow { name: "7 days".into(), used, resets_at: Some(NOW + DAY), ..Default::default() }],
+        ..Default::default()
+    };
+    store.replace_usage(&other.id, &week(0.9));
+    assert_eq!(starts().as_deref(), Some("me"));
+    // The default at its limit: an account allowed for that, never the Team one or the key.
+    let stopped = Usage { limited: true, resets_at: Some(NOW + 3_600), ..Default::default() };
+    store.replace_usage(&own.id, &stopped);
+    assert_eq!(starts().as_deref(), Some("other"));
+    store.replace_usage(&other.id, &stopped);
+    assert_eq!(starts(), None, "the Team account and the key are free, and not started as unasked");
+    store.set_at_limit(&key.id, Some(true)).unwrap();
+    assert_eq!(starts().as_deref(), Some("key"), "allowed by the user");
+    // The default itself a Team account: it is what the user chose, so tasks start as it.
+    store.set_default(Provider::Claude, &team.id).unwrap();
+    assert_eq!(starts().as_deref(), Some("team"));
+}
+
 #[test]
 fn a_model_refused_is_told_from_a_busy_one() {
     use zerod::signins::refuses_model;

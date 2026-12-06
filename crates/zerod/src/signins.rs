@@ -686,8 +686,24 @@ impl SignIns {
         self.choose_among(cli, now, except, model, false)
     }
 
+    /// The account a new task of `cli` starts as: its CLI's default, the user's own choice; with that one not free
+    /// (at a limit, signed out, refused `model`), an account they would have used so (`at_limit`), by `choose`'s
+    /// order. Never, by itself, a Team account or a key the user didn't make the default. None: none to start as.
+    pub fn start_as(&self, cli: Provider, now: i64, model: Option<&str>) -> Option<SignIn> {
+        let default = self.default_for(cli).map(|s| s.id);
+        let open = self.free(cli, now, None, model);
+        let chosen = open.iter().find(|s| Some(&s.id) == default.as_ref()).or_else(|| open.iter().find(|s| self.at_limit(s)));
+        chosen.cloned()
+    }
+
     /// `choose_for`; `carried`, only of the accounts a task is carried on to (`at_limit`).
     fn choose_among(&self, cli: Provider, now: i64, except: Option<&str>, model: Option<&str>, carried: bool) -> Option<SignIn> {
+        self.free(cli, now, except, model).into_iter().find(|s| !carried || self.at_limit(s))
+    }
+
+    /// The accounts of `cli` a task on `model` could run as now, in `choose`'s order: not `except`, not at a limit,
+    /// not signed out, not refused the model.
+    fn free(&self, cli: Provider, now: i64, except: Option<&str>, model: Option<&str>) -> Vec<SignIn> {
         let kept = self.kept.lock().unwrap();
         let signed_out = self.signed_out.lock().unwrap().clone();
         let refused =
@@ -699,7 +715,6 @@ impl SignIns {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.cli == cli && !s.pending && except != Some(s.id.as_str()) && !refused(&s.id))
-            .filter(|(_, s)| !carried || self.at_limit(s))
             .filter_map(|(order, signin)| {
                 let usage = kept.usage.get(&signin.id);
                 let stopped = usage.is_some_and(|u| {
@@ -721,7 +736,7 @@ impl SignIns {
             })
             .collect();
         open.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)).then(a.3.cmp(&b.3)));
-        open.first().map(|chosen| chosen.4.clone())
+        open.into_iter().map(|chosen| chosen.4.clone()).collect()
     }
 
     /// A task's CLI's environment for this sign-in (`environment`), its folder given the MCP servers' sign-ins first.
