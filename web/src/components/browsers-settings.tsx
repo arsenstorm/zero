@@ -183,7 +183,11 @@ export function BrowsersSettings() {
                 ))
               ) : (
                 <EmptyState
-                  detail="Add a Chrome in Devices for agents to work in."
+                  detail={
+                    inApp
+                      ? "Add a Chrome from Zero on a computer for agents to work in."
+                      : "Add a Chrome in Devices for agents to work in."
+                  }
                   row
                   title="No browsers yet"
                 />
