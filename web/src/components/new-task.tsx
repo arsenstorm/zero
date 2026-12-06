@@ -19,18 +19,8 @@ import { NoAccount } from "./no-account";
 import { SavedForLater } from "./notice";
 import { PhoneBar } from "./phone-bar";
 import { PermissionsPick } from "./run-as";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
-import { pill } from "./ui/look";
+import { chip } from "./ui/look";
 import {
   picked,
   Select,
@@ -143,7 +133,7 @@ export function NewTask({ home }: { home?: boolean }) {
     setEffort(kept(`effort.${instead}`));
   }, [instead]);
 
-  // Changed least, so on a phone they fold into one ⋯ (Folded) and the row fits, as the iPhone's two chips do.
+  // Where it starts, in the tray over the box.
   const workspacePick: Choice = {
     label: "Workspace",
     icon: "layers",
@@ -266,17 +256,7 @@ export function NewTask({ home }: { home?: boolean }) {
       className="relative flex h-full flex-col"
       data-home={home || undefined}
     >
-      {/* On a phone the folder is in the bar, as the iPhone's folder pill: the composer's row keeps the rest. */}
-      <PhoneBar
-        actions={
-          <ProjectPick
-            className="max-w-1/2"
-            onChange={pickProject}
-            value={project}
-          />
-        }
-        title="New task"
-      />
+      <PhoneBar title="New task" />
       <div className="flex flex-1 flex-col justify-end px-4 pb-[max(16px,env(safe-area-inset-bottom))] md:justify-center md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
           <h1 className="flex items-center gap-3 px-1 text-3xl font-semibold tracking-[-0.02em] max-md:hidden">
@@ -291,49 +271,50 @@ export function NewTask({ home }: { home?: boolean }) {
             </div>
             <Composer
               autoFocus
+              // The project and workspace it starts in; at the band's end the browser its agent uses, once there's a
+              // choice (it comes with zerod's list and moves nothing then).
+              band={
+                <>
+                  <ProjectPick
+                    className={chip}
+                    onChange={pickProject}
+                    value={project}
+                  />
+                  {workspaces.length > 0 && <Pick {...workspacePick} />}
+                  {offered ? <Pick {...browserPick} end /> : null}
+                </>
+              }
               draft={draft}
+              end={
+                <ModelSelector
+                  account={{
+                    signin,
+                    others: (p) => signins[p] ?? null,
+                    onChange: (id, p) => {
+                      setSignins((all) => ({ ...all, [p]: id }));
+                      keep(`signin.${p}`, id);
+                    },
+                  }}
+                  advisor={advisor}
+                  effort={effort}
+                  model={model}
+                  off={off}
+                  onAdvisor={pickAdvisor}
+                  onEffort={pickEffort}
+                  onModel={pickModel}
+                  provider={provider}
+                  providers={providers}
+                />
+              }
               label="First message"
               onSend={send}
               placeholder="Do anything"
               upload={upload}
             >
-              <ProjectPick
-                className="max-md:hidden"
-                onChange={pickProject}
-                value={project}
-              />
-              {workspaces.length > 0 && <Pick {...workspacePick} />}
-              <ModelSelector
-                account={{
-                  signin,
-                  others: (p) => signins[p] ?? null,
-                  onChange: (id, p) => {
-                    setSignins((all) => ({ ...all, [p]: id }));
-                    keep(`signin.${p}`, id);
-                  },
-                }}
-                advisor={advisor}
-                effort={effort}
-                model={model}
-                off={off}
-                onAdvisor={pickAdvisor}
-                onEffort={pickEffort}
-                onModel={pickModel}
-                provider={provider}
-                providers={providers}
-              />
               <PermissionsPick
                 onChange={pickPermissions}
                 provider={provider}
                 value={permissions}
-              />
-              {/* Last: it comes once zerod's list is read, and moves nothing then. */}
-              {offered ? <Pick {...browserPick} /> : null}
-              <Folded
-                picks={[
-                  ...(workspaces.length > 0 ? [workspacePick] : []),
-                  ...(offered ? [browserPick] : []),
-                ]}
               />
             </Composer>
           </div>
@@ -354,16 +335,29 @@ interface Choice {
   value: string;
 }
 
-// A choice in the composer's row: a quiet label that opens Zero's selector. On a phone, it's in Folded's ⋯.
-function Pick({ label, value, options, onChange }: Choice) {
+// A choice in the composer's tray: a quiet chip that opens Zero's selector; `end` puts it at the band's right, its
+// value hidden on a phone.
+function Pick({
+  label,
+  icon,
+  value,
+  options,
+  onChange,
+  end,
+}: Choice & { end?: boolean }) {
   return (
     <Select
       items={Object.fromEntries(options)}
       onValueChange={picked(onChange)}
       value={value}
     >
-      <SelectTrigger aria-label={label} className="max-md:hidden">
-        <SelectValue />
+      <SelectTrigger
+        aria-label={label}
+        className={end ? `${chip} ml-auto` : chip}
+      >
+        <Icon name={icon} />
+        {/* The browser's long name: on a phone its globe alone, so the band fits. */}
+        <SelectValue className={end ? "max-md:sr-only" : undefined} />
       </SelectTrigger>
       <SelectContent>
         {options.map(([v, name]) => (
@@ -373,89 +367,5 @@ function Pick({ label, value, options, onChange }: Choice) {
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-// On a phone, the row's least changed choices in one ⋯: each a row with its value, opening its options.
-function Folded({ picks }: { picks: Choice[] }) {
-  if (!picks.length) {
-    return null;
-  }
-  const options = (p: Choice) =>
-    p.options.map(([v, name]) => (
-      <FoldedOption
-        chosen={v === p.value}
-        key={v}
-        name={name}
-        onChange={p.onChange}
-        value={v}
-      />
-    ));
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={picks.map((p) => p.label).join(" and ")}
-        className={`${pill} min-w-11 justify-center md:hidden`}
-      >
-        <Icon
-          className="size-4"
-          name={picks.length === 1 ? picks[0].icon : "dots"}
-        />
-      </DropdownMenuTrigger>
-      {/* A narrow window leaves it only so much room: a long name is cut. */}
-      <DropdownMenuContent
-        align="start"
-        className="max-w-(--available-width)"
-        side="top"
-      >
-        {picks.length === 1 ? (
-          // One alone opens on its options, under its name: no row to tap through.
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{picks[0].label}</DropdownMenuLabel>
-            {options(picks[0])}
-          </DropdownMenuGroup>
-        ) : (
-          picks.map((p) => (
-            <DropdownMenuSub key={p.label}>
-              <DropdownMenuSubTrigger>
-                <Icon name={p.icon} />
-                {p.label}
-                <span className="text-menu-icon ml-auto min-w-0 truncate pl-3">
-                  {p.options.find(([v]) => v === p.value)?.[1]}
-                </span>
-              </DropdownMenuSubTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="max-w-(--available-width)"
-                side="right"
-                sideOffset={4}
-              >
-                {options(p)}
-              </DropdownMenuContent>
-            </DropdownMenuSub>
-          ))
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function FoldedOption({
-  value,
-  name,
-  chosen,
-  onChange,
-}: {
-  value: string;
-  name: string;
-  chosen: boolean;
-  onChange: (v: string) => void;
-}) {
-  const pick = useCallback(() => onChange(value), [onChange, value]);
-  return (
-    <DropdownMenuItem onClick={pick}>
-      <span className="min-w-0 truncate">{name}</span>
-      {chosen ? <Icon className="ml-auto shrink-0" name="check" /> : null}
-    </DropdownMenuItem>
   );
 }

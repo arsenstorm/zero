@@ -84,6 +84,8 @@ export function Composer({
   offline,
   tight,
   onProblem,
+  band,
+  end,
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
@@ -129,6 +131,10 @@ export function Composer({
   tight?: boolean;
   // Where a refusal is said instead of a line under the words (the task page draws it out of the flow).
   onProblem?: (problem: string | null) => void;
+  // The tray's band over the box: where it works (a task's folder and branch, New task's picks), as quiet chips.
+  band?: ReactNode;
+  // The row's right end, before Send: the model's chip.
+  end?: ReactNode;
 }) {
   // A draft's attachments each have their token in its words (one kept before the tokens gets them).
   const [text, setTextHere] = useState(() =>
@@ -666,131 +672,141 @@ export function Composer({
   );
 
   return (
-    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: files dropped anywhere on the card attach; a drop target is no control (allowed by the user, 2026-12-04)
-    <form
-      className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
-      onDragEnter={dragEnter}
-      onDragLeave={dragLeave}
-      onDragOver={dragOver}
-      onDrop={drop}
-      onSubmit={submit}
-      ref={card}
-    >
-      {/* The card's empty area, under all it holds: a click there focuses the words, as the Mac's. Its buttons, fields and tiles sit above it and keep their own clicks. */}
-      <label
-        aria-hidden
-        className="absolute inset-0 -z-10 rounded-[26px]"
-        htmlFor={fieldId}
+    // The tray: the well behind the box, its band of context on top, its corners concentric with the box's (26 + 4).
+    <div className="bg-tray relative rounded-[30px] px-1 pb-1">
+      <div className="flex h-9 items-center gap-0.5 px-2 md:h-8">{band}</div>
+      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: files dropped anywhere on the card attach; a drop target is no control (allowed by the user, 2026-12-04) */}
+      <form
+        className="bg-composer shadow-card relative isolate flex flex-col gap-3 rounded-[26px] p-3.5"
+        onDragEnter={dragEnter}
+        onDragLeave={dragLeave}
+        onDragOver={dragOver}
+        onDrop={drop}
+        onSubmit={submit}
+        ref={card}
       >
-        <span className="sr-only">{label}</span>
-      </label>
-      <Attachments click={tileClick} remove={remove} shown={shown} />
-      <textarea
-        aria-activedescendant={activeOption}
-        aria-autocomplete="list"
-        aria-controls={suggesting ? listId : undefined}
-        aria-expanded={suggesting}
-        aria-label={label}
-        autoFocus={autoFocus && !touch}
-        // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
-        className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
-        disabled={disabled}
-        id={fieldId}
-        onBlur={blur}
-        onChange={typed}
-        onFocus={focus}
-        onKeyDown={keyDown}
-        onPaste={paste}
-        onScroll={scrolled}
-        onSelect={selected}
-        placeholder={offline ?? placeholder}
-        readOnly={sending && files.length > 0}
-        ref={box}
-        role="combobox"
-        rows={1}
-        value={text}
-      />
-      <Lines
-        offline={text ? offline : undefined}
-        problem={onProblem ? null : problem}
-      />
-      <div className="flex items-center gap-1.5">
-        {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
-        <div
-          className={`flex min-w-0 flex-1 items-center gap-1.5 max-md:[scrollbar-width:none] max-md:gap-1 max-md:overflow-x-auto max-md:*:shrink-0 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 ${fades[cut]}`}
-          data-picks
-          data-tight={tight || undefined}
-          onScroll={picksScrolled}
-          ref={picks}
+        {/* The card's empty area, under all it holds: a click there focuses the words, as the Mac's. Its buttons, fields and tiles sit above it and keep their own clicks. */}
+        <label
+          aria-hidden
+          className="absolute inset-0 -z-10 rounded-[26px]"
+          htmlFor={fieldId}
         >
-          <Popover onOpenChange={setAdding} open={adding}>
-            <PopoverTrigger
-              aria-label="Add"
-              className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 max-md:order-first md:size-7 md:before:-inset-2"
-              disabled={disabled}
-              title="Add files, folders or a scratchpad"
-            >
-              <Icon className="size-[18px] md:size-[15px]" name="plus" />
-            </PopoverTrigger>
-            <PopoverContent
-              anchor={card}
-              className="w-(--anchor-width) p-1.5"
-              side="top"
-            >
-              <Suspense>
-                <AddMenu
-                  images={
-                    upload
-                      ? () => {
-                          setAdding(false);
-                          return picker.current?.click();
-                        }
-                      : undefined
-                  }
-                  insert={insert}
-                  session={session}
-                />
-              </Suspense>
-            </PopoverContent>
-          </Popover>
-          {upload ? (
-            <input
-              accept={FILES ? undefined : "image/*,video/*"}
-              hidden
-              multiple
-              onChange={picked}
-              ref={picker}
-              type="file"
-            />
-          ) : null}
-          {children}
+          <span className="sr-only">{label}</span>
+        </label>
+        <Attachments click={tileClick} remove={remove} shown={shown} />
+        <textarea
+          aria-activedescendant={activeOption}
+          aria-autocomplete="list"
+          aria-controls={suggesting ? listId : undefined}
+          aria-expanded={suggesting}
+          aria-label={label}
+          autoFocus={autoFocus && !touch}
+          // The Mac's field: two lines at least, eight at most, then it scrolls inside, faded at an edge with more beyond.
+          className={`placeholder:text-faint disabled:text-faint max-h-[8lh] min-h-[2lh] resize-none bg-transparent text-base leading-normal outline-none focus-visible:outline-none md:text-[14.5px] pointer-coarse:text-base ${edgeFades[edges]}`}
+          disabled={disabled}
+          id={fieldId}
+          onBlur={blur}
+          onChange={typed}
+          onFocus={focus}
+          onKeyDown={keyDown}
+          onPaste={paste}
+          onScroll={scrolled}
+          onSelect={selected}
+          placeholder={offline ?? placeholder}
+          readOnly={sending && files.length > 0}
+          ref={box}
+          role="combobox"
+          rows={1}
+          value={text}
+        />
+        <Lines
+          offline={text ? offline : undefined}
+          problem={onProblem ? null : problem}
+        />
+        <div className="flex items-center gap-1.5">
+          {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
+          <div
+            className={`flex min-w-0 flex-1 items-center gap-1.5 max-md:[scrollbar-width:none] max-md:gap-1 max-md:overflow-x-auto max-md:*:shrink-0 data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button:not([aria-label=Add])>:last-child]:size-2.5 ${fades[cut]}`}
+            data-picks
+            data-tight={tight || undefined}
+            onScroll={picksScrolled}
+            ref={picks}
+          >
+            <Popover onOpenChange={setAdding} open={adding}>
+              <PopoverTrigger
+                aria-label="Add"
+                className="hover:bg-hover data-popup-open:bg-hover relative flex size-9 shrink-0 items-center justify-center rounded-full px-0! transition-colors duration-150 before:absolute before:-inset-1 max-md:order-first md:size-7 md:before:-inset-2"
+                disabled={disabled}
+                title="Add files, folders or a scratchpad"
+              >
+                <Icon className="size-[18px] md:size-[15px]" name="plus" />
+              </PopoverTrigger>
+              <PopoverContent
+                anchor={card}
+                className="w-(--anchor-width) p-1.5"
+                side="top"
+              >
+                <Suspense>
+                  <AddMenu
+                    images={
+                      upload
+                        ? () => {
+                            setAdding(false);
+                            return picker.current?.click();
+                          }
+                        : undefined
+                    }
+                    insert={insert}
+                    session={session}
+                  />
+                </Suspense>
+              </PopoverContent>
+            </Popover>
+            {upload ? (
+              <input
+                accept={FILES ? undefined : "image/*,video/*"}
+                hidden
+                multiple
+                onChange={picked}
+                ref={picker}
+                type="file"
+              />
+            ) : null}
+            {children}
+          </div>
+          <div
+            className="flex min-w-0 shrink items-center empty:hidden data-tight:md:*:h-7 data-tight:md:*:px-2 data-tight:md:*:text-[13px] data-tight:md:[&>button>:last-child]:size-2.5"
+            data-tight={tight || undefined}
+          >
+            {end}
+          </div>
+          <SendOrStop
+            button={button}
+            mac={mac}
+            off={disabled}
+            stop={onStop ? stop : undefined}
+            stopTip={stopTip}
+            tip={tip}
+            wordsOnTouch={touch && !!(text.trim() || shown.length)}
+          />
         </div>
-        <SendOrStop
-          button={button}
-          mac={mac}
-          off={disabled}
-          stop={onStop ? stop : undefined}
-          stopTip={stopTip}
-          tip={tip}
-          wordsOnTouch={touch && !!(text.trim() || shown.length)}
-        />
-      </div>
-      {suggesting ? (
-        <Suggestions
-          hover={setSelected}
-          id={listId}
-          items={offered}
-          loading={loadingLoops}
-          pick={pick}
-          selected={at}
-        />
-      ) : null}
-      {dropping > 0 && (
-        <span className="bg-composer/90 text-blue ring-blue dark:text-ink dark:ring-ink pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] text-[13px] font-medium ring-[1.5px] ring-inset">
-          Drop to attach
-        </span>
-      )}
-    </form>
+        {suggesting ? (
+          <Suggestions
+            hover={setSelected}
+            id={listId}
+            items={offered}
+            loading={loadingLoops}
+            pick={pick}
+            selected={at}
+          />
+        ) : null}
+        {dropping > 0 && (
+          <span className="bg-composer/90 text-blue ring-blue dark:text-ink dark:ring-ink pointer-events-none absolute inset-0 flex items-center justify-center rounded-[26px] text-[13px] font-medium ring-[1.5px] ring-inset">
+            Drop to attach
+          </span>
+        )}
+      </form>
+    </div>
   );
 }
 

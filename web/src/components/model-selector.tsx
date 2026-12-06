@@ -21,19 +21,19 @@ import { Skeleton, useRead } from "./ui/skeleton";
 // one card, the details following the highlighted row, a pick that opens at once.
 
 // A model as the list shows it; `id` null is the agent's own default (an agent whose list is empty or not in yet).
-// After the model's name: its advisor, else its effort.
+// After the model's name, muted: its advisor, else its effort.
 function chipTail(
   advising: string | null | undefined,
   effort: string | null | undefined
 ) {
   if (advising) {
-    return ` + ${capital(advising)}`;
+    return `+ ${capital(advising)}`;
   }
   // OpenCode's "default" is the model's own: nothing to say.
   if (!effort || effort === "default") {
     return "";
   }
-  return ` · ${effort === "xhigh" ? "XHigh" : capital(effort)}`;
+  return effort === "xhigh" ? "XHigh" : capital(effort);
 }
 
 export interface Row {
@@ -200,6 +200,7 @@ export function ModelSelector({
     [currentKey, onAdvisor, onModel]
   );
   const advising = advisorOf(current, advisor);
+  const tail = chipTail(advising, effort);
 
   const trigger = {
     "aria-label": pending ? "Model, from the next turn" : "Model",
@@ -216,20 +217,24 @@ export function ModelSelector({
           label="Loading the models"
           sample="Opus 5.5"
         >
-          {(name) => <span className="truncate">{name}</span>}
+          {(name) => <span className="truncate font-medium">{name}</span>}
         </Skeleton>
       ) : (
-        // As the Mac's chip: "Opus 5.5 · High", or advised "Opus 5.5 + Fable" (its effort then in the selector alone).
-        <span className="truncate">
-          {chip(current) + chipTail(advising, effort)}
-        </span>
+        // As the Mac's chip, "Opus 5.5 · High", drawn as the tray's: the model in medium weight, its effort muted after
+        // it; advised, "+ Fable" there (its effort then in the selector alone).
+        <>
+          <span className="truncate font-medium">{chip(current)}</span>
+          {tail ? (
+            <span className="text-muted shrink-0 pl-0.5">{tail}</span>
+          ) : null}
+        </>
       )}
       {/* Kept for the next turn: the Mac's clock after the words. */}
       {pending ? (
         <Icon className="text-muted size-[11px]!" name="clock" />
       ) : null}
       <Icon
-        className="size-3.5 max-md:in-data-picks:hidden"
+        className="text-muted size-3.5 max-md:in-data-picks:hidden"
         name="chevron-down"
       />
     </>

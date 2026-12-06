@@ -37,6 +37,8 @@
   --send-idle: rgb(143 143 143);
   --raised: oklch(0.965 0 0);
   --well: oklch(0.945 0 0);
+  /* The composer's tray: a recess the box sits in, darker than the box in both themes. */
+  --tray: var(--well);
   --hover: oklch(0 0 0 / 0.045);
   /* A sidebar row under the pointer (the Mac's Theme.hover, 241 on the sidebar's 249): --hover there comes out at 238,
      a level from the selected fill. */
@@ -98,6 +100,7 @@
   --send-idle: rgb(92 92 92);
   --raised: oklch(0.27 0 0);
   --well: oklch(0.31 0 0);
+  --tray: rgb(36 36 36);
   --hover: oklch(1 0 0 / 0.05);
   --row-hover: oklch(1 0 0 / 0.05);
   --sunk: oklch(0 0 0 / 0.35);
@@ -148,6 +151,7 @@
   --color-page: var(--page);
   --color-raised: var(--raised);
   --color-well: var(--well);
+  --color-tray: var(--tray);
   --color-hover: var(--hover);
   --color-row-hover: var(--row-hover);
   --color-sunk: var(--sunk);

@@ -77,7 +77,7 @@ export function InTerminal({
     `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : onZero}. Exit it there to carry on here.`;
   // As the Mac's bar: 56 px, 16 px each side, the words on one line (cut, all of them on hover) where it's wide.
   return (
-    <div className="bg-composer shadow-card flex min-h-14 items-center gap-2.5 rounded-[26px] px-4 py-2">
+    <div className="bg-composer shadow-card relative flex min-h-14 items-center gap-2.5 rounded-[26px] px-4 py-2">
       <Icon className="text-muted size-[15px] shrink-0" name="terminal" />
       <p
         className={`min-w-0 flex-1 text-[13px] md:truncate ${failed ? "text-red" : "text-muted"}`}

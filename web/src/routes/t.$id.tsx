@@ -34,6 +34,8 @@ import {
   TopBar,
   useTaskSteps,
 } from "../components/top-bar";
+import { Icon } from "../components/ui/icon";
+import { fact } from "../components/ui/look";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
@@ -1086,11 +1088,22 @@ function TaskComposer({
     return <InTerminal conversation={conversation} machine={macName} />;
   }
   const working = busy && !away;
+  const chips = away
+    ? { start: null, end: null }
+    : taskChips(conversation, {
+        busy,
+        failed,
+        next: busy ? next : undefined,
+        picked,
+        pick: setPicked,
+      });
   return (
     <Composer
+      band={<Where conversation={conversation} id={id} />}
       confirm={paused ? confirm : undefined}
       disabled={away}
       draft={draft}
+      end={chips.end}
       key={id}
       label="Message"
       offline={
@@ -1119,22 +1132,7 @@ function TaskComposer({
         away ? undefined : (file) => zero.upload(file, conversation?.device)
       }
     >
-      {conversation && !away ? (
-        <RunAs
-          busy={busy}
-          conversation={conversation}
-          failed={failed}
-          next={busy ? next : undefined}
-          pick={setPicked}
-          picked={picked}
-        />
-      ) : null}
-      {conversation || away ? null : (
-        <ChipsSkeleton
-          label="Loading the task's model"
-          sample={["A model", "Auto"]}
-        />
-      )}
+      {chips.start}
     </Composer>
   );
 }
@@ -1142,8 +1140,127 @@ function TaskComposer({
 // The agents a task can move to, conversation and all (the Mac's `takeOver`): they read Zero's record natively.
 const takeOver = ["claude", "codex"];
 
-// Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so. Its
-// account: between turns only.
+// The row's chips: its permissions after +, its model at the end; placeholders where they go until it's read.
+function taskChips(
+  c: TaskConversation | undefined,
+  run: Omit<ComponentProps<typeof RunAs>, "conversation">
+) {
+  if (!c) {
+    return {
+      start: (
+        <ChipsSkeleton
+          label="Loading the task's permissions"
+          sample={["Auto"]}
+        />
+      ),
+      end: (
+        <ChipsSkeleton label="Loading the task's model" sample={["A model"]} />
+      ),
+    };
+  }
+  return {
+    start: (
+      <TaskPermissions
+        busy={run.busy}
+        conversation={c}
+        failed={run.failed}
+        next={run.next}
+      />
+    ),
+    end: <RunAs conversation={c} {...run} />,
+  };
+}
+
+// The branch each task's folder was on when last read: a task opened again shows it at once.
+const branches = new Map<string, string | null>();
+
+// Where it works, in the tray over its box: its folder, and the branch that folder is on (none off a repository),
+// read again as each turn ends. Facts, not picks: no chevron (Move to project and Copy branch name are in its menu).
+function Where({
+  id,
+  conversation: c,
+}: {
+  id: string;
+  conversation: TaskConversation | undefined;
+}) {
+  const [branch, setBranch] = useState(() => branches.get(id) ?? null);
+  const idle = !BUSY.has(c?.status ?? "");
+  useEffect(() => {
+    if (!idle) {
+      return;
+    }
+    let live = true;
+    zero.branchNow(id).then((b) => {
+      branches.set(id, b);
+      if (live) {
+        setBranch(b);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, idle]);
+  const folder = c?.cwd ? c.cwd.slice(c.cwd.lastIndexOf("/") + 1) : "";
+  return (
+    <>
+      {folder ? (
+        <span className={fact} title={c?.cwd}>
+          <Icon name="folder" />
+          <span className="truncate">{folder}</span>
+        </span>
+      ) : null}
+      {branch ? (
+        <span className={fact} title={branch}>
+          <Icon name="code-branch" />
+          <span className="truncate">{branch}</span>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+// What failed, said; each pick clears what a refused one said.
+const tried = (
+  failed: (problem: string | null) => void,
+  change: Promise<unknown>
+) => {
+  failed(null);
+  change.catch((e: unknown) =>
+    failed(
+      `Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`
+    )
+  );
+};
+
+// Its permissions, after + in the row: changed now between turns; during one, kept for the next turn and shown so.
+function TaskPermissions({
+  conversation: c,
+  busy,
+  next,
+  failed,
+}: {
+  conversation: TaskConversation;
+  busy: boolean;
+  next?: BoardRow["next"];
+  failed: (problem: string | null) => void;
+}) {
+  const { id: task } = c;
+  const pick = useCallback(
+    (p: Permissions) => tried(failed, zero.setPermissions(task, p)),
+    [failed, task]
+  );
+  return (
+    <PermissionsPick
+      busy={busy}
+      onChange={pick}
+      pending={next?.permissions !== undefined}
+      provider={c.provider}
+      value={next?.permissions ?? c.permissions ?? "auto"}
+    />
+  );
+}
+
+// Its model and effort, at the row's end: as its permissions. Its account: between turns only.
 function RunAs({
   conversation: c,
   busy,
@@ -1167,7 +1284,6 @@ function RunAs({
   const { provider, model, effort } = keptModel
     ? nextChoice(next, c)
     : pickedChoice(picked, c);
-  const permissions = next?.permissions ?? c.permissions ?? "auto";
   // Its own agent, and those of the take-over agents this machine can start (lib/agents.ts): none other, no other group.
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
@@ -1184,16 +1300,8 @@ function RunAs({
   );
   // Kept for the next turn while one runs ("" kept is none).
   const advisor = next?.advisor ?? c.advisor ?? "";
-  // Each pick clears what a refused one said.
   const pick = useCallback(
-    (change: Promise<unknown>) => {
-      failed(null);
-      change.catch((e: unknown) =>
-        failed(
-          `Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`
-        )
-      );
-    },
+    (change: Promise<unknown>) => tried(failed, change),
     [failed]
   );
   const { id: task } = c;
@@ -1221,36 +1329,23 @@ function RunAs({
           }),
     [busy, pick, task, c.provider, setPicked]
   );
-  const pickPermissions = useCallback(
-    (p: Permissions) => pick(zero.setPermissions(task, p)),
-    [pick, task]
-  );
   return (
-    <>
-      <ModelSelector
-        account={{
-          signin: c.signin,
-          busy,
-          onChange: (id) => pick(zero.switchAccount(c.id, id)),
-        }}
-        advisor={advisor}
-        effort={effort}
-        model={model}
-        onAdvisor={pickAdvisor}
-        onEffort={pickEffort}
-        onModel={pickModel}
-        pending={keptModel || next?.advisor !== undefined}
-        provider={provider}
-        providers={offered}
-      />
-      <PermissionsPick
-        busy={busy}
-        onChange={pickPermissions}
-        pending={next?.permissions !== undefined}
-        provider={c.provider}
-        value={permissions}
-      />
-    </>
+    <ModelSelector
+      account={{
+        signin: c.signin,
+        busy,
+        onChange: (id) => pick(zero.switchAccount(c.id, id)),
+      }}
+      advisor={advisor}
+      effort={effort}
+      model={model}
+      onAdvisor={pickAdvisor}
+      onEffort={pickEffort}
+      onModel={pickModel}
+      pending={keptModel || next?.advisor !== undefined}
+      provider={provider}
+      providers={offered}
+    />
   );
 }
 

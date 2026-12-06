@@ -160,8 +160,9 @@ export function Picker({
           {children}
         </Combobox.Trigger>
         <Combobox.Portal>
+          {/* Its chip ends the composer's row: the list opens leftward, its right edge on the chip's. */}
           <Combobox.Positioner
-            align="start"
+            align="end"
             className="z-50"
             collisionPadding={8}
             side="bottom"

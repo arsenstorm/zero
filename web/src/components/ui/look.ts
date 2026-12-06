@@ -9,6 +9,12 @@ export const line = "-mx-1.5 mt-1.5 mb-[5px] h-px bg-menu-line";
 export const pill =
   "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted transition-colors duration-150 select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9";
 
+// The context over the composer's box, in its tray: a quiet chip, its icon and its name (`fact`), and as a pick (`chip`)
+// a small chevron after them and a fill on hover.
+export const fact =
+  "flex h-7 min-w-0 items-center gap-1 rounded-full px-2 text-[13px] text-muted select-none md:h-6";
+export const chip = `${fact} transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink [&>.inline-block:last-child]:size-2.5`;
+
 // Buttons and fields, one of each role, for every page and dialog.
 // A plain button (a dialog's Cancel): ink words, a fill on hover.
 // A dialog's buttons: on a phone 44 px to hit around the same 36 px look, as `ghost`.

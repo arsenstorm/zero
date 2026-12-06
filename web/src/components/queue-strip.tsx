@@ -2,7 +2,7 @@ import { type ReactNode, useCallback } from "react";
 import type { Queued } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 
-// The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer's top edge: each goes
+// The user's messages waiting for after the agent's turn, as the Mac's tab behind the composer (the tray's top): each goes
 // back into the box on a click (or Edit), Delete takes it back, Steer sends it now, mid-turn (Send between turns).
 // Held since the user stopped the agent, the tab says so, with Send to let the queue go on. Paused by the user, it
 // says so with Resume, rows or none: nothing steers then, the queue waits for Resume. One zerod has sent on (`next`)
@@ -54,10 +54,11 @@ export function QueueStrip({
   return (
     <section
       aria-label={title}
-      className="bg-well relative mx-[13px] -mb-3 rounded-t-[18px] px-0.5"
+      // The composer's tray grown upward, one well: its foot runs 30 px behind the tray, filling the tray's top corners.
+      className="bg-tray relative -mb-[30px] rounded-t-[30px] px-1 pb-[34px]"
     >
       <div
-        className={`flex ${action ? "h-11" : "h-7"} text-muted items-center gap-1.5 px-3.5 text-[12px] font-medium md:h-7 ${queued.length ? "" : "box-content pb-3"}`}
+        className={`flex ${action ? "h-11" : "h-7"} text-muted items-center gap-1.5 px-3 text-[12px] font-medium md:h-7`}
       >
         <Icon className="size-[13px]" name={icon} />
         <h2>{title}</h2>
@@ -73,7 +74,7 @@ export function QueueStrip({
         ) : null}
       </div>
       {queued.length > 0 && (
-        <ul className="bg-raised overflow-hidden rounded-t-2xl pb-3">
+        <ul className="bg-composer shadow-card overflow-hidden rounded-2xl">
           {queued.map((item) => (
             <QueueRow
               edit={edit}
