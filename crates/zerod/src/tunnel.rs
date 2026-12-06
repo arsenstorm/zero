@@ -1674,6 +1674,9 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
 /// keeps the other's keys and tokens (signins.rs `take_shared`). Sealed in the link's Noise end to end. A line the
 /// link has no room for now goes at the next tick.
 fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
+    // Copies from a Mac no longer linked go, so the same Mac linked again under a new key gives them again.
+    let linked: Vec<String> = zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Mac).map(|d| d.key).collect();
+    zerod.daemon.signins.drop_copies_not_of(&linked);
     let said = json!({"id": "signins", "op": "peerSignIns", "args": zerod.daemon.signins.shared()});
     if lines.try_send(said.to_string().into_bytes()).is_ok() {
         gave_signins(zerod, key)

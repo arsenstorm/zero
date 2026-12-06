@@ -217,7 +217,7 @@ async fn a_codex_login_held_on_b_reaches_a_without_its_refresh_token_and_each_ne
 }
 
 /// What a linked Mac gives of one Claude login it holds, as `shared` says it.
-fn given(id: &str, label: &str, access: &str, changed: i64) -> Value {
+fn given_login(id: &str, label: &str, access: &str, changed: i64) -> Value {
     json!({"logins": [{"signin": {"id": id, "cli": "claude", "kind": "claudeHome", "label": label},
                        "login": {"accessToken": access, "expiresAt": zerod::now() * 1000 + 3_600_000}, "changed": changed}],
            "has": [id]})
@@ -227,18 +227,18 @@ fn given(id: &str, label: &str, access: &str, changed: i64) -> Value {
 async fn a_copy_takes_its_token_its_name_and_its_removal_from_its_holder_alone() {
     let (a, _) = machine("shared-6").await;
     let signins = &a.zerod.daemon.signins;
-    assert!(signins.take_shared("holder-key", &given("held", "me@example.com", "at-1", 1)));
+    assert!(signins.take_shared("holder-key", &given_login("held", "me@example.com", "at-1", 1)));
     assert_eq!(signins.copy_token("held"), Some(json!("at-1")));
 
     // Another linked Mac: neither its token, nor a name, nor a removal of the copy is taken.
-    assert!(!signins.take_shared("other-key", &given("held", "someone else", "at-other", zerod::now_ms())));
+    assert!(!signins.take_shared("other-key", &given_login("held", "someone else", "at-other", zerod::now_ms())));
     assert_eq!(signins.copy_token("held"), Some(json!("at-1")), "the holder's token stays");
     assert_eq!(signins.get("held").unwrap().label, "me@example.com");
     assert!(!signins.take_shared("other-key", &json!({"removed": ["held"]})));
     assert!(signins.get("held").is_some(), "only its holder removes a copy");
 
     // Its holder: all three.
-    assert!(signins.take_shared("holder-key", &given("held", "Work", "at-2", 2)));
+    assert!(signins.take_shared("holder-key", &given_login("held", "Work", "at-2", 2)));
     assert_eq!((signins.copy_token("held"), signins.get("held").unwrap().label), (Some(json!("at-2")), "Work".into()));
     assert!(signins.take_shared("holder-key", &json!({"removed": ["held"]})));
     assert!(signins.get("held").is_none());
@@ -285,4 +285,54 @@ async fn the_mac_that_gives_its_sign_ins_to_another_for_the_first_time_leaves_a_
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(notes(&b).len(), 1);
     assert!(notes(&a).is_empty(), "A gave nothing: no note");
+}
+
+#[tokio::test]
+async fn a_signins_file_that_doesnt_read_is_never_saved_over() {
+    let home = crate::common::temp_dir("shared-10");
+    let file = home.join("signins.json");
+    // A shape this build doesn't read (an older or newer one): what's in it stays, whatever is saved.
+    std::fs::write(&file, br#"{"signins": "not a list"}"#).unwrap();
+    let signins = zerod::signins::SignIns::open(&home);
+    assert!(signins.save(signin(Provider::Claude, Kind::Token, "CI token", None)).is_err(), "nothing saved over it");
+    assert_eq!(std::fs::read(&file).unwrap(), br#"{"signins": "not a list"}"#);
+}
+
+#[tokio::test]
+async fn copies_from_a_mac_no_longer_linked_go_without_a_trace_so_it_gives_them_again() {
+    let (a, _) = machine("shared-11").await;
+    let signins = &a.zerod.daemon.signins;
+    assert!(signins.take_shared("old-key", &given_login("held", "me@example.com", "at-1", 1)));
+    // Linked again, with a new key: copies of a key no longer linked go, and nothing remembers they were here.
+    signins.drop_copies_not_of(&["new-key".to_string()]);
+    assert!(signins.get("held").is_none());
+    assert!(signins.take_shared("new-key", &given_login("held", "me@example.com", "at-2", 2)), "taken again");
+    assert_eq!(signins.copy_token("held"), Some(json!("at-2")));
+    signins.drop_copies_not_of(&["new-key".to_string()]);
+    assert!(signins.get("held").is_some(), "its holder is still linked");
+}
+
+#[tokio::test]
+async fn a_held_codex_login_near_its_end_has_its_cli_read_now_which_renews_it() {
+    // A SignIns of its own: no usage reader of a zerod's takes the wake-up first.
+    let home = crate::common::temp_dir("shared-12");
+    let signins = zerod::signins::SignIns::open(&home);
+    let own = home.join("dot-codex");
+    std::fs::create_dir_all(&own).unwrap();
+    signins.set_codex_dir(own);
+    let id = signins.save(signin(Provider::Codex, Kind::CodexHome, "me@example.com", None)).unwrap().id;
+    let jwt = |exp: i64| {
+        let part = |v: Value| zerod::images::base64(v.to_string().as_bytes()).replace('+', "-").replace('/', "_").replace('=', "");
+        format!("{}.{}.sig", part(json!({"alg": "none"})), part(json!({"exp": exp})))
+    };
+    let mut login = codex_login("");
+    login["tokens"]["access_token"] = json!(jwt(zerod::now() + 5 * 86_400));
+    signins.set_codex_login(&id, &login).unwrap();
+    signins.shared();
+    let quiet = tokio::time::timeout(Duration::from_millis(200), signins.read_now.notified()).await;
+    assert!(quiet.is_err(), "five days left: nothing to do");
+    login["tokens"]["access_token"] = json!(jwt(zerod::now() + 86_400));
+    signins.set_codex_login(&id, &login).unwrap();
+    signins.shared();
+    tokio::time::timeout(Duration::from_secs(1), signins.read_now.notified()).await.expect("a day left: its usage read now, by its CLI");
 }

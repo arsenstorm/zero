@@ -114,6 +114,8 @@ pub struct SignIns {
     home: PathBuf,
     kept: Mutex<Kept>,
     secrets: Mutex<Secrets>,
+    /// signins.json was there but didn't read: nothing is saved over it.
+    unreadable: bool,
     /// Writes to the Keychain: none, Zero writes nothing there (tests not given one, so they never touch the user's).
     store: Mutex<Option<Store>>,
     /// Values kept in VALUES, not the Keychain: `secrets` and `store` are that file's.
@@ -220,7 +222,11 @@ fn key_variable(name: &str) -> Result<(), String> {
 impl SignIns {
     pub fn open(home: &Path) -> SignIns {
         let file = home.join("signins.json");
-        let kept = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        // A file there that doesn't read (another build's shape, damage) is never saved over (`persist`): sign-ins are
+        // none until it's fixed, rather than gone for good.
+        let read = std::fs::read(&file).ok().map(|data| serde_json::from_slice::<Kept>(&data));
+        let unreadable = matches!(read, Some(Err(_)));
+        let kept = read.and_then(Result::ok).unwrap_or_default();
         let user = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
         // An isolated build started from an agent's shell has that agent's account folder in Zero's: never shared with
         // its own accounts, whose CLIs would write through the links into it.
@@ -242,6 +248,7 @@ impl SignIns {
             home: home.into(),
             kept: Mutex::new(kept),
             secrets: Mutex::new(secrets),
+            unreadable,
             store: Mutex::new(store),
             values_in_file,
             in_use: Mutex::new(Arc::new(folder_in_use)),
@@ -590,6 +597,12 @@ impl SignIns {
             .chain(signins.iter().filter(|s| s.cli == Provider::Codex && s.kind == Kind::CodexHome && !s.pending).filter_map(|s| {
                 // A ChatGPT login held here (its refresh token in its home): its tokens but that one.
                 let mut login = self.codex_login(&s.id).filter(|l| l["tokens"]["refresh_token"].as_str().is_some_and(|t| !t.is_empty()))?;
+                // Within two days of its end (Codex renews at eight of its ten): its CLI is asked for its usage now,
+                // which renews it, and the new one goes next. Zero calls no provider: the CLI does.
+                if jwt_expiry(login["tokens"]["access_token"].as_str().unwrap_or_default()).is_some_and(|at| at < crate::now() + 2 * 86_400)
+                {
+                    self.read_now.notify_one()
+                }
                 login["tokens"]["refresh_token"] = "".into();
                 Some(serde_json::json!({"signin": s, "codex": login, "changed": changed.get(&s.id)}))
             }))
@@ -659,6 +672,23 @@ impl SignIns {
         match self.get(id)?.cli {
             Provider::Codex => self.codex_login(id).map(|l| l["tokens"]["access_token"].clone()),
             _ => self.claude_login(id).map(|l| l["accessToken"].clone()),
+        }
+    }
+
+    /// Copies whose holder is no longer a linked Mac (none of `linked`, device keys): gone, and nothing kept of them,
+    /// so the same Mac linked again under a new key gives them again (a removal would refuse them for good).
+    pub fn drop_copies_not_of(&self, linked: &[String]) {
+        let orphans: Vec<String> = {
+            let kept = self.kept.lock().unwrap();
+            kept.copies.iter().filter(|(_, holder)| !linked.contains(holder)).map(|(id, _)| id.clone()).collect()
+        };
+        for id in orphans {
+            if self.delete(&id).is_ok() {
+                let mut kept = self.kept.lock().unwrap();
+                kept.former.remove(&id);
+                kept.changed.remove(&id);
+                let _ = self.persist(&kept);
+            }
         }
     }
 
@@ -1329,6 +1359,9 @@ impl SignIns {
     }
 
     fn persist(&self, kept: &Kept) -> Result<(), String> {
+        if self.unreadable {
+            return Err(format!("{} didn't read as sign-ins, so nothing is saved over it", self.file.display()));
+        }
         let data = serde_json::to_vec_pretty(kept).map_err(|e| e.to_string())?;
         if let Some(parent) = self.file.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?
@@ -1339,6 +1372,22 @@ impl SignIns {
 
 /// A sign-in's id as zerod makes one (`ask::new_id`) or Zero.app did (a UUID): letters, digits, - and _. It names the
 /// account's folders, which `delete` removes, so no other id is taken: none reaches a folder elsewhere.
+/// When a JWT ends (its `exp`, Unix seconds), read without checking it: only to know when to renew.
+fn jwt_expiry(token: &str) -> Option<i64> {
+    let payload = token.split('.').nth(1)?;
+    let standard: String = payload
+        .chars()
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            c => c,
+        })
+        .collect();
+    let padded = format!("{standard}{}", "=".repeat((4 - standard.len() % 4) % 4));
+    let claims: serde_json::Value = serde_json::from_slice(&crate::images::unbase64(&padded)?).ok()?;
+    claims["exp"].as_i64()
+}
+
 /// A change stamped further ahead of this machine's clock than a clock's skew (five minutes): refused, as it would win
 /// every later exchange for that sign-in.
 fn ahead(at: i64) -> bool {
