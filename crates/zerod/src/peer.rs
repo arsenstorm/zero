@@ -236,11 +236,15 @@ pub fn descends_from(pid: i32, ancestor: i32) -> bool {
     pid == ancestor
 }
 
-/// Windows: by one snapshot's parents, up to 64 steps. A parent id names a process that may have ended and had its id
-/// given to another, so a step to a parent started after its child stops the walk.
-// ponytail: ancestry, as macOS's; a task's Job object (plan-windows.md 1.6) is exact, and holds what left its parent.
+/// Windows: an ancestor that leads a job (an agent's, sys::into_job) has inside it what's in the job, by the job's own
+/// list (plan-windows.md 1.6): exact, and it holds what left its parent. Any other (a terminal's shell) by one
+/// snapshot's parents, up to 64 steps. A parent id names a process that may have ended and had its id given to
+/// another, so a step to a parent started after its child stops the walk.
 #[cfg(windows)]
 pub fn descends_from(pid: i32, ancestor: i32) -> bool {
+    if let Some(members) = u32::try_from(ancestor).ok().and_then(crate::sys::job_members) {
+        return u32::try_from(pid).is_ok_and(|pid| members.contains(&pid));
+    }
     let parents = crate::sys::parents();
     let mut at = pid;
     for _ in 0..64 {

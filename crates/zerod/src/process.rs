@@ -126,9 +126,9 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
         .stdout(Stdio::piped());
     #[cfg(unix)]
     command.process_group(0);
-    // No console window for a console program started by a zerod that has none.
+    // No console window for a console program started by a zerod that has none; held until it's in its task's job.
     #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
+    command.creation_flags(CREATE_NO_WINDOW | crate::sys::CREATE_SUSPENDED);
     match stderr {
         Some(path) => {
             command.stderr(std::fs::OpenOptions::new().create(true).append(true).open(path)?);
@@ -138,6 +138,11 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
         }
     }
     let mut child = command.spawn()?;
+    // Windows has no process groups: a job of the task's own (sys::into_job) is what stopping it ends.
+    #[cfg(windows)]
+    if let Err(error) = into_job(&child, &crate::sys::job_name(&crate::own::zero_home(), id)) {
+        return Err(std::io::Error::other(format!("it couldn't be put in its task's job: {error}")));
+    }
     let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { return Err(std::io::Error::other("no stdio")) };
     #[cfg(unix)]
     {
@@ -152,6 +157,18 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
 
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Puts `child`, started suspended, in the job `name` (sys::into_job), or ends it: a process held suspended forever
+/// would hold its pipes open.
+#[cfg(windows)]
+pub(crate) fn into_job(child: &tokio::process::Child, name: &str) -> std::io::Result<()> {
+    let (Some(handle), Some(pid)) = (child.raw_handle(), child.id()) else { return Err(std::io::Error::other("it has ended")) };
+    let joined = crate::sys::into_job(Some(name).filter(|name| !name.is_empty()), handle, pid);
+    if joined.is_err() {
+        crate::sys::kill(pid as i32, crate::sys::SIGKILL);
+    }
+    joined
+}
 
 /// The program at `exe`'s path now: Linux names a running program whose file was replaced "<path> (deleted)".
 pub fn on_disk(exe: PathBuf) -> PathBuf {

@@ -14,11 +14,15 @@ pub fn pipe_name(path: &Path) -> String {
     if path.starts_with(r"\\.\pipe\") {
         return path.into_owned();
     }
-    // Windows' paths ignore case and take either slash.
     let key = path.replace('/', "\\").to_lowercase();
-    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
     let file = key.rsplit('\\').next().unwrap_or_default().trim_end_matches(".sock").to_string();
-    format!(r"\\.\pipe\zero-{hash:016x}-{file}")
+    format!(r"\\.\pipe\zero-{:016x}-{file}", path_hash(Path::new(&*path)))
+}
+
+/// A path's FNV-1a hash, as Windows names it: case and either slash ignored. What zerod's pipes and jobs are named by.
+pub fn path_hash(path: &Path) -> u64 {
+    let key = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
 #[cfg(unix)]

@@ -122,7 +122,12 @@ async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, S
         .kill_on_drop(true);
     #[cfg(unix)]
     command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(crate::process::CREATE_NO_WINDOW | crate::sys::CREATE_SUSPENDED);
     let child = command.spawn().map_err(|e| format!("OpenCode didn't run: {e}"))?;
+    // A job of its own (unnamed: no task's), as the process group on Unix.
+    #[cfg(windows)]
+    crate::process::into_job(&child, "").map_err(|e| format!("OpenCode didn't run: {e}"))?;
     let group = child.id().and_then(|pid| i32::try_from(pid).ok());
     let said = match tokio::time::timeout(Duration::from_secs(20), child.wait_with_output()).await {
         Ok(Ok(output)) => String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -134,6 +139,10 @@ async fn opencode_for(daemon: &Daemon, signin: Option<&str>) -> Result<String, S
             String::new()
         }
     };
+    #[cfg(windows)]
+    if let Some(group) = group {
+        crate::sys::forget_job(group as u32);
+    }
     KEPT.lock().unwrap().get_or_insert_default().insert(signin.id.clone(), (Instant::now(), said.clone()));
     Ok(said)
 }

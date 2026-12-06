@@ -14,9 +14,9 @@ pub fn kill(pid: i32, signal: i32) -> i32 {
     unsafe { libc::kill(pid, signal) }
 }
 
-/// Windows has no signals and no process groups. A negative `pid` ends the tree under it, any other signal but 0 ends
-/// the process: there is no polite way to ask a process with no console.
-// ponytail: taskkill walks parent ids, which misses a process whose parent ended; a Job object per task (plan 1.3) does not.
+/// Windows has no signals and no process groups. A negative `pid` ends the job that pid leads (`into_job`), or the
+/// tree under it when it leads none; any other signal but 0 ends the process: there is no polite way to ask a process
+/// with no console.
 #[cfg(windows)]
 pub fn kill(pid: i32, signal: i32) -> i32 {
     let target = pid.unsigned_abs();
@@ -24,6 +24,11 @@ pub fn kill(pid: i32, signal: i32) -> i32 {
         return if alive(target) { 0 } else { -1 };
     }
     if pid < 0 {
+        if let Some(job) = jobs::LEADS.lock().unwrap().remove(&target) {
+            return if job.end() { 0 } else { -1 };
+        }
+        // ponytail: taskkill walks parent ids, which misses a process whose parent ended; only a process zerod put in a
+        // job of its own has none of that.
         let ended = std::process::Command::new("taskkill")
             .args(["/T", "/F", "/PID", &target.to_string()])
             .stdout(std::process::Stdio::null())
@@ -42,6 +47,184 @@ pub fn kill(pid: i32, signal: i32) -> i32 {
         let ended = TerminateProcess(process, 1);
         CloseHandle(process);
         if ended != 0 { 0 } else { -1 }
+    }
+}
+
+/// The name of a job zerod puts processes in (plan-windows.md 1.3): `Local\zero-<hash of zerod's home>-<name>`, so the
+/// user's zerod and Zero Dev's never share one.
+pub fn job_name(home: &Path, name: &str) -> String {
+    format!(r"Local\zero-{:016x}-{name}", crate::ipc::path_hash(home))
+}
+
+#[cfg(windows)]
+pub use jobs::{CREATE_SUSPENDED, end_job, forget_job, into_job, job_members};
+
+/// Windows' Job objects, which stand in for process groups (plan-windows.md 1.3): a process started in one can't leave
+/// it (no breakaway), so ending the job ends everything a task started, whatever left its parent.
+#[cfg(windows)]
+mod jobs {
+    use std::collections::HashMap;
+    use std::os::windows::io::RawHandle;
+    use std::sync::{LazyLock, Mutex};
+
+    use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, ERROR_MORE_DATA, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    };
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOBOBJECT_BASIC_PROCESS_ID_LIST, JobObjectBasicProcessIdList, OpenJobObjectW,
+        QueryInformationJobObject, TerminateJobObject,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+
+    /// The creation flag `into_job` needs: the process waits, its first thread not yet run, until it's in the job.
+    pub const CREATE_SUSPENDED: u32 = windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
+    const JOB_OBJECT_QUERY: u32 = 0x4;
+    const JOB_OBJECT_TERMINATE: u32 = 0x8;
+
+    /// A job's handle, which zerod holds while it may still end the job.
+    pub struct Job {
+        name: Option<String>,
+        handle: usize,
+    }
+
+    impl Job {
+        fn raw(&self) -> HANDLE {
+            self.handle as HANDLE
+        }
+
+        /// Ends every process in it at once (none goes on to what's next).
+        pub fn end(&self) -> bool {
+            // Safety: the handle is this Job's own, open until it drops.
+            unsafe { TerminateJobObject(self.raw(), 1) != 0 }
+        }
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // Safety: the handle is this Job's own, closed once.
+            unsafe { CloseHandle(self.raw()) };
+        }
+    }
+
+    /// The jobs zerod put processes in, by the pid of the first (the one that leads it, as a process group's leader).
+    /// One per name: a task's next agent takes its job over. Unnamed ones go with `forget_job`.
+    pub static LEADS: LazyLock<Mutex<HashMap<u32, Job>>> = LazyLock::new(Default::default);
+
+    /// Puts `process` (pid `pid`), started with `CREATE_SUSPENDED`, in the job `name` (a new one when it's None), then
+    /// lets it run: whatever it starts is in the job from the first instruction, so nothing leaks out of it.
+    ///
+    /// Suspended, put in, resumed, rather than STARTUPINFOEX's job list: that needs CreateProcessW by hand (std's
+    /// `raw_attribute` isn't stable) and loses tokio's Command and its pipes; and rather than a `zerod` mode that puts
+    /// itself in the job, which adds a process to every agent and needs zerod's own program found (a test's isn't).
+    /// The job has no breakaway and no KILL_ON_JOB_CLOSE: agents and runs outlive zerod (plan 1.7). Its name lasts as
+    /// long as one handle to it does, so `process` gets one too (query only): the job is found by name after a
+    /// restart while its lead runs. On an error the process is still suspended: the caller ends it.
+    pub fn into_job(name: Option<&str>, process: RawHandle, pid: u32) -> std::io::Result<()> {
+        let wide = name.map(|name| name.encode_utf16().chain([0]).collect::<Vec<u16>>());
+        // Safety: a NUL-terminated name or none; the job's handle is owned by `job` from here, and `process` is the
+        // caller's live handle to its child.
+        let job = unsafe {
+            let handle = CreateJobObjectW(std::ptr::null(), wide.as_ref().map_or(std::ptr::null(), |wide| wide.as_ptr()));
+            if handle.is_null() {
+                return Err(std::io::Error::last_os_error());
+            }
+            let job = Job { name: name.map(String::from), handle: handle as usize };
+            if AssignProcessToJobObject(job.raw(), process as HANDLE) == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if name.is_some() {
+                let mut theirs: HANDLE = std::ptr::null_mut();
+                DuplicateHandle(GetCurrentProcess(), job.raw(), process as HANDLE, &mut theirs, JOB_OBJECT_QUERY, 0, 0);
+            }
+            job
+        };
+        if !resume(pid) {
+            return Err(std::io::Error::other("it couldn't be let run"));
+        }
+        let mut leads = LEADS.lock().unwrap();
+        if name.is_some() {
+            leads.retain(|_, other| other.name.as_deref() != name);
+        }
+        leads.insert(pid, job);
+        Ok(())
+    }
+
+    /// Lets a process started suspended run: its one thread, found in a snapshot of the system's threads.
+    fn resume(pid: u32) -> bool {
+        let mut resumed = false;
+        // Safety: a snapshot walked with an entry of the size it's told, each thread's handle opened, used and closed.
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return false;
+            }
+            let mut entry: THREADENTRY32 = std::mem::zeroed();
+            entry.dwSize = size_of::<THREADENTRY32>() as u32;
+            let mut more = Thread32First(snapshot, &mut entry) != 0;
+            while more {
+                if entry.th32OwnerProcessID == pid {
+                    let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                    if !thread.is_null() {
+                        resumed |= ResumeThread(thread) != u32::MAX;
+                        CloseHandle(thread);
+                    }
+                }
+                more = Thread32Next(snapshot, &mut entry) != 0;
+            }
+            CloseHandle(snapshot);
+        }
+        resumed
+    }
+
+    /// The pids in the job `lead` leads, from the job's own list (the client may be another account's, plan 1.6, so
+    /// none is opened); None when it leads none.
+    pub fn job_members(lead: u32) -> Option<Vec<u32>> {
+        let leads = LEADS.lock().unwrap();
+        let job = leads.get(&lead)?;
+        let list = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList) / size_of::<usize>();
+        let mut words = list + 64;
+        for _ in 0..8 {
+            let mut buffer = vec![0usize; words];
+            // Safety: a buffer of the length given, aligned for the list's header; only what Windows says it wrote is read.
+            unsafe {
+                let read = QueryInformationJobObject(
+                    job.raw(),
+                    JobObjectBasicProcessIdList,
+                    buffer.as_mut_ptr().cast(),
+                    (words * size_of::<usize>()) as u32,
+                    std::ptr::null_mut(),
+                );
+                if read == 0 && GetLastError() != ERROR_MORE_DATA {
+                    return Some(vec![]);
+                }
+                let header = std::ptr::read(buffer.as_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>());
+                if read != 0 && header.NumberOfProcessIdsInList >= header.NumberOfAssignedProcesses {
+                    let ids = &buffer[list..list + header.NumberOfProcessIdsInList as usize];
+                    return Some(ids.iter().map(|&id| id as u32).collect());
+                }
+                words = list + 2 * header.NumberOfAssignedProcesses.max(words as u32) as usize;
+            }
+        }
+        Some(vec![])
+    }
+
+    /// Ends the job named `name`: zerod's own handle, or one opened by name (after a restart, while its lead runs).
+    /// False when there's no such job.
+    pub fn end_job(name: &str) -> bool {
+        let mut leads = LEADS.lock().unwrap();
+        if let Some(lead) = leads.iter().find(|(_, job)| job.name.as_deref() == Some(name)).map(|(&lead, _)| lead) {
+            return leads.remove(&lead).is_some_and(|job| job.end());
+        }
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        // Safety: a NUL-terminated name; the handle opened is owned by the Job, which closes it.
+        let handle = unsafe { OpenJobObjectW(JOB_OBJECT_TERMINATE, 0, wide.as_ptr()) };
+        !handle.is_null() && Job { name: None, handle: handle as usize }.end()
+    }
+
+    /// Lets go of the job `lead` leads, once nothing in it needs ending (its run is over, its models read).
+    pub fn forget_job(lead: u32) {
+        LEADS.lock().unwrap().remove(&lead);
     }
 }
 

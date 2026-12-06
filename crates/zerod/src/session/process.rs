@@ -638,6 +638,11 @@ impl Transport {
         self
     }
 
+    /// The process it talks to.
+    pub fn pid(&self) -> Option<i32> {
+        self.pid.or_else(|| self.child.as_ref()?.id().and_then(|pid| i32::try_from(pid).ok()))
+    }
+
     /// The descriptors of its stdin and stdout, which a restart hands over.
     pub fn with_pipes(mut self, stdin: i32, stdout: i32) -> Self {
         self.fds = Some((stdin, stdout));
