@@ -1,3 +1,5 @@
+import { linearUrl } from "./refs";
+
 const LEADING_COLONS = /^[: ]+/u;
 const NOT_WORD_CHARS = /[^\p{L}\p{N}-]+/u;
 const GITHUB_COM_PULL =
@@ -186,12 +188,9 @@ export function ownLinks(
     }
   }
   if (ticket && !follows.some((f) => f.topic.endsWith(ticket))) {
-    const space = teams[ticket.split("-")[0]];
-    if (space) {
-      links.push({
-        title: ticket,
-        url: `https://linear.app/${space}/issue/${ticket}`,
-      });
+    const url = linearUrl(ticket, teams);
+    if (url) {
+      links.push({ title: ticket, url });
     } else {
       facts.push({ label: "Ticket", value: ticket });
     }
