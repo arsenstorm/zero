@@ -388,3 +388,33 @@ async fn a_held_codex_login_near_its_end_has_its_cli_read_now_which_renews_it() 
     signins.shared();
     tokio::time::timeout(Duration::from_secs(1), signins.read_now.notified()).await.expect("a day left: its usage read now, by its CLI");
 }
+
+/// The default reader (`vault::claude_item`, Security.framework in zerod's own process): the name Claude Code gives
+/// an account folder's item alone, any other name refused before the Keychain is asked.
+#[tokio::test]
+async fn the_default_reader_reads_only_the_name_claude_code_gives_an_account_folders_item() {
+    let named = zerod::signins::claude_keychain(Some(std::path::Path::new("/x/claude-homes/ab12cd")));
+    assert!(zerod::vault::claude_folder_item(&named), "{named}");
+    let user = zerod::signins::claude_user();
+    for other in [
+        "Zero integrations",
+        "Claude Code-credentials",
+        "Claude Code-credentials-zzzzzzzz",
+        "Claude Code-credentials-0123456789",
+        "Zero sign-ins",
+    ] {
+        assert!(!zerod::vault::claude_folder_item(other), "{other}");
+        assert_eq!(zerod::vault::claude_item(other, &user), None, "{other}");
+    }
+    // Through SignIns as zerod opens it (no reader of a test's): an account folder of its own with no item reads none,
+    // and nothing is asked of the user (no item, no prompt).
+    let home = crate::common::temp_dir("shared-13");
+    let signins = zerod::signins::SignIns::open(&home);
+    let dot = home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    signins.set_claude_dir(dot);
+    let id = signins.save(signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None)).unwrap().id;
+    signins.folder(Provider::Claude, &id).unwrap();
+    assert!(signins.claude_login(&id).is_none());
+    assert!(signins.shared()["logins"].as_array().is_none_or(Vec::is_empty));
+}

@@ -206,6 +206,49 @@ fn with_item<T>(
     }
 }
 
+/// Whether `service` is the name Claude Code gives an account folder's item: "Claude Code-credentials-" and eight hex
+/// digits (signins.rs `claude_keychain`). Never the user's own folder's item, which has no suffix.
+pub fn claude_folder_item(service: &str) -> bool {
+    service.strip_prefix("Claude Code-credentials-").is_some_and(|hash| hash.len() == 8 && hash.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// Claude Code's item of an account folder (signins.rs `claude_items`), read-only, by that name alone: the one thing a
+/// build that keeps its own secrets in files reads from the Keychain, as Claude Code keeps a Mac's /login only there.
+/// Read through the Security framework in zerod's own process, never `/usr/bin/security`: macOS's question then names
+/// zerod, and Always Allow trusts zerod alone. Allowed for `security`, it would trust every process that runs it, an
+/// agent's among them, with the login's refresh token. One read at a time: a question unanswered holds the thread
+/// that asked, and any other caller meanwhile reads none.
+#[cfg(target_os = "macos")]
+pub fn claude_item(service: &str, account: &str) -> Option<String> {
+    static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    if cfg!(feature = "dev") || !claude_folder_item(service) {
+        return None;
+    }
+    let _reading = READING.try_lock().ok()?;
+    let (service, account) = (string(service), string(account));
+    let query = unsafe {
+        dictionary(&[
+            (kSecClass, kSecClassGenericPassword),
+            (kSecAttrService, service.0),
+            (kSecAttrAccount, account.0),
+            (kSecReturnData, kCFBooleanTrue),
+        ])
+    };
+    let mut found = std::ptr::null();
+    let status = unsafe { SecItemCopyMatching(query.0, &mut found) };
+    let found = Cf(found);
+    if status != 0 || found.0.is_null() {
+        return None;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(found.0), CFDataGetLength(found.0) as usize) };
+    String::from_utf8(bytes.to_vec()).ok()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn claude_item(_: &str, _: &str) -> Option<String> {
+    None
+}
+
 #[cfg(target_os = "macos")]
 fn keychain_read(keychain: Option<&Path>, account: &str) -> Result<Option<Vec<u8>>, String> {
     let status_and_data = with_item(keychain, account, &unsafe { [(kSecReturnData, kCFBooleanTrue)] }, |query, _| {

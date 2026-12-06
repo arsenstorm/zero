@@ -120,7 +120,7 @@ pub struct SignIns {
     /// Reads Claude Code's item of an account folder of Zero's own, and nothing else (`claude_login`): on a Mac, the
     /// Keychain, even in a build that keeps its own values in a file. The one exception to that build's "never the
     /// Keychain": Claude Code keeps a Mac's /login there, and a linked Mac gets its access token only if it's read.
-    /// Read-only: Zero never writes Claude Code's item from a build without the Keychain.
+    /// Read-only, through the Security framework in zerod's own process (`vault::claude_item`): never another item.
     claude_items: Mutex<Secrets>,
     /// signins.json was there but didn't read: nothing is saved over it.
     unreadable: bool,
@@ -257,11 +257,7 @@ impl SignIns {
             kept: Mutex::new(kept),
             secrets: Mutex::new(secrets),
             unreadable,
-            claude_items: Mutex::new(if cfg!(target_os = "macos") {
-                Arc::new(crate::mcp_servers::keychain)
-            } else {
-                Arc::new(|_, _| None)
-            }),
+            claude_items: Mutex::new(Arc::new(crate::vault::claude_item)),
             store: Mutex::new(store),
             values_in_file,
             in_use: Mutex::new(Arc::new(folder_in_use)),

@@ -1688,9 +1688,7 @@ fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
 /// question is, and what to answer.
 fn keychain_note(zerod: &Zerod) {
     if zerod.daemon.signins.keychain_note_due() {
-        let text = "To give your Claude logins to your linked Macs, Zero reads each one from the Keychain: only its own \
-                    accounts' sign-ins, and it never changes them. macOS may ask whether zerod may use \
-                    \"Claude Code-credentials\": click Always Allow. Deny keeps that login on this Mac only.";
+        let text = "macOS asks whether zerod may read your Claude login: Always Allow lets Zero share it with your linked machines.";
         zerod.inbox.note_security("Your devices", text.into());
     }
 }

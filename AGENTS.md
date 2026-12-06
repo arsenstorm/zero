@@ -86,7 +86,9 @@ settings, its zerod registers a relay id of its own on the user's relay, so two 
   their link, end to end, never on the socket or in `FORWARD`. A Claude /login is held where it was made: its
   refresh token never leaves that machine, and the others get its access token alone
   (build-dev/mesh/signins-shared.md). The standalone never touches the Keychain but for one read: Claude Code's item
-  of an account folder of its own (`claude_items`), read-only, as Claude Code keeps a Mac's /login only there. Use the `claude` CLI (stream-json), never the Agent SDK with a subscription.
+  of an account folder of its own (`vault::claude_item`), read-only, through the Security framework in zerod's own
+  process (so Always Allow trusts zerod alone), as Claude Code keeps a Mac's /login only there. Use the `claude` CLI
+  (stream-json), never the Agent SDK with a subscription.
 - Integrations' tokens (and their write switches) live in zerod's own Keychain item (`vault.rs`), never in a file.
   An op only the user makes (answering, settings, sign-ins, connections) goes in `APP_ONLY` (server.rs): zerod
   makes it only for Zero.app, by its signature (`peer.rs`).
