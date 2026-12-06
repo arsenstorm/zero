@@ -17,7 +17,7 @@ import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { errorText, shortId, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
-import { EmptyState } from "./empty-state";
+import { EmptyState, emptyAction, type Ghost } from "./empty-state";
 import { NameDialog } from "./name-dialog";
 import { BarMenu } from "./top-bar";
 import { RowMenu } from "./ui/context-menu";
@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, iconButton, primary } from "./ui/look";
+import { iconButton } from "./ui/look";
 import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumb,
@@ -136,6 +136,8 @@ export function PadsPage({
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [view, setView] = useView();
+  // An empty state draws the view it stands in for: its cards, or its rows.
+  const shape: Ghost = view === "grid" ? "cards" : "rows";
   const look = views[view];
   const [problem, setProblem] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
@@ -191,16 +193,16 @@ export function PadsPage({
   const trail = folder
     ? folder.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/"))
     : [];
-  // The list, or what stands in for it: none yet, why Zero couldn't list them, or nothing while it isn't asked.
+  // The list, or what stands in for it: none yet, why Zero couldn't list them, or the empty ghost while it isn't read.
   let listed: ReactNode = null;
   if (bare) {
     listed = (
       <EmptyState
         detail="Notes you and your agents share: copy a pad's link to hand it to one."
-        ghost="pages"
+        ghost={shape}
         title="No scratchpads yet"
       >
-        <button className={primary} onClick={create} type="button">
+        <button className={emptyAction} onClick={create} type="button">
           New scratchpad
         </button>
       </EmptyState>
@@ -209,7 +211,7 @@ export function PadsPage({
     listed = (
       <EmptyState
         detail={failed}
-        icon="triangle-warning"
+        ghost={shape}
         role="alert"
         title="Zero couldn't list the scratchpads"
       />
@@ -246,6 +248,7 @@ export function PadsPage({
                 gone={gone}
                 openTop={openTop}
                 searching={!!words}
+                shape={shape}
               />
             );
           }
@@ -274,6 +277,9 @@ export function PadsPage({
         }}
       </Skeleton>
     );
+  } else {
+    // None the last time: until the list is read, its ghost alone, the words held in their place.
+    listed = <EmptyState ghost={shape} title="No scratchpads yet" waiting />;
   }
   return (
     <Problem.Provider value={setProblem}>
@@ -490,7 +496,9 @@ function Nothing({
   clear,
   create,
   openTop,
+  shape,
 }: {
+  shape: Ghost;
   searching: boolean;
   gone: boolean;
   clear: () => void;
@@ -501,10 +509,10 @@ function Nothing({
     return (
       <EmptyState
         detail="No scratchpad's title or folder has these words."
-        icon="magnifier"
+        ghost={shape}
         title="No scratchpads match"
       >
-        <button className={button} onClick={clear} type="button">
+        <button className={emptyAction} onClick={clear} type="button">
           Clear search
         </button>
       </EmptyState>
@@ -514,10 +522,10 @@ function Nothing({
     return (
       <EmptyState
         detail="It was renamed, or its last scratchpad moved out."
-        icon="folder"
+        ghost={shape}
         title="This folder is gone"
       >
-        <button className={primary} onClick={openTop} type="button">
+        <button className={emptyAction} onClick={openTop} type="button">
           Scratchpads
         </button>
       </EmptyState>
@@ -526,10 +534,10 @@ function Nothing({
   return (
     <EmptyState
       detail="Move a scratchpad here, or write a new one."
-      ghost="pages"
+      ghost={shape}
       title="This folder is empty"
     >
-      <button className={primary} onClick={create} type="button">
+      <button className={emptyAction} onClick={create} type="button">
         New scratchpad
       </button>
     </EmptyState>

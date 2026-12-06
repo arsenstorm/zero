@@ -340,7 +340,7 @@ function Nothing({
   if (!read) {
     return <Loading />;
   }
-  return <EmptyState detail={detail} icon="inbox" title={title} />;
+  return <EmptyState detail={detail} ghost="rows" title={title} />;
 }
 
 function Loading() {

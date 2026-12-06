@@ -18,7 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { fades } from "../components/fades";
 import { PadMenu, readAhead, takeWriteNext } from "../components/pads";
 import { PhoneBar } from "../components/phone-bar";
@@ -925,22 +925,22 @@ function PadMissing({
       {inTrash ? (
         <EmptyState
           detail="Put it back to read and edit it again."
-          icon="trash"
+          ghost="text"
           role="status"
           title="This scratchpad is in the Trash"
         >
-          <button className={primary} onClick={putBack} type="button">
+          <button className={emptyAction} onClick={putBack} type="button">
             Put back
           </button>
         </EmptyState>
       ) : (
         <EmptyState
           detail={missing}
-          icon="triangle-warning"
+          ghost="text"
           role="alert"
           title="Zero can't open this scratchpad"
         >
-          <Link className={primary} to="/pads">
+          <Link className={emptyAction} to="/pads">
             Scratchpads
           </Link>
         </EmptyState>

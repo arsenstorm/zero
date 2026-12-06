@@ -1,135 +1,195 @@
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "./ui/icon";
 import { surface } from "./ui/look";
 
-// One tint for every ghost and the icon's circle.
-const tint = "bg-selected";
-const bar = `rounded-full ${tint}`;
+// The ghost's one tint, about 5% over the page in either theme (--hover), for its bars, blocks and dividers.
+const bar = "rounded-full bg-hover";
+const block = "bg-hover";
+const divider = "border-b border-hover";
 
-// A list, empty: a small card of three rows fading out.
+// Widths that read as words of different lengths, one per row.
+const widths = [
+  "w-[44%]",
+  "w-[30%]",
+  "w-[56%]",
+  "w-[38%]",
+  "w-[50%]",
+  "w-[26%]",
+  "w-[46%]",
+  "w-[34%]",
+  "w-[52%]",
+  "w-[40%]",
+  "w-[32%]",
+  "w-[48%]",
+  "w-[28%]",
+  "w-[42%]",
+];
+// Enough rows or cards to run past the fade on the tallest pane.
+const many = Array.from({ length: 24 }, (_, i) => ({
+  key: `ghost-${i}`,
+  width: widths[i % widths.length],
+}));
+
+// A list of one-line rows (All tasks, Inbox, a list view of scratchpads or loops): 41 px, 52 on a phone.
 const rows = (
-  <div
-    aria-hidden
-    className="divide-stroke border-stroke flex w-[280px] max-w-full flex-col divide-y overflow-hidden rounded-2xl border [mask-image:linear-gradient(to_bottom,black,transparent)]"
-  >
-    {[56, 72, 44].map((width) => (
-      <div className="flex h-[38px] items-center gap-3 px-3.5" key={width}>
-        <span className={`h-2 ${bar}`} style={{ width: `${width}%` }} />
-        <span className="flex-1" />
-        <span className={`h-2 w-8 ${bar}`} />
+  <div className="flex flex-col">
+    {many.map(({ key, width }) => (
+      <div
+        className={`flex h-[52px] items-center gap-3 px-4 md:h-[41px] ${divider}`}
+        key={key}
+      >
+        <span className={`size-3.5 shrink-0 rounded-full ${block}`} />
+        <span className={`h-2 ${bar} ${width}`} />
+        <span className={`ml-auto h-2 w-10 ${bar}`} />
       </div>
     ))}
   </div>
 );
 
-// Pages, empty (scratchpads, loops): three fanned from the bottom, fading out.
-const pages = (
-  <div
-    aria-hidden
-    className="relative h-[114px] w-[280px] max-w-full [mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
-  >
-    {[
-      "left-12 top-4 -rotate-12 bg-page",
-      "right-12 top-4 rotate-12 bg-page",
-      "left-1/2 top-0 -translate-x-1/2 bg-raised",
-    ].map((place) => (
-      <span
-        className={`border-stroke absolute flex h-[132px] w-[98px] origin-bottom flex-col gap-2 rounded-xl border p-3 ${place}`}
-        key={place}
+// A list of two-line rows (Later, Archived tasks, a settings card): 52 px, 60 on a phone.
+const lines = (
+  <div className="flex flex-col">
+    {many.map(({ key, width }) => (
+      <div
+        className={`flex h-[60px] flex-col justify-center gap-2 px-4 md:h-[52px] ${divider}`}
+        key={key}
       >
-        <span className={`mb-0.5 h-2 w-1/2 ${bar}`} />
-        {[92, 100, 84, 96, 58].map((width) => (
-          <span
-            className={`h-2 ${bar}`}
-            key={width}
-            style={{ width: `${width}%` }}
-          />
-        ))}
-      </span>
+        <span className={`h-2 ${bar} ${width}`} />
+        <span className={`h-1.5 w-24 ${bar}`} />
+      </div>
     ))}
   </div>
 );
 
-const ghosts = { rows, pages };
+// Lines of text running to the column's edge, every fifth a paragraph's short last line.
+const paragraphs = [...widths, ...widths].map((width, i) => ({
+  key: `line-${i}`,
+  width: i % 5 === 4 ? width : "w-[94%]",
+}));
+
+// The grid view of scratchpads or loops: its cards, 132 px high, at least 200 wide.
+const cards = (
+  <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+    {many.map(({ key, width }) => (
+      <div
+        className="border-hover flex h-[132px] flex-col rounded-2xl border p-4"
+        key={key}
+      >
+        <span className={`size-5 rounded-md ${block}`} />
+        <span className={`mt-4 h-2.5 ${bar} ${width}`} />
+        <span className={`mt-auto h-2 w-16 ${bar}`} />
+      </div>
+    ))}
+  </div>
+);
+
+// A task's conversation, in its column: the user's bubble, an answer's lines, twice.
+const turn = (
+  <>
+    <span className={`ml-auto h-[42px] w-[55%] rounded-2xl ${block}`} />
+    <span className="flex flex-col gap-3">
+      <span className={`h-2.5 w-[82%] ${bar}`} />
+      <span className={`h-2.5 w-[94%] ${bar}`} />
+      <span className={`h-2.5 w-[60%] ${bar}`} />
+    </span>
+  </>
+);
+const conversation = (
+  <div className="mx-auto flex max-w-[832px] flex-col gap-7 px-5 pt-5 md:px-9 md:pt-[54px]">
+    {turn}
+    {turn}
+    {turn}
+    {turn}
+    {turn}
+    {turn}
+  </div>
+);
+
+// A page of text (a scratchpad, a note, a loop), in its column: its title, the line under it, its lines.
+const text = (
+  <div className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 md:px-6 md:pt-9">
+    <span className={`h-6 w-1/2 ${bar}`} />
+    <span className={`-mt-1 h-2 w-32 ${bar}`} />
+    {paragraphs.map(({ key, width }) => (
+      <span className={`h-2.5 ${bar} ${width}`} key={key} />
+    ))}
+  </div>
+);
+
+const ghosts = { rows, lines, cards, conversation, text };
+export type Ghost = keyof typeof ghosts;
+
+// Down the column the ghost fades out, and it clears behind the words so they read on any fill.
+const fade =
+  "[mask-composite:intersect] [mask-image:linear-gradient(black_30%,transparent_85%),radial-gradient(200px_90px_at_50%_50%,transparent_50%,black)]";
+
+// One small outlined button for every empty state's way out: 28 px, a hairline, the page's own fill; 44 px to hit on
+// a phone.
+export const emptyAction =
+  "relative inline-flex h-7 items-center gap-1.5 rounded-lg border border-stroke bg-page px-[11px] text-[13px] font-medium text-ink transition-[background-color,scale] duration-150 after:absolute after:-inset-y-2 after:inset-x-0 hover:bg-hover active:scale-[0.96] disabled:opacity-60 md:after:hidden";
 
 // Nothing to show, said the same way everywhere: what is missing (`title`), why or where it may be (`detail`), and the
-// one way out (`children`: a button or links). Over it, what would be here: a ghost of the list or pages for one with
-// nothing yet, else an icon in a soft circle, as the Mac's (a thing gone, a machine away, a search that finds nothing).
-// In a pane, centred in what is left of it. In settings, `card`: the settings' raised card, as high as two rows;
-// `row`: the same inside a settings group (an <li>), with no mark either way.
+// way out (`children`, `emptyAction` buttons or links). Behind the words, the page itself, ghosted (`ghost`): its own
+// rows, cards, conversation or text where they would be, filling the column and fading down. In a pane, it takes what
+// is left of it. In settings, `card` (the settings' raised card) or `row` (an <li> inside a settings group): the
+// card's own rows ghosted inside it. `waiting`: a list read empty the last time, until it is read again: its ghost
+// alone, the words held in their place, so a read that is empty again only adds them.
 export function EmptyState({
   title,
   detail,
   children,
   ghost,
-  icon,
   card,
   row,
   role,
+  waiting,
   className = "",
 }: {
+  waiting?: boolean;
   title: string;
   detail?: ReactNode;
   children?: ReactNode;
-  ghost?: keyof typeof ghosts;
-  icon?: IconName;
+  ghost?: Ghost;
   card?: boolean;
   row?: boolean;
   role?: "alert" | "status";
   className?: string;
 }) {
-  if (card || row) {
-    const Tag = row ? "li" : "div";
-    return (
-      <Tag
-        className={`flex min-h-[104px] flex-col items-center justify-center gap-0.5 px-6 py-4 text-center ${card ? surface : ""} ${className}`}
-        role={role}
+  const inSettings = card || row;
+  const shown = inSettings ? "lines" : ghost;
+  const Tag = row ? "li" : "div";
+  let shape = "flex-1 justify-center px-6 py-10";
+  if (inSettings) {
+    shape = `min-h-[104px] justify-center overflow-hidden px-6 py-5 ${card ? surface : ""}`;
+  }
+  return (
+    <Tag
+      className={`relative isolate flex flex-col items-center text-center ${shape} ${className}`}
+      role={role}
+    >
+      {shown ? (
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute inset-0 -z-10 overflow-hidden ${fade}`}
+        >
+          {ghosts[shown]}
+        </div>
+      ) : null}
+      <div
+        aria-hidden={waiting}
+        className={`flex flex-col items-center ${waiting ? "invisible" : ""}`}
       >
-        <h2 className="text-[15px] font-medium md:text-sm">{title}</h2>
+        <h2 className="text-sm font-medium text-balance">{title}</h2>
         {detail ? (
-          <p className="text-muted max-w-[360px] text-[13px] text-pretty">
+          <p className="text-muted mt-0.5 max-w-[340px] text-[13px] text-pretty wrap-anywhere">
             {detail}
           </p>
         ) : null}
         {children ? (
-          <div className="mt-3 flex flex-col items-center gap-2 [&>a]:flex [&>a]:items-center">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
             {children}
           </div>
         ) : null}
-      </Tag>
-    );
-  }
-  let mark: ReactNode = null;
-  if (ghost) {
-    mark = ghosts[ghost];
-  } else if (icon) {
-    mark = (
-      <span
-        className={`text-muted flex size-14 items-center justify-center rounded-full ${tint}`}
-      >
-        <Icon className="size-6" name={icon} />
-      </span>
-    );
-  }
-  return (
-    <div
-      className={`flex flex-1 flex-col items-center justify-center px-6 pt-6 pb-16 text-center ${className}`}
-      role={role}
-    >
-      {mark ? <div className="mb-4 flex justify-center">{mark}</div> : null}
-      <h2 className="text-[17px] leading-snug font-semibold text-balance">
-        {title}
-      </h2>
-      {detail ? (
-        <p className="text-muted mt-1.5 max-w-[320px] text-[13px] text-pretty wrap-anywhere">
-          {detail}
-        </p>
-      ) : null}
-      {children ? (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 [&>a]:flex [&>a]:items-center">
-          {children}
-        </div>
-      ) : null}
-    </div>
+      </div>
+    </Tag>
   );
 }

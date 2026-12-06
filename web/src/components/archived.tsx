@@ -7,12 +7,13 @@ import {
   useState,
 } from "react";
 import { foundIn, workerCount } from "../lib/board";
+import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type Archived, useZero, zero } from "../lib/zero";
-import { EmptyState } from "./empty-state";
+import { EmptyState, emptyAction } from "./empty-state";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { button, primary } from "./ui/look";
+import { primary } from "./ui/look";
 import { grows, Skeleton } from "./ui/skeleton";
 
 // The tasks archived, newest first, as the Mac's Archived tasks: each with when it went, its workers and workspace, and
@@ -23,6 +24,8 @@ import { grows, Skeleton } from "./ui/skeleton";
 export function ArchivedTasks({ fills }: { fills?: boolean }) {
   const status = useZero((s) => s.status);
   const archived = useZero((s) => s.archived ?? null);
+  // None the last time: until the list is read, the empty state's ghost alone, not bones of rows that may never come.
+  const kept = useCount("archived", archived?.length);
   const [error, setError] = useState<string | null>(null);
   // A refused unarchive, said on its row (back in the list): kept here, as the row itself went and came back.
   const [refused, setRefused] = useState<Record<string, string>>({});
@@ -75,11 +78,20 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
         {error ? (
           <EmptyState
             detail={error}
-            icon="triangle-warning"
+            ghost="lines"
             role="alert"
             title="Zero couldn't list the archived tasks"
           />
-        ) : (
+        ) : null}
+        {!(error || archived || kept) && (
+          <EmptyState
+            detail="Tasks you archive wait here, with their workers, until you unarchive them."
+            ghost="lines"
+            title="No archived tasks"
+            waiting
+          />
+        )}
+        {!error && (archived || kept) ? (
           <Skeleton
             className={grows}
             data={archived}
@@ -95,7 +107,7 @@ export function ArchivedTasks({ fills }: { fills?: boolean }) {
               />
             )}
           </Skeleton>
-        )}
+        ) : null}
       </div>
     </>
   );
@@ -159,17 +171,17 @@ function List({
     return archived.length ? (
       <EmptyState
         detail="No archived task's name has these words."
-        icon="magnifier"
+        ghost="lines"
         title="No archived task matches"
       >
-        <button className={button} onClick={clear} type="button">
+        <button className={emptyAction} onClick={clear} type="button">
           Clear search
         </button>
       </EmptyState>
     ) : (
       <EmptyState
         detail="Tasks you archive wait here, with their workers, until you unarchive them."
-        ghost="rows"
+        ghost="lines"
         title="No archived tasks"
       />
     );

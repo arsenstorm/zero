@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterMenu, pickUp, resume } from "../components/later";
 import { startFrom } from "../components/new-task";
 import { PhoneBar } from "../components/phone-bar";
@@ -99,11 +99,11 @@ function Item({ id }: { id: string }) {
           {missing ? (
             <EmptyState
               detail={missing}
-              icon="triangle-warning"
+              ghost="text"
               role="alert"
               title="Zero can't open this note"
             >
-              <Link className={primary} to="/later">
+              <Link className={emptyAction} to="/later">
                 Later
               </Link>
             </EmptyState>

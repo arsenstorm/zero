@@ -17,7 +17,7 @@ import { AskCard } from "../components/ask-card";
 import { BrowserStrip } from "../components/browser-strip";
 import { Composer } from "../components/composer";
 import { Conversation, type Rewinds } from "../components/conversation";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { InTerminal } from "../components/in-terminal";
 import { IssueStrip, useCrowded } from "../components/issue-strip";
 import { Quoting } from "../components/message-menu";
@@ -35,7 +35,7 @@ import {
   useTaskSteps,
 } from "../components/top-bar";
 import { Icon } from "../components/ui/icon";
-import { button, fact, primary } from "../components/ui/look";
+import { fact } from "../components/ui/look";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
@@ -880,7 +880,7 @@ function Unopened({
     return (
       <EmptyState
         detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
-        icon="power-off"
+        ghost="conversation"
         title={`${macName} is offline`}
       />
     );
@@ -892,14 +892,14 @@ function Unopened({
     return (
       <EmptyState
         detail="It may be in Archived tasks, or saved in Later."
-        icon="box-archive"
+        ghost="conversation"
         role="alert"
         title="This task is gone"
       >
-        <Link className={primary} to="/archived">
+        <Link className={emptyAction} to="/archived">
           Archived tasks
         </Link>
-        <Link className={button} to="/later">
+        <Link className={emptyAction} to="/later">
           Later
         </Link>
       </EmptyState>
@@ -908,11 +908,11 @@ function Unopened({
   return (
     <EmptyState
       detail={missing}
-      icon="triangle-warning"
+      ghost="conversation"
       role="alert"
       title="Zero can't open this task"
     >
-      <Link className={primary} to="/">
+      <Link className={emptyAction} to="/">
         Go to the tasks
       </Link>
     </EmptyState>

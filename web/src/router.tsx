@@ -1,8 +1,7 @@
 import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useCallback } from "react";
-import { EmptyState } from "./components/empty-state";
+import { EmptyState, emptyAction } from "./components/empty-state";
 import { PhoneBar } from "./components/phone-bar";
-import { primary } from "./components/ui/look";
 import { routeTree } from "./routeTree.gen";
 
 // A page that threw: said in the page's own place, the bar and the list still there, with the one way on.
@@ -21,12 +20,11 @@ function Broken({ error }: ErrorComponentProps) {
       <PhoneBar title="Something went wrong" />
       <EmptyState
         detail={error instanceof Error ? error.message : String(error)}
-        icon="triangle-warning"
         role="alert"
         title="This page couldn't be shown"
       >
         {/* A file gone: the reload that reads past the cache (a cached copy of a missing file would come back). */}
-        <button className={primary} onClick={reload} type="button">
+        <button className={emptyAction} onClick={reload} type="button">
           Reload
         </button>
       </EmptyState>

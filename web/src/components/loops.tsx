@@ -14,7 +14,7 @@ import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { useCount } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
-import { EmptyState } from "./empty-state";
+import { EmptyState, emptyAction, type Ghost } from "./empty-state";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
@@ -83,6 +83,8 @@ export function LoopsPage() {
   const { all, here, failed } = useLoops();
   const [search, setSearch] = useState("");
   const [view, setView] = useView();
+  // An empty state draws the view it stands in for: its cards, or its rows.
+  const shape: Ghost = view === "grid" ? "cards" : "rows";
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -107,16 +109,16 @@ export function LoopsPage() {
     [navigate]
   );
   const stopDeleting = useCallback(() => setDeleting(null), []);
-  // The list, or what stands in for it: none yet, why Zero couldn't list them, or nothing while it isn't asked.
+  // The list, or what stands in for it: none yet, why Zero couldn't list them, or the empty ghost while it isn't read.
   let listing: ReactNode = null;
   if (here && !here.length) {
     listing = (
       <EmptyState
         detail="A loop is an instruction an agent follows when a message names it as @name."
-        ghost="pages"
+        ghost={shape}
         title="No loops yet"
       >
-        <button className={primary} onClick={startNaming} type="button">
+        <button className={emptyAction} onClick={startNaming} type="button">
           New loop
         </button>
       </EmptyState>
@@ -125,7 +127,7 @@ export function LoopsPage() {
     listing = (
       <EmptyState
         detail={failed}
-        icon="triangle-warning"
+        ghost={shape}
         role="alert"
         title="Zero couldn't list the loops"
       />
@@ -153,10 +155,10 @@ export function LoopsPage() {
           ) : (
             <EmptyState
               detail="No loop's name or description has these words."
-              icon="magnifier"
+              ghost={shape}
               title="No loops match"
             >
-              <button className={button} onClick={clear} type="button">
+              <button className={emptyAction} onClick={clear} type="button">
                 Clear search
               </button>
             </EmptyState>
@@ -164,6 +166,9 @@ export function LoopsPage() {
         }
       </Skeleton>
     );
+  } else {
+    // None the last time: until the list is read, its ghost alone, the words held in their place.
+    listing = <EmptyState ghost={shape} title="No loops yet" waiting />;
   }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">

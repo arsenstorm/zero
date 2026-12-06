@@ -8,13 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { copyName } from "../components/loops";
 import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
 import { CrumbLink, TopBar } from "../components/top-bar";
 import { Icon } from "../components/ui/icon";
-import { ghost, primary } from "../components/ui/look";
+import { ghost } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
@@ -200,22 +200,22 @@ function LoopView({ name }: { name: string }) {
         {NO_LOOP.test(missing) ? (
           <EmptyState
             detail="It may have been renamed or deleted."
-            icon="repeat"
+            ghost="text"
             role="alert"
             title="No such loop"
           >
-            <Link className={primary} to="/loops">
+            <Link className={emptyAction} to="/loops">
               Loops
             </Link>
           </EmptyState>
         ) : (
           <EmptyState
             detail={missing}
-            icon="triangle-warning"
+            ghost="text"
             role="alert"
             title="Zero can't open this loop"
           >
-            <Link className={primary} to="/loops">
+            <Link className={emptyAction} to="/loops">
               Loops
             </Link>
           </EmptyState>

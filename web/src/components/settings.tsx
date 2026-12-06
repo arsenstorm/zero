@@ -54,7 +54,7 @@ import { useCount, useShape } from "../lib/shape";
 import { type Project, useZero, type Workspace, zero } from "../lib/zero";
 import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
-import { EmptyState } from "./empty-state";
+import { EmptyState, emptyAction } from "./empty-state";
 import { GitSection } from "./git-settings";
 import { PhoneBar } from "./phone-bar";
 import { SideColumn } from "./side-column";
@@ -405,10 +405,10 @@ export function SettingsList() {
   ) : (
     <EmptyState
       detail="No setting's name has these words."
-      icon="magnifier"
+      ghost="rows"
       title="No settings match"
     >
-      <button className={button} onClick={clear} type="button">
+      <button className={emptyAction} onClick={clear} type="button">
         Clear search
       </button>
     </EmptyState>
@@ -1689,7 +1689,7 @@ export function GitHubSettings() {
                 pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns."
                 title="GitHub"
               >
-                <p className="text-sm">
+                <p className="mb-1 w-full text-[13px]">
                   Run{" "}
                   <code className="bg-well rounded px-1.5 py-0.5 font-mono text-[13px]">
                     gh auth login
@@ -1697,7 +1697,7 @@ export function GitHubSettings() {
                   in a terminal on Zero's machine.
                 </p>
                 <button
-                  className={primary}
+                  className={emptyAction}
                   disabled={checking}
                   onClick={check}
                   type="button"
@@ -1771,12 +1771,12 @@ export function LinearSettings() {
                 pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes."
                 title="Linear"
               >
-                <button className={primary} onClick={connect} type="button">
+                <button className={emptyAction} onClick={connect} type="button">
                   {waiting ? "Open Linear again" : "Connect"}
                 </button>
                 {/* Its line kept, so the card is as high before and while it waits. */}
                 <p
-                  className="text-muted min-h-[18px] text-[13px] leading-[18px]"
+                  className="text-muted min-h-[18px] w-full text-[13px] leading-[18px]"
                   role="status"
                 >
                   {waiting ? "Waiting for you to finish in Linear…" : ""}
@@ -1829,7 +1829,7 @@ export function SlackSettings() {
     [disconnecting]
   );
   const connect = (
-    <button className={primary} onClick={openConnect} type="button">
+    <button className={emptyAction} onClick={openConnect} type="button">
       Connect
     </button>
   );

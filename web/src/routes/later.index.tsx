@@ -7,17 +7,11 @@ import {
   useEffect,
   useState,
 } from "react";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
-import {
-  button,
-  field,
-  ghost,
-  iconButton,
-  primary,
-} from "../components/ui/look";
+import { field, ghost, iconButton } from "../components/ui/look";
 import { grows, Skeleton } from "../components/ui/skeleton";
 import { searchField } from "../components/view";
 import { useCount } from "../lib/shape";
@@ -72,7 +66,7 @@ function LaterPage() {
     listing = (
       <EmptyState
         detail={error}
-        icon="triangle-warning"
+        ghost="lines"
         role="alert"
         title="Zero couldn't list Later"
       />
@@ -97,6 +91,9 @@ function LaterPage() {
         )}
       </Skeleton>
     );
+  } else {
+    // None the last time: until the list is read, its ghost alone, the words held in their place.
+    listing = <EmptyState ghost="lines" title="No notes yet" waiting />;
   }
   return (
     <div className="flex h-full flex-col">
@@ -193,10 +190,10 @@ function Listed({
     return (
       <EmptyState
         detail="Tasks you save for later wait here, paused, with the notes agents save for you."
-        ghost="rows"
+        ghost="lines"
         title="No notes yet"
       >
-        <button className={primary} onClick={onWrite} type="button">
+        <button className={emptyAction} onClick={onWrite} type="button">
           New note
         </button>
       </EmptyState>
@@ -206,10 +203,10 @@ function Listed({
     return (
       <EmptyState
         detail="No note or task in Later has these words."
-        icon="magnifier"
+        ghost="lines"
         title="Nothing in Later matches"
       >
-        <button className={button} onClick={onClear} type="button">
+        <button className={emptyAction} onClick={onClear} type="button">
           Clear search
         </button>
       </EmptyState>

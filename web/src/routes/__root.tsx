@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { EmptyState } from "../components/empty-state";
+import { EmptyState, emptyAction } from "../components/empty-state";
 import { InboxSidebar } from "../components/inbox-sidebar";
 import { SavedForLater } from "../components/notice";
 import { PhoneBar } from "../components/phone-bar";
@@ -28,7 +28,6 @@ import { Splash } from "../components/splash";
 import { TapReason } from "../components/tap-reason";
 import { PageMenu } from "../components/ui/context-menu";
 import { laterIcons } from "../components/ui/icon";
-import { primary } from "../components/ui/look";
 import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
@@ -72,10 +71,9 @@ function NoPage() {
       <PhoneBar title="No such page" />
       <EmptyState
         detail="Nothing in Zero is at this address."
-        icon="circle-question"
         title="No such page"
       >
-        <Link className={primary} to="/">
+        <Link className={emptyAction} to="/">
           Go to the tasks
         </Link>
       </EmptyState>
