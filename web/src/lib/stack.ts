@@ -154,3 +154,40 @@ export function nativeBack(phase: unknown, router: AnyRouter) {
     router.navigate({ href: back, replace: true }).finally(drawn);
   }
 }
+
+// A list a page was opened from is drawn again when the page goes back up to it (only the root stays under every
+// page): it comes back where it was scrolled. Each scrolled box in the page by its place among the page's elements,
+// the same list drawing the same boxes. ponytail: a list still loading when it comes back starts at its top.
+const scrolled = new Map<string, [number, number][]>();
+export function keepScroll(router: AnyRouter) {
+  const leaving = router.subscribe("onBeforeNavigate", (e) => {
+    const from = e.fromLocation?.pathname;
+    if (from && slide(from, e.toLocation.pathname, false) === "push") {
+      const boxes = [...document.querySelectorAll("#page *")];
+      scrolled.set(
+        from,
+        boxes.flatMap((box, i) =>
+          box.scrollTop > 0 ? [[i, box.scrollTop]] : []
+        )
+      );
+    }
+  });
+  const back = router.subscribe("onResolved", (e) => {
+    const to = e.toLocation.pathname;
+    const kept = scrolled.get(to);
+    if (!kept || parentOf(e.fromLocation?.pathname ?? "") !== to) {
+      return;
+    }
+    scrolled.delete(to);
+    requestAnimationFrame(() => {
+      const boxes = document.querySelectorAll("#page *");
+      for (const [i, top] of kept) {
+        boxes[i]?.scrollTo({ top });
+      }
+    });
+  });
+  return () => {
+    leaving();
+    back();
+  };
+}

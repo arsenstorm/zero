@@ -1,7 +1,7 @@
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ASK } from "./alerts";
-import { nativeBack, parentOf, settle } from "./stack";
+import { keepScroll, nativeBack, parentOf, settle } from "./stack";
 
 // Zero for iPhone shows this page in a web view: its user agent ends `ZeroApp/1` and its bridge,
 // window.webkit.messageHandlers.zero, is there from the first script. Outside it, every call here does nothing.
@@ -110,6 +110,7 @@ export function useAppShell() {
       }
     };
     const resolved = router.subscribe("onResolved", settle);
+    const lists = keepScroll(router);
     addEventListener("zero-shell", open);
     if (!told) {
       told = true;
@@ -119,6 +120,7 @@ export function useAppShell() {
       removeEventListener("zero-shell", open);
       document.removeEventListener("touchstart", touched);
       resolved();
+      lists();
     };
   }, [navigate, router]);
   useEffect(() => {
