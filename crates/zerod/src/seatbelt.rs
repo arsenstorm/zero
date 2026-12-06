@@ -49,7 +49,15 @@ fn quoted(path: &str) -> String {
 /// folder's git folder (a worktree's is in its main checkout); OWN, its account's Claude folder; KEY, HOOKS and
 /// HELPER, its git's signing key, hooks folder and credential helper; SIGNER, its git's signing program (/dev/null when
 /// none).
+/// On Linux the profile is bubblewrap's and Landlock's instead (bwrap.rs), held to the same rules.
 pub fn profile(places: &Places, permissions: Permissions) -> String {
+    #[cfg(target_os = "linux")]
+    return crate::bwrap::profile(places, permissions);
+    #[allow(unreachable_code)]
+    seatbelt_profile(places, permissions)
+}
+
+fn seatbelt_profile(places: &Places, permissions: Permissions) -> String {
     let home = real(&places.home);
     let at = |rest: &str| quoted(&format!("{home}/{rest}"));
     let beside = quoted(&real(&places.beside));
@@ -268,7 +276,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
 
 /// `path` as the kernel names it, as far as it exists: a folder that is a link (a dotfiles repository's `~/.config`)
 /// is followed, and what isn't there yet is joined on as named.
-fn resolved(path: &Path) -> String {
+pub(crate) fn resolved(path: &Path) -> String {
     let mut rest = vec![];
     let mut at = path;
     while !at.exists() {
@@ -489,7 +497,7 @@ fn login_variable(name: &str) -> Option<PathBuf> {
 /// OpenCode's `opencode` folder in each of its XDG roots (`roots`: the variable, and HOME's folder when it's unset), by
 /// both the default and the variable zerod was given, each as named and as resolved: one path the profile misses is a
 /// door.
-fn opencode_folders(home: &Path, roots: &[(&str, &str)]) -> Vec<String> {
+pub(crate) fn opencode_folders(home: &Path, roots: &[(&str, &str)]) -> Vec<String> {
     let mut folders = std::collections::BTreeSet::new();
     for (variable, default) in roots {
         let given = [std::env::var_os(variable).map(PathBuf::from), login_variable(variable)];
@@ -545,7 +553,7 @@ fn opencode_rules(home: &Path) -> String {
 
 /// The user's own Codex folder: ~/.codex, and CODEX_HOME as zerod and the login shell have it, each as named and as
 /// resolved.
-fn codex_folders(home: &Path) -> Vec<String> {
+pub(crate) fn codex_folders(home: &Path) -> Vec<String> {
     let given = [std::env::var_os("CODEX_HOME").map(PathBuf::from), login_variable("CODEX_HOME")];
     let mut folders = std::collections::BTreeSet::new();
     for folder in [home.join(".codex")].into_iter().chain(given.into_iter().flatten().filter(|p| p.is_absolute())) {
@@ -631,7 +639,9 @@ fn regex_escaped(text: &str) -> String {
 /// ZERO_SANDBOXED tells the agent's commands they run inside the profile (own.rs's `brew`). Its own folder and whether the
 /// Keychain is open come as its first two arguments, from zerod (`own_of`): never from a variable, which the user's shell
 /// set-up (a start-up file any Unrestricted task may write) would have the last word on.
-const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
+macro_rules! start_values {
+    () => {
+        r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
 own="$1"; keychain="$2"; shift 2; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
 top="$(pwd -P)"; while [ "$top" != / ] && [ ! -e "$top/.git" ]; do top="$(dirname "$top")"; done
@@ -645,7 +655,20 @@ if [ -e "$top/.git" ]; then repo="$git"; dot="$top/.git"; here="$(pwd -P)/.git"
 conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
 helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"
-export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -D REPO="$repo" -D DOT="$dot" -D HERE="$here" -D TREEHOOKS="$treehooks" -D WORKTREE="${tree:-$none}" -f "$0" "$@""#;
+"#
+    };
+}
+#[cfg(not(target_os = "linux"))]
+const START: &str = concat!(
+    start_values!(),
+    r#"export ZERO_SANDBOXED=1; exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -D REPO="$repo" -D DOT="$dot" -D HERE="$here" -D TREEHOOKS="$treehooks" -D WORKTREE="${tree:-$none}" -f "$0" "$@""#
+);
+/// Linux: the same values to the profile's file, which hands them to `zerod sandbox` (bwrap.rs).
+#[cfg(target_os = "linux")]
+const START: &str = concat!(
+    start_values!(),
+    r#"export ZERO_SANDBOXED=1; exec /bin/sh "$0" "$keychain" "$(pwd -P)" "$git" "$own" "$key" "$hooks" "$helper" "$signer" "$repo" "$dot" "$here" "$treehooks" "${tree:-$none}" "$@""#
+);
 
 /// git's settings for an Auto task (`GIT_CONFIG_PARAMETERS`), which can't write its repository's config (`profile`): a
 /// branch made from a remote one keeps no upstream, so `git switch <remote branch>` doesn't fail saving one.
@@ -777,14 +800,30 @@ pub const NO_SANDBOX: &str = "This machine has no sandbox, so Zero can't hold a 
 pub fn sandbox(none: bool) -> &'static str {
     match (none, on()) {
         (true, _) => "none",
-        (false, true) => "seatbelt",
+        (false, true) if cfg!(target_os = "macos") => "seatbelt",
+        (false, true) => linux_kind().unwrap_or("none"),
         (false, false) => "off",
     }
 }
 
-/// Whether this zerod starts its Claude agents under the profile: the standalone on macOS, unless `ZERO_NO_SEATBELT` is set.
+/// Whether this zerod starts its agents under the profile: the standalone on macOS, and on Linux where bubblewrap makes
+/// a task's view (bwrap::kind), unless `ZERO_NO_SEATBELT` is set.
 pub fn on() -> bool {
-    crate::own::STANDALONE && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
+    crate::own::STANDALONE && std::env::var_os("ZERO_NO_SEATBELT").is_none() && (cfg!(target_os = "macos") || linux_held())
+}
+
+fn linux_held() -> bool {
+    linux_kind().is_some()
+}
+
+#[cfg(unix)]
+fn linux_kind() -> Option<&'static str> {
+    crate::bwrap::kind()
+}
+
+#[cfg(not(unix))]
+fn linux_kind() -> Option<&'static str> {
+    None
 }
 
 static ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

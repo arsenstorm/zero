@@ -250,7 +250,7 @@ fn list(daemon: &Daemon) -> Value {
     // Which accounts a task is carried on to when another can't go on: each one's, as it stands (set or by its kind).
     let at_limit: serde_json::Map<String, Value> = list.iter().map(|s| (s.id.clone(), json!(daemon.signins.at_limit(s)))).collect();
     listed["atLimit"] = json!(at_limit);
-    if crate::seatbelt::on() {
+    if crate::seatbelt::on() && cfg!(target_os = "macos") {
         listed["keychainOpen"] = keychain_open(daemon, &list);
     }
     listed

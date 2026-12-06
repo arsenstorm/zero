@@ -38,6 +38,13 @@ jobs:
       - name: Install zsh
         run: sudo apt-get install -y --no-install-recommends zsh
 
+      # The standalone's sandbox on Linux (bwrap.rs): its tests run tasks in it for real, and fail in CI without it.
+      # The runner's own AppArmor may restrict user namespaces; the runner is thrown away, so they're allowed here.
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 

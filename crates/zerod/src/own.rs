@@ -159,7 +159,7 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     };
     std::fs::create_dir_all(folder)?;
     let mut path = quoted(&first);
-    if crate::seatbelt::on() {
+    if crate::seatbelt::on() && cfg!(target_os = "macos") {
         let sealed = folder.join("sealed");
         std::fs::create_dir_all(&sealed)?;
         for (name, script) in [("swift", SWIFT), ("brew", BREW)] {

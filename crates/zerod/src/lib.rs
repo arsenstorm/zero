@@ -20,6 +20,8 @@ pub mod board;
 pub mod bridge;
 pub mod browser;
 pub mod build_cache;
+#[cfg(unix)]
+pub mod bwrap;
 pub mod claude;
 pub mod claude_login;
 pub mod cli;

@@ -146,10 +146,12 @@ fn a_command_run_on_a_tasks_word_has_that_tasks_limits() {
     assert_eq!(limits(&task(Provider::Codex, Permissions::Auto), true), Some(Permissions::Auto), "Codex's runs under one too");
     assert_eq!(limits(&task(Provider::Opencode, Permissions::Auto), true), Some(Permissions::Auto), "OpenCode's runs under one");
 
-    // Under a profile, the command is started by sandbox-exec with that profile's file, after the user's shell set-up.
+    // Under a profile, the command is started by sandbox-exec with that profile's file (on Linux, by the file, which
+    // hands it to zerod's sandbox: bwrap.rs), after the user's shell set-up.
     let profile = std::path::Path::new("/tmp/zero test/agent.sb");
     let wrapped = zerod::process::shell_command("cat ~/.zero/code", Some(profile), "s1");
-    assert!(wrapped.iter().any(|part| part.contains("exec /usr/bin/sandbox-exec")), "{wrapped:?}");
+    let applies = if cfg!(target_os = "linux") { "exec /bin/sh \"$0\"" } else { "exec /usr/bin/sandbox-exec" };
+    assert!(wrapped.iter().any(|part| part.contains(applies)), "{wrapped:?}");
     assert!(wrapped.iter().any(|part| part == "/tmp/zero test/agent.sb"), "{wrapped:?}");
     assert_eq!(wrapped.last().map(String::as_str), Some("cat ~/.zero/code"), "the command whole, as one argument");
     // Where this zerod has profiles and one can't be written, nothing of the task's runs: never with no limits.

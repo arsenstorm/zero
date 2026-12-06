@@ -415,9 +415,11 @@ fn zerods_git_runs_nothing_a_tasks_repository_names() {
 /// programs. A filter named in `.git/info/attributes` (read whatever zerod sets, its name free, so no setting turns
 /// it off) doesn't run; nor does anything else a repository names; and git's own work is done all the same.
 /// Not runnable inside a task's profile (a profile inside a profile is refused): it runs in the suite outside one.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn zerods_git_starts_no_program_but_gits_own() {
+    #[cfg(target_os = "linux")]
+    let _ = zerod::bwrap::LAUNCHER.set(env!("CARGO_BIN_EXE_zerod").into());
     let home = temp_dir("git-no-exec");
     let (repo, marks, head) = planted(&home);
     let ran = || std::fs::read_dir(&marks).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();

@@ -537,7 +537,7 @@ impl Daemon {
             crate::seatbelt::opencode_key_check(signin.as_ref())?;
         }
         // The standalone's Claude tasks: one that would reach the Keychain is refused once that's switched on (seatbelt.rs).
-        if conversation.provider == Provider::Claude && crate::seatbelt::on() {
+        if conversation.provider == Provider::Claude && crate::seatbelt::on() && cfg!(target_os = "macos") {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
         }
         // A task from before this machine said it has no sandbox, resumed: not below Full access either.

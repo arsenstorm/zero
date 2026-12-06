@@ -31,6 +31,8 @@ mod browser;
 #[cfg(unix)]
 mod build_cache;
 #[cfg(unix)]
+mod bwrap;
+#[cfg(unix)]
 mod claude;
 #[cfg(unix)]
 mod claude_login;
@@ -191,7 +193,6 @@ mod rewind;
 mod schedules;
 #[cfg(unix)]
 mod scripts;
-#[cfg(unix)]
 mod seatbelt;
 #[cfg(unix)]
 mod self_check;

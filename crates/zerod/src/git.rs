@@ -198,6 +198,7 @@ pub fn programs() -> Option<(PathBuf, PathBuf)> {
 
 /// git under a profile that lets it start only its own programs (PROGRAMS). Whatever a repository names to be run
 /// (a hook, a filter by any name, a monitor, an upload-pack, a pager), by a setting known here or not, doesn't start.
+#[cfg(not(target_os = "linux"))]
 const NO_OTHER_PROGRAM: &str = r#"(version 1)
 (allow default)
 (deny process-exec)
@@ -224,6 +225,18 @@ pub fn on_task_tree_with(dir: &Path, args: &[&str], own: Option<Option<&(PathBuf
     ];
     let mut git = match own {
         None => std::process::Command::new("git"),
+        // Linux: under Landlock, starting nothing but git's own programs and the loader the kernel starts them with.
+        #[cfg(target_os = "linux")]
+        Some(Some((program, helpers))) => {
+            let mut started = std::process::Command::new(crate::bwrap::launcher());
+            started.args(["landlock", "--run"]).arg(program).arg("--run").arg(helpers);
+            for loader in crate::bwrap::loaders() {
+                started.arg("--run").arg(loader);
+            }
+            started.arg("--").arg(program);
+            started
+        }
+        #[cfg(not(target_os = "linux"))]
         Some(Some((program, helpers))) => {
             let mut started = std::process::Command::new(crate::seatbelt::SANDBOX_EXEC);
             started.args(["-D", &format!("GIT={}", program.display()), "-D", &format!("HELPERS={}", helpers.display())]);

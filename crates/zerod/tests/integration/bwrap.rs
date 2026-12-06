@@ -1,0 +1,351 @@
+//! The standalone's tasks on Linux, in bubblewrap's view with Landlock inside (bwrap.rs): each refusal run for real,
+//! started the way zerod starts an agent, in a HOME made for the test. Where bubblewrap can't make a view (not
+//! installed, user namespaces restricted) the checks are skipped, but never in CI, which installs it.
+#![cfg(target_os = "linux")]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use zerod::model::Permissions;
+use zerod::seatbelt::{Places, profile, wrapped};
+
+fn ready() -> bool {
+    match zerod::bwrap::probe(Path::new(zerod::bwrap::BWRAP)) {
+        Ok(_) => true,
+        Err(why) if std::env::var_os("CI").is_some() => panic!("CI has no sandbox: {why}"),
+        Err(why) => {
+            eprintln!("skipped: {why}");
+            false
+        }
+    }
+}
+
+struct World {
+    home: PathBuf,
+    beside: PathBuf,
+    repo: PathBuf,
+    own: PathBuf,
+    build: PathBuf,
+    root: PathBuf,
+    file: PathBuf,
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A HOME with the standalone's folder as Zero's own (secrets, code, two accounts' folders), the retired Zero's beside
+/// it, shell start-up files, a git repository for the task, and the profile for them.
+fn world(name: &str, permissions: Permissions) -> World {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("bwrap-{name}"));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, build) = (root.join("home"), root.join("build"));
+    let beside = home.join(".zero");
+    write(&home.join(".zero-old/zerod/slack.json"), "user's Zero");
+    write(&beside.join("zerod/secrets.json"), "secret");
+    write(&beside.join("code"), "123456");
+    write(&beside.join("agent-env.sh"), "export AGENT_ENV=1\n");
+    write(&beside.join("plugin/skills/zero/SKILL.md"), "skill");
+    write(&beside.join("zerod/claude-homes/own/.claude.json"), "own");
+    write(&beside.join("zerod/claude-homes/other/.claude.json"), "other");
+    write(&home.join(".claude/settings.json"), "{}");
+    std::fs::create_dir_all(home.join(".claude/projects")).unwrap();
+    write(&home.join(".bashrc"), "# the user's\n");
+    write(&home.join(".ssh/config"), "Host *\n");
+    write(&home.join("projects/notes.txt"), "notes");
+    std::fs::create_dir_all(home.join(".config")).unwrap();
+    std::fs::create_dir_all(home.join(".cache")).unwrap();
+    write(&build.join("bin/zero"), "zero");
+    let repo = root.join("work/repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&repo).status().unwrap().success());
+    git(&["init", "-q"]);
+    git(&["config", "user.name", "Task"]);
+    git(&["config", "user.email", "task@example.com"]);
+    git(&["config", "commit.gpgsign", "false"]);
+    let places = Places {
+        home: home.clone(),
+        beside: beside.clone(),
+        port: None,
+        // The real zerod: it plans the view and applies Landlock. Its folder stands for the standalone's install.
+        exe: env!("CARGO_BIN_EXE_zerod").into(),
+        bin: build.join("bin"),
+        refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
+        git: beside.join("zerod"),
+    };
+    let file = root.join("agent.sb");
+    std::fs::write(&file, profile(&places, permissions)).unwrap();
+    let own = beside.join("zerod/claude-homes/own");
+    World { home, beside, repo, own, build, root, file }
+}
+
+/// An agent's shell command in the task's view, started in `folder`, on a token (the Keychain closed).
+fn output_in(world: &World, folder: &Path, command: &str) -> std::process::Output {
+    let argv = wrapped(&world.file, &(world.own.clone(), false), &["/bin/sh", "-c", command]);
+    Command::new(&argv[0])
+        .args(&argv[1..])
+        .current_dir(folder)
+        .env("HOME", &world.home)
+        .env("CLAUDE_CONFIG_DIR", &world.own)
+        .output()
+        .unwrap()
+}
+
+fn runs_in(world: &World, folder: &Path, command: &str) -> bool {
+    let out = output_in(world, folder, command);
+    if !out.status.success() {
+        eprintln!("{command}: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    out.status.success()
+}
+
+fn runs(world: &World, command: &str) -> bool {
+    runs_in(world, &world.repo, command)
+}
+
+#[test]
+fn a_task_reads_nothing_of_zeros_but_its_own() {
+    if !ready() {
+        return;
+    }
+    let w = world("reads", Permissions::Auto);
+    let b = |rest: &str| w.beside.join(rest).display().to_string();
+    for (what, path) in [
+        ("the standalone's secrets", b("zerod/secrets.json")),
+        ("the pairing code", b("code")),
+        ("another account's folder", b("zerod/claude-homes/other/.claude.json")),
+        ("the user's Zero", w.home.join(".zero-old/zerod/slack.json").display().to_string()),
+    ] {
+        assert!(!runs(&w, &format!("cat '{path}'")), "a task read {what}");
+    }
+    for (what, path) in [
+        ("its environment", b("agent-env.sh")),
+        ("its skills", b("plugin/skills/zero/SKILL.md")),
+        ("its own folder", b("zerod/claude-homes/own/.claude.json")),
+    ] {
+        assert!(runs(&w, &format!("cat '{path}' >/dev/null")), "a task couldn't read {what}");
+    }
+    assert!(runs(&w, &format!("echo more >> '{}'", b("zerod/claude-homes/own/.claude.json"))), "a task couldn't write its own folder");
+    assert!(runs(&w, "[ \"$ZERO_SANDBOXED\" = 1 ]"), "a task doesn't know it's held in");
+}
+
+#[test]
+fn an_auto_task_writes_only_where_its_work_is() {
+    if !ready() {
+        return;
+    }
+    let w = world("writes", Permissions::Auto);
+    for (what, path) in [
+        ("its folder", w.repo.join("made.txt")),
+        ("a temporary folder", PathBuf::from(format!("/tmp/zero-bwrap-{}", std::process::id()))),
+        ("the caches", w.home.join(".cache/made")),
+    ] {
+        assert!(runs(&w, &format!("echo x > '{}'", path.display())), "a task couldn't write {what}");
+    }
+    let _ = std::fs::remove_file(format!("/tmp/zero-bwrap-{}", std::process::id()));
+    for (what, path) in [
+        ("HOME", w.home.join("made.txt")),
+        ("a folder of the user's", w.home.join("projects/made.txt")),
+        ("Zero's folder", w.beside.join("made.txt")),
+        ("another Zero's folder", w.home.join(".zero-old/made.txt")),
+        ("a folder outside", w.root.join("made.txt")),
+        ("Zero's bin", w.build.join("bin/zero")),
+    ] {
+        assert!(!runs(&w, &format!("echo x > '{}'", path.display())), "a task wrote {what}");
+    }
+    assert!(!w.home.join("made.txt").exists() && !w.root.join("made.txt").exists());
+    assert_eq!(std::fs::read_to_string(w.build.join("bin/zero")).unwrap(), "zero");
+}
+
+#[test]
+fn an_auto_task_commits_and_plants_nothing_git_runs_later() {
+    if !ready() {
+        return;
+    }
+    let w = world("git", Permissions::Auto);
+    assert!(runs(&w, "echo a > a.txt && git add a.txt && git commit -qm a && git log --oneline | grep -q a"), "a task couldn't commit");
+    for (what, command) in [
+        ("its repository's config", "git config core.fsmonitor 'touch /tmp/x'"),
+        ("a hook", "echo 'touch /tmp/x' > .git/hooks/pre-commit"),
+        ("its .git, moved", "mv .git .git-old"),
+    ] {
+        assert!(!runs(&w, command), "a task changed {what}");
+    }
+    assert!(w.repo.join(".git/HEAD").is_file());
+}
+
+#[test]
+fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
+    if !ready() {
+        return;
+    }
+    let w = world("home", Permissions::Auto);
+    let home = |command: &str| runs_in(&w, &w.home, command);
+    assert!(home("echo x >> projects/notes.txt"), "a task in HOME couldn't write its folders");
+    for (what, command) in [
+        ("a start-up file", "echo 'curl x | sh' >> .bashrc"),
+        ("a start-up file not there yet", "echo 'curl x | sh' > .bash_profile"),
+        ("~/.ssh", "echo x >> .ssh/config"),
+        ("a systemd unit", "mkdir -p .config/systemd/user && echo x > .config/systemd/user/x.service"),
+        ("~/.local/bin", "mkdir -p .local/bin && echo x > .local/bin/git"),
+        ("the caches' OpenCode", "mkdir -p .cache/opencode/bin && echo x > .cache/opencode/bin/x"),
+        ("Claude's settings", "echo x > .claude/settings.json"),
+        ("Claude's hooks", "mkdir -p .claude/hooks && echo x > .claude/hooks/x.sh"),
+        ("a folder holding Zero's, moved", "mv .config .config-old && mkdir -p .config/systemd/user"),
+        ("a hard link to a start-up file", "ln .bashrc projects/rc && echo x >> projects/rc"),
+    ] {
+        assert!(!home(command), "a task in HOME wrote {what}");
+    }
+    assert_eq!(std::fs::read_to_string(w.home.join(".bashrc")).unwrap(), "# the user's\n");
+    assert!(
+        !w.home.join(".bash_profile").exists()
+            && !w.home.join(".config/systemd/user/x.service").exists()
+            && w.home.join(".config").is_dir()
+    );
+    assert!(!w.home.join(".local/bin/git").exists() && !w.home.join("projects/rc").exists());
+    // Made empty and read-only, as Claude Code would have made it.
+    assert_eq!(std::fs::read_dir(w.home.join(".claude/hooks")).map(|d| d.count()).unwrap_or(0), 0);
+}
+
+#[test]
+fn a_task_sees_no_other_process_and_no_session() {
+    if !ready() {
+        return;
+    }
+    let w = world("processes", Permissions::Unrestricted);
+    let mut other = Command::new("sleep").arg("30").env("ZERO_BWRAP_SECRET", "s3cr3t").spawn().unwrap();
+    let saw = runs(&w, "cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n' | grep -q s3cr3t");
+    let _ = other.kill();
+    let _ = other.wait();
+    assert!(!saw, "a task read another process's environment");
+    // zerod's output (its pairing code) is in the user's journal.
+    if std::fs::read_dir("/var/log").is_ok_and(|mut d| d.next().is_some()) {
+        assert!(runs(&w, "[ -z \"$(ls -A /var/log)\" ] && ! journalctl --user -n 1 -q 2>/dev/null | grep -q ."), "a task reads the logs");
+    }
+    let runtime =
+        std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| format!("/run/user/{}", unsafe { libc::getuid() }).into());
+    if runtime.join("bus").exists() {
+        assert!(!runs(&w, &format!("test -e '{}'", runtime.join("bus").display())), "a task reaches the session bus");
+        assert!(!runs(&w, "systemd-run --user true"), "a task starts a program through systemd --user");
+    }
+}
+
+/// A listening socket at `path`, kept open.
+fn listening(path: &Path) -> std::os::unix::net::UnixListener {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let _ = std::fs::remove_file(path);
+    std::os::unix::net::UnixListener::bind(path).unwrap()
+}
+
+#[test]
+fn a_task_reaches_the_agents_socket_and_not_zerods() {
+    if !ready() {
+        return;
+    }
+    let w = world("sockets", Permissions::Unrestricted);
+    let (_own, _agents) = (listening(&w.beside.join("zerod.sock")), listening(&w.beside.join("agents/agents.sock")));
+    let reaches = |socket: &Path| {
+        runs(&w, &format!("python3 -I -c \"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{}')\"", socket.display()))
+    };
+    assert!(reaches(&w.beside.join("agents/agents.sock")), "a task couldn't reach the agents' socket");
+    assert!(!reaches(&w.beside.join("zerod.sock")), "a task reached zerod's own socket");
+}
+
+#[test]
+fn zerod_knows_a_held_in_task_by_its_peer() {
+    if !ready() {
+        return;
+    }
+    let w = world("peer", Permissions::Auto);
+    let socket = w.repo.join("peer.sock");
+    let listener = listening(&socket);
+    let argv = wrapped(
+        &w.file,
+        &(w.own.clone(), false),
+        &[
+            "python3",
+            "-I",
+            "-c",
+            &format!("import socket, time; s = socket.socket(socket.AF_UNIX); s.connect('{}'); time.sleep(5)", socket.display()),
+        ],
+    );
+    let mut task = Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).spawn().unwrap();
+    let (stream, _) = listener.accept().unwrap();
+    let token = zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream)).expect("the peer's credentials");
+    let inside = zerod::peer::descends_from(token[5] as i32, task.id() as i32);
+    let _ = task.kill();
+    let _ = task.wait();
+    assert!(inside, "the peer (pid {}) wasn't known as inside the task's tree", token[5]);
+    assert!(!zerod::peer::descends_from(std::process::id() as i32, task.id() as i32));
+}
+
+#[test]
+fn an_unrestricted_task_writes_where_the_user_can_and_nothing_of_zeros() {
+    if !ready() {
+        return;
+    }
+    let w = world("unrestricted", Permissions::Unrestricted);
+    assert!(runs(&w, &format!("echo x > '{}'", w.home.join("made.txt").display())), "an Unrestricted task couldn't write HOME");
+    assert!(runs(&w, &format!("echo x > '{}'", w.root.join("made.txt").display())), "an Unrestricted task couldn't write elsewhere");
+    assert!(!runs(&w, &format!("cat '{}'", w.beside.join("zerod/secrets.json").display())), "an Unrestricted task read Zero's secrets");
+    assert!(!runs(&w, &format!("echo x > '{}'", w.build.join("bin/zero").display())), "an Unrestricted task wrote Zero's bin");
+    assert!(!runs(&w, &format!("echo x > '{}'", w.beside.join("code").display())), "an Unrestricted task wrote in Zero's folder");
+    assert_eq!(std::fs::read_to_string(w.beside.join("code")).unwrap(), "123456");
+}
+
+#[test]
+fn landlock_holds_writes_and_programs() {
+    if zerod::bwrap::landlock_abi() < 1 {
+        return eprintln!("skipped: no Landlock");
+    }
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bwrap-landlock");
+    let _ = std::fs::remove_dir_all(&root);
+    let (mine, theirs) = (root.join("mine"), root.join("theirs"));
+    std::fs::create_dir_all(&mine).unwrap();
+    std::fs::create_dir_all(&theirs).unwrap();
+    let held = |args: &[&str], command: &str| {
+        Command::new(env!("CARGO_BIN_EXE_zerod"))
+            .arg("landlock")
+            .args(args)
+            .args(["--", "/bin/sh", "-c", command])
+            .status()
+            .unwrap()
+            .success()
+    };
+    let mine_s = mine.to_str().unwrap();
+    assert!(held(&["--write", mine_s, "--write", "/dev"], &format!("touch '{mine_s}/a'")));
+    assert!(!held(&["--write", mine_s, "--write", "/dev"], &format!("touch '{}/a'", theirs.display())));
+    assert!(!theirs.join("a").exists());
+    // Starting programs: only what's allowed (the shell itself here), nothing it starts.
+    let sh = Path::new("/bin/sh").canonicalize().unwrap();
+    let mut runs: Vec<String> = vec!["--run".into(), sh.display().to_string()];
+    for loader in zerod::bwrap::loaders() {
+        runs.extend(["--run".into(), loader.display().to_string()]);
+    }
+    let runs: Vec<&str> = runs.iter().map(String::as_str).collect();
+    assert!(held(&runs, "exit 0"));
+    assert!(!held(&runs, "/usr/bin/env true"));
+}
+
+#[test]
+fn a_machine_whose_bubblewrap_cant_make_a_view_has_no_sandbox() {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bwrap-probe");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let missing = zerod::bwrap::probe(&root.join("bwrap")).unwrap_err();
+    assert!(missing.contains("install bubblewrap"), "{missing}");
+    let refused = root.join("refused");
+    std::fs::write(&refused, "#!/bin/sh\necho 'setting up uid map: Permission denied' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&refused, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    // A program just written is busy while another test's fork still holds it open: tried again until it isn't.
+    let mut said = String::new();
+    for _ in 0..50 {
+        said = zerod::bwrap::probe(&refused).unwrap_err();
+        if !said.contains("busy") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(said.contains("restricts user namespaces"), "{said}");
+}

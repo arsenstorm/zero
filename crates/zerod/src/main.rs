@@ -27,6 +27,14 @@ fn more_descriptors() {
 
 #[tokio::main]
 async fn main() {
+    // `zerod sandbox …` and `zerod landlock …`: a task's command started in its view on Linux (bwrap.rs), before
+    // anything below changes the process (its session, above all).
+    #[cfg(unix)]
+    match std::env::args().nth(1).as_deref() {
+        Some("sandbox") => zerod::bwrap::sandbox(std::env::args().skip(2).collect()),
+        Some("landlock") => zerod::bwrap::landlock(std::env::args().skip(2).collect()),
+        _ => {}
+    }
     // Windows sets no HOME: the user's profile is it, for zerod's ~ and every agent's (Git Bash would set the same).
     #[cfg(windows)]
     if std::env::var_os("HOME").is_none_or(|home| home.is_empty())
@@ -95,7 +103,15 @@ async fn main() {
     // The login shell's PATH (zsh -lic: the user's whole .zshrc, ~0.5 s) read now, not by the first `settings` call.
     tokio::task::spawn_blocking(|| zerod::adapter::login_path().len());
     // Under the agents' profile (seatbelt.rs), zerod's agents speak to it on a socket of their own, as their task (F1).
-    let agents = zerod::seatbelt::on().then(|| args.socket.with_file_name("agents.sock"));
+    // On Linux in a folder of their own, which a task's view shows: a socket's file bound alone would keep the one
+    // before a restart made it anew.
+    let agents = zerod::seatbelt::on().then(|| match cfg!(target_os = "linux") {
+        true => args.socket.with_file_name("agents").join("agents.sock"),
+        false => args.socket.with_file_name("agents.sock"),
+    });
+    if let Some(folder) = agents.as_ref().and_then(|a| a.parent()) {
+        let _ = std::fs::create_dir_all(folder);
+    }
     if zerod::own::isolated() {
         let theirs = agents.as_deref().unwrap_or(&args.socket);
         // And ask on one of their own (asks.sock), which answers a task only: their profile refuses zero.sock too.

@@ -123,6 +123,7 @@ fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
             .env("HOME", &home)
             .env("PATH", "/usr/bin:/bin")
             .env("SYSTEMCTL", "true")
+            .env("SUDO", "false")
             .output()
             .unwrap();
         (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))
@@ -257,6 +258,7 @@ fn a_published_page_keeps_two_publishes_of_assets_and_an_install_removes_it() {
             .env("HOME", &home)
             .env("PATH", "/usr/bin:/bin")
             .env("SYSTEMCTL", "true")
+            .env("SUDO", "false")
             .output()
             .unwrap();
         (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))

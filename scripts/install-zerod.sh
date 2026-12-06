@@ -13,7 +13,11 @@
 #   ZERO_SIGN="Developer ID Application: …"   on a Mac, signs both programs with that identity from your keychain,
 #                                             under Zero's own identifiers. Unset, they stay as the build left them.
 #
-# For a test: BIN, SHARE, AGENTS, UNIT_DIR and SYSTEMCTL override where it writes and what it runs.
+# On Linux it also sets up bubblewrap, the sandbox tasks below Full access run in (crates/zerod/src/bwrap.rs): the
+# distribution's package (with sudo) when it's missing, and Ubuntu's own AppArmor profile for it when the machine
+# restricts user namespaces. Without it zerod starts tasks at Full access only, and says why.
+#
+# For a test: BIN, SHARE, AGENTS, UNIT_DIR, SYSTEMCTL and SUDO override where it writes and what it runs.
 set -eu
 
 from=${1:?usage: sh scripts/install-zerod.sh DIR}
@@ -92,6 +96,25 @@ case ":$PATH:" in
 esac
 
 if [ $os = linux ]; then
+  sudo=${SUDO:-sudo}
+  bwrap=/usr/bin/bwrap
+  view() { "$bwrap" --die-with-parent --new-session --unshare-pid --ro-bind / / --dev /dev --proc /proc -- /bin/true 2>/dev/null; }
+  if [ ! -x "$bwrap" ]; then
+    echo "Installing bubblewrap, the sandbox Zero holds tasks in (sudo)"
+    if command -v apt-get >/dev/null; then $sudo apt-get install -y bubblewrap
+    elif command -v dnf >/dev/null; then $sudo dnf install -y bubblewrap
+    elif command -v pacman >/dev/null; then $sudo pacman -S --noconfirm bubblewrap
+    elif command -v zypper >/dev/null; then $sudo zypper --non-interactive install bubblewrap
+    fi || true
+  fi
+  if [ ! -x "$bwrap" ]; then
+    echo "No bubblewrap, so tasks start at Full access only: install your distribution's bubblewrap, then restart zerod"
+  elif ! view; then
+    # Ubuntu 24.04 and later: the profile that lets bubblewrap make namespaces ships with AppArmor, not always loaded.
+    [ -f /etc/apparmor.d/bwrap-userns-restrict ] && $sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict 2>/dev/null || true
+    view || echo "This machine restricts user namespaces, so tasks start at Full access only. To allow bubblewrap: \
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict (Ubuntu), or sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0"
+  fi
   units=${UNIT_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
   mkdir -p "$units"
   cat >"$units/zerod.service" <<EOF
