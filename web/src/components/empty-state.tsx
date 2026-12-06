@@ -118,8 +118,15 @@ const text = (
 const ghosts = { rows, lines, cards, conversation, text };
 export type Ghost = keyof typeof ghosts;
 
-// Down the column the ghost fades out, and it clears behind the words so they read on any fill.
+// In a pane, the ghost is a region around the words, as high as 480 px (360 on a phone), not the page: it fades from
+// its top, gone by 70%, and clears in an oval behind the words, which sit 45% down it, so they read on any fill.
+const region = "h-[360px] max-h-full md:h-[480px]";
 const fade =
+  "[mask-composite:intersect] [mask-image:linear-gradient(black,transparent_70%),radial-gradient(250px_95px_at_50%_45%,transparent_55%,black)]";
+const words =
+  "absolute inset-x-0 top-[162px] -translate-y-1/2 px-6 md:top-[216px]";
+// In a settings card, its two rows: held, then faded, cleared behind the words in its middle.
+const cardFade =
   "[mask-composite:intersect] [mask-image:linear-gradient(black_30%,transparent_85%),radial-gradient(200px_90px_at_50%_50%,transparent_50%,black)]";
 
 // One small outlined button for every empty state's way out: 28 px, a hairline, the page's own fill; 44 px to hit on
@@ -129,8 +136,7 @@ export const emptyAction =
 
 // Nothing to show, said the same way everywhere: what is missing (`title`), why or where it may be (`detail`), and the
 // way out (`children`, `emptyAction` buttons or links). Behind the words, the page itself, ghosted (`ghost`): its own
-// rows, cards, conversation or text where they would be, filling the column and fading down. In a pane, it takes what
-// is left of it. In settings, `card` (the settings' raised card) or `row` (an <li> inside a settings group): the
+// rows, cards, conversation or text where they would be, at the top of what is left of the pane and fading down. In settings, `card` (the settings' raised card) or `row` (an <li> inside a settings group): the
 // card's own rows ghosted inside it. `waiting`: a list read empty the last time, until it is read again: its ghost
 // alone, the words held in their place, so a read that is empty again only adds them.
 export function EmptyState({
@@ -157,9 +163,13 @@ export function EmptyState({
   const inSettings = card || row;
   const shown = inSettings ? "lines" : ghost;
   const Tag = row ? "li" : "div";
-  let shape = "flex-1 justify-center px-6 py-10";
+  let shape = "min-h-[300px] flex-1 overflow-hidden md:min-h-[360px]";
+  let ghostPlace = `top-0 ${region} ${fade}`;
+  let wordsPlace = words;
   if (inSettings) {
     shape = `min-h-[104px] justify-center overflow-hidden px-6 py-5 ${card ? surface : ""}`;
+    ghostPlace = `inset-y-0 ${cardFade}`;
+    wordsPlace = "";
   }
   return (
     <Tag
@@ -169,14 +179,14 @@ export function EmptyState({
       {shown ? (
         <div
           aria-hidden
-          className={`pointer-events-none absolute inset-0 -z-10 overflow-hidden ${fade}`}
+          className={`pointer-events-none absolute inset-x-0 -z-10 overflow-hidden ${ghostPlace}`}
         >
           {ghosts[shown]}
         </div>
       ) : null}
       <div
         aria-hidden={waiting}
-        className={`flex flex-col items-center ${waiting ? "invisible" : ""}`}
+        className={`flex flex-col items-center ${wordsPlace} ${waiting ? "invisible" : ""}`}
       >
         <h2 className="text-sm font-medium text-balance">{title}</h2>
         {detail ? (
