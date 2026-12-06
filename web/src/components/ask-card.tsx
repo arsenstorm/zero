@@ -442,9 +442,9 @@ const rows = "flex flex-col gap-1";
 // option that asks for words opens into (Words). A soft shape of its own (34 px at least, 44 on touch), darker under
 // the pointer or the focus, the one picked filled: each answer reads as one to press.
 const row =
-  "flex min-h-[34px] w-full items-start gap-2.5 rounded-xl bg-hover px-2.5 py-2 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5 pointer-coarse:text-base";
+  "flex min-h-[34px] w-full items-start gap-2.5 rounded-xl border border-transparent bg-hover px-2.5 py-2 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:py-2.5 pointer-coarse:text-base";
 // An option that asks for words: outlined, no fill, as a box still to type in.
-const open = "!bg-transparent border border-dashed border-stroke";
+const open = "!bg-transparent border-dashed !border-stroke";
 
 // An answer's row; `keyed` false (no digit picks it), its key's room isn't kept, as no row on the card has one.
 function Row({
@@ -1027,7 +1027,7 @@ function Words({
   return (
     <form
       // Its edge as the outlined row it opens from, solid now (a box to type in): the same height, nothing moves.
-      className={`${row} border-stroke has-[input:focus]:bg-selected hover:bg-selected border transition-[background-color] duration-150 ease-out`}
+      className={`${row} !border-stroke has-[input:focus]:bg-selected hover:bg-selected transition-[background-color] duration-150 ease-out`}
       onSubmit={submit}
     >
       {number ? <Key chosen={false} number={number} /> : null}
