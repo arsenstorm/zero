@@ -15,6 +15,37 @@ fn cli() -> Vec<String> {
     vec!["/bin/sh".into(), "-c".into(), body.into()]
 }
 
+/// An agent's process that ends by itself says how: its exit code, or the signal that ended it, with its task, so a
+/// CLI that stops mid-turn leaves a trace of why (`Session::last_end`, and one line in zerod's log). One zerod stopped
+/// itself says nothing: that end was asked for.
+#[tokio::test]
+async fn an_agents_process_that_ends_unasked_says_how() {
+    let dir = temp_dir("uses-ended").canonicalize().unwrap();
+    let ended = async |script: &str, stop: bool| {
+        let (events, _) = broadcast::channel(16);
+        let session = Session::new(Conversation::new("s1", Provider::Codex, dir.to_str().unwrap()), None, events).unwrap();
+        let argv = vec!["/bin/sh".to_string(), "-c".to_string(), script.to_string()];
+        session.attach(zerod::process::spawn(&argv, &dir, "s1", None).unwrap());
+        if stop {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            session.stop();
+        }
+        for _ in 0..1200 {
+            if !session.is_attached() && (stop || session.last_end().is_some()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        session.last_end()
+    };
+    let by_itself = ended("exit 3", false).await.expect("said");
+    assert!(by_itself.contains("s1") && by_itself.contains("Codex") && by_itself.contains("exit code 3"), "{by_itself}");
+    let killed = ended("kill -9 $$", false).await.expect("said");
+    assert!(killed.contains("signal 9"), "{killed}");
+    assert_eq!(ended("sleep 60", true).await, None, "stopped by zerod: asked for, nothing to say");
+}
+
 #[tokio::test]
 async fn a_tasks_cli_its_mcp_servers_and_its_commands_are_measured_apart() {
     let dir = temp_dir("uses-split").canonicalize().unwrap();

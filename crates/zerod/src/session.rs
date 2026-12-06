@@ -53,6 +53,10 @@ struct Inner {
     lines: u64,
     /// The numbers kept ahead in its transcript (`reserve`): read back, it starts no lower than this.
     reserved: u64,
+    /// zerod is ending its process itself (`stop`): that end is asked for, and nothing to say of.
+    stopping: bool,
+    /// How its process last ended by itself (`ended`): what zerod's log said of it.
+    last_end: Option<String>,
     /// When its conversation was last wanted: one left offline and unwanted is parked again.
     touched: Instant,
     events: broadcast::Sender<Event>,
@@ -157,6 +161,8 @@ impl Session {
                 dir: Some(dir.into()),
                 lines,
                 reserved: 0,
+                stopping: false,
+                last_end: None,
                 touched: Instant::now(),
                 events,
                 transcript: None,
@@ -259,6 +265,8 @@ impl Session {
             dir: None,
             lines: 0,
             reserved: 0,
+            stopping: false,
+            last_end: None,
             touched: Instant::now(),
             events,
             transcript,

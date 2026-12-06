@@ -94,6 +94,7 @@ impl Session {
     pub fn stop(&self) {
         let generation = {
             let mut inner = self.lock();
+            inner.stopping = inner.out.is_some();
             // Taken over from the zerod before: no handle on it, its group by pid.
             if inner.child.is_none()
                 && inner.out.is_some()
@@ -316,6 +317,12 @@ impl Session {
         true
     }
 
+    /// How its process last ended by itself (its exit code or signal, as zerod's log has it); none for one zerod
+    /// stopped, or still running.
+    pub fn last_end(&self) -> Option<String> {
+        self.lock().last_end.clone()
+    }
+
     /// The runtime's output ended: its process is gone, and so is everything waiting on it.
     fn ended(&self, generation: u64) {
         let mut inner = self.lock();
@@ -342,7 +349,34 @@ impl Session {
             let _ = std::fs::remove_file(dir.join(KEPT));
         }
         inner.fds = None;
-        inner.child = None;
+        // Ended by itself (zerod didn't stop it): how, said once in the log with its task, so a CLI that stops mid-turn
+        // leaves a trace of why. Its exit is waited for a moment: its output can end before it has gone.
+        let asked = std::mem::take(&mut inner.stopping);
+        let (task, cli) = (inner.core().conversation().id.clone(), inner.core().conversation().provider.title());
+        match inner.child.take() {
+            Some(mut child) if !asked => {
+                let session = self.clone();
+                tokio::spawn(async move {
+                    let status = tokio::time::timeout(Duration::from_secs(10), child.wait()).await;
+                    let how = match status {
+                        Ok(Ok(status)) => {
+                            use std::os::unix::process::ExitStatusExt;
+                            match (status.code(), status.signal()) {
+                                (Some(code), _) => format!("exit code {code}"),
+                                (None, Some(signal)) => format!("signal {signal}"),
+                                (None, None) => "no exit code".into(),
+                            }
+                        }
+                        Ok(Err(error)) => format!("its exit couldn't be read: {error}"),
+                        Err(_) => "its output closed and it hadn't exited 10 s later".into(),
+                    };
+                    let line = format!("{cli} of task {task} ended by itself: {how}");
+                    eprintln!("zerod: {line}");
+                    session.lock().last_end = Some(line);
+                });
+            }
+            _ => inner.last_end = None,
+        }
         let provider = inner.core().conversation().provider.title();
         for (_, waiter) in inner.waiting.drain() {
             let _ = waiter.send(Err(format!("{provider} stopped")));
