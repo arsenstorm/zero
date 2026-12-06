@@ -53,6 +53,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
+  ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
@@ -421,6 +422,7 @@ export function TaskItems({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenuSub>
+      <ShareItem text={title} url={link} />
       <OpenInItems
         away={away}
         fail={fail}

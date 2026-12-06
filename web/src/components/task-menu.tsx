@@ -23,6 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { primary } from "./ui/look";
@@ -154,6 +155,7 @@ export function TaskLinkMenu({
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
+      <ShareItem url={`${location.origin}/t/${id}`} />
       {more ? (
         <>
           <DropdownMenuSeparator />

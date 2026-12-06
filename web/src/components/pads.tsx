@@ -29,6 +29,7 @@ import {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { iconButton } from "./ui/look";
@@ -719,6 +720,7 @@ function usePadMenu(
         <Icon name="copy" />
         Copy Markdown link
       </DropdownMenuItem>
+      <ShareItem text={pad.title} url={href} />
       {/* On the pad's own page: a section's Markdown link, by its heading. */}
       {sections.length > 0 && (
         <DropdownMenuSub>

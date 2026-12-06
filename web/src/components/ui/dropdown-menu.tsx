@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { inApp } from "../../lib/app-shell";
 import { Icon, IconFill } from "./icon";
 import { card, line, row } from "./look";
 
@@ -208,6 +209,22 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
   );
 }
 
+// In the iPhone app, beside a Copy: iOS's share sheet (the web view's navigator.share). Not shown anywhere else.
+const canShare =
+  inApp && typeof navigator !== "undefined" && "share" in navigator;
+function ShareItem({ text, url }: { text?: string; url?: string }) {
+  const share = useCallback(
+    () => navigator.share({ text, url }).catch(() => undefined),
+    [text, url]
+  );
+  return canShare ? (
+    <DropdownMenuItem onClick={share}>
+      <Icon name="arrow-up" />
+      Share
+    </DropdownMenuItem>
+  ) : null;
+}
+
 export {
   Drill,
   DropdownMenu,
@@ -219,4 +236,5 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  ShareItem,
 };

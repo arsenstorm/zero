@@ -13,6 +13,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  ShareItem,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 
@@ -158,6 +159,7 @@ export function MessageRowMenu({
           Copy link to message
         </DropdownMenuItem>
       ) : null}
+      <ShareItem text={text} url={link} />
       {rewind ? (
         <DropdownMenuItem onClick={rewind}>
           <Icon name="undo" />

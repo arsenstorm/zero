@@ -21,7 +21,11 @@ import {
   DialogDescription,
   DialogTitle,
 } from "./ui/dialog";
-import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  ShareItem,
+} from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { area, button, danger, field, primary } from "./ui/look";
 
@@ -291,6 +295,7 @@ function useLaterMenu(
         <Icon name="link" />
         Copy link
       </DropdownMenuItem>
+      <ShareItem text={item.note} url={`${location.origin}/later/${item.id}`} />
       <DropdownMenuSeparator />
       {lastItem}
     </>
