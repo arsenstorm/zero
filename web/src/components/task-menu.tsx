@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { copy } from "../lib/copy";
+import { openTargets } from "../lib/open-in";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
@@ -27,14 +28,28 @@ import { primary } from "./ui/look";
 // The items and their dialogs (task-menu-parts.tsx) are out of the first load, and read before a menu can open, so its
 // first open draws them with its surface: once the page is idle after its first paint, and as the pointer or the
 // focus comes to a row or its ⋯, or a button goes down on one (`ahead`).
-const parts = () => import("./task-menu-parts");
+// Once in, drawn straight from it: React's lazy() would wait a tick on its first draw, an empty menu for a moment.
+type Parts = typeof import("./task-menu-parts");
+let loaded: Parts | null = null;
+const parts = () =>
+  import("./task-menu-parts").then((m) => {
+    loaded = m;
+    return m;
+  });
 const ahead = () => {
   parts();
 };
-const reads = {
-  onPointerOverCapture: ahead,
-  onFocusCapture: ahead,
-  onPointerDownCapture: ahead,
+// A row's own read ahead too: what its folder opens in (Open in), so its menu has it as it opens.
+const readsFor = (id: string) => {
+  const read = () => {
+    parts();
+    openTargets(id);
+  };
+  return {
+    onPointerOverCapture: read,
+    onFocusCapture: read,
+    onPointerDownCapture: read,
+  };
 };
 const TaskItems = lazy(() => parts().then((m) => ({ default: m.TaskItems })));
 const TaskDialogs = lazy(() =>
@@ -72,7 +87,7 @@ export function TaskMenu({
           aria-label="More"
           ref={more}
           title="More"
-          {...reads}
+          {...readsFor(id)}
           className="text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-7 md:rounded-[7px] md:before:absolute md:before:-inset-1.5"
         >
           <Icon className="size-[18px] md:size-[15px]" name="dots" />
@@ -101,7 +116,10 @@ export function TaskRowMenu({
   return (
     <>
       <RowMenu items={dialogs.items}>
-        {cloneElement(Children.toArray(children)[0] as ReactElement, reads)}
+        {cloneElement(
+          Children.toArray(children)[0] as ReactElement,
+          readsFor(id)
+        )}
       </RowMenu>
       {dialogs.shown}
     </>
@@ -156,7 +174,9 @@ function useTaskDialogs(
   const [asking, setAsking] = useState<Asking | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const clear = useCallback(() => setFailed(null), []);
-  const items = (
+  const items = loaded ? (
+    <loaded.TaskItems ask={setAsking} fail={setFailed} id={id} />
+  ) : (
     <Suspense fallback={null}>
       <TaskItems ask={setAsking} fail={setFailed} id={id} />
     </Suspense>

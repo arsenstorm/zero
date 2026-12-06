@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type OpenTarget, openOrder, openTargets } from "./open-in";
+import { type OpenTarget, openOrder, openTargets, targetsNow } from "./open-in";
 import { zero } from "./zero";
 
 const finder: OpenTarget = { id: "finder", name: "Finder", kind: "finder" };
@@ -51,4 +51,17 @@ test("a task's targets are read once; a zerod without the op, or with no answer 
   await openTargets("silent", 5);
   expect(calls).toBe(4);
   (zero as { call?: unknown }).call = Object.getPrototypeOf(zero).call;
+});
+
+test("a menu draws at once: a task's own targets once read, else the last list any task had", async () => {
+  const was = zero.call;
+  zero.call = (() => Promise.resolve([finder, zed])) as typeof zero.call;
+  try {
+    await openTargets("read-one");
+    expect(names(targetsNow("read-one"))).toBe("Finder,Zed");
+    // Another task, not read yet: the last list stands in, so its menu has Open in from the start.
+    expect(names(targetsNow("not-yet"))).toBe("Finder,Zed");
+  } finally {
+    zero.call = was;
+  }
 });

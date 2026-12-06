@@ -3,7 +3,6 @@ import {
   type ChangeEvent,
   memo,
   type RefObject,
-  use,
   useCallback,
   useEffect,
   useRef,
@@ -16,13 +15,14 @@ import { bytes } from "../lib/details";
 import { capital } from "../lib/models";
 import {
   lastOpenIn,
-  none,
   type OpenTarget,
   openIcon,
   openIn,
   openOrder,
   openTargets,
+  targetsNow,
 } from "../lib/open-in";
+
 import {
   type BoardRow,
   type BoardState,
@@ -57,6 +57,25 @@ import {
 import { Icon } from "./ui/icon";
 import { button, primary } from "./ui/look";
 import { WorkspaceGlyph } from "./workspace-mark";
+
+// "Open in" drawn at once from what's known (lib/open-in.ts targetsNow), the task's own list taking its place when
+// zerod answers: the menu never waits on it. None for another Mac's task.
+function useTargets(id: string, elsewhere: boolean) {
+  const [targets, setTargets] = useState<OpenTarget[]>(() =>
+    elsewhere ? [] : targetsNow(id)
+  );
+  useEffect(() => {
+    if (elsewhere) {
+      return;
+    }
+    let live = true;
+    openTargets(id).then((list) => live && list.length && setTargets(list));
+    return () => {
+      live = false;
+    };
+  }, [id, elsewhere]);
+  return targets;
+}
 
 const USERS_HOME_ZERO = /^\/(?<home>Users|home)\/[^/]+\/Zero\/[^/]+$/u;
 
@@ -137,10 +156,7 @@ export function TaskItems({
   // "Open in": the apps on zerod's machine its folder opens in, never for another Mac's task (as Continue in Terminal).
   // A window opens there: through the relay, it says so. Read before the items draw (lib/open-in.ts).
   const away = useZero((s) => s.relayed) ?? false;
-  const places = openOrder(
-    use(row?.device ? none : openTargets(id)),
-    lastOpenIn()
-  );
+  const places = openOrder(useTargets(id, !!row?.device), lastOpenIn());
   const path = conversation?.cwd ?? own?.cwd;
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.

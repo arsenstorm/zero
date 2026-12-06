@@ -44,6 +44,12 @@ export function openIn(session: string, target: OpenTarget) {
 // row that comes or goes after. A zerod without the op, one that refuses, or nothing to open in: none, and nothing said.
 // ponytail: read once per task and page; an editor installed since shows after a reload (the Mac's: after a restart).
 const read = new Map<string, Promise<OpenTarget[]>>();
+// Each task's targets once zerod answered, and the last list any task had (a machine's apps are much the same for
+// every folder): a menu draws at once from these, never waiting on the answer.
+const known = new Map<string, OpenTarget[]>();
+let lastKnown: OpenTarget[] = [];
+/** The task's targets as known now: its own once read, else the last list read for any task. */
+export const targetsNow = (session: string) => known.get(session) ?? lastKnown;
 export const none: Promise<OpenTarget[]> = Promise.resolve([]);
 export function openTargets(
   session: string,
@@ -64,7 +70,14 @@ export function openTargets(
     }, wait)
   );
   const asked = zero.call("openTargets", { session }).then(
-    (list) => (Array.isArray(list) ? (list as OpenTarget[]) : []),
+    (list) => {
+      const targets = Array.isArray(list) ? (list as OpenTarget[]) : [];
+      known.set(session, targets);
+      if (targets.length) {
+        lastKnown = targets;
+      }
+      return targets;
+    },
     () => []
   );
   const first = Promise.race([
