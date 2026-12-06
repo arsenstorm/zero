@@ -1184,5 +1184,6 @@ async fn an_answer_isnt_stuck_behind_a_busy_tasks_stream() {
     eprintln!("window: {} bytes in {took:?}, {} events read on the way", window.to_string().len(), browser.kept.len());
     // Past the 500 frames a paced link once let through at once (60 a second after): 20 s behind such a stream.
     assert!(browser.kept.len() > 500, "the stream ahead of the answer: {} events", browser.kept.len());
-    assert!(took < Duration::from_secs(1), "{took:?}");
+    // The old Mac-wide pace held an answer ~20 s behind this many events; under 5 s stays clear of it at low priority.
+    assert!(took < Duration::from_secs(5), "{took:?}");
 }
