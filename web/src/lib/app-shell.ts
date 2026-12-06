@@ -80,6 +80,8 @@ export function useAppShell() {
     if (!inApp) {
       return;
     }
+    // No rubber band past the page's edge, nor an inner list's overscroll handed on to it (styles.css [data-app]).
+    document.documentElement.dataset.app = "";
     const open = (e: Event) => {
       const { detail } = e as CustomEvent<{ type?: string; session?: unknown }>;
       const to = detail?.type === "open" && openTarget(detail.session);

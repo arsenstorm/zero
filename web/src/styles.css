@@ -632,3 +632,10 @@ a[x-apple-data-detectors] {
   pointer-events: none;
   opacity: 0;
 }
+
+/* In the iPhone app (lib/app-shell.ts): the page never bounces past its edge, and an inner scroll area's overscroll
+   stops at the page rather than moving it. */
+html[data-app],
+html[data-app] body {
+  overscroll-behavior: none;
+}
