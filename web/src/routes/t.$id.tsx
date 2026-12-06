@@ -480,8 +480,13 @@ function TaskPage() {
   );
   const below = useCallback((px: number) => {
     foot.current?.style.setProperty("--below", `${px}px`);
-    // Scrolled up from the end: a docked ask folds to its title (ask-card.tsx).
-    foot.current?.toggleAttribute("data-up", px > 24);
+    // Scrolled up from the end: a docked ask folds to its title (ask-card.tsx). Past 32 px it folds, under 8 it
+    // opens: between, it stays as it was, so a page resting near the line doesn't flicker.
+    if (px > 32) {
+      foot.current?.setAttribute("data-up", "");
+    } else if (px < 8) {
+      foot.current?.removeAttribute("data-up");
+    }
   }, []);
   const focusComposer = useCallback(() => composer.current?.focus(), []);
   const menu = conversation && (

@@ -563,3 +563,45 @@ a[x-apple-data-detectors] {
   user-select: none;
   content: attr(data-language);
 }
+
+/* A docked ask folded while the page is scrolled up from its end (the foot's data-up, routes/t.$id.tsx): the tab
+   slides down by --fold (all of the card but its title line, set by ask-card.tsx), the card is clipped round at its
+   foot, and all but the title line fade. Transform, clip and opacity only: nothing is laid out again, so the page
+   never moves. Under the pointer or a focus inside, it opens; as a state, it turns back smoothly mid-way. */
+.ask-tab,
+.ask-card,
+.ask-body > :not(:first-child),
+.ask-body > :first-child > :not(:first-child) {
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  transition-duration: 220ms;
+  transition-property: translate, clip-path, opacity;
+}
+.ask-card {
+  clip-path: inset(0 0 0 0 round 24px);
+}
+[data-up] .ask-tab:not(:hover, :has(:focus-visible)) {
+  translate: 0 var(--fold, 0px);
+}
+[data-up] .ask-tab:not(:hover, :has(:focus-visible)) .ask-card {
+  clip-path: inset(0 0 var(--fold, 0px) 0 round 24px);
+}
+[data-up]
+  .ask-tab:not(:hover, :has(:focus-visible))
+  .ask-body
+  > :not(:first-child),
+[data-up]
+  .ask-tab:not(:hover, :has(:focus-visible))
+  .ask-body
+  > :first-child
+  > :not(:first-child) {
+  opacity: 0;
+}
+/* Reduced motion: it folds and opens at once, nothing travels. */
+@media (prefers-reduced-motion: reduce) {
+  .ask-tab,
+  .ask-card,
+  .ask-body > :not(:first-child),
+  .ask-body > :first-child > :not(:first-child) {
+    transition: none;
+  }
+}

@@ -72,7 +72,16 @@ export function AskCard({
   // The dock is there while there are cards: its height told as it changes, and nothing once it goes.
   const docked = useCallback((el: HTMLDivElement) => {
     dock.current = el;
-    const tell = () => room.current?.(Math.max(0, el.offsetHeight - TUCK));
+    const tell = () => {
+      room.current?.(Math.max(0, el.offsetHeight - TUCK));
+      // How far it slides down to fold (below): all of its card but the title line. A transform, so its room
+      // above stays the same and nothing on the page moves as it folds.
+      const card = el.querySelector("section > div");
+      el.style.setProperty(
+        "--fold",
+        `${card instanceof HTMLElement ? Math.max(0, card.offsetHeight - FOLDED) : 0}px`
+      );
+    };
     const seen = new ResizeObserver(tell);
     seen.observe(el);
     return () => {
@@ -132,11 +141,10 @@ export function AskCard({
           // The tab: the tray's fill, the ask on a card of the box's fill inside (24 + 6, concentric), flat with a
           // hairline, so the box under it stays the raised one to type in. Its tucked foot is masked: behind the
           // composer it's hidden anyway.
-          className="group/tab bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1.5 pt-1.5 pb-7"
+          className="ask-tab bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1.5 pt-1.5 pb-7"
         >
-          {/* Scrolled up from the end (the foot's data-up), it folds to its title line, whole and rounded, never cut by
-            the tray; under the pointer or a focus inside, it opens again. */}
-          <div className="border-stroke bg-composer flex max-h-[60dvh] min-h-0 flex-col overflow-hidden rounded-[24px] border transition-[max-height] duration-200 ease-out group-data-[up]/foot:max-h-[41px] group-data-[up]/foot:group-hover/tab:max-h-[60dvh] group-data-[up]/foot:has-[:focus-visible]:max-h-[60dvh] motion-reduce:transition-none">
+          {/* Scrolled up from the end, it folds to its title line (styles.css, .ask-tab). */}
+          <div className="ask-card border-stroke bg-composer flex min-h-0 flex-col overflow-hidden rounded-[24px] border">
             {"ask" in card ? (
               <One
                 ask={card.ask}
@@ -162,12 +170,12 @@ export function AskCard({
 
 // How much of a docked card lies behind the composer's top edge.
 const TUCK = 28;
+// What shows of a folded card: its title line (23 px) with 12 px above and under it, and the card's edge.
+const FOLDED = 48;
 
 // Docked, a card is as short as what must be read lets it be: its rows closer, its title, "About" and the pager on
 // one line. The inbox's card keeps its room.
-// Folded (scrolled up, below), the title line sits in the middle of the fold; open again, its room as before.
-const tight =
-  "gap-2 px-4 py-3 group-data-[up]/foot:pt-2 group-data-[up]/foot:group-hover/tab:pt-3 group-data-[up]/foot:group-has-[:focus-visible]/tab:pt-3";
+const tight = "ask-body gap-2 px-4 py-3";
 // "1 of 3" at the end of the title's line. Its buttons are 24 px to see; their tap area reaches up into the card's
 // padding, not down onto the line under them.
 const turn =
