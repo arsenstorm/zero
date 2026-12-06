@@ -619,25 +619,52 @@ impl Daemon {
             return;
         }
         let Ok(session) = self.session(id) else { return };
-        let words: Vec<String> = {
+        let taken: Vec<Queued> = {
             let mut pending = self.pending.lock().unwrap();
             let Some(list) = pending.get_mut(id) else { return };
             let (theirs, rest): (Vec<Queued>, Vec<Queued>) =
                 list.drain(..).partition(|q| q.report && crate::model::from(&q.text) == Some(lead));
             *list = rest;
-            theirs.into_iter().map(|q| q.text).collect()
+            theirs
         };
-        if words.is_empty() {
+        if taken.is_empty() {
             return;
         }
         self.keep_pending(id);
-        let text = words.join("\n\n");
+        let text = taken.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+        let (me, id) = (self.me.clone(), id.to_string());
         tokio::spawn(async move {
             let message = Message { text: &text, images: &[], context: None, sent: None };
-            if let Err(error) = session.send(message, ModelChoice::default()).await {
-                session.report(&format!("Couldn't pass on: {error}"))
+            if let Err(error) = session.send(message, ModelChoice::default()).await
+                && let Some(daemon) = me.upgrade()
+            {
+                daemon.not_passed(&id, &session, taken, &error)
             }
         });
+    }
+
+    /// Words taken from a task's queue that its agent didn't take (its process ended as they were sent): back at the
+    /// front of the queue, in the order they had, kept as any waiting words, and said in its conversation with when
+    /// they go. Its agent gone, it is started again for them, once: words that fail a second time in a row wait for
+    /// whatever wakes the task next, so a CLI that ends at every start isn't started for ever.
+    fn not_passed(&self, id: &str, session: &crate::session::Session, taken: Vec<Queued>, error: &str) {
+        {
+            let mut pending = self.pending.lock().unwrap();
+            let list = pending.entry(id.into()).or_default();
+            let waiting = std::mem::take(list);
+            *list = taken.into_iter().chain(waiting).collect();
+        }
+        self.keep_pending(id);
+        let conversation = session.summary();
+        let note = format!("Couldn't pass on: {error}. It goes when {} is back.", conversation.provider.title());
+        let again = matches!(conversation.items.last().map(|i| &i.kind), Some(ItemKind::Notice { text, .. }) if *text == note);
+        if again {
+            return;
+        }
+        session.report(&note);
+        if !session.is_attached() {
+            self.wake(id);
+        }
     }
 
     /// The next of what may go (Holding::may_go): a message of the user's on its own (one turn each, never joined to anything),
@@ -655,6 +682,7 @@ impl Daemon {
         }
         let holding = self.holding(&session.summary());
         let mut reporters: Vec<String> = vec![];
+        let mut taken: Vec<Queued> = vec![];
         let (text, images, sent) = {
             let mut pending = self.pending.lock().unwrap();
             let Some((list, first)) = pending.get_mut(id).and_then(|l| l.iter().position(|q| holding.may_go(q)).map(|at| (l, at))) else {
@@ -667,10 +695,13 @@ impl Daemon {
                 list.retain(|q| !given.iter().any(|g| g.id == q.id));
                 reporters =
                     given.iter().filter_map(|q| crate::model::from(&q.text)).filter(|who| *who != "zero").map(String::from).collect();
-                (given.into_iter().map(|q| q.text).collect::<Vec<_>>().join("\n\n"), vec![], None)
+                let text = given.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+                taken = given;
+                (text, vec![], None)
             } else {
                 // The user's words as they wrote them, kept so in the queue; what's open is told as they go.
                 let next = list.remove(first);
+                taken = vec![next.clone()];
                 (self.noted(id, next.text), next.images, Some(next.id))
             }
         };
@@ -683,11 +714,12 @@ impl Daemon {
                 Some(daemon) => daemon.keep_folder(&session).await,
                 None => None,
             };
-            // ponytail: word that fails to go through is dropped with a notice; keep it if sends start failing in practice.
             let message = Message { text: &text, images: &images, context: None, sent: sent.as_deref() };
             let sent = session.send(message, ModelChoice::default()).await;
-            if let Err(error) = &sent {
-                session.report(&format!("Couldn't pass on: {error}"))
+            // Words that didn't go through go back where they were, and go when its agent is back (not_passed).
+            if let (Err(error), Some(daemon)) = (&sent, me.upgrade()) {
+                daemon.delivering.lock().unwrap().remove(&id);
+                daemon.not_passed(&id, &session, taken, error)
             }
             if let (Ok(()), Some(commit)) = (&sent, kept) {
                 attach_snapshot(&session, commit)

@@ -171,6 +171,69 @@ async fn the_users_own_message_lifts_their_stops_hold() {
     assert!(said(&t).contains("the user's next words"), "{}", said(&t));
 }
 
+/// Words that couldn't be passed on aren't lost. A worker's Codex ended as its lead's words were on their way to it
+/// mid-turn: taken from its queue to be sent, they go back to the front of it (before what was waiting behind them),
+/// kept on disk as any waiting words, and its conversation says they go when Codex is back, not only that they
+/// couldn't be passed on.
+#[tokio::test]
+async fn words_that_could_not_be_passed_on_wait_for_the_agent_to_be_back() {
+    let home = temp_dir("held-not-passed");
+    let started: Arc<Mutex<Vec<tokio::io::DuplexStream>>> = Arc::default();
+    let runtime: zerod::daemon::Runtime = {
+        let started = started.clone();
+        Arc::new(move |_, _, _| {
+            let (ours, theirs) = tokio::io::duplex(1 << 16);
+            started.lock().unwrap().push(theirs);
+            let (read, write) = tokio::io::split(ours);
+            Ok(zerod::session::Transport::new(read, write))
+        })
+    };
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let lead = daemon.start(Provider::Claude, "lead", Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() }).unwrap();
+    // The standalone starts a Codex worker only with a Codex account of Zero's.
+    let account = zerod::signins::SignIn {
+        id: String::new(),
+        cli: Provider::Codex,
+        kind: zerod::signins::Kind::CodexHome,
+        label: "codex@example.com".into(),
+        plan: None,
+        variable: None,
+        pending: false,
+        at_limit: None,
+    };
+    daemon.signins.save(account).unwrap();
+    let worker = daemon.spawn(&lead, Provider::Codex, "work", Default::default()).unwrap();
+    let other = daemon.spawn(&lead, Provider::Claude, "other", Default::default()).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let session = daemon.session(&worker).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    // A sibling's words wait for its turn to end; its lead's go at once, mid-turn.
+    daemon.notify_from(&worker, &other, "from its sibling").unwrap();
+    daemon.notify_from(&worker, &lead, "from its lead").unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Its Codex ends before it took them (the second process started here: the lead's, then the worker's).
+    drop(started.lock().unwrap().remove(1));
+    let noted = || {
+        let items = daemon.get(&worker).unwrap().items;
+        items.into_iter().find_map(|i| match i.kind {
+            zerod::model::ItemKind::Notice { text, .. } if text.starts_with("Couldn't pass on") => Some(text),
+            _ => None,
+        })
+    };
+    for _ in 0..1200 {
+        if noted().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
+    let note = noted().expect("said in its conversation");
+    assert!(note.contains("goes when Codex is back"), "{note}");
+    let kept = std::fs::read_to_string(home.join("zerod/sessions").join(&worker).join("pending.json")).expect("its waiting words, kept");
+    let (leads, siblings) = (kept.find("from its lead").expect("the lead's words are back"), kept.find("from its sibling").expect("kept"));
+    assert!(leads < siblings, "back at the front, before what waited behind them: {kept}");
+    assert_eq!(kept.matches("from its lead").count(), 1, "once: {kept}");
+}
+
 #[tokio::test]
 async fn a_worker_waiting_on_its_lead_isnt_woken_by_its_turns() {
     // Its lead writes to it with zero send: the lead's turn ending is no news to it, or the two would ping-pong.
