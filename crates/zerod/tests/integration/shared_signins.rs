@@ -176,6 +176,46 @@ async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_tok
     assert!(a.zerod.daemon.signins.claude_login(&id).is_none(), "its copy goes with it");
 }
 
+/// A Codex ChatGPT login as Codex keeps it in its home's auth.json, its access token `access`.
+fn codex_login(access: &str) -> Value {
+    json!({"auth_mode": "chatgpt", "OPENAI_API_KEY": null, "last_refresh": "2026-12-06T10:00:00Z",
+           "tokens": {"id_token": "id-1", "access_token": access, "refresh_token": "rt-codex-held", "account_id": "acct-1"}})
+}
+
+#[tokio::test]
+async fn a_codex_login_held_on_b_reaches_a_without_its_refresh_token_and_each_new_token_follows() {
+    let ((a, _), (b, _)) = (machine("shared-5a").await, machine("shared-5b").await);
+    pair(&a, &b);
+    let id = keep(&b, signin(Provider::Codex, Kind::CodexHome, "me@example.com", None), None);
+    b.zerod.daemon.signins.set_codex_login(&id, &codex_login("cat-1")).unwrap();
+    let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
+
+    let list = listed(&a, |l| has(l, &id)).await;
+    assert_eq!(list["machines"][&id].as_array().map(Vec::len), Some(2), "here and on B");
+    let copy = a.zerod.daemon.signins.codex_login(&id).expect("a copy in A's Codex home");
+    assert_eq!((copy["tokens"]["access_token"].as_str(), copy["tokens"]["account_id"].as_str()), (Some("cat-1"), Some("acct-1")));
+    // Codex refuses an auth.json without the field, so it's there, empty: nothing to renew it with.
+    assert_eq!(copy["tokens"]["refresh_token"], "", "the refresh token stays on B: {copy}");
+    assert!(!b.zerod.daemon.signins.shared().to_string().contains("rt-codex-held"), "B never gives it");
+    assert!(a.zerod.daemon.signins.is_copy(&id));
+    assert!(a.zerod.daemon.signins.shared()["logins"].as_array().is_none_or(Vec::is_empty), "a copy is given on by no one");
+
+    b.zerod.daemon.signins.set_codex_login(&id, &codex_login("cat-2")).unwrap();
+    let _ = b.zerod.notices.send("signins");
+    for _ in 0..500 {
+        if a.zerod.daemon.signins.codex_login(&id).is_some_and(|l| l["tokens"]["access_token"] == "cat-2") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(a.zerod.daemon.signins.codex_login(&id).unwrap()["tokens"]["access_token"], "cat-2");
+
+    b.zerod.daemon.signins.delete(&id).unwrap();
+    let _ = b.zerod.notices.send("signins");
+    listed(&a, |l| !has(l, &id)).await;
+    assert!(a.zerod.daemon.signins.codex_login(&id).is_none(), "its copy goes with it");
+}
+
 /// What a linked Mac gives of one Claude login it holds, as `shared` says it.
 fn given(id: &str, label: &str, access: &str, changed: i64) -> Value {
     json!({"logins": [{"signin": {"id": id, "cli": "claude", "kind": "claudeHome", "label": label},

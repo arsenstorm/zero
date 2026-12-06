@@ -587,6 +587,12 @@ impl SignIns {
                 }
                 Some(serde_json::json!({"signin": s, "login": access_alone(&login), "changed": changed.get(&s.id)}))
             })
+            .chain(signins.iter().filter(|s| s.cli == Provider::Codex && s.kind == Kind::CodexHome && !s.pending).filter_map(|s| {
+                // A ChatGPT login held here (its refresh token in its home): its tokens but that one.
+                let mut login = self.codex_login(&s.id).filter(|l| l["tokens"]["refresh_token"].as_str().is_some_and(|t| !t.is_empty()))?;
+                login["tokens"]["refresh_token"] = "".into();
+                Some(serde_json::json!({"signin": s, "codex": login, "changed": changed.get(&s.id)}))
+            }))
             .collect();
         serde_json::json!({"signins": values, "logins": logins, "removed": removed, "has": has})
     }
@@ -631,9 +637,29 @@ impl SignIns {
         }
     }
 
+    /// A Codex account's ChatGPT login, as Codex keeps it in its home (`auth.json`).
+    pub fn codex_login(&self, id: &str) -> Option<serde_json::Value> {
+        own_id(id).ok()?;
+        let file = self.home.join("codex-homes").join(id).join(CODEX_AUTO).join("auth.json");
+        let login: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        Some(login).filter(|l| l["tokens"]["access_token"].is_string())
+    }
+
+    /// The same written, beside and moved over it: a Codex reading it sees the old or the new, never half of one.
+    pub fn set_codex_login(&self, id: &str, login: &serde_json::Value) -> Result<(), String> {
+        own_id(id)?;
+        let home = self.folder(Provider::Codex, id)?;
+        let beside = home.join("auth.json.new");
+        write_private(&beside, login.to_string().as_bytes())?;
+        std::fs::rename(&beside, home.join("auth.json")).map_err(|e| e.to_string())
+    }
+
     /// The access token a copy's CLI has now: what a renewal (daemon `renew_copy`) waits to see change.
     pub fn copy_token(&self, id: &str) -> Option<serde_json::Value> {
-        self.claude_login(id).map(|l| l["accessToken"].clone())
+        match self.get(id)?.cli {
+            Provider::Codex => self.codex_login(id).map(|l| l["tokens"]["access_token"].clone()),
+            _ => self.claude_login(id).map(|l| l["accessToken"].clone()),
+        }
     }
 
     /// Whether `id` is a copy of a login held on another machine.
@@ -671,6 +697,11 @@ impl SignIns {
         let held = |s: &SignIn| !self.is_copy(&s.id);
         if any(&|s| s.kind == Kind::ClaudeHome && held(s) && self.claude_login(&s.id).is_some_and(|l| l["refreshToken"].is_string())) {
             shares.push("Claude logins")
+        }
+        let codex_held =
+            |s: &SignIn| self.codex_login(&s.id).is_some_and(|l| l["tokens"]["refresh_token"].as_str().is_some_and(|t| !t.is_empty()));
+        if any(&|s| s.kind == Kind::CodexHome && held(s) && codex_held(s)) {
+            shares.push("Codex logins")
         }
         shares
     }
@@ -750,9 +781,25 @@ impl SignIns {
     /// machine's own, and never one removed here.
     fn take_login(&self, from: &str, entry: &serde_json::Value) -> bool {
         let Ok(signin) = serde_json::from_value::<SignIn>(entry["signin"].clone()) else { return false };
-        let login = access_alone(&entry["login"]);
-        let token = |login: &serde_json::Value| login["accessToken"].clone();
-        let fits = signin.cli == Provider::Claude && signin.kind == Kind::ClaudeHome && !signin.pending && own_id(&signin.id).is_ok();
+        let codex = signin.cli == Provider::Codex;
+        let login = if codex {
+            // Never a refresh token, whatever was sent; Codex refuses an auth.json without the field, so it's empty. Its
+            // last refresh is now: Codex here doesn't try one (it has nothing to try with) before the holder's next.
+            let mut login = entry["codex"].clone();
+            if login["tokens"].is_object() {
+                login["tokens"]["refresh_token"] = "".into();
+                login["last_refresh"] = crate::ask::Time::now().iso().into();
+            }
+            login
+        } else {
+            access_alone(&entry["login"])
+        };
+        let token = |login: &serde_json::Value| if codex { login["tokens"]["access_token"].clone() } else { login["accessToken"].clone() };
+        let kind = if codex { Kind::CodexHome } else { Kind::ClaudeHome };
+        let fits = matches!(signin.cli, Provider::Claude | Provider::Codex)
+            && signin.kind == kind
+            && !signin.pending
+            && own_id(&signin.id).is_ok();
         let Some(label) = crate::devices::plain_name(&signin.label).filter(|_| fits && token(&login).is_string()) else {
             return false;
         };
@@ -782,7 +829,8 @@ impl SignIns {
             }
         }
         if self.copy_token(&signin.id).is_none_or(|ours| ours != token(&login)) {
-            changed |= self.set_claude_login(&signin.id, &login).is_ok();
+            let written = if codex { self.set_codex_login(&signin.id, &login) } else { self.set_claude_login(&signin.id, &login) };
+            changed |= written.is_ok();
             self.signed_out.lock().unwrap().remove(&signin.id);
         }
         changed

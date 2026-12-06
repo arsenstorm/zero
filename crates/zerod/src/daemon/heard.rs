@@ -131,7 +131,8 @@ impl Daemon {
         self.switch_away(conversation)
     }
 
-    /// A task on a copy of a Claude login held on another Mac, refused as signed out: its access token ran out. The
+    /// A task on a copy of a login held on another Mac (Claude's or Codex's), refused as signed out: its access token
+    /// ran out. The
     /// holder is asked for its new one (signins.rs `want_fresh`); once it's here the task carries on as the same
     /// account, its agent told why. None within a minute (the holder away, or signed out itself): as any account
     /// signed out (`switch_away`).
