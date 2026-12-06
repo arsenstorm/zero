@@ -46,6 +46,8 @@ import { Icon } from "./ui/icon";
 import { button, control, field, ghost, iconButton, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
 const put = (text: string) =>
   new Promise<void>((done, no) => {
@@ -703,7 +705,12 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       setError(null);
       try {
         const got = await zero.takeMacLink(pasted.trim());
-        took({ id: got.pairing, check: got.check, name: got.name });
+        took({
+          id: got.pairing,
+          check: got.check,
+          name: got.name,
+          shares: got.shares,
+        });
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -830,6 +837,14 @@ function CheckCode({
         >
           {`${pairing.check.slice(0, 3)} ${pairing.check.slice(3)}`}
         </figure>
+        {pairing.shares?.length ? (
+          // Linked, the other machine gets this one's keys and logins (zerod copies them): said before Add.
+          <p className="text-muted text-[13px] text-pretty">
+            {pairing.name || "The other machine"} gets your{" "}
+            {LIST.format(pairing.shares)}. Removing a key on any machine removes
+            it everywhere.
+          </p>
+        ) : null}
         <div className="flex items-center justify-between gap-2">
           <span
             className="text-muted min-w-0 text-[13px] text-pretty"

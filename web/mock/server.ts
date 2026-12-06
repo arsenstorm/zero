@@ -3552,6 +3552,7 @@ interface MockPairing {
   check: string;
   id: string;
   name: string;
+  shares: string[];
 }
 let pairings: MockPairing[] = [];
 const joined: {
@@ -3574,6 +3575,8 @@ const pairingFrom = (name: string) => {
     id: `p${pairings.length + 1}${Date.now().toString(36).slice(-4)}`,
     name,
     check: "482913",
+    // What this Mac gives the other once linked (shared sign-ins): its keys and logins.
+    shares: ["API keys", "Claude logins", "Codex logins"],
   };
   pairings.push(pairing);
   return pairing;
@@ -3912,8 +3915,8 @@ export const ops: Record<
         "That isn't a pair link: copy it from the other Mac's Add device"
       );
     }
-    const { id, check, name } = pairingFrom("MacBook Air");
-    return { pairing: id, check, name };
+    const { id, check, name, shares } = pairingFrom("MacBook Air");
+    return { pairing: id, check, name, shares };
   },
   tunnel: () => ({ pairings }),
   pairConfirm: async (_ws, r) => {

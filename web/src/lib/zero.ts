@@ -3442,6 +3442,7 @@ class Zero {
       pairing: string;
       check: string;
       name: string;
+      shares?: string[];
     }>;
   // Answers once both pages said, or refused (either cancelled, or 5 minutes).
   confirmMac = (pairing: string, ok: boolean) =>

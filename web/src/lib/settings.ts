@@ -324,6 +324,8 @@ export interface MacPairing {
   check: string;
   id: string;
   name: string;
+  /** What this machine gives the other once linked ('API keys', 'Claude logins'…); empty or left out when nothing. */
+  shares?: string[];
 }
 export interface PairLink {
   code: string;
