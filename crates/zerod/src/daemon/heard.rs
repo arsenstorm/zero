@@ -4,12 +4,16 @@
 use super::*;
 
 /// A time to come as the user's clock shows it: its hour and minute within the day, else its day too. std has no
-/// time zones: date has.
-pub(super) fn clock(at: i64) -> String {
+/// time zones: `date` has, asked as macOS's takes a time (`-r <seconds>`) and then as GNU's does (`-d @<seconds>`).
+/// Where neither answers, the time in UTC. The one place a notice's time is written: a test of one asks this.
+pub fn clock(at: i64) -> String {
     let format = if (at - now()).abs() < 20 * 3600 { "+%H:%M" } else { "+%-d %b %H:%M" };
-    let shown = std::process::Command::new("/bin/date").args(["-r", &at.to_string(), format]).output();
-    let shown = shown.ok().map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty());
-    shown.unwrap_or_else(|| crate::ask::Time(at).iso())
+    let asked = |date: &str, args: [&str; 2]| {
+        let shown = std::process::Command::new(date).args(args).arg(format).output().ok().filter(|out| out.status.success())?;
+        Some(String::from_utf8_lossy(&shown.stdout).trim().to_string()).filter(|s| !s.is_empty())
+    };
+    let (seconds, since) = (at.to_string(), format!("@{at}"));
+    asked("/bin/date", ["-r", &seconds]).or_else(|| asked("date", ["-d", &since])).unwrap_or_else(|| crate::ask::Time(at).iso())
 }
 
 /// What a task's conversation says when it is carried on as another account, a notice that is no error: which

@@ -29,7 +29,7 @@ use crate::session::{Message, ModelChoice, Session, Transport};
 use crate::{claude, now, now_ms};
 
 use archive::archived_with;
-pub use heard::report;
+pub use heard::{clock, report};
 pub use inbox::Sessions;
 pub use rewind::Rewind;
 use send::kept_pending;

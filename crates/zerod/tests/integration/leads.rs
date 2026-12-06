@@ -529,8 +529,9 @@ async fn a_task_at_its_accounts_limit_carries_on_as_another_account() {
             _ => None,
         })
         .collect();
-    let clock = std::process::Command::new("/bin/date").args(["-r", &resets.to_string(), "+%H:%M"]).output().unwrap();
-    let clock = String::from_utf8_lossy(&clock.stdout).trim().to_string();
+    // The time as zerod writes one, asked of its own formatter: the user's clock where the system has `date`, as
+    // macOS or Linux takes it.
+    let clock = zerod::daemon::clock(resets);
     let said = format!("Switched to b@example.com: a@example.com reached its usage limit, resets {clock}.");
     assert_eq!(notices, [(said, false)], "one notice, once");
 }
