@@ -106,6 +106,9 @@ struct Kept {
     /// The linked Macs, by device key, this one has given its sign-ins to: each is named once in a note (tunnel.rs).
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     given: std::collections::BTreeSet<String>,
+    /// The user was told, once, why macOS may ask whether zerod may read a Claude login (`keychain_note_due`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    keychain_noted: bool,
 }
 
 pub struct SignIns {
@@ -114,6 +117,11 @@ pub struct SignIns {
     home: PathBuf,
     kept: Mutex<Kept>,
     secrets: Mutex<Secrets>,
+    /// Reads Claude Code's item of an account folder of Zero's own, and nothing else (`claude_login`): on a Mac, the
+    /// Keychain, even in a build that keeps its own values in a file. The one exception to that build's "never the
+    /// Keychain": Claude Code keeps a Mac's /login there, and a linked Mac gets its access token only if it's read.
+    /// Read-only: Zero never writes Claude Code's item from a build without the Keychain.
+    claude_items: Mutex<Secrets>,
     /// signins.json was there but didn't read: nothing is saved over it.
     unreadable: bool,
     /// Writes to the Keychain: none, Zero writes nothing there (tests not given one, so they never touch the user's).
@@ -249,6 +257,11 @@ impl SignIns {
             kept: Mutex::new(kept),
             secrets: Mutex::new(secrets),
             unreadable,
+            claude_items: Mutex::new(if cfg!(target_os = "macos") {
+                Arc::new(crate::mcp_servers::keychain)
+            } else {
+                Arc::new(|_, _| None)
+            }),
             store: Mutex::new(store),
             values_in_file,
             in_use: Mutex::new(Arc::new(folder_in_use)),
@@ -447,7 +460,12 @@ impl SignIns {
     }
 
     pub fn set_secrets(&self, secrets: Secrets) {
+        *self.claude_items.lock().unwrap() = secrets.clone();
         *self.secrets.lock().unwrap() = secrets
+    }
+    /// What reads Claude Code's items of Zero's own folders (`claude_items`); `set_secrets` sets it too.
+    pub fn set_claude_items(&self, read: Secrets) {
+        *self.claude_items.lock().unwrap() = read
     }
     pub fn set_store(&self, store: Store) {
         *self.store.lock().unwrap() = Some(store)
@@ -585,7 +603,7 @@ impl SignIns {
         // The Claude logins held here (a refresh token in their folder): their access alone.
         let logins: Vec<serde_json::Value> = signins
             .iter()
-            .filter(|s| s.cli == Provider::Claude && s.kind == Kind::ClaudeHome && !s.pending)
+            .filter(|s| s.cli == Provider::Claude && s.kind == Kind::ClaudeHome && !s.pending && !self.is_copy(&s.id))
             .filter_map(|s| {
                 let login = self.claude_login(&s.id).filter(|l| l["refreshToken"].is_string())?;
                 // Running out: its Claude Code is asked for its usage now, which renews it, and the new one goes next.
@@ -611,21 +629,20 @@ impl SignIns {
     }
 
     /// A Claude login's own part of its folder's item (`claudeAiOauth`: tokens, expiry, scopes, plan), as Claude Code
-    /// keeps it: the folder's `.credentials.json` (off the Mac, a copy in a build without the Keychain, or a Mac whose
-    /// Keychain refused it), else its Keychain item. A build without the Keychain reads none there: a login Claude Code
-    /// keeps in the Keychain isn't given from it.
+    /// keeps it: its Keychain item on a Mac (`claude_items`), the folder's `.credentials.json` elsewhere and for a copy
+    /// in a Mac build without the Keychain.
     pub fn claude_login(&self, id: &str) -> Option<serde_json::Value> {
         own_id(id).ok()?;
         let folder = self.home.join("claude-homes").join(id);
-        let file =
-            std::fs::read(folder.join(".credentials.json")).ok().and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok());
-        let item = file.or_else(|| {
-            let read = self.secrets.lock().unwrap().clone();
-            cfg!(target_os = "macos")
-                .then(|| read(&claude_keychain(Some(&folder)), &claude_user()))
-                .flatten()
-                .and_then(|t| serde_json::from_str(&t).ok())
-        })?;
+        // On a Mac a held login is Claude Code's Keychain item alone: a file in the folder (a task on the account writes
+        // there) is never given on as its login. The file is Zero's own only for a copy in a build without the Keychain.
+        let item: serde_json::Value = if cfg!(target_os = "macos") && !(self.values_in_file && self.is_copy(id)) {
+            // Its own folder's item, by the name Claude Code gives it: never another.
+            let read = self.claude_items.lock().unwrap().clone();
+            serde_json::from_str(&read(&claude_keychain(Some(&folder)), &claude_user())?).ok()?
+        } else {
+            serde_json::from_slice(&std::fs::read(folder.join(".credentials.json")).ok()?).ok()?
+        };
         Some(item["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
     }
 
@@ -695,6 +712,28 @@ impl SignIns {
     /// Whether `id` is a copy of a login held on another machine.
     pub fn is_copy(&self, id: &str) -> bool {
         self.kept.lock().unwrap().copies.contains_key(id)
+    }
+
+    /// Whether the user is to be told now, once, why macOS may ask whether zerod may read a Claude login: a Mac build
+    /// without the Keychain about to read the item of a Claude account it holds (`claude_items`). The item is Claude
+    /// Code's, so macOS asks before zerod reads it the first time.
+    pub fn keychain_note_due(&self) -> bool {
+        if !cfg!(target_os = "macos") || !self.values_in_file {
+            return false;
+        }
+        let mut kept = self.kept.lock().unwrap();
+        let from_keychain = |s: &SignIn| {
+            s.kind == Kind::ClaudeHome
+                && !s.pending
+                && !kept.copies.contains_key(&s.id)
+                && !self.home.join("claude-homes").join(&s.id).join(".credentials.json").exists()
+        };
+        if kept.keychain_noted || !kept.signins.iter().any(from_keychain) {
+            return false;
+        }
+        kept.keychain_noted = true;
+        let _ = self.persist(&kept);
+        true
     }
 
     /// Whether this is the first time this machine gives its sign-ins to the Mac `key`: kept, so it's said once.

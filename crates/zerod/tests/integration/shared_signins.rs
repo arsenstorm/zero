@@ -131,6 +131,19 @@ async fn peer_sign_ins_are_never_answered_on_the_socket() {
     assert!(refused.contains("between paired Macs"), "{refused}");
 }
 
+/// `login` held on `mac` as Claude Code keeps it: in the folder's Keychain item on a Mac (whatever build), in its
+/// `.credentials.json` elsewhere.
+fn hold(mac: &Mac, values: &Values, id: &str, login: &Value) {
+    let folder = mac.zerod.daemon.signins.folder(Provider::Claude, id).unwrap();
+    if cfg!(target_os = "macos") {
+        let service = zerod::signins::claude_keychain(Some(&folder));
+        let item = json!({"claudeAiOauth": login}).to_string();
+        values.lock().unwrap().insert(format!("{service}|{}", zerod::signins::claude_user()), item);
+    } else {
+        mac.zerod.daemon.signins.set_claude_login(id, login).unwrap();
+    }
+}
+
 /// A Claude login as Claude Code keeps it, its access token `access`.
 fn login(access: &str) -> Value {
     let hours = |h: i64| json!(zerod::now() * 1000 + h * 3_600_000);
@@ -140,10 +153,10 @@ fn login(access: &str) -> Value {
 
 #[tokio::test]
 async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_token_follows() {
-    let ((a, _), (b, _)) = (machine("shared-4a").await, machine("shared-4b").await);
+    let ((a, _), (b, b_values)) = (machine("shared-4a").await, machine("shared-4b").await);
     pair(&a, &b);
     let id = keep(&b, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
-    b.zerod.daemon.signins.set_claude_login(&id, &login("at-1")).unwrap();
+    hold(&b, &b_values, &id, &login("at-1"));
     // Each Mac keeps a link out to the other, as paired Macs do: B's own carries its new tokens at once.
     let (_ab, _ba) = (plug(&a, &b), plug(&b, &a));
 
@@ -159,7 +172,7 @@ async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_tok
     assert!(env.iter().any(|(name, _)| name == "CLAUDE_CONFIG_DIR"), "A's tasks run as it, in a folder of their own");
 
     // B's Claude Code renews it: the new token reaches A at once.
-    b.zerod.daemon.signins.set_claude_login(&id, &login("at-2")).unwrap();
+    hold(&b, &b_values, &id, &login("at-2"));
     let _ = b.zerod.notices.send("signins");
     for _ in 0..500 {
         if a.zerod.daemon.signins.claude_login(&id).is_some_and(|l| l["accessToken"] == "at-2") {
@@ -285,6 +298,45 @@ async fn the_mac_that_gives_its_sign_ins_to_another_for_the_first_time_leaves_a_
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(notes(&b).len(), 1);
     assert!(notes(&a).is_empty(), "A gave nothing: no note");
+}
+
+/// The one item a build without the Keychain reads there (signins.rs `set_claude_items`): the Claude Code item of an
+/// account folder of its own, read-only, to give that login's access token. Never any other item, never a write.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_written() {
+    let (a, _) = machine("shared-9").await;
+    let signins = &a.zerod.daemon.signins;
+    let id = keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let read: Arc<Mutex<Vec<String>>> = Arc::default();
+    let reading = read.clone();
+    let item = json!({"claudeAiOauth": login("at-held"), "mcpOAuth": {"linear|ab12": {"accessToken": "mcp-secret"}}}).to_string();
+    signins.set_claude_items(Arc::new(move |service, _| {
+        reading.lock().unwrap().push(service.to_string());
+        Some(item.clone())
+    }));
+    let written: Arc<Mutex<Vec<String>>> = Arc::default();
+    let writing = written.clone();
+    signins.set_store(Arc::new(move |service, _, _| {
+        writing.lock().unwrap().push(service.to_string());
+        Ok(())
+    }));
+
+    let shared = signins.shared();
+    let folder = a.home.join("claude-homes").join(&id);
+    let own = zerod::signins::claude_keychain(Some(&folder));
+    assert!(!read.lock().unwrap().is_empty(), "its own folder's item is read");
+    assert!(read.lock().unwrap().iter().all(|service| *service == own), "nothing but its own folder's: {:?}", read.lock().unwrap());
+    assert!(written.lock().unwrap().is_empty(), "never a write: {:?}", written.lock().unwrap());
+    let given = &shared["logins"][0]["login"];
+    assert_eq!(given["accessToken"], "at-held");
+    assert!(!shared.to_string().contains("mcp-secret"), "only the login's own part: never its MCP servers' sign-ins");
+    // A copy's folder is never read there: it's a file of Zero's own.
+    assert!(signins.take_shared("holder", &given_login("copied", "you@example.com", "at-copy", 1)));
+    read.lock().unwrap().clear();
+    signins.shared();
+    let copy = zerod::signins::claude_keychain(Some(&a.home.join("claude-homes").join("copied")));
+    assert!(!read.lock().unwrap().contains(&copy), "a copy's item is never read: {:?}", read.lock().unwrap());
 }
 
 #[tokio::test]

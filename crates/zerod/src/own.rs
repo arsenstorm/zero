@@ -1,5 +1,6 @@
 //! The standalone: zerod built with the `standalone` feature (build-dev/web/DIRECTION.md), which is Zero since the cut. It
-//! keeps to ~/.zero and its own sockets, keeps its secrets in files there, and never touches the Keychain, launchd or
+//! keeps to ~/.zero and its own sockets, keeps its secrets in files there, and never touches the Keychain (but to read,
+//! read-only, Claude Code's item of an account folder of its own: signins.rs `claude_items`), launchd or
 //! the devices' port. `zerod serve` adds the web UI and its WebSocket bridge (web.rs).
 
 use std::path::{Path, PathBuf};

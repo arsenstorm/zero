@@ -1677,9 +1677,21 @@ fn share_signins(zerod: &Zerod, key: &str, lines: &mpsc::Sender<Vec<u8>>) {
     // Copies from a Mac no longer linked go, so the same Mac linked again under a new key gives them again.
     let linked: Vec<String> = zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Mac).map(|d| d.key).collect();
     zerod.daemon.signins.drop_copies_not_of(&linked);
+    keychain_note(zerod);
     let said = json!({"id": "signins", "op": "peerSignIns", "args": zerod.daemon.signins.shared()});
     if lines.try_send(said.to_string().into_bytes()).is_ok() {
         gave_signins(zerod, key)
+    }
+}
+
+/// Before zerod first reads a Claude login from the Keychain to give it (signins.rs `claude_items`): what macOS's
+/// question is, and what to answer.
+fn keychain_note(zerod: &Zerod) {
+    if zerod.daemon.signins.keychain_note_due() {
+        let text = "To give your Claude logins to your linked Macs, Zero reads each one from the Keychain: only its own \
+                    accounts' sign-ins, and it never changes them. macOS may ask whether zerod may use \
+                    \"Claude Code-credentials\": click Always Allow. Deny keeps that login on this Mac only.";
+        zerod.inbox.note_security("Your devices", text.into());
     }
 }
 
@@ -1742,6 +1754,7 @@ pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) ->
                 let _ = zerod.notices.send("signins");
             }
             gave_signins(zerod, key);
+            keychain_note(zerod);
             Ok(zerod.daemon.signins.shared())
         }
         other => Err(format!("Unknown peer op {other}")),
