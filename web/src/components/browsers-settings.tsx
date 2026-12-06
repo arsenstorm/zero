@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { field, ghost, more, propertyLink } from "./ui/look";
+import { field, ghost, iconButton, propertyLink } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero extensions paired in Devices), whether
@@ -282,7 +282,7 @@ function BrowserRow({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${d.name}`}
-            className={more}
+            className={iconButton}
           >
             <Icon className="size-4" name="dots" />
           </DropdownMenuTrigger>
@@ -367,7 +367,7 @@ function BlockedLine({
     <Row title={site}>
       <button
         aria-label={`Unblock ${site}`}
-        className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 disabled:opacity-40 md:size-8"
+        className={iconButton}
         onClick={click}
         title="Unblock it"
         type="button"

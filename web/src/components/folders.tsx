@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Icon } from "./ui/icon";
+import { button, iconButton, primary } from "./ui/look";
 import {
   picked,
   Select,
@@ -219,7 +220,7 @@ function AddFolder({
             {at && home && at.path !== home && (
               <button
                 aria-label="Enclosing folder"
-                className="text-muted hover:bg-hover hover:text-ink relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+                className={iconButton}
                 onClick={up}
                 type="button"
               >
@@ -255,14 +256,11 @@ function AddFolder({
           </p>
         ) : null}
         <div className="flex justify-end gap-2">
-          <DialogClose
-            className="hover:bg-hover relative h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1 md:h-8 md:after:hidden"
-            disabled={busy}
-          >
+          <DialogClose className={button} disabled={busy}>
             Cancel
           </DialogClose>
           <button
-            className="bg-knob text-on-knob relative h-9 max-w-[60%] rounded-lg px-3.5 text-sm font-medium transition-[scale] duration-150 after:absolute after:inset-x-0 after:-inset-y-1 active:scale-[0.96] disabled:opacity-60 md:h-8 md:after:hidden"
+            className={`${primary} max-w-[60%]`}
             disabled={busy || !at}
             onClick={add}
             type="button"

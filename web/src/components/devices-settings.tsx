@@ -42,7 +42,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, control, field, ghost, more, primary } from "./ui/look";
+import { button, control, field, ghost, iconButton, primary } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // To the clipboard, or the page's words for why not (lib/copy.ts's): a Copy that copied nothing never shows Copied.
@@ -383,7 +383,10 @@ const DeviceRowLine = memo(DeviceLine);
 function DeviceMenu({ name, items }: { name: string; items: ReactNode }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`More for ${name}`} className={more}>
+      <DropdownMenuTrigger
+        aria-label={`More for ${name}`}
+        className={iconButton}
+      >
         <Icon className="size-4" name="dots" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">{items}</DropdownMenuContent>

@@ -81,7 +81,7 @@ import {
   field,
   ghost,
   group,
-  more,
+  iconButton,
   primary,
   propertyLink,
   surface,
@@ -1412,7 +1412,7 @@ export function WorkspacesSettings() {
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         aria-label={`More for ${w.name}`}
-                        className={more}
+                        className={iconButton}
                       >
                         <Icon className="size-4" name="dots" />
                       </DropdownMenuTrigger>
@@ -1493,7 +1493,7 @@ function ProjectLine({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${p.name}`}
-            className={more}
+            className={iconButton}
           >
             <Icon className="size-4" name="dots" />
           </DropdownMenuTrigger>

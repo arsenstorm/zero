@@ -49,6 +49,7 @@ import {
   danger,
   field,
   ghost,
+  iconButton,
   primary,
   propertyLink,
   radio,
@@ -1753,7 +1754,7 @@ function CodeToType({
         </figure>
         <button
           aria-label={copied ? "Copied" : "Copy the code"}
-          className="text-muted hover:bg-hover hover:text-ink flex size-11 items-center justify-center rounded-lg transition-colors duration-150 md:size-8"
+          className={iconButton}
           onClick={copy}
           title="Copy the code"
           type="button"

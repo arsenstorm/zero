@@ -1,7 +1,10 @@
 // The Mac's SelectorView, shared by every popup: one card (radius 14, a 6 px inset, so a row's 8 px corners are
 // concentric with it), 32 px rows, a check on the current one, no entrance animation (it opens instantly).
-export const card =
-  "isolate z-50 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain rounded-[14px] border border-menu-stroke bg-menu p-1.5 text-menu-text shadow-float outline-none";
+// `floating` is that card's surface alone, for anything else that floats over the page (a peek, the @ suggestions, a
+// notice over the composer).
+export const floating =
+  "rounded-[14px] border border-menu-stroke bg-menu text-menu-text shadow-float";
+export const card = `${floating} isolate z-50 max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto overscroll-contain p-1.5 outline-none`;
 export const row =
   "relative flex h-8 w-full pointer-coarse:h-11 pointer-coarse:text-[15px] cursor-default items-center gap-2 rounded-lg pr-3 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-40 data-highlighted:bg-menu-hover data-highlighted:text-menu-hot [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-menu-icon";
 export const line = "-mx-1.5 mt-1.5 mb-[5px] h-px bg-menu-line";
@@ -19,16 +22,16 @@ export const chip = `${fact} transition-colors duration-150 hover:bg-hover hover
 // A plain button (a dialog's Cancel): ink words, a fill on hover.
 // A dialog's buttons: on a phone 44 px to hit around the same 36 px look, as `ghost`.
 export const button =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96] md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96] disabled:opacity-40 md:h-8";
 // The one main action of a view: filled.
 export const primary =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-40 md:h-8";
 // A destructive dialog's confirm: filled red.
 export const danger =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-40 md:h-8";
 // A page's destructive action in its last row: red words on a red tint.
 export const dangerSoft =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red/10 px-3 text-sm font-medium text-red transition-[background-color,scale] duration-150 hover:bg-red/15 active:scale-[0.96] disabled:opacity-60 md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 rounded-lg bg-red/10 px-3 text-sm font-medium text-red transition-[background-color,scale] duration-150 hover:bg-red/15 active:scale-[0.96] disabled:opacity-40 md:h-8";
 // A secondary action in a row or a heading: muted words, a fill on hover; on a phone, 44 px to hit, as often the row's
 // only target, around the same 36 px look.
 export const ghost =
@@ -41,9 +44,9 @@ export const hit =
   "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 // A section's or a row's action in words, as the Mac's plain buttons: a fill on hover.
 export const textAction = `${hit} rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`;
-// A row's ⋯ menu button.
-export const more =
-  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] data-[popup-open]:bg-hover md:size-8";
+// A button that is only its icon, in a row or at a page's top (a row's ⋯, Copy, New scratchpad): what it does on hover.
+export const iconButton =
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover md:size-8";
 // A settings group (and any card on a settings page): one raised surface on the page, as the Mac's grouped settings,
 // its rows divided by hairlines. A row's text is 16 px in from the card's edges unless the row sets its own padding
 // (`:where` weighs nothing, so any padding class on the li wins); a lit row is square, the card's corners clip it.

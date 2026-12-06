@@ -11,8 +11,9 @@ import { EmptyState } from "../components/empty-state";
 import { LaterRowMenu, NewNote } from "../components/later";
 import { PhoneBar } from "../components/phone-bar";
 import { Icon } from "../components/ui/icon";
+import { field, ghost, iconButton } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
-import { iconButton, searchField } from "../components/view";
+import { searchField } from "../components/view";
 import { useCount } from "../lib/shape";
 import { stamp } from "../lib/words";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -87,11 +88,7 @@ function LaterPage() {
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-3 pt-4 pb-10 md:px-9 md:pt-10">
           <div className="flex items-center justify-between max-md:hidden">
             <h1 className="text-[28px] leading-tight font-semibold">Later</h1>
-            <button
-              className="text-muted hover:bg-hover hover:text-ink flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors duration-150"
-              onClick={write}
-              type="button"
-            >
+            <button className={ghost} onClick={write} type="button">
               <Icon className="size-4" name="compose" />
               New note
             </button>
@@ -126,7 +123,7 @@ function LaterPage() {
           <input
             aria-label="Search Later"
             autoComplete="off"
-            className="border-stroke bg-composer placeholder:text-faint focus-visible:border-muted h-9 rounded-xl border px-3.5 text-sm outline-none max-md:hidden pointer-coarse:text-base"
+            className={`${field} max-md:hidden`}
             data-1p-ignore
             onChange={type}
             placeholder="Search"

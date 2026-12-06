@@ -47,10 +47,6 @@ export const views = {
   },
 };
 
-// A page's small action, by its icon; what it does on hover.
-export const iconButton =
-  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8";
-
 // Grid or list: two icons in one well, the one shown raised.
 export function ViewToggle({
   view,

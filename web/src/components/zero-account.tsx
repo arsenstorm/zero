@@ -78,7 +78,15 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { button, control, dangerSoft, field, ghost, primary } from "./ui/look";
+import {
+  button,
+  control,
+  dangerSoft,
+  field,
+  ghost,
+  iconButton,
+  primary,
+} from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 const LEADING_HASH = /^#/u;
@@ -1173,7 +1181,7 @@ function ShowCode({
         </output>
         <button
           aria-label="Copy backup code"
-          className="text-muted hover:bg-hover hover:text-ink flex size-11 shrink-0 items-center justify-center rounded-md transition-colors duration-150 md:size-8"
+          className={iconButton}
           onClick={k.copy}
           title={k.copied ? "Copied" : "Copy backup code"}
           type="button"

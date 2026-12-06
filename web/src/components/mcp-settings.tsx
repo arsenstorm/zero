@@ -40,7 +40,14 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { button, field, ghost, more, primary, propertyLink } from "./ui/look";
+import {
+  button,
+  field,
+  ghost,
+  iconButton,
+  primary,
+  propertyLink,
+} from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 const MCP_API = /^(?<host>mcp|api)\./u;
@@ -316,7 +323,7 @@ function ServerLine({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`More for ${s.name}`}
-            className={more}
+            className={iconButton}
           >
             <Icon className="size-4" name="dots" />
           </DropdownMenuTrigger>
@@ -729,7 +736,7 @@ function ValueRow({
       )}
       <button
         aria-label={`Remove ${v.name || "it"}`}
-        className={more}
+        className={iconButton}
         onClick={removeIt}
         type="button"
       >
