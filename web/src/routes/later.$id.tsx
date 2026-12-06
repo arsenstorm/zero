@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { EmptyState } from "../components/empty-state";
 import { LaterMenu, pickUp, resume } from "../components/later";
 import { startFrom } from "../components/new-task";
 import { PhoneBar } from "../components/phone-bar";
@@ -94,14 +95,18 @@ function Item({ id }: { id: string }) {
         title={missing ? "Note" : (item?.note ?? null)}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
+        <div className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
           {missing ? (
-            <p
-              className="text-muted pt-10 text-center text-[15px]"
+            <EmptyState
+              detail={missing}
+              icon="triangle-warning"
               role="alert"
+              title="Zero can't open this note"
             >
-              Zero can't open this note: {missing}
-            </p>
+              <Link className={primary} to="/later">
+                Later
+              </Link>
+            </EmptyState>
           ) : (
             // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
             <Skeleton data={item} label="Loading the note" sample={sample}>

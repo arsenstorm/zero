@@ -26,7 +26,7 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { button, field, iconButton, primary } from "./ui/look";
-import { Skeleton } from "./ui/skeleton";
+import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumbs,
   searchField,
@@ -95,6 +95,7 @@ export function LoopsPage() {
     (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
     []
   );
+  const clear = useCallback(() => setSearch(""), []);
   const key = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
     []
@@ -112,19 +113,31 @@ export function LoopsPage() {
     listing = (
       <EmptyState
         detail="A loop is an instruction an agent follows when a message names it as @name."
-        fill
+        ghost="pages"
         title="No loops yet"
-      />
+      >
+        <button className={primary} onClick={startNaming} type="button">
+          New loop
+        </button>
+      </EmptyState>
     );
   } else if (failed) {
     listing = (
-      <p className="text-red text-sm" role="alert">
-        Zero couldn't list them: {failed}
-      </p>
+      <EmptyState
+        detail={failed}
+        icon="triangle-warning"
+        role="alert"
+        title="Zero couldn't list the loops"
+      />
     );
   } else if (here || kept) {
     listing = (
-      <Skeleton data={found ?? null} label="Loading the loops" sample={bones}>
+      <Skeleton
+        className={grows}
+        data={found ?? null}
+        label="Loading the loops"
+        sample={bones}
+      >
         {(list) =>
           list.length ? (
             <ul aria-label="Loops" className={views[view].list}>
@@ -138,9 +151,15 @@ export function LoopsPage() {
               ))}
             </ul>
           ) : (
-            <p className="text-faint pt-6 text-center text-sm">
-              No loops match
-            </p>
+            <EmptyState
+              detail="No loop's name or description has these words."
+              icon="magnifier"
+              title="No loops match"
+            >
+              <button className={button} onClick={clear} type="button">
+                Clear search
+              </button>
+            </EmptyState>
           )
         }
       </Skeleton>

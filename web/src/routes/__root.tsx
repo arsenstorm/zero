@@ -72,11 +72,10 @@ function NoPage() {
       <PhoneBar title="No such page" />
       <EmptyState
         detail="Nothing in Zero is at this address."
-        fill
-        ghost={false}
+        icon="circle-question"
         title="No such page"
       >
-        <Link className={`${primary} flex items-center`} to="/">
+        <Link className={primary} to="/">
           Go to the tasks
         </Link>
       </EmptyState>

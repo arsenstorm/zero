@@ -8,12 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { EmptyState } from "../components/empty-state";
 import { copyName } from "../components/loops";
 import { PhoneBar } from "../components/phone-bar";
 import { StatePill } from "../components/state-icon";
 import { CrumbLink, TopBar } from "../components/top-bar";
 import { Icon } from "../components/ui/icon";
-import { ghost } from "../components/ui/look";
+import { ghost, primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { firstLine } from "../lib/plain";
@@ -22,6 +23,9 @@ import { stamp } from "../lib/words";
 import { errorText, taskName, useZero, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/loops/$name")({ component: LoopPage });
+
+// zerod's word for a loop it has no file for (loops.rs).
+const NO_LOOP = /^No loop named /u;
 
 // A page of its own per loop: nothing of the last one's (its text, a write late for it) carries over.
 function LoopPage() {
@@ -193,12 +197,29 @@ function LoopView({ name }: { name: string }) {
           ]}
           title={`@${name}`}
         />
-        <p
-          className="text-muted flex flex-1 items-center justify-center px-6 text-center text-[15px]"
-          role="alert"
-        >
-          Zero can't open this loop: {missing}
-        </p>
+        {NO_LOOP.test(missing) ? (
+          <EmptyState
+            detail="It may have been renamed or deleted."
+            icon="repeat"
+            role="alert"
+            title="No such loop"
+          >
+            <Link className={primary} to="/loops">
+              Loops
+            </Link>
+          </EmptyState>
+        ) : (
+          <EmptyState
+            detail={missing}
+            icon="triangle-warning"
+            role="alert"
+            title="Zero can't open this loop"
+          >
+            <Link className={primary} to="/loops">
+              Loops
+            </Link>
+          </EmptyState>
+        )}
       </div>
     );
   }

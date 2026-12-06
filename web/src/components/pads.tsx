@@ -31,8 +31,8 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { iconButton } from "./ui/look";
-import { Skeleton } from "./ui/skeleton";
+import { button, iconButton, primary } from "./ui/look";
+import { grows, Skeleton } from "./ui/skeleton";
 import {
   crumb,
   crumbs,
@@ -160,6 +160,7 @@ export function PadsPage({
     (e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value),
     []
   );
+  const clear = useCallback(() => setSearch(""), []);
   const key = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => e.key === "Escape" && setSearch(""),
     []
@@ -196,19 +197,27 @@ export function PadsPage({
     listed = (
       <EmptyState
         detail="Notes you and your agents share: copy a pad's link to hand it to one."
-        fill
+        ghost="pages"
         title="No scratchpads yet"
-      />
+      >
+        <button className={primary} onClick={create} type="button">
+          New scratchpad
+        </button>
+      </EmptyState>
     );
   } else if (failed) {
     listed = (
-      <p className="text-red text-sm" role="alert">
-        Zero couldn't list them: {failed}
-      </p>
+      <EmptyState
+        detail={failed}
+        icon="triangle-warning"
+        role="alert"
+        title="Zero couldn't list the scratchpads"
+      />
     );
   } else if (here || kept) {
     listed = (
       <Skeleton
+        className={grows}
         data={here ?? null}
         label="Loading the scratchpads"
         sample={sampleList}
@@ -231,9 +240,13 @@ export function PadsPage({
             !list.pads.some((p) => within(p.folder, folder));
           if (!(folders.length || pads.length)) {
             return (
-              <p className="text-faint pt-6 text-center text-sm">
-                {emptySaid(!!words, gone, !!folder)}
-              </p>
+              <Nothing
+                clear={clear}
+                create={create}
+                gone={gone}
+                openTop={openTop}
+                searching={!!words}
+              />
             );
           }
           return (
@@ -470,18 +483,60 @@ function FolderCrumb({
   );
 }
 
-// A card's ⋯: its items, which a right-click on the card (RowMenu) shows too.
-// An empty list's line: nothing matches the search, the folder is gone or empty, or there are none here.
-function emptySaid(searching: boolean, gone: boolean, inFolder: boolean) {
+// An empty list: nothing matches the search, the folder is gone, or it is empty.
+function Nothing({
+  searching,
+  gone,
+  clear,
+  create,
+  openTop,
+}: {
+  searching: boolean;
+  gone: boolean;
+  clear: () => void;
+  create: () => void;
+  openTop: () => void;
+}) {
   if (searching) {
-    return "No scratchpads match";
+    return (
+      <EmptyState
+        detail="No scratchpad's title or folder has these words."
+        icon="magnifier"
+        title="No scratchpads match"
+      >
+        <button className={button} onClick={clear} type="button">
+          Clear search
+        </button>
+      </EmptyState>
+    );
   }
   if (gone) {
-    return "No such folder";
+    return (
+      <EmptyState
+        detail="It was renamed, or its last scratchpad moved out."
+        icon="folder"
+        title="This folder is gone"
+      >
+        <button className={primary} onClick={openTop} type="button">
+          Scratchpads
+        </button>
+      </EmptyState>
+    );
   }
-  return inFolder ? "This folder is empty" : "No scratchpads here";
+  return (
+    <EmptyState
+      detail="Move a scratchpad here, or write a new one."
+      ghost="pages"
+      title="This folder is empty"
+    >
+      <button className={primary} onClick={create} type="button">
+        New scratchpad
+      </button>
+    </EmptyState>
+  );
 }
 
+// A card's ⋯: its items, which a right-click on the card (RowMenu) shows too.
 function Dots({
   label,
   items,

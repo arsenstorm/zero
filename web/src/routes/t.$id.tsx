@@ -35,7 +35,7 @@ import {
   useTaskSteps,
 } from "../components/top-bar";
 import { Icon } from "../components/ui/icon";
-import { fact } from "../components/ui/look";
+import { button, fact, primary } from "../components/ui/look";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { agents, startable } from "../lib/agents";
 import { shownState, taskGone } from "../lib/board";
@@ -84,10 +84,6 @@ const ResumeDialog = lazy(() =>
     default: m.ResumeDialog,
   }))
 );
-
-// A link in a line of words: medium, on a dashed underline (as Later's).
-const goneLink =
-  "font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4";
 
 // Until a task's items come, Skullet draws two turns in its shape: a message of the user's, an answer's lines.
 const said = (id: string, text: string): TaskConversation["items"][number] => ({
@@ -884,8 +880,7 @@ function Unopened({
     return (
       <EmptyState
         detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`}
-        fill
-        ghost={false}
+        icon="power-off"
         title={`${macName} is offline`}
       />
     );
@@ -893,27 +888,34 @@ function Unopened({
   if (!missing) {
     return null;
   }
+  if (taskGone(missing)) {
+    return (
+      <EmptyState
+        detail="It may be in Archived tasks, or saved in Later."
+        icon="box-archive"
+        role="alert"
+        title="This task is gone"
+      >
+        <Link className={primary} to="/archived">
+          Archived tasks
+        </Link>
+        <Link className={button} to="/later">
+          Later
+        </Link>
+      </EmptyState>
+    );
+  }
   return (
-    <p
-      className="text-muted flex-1 px-6 pt-10 text-center text-[15px]"
+    <EmptyState
+      detail={missing}
+      icon="triangle-warning"
       role="alert"
+      title="Zero can't open this task"
     >
-      {taskGone(missing) ? (
-        <>
-          This task isn't here any more. It may be in{" "}
-          <Link className={goneLink} to="/archived">
-            Archived tasks
-          </Link>{" "}
-          or in{" "}
-          <Link className={goneLink} to="/later">
-            Later
-          </Link>
-          .
-        </>
-      ) : (
-        <>Zero can't open this task: {missing}</>
-      )}
-    </p>
+      <Link className={primary} to="/">
+        Go to the tasks
+      </Link>
+    </EmptyState>
   );
 }
 

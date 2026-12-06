@@ -25,6 +25,11 @@ export const useRead = () =>
 export const fills =
   "flex min-h-0 flex-1 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-1 [&>[skullet-pane]]:flex-col";
 
+// For a list on a page that scrolls: Skullet's two wrappers grow to the rest of the page, so an empty state inside
+// them sits in its middle.
+export const grows =
+  "flex flex-1 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:flex-1 [&>[skullet-pane]]:flex-col";
+
 // A page (a scratchpad, a loop) until its list is read and the first opens: its title, the line under it, its text.
 export function PageSkeleton({
   label,

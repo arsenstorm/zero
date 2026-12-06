@@ -1,5 +1,6 @@
 import {
   createFileRoute,
+  Link,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
@@ -17,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { EmptyState } from "../components/empty-state";
 import { fades } from "../components/fades";
 import { PadMenu, readAhead, takeWriteNext } from "../components/pads";
 import { PhoneBar } from "../components/phone-bar";
@@ -921,26 +923,27 @@ function PadMissing({
       />
       <TopBar crumbs={crumbs} title="Scratchpad" />
       {inTrash ? (
-        <p
-          className="text-muted flex flex-1 items-center justify-center gap-2 px-6 text-center text-[15px]"
+        <EmptyState
+          detail="Put it back to read and edit it again."
+          icon="trash"
           role="status"
+          title="This scratchpad is in the Trash"
         >
-          This scratchpad is in the Trash.
-          <button
-            className="text-ink decoration-faint font-medium underline decoration-dashed underline-offset-4"
-            onClick={putBack}
-            type="button"
-          >
+          <button className={primary} onClick={putBack} type="button">
             Put back
           </button>
-        </p>
+        </EmptyState>
       ) : (
-        <p
-          className="text-muted flex flex-1 items-center justify-center px-6 text-center text-[15px]"
+        <EmptyState
+          detail={missing}
+          icon="triangle-warning"
           role="alert"
+          title="Zero can't open this scratchpad"
         >
-          Zero can't open this scratchpad: {missing}
-        </p>
+          <Link className={primary} to="/pads">
+            Scratchpads
+          </Link>
+        </EmptyState>
       )}
       {problem ? (
         <p className="text-red px-6 pb-6 text-center text-sm" role="alert">

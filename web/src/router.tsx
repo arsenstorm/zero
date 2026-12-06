@@ -1,5 +1,6 @@
 import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useCallback } from "react";
+import { EmptyState } from "./components/empty-state";
 import { PhoneBar } from "./components/phone-bar";
 import { primary } from "./components/ui/look";
 import { routeTree } from "./routeTree.gen";
@@ -18,23 +19,17 @@ function Broken({ error }: ErrorComponentProps) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Something went wrong" />
-      <div
-        className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-16 text-center"
+      <EmptyState
+        detail={error instanceof Error ? error.message : String(error)}
+        icon="triangle-warning"
         role="alert"
+        title="This page couldn't be shown"
       >
-        <div className="flex flex-col items-center gap-0.5">
-          <h2 className="text-[15px] font-medium md:text-sm">
-            This page couldn't be shown
-          </h2>
-          <p className="text-muted max-w-[320px] text-[13px] text-pretty wrap-anywhere">
-            {error instanceof Error ? error.message : String(error)}
-          </p>
-        </div>
         {/* A file gone: the reload that reads past the cache (a cached copy of a missing file would come back). */}
         <button className={primary} onClick={reload} type="button">
           Reload
         </button>
-      </div>
+      </EmptyState>
     </div>
   );
 }
