@@ -21,6 +21,7 @@ import {
 } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
+import { EmptyState } from "./empty-state";
 import { Choice, Frame, Section, Switch } from "./settings";
 import { panel, Sheet } from "./sign-ins";
 import { Anchor } from "./ui/anchor";
@@ -182,9 +183,11 @@ export function McpSettings() {
                 />
               ))}
               {!listed.length && (
-                <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
-                  None yet
-                </li>
+                <EmptyState
+                  detail="Add one to give agents its tools."
+                  row
+                  title="No servers yet"
+                />
               )}
             </Section>
           )}

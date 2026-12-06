@@ -50,10 +50,11 @@ import {
   setting,
   slug,
 } from "../lib/settings-index";
-import { useShape } from "../lib/shape";
+import { useCount, useShape } from "../lib/shape";
 import { type Project, useZero, type Workspace, zero } from "../lib/zero";
 import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
+import { EmptyState } from "./empty-state";
 import { GitSection } from "./git-settings";
 import { PhoneBar } from "./phone-bar";
 import { SideColumn } from "./side-column";
@@ -84,7 +85,6 @@ import {
   iconButton,
   primary,
   propertyLink,
-  surface,
 } from "./ui/look";
 import {
   picked,
@@ -324,7 +324,7 @@ export function SettingsSidebar() {
       </SidebarGroup>
     ))
   ) : (
-    <p className="text-muted px-4 py-2 text-[13px]">Nothing found</p>
+    <p className="text-muted px-4 py-2 text-[13px]">No settings match</p>
   );
   return (
     <SideColumn label="Settings">
@@ -372,6 +372,7 @@ export function SettingsSidebar() {
 export function SettingsList() {
   const account = useAccountLine();
   const { query, setQuery, found, picked: choice, onKeyDown } = useSearch();
+  const clear = useCallback(() => setQuery(""), [setQuery]);
   // The picked result's fill reaches past the column's edge, its text where the others' is.
   const link = (
     key: string,
@@ -402,7 +403,15 @@ export function SettingsList() {
       </Section>
     ))
   ) : (
-    <p className="text-muted text-[15px]">Nothing found</p>
+    <EmptyState
+      detail="No setting's name has these words."
+      icon="magnifier"
+      title="No settings match"
+    >
+      <button className={button} onClick={clear} type="button">
+        Clear search
+      </button>
+    </EmptyState>
   );
   return (
     <Frame back={{ to: "/", label: "Tasks" }} title="Settings">
@@ -856,6 +865,29 @@ const connectionsSample: Integrations = {
   linear: "A workspace",
   slack: [{ team: { id: "T", name: "A workspace", domain: "a-workspace" } }],
 };
+const unconnectedSample: Integrations = {
+  github: null,
+  linear: null,
+  slack: [],
+};
+
+// A connection page's skeleton in the shape it had the last time in this browser, connected or its Connect card (none
+// kept: the card, as a new browser's connections mostly aren't made yet), so what loads lands where the bones were.
+function useConnectionSample(
+  service: "github" | "linear" | "slack",
+  integrations?: Integrations | null
+) {
+  let now: number | null = null;
+  if (integrations) {
+    now =
+      service === "slack"
+        ? integrations.slack.length
+        : Number(!!integrations[service]);
+  }
+  return useCount(`connected:${service}`, now)
+    ? connectionsSample
+    : unconnectedSample;
+}
 
 // Settings › Inbox: how long an answer can be taken back, and when an ask with no expiry of its own expires.
 export function InboxSettings() {
@@ -1439,9 +1471,11 @@ export function WorkspacesSettings() {
                 <ProjectRow key={p.path} p={p} remove={removeProject} />
               ))}
               {!listed.length && (
-                <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
-                  None yet: add one in New task's folder pick
-                </li>
+                <EmptyState
+                  detail="Add one in New task's folder pick."
+                  row
+                  title="No projects yet"
+                />
               )}
             </Section>
           )}
@@ -1551,14 +1585,9 @@ function ConnectCard({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-label={`Connect ${title}`}
-      className={`${surface} flex flex-col items-center gap-3 px-6 py-8 text-center`}
-    >
-      <h2 className="text-[17px] font-semibold">Connect {title}</h2>
-      <p className="text-muted max-w-[380px] text-sm text-pretty">{pitch}</p>
+    <EmptyState card detail={pitch} title={`Connect ${title}`}>
       {children}
-    </section>
+    </EmptyState>
   );
 }
 
@@ -1633,6 +1662,7 @@ function AgentWrites({
 
 export function GitHubSettings() {
   const { integrations, error, run, retry } = useConnections();
+  const sample = useConnectionSample("github", integrations);
   const [checking, setChecking] = useState(false);
   const check = useCallback(() => {
     setChecking(true);
@@ -1644,7 +1674,7 @@ export function GitHubSettings() {
         <Skeleton
           data={integrations}
           label="Loading the connection"
-          sample={connectionsSample}
+          sample={sample}
         >
           {(listed) =>
             listed.github ? (
@@ -1687,6 +1717,7 @@ const disconnectLinear = () => zero.disconnectLinear();
 
 export function LinearSettings() {
   const { integrations, error, run, retry } = useConnections();
+  const sample = useConnectionSample("linear", integrations);
   // Linear's page, while it is open in another tab: its connection read again every two seconds until it's there, for
   // 5 minutes. The button opens the page again meanwhile: the browser may have blocked the tab (it opens after zerod's
   // answer, not on the click), or the user closed it.
@@ -1725,7 +1756,7 @@ export function LinearSettings() {
         <Skeleton
           data={integrations}
           label="Loading the connection"
-          sample={connectionsSample}
+          sample={sample}
         >
           {(listed) =>
             listed.linear ? (
@@ -1785,6 +1816,7 @@ export function LinearSettings() {
 
 export function SlackSettings() {
   const { integrations, error, retry } = useConnections();
+  const sample = useConnectionSample("slack", integrations);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<SlackTeam["team"] | null>(
     null
@@ -1807,7 +1839,7 @@ export function SlackSettings() {
         <Skeleton
           data={integrations}
           label="Loading the connection"
-          sample={connectionsSample}
+          sample={sample}
         >
           {(listed) =>
             listed.slack.length ? (

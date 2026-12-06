@@ -66,6 +66,7 @@ import "./emergency-kit.css";
 import { stamp } from "../lib/words";
 import { accountPage, useAccountServed } from "./account-card";
 import { Confirm } from "./confirm";
+import { EmptyState } from "./empty-state";
 import { into, Join } from "./join";
 import { Logo } from "./logo";
 import { PasskeyButton, secondWide } from "./passkey-first";
@@ -1791,9 +1792,10 @@ function SignedIn({
                 </Row>
               ))}
               {!loaded.keys.length && (
-                <Row
+                <EmptyState
                   detail="Your password is the only way in."
-                  title="None yet"
+                  row
+                  title="No keys yet"
                 />
               )}
             </Section>

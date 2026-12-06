@@ -25,6 +25,7 @@ import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./confirm";
+import { EmptyState } from "./empty-state";
 import { Frame, InlineName, Section } from "./settings";
 import { TailscaleSettings } from "./tailscale-settings";
 import { RowMenu } from "./ui/context-menu";
@@ -224,9 +225,11 @@ export function DevicesSettings() {
           >
             {list.map(line)}
             {!(list.length || old.length) && (
-              <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
-                None yet
-              </li>
+              <EmptyState
+                detail="Add a phone or a browser to reach Zero from it."
+                row
+                title="No devices yet"
+              />
             )}
             {old.length > 0 && (
               <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">

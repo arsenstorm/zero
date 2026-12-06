@@ -19,6 +19,7 @@ import { useBrowsersRead } from "../lib/on-browsers";
 import type { Device } from "../lib/settings";
 import { useShape } from "../lib/shape";
 import { errorText, useZero, zero } from "../lib/zero";
+import { EmptyState } from "./empty-state";
 import { Frame, Row, Section, Switch } from "./settings";
 import { RowMenu } from "./ui/context-menu";
 import {
@@ -180,9 +181,11 @@ export function BrowsersSettings() {
                   />
                 ))
               ) : (
-                <li className="text-muted flex h-[60px] items-center px-4 text-sm md:h-[52px]">
-                  None yet
-                </li>
+                <EmptyState
+                  detail="Add a Chrome in Devices for agents to work in."
+                  row
+                  title="No browsers yet"
+                />
               )}
             </Section>
             <ChromeExtension />

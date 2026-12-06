@@ -15,6 +15,7 @@ import {
 } from "../lib/storage";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./confirm";
+import { EmptyState } from "./empty-state";
 import { Frame, Row, Section } from "./settings";
 import { control } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -393,10 +394,11 @@ export function WorktreesSettings() {
               ))}
             </div>
           ) : (
-            <p className="text-muted text-sm">
-              No worktrees: the projects Zero's tasks ran in have only their
-              main checkout.
-            </p>
+            <EmptyState
+              card
+              detail="The projects Zero's tasks ran in have only their main checkout."
+              title="No worktrees"
+            />
           )
         }
       </Skeleton>
