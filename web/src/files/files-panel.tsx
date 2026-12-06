@@ -220,7 +220,7 @@ export default function FilesPanel({
         <div className="flex-1" />
         {tab === "changes" && changes?.repo && (
           <button
-            className="text-muted hover:bg-hover relative h-8 rounded-lg px-2.5 text-[13px] after:absolute after:inset-x-0 after:-inset-y-1.5 disabled:opacity-50 md:h-7 md:after:hidden"
+            className="text-muted hover:bg-hover relative h-8 rounded-lg px-2.5 text-[13px] after:absolute after:inset-x-0 after:-inset-y-1.5 disabled:opacity-40 md:h-7 md:after:hidden"
             disabled={!changes.turn}
             onClick={flipBase}
             title={
