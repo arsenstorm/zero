@@ -49,6 +49,9 @@ pub struct Profile {
     pub held: Vec<PathBuf>,
     /// The session's folders (/run/user/<uid>, XDG_RUNTIME_DIR): hidden, but for the user's ssh-agent in them.
     pub runtime: Vec<PathBuf>,
+    /// Temporary folders of the task's own, empty at its start (an Auto task's /tmp, /var/tmp, /dev/shm): what the
+    /// user's programs listen on there (tmux, X11, a forwarded ssh-agent, an editor's server) isn't in its view.
+    pub own_temporary: Vec<PathBuf>,
     /// The user's ~/.claude, and ~/.claude.json, which a task writes only when ~/.claude is its own.
     pub claude: PathBuf,
     pub claude_json: PathBuf,
@@ -139,6 +142,14 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     // The system's logs: the user's journal (and syslog, for the adm group) has zerod's output, a pairing code in it
     // (`zerod serve` prints it as it starts), which would pair a browser of the task's own with the web port.
     hidden.extend(["/var/log", "/run/log"].map(PathBuf::from));
+    // The X server's cookie (a client with it types into the user's windows) and screen's sockets.
+    hidden.push(at(".Xauthority"));
+    hidden.extend(std::env::var_os("XAUTHORITY").map(PathBuf::from).filter(|p| p.is_absolute()));
+    hidden.push("/run/screen".into());
+    if permissions == Permissions::Auto {
+        // Docker's socket (its group is root through it) and the system bus: an Auto task needs neither.
+        hidden.extend(["/run/docker.sock", "/var/run/docker.sock", "/run/dbus/system_bus_socket"].map(PathBuf::from));
+    }
     // Safety: getuid can't fail.
     let uid = unsafe { libc::getuid() };
     let mut runtime = vec![PathBuf::from(format!("/run/user/{uid}"))];
@@ -161,15 +172,21 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
     let mut denied = vec![places.exe.clone(), places.bin.clone(), install.join("web"), install.join("launch"), every_zeros.clone()];
     // And zerod's own unit's environment (scripts/install-zerod.sh), its flags: install-zerod.sh makes it, so it's
     // there to be held for an Unrestricted task too.
-    denied.extend([at(".config/systemd/user"), at(".config/autostart"), at(".config/environment.d"), at(".config/zerod.env")]);
-    let mut folders = vec![at(".config/systemd/user"), at(".config/autostart"), at(".config/environment.d")];
+    // What the user's session starts (systemd's units in either place, the desktop's autostart, the session bus's
+    // services, their environment), held in either mode and made (empty) where it isn't yet.
+    let session =
+        [".config/systemd/user", ".local/share/systemd/user", ".config/autostart", ".local/share/dbus-1/services", ".config/environment.d"];
+    denied.extend(session.iter().map(|rest| at(rest)));
+    denied.push(at(".config/zerod.env"));
+    let mut folders: Vec<PathBuf> = session.iter().map(|rest| at(rest)).collect();
     let mut writable = vec![];
     if permissions == Permissions::Auto {
         // What runs later outside, or holds the user's keys and git config, even for a task started in HOME: shell
         // start-up files, ~/.local/bin, ~/.ssh, git's config, what the user's own Claude sessions run or follow, and
         // what the user's OpenCode and Codex load.
         denied.extend(START_UP.iter().map(|name| at(name)));
-        denied.extend([at(".local/bin"), at(".ssh"), at(".gitconfig"), at(".config/git")]);
+        // fish's, a login shell on many Linux machines: its config, conf.d and functions.
+        denied.extend([at(".local/bin"), at(".ssh"), at(".gitconfig"), at(".config/git"), at(".config/fish")]);
         let claude_settings = std::fs::read_dir(at(".claude")).into_iter().flatten().flatten().map(|e| e.path());
         denied.extend(claude_settings.filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("settings"))));
         for name in ["settings.json", "settings.local.json", "hooks", "plugins", "skills", "commands", "CLAUDE.md", "agents"] {
@@ -179,12 +196,11 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         denied.push(at(".opencode"));
         denied.extend(cache.iter().map(|folder| Path::new(folder).join("bin")));
         denied.extend(codex.iter().map(PathBuf::from));
-        folders.extend([at(".local/bin"), at(".ssh"), at(".config/git"), at(".opencode")]);
+        folders.extend([at(".local/bin"), at(".ssh"), at(".config/git"), at(".config/fish"), at(".opencode")]);
         folders.extend(["hooks", "plugins", "skills", "commands", "agents"].map(|n| at(".claude").join(n)));
         folders.extend(opencode_later.iter().map(PathBuf::from).chain(codex.iter().map(PathBuf::from)));
         folders.extend(cache.iter().map(|folder| Path::new(folder).join("bin")));
-        // Temporary folders and the toolchains' caches (never their bin or toolchain folders: those run later outside).
-        writable = ["/tmp", "/var/tmp", "/dev/shm"].map(PathBuf::from).to_vec();
+        // The toolchains' caches (never their bin or toolchain folders: those run later outside).
         writable.extend(
             [".claude", ".cargo/registry", ".cargo/git", ".cargo/.package-cache", ".cargo/.global-cache", ".bun/install/cache"]
                 .iter()
@@ -209,6 +225,7 @@ pub fn profile(places: &Places, permissions: Permissions) -> String {
         folders,
         held,
         runtime,
+        own_temporary: if permissions == Permissions::Auto { ["/tmp", "/var/tmp", "/dev/shm"].map(PathBuf::from).to_vec() } else { vec![] },
         claude: at(".claude"),
         claude_json: at(".claude.json"),
         codex_homes: places.beside.join("zerod/codex-homes"),
@@ -236,6 +253,8 @@ enum Mount {
     ReadOnly,
     Writable,
     Empty,
+    /// An empty folder of the task's own, writable.
+    Own,
 }
 
 /// The view's mounts for a task (bubblewrap's arguments, the root and /dev, /proc first) and the folders Landlock lets an
@@ -269,7 +288,7 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
         .chain(given(&at.git).filter(|_| repo.is_some()))
         .chain(own.clone().filter(|_| !own_claude))
         .collect();
-    let folders: Vec<PathBuf> = profile.folders.iter().map(|f| named(f)).collect();
+    let mut folders: Vec<PathBuf> = profile.folders.iter().map(|f| named(f)).collect();
     let inside = |path: &Path| roots.iter().filter(|root| path.starts_with(root)).max_by_key(|root| root.components().count()).cloned();
     // Each folder between `root` and `path` bound onto itself: a mount can't be moved, a folder holding one can.
     let hold = |mounts: &mut BTreeMap<PathBuf, Mount>, root: &Path, path: &Path| {
@@ -285,11 +304,13 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
         // What git runs from the repository the task started in, and what points it elsewhere.
         if let Some(repo) = &repo {
             denied.extend(["config", "config.worktree", "commondir", "hooks"].map(|n| repo.join(n)));
+            folders.push(repo.join("hooks"));
         }
         if let Some(tree) = given(&at.worktree) {
             denied.extend(["commondir", "config.worktree"].map(|n| tree.join(n)));
         }
         denied.extend(given(&at.treehooks));
+        folders.extend(given(&at.treehooks));
         // What Codex loads from an account's home, linked to the user's (signins.rs).
         if let Some(own) = own.as_ref().filter(|o| o.starts_with(crate::seatbelt::resolved(&profile.codex_homes))) {
             denied.extend(profile.codex_loads.iter().map(|name| own.join(name)));
@@ -307,7 +328,7 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
             hold(&mut mounts, &root, &target);
         }
         // A folder not there yet: made, empty, as what reads it would make it.
-        if !exists(path) && folders.contains(path) && !profile.unrestricted {
+        if !exists(path) && folders.contains(path) {
             use std::os::unix::fs::DirBuilderExt;
             let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path);
         }
@@ -366,9 +387,16 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
     }
     let root = mounts.remove(Path::new("/"));
     mounts.retain(|path, _| !path.starts_with("/dev") && !path.starts_with("/proc"));
+    // Emptied before anything is bound in them (a task's folder in /tmp is bound after, from the host's).
+    for folder in profile.own_temporary.iter().filter(|f| !f.starts_with("/dev")) {
+        mounts.insert(folder.clone(), Mount::Own);
+    }
     let mut args: Vec<String> = ["--die-with-parent", "--new-session", "--unshare-pid"].map(String::from).to_vec();
     let top = if root == Some(Mount::Writable) { "--bind" } else { "--ro-bind" };
     args.extend([top, "/", "/", "--dev", "/dev", "--proc", "/proc"].map(String::from));
+    for folder in profile.own_temporary.iter().filter(|f| f.starts_with("/dev")) {
+        args.extend(["--tmpfs".into(), folder.to_string_lossy().into_owned()]);
+    }
     let mut ordered: Vec<(&PathBuf, &Mount)> = mounts.iter().collect();
     ordered.sort_by_key(|(path, _)| (path.components().count(), path.to_path_buf()));
     for (path, mount) in ordered {
@@ -376,7 +404,8 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
         let [flag, source] = match mount {
             Mount::ReadOnly => ["--ro-bind-try", path.as_str()],
             Mount::Writable => ["--bind-try", path.as_str()],
-            Mount::Empty if Path::new(&path).is_dir() => ["--tmpfs", ""],
+            Mount::Empty | Mount::Own if Path::new(&path).is_dir() => ["--tmpfs", ""],
+            Mount::Own => continue,
             Mount::Empty => ["--ro-bind-try", "/dev/null"],
         };
         args.push(flag.into());
@@ -389,7 +418,10 @@ pub fn plan(profile: &Profile, at: &Params) -> (Vec<String>, Vec<PathBuf>) {
     for folder in hidden.iter().filter(|h| h.is_dir()) {
         args.extend(["--remount-ro".into(), folder.to_string_lossy().into_owned()]);
     }
-    let writes = if profile.unrestricted { vec![] } else { roots.into_iter().chain([PathBuf::from("/dev")]).collect() };
+    let writes = match profile.unrestricted {
+        true => vec![],
+        false => roots.into_iter().chain([PathBuf::from("/dev")]).chain(profile.own_temporary.iter().cloned()).collect(),
+    };
     (args, writes)
 }
 
@@ -408,18 +440,13 @@ pub fn sandbox(args: Vec<String>) -> ! {
     let profile: Profile = serde_json::from_str(json).unwrap_or_else(|e| refuse(format!("the task's profile isn't one: {e}")));
     let (mut view, writes) = plan(&profile, &Params::from(&args[1..=PARAMS]));
     view.push("--".into());
-    let abi = landlock_abi();
-    let scoped = abi >= 6;
-    if (!profile.unrestricted && abi >= 1) || scoped {
-        view.extend([profile.exe.to_string_lossy().into_owned(), "landlock".into()]);
-        for folder in writes.iter().filter(|_| abi >= 1) {
-            view.extend(["--write".into(), folder.to_string_lossy().into_owned()]);
-        }
-        if scoped {
-            view.push("--scoped".into());
-        }
-        view.push("--".into());
+    // Always under Landlock's scope (abstract sockets, signals), and an Auto task's writes too: a kernel that can't is
+    // refused there (`restrict`), never run with the view alone.
+    view.extend([profile.exe.to_string_lossy().into_owned(), "landlock".into()]);
+    for folder in &writes {
+        view.extend(["--write".into(), folder.to_string_lossy().into_owned()]);
     }
+    view.extend(["--scoped".into(), "--".into()]);
     view.extend(args[1 + PARAMS..].iter().cloned());
     exec(BWRAP, &view)
 }
@@ -582,9 +609,16 @@ pub fn loaders() -> Vec<PathBuf> {
     .collect()
 }
 
-/// What holds this machine's tasks in, asked once (`kind`): bubblewrap where it starts a view as a task gets one, with
-/// Landlock where the kernel has it; otherwise none, and why.
-pub fn probe(bwrap: &Path) -> Result<&'static str, String> {
+/// What holds this machine's tasks in, asked once (`kind`): bubblewrap where it starts a view as a task gets one, and
+/// Landlock with its scopes (`abi`, the kernel's: 6, Linux 6.12, and later), without which a task reaches every abstract
+/// socket (X11's, a session bus's); otherwise none, and why.
+pub fn probe_with(bwrap: &Path, abi: i64) -> Result<&'static str, String> {
+    if abi < 6 {
+        return Err(format!(
+            "this kernel's Landlock (ABI {abi}) can't keep a task from abstract sockets and other processes' signals: \
+             it needs Linux 6.12 or later"
+        ));
+    }
     if !bwrap.is_file() {
         return Err(format!("{} isn't there: install bubblewrap (the distribution's package)", bwrap.display()));
     }
@@ -614,7 +648,31 @@ pub fn probe(bwrap: &Path) -> Result<&'static str, String> {
             bwrap.display()
         ));
     }
-    Ok(if landlock_abi() >= 1 { "bubblewrap+landlock" } else { "bubblewrap" })
+    Ok("bubblewrap+landlock")
+}
+
+/// Files a task may have planted in its repository's git folder that no mount could hold (bwrap.rs's ponytail), taken
+/// away from outside, before a task starts and as each turn ends: a `commondir` in the repository's own git folder
+/// (git keeps one only in a worktree's), which would point the user's git at a folder of the task's with its hooks and
+/// config. Which were taken.
+pub fn unplant(folder: &Path) -> Vec<PathBuf> {
+    let Some(top) = folder.ancestors().find(|f| f.join(".git").symlink_metadata().is_ok()) else { return vec![] };
+    let dot = top.join(".git");
+    // The repository's own git folder: the .git, or for a worktree the one its own git folder's commondir names.
+    let common = if dot.is_dir() {
+        dot
+    } else {
+        let Some(own) = std::fs::read_to_string(&dot).ok().and_then(|t| t.strip_prefix("gitdir:").map(|g| top.join(g.trim()))) else {
+            return vec![];
+        };
+        match std::fs::read_to_string(own.join("commondir")) {
+            Ok(common) => own.join(common.trim()),
+            Err(_) => return vec![],
+        }
+    };
+    let planted = common.join("commondir");
+    let gone = planted.symlink_metadata().is_ok_and(|m| !m.is_dir()) && std::fs::remove_file(&planted).is_ok();
+    if gone { vec![planted] } else { vec![] }
 }
 
 /// `probe` of BWRAP, once, on Linux; none elsewhere.
@@ -624,7 +682,7 @@ pub fn kind() -> Option<&'static str> {
     }
     static KIND: std::sync::OnceLock<Result<&'static str, String>> = std::sync::OnceLock::new();
     let kind = KIND.get_or_init(|| {
-        let found = probe(Path::new(BWRAP));
+        let found = probe_with(Path::new(BWRAP), landlock_abi());
         if let Err(why) = &found {
             eprintln!("zerod: no sandbox: {why}");
         }

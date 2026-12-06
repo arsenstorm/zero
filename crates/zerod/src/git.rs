@@ -309,7 +309,13 @@ fn hold(key: &Path) -> Option<PathBuf> {
         let _ = old.child.wait();
     }
     let n = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let socket = std::env::temp_dir().join(format!("zero-sign-{}-{n}.sock", std::process::id()));
+    // On Linux beside the agents' sockets, which a task's view shows: an Auto task's /tmp is its own (bwrap.rs).
+    let agents = crate::own::sockets().into_iter().find(|(name, _)| name == "ZERO_DAEMON").map(|(_, socket)| PathBuf::from(socket));
+    let folder = match agents.as_ref().and_then(|a| a.parent()).filter(|_| cfg!(target_os = "linux")) {
+        Some(folder) if folder.ends_with("agents") => folder.to_path_buf(),
+        _ => std::env::temp_dir(),
+    };
+    let socket = folder.join(format!("zero-sign-{}-{n}.sock", std::process::id()));
     let _ = std::fs::remove_file(&socket);
     let child = Command::new("ssh-agent")
         .arg("-a")

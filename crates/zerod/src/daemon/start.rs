@@ -154,6 +154,24 @@ impl Daemon {
 
     /// Refused: a task below Full access on a machine with no sandbox, where it would run with no limits and read as
     /// limited.
+    /// What an Auto task on Linux may have planted in its repository's git folder that its view can't hold
+    /// (bwrap::unplant), taken away from outside, and the task told so: before it starts and as each turn ends.
+    pub(super) fn unplant(&self, conversation: &crate::model::Conversation) {
+        #[cfg(target_os = "linux")]
+        if conversation.permissions == crate::model::Permissions::Auto && crate::seatbelt::armed() {
+            for planted in crate::bwrap::unplant(std::path::Path::new(&conversation.cwd)) {
+                let words = format!(
+                    "Zero took away {}: git would have followed it outside this task's sandbox. Don't make it again.",
+                    planted.display()
+                );
+                eprintln!("zerod: task {}: {words}", conversation.id);
+                self.tell(&conversation.id, crate::model::from_line("zero", &words));
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = conversation;
+    }
+
     pub(super) fn unheld(&self, permissions: crate::model::Permissions) -> Result<(), String> {
         if self.no_sandbox() && permissions != crate::model::Permissions::Full {
             return Err(crate::seatbelt::NO_SANDBOX.into());
@@ -545,6 +563,7 @@ impl Daemon {
         // A task whose profile can't be written doesn't start: never with no limits in its place (Full access has none).
         if crate::seatbelt::on() {
             crate::seatbelt::limits(conversation.permissions)?;
+            self.unplant(conversation);
         }
         // Under the profile a Codex task runs on an account of Zero's: the user's own Codex sign-in is refused to tasks.
         // Full access runs Codex as the user does.

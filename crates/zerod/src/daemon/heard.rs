@@ -326,6 +326,7 @@ impl Daemon {
         }
         let mut carried = None;
         if came_to_an_end {
+            self.unplant(&conversation);
             self.carry_read(&conversation);
             self.check_ending(&conversation);
             self.check_waiting(&conversation);

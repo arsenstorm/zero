@@ -10,7 +10,7 @@ use zerod::model::Permissions;
 use zerod::seatbelt::{Places, profile, wrapped};
 
 fn ready() -> bool {
-    match zerod::bwrap::probe(Path::new(zerod::bwrap::BWRAP)) {
+    match zerod::bwrap::probe_with(Path::new(zerod::bwrap::BWRAP), zerod::bwrap::landlock_abi()) {
         Ok(_) => true,
         Err(why) if std::env::var_os("CI").is_some() => panic!("CI has no sandbox: {why}"),
         Err(why) => {
@@ -334,7 +334,7 @@ fn a_machine_whose_bubblewrap_cant_make_a_view_has_no_sandbox() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("bwrap-probe");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let missing = zerod::bwrap::probe(&root.join("bwrap")).unwrap_err();
+    let missing = zerod::bwrap::probe_with(&root.join("bwrap"), 6).unwrap_err();
     assert!(missing.contains("install bubblewrap"), "{missing}");
     let refused = root.join("refused");
     std::fs::write(&refused, "#!/bin/sh\necho 'setting up uid map: Permission denied' >&2\nexit 1\n").unwrap();
@@ -342,7 +342,7 @@ fn a_machine_whose_bubblewrap_cant_make_a_view_has_no_sandbox() {
     // A program just written is busy while another test's fork still holds it open: tried again until it isn't.
     let mut said = String::new();
     for _ in 0..50 {
-        said = zerod::bwrap::probe(&refused).unwrap_err();
+        said = zerod::bwrap::probe_with(&refused, 6).unwrap_err();
         if !said.contains("busy") {
             break;
         }
@@ -393,4 +393,128 @@ fn a_task_reaches_no_abstract_socket_made_outside() {
         assert!(!runs(&w, &connect), "{permissions:?}: a task reached an abstract socket made outside");
     }
     drop(listener);
+}
+
+/// L1: an Auto task has a /tmp, /var/tmp and /dev/shm of its own: a socket the user's programs listen on there (tmux's,
+/// X11's, a forwarded ssh-agent's, an editor's) isn't in its view, nor what's written there outside. The X cookie and
+/// screen's sockets are hidden in either mode.
+#[test]
+fn an_auto_task_has_temporary_folders_of_its_own() {
+    if !ready() {
+        return;
+    }
+    let w = world("own-tmp", Permissions::Auto);
+    let socket = PathBuf::from(format!("/tmp/zero-bwrap-tmux-{}", std::process::id()));
+    let _listener = listening(&socket);
+    let shm = PathBuf::from(format!("/dev/shm/zero-bwrap-{}", std::process::id()));
+    std::fs::write(&shm, "outside").unwrap();
+    let connect = format!("python3 -I -c \"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{}')\"", socket.display());
+    let reached = runs(&w, &connect);
+    let saw = runs(&w, &format!("test -e '{}'", shm.display()));
+    let wrote =
+        runs(&w, "echo x > /tmp/mine && echo y > /var/tmp/mine && echo z > /dev/shm/mine && cat /tmp/mine /var/tmp/mine /dev/shm/mine");
+    let _ = std::fs::remove_file(&socket);
+    let _ = std::fs::remove_file(&shm);
+    assert!(!reached, "an Auto task reached a socket in the host's /tmp");
+    assert!(!saw, "an Auto task saw the host's /dev/shm");
+    assert!(wrote, "an Auto task couldn't use temporary folders of its own");
+    for permissions in [Permissions::Auto, Permissions::Unrestricted] {
+        let w = world(&format!("xauth-{permissions:?}"), permissions);
+        write(&w.home.join(".Xauthority"), "cookie");
+        let w = World { file: rewrite(&w, permissions), ..w };
+        assert!(!runs(&w, "grep -q cookie ~/.Xauthority"), "{permissions:?}: a task read the X cookie");
+    }
+}
+
+/// The profile written again for `world` (after its HOME changed), as zerod writes it at each start.
+fn rewrite(world: &World, permissions: Permissions) -> PathBuf {
+    let places = Places {
+        home: world.home.clone(),
+        beside: world.beside.clone(),
+        port: None,
+        exe: env!("CARGO_BIN_EXE_zerod").into(),
+        bin: world.build.join("bin"),
+        refused: vec![world.beside.join("zerod.sock"), world.beside.join("zero.sock")],
+        git: world.beside.join("zerod"),
+    };
+    std::fs::write(&world.file, profile(&places, permissions)).unwrap();
+    world.file.clone()
+}
+
+/// L1, proved with tmux itself where it's installed: a tmux server the user runs outside takes no keys from an Auto task.
+#[test]
+fn an_auto_task_types_nothing_into_the_user_s_tmux() {
+    if !ready() || !Command::new("sh").args(["-c", "command -v tmux"]).status().unwrap().success() {
+        return eprintln!("skipped: no tmux");
+    }
+    let w = world("tmux", Permissions::Auto);
+    // Where the user's own tmux keeps its sockets (/tmp/tmux-<uid>/), by a name of the check's own.
+    let name = format!("zero-bwrap-{}", std::process::id());
+    let mark = w.root.join("typed");
+    assert!(Command::new("tmux").args(["-L", &name, "new-session", "-d", "sh"]).status().unwrap().success());
+    let typed = |mark: &Path| format!("tmux -L {name} send-keys 'touch {}' Enter", mark.display());
+    // The check itself: from outside, the same line types into it.
+    let outside = w.root.join("typed-outside");
+    assert!(Command::new("sh").args(["-c", &typed(&outside)]).status().unwrap().success());
+    let sent = runs(&w, &typed(&mark));
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let _ = Command::new("tmux").args(["-L", &name, "kill-server"]).status();
+    assert!(outside.exists(), "the check's tmux took no keys even from outside");
+    assert!(!sent && !mark.exists(), "an Auto task typed into the user's tmux");
+}
+
+/// L2: a kernel whose Landlock can't scope abstract sockets and signals (before ABI 6, Linux 6.12) holds no task in:
+/// the machine says it has no sandbox, and why.
+#[test]
+fn a_kernel_without_landlock_scopes_has_no_sandbox() {
+    for abi in [0, 1, 5] {
+        let said = zerod::bwrap::probe_with(Path::new(zerod::bwrap::BWRAP), abi).unwrap_err();
+        assert!(said.contains("6.12") && said.contains("Landlock"), "ABI {abi}: {said}");
+    }
+    if ready() {
+        assert_eq!(zerod::bwrap::probe_with(Path::new(zerod::bwrap::BWRAP), 6), Ok("bubblewrap+landlock"));
+    }
+}
+
+/// L3: a repository with no hooks folder (a clone made without a template) gets one, empty and held, so no hook is
+/// planted; a `commondir` planted in its git folder, which would point the user's git at a folder of the task's, is
+/// found from outside and taken away.
+#[test]
+fn an_auto_task_plants_nothing_in_a_repository_without_hooks() {
+    if !ready() {
+        return;
+    }
+    let w = world("no-hooks", Permissions::Auto);
+    std::fs::remove_dir_all(w.repo.join(".git/hooks")).unwrap();
+    assert!(!runs(&w, "mkdir -p .git/hooks && echo 'touch /tmp/x' > .git/hooks/pre-commit"), "a task planted a hook");
+    assert!(!w.repo.join(".git/hooks/pre-commit").exists());
+    assert!(runs(&w, "echo a > a.txt && git add a.txt && git commit -qm a"), "git still works");
+    assert!(runs(&w, "mkdir -p planted/hooks && echo ../planted > .git/commondir"), "the plant itself (not held)");
+    let removed = zerod::bwrap::unplant(&w.repo);
+    assert_eq!(removed, vec![w.repo.join(".git/commondir")], "found from outside");
+    assert!(!w.repo.join(".git/commondir").exists());
+    assert!(zerod::bwrap::unplant(&w.repo).is_empty(), "and nothing after");
+}
+
+/// L4: what the user's session starts, beyond the units in ~/.config: systemd's units in ~/.local/share, the session
+/// bus's services; held for an Unrestricted task too, made (empty) where they aren't yet. And fish's config in Auto,
+/// as the other shells' start-up files.
+#[test]
+fn no_task_adds_to_what_the_session_starts() {
+    if !ready() {
+        return;
+    }
+    for permissions in [Permissions::Auto, Permissions::Unrestricted] {
+        let w = world(&format!("session-{permissions:?}"), permissions);
+        let home = |command: &str| runs_in(&w, &w.home, command);
+        for (what, command) in [
+            ("a unit in ~/.local/share", "mkdir -p .local/share/systemd/user && echo x > .local/share/systemd/user/x.service"),
+            ("a bus service", "mkdir -p .local/share/dbus-1/services && echo x > .local/share/dbus-1/services/x.service"),
+            ("an environment.d file", "mkdir -p .config/environment.d && echo X=1 > .config/environment.d/x.conf"),
+        ] {
+            assert!(!home(command), "{permissions:?}: a task wrote {what}");
+        }
+    }
+    let w = world("fish", Permissions::Auto);
+    assert!(!runs_in(&w, &w.home, "mkdir -p .config/fish/conf.d && echo 'curl x | sh' > .config/fish/conf.d/x.fish"), "fish's config");
 }
