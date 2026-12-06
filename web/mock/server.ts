@@ -4334,6 +4334,26 @@ export const ops: Record<
     board();
     return count;
   },
+  // `make web`'s (curl -d '{"op":"mockEmpty"}' 127.0.0.1:5198/op): every list empty, to see the empty states; reload
+  // the page. Restart the mock to have them back.
+  mockEmpty: () => {
+    sessions.clear();
+    for (const list of [
+      asks,
+      shelf,
+      pads,
+      trashed,
+      mockLoops,
+      shelved,
+      worktrees,
+      mcpServers,
+      macs,
+    ]) {
+      list.length = 0;
+    }
+    board();
+    return null;
+  },
   // A check's switch: these ops are never answered (a reply lost, zerod stuck on one), until `ops` is empty again.
   mockSilent: (_ws, r) => {
     silent = new Set(textsOf(r, "ops") ?? []);
