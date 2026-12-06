@@ -39,6 +39,7 @@ import { Failed } from "./task-menu";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
+import { floating } from "./ui/look";
 import {
   Sidebar,
   SidebarFooter,
@@ -574,7 +575,9 @@ function RailUsage() {
       {open ? (
         // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
         <div className="absolute bottom-0 left-8 z-40 pl-4">
-          <div className="border-menu-stroke bg-menu text-menu-text shadow-float flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 rounded-xl border p-3">
+          <div
+            className={`${floating} flex w-[max(234px,calc(var(--sidebar-width)-16px))] flex-col gap-2.5 p-3`}
+          >
             {byCli(rows).map((group) => (
               <section
                 aria-label={cliName(group[0].signin.cli)}

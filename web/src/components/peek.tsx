@@ -5,6 +5,7 @@ import { stamp } from "../lib/words";
 import type { BoardState, Waiting } from "../lib/zero";
 import { StatePill } from "./state-icon";
 import { Icon, type IconName } from "./ui/icon";
+import { floating } from "./ui/look";
 
 // What a sidebar row's card shows: the task's name and state, where it is, what it handed the user, its open asks.
 export interface Seen {
@@ -40,7 +41,7 @@ export default function Peek({
   return (
     <div
       aria-hidden
-      className="border-menu-stroke bg-menu text-menu-text shadow-float fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 rounded-xl border px-3.5 py-3 max-md:hidden"
+      className={`${floating} fixed left-[calc(var(--sidebar-width)+56px)] z-30 flex w-[300px] cursor-default flex-col gap-2 px-3.5 py-3 max-md:hidden`}
       data-peek
       onClick={onOpen}
       onPointerEnter={onEnter}

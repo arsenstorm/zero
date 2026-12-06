@@ -1,6 +1,7 @@
 import { type MouseEvent, useCallback, useEffect, useRef } from "react";
 import type { Suggestion } from "../lib/suggest";
 import { Icon } from "./ui/icon";
+import { floating } from "./ui/look";
 
 // A row's press never takes the focus from the box.
 function keepFocus(e: MouseEvent) {
@@ -36,7 +37,7 @@ export function Suggestions({
     <div
       aria-busy={loading || undefined}
       aria-label={loading ? "Loading loops" : "Suggestions"}
-      className="border-menu-stroke bg-menu text-menu-text shadow-float absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain rounded-[14px] border p-1.5"
+      className={`${floating} absolute inset-x-0 bottom-full z-50 mb-1.5 flex max-h-[min(281px,40dvh)] flex-col gap-px overflow-y-auto overscroll-contain p-1.5`}
       data-popup-open
       id={id}
       onMouseDown={keepFocus}

@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { accountServed, session } from "../lib/account";
 import { useZero } from "../lib/zero";
-import { ghost, primary } from "./ui/look";
+import { floating, ghost, primary } from "./ui/look";
 
 // Apart from ZeroAccount so New task, on the first screen, doesn't bring the account pages and Settings with it.
 export const accountPage = {
@@ -47,7 +47,7 @@ export function AccountCard() {
     return null;
   }
   return (
-    <div className="border-menu-stroke bg-menu text-menu-text shadow-float flex items-center gap-3 rounded-[14px] border py-2.5 pr-2.5 pl-4">
+    <div className={`${floating} flex items-center gap-3 py-2.5 pr-2.5 pl-4`}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-menu-hot text-[15px] font-medium md:text-[13px]">
           A Zero account
