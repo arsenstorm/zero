@@ -128,20 +128,28 @@ export function AskCard({
     >
       <section
         aria-label="Ask"
-        // Its tucked foot is masked: behind the composer it's hidden anyway, and beside the composer's round corners
-        // it would show as another card's edge.
-        className="border-stroke bg-sidebar pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] translate-y-[min(var(--below,0px),calc(100%-66px))] flex-col overflow-hidden rounded-2xl border [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] pb-7 hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none"
+        // The composer's tray grown upward (as the queue's strip), the ask on a card of the box's fill inside it,
+        // concentric (26 + 4). Its tucked foot is masked: behind the composer it's hidden anyway.
+        className="bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] translate-y-[min(var(--below,0px),calc(100%-66px))] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1 pt-1 pb-7 hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none"
       >
-        {"ask" in card ? (
-          <One ask={card.ask} docked key={card.id} pager={pager} said={said} />
-        ) : (
-          <Allow
-            approval={card.approval}
-            key={card.id}
-            pager={pager}
-            session={session}
-          />
-        )}
+        <div className="bg-composer flex min-h-0 flex-col overflow-hidden rounded-[26px]">
+          {"ask" in card ? (
+            <One
+              ask={card.ask}
+              docked
+              key={card.id}
+              pager={pager}
+              said={said}
+            />
+          ) : (
+            <Allow
+              approval={card.approval}
+              key={card.id}
+              pager={pager}
+              session={session}
+            />
+          )}
+        </div>
       </section>
     </div>
   );
