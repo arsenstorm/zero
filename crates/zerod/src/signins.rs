@@ -592,16 +592,21 @@ impl SignIns {
     }
 
     /// A Claude login's own part of its folder's item (`claudeAiOauth`: tokens, expiry, scopes, plan), as Claude Code
-    /// keeps it: in the Keychain on a Mac, in the folder's `.credentials.json` elsewhere.
+    /// keeps it: the folder's `.credentials.json` (off the Mac, a copy in a build without the Keychain, or a Mac whose
+    /// Keychain refused it), else its Keychain item. A build without the Keychain reads none there: a login Claude Code
+    /// keeps in the Keychain isn't given from it.
     pub fn claude_login(&self, id: &str) -> Option<serde_json::Value> {
         own_id(id).ok()?;
         let folder = self.home.join("claude-homes").join(id);
-        let item: serde_json::Value = if cfg!(target_os = "macos") {
+        let file =
+            std::fs::read(folder.join(".credentials.json")).ok().and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok());
+        let item = file.or_else(|| {
             let read = self.secrets.lock().unwrap().clone();
-            serde_json::from_str(&read(&claude_keychain(Some(&folder)), &claude_user())?).ok()?
-        } else {
-            serde_json::from_slice(&std::fs::read(folder.join(".credentials.json")).ok()?).ok()?
-        };
+            cfg!(target_os = "macos")
+                .then(|| read(&claude_keychain(Some(&folder)), &claude_user()))
+                .flatten()
+                .and_then(|t| serde_json::from_str(&t).ok())
+        })?;
         Some(item["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
     }
 
@@ -609,7 +614,9 @@ impl SignIns {
     pub fn set_claude_login(&self, id: &str, login: &serde_json::Value) -> Result<(), String> {
         own_id(id)?;
         let folder = self.folder(Provider::Claude, id)?;
-        if cfg!(target_os = "macos") {
+        // Claude Code on a Mac reads the file when its folder has no Keychain item (tried 2026-12-06): where a build
+        // without the Keychain keeps a copy.
+        if cfg!(target_os = "macos") && !self.values_in_file {
             let (service, user) = (claude_keychain(Some(&folder)), claude_user());
             let read = self.secrets.lock().unwrap().clone();
             let mut item = read(&service, &user).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
@@ -1323,7 +1330,7 @@ fn values_in(file: PathBuf) -> (Secrets, Store) {
     let reading = file.clone();
     let read: Secrets = Arc::new(move |service, account| {
         let _held = reading.1.lock().unwrap();
-        (service == KEYCHAIN).then(|| all(&reading.0)[account].as_str().map(String::from)).flatten()
+        (service == KEYCHAIN).then(|| all(&reading.0).get(account).and_then(|v| v.as_str()).map(String::from)).flatten()
     });
     let write: Store = Arc::new(move |service, account, value| {
         if service != KEYCHAIN {
