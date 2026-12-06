@@ -330,6 +330,7 @@ async fn the_standalone_pairs_browsers_only() {
 #[tokio::test]
 async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
     use tokio::io::AsyncBufReadExt;
+    const SLOW: Duration = Duration::from_secs(120);
     let (home, relay) = (temp_dir("remote-run"), relay().await);
     // Its stderr read only when it's refused: a pipe no one reads fills and stops it.
     let start = |relay: Option<&str>, stderr: std::process::Stdio| {
@@ -352,7 +353,9 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
         });
         async move {
             let mut lines = vec![];
-            while let Ok(Some(line)) = tokio::time::timeout(Duration::from_secs(10), said.recv()).await {
+            // Waited on for what it prints, however long it takes to start: on a machine that gives tests little (a
+            // build at low priority) the built zerod takes many seconds, and a fixed few failed the test every time.
+            while let Ok(Some(line)) = tokio::time::timeout(SLOW, said.recv()).await {
                 if let Some(link) = line.split_whitespace().find(|word| word.starts_with("zero://pair?")) {
                     return Ok(Invite::parse(link).unwrap());
                 }
@@ -370,7 +373,7 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
     let invite = link(&mut child).await.expect("a pair link printed");
     let key = Key::random();
     let mut browser = None;
-    for _ in 0..600 {
+    for _ in 0..2400 {
         browser = phone(&relay, &invite.mac, invite.key, &key, hello(Some(&invite.code))).await;
         if browser.is_some() {
             break;
@@ -378,6 +381,9 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
         tokio::time::sleep(Duration::from_millis(50)).await
     }
     let mut browser = browser.expect("the standalone is on the relay");
+    // Its answers are waited for, not timed: a link that says nothing for five seconds reads as closed (Phone::quiet),
+    // and starting a task takes longer than that at low priority.
+    browser.quiet = SLOW;
     assert!(browser.call(json!({"op": "subscribe", "lazy": true})).await.is_ok());
     assert!(browser.call(json!({"op": "inbox"})).await.is_ok());
     let started = browser.call(json!({"op": "start", "provider": "claude", "prompt": "hello", "workspace": "zero"})).await.unwrap();
@@ -404,7 +410,7 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
     let said = link(&mut child).await.expect_err("no pair link without --relay");
     assert!(said.iter().any(|l| l.contains("http://zero.localhost:")), "{said:?}");
     // Once it serves its socket (the tunnel would have started by then), and a moment more.
-    for _ in 0..400 {
+    for _ in 0..4800 {
         if tokio::net::UnixStream::connect(home.join("zerod.sock")).await.is_ok() {
             break;
         }
@@ -412,7 +418,7 @@ async fn the_standalone_serve_opens_its_relay_only_with_the_flag() {
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
     let (_send, mut frames) = relay_conn(&relay, &invite.mac).await.unwrap();
-    let nothing = tokio::time::timeout(Duration::from_secs(3), frames.recv()).await;
+    let nothing = tokio::time::timeout(SLOW, frames.recv()).await;
     assert!(matches!(nothing, Ok(None)), "the relay has no standalone for that id: {nothing:?}");
     child.kill().await.unwrap();
 
