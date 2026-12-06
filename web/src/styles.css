@@ -23,6 +23,14 @@
   }
 }
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* The iPhone app on a phone's width (lib/app-shell.ts sets data-app): iOS's own look, its navigation stack. */
+@custom-variant app {
+  @media (width < 48rem) {
+    &:where([data-app] *) {
+      @slot;
+    }
+  }
+}
 @custom-variant beside (@media (pointer: fine) and (width >= 35rem));
 
 /* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
@@ -40,6 +48,9 @@
   /* The composer's tray: a recess the box sits in, darker than the box in both themes. */
   --tray: var(--well);
   --hover: oklch(0 0 0 / 0.045);
+  /* The iPhone app's root list, as iOS's grouped lists: a grey ground, its groups' cells white. */
+  --grouped: var(--bubble);
+  --cell: var(--page);
   /* A finger on a control in the iPhone app, laid over its own fill. */
   --press: oklch(0 0 0 / 0.09);
   /* A sidebar row under the pointer (the Mac's Theme.hover, 241 on the sidebar's 249): --hover there comes out at 238,
@@ -105,6 +116,8 @@
   --tray: rgb(36 36 36);
   --hover: oklch(1 0 0 / 0.05);
   --press: oklch(1 0 0 / 0.11);
+  --grouped: var(--page);
+  --cell: var(--sidebar);
   --row-hover: oklch(1 0 0 / 0.05);
   --sunk: oklch(0 0 0 / 0.35);
   --key: oklch(1 0 0 / 0.1);
@@ -148,6 +161,8 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --color-shell: var(--shell);
   --color-sidebar: var(--sidebar);
+  --color-grouped: var(--grouped);
+  --color-cell: var(--cell);
   --color-stroke: var(--stroke);
   --color-composer: var(--composer);
   --color-send-idle: var(--send-idle);
@@ -693,7 +708,7 @@ html[data-app]
 /* The app's navigation stack on a phone (lib/stack.ts): the root list always laid out, the page open over it (the card
    is its frame), so the list keeps its place and the app's back swipe can show it at once (data-peek). */
 @media (width < 48rem) {
-  html[data-app] nav:has(+ #page) {
+  html[data-app] .stack-root {
     display: flex;
   }
   html[data-app] #page {

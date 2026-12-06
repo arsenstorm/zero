@@ -324,10 +324,11 @@ export function Sidebar() {
 
   return (
     <SideColumn
-      className="bg-sidebar md:border-stroke w-full shrink-0 overflow-hidden pt-[env(safe-area-inset-top)] max-md:relative max-md:group-not-has-[[data-home]]/app:hidden md:border-r"
+      className="stack-root bg-sidebar app:bg-grouped md:border-stroke app:overflow-y-auto app:pt-0 w-full shrink-0 overflow-hidden pt-[env(safe-area-inset-top)] max-md:relative max-md:group-not-has-[[data-home]]/app:hidden md:border-r"
       label="Tasks"
     >
-      <SidebarHeader>
+      {/* In the app, the list's title bar stays as the list scrolls under it, through its blur. */}
+      <SidebarHeader className="app:bg-grouped/85 app:sticky app:top-0 app:z-10 app:h-[calc(64px+env(safe-area-inset-top))] app:pt-[env(safe-area-inset-top)] app:backdrop-blur-xl">
         {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
         <Skeleton
           className="min-w-0 max-md:hidden"
@@ -352,7 +353,7 @@ export function Sidebar() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={`Workspace: ${shown}`}
-                className="hover:bg-hover data-popup-open:bg-hover -ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150"
+                className="hover:bg-hover data-popup-open:bg-hover app:text-[30px] app:font-bold app:tracking-tight -ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150"
               >
                 {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
                 <span className="relative shrink-0">
@@ -397,8 +398,9 @@ export function Sidebar() {
         </Skeleton>
         <LinkLine />
       </SidebarHeader>
-      <SidebarGroup>
-        <SidebarMenu>
+      <SidebarGroup className="app:px-4">
+        {/* In the app, an iOS inset group. */}
+        <SidebarMenu className="app:bg-cell app:gap-0 app:overflow-hidden app:rounded-[10px]">
           {/* On a phone New task is the pill at the list's foot. */}
           <SidebarMenuItem className="max-md:hidden">
             <SidebarMenuButton
@@ -413,70 +415,77 @@ export function Sidebar() {
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className={placeItem}>
             <SidebarMenuButton
-              className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              className={placeLook}
               render={<Link to="/board" />}
               tooltip="All tasks"
             >
-              <Icon
-                className="size-[15px] max-md:size-6 md:mx-[1.5px]"
-                name="list-checkbox"
-              />
+              <Icon className={placeIcon} name="list-checkbox" />
               All tasks
+              {placeChevron}
             </SidebarMenuButton>
           </SidebarMenuItem>
           {/* On a phone, which has no rail: the Inbox among the places. */}
-          <SidebarMenuItem className="max-md:order-first md:hidden">
+          <SidebarMenuItem
+            className={`max-md:order-first md:hidden ${placeItem}`}
+          >
             <SidebarMenuButton
-              className="max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              className={placeLook}
               render={<Link to="/inbox" />}
             >
-              <Icon
-                className="size-[15px] max-md:size-6 md:mx-[1.5px]"
-                name="inbox"
-              />
+              <Icon className={placeIcon} name="inbox" />
               Inbox
+              {placeChevron}
             </SidebarMenuButton>
-            {asks > 0 && <SidebarMenuBadge>{asks}</SidebarMenuBadge>}
+            {asks > 0 && (
+              <SidebarMenuBadge className="app:right-10 app:text-[17px]">
+                {asks}
+              </SidebarMenuBadge>
+            )}
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className={placeItem}>
             <SidebarMenuButton
-              className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              className={placeLook}
               render={<Link to="/later" />}
               tooltip="Later"
             >
-              <Icon
-                className="size-[15px] max-md:size-6 md:mx-[1.5px]"
-                name="bookmark"
-              />
+              <Icon className={placeIcon} name="bookmark" />
               Later
+              {placeChevron}
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className={placeItem}>
             <SidebarMenuButton
-              className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              className={placeLook}
               render={<Link to="/pads" />}
               tooltip="Scratchpads"
             >
-              <Icon
-                className="size-[15px] max-md:size-6 md:mx-[1.5px]"
-                name="note-3"
-              />
+              <Icon className={placeIcon} name="note-3" />
               Scratchpads
+              {placeChevron}
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
+          <SidebarMenuItem className={placeItem}>
             <SidebarMenuButton
-              className="data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold"
+              className={placeLook}
               render={<Link to="/loops" />}
               tooltip="Loops"
             >
-              <Icon
-                className="size-[15px] max-md:size-6 md:mx-[1.5px]"
-                name="repeat"
-              />
+              <Icon className={placeIcon} name="repeat" />
               Loops
+              {placeChevron}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          {/* In the app, Settings among the places (no foot button for it there). */}
+          <SidebarMenuItem className={`app:block hidden ${placeItem}`}>
+            <SidebarMenuButton
+              className={placeLook}
+              render={<Link to="/settings" />}
+            >
+              <Icon className={placeIcon} name="gear" />
+              Settings
+              {placeChevron}
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -484,7 +493,7 @@ export function Sidebar() {
       <MemoryNotice />
       {/* The heading scrolls away with its rows, as the Mac's; the list is soft at both ends (styles.css). */}
       <div
-        className="fades fades-always flex min-h-0 flex-1 flex-col overflow-y-auto"
+        className="fades fades-always app:flex-none app:overflow-visible app:[mask-image:none] flex min-h-0 flex-1 flex-col overflow-y-auto"
         ref={fades}
       >
         <SidebarGroup className="icons:my-1 mt-3.5 mb-0.5 shrink-0">
@@ -620,7 +629,7 @@ export function Sidebar() {
           </Link>
           <Link
             aria-label="Settings"
-            className="flex size-11 items-center justify-center rounded-full"
+            className="app:hidden flex size-11 items-center justify-center rounded-full"
             to="/settings"
           >
             <Icon className="size-5" name="gear" />
@@ -641,6 +650,20 @@ export function Sidebar() {
     </SideColumn>
   );
 }
+
+// The root list's places in the iPhone app: iOS rows in an inset group, the line between them starting past the icon,
+// a chevron where a row opens a page.
+const placeLook =
+  "data-[status=active]:bg-selected max-md:h-[52px] max-md:gap-3.5 max-md:text-xl max-md:font-semibold app:h-11 app:gap-3 app:rounded-none app:px-3.5 app:text-[17px] app:font-normal";
+const placeIcon = "size-[15px] max-md:size-6 md:mx-[1.5px] app:size-[22px]";
+const placeItem =
+  "app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-[50px] app:after:h-px app:after:bg-stroke app:last:after:hidden";
+const placeChevron = (
+  <Icon
+    className="text-faint app:block ml-auto hidden size-4 shrink-0"
+    name="chevron-right"
+  />
+);
 
 // The leads' list with its glide: a component of its own, so the glide measures the list as it mounts (Skullet swaps
 // its sample rows for the real ones without the sidebar drawing again), and each copy Skullet draws has its own ref.
@@ -1027,7 +1050,7 @@ const Lead = memo(function LeadRow({
   const hidden = hide ? "icons:block hidden" : undefined;
   return (
     <SidebarMenuItem
-      className={elsewhere ? "hidden" : hidden}
+      className={`${elsewhere ? "hidden" : (hidden ?? "")} app:after:bg-stroke app:after:absolute app:after:right-0 app:after:bottom-0 app:after:left-2.5 app:after:h-px`}
       data-lead={lead.session}
     >
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
@@ -1058,6 +1081,7 @@ const Lead = memo(function LeadRow({
               />
             )}
             <StateIcon state={shownState(lead)} why={plain(why(lead))} />
+            {placeChevron}
           </SidebarMenuButton>
           {workers.length > 0 && (
             // In its room before the state, outside the row's link so its click is its own.
@@ -1068,7 +1092,7 @@ const Lead = memo(function LeadRow({
                   ? `Hide ${lead.task}'s workers`
                   : `Show ${lead.task}'s workers`
               }
-              className="right-[42px] md:right-[29px]"
+              className="app:right-[70px] right-[42px] md:right-[29px]"
               onClick={toggleWorkers}
               title={shown ? "Hide its workers" : "Show its workers"}
             >
@@ -1110,6 +1134,7 @@ const Lead = memo(function LeadRow({
                       state={workerState(lead, member, worker)}
                       why={member && plain(why(lead, member))}
                     />
+                    {placeChevron}
                   </SidebarMenuButton>
                 </TaskRowMenu>
               </SidebarMenuItem>
