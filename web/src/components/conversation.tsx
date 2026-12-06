@@ -886,7 +886,7 @@ export function Conversation({
       >
         {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
         <div
-          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[118px] xl:pt-[54px]" : "pt-5 md:pt-[54px]"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
+          className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[118px] xl:pt-[54px] xl:group-data-crowded/page:pt-[118px]" : "pt-5 md:pt-[54px]"} [&>[data-given]+[data-given]]:-mt-4 [&>[data-rewind=conversation]~*]:opacity-30 [&>[data-work]+[data-answer]]:-mt-3.5`}
           ref={page}
           style={endRoom ? { paddingBottom: 40 + endRoom } : undefined}
         >

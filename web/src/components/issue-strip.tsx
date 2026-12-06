@@ -6,6 +6,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -76,8 +77,8 @@ export function IssueStrip({
   ];
 
   return (
-    // Level with the task's title in the top bar where the page is wide enough that the two never meet; under it below.
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:top-[42px] md:px-[22px] xl:top-0 xl:pt-[5px]">
+    // Level with the task's title in the top bar on a wide page, unless the title reaches it (useCrowded); under it else.
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:top-[42px] md:px-[22px] xl:top-0 xl:pt-[5px] xl:group-data-crowded/page:top-[42px] xl:group-data-crowded/page:pt-2">
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape from any row inside closes the panel, as it bubbles here (allowed by the user, 2026-12-04) */}
       <section
         aria-label="Issues"
@@ -670,4 +671,46 @@ export function useMinute() {
     return () => clearInterval(timer);
   }, []);
   return now;
+}
+
+// Wide pages put the strip level with the title (xl). A title long enough to reach it marks the page `data-crowded`,
+// and the strip goes back under the bar (the conversation's top room with it), so the two never overlap.
+export function useCrowded(
+  page: RefObject<HTMLElement | null>,
+  shown: boolean
+) {
+  useLayoutEffect(() => {
+    const el = page.current;
+    const bar = el?.querySelector("[data-top-bar]");
+    if (!(el && bar && shown)) {
+      el?.removeAttribute("data-crowded");
+      return;
+    }
+    const sized = new ResizeObserver(() => measure());
+    // The name's box: drawn as a skeleton first, so found again whenever the bar's contents change.
+    const measure = () => {
+      const name = bar.firstElementChild;
+      if (!name) {
+        return;
+      }
+      sized.observe(name);
+      const box = el.getBoundingClientRect();
+      // Where the strip's left edge is when level: its 22 px inset, then centred at up to 796 px.
+      const left = 22 + Math.max(0, (box.width - 44 - 796) / 2);
+      const end = name.getBoundingClientRect().right - box.left;
+      el.toggleAttribute("data-crowded", end + 12 > left);
+    };
+    const changed = new MutationObserver(measure);
+    measure();
+    sized.observe(el);
+    changed.observe(bar, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    return () => {
+      sized.disconnect();
+      changed.disconnect();
+    };
+  }, [page, shown]);
 }

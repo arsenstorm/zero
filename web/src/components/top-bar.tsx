@@ -42,6 +42,7 @@ export function TopBar({
   return (
     <header
       className={`flex h-[42px] shrink-0 items-center gap-3 px-5 pt-2 pb-1 max-md:hidden ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto" : ""}`}
+      data-top-bar
     >
       <Skeleton
         className="min-w-0"

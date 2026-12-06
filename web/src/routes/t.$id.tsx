@@ -19,7 +19,7 @@ import { Composer } from "../components/composer";
 import { Conversation, type Rewinds } from "../components/conversation";
 import { EmptyState } from "../components/empty-state";
 import { InTerminal } from "../components/in-terminal";
-import { IssueStrip } from "../components/issue-strip";
+import { IssueStrip, useCrowded } from "../components/issue-strip";
 import { Quoting } from "../components/message-menu";
 import { ModelSelector } from "../components/model-selector";
 import { Notice } from "../components/notice";
@@ -496,9 +496,14 @@ function TaskPage() {
   // A strip of queued messages, held ones or Resume over the box: the ask card narrows above it.
   const stripped = queued.length > 0 || held || paused;
   const following = (row ?? member)?.next;
+  const page = useRef<HTMLDivElement>(null);
+  useCrowded(page, !!conversation?.issues?.length);
   return (
     <div className="flex h-full">
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div
+        className="group/page relative flex min-w-0 flex-1 flex-col"
+        ref={page}
+      >
         <TaskBars
           id={id}
           lead={lead}
