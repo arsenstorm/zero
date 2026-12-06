@@ -673,7 +673,7 @@ export function Composer({
 
   return (
     // The tray: the well behind the box, its band of context on top, its corners concentric with the box's (26 + 4).
-    <div className="bg-tray relative rounded-[30px] px-1 pb-1 group-data-[docked]/foot:rounded-t-none">
+    <div className="bg-tray relative rounded-[30px] px-1 pb-1">
       <div className="flex h-9 items-center gap-0.5 px-2 md:h-8">{band}</div>
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: files dropped anywhere on the card attach; a drop target is no control (allowed by the user, 2026-12-04) */}
       <form

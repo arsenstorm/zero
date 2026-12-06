@@ -126,31 +126,37 @@ export function AskCard({
       }
       ref={docked}
     >
-      <section
-        aria-label="Ask"
-        // The composer's tray grown upward (as the queue's strip), the ask on a card of the box's fill set into it:
-        // indented 8 px (22 + 8, concentric), flat with a hairline, so the box under it stays the raised one to type in. Its tucked foot is masked: behind the composer it's hidden anyway.
-        className="bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] translate-y-[min(var(--below,0px),calc(100%-66px))] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-2 pt-2 pb-7 hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none"
-      >
-        <div className="border-stroke bg-composer flex min-h-0 flex-col overflow-hidden rounded-[22px] border">
-          {"ask" in card ? (
-            <One
-              ask={card.ask}
-              docked
-              key={card.id}
-              pager={pager}
-              said={said}
-            />
-          ) : (
-            <Allow
-              approval={card.approval}
-              key={card.id}
-              pager={pager}
-              session={session}
-            />
-          )}
-        </div>
-      </section>
+      {/* A tab on the composer's tray, as a folder's: in from its sides by the tray's corner (30) and an inverse curve
+          (16; 8 on a phone, where the tab needs the width), so the corner runs on up to the tab's side in one motion. The curves stay on the tray's top edge (28 px
+          over this box's foot) as the card sinks. */}
+      <div className="relative mx-[38px] before:absolute before:bottom-7 before:-left-2 before:size-2 before:bg-[radial-gradient(circle_at_0_0,transparent_8px,var(--color-tray)_8.5px)] before:content-[''] after:absolute after:-right-2 after:bottom-7 after:size-2 after:bg-[radial-gradient(circle_at_100%_0,transparent_8px,var(--color-tray)_8.5px)] after:content-[''] md:mx-[46px] md:before:-left-4 md:before:size-4 md:before:bg-[radial-gradient(circle_at_0_0,transparent_16px,var(--color-tray)_16.5px)] md:after:-right-4 md:after:size-4 md:after:bg-[radial-gradient(circle_at_100%_0,transparent_16px,var(--color-tray)_16.5px)]">
+        <section
+          aria-label="Ask"
+          // The tab: the tray's fill, the ask on a card of the box's fill inside (24 + 6, concentric), flat with a
+          // hairline, so the box under it stays the raised one to type in. Its tucked foot is masked: behind the
+          // composer it's hidden anyway.
+          className="bg-tray pointer-events-auto flex max-h-[calc(max(146px,45dvh-14px)+28px)] translate-y-[min(var(--below,0px),calc(100%-66px))] flex-col overflow-hidden rounded-t-[30px] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent_calc(100%-28px))] px-1.5 pt-1.5 pb-7 hover:translate-y-0 hover:transition-transform hover:duration-200 has-[textarea:focus,input:focus]:translate-y-0 motion-reduce:transition-none"
+        >
+          <div className="border-stroke bg-composer flex min-h-0 flex-col overflow-hidden rounded-[24px] border">
+            {"ask" in card ? (
+              <One
+                ask={card.ask}
+                docked
+                key={card.id}
+                pager={pager}
+                said={said}
+              />
+            ) : (
+              <Allow
+                approval={card.approval}
+                key={card.id}
+                pager={pager}
+                session={session}
+              />
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }
