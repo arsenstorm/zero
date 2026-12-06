@@ -442,6 +442,9 @@ interface State {
   rows: BoardRow[];
   // hello's `events`: what this zerod sends that an older one didn't (server.rs EVENTS); unset from one before them.
   said?: string[];
+  // How zerod holds a task below Full access (hello, 7ba732ca): "none" on a machine with no sandbox, where only Full
+  // access starts; "seatbelt" or "off" otherwise. An older zerod leaves it out.
+  sandbox?: string;
   sending: Sending[];
   // Settings' pages, once asked for: zerod's settings, its MCP servers (again on each `mcp` event), its connections.
   settings?: ZeroSettings;
@@ -1763,6 +1766,7 @@ class Zero {
         relay?: boolean;
         bridge?: boolean;
         events?: string[];
+        sandbox?: string;
       } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
@@ -1777,6 +1781,7 @@ class Zero {
       said: hello?.events,
       relayed: this.relay || hello?.bridge === false || checksRelayed(),
       onRelay: hello?.relay,
+      sandbox: hello?.sandbox,
       rows,
       tasks: (tasks as Summary[] | undefined) ?? [],
       ...this.spaces(workspaces),

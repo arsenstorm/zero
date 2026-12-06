@@ -1,5 +1,5 @@
 import { type Permissions, providerName } from "../lib/models";
-import type { Provider } from "../lib/zero";
+import { type Provider, useZero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 import {
   picked,
@@ -30,6 +30,8 @@ export function PermissionsPick({
   busy?: boolean;
   onChange: (p: Permissions) => void;
 }) {
+  // No sandbox on Zero's machine: only Full access starts there; the others stay in the list, off, saying why.
+  const bare = useZero((s) => s.sandbox === "none");
   return (
     <Select
       items={{
@@ -52,16 +54,23 @@ export function PermissionsPick({
       </SelectTrigger>
       <SelectContent>
         <Mode
+          bare={bare}
           line={`${providerName[provider] ?? provider} decides what's safe, and asks you the rest`}
           value="auto"
         />
-        <Mode line="Anything, without asking" value="unrestricted" />
+        <Mode
+          bare={bare}
+          line="Anything, without asking"
+          value="unrestricted"
+        />
         <Mode line="Runs as you with no limits" value="full" />
       </SelectContent>
     </Select>
   );
 }
 
+const NO_SANDBOX =
+  "Zero's machine has no sandbox to hold a task in, so its tasks run at Full access";
 const names: Record<Permissions, string> = {
   auto: "Auto",
   unrestricted: "Unrestricted",
@@ -69,9 +78,23 @@ const names: Record<Permissions, string> = {
 };
 
 // A mode's row, as the Mac's: its chip's icon in its colour, its name, a line under it.
-function Mode({ value, line }: { value: Permissions; line: string }) {
+// `bare`: Zero's machine has no sandbox to hold it in (zerod refuses it there).
+function Mode({
+  value,
+  line,
+  bare,
+}: {
+  value: Permissions;
+  line: string;
+  bare?: boolean;
+}) {
   return (
-    <SelectItem className="h-auto py-1.5 pointer-coarse:h-auto" value={value}>
+    <SelectItem
+      className="h-auto py-1.5 pointer-coarse:h-auto"
+      disabled={bare}
+      title={bare ? NO_SANDBOX : undefined}
+      value={value}
+    >
       <span className="flex items-start gap-2">
         <Icon
           className={`mt-0.5 ${rowTint[value]}`}

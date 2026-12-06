@@ -86,6 +86,8 @@ export function NewTask({ home }: { home?: boolean }) {
   const [permissions, setPermissions] = useState<Permissions>(() =>
     kept("permissions") === "unrestricted" ? "unrestricted" : "auto"
   );
+  // No sandbox on Zero's machine (hello's sandbox "none"): tasks start at Full access, the one mode zerod takes there.
+  const bare = useZero((z) => z.sandbox === "none");
   const models = useZero((s) => s.models[provider]) ?? [];
   // Claude's advisor, kept as picked; it starts with it only when the model can have it (ZeroCore's startAdvisor).
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
@@ -168,7 +170,8 @@ export function NewTask({ home }: { home?: boolean }) {
       const as = {
         cwd,
         ...startOptions(provider, models, model, effort, advisor),
-        permissions,
+        // No sandbox on Zero's machine: Full access is the one mode it starts (zerod refuses the others).
+        permissions: bare ? "full" : permissions,
         signin: account,
         browser: pickedBrowser,
       };
@@ -215,6 +218,7 @@ export function NewTask({ home }: { home?: boolean }) {
       effort,
       advisor,
       permissions,
+      bare,
       pickedBrowser,
       chosenId,
       navigate,
@@ -314,7 +318,7 @@ export function NewTask({ home }: { home?: boolean }) {
               <PermissionsPick
                 onChange={pickPermissions}
                 provider={provider}
-                value={permissions}
+                value={bare ? "full" : permissions}
               />
             </Composer>
           </div>

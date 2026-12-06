@@ -2924,6 +2924,7 @@ const loggedIn = (a: Account) => ({
 // Its end: signed in as `as`, or gone, saying why (zerod lets a sign-in go when its CLI ends without one).
 // A Codex account signed in again (codexSignIn's `replaces`): its pending id to that account, then, once in, to
 // `replaced` (as zerod's: the fresh sign-in goes into the old account, the pending row goes).
+let sandbox = "seatbelt";
 const replacing: Record<string, string> = {};
 const tailscale: {
   installed: boolean;
@@ -4612,7 +4613,14 @@ export const ops: Record<
     relay: relayed,
     bridge: true,
     events: [...(old ? [] : ["browsers"]), ...(summaries ? ["summary"] : [])],
+    sandbox,
   }),
+  // `make web`'s (curl -d '{"op":"mockSandbox","value":"none"}' 127.0.0.1:5198/op): how zerod holds tasks (hello's
+  // sandbox, 7ba732ca); "none" is a machine where only Full access starts. Read again on the next load.
+  mockSandbox: (_ws, r) => {
+    sandbox = String(r.value ?? "seatbelt");
+    return null;
+  },
   board: () => leads().map(row),
   list: (_ws, r) => [
     ...[...sessions.values()].filter((s) => !s.device).map(summary),
