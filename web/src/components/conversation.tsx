@@ -79,7 +79,7 @@ import {
   tilesOf,
   tokened,
 } from "../lib/token-links";
-import { kindOf, nameOf, typeOf } from "../lib/tokens";
+import { filesIn, kindOf, nameOf, typeOf } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import { from, spoken, stamp, toolName } from "../lib/words";
 import {
@@ -1788,9 +1788,25 @@ function Told({ ask }: { ask: Ask }) {
   ) : null;
 }
 
-function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
+function AskLine({
+  notice: given,
+  at,
+}: {
+  notice: AskNotice;
+  at?: number | null;
+}) {
   const [open, setOpen] = useState(false);
   const flip = useCallback(() => setOpen((o) => !o), []);
+  // An answer with files: its words on the line, its files as tiles under it (lib/tokens filesIn).
+  const { outcome, output: words } = given;
+  const { notice, paths } = useMemo(() => {
+    const said = filesIn(outcome);
+    const more = filesIn(words ?? "");
+    return {
+      notice: { ...given, outcome: said.text, output: more.text || null },
+      paths: [...said.paths, ...more.paths],
+    };
+  }, [given, outcome, words]);
   const whole = useZero((s) =>
     notice.command ? s.asks.find((a) => a.id === notice.id)?.output : undefined
   );
@@ -1836,6 +1852,7 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
           />
         ) : null}
       </button>
+      {paths.length ? <AnswerFiles paths={paths} /> : null}
       {open && output ? (
         <figure aria-label={notice.command ? "Output" : undefined}>
           {/* Focusable, so a keyboard scrolls it too. */}
@@ -1848,6 +1865,19 @@ function AskLine({ notice, at }: { notice: AskNotice; at?: number | null }) {
           </pre>
         </figure>
       ) : null}
+    </div>
+  );
+}
+
+// The files that came with an answer, as a message's tiles: an image opens in the viewer.
+function AnswerFiles({ paths }: { paths: string[] }) {
+  const { tiles, viewer, tile } = useViewer("", paths);
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tiles.map((t) => (
+        <Tile key={t.path} open={tile} tile={t} />
+      ))}
+      {viewer}
     </div>
   );
 }

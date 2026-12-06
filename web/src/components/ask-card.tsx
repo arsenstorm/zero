@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import {
   type ChangeEvent,
+  type ClipboardEvent,
   type FormEvent,
+  type KeyboardEvent as KeyEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -13,8 +15,19 @@ import { ApprovalChanges } from "../files/change-step";
 import { dockOrder } from "../lib/dock";
 import { pageKey } from "../lib/keyboard";
 import { carriesFocus, pickedDigit } from "../lib/keys";
+import { FILES, withFiles } from "../lib/tokens";
 import { withKeys } from "../lib/with-keys";
 import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
+import {
+  type Attached,
+  Attachments,
+  DropCover,
+  keepFailure,
+  openPreview,
+  pastedFiles,
+  takeFiles,
+  useFileDrop,
+} from "./attachments";
 import { Linked } from "./prose";
 import { Icon } from "./ui/icon";
 
@@ -524,6 +537,7 @@ export function One({
   useNumberKeys(keyed ? ask.options.length : 0, pick);
 
   const title = useCarriedHeading(ask);
+  const fold = useCallback(() => setTyping(null), []);
 
   // A run picked: about to start, or running. Ended, its card is gone.
   const live = ask.kind === "run" && ask.state !== "waiting";
@@ -553,6 +567,7 @@ export function One({
         act={act}
         ask={ask}
         docked={docked}
+        fold={fold}
         keyed={keyed}
         pick={pick}
         picked={picked}
@@ -710,6 +725,8 @@ interface FootProps {
   act: Act;
   ask: Ask;
   docked?: boolean;
+  // The box for words folded back to its row.
+  fold: () => void;
   keyed: boolean;
   pick: (index: number) => void;
   picked: number | null;
@@ -756,8 +773,13 @@ function useTyped(id: string, typing: number | null, act: Act) {
 }
 
 // An ask's options as rows, the one that asks for words open into its box; none, a reply box.
-function Options({ ask, typing, picked, act, pick, keyed }: FootProps) {
-  const { id } = ask;
+function Options({ ask, typing, picked, act, pick, keyed, fold }: FootProps) {
+  const { id, device } = ask;
+  // Its files kept on the machine the ask's task runs on.
+  const upload = useCallback(
+    (file: File) => zero.upload(file, device),
+    [device]
+  );
   const sendTyped = useTyped(id, typing, act);
   const reply = useCallback(
     (text: string) => act(null, () => zero.reply(id, text)),
@@ -766,7 +788,12 @@ function Options({ ask, typing, picked, act, pick, keyed }: FootProps) {
   if (ask.options.length === 0) {
     return (
       <div className={rows}>
-        <Words busy={picked !== null} onSend={reply} placeholder="Reply" />
+        <Words
+          busy={picked !== null}
+          onSend={reply}
+          placeholder="Reply"
+          upload={upload}
+        />
       </div>
     );
   }
@@ -777,10 +804,12 @@ function Options({ ask, typing, picked, act, pick, keyed }: FootProps) {
           <li key={option}>
             <Words
               busy={picked === index}
+              fold={fold}
               number={keyed ? index + 1 : undefined}
               onSend={sendTyped}
               opened
               placeholder={plain(option)}
+              upload={upload}
             />
           </li>
         ) : (
@@ -995,62 +1024,210 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
 }
 
 // The box for words: an option that asks for them, opened in its own row's place, the same row with a caret; or a
-// reply where there are no options. Send shows inside the row once there are words; Enter sends them too.
+// reply where there are no options. Files come in by paste, drop or the paperclip, as the composer takes them, their
+// tiles in the box under the words; sent, they go as their paths after the words (lib/tokens withFiles). Send shows
+// once there are words or files, and waits for every file to be kept. Enter sends, Shift+Enter is a new line (on touch
+// the return key is a new line and Send sends); Esc folds an empty box back to its row, and leaves a full one.
 function Words({
   number,
   opened,
   placeholder,
   busy,
   onSend,
+  fold,
+  upload,
 }: {
   number?: number;
   opened?: boolean;
   placeholder: string;
   busy: boolean;
   onSend: (text: string) => void;
+  fold?: () => void;
+  upload: (file: File) => Promise<string>;
 }) {
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<Attached[]>([]);
+  // Why the last attach left a file out: too large, or not a kind taken.
+  const [refused, setRefused] = useState<string | null>(null);
+  // Send pressed while files still upload: it goes once they're kept.
+  const [waiting, setWaiting] = useState(false);
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const picker = useRef<HTMLInputElement | null>(null);
   const words = text.trim();
+  const attach = useCallback(
+    (list: Iterable<File>) => {
+      const { added, refused: why } = takeFiles(list, upload, (id, change) =>
+        setFiles((all) =>
+          all.map((a) => (a.id === id ? { ...a, ...change } : a))
+        )
+      );
+      setRefused(why);
+      setFiles((all) => [...all, ...added]);
+      box.current?.focus();
+      return added.length > 0;
+    },
+    [upload]
+  );
+  const remove = useCallback((id: string) => {
+    setFiles((all) =>
+      all.filter((a) => {
+        if (a.id === id && a.preview) {
+          URL.revokeObjectURL(a.preview);
+        }
+        return a.id !== id;
+      })
+    );
+    setRefused(null);
+    box.current?.focus();
+  }, []);
+  const tileClick = useCallback(
+    (id: string) => {
+      const preview = files.find((a) => a.id === id)?.preview;
+      if (preview) {
+        openPreview(preview);
+      }
+    },
+    [files]
+  );
+  const { dropping, handlers } = useFileDrop(true, attach);
+  const send = useCallback(async () => {
+    if (!(words || files.length) || busy || waiting) {
+      return;
+    }
+    setWaiting(true);
+    try {
+      const paths = await Promise.all(files.map((a) => a.kept));
+      onSend(withFiles(words, paths));
+    } catch {
+      // A file not kept: its tile and the line under the box say why; removed, Send goes on.
+    } finally {
+      setWaiting(false);
+    }
+  }, [words, files, busy, waiting, onSend]);
   const submit = useCallback(
     (e: FormEvent) => {
       e.preventDefault();
-      if (words && !busy) {
-        onSend(words);
-      }
+      send();
     },
-    [words, busy, onSend]
+    [send]
   );
   const typed = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => setText(e.target.value),
+    (e: ChangeEvent<HTMLTextAreaElement>) => setText(e.target.value),
     []
   );
+  const key = useCallback(
+    (e: KeyEvent<HTMLTextAreaElement>) => {
+      if (e.nativeEvent.isComposing) {
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey && !coarse()) {
+        e.preventDefault();
+        send();
+      } else if (e.key === "Escape") {
+        e.stopPropagation();
+        if (!(text || files.length) && fold) {
+          // The focus back on the row it folds into (its list item stays; its child changes).
+          const item = e.currentTarget.closest("li");
+          fold();
+          requestAnimationFrame(() => item?.querySelector("button")?.focus());
+        } else {
+          e.currentTarget.blur();
+        }
+      }
+    },
+    [send, text, files, fold]
+  );
+  const paste = useCallback(
+    (e: ClipboardEvent<HTMLTextAreaElement>) => {
+      if (attach(pastedFiles(e.clipboardData))) {
+        e.preventDefault();
+      }
+    },
+    [attach]
+  );
+  const picked = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => {
+      attach(e.target.files ?? []);
+      e.target.value = "";
+    },
+    [attach]
+  );
+  const choose = useCallback(() => picker.current?.click(), []);
+  // One line to start, growing with the words up to eight, then scrolling inside. Fit again only when its words
+  // changed: the card draws again with each line a run prints.
+  const fitTo = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || el.value === fitTo.current) {
+      return;
+    }
+    fitTo.current = el.value;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  });
+  const problem = refused ?? keepFailure(files);
   return (
     <form
       // Its edge as the outlined row it opens from, solid now (a box to type in): the same height, nothing moves.
-      className={`${row} !border-stroke has-[input:focus]:bg-selected hover:bg-selected transition-[background-color] duration-150 ease-out`}
+      className={`${row} !border-stroke has-[textarea:focus]:bg-selected hover:bg-selected relative transition-[background-color] duration-150 ease-out`}
       onSubmit={submit}
+      {...handlers}
     >
       {number ? <Key chosen={false} number={number} /> : null}
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <textarea
+          aria-label={placeholder}
+          // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
+          // the keyboard would rise over the card.
+          autoFocus={opened || !coarse()}
+          className="placeholder:text-faint block max-h-[8lh] min-h-5 w-full resize-none bg-transparent leading-5 outline-none focus-visible:outline-none pointer-coarse:min-h-6 pointer-coarse:leading-6"
+          data-1p-ignore
+          onChange={typed}
+          onKeyDown={key}
+          onPaste={paste}
+          placeholder={placeholder}
+          readOnly={waiting}
+          ref={box}
+          rows={1}
+          value={text}
+        />
+        <Attachments click={tileClick} remove={remove} shown={files} />
+        {problem ? (
+          <p className="text-red text-[13px]" role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </div>
+      <button
+        aria-label="Attach files"
+        className="text-muted hover:text-ink hover:bg-hover relative -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-x-1 before:-inset-y-[5px] pointer-coarse:-my-1 pointer-coarse:size-8"
+        onClick={choose}
+        title="Attach files"
+        type="button"
+      >
+        <Icon className="size-[15px]" name="paperclip" />
+      </button>
       <input
-        aria-label={placeholder}
-        // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
-        // the keyboard would rise over the card.
-        autoFocus={opened || !matchMedia("(pointer: coarse)").matches}
-        className="placeholder:text-faint h-5 min-w-0 flex-1 bg-transparent outline-none focus-visible:outline-none pointer-coarse:h-6"
-        data-1p-ignore
-        onChange={typed}
-        placeholder={placeholder}
-        value={text}
+        accept={FILES ? undefined : "image/*,video/*"}
+        hidden
+        multiple
+        onChange={picked}
+        ref={picker}
+        type="file"
       />
-      {words ? (
+      {words || files.length ? (
         <button
           className="bg-knob text-on-knob relative -my-0.5 h-6 shrink-0 rounded-md px-2 text-[13px] font-medium transition-[scale,opacity] duration-150 ease-out before:absolute before:-inset-x-1 before:-inset-y-[5px] active:scale-[0.96] disabled:opacity-50 pointer-coarse:-my-1 pointer-coarse:h-8 pointer-coarse:px-3"
-          disabled={busy}
+          disabled={busy || waiting}
+          title={waiting ? "Waiting for the files to upload" : undefined}
           type="submit"
         >
           Send
         </button>
       ) : null}
+      {dropping ? <DropCover round="rounded-xl" /> : null}
     </form>
   );
 }
+
+const coarse = () => matchMedia("(pointer: coarse)").matches;

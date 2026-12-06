@@ -94,3 +94,25 @@ export function compact(text: string, count: number) {
     kept: kept.map((n) => n - 1),
   };
 }
+
+// An answer to an ask with files: zerod's answer is words only, so each file goes as zerod words a file it can't inline
+// (images.rs `named`): "[Image #1: /path]", on a line after the words. The agent opens it by its path.
+export const withFiles = (words: string, paths: string[]) =>
+  [
+    words,
+    paths
+      .map((path, i) => `[${kindOf(typeOf(nameOf(path)))} #${i + 1}: ${path}]`)
+      .join(" "),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+const NAMED = /\s*\[(?:Image|Video|File) #\d+: (?<path>\/[^\]\n]+)\]/gu;
+const LEFT_EMPTY = /[:\s]+$/u;
+// Such an answer as the user reads it: its words, and its files' paths (drawn as tiles).
+export function filesIn(text: string) {
+  const paths = [...text.matchAll(NAMED)].map((m) => m.groups?.path ?? "");
+  return paths.length
+    ? { text: text.replace(NAMED, "").replace(LEFT_EMPTY, ""), paths }
+    : { text, paths };
+}

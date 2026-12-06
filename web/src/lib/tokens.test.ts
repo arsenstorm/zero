@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   compact,
   FILES,
+  filesIn,
   kindOf,
   namedIn,
   nameOf,
@@ -11,6 +12,7 @@ import {
   takes,
   tokenOf,
   typeOf,
+  withFiles,
 } from "./tokens";
 
 test("an attachment's token names it by number", () => {
@@ -86,4 +88,26 @@ test("a kept file's name and type come back from its path", () => {
   expect(typeOf("photo.HEIC")).toBe("image/heic");
   expect(typeOf("logo.svg")).toBe("application/octet-stream");
   expect(kindOf(typeOf(nameOf("/u/0a1b2c3d-shot.png")))).toBe("Image");
+});
+
+test("an answer's files go as their paths after its words, and come back as tiles", () => {
+  const paths = ["/u/1a2b3c4d-shot.png", "/u/9f8e7d6c-notes.txt"];
+  const sent = withFiles("Use this one", paths);
+  expect(sent).toBe(
+    "Use this one\n[Image #1: /u/1a2b3c4d-shot.png] [File #2: /u/9f8e7d6c-notes.txt]"
+  );
+  expect(filesIn(`Something else: ${sent}`)).toEqual({
+    text: "Something else: Use this one",
+    paths,
+  });
+  // Files alone: the option's label without its colon.
+  expect(
+    filesIn(`Something else: ${withFiles("", paths.slice(0, 1))}`)
+  ).toEqual({
+    text: "Something else",
+    paths: paths.slice(0, 1),
+  });
+  expect(withFiles("Words only", [])).toBe("Words only");
+  // A message's own tokens and words that only look like one stay as they are.
+  expect(filesIn("See [Image #1] and [File #2: notes]").paths).toEqual([]);
 });

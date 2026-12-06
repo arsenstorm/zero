@@ -2,6 +2,7 @@
 // under one line with only its answer in full.
 
 import { declines } from "./answers";
+import { filesIn } from "./tokens";
 import { from, type Part, parts, spoken, stamp, toolName } from "./words";
 import type { Ask, Item } from "./zero";
 
@@ -469,6 +470,13 @@ export function askOf(item: Item, own: Ask[]): Ask | null {
   );
 }
 
+// An answered ask's words: its option's, else the reply's (its files' paths left out), else "answered".
+const answeredWords = (ask: Ask) =>
+  (ask.choice === null || ask.choice === undefined
+    ? null
+    : ask.options[ask.choice]) ??
+  (filesIn(ask.answer ?? "").text || "answered");
+
 // What became of an ask, after " · " on its step's line: the Mac's words (AgentAskCard.answered), and "timed out".
 export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
   // Picked, its answer shows at once, while zerod holds it for the take-back time; a run picked to run is its card's.
@@ -489,14 +497,7 @@ export function askState(ask: Ask): { words: string; tone?: "red" | "orange" } {
     return { words: ask.state };
   }
   if (ask.kind !== "run") {
-    return {
-      words:
-        (ask.choice === null || ask.choice === undefined
-          ? null
-          : ask.options[ask.choice]) ??
-        ask.answer ??
-        "answered",
-    };
+    return { words: answeredWords(ask) };
   }
   if (ask.status === "lost") {
     return { words: "lost", tone: "orange" };
