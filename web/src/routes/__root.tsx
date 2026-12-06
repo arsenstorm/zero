@@ -31,6 +31,7 @@ import { laterIcons } from "../components/ui/icon";
 import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
+import { useAppShell } from "../lib/app-shell";
 import { focusFell } from "../lib/keyboard";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
@@ -148,6 +149,7 @@ function App() {
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
   useNotifications();
+  useAppShell();
   const inbox = useRouterState({
     select: (s) => s.location.pathname.startsWith("/inbox"),
   });

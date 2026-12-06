@@ -29,8 +29,10 @@ import {
 } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
+// `ask`: the one open first (the iPhone app's notification tapped).
 interface Search {
   agent?: string;
+  ask?: string;
   show?: "answered";
 }
 
@@ -39,6 +41,7 @@ export const Route = createFileRoute("/inbox")({
   validateSearch: (s: Record<string, unknown>): Search => ({
     ...(s.show === "answered" && { show: "answered" as const }),
     ...(typeof s.agent === "string" && { agent: s.agent }),
+    ...(typeof s.ask === "string" && { ask: s.ask }),
   }),
 });
 
@@ -144,7 +147,7 @@ function InboxPage() {
   const asks = all.filter(
     (a) => inInbox(a, ran) && (!search.agent || askTask(a) === search.agent)
   );
-  const open = asks.find((a) => a.id === picked) ?? asks[0];
+  const open = asks.find((a) => a.id === (picked ?? search.ask)) ?? asks[0];
   return (
     <Page
       sub={search.agent ? plain(name(search.agent)) || "A task" : undefined}
