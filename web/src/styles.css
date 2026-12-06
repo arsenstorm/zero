@@ -569,6 +569,7 @@ a[x-apple-data-detectors] {
    foot, and all but the title line fade. Transform, clip and opacity only: nothing is laid out again, so the page
    never moves. Under the pointer or a focus inside, it opens; as a state, it turns back smoothly mid-way. */
 .ask-tab,
+.ask-strip,
 .ask-card,
 .ask-body > :not(:first-child),
 .ask-body > :first-child > :not(:first-child) {
@@ -580,6 +581,10 @@ a[x-apple-data-detectors] {
   clip-path: inset(0 0 0 0 round 24px);
 }
 [data-up] .ask-tab:not(:hover, :has(:focus-visible)) {
+  translate: 0 var(--fold, 0px);
+}
+/* The browser's strip over a folded card: down with it, back up as it opens. */
+[data-up]:not(:has(.ask-tab:hover, .ask-tab :focus-visible)) .ask-strip {
   translate: 0 var(--fold, 0px);
 }
 [data-up] .ask-tab:not(:hover, :has(:focus-visible)) .ask-card {
@@ -599,9 +604,22 @@ a[x-apple-data-detectors] {
 /* Reduced motion: it folds and opens at once, nothing travels. */
 @media (prefers-reduced-motion: reduce) {
   .ask-tab,
+  .ask-strip,
   .ask-card,
   .ask-body > :not(:first-child),
   .ask-body > :first-child > :not(:first-child) {
     transition: none;
   }
+}
+
+/* The way down (conversation.tsx WayDown): 12 px over what's docked under the page: the composer, a folded card (46 px
+   over it), and the browser's strip over that card (36 px more, measured). */
+.way-down {
+  bottom: 12px;
+}
+.way-down[data-docked] {
+  bottom: 58px;
+}
+:root:has(.ask-strip) .way-down[data-docked] {
+  bottom: 94px;
 }

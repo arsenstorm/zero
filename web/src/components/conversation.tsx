@@ -1083,9 +1083,9 @@ function WayDown({
   return (
     <button
       aria-label={back ? undefined : "Go to the latest"}
-      className={`arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+      className={`way-down arrive border-stroke bg-card text-ink hover:bg-hover absolute left-1/2 z-10 flex h-8 -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium whitespace-nowrap transition-colors duration-150 before:absolute before:-inset-1.5 ${back ? "pr-3 pl-2.5" : "w-8"}`}
+      data-docked={docked || undefined}
       onClick={onClick}
-      style={{ bottom: docked ? 58 : 12 }}
       title={back ? undefined : "Go to the latest"}
       type="button"
     >

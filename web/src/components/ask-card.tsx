@@ -77,7 +77,8 @@ export function AskCard({
       // How far it slides down to fold (below): all of its card but the title line. A transform, so its room
       // above stays the same and nothing on the page moves as it folds.
       const card = el.querySelector("section > div");
-      el.style.setProperty(
+      // On the foot it sits in, so the browser's strip over the card slides with it (styles.css).
+      el.parentElement?.style.setProperty(
         "--fold",
         `${card instanceof HTMLElement ? Math.max(0, card.offsetHeight - FOLDED) : 0}px`
       );
@@ -87,6 +88,7 @@ export function AskCard({
     return () => {
       seen.disconnect();
       room.current?.(0);
+      el.parentElement?.style.removeProperty("--fold");
       dock.current = null;
     };
   }, []);

@@ -18,7 +18,7 @@ interface Row {
 const insets = {
   composer:
     "inset-x-6 bottom-[calc(100%-12px+var(--dock,0px))] rounded-t-[18px] md:inset-x-[52px]",
-  card: "inset-x-[50px] bottom-[calc(100%-36px+var(--dock,0px))] rounded-t-[30px] pb-6 md:inset-x-[82px]",
+  card: "ask-strip inset-x-[50px] bottom-[calc(100%-36px+var(--dock,0px))] rounded-t-[30px] pb-6 md:inset-x-[82px]",
 };
 
 // While a browser drives the task (job 5): which, and Stop, Take over and Hand back (browserControl, said to the
