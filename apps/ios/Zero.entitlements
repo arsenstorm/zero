@@ -5,6 +5,11 @@
 	<!-- Apple's push: what needs you reaches the phone, through APNs (the Mac sends it). -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Passkeys for the console in the app's web view (the console's apple-app-site-association names this app; the
+	     phone reads it through Apple's cache: ?mode=developer would need Settings › Developer › Associated Domains
+	     Development on). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array><string>webcredentials:console.withzero.dev</string></array>
 	<!-- The pairing, read by the app and its extensions alike. -->
 	<key>keychain-access-groups</key>
 	<array><string>$(AppIdentifierPrefix)com.arsen.zero.shared</string></array>

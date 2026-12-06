@@ -23,9 +23,9 @@ struct ZeroPhone: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                    if CommandLine.arguments.contains("-composerTest") { TaskTestPage() } else { Root(model: model) }
+                    if CommandLine.arguments.contains("-composerTest") { TaskTestPage() } else { WebShell() }
                 #else
-                    Root(model: model)
+                    WebShell()
                 #endif
             }
             // Back in front: connected again if the connection dropped while away.
@@ -1106,6 +1106,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     private func openNotified(_ id: String) async {
         await MainActor.run {
+            // The page opens it: a task's, or (an ask's) the Inbox.
+            Shell.shared.tell(["type": "open", "session": id])
             // An ask's (not a task's): its card is in the Inbox. A task's opens the task.
             let ask = id.hasPrefix(TaskAlerts.askPrefix)
             Self.model?.tab = ask ? .inbox : .tasks

@@ -182,9 +182,9 @@
 		42AEFBAE01D2DFD981F7DA7D /* Zero */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 86F4F1450BB59EB030F0C69F;
-			buildPhases = (63FA1E7177BEDB26D344A0E5 /* Sources */, 890292895F0DCB5C1BFF26CB /* Frameworks */, 26C995FC1C0ED2E1F175B45B /* Resources */, AD1588D76517DD34C49C3F90 /* Sounds */, 425893CE4AEDF359C5F0F0D7 /* Embed Foundation Extensions */, A7C400000000000000000017 /* Embed Watch Content */, );
+			buildPhases = (63FA1E7177BEDB26D344A0E5 /* Sources */, 890292895F0DCB5C1BFF26CB /* Frameworks */, 26C995FC1C0ED2E1F175B45B /* Resources */, AD1588D76517DD34C49C3F90 /* Sounds */, 425893CE4AEDF359C5F0F0D7 /* Embed Foundation Extensions */, );
 			buildRules = ();
-			dependencies = (A7C40000000000000000001A /* PBXTargetDependency */, 5622DC9EAD7AD7F5279DA47E /* PBXTargetDependency */, 3AE91AFA67020C568C4A48A2 /* PBXTargetDependency */, AB48074C0D4A7A7CFC2677B7 /* PBXTargetDependency */, );
+			dependencies = (5622DC9EAD7AD7F5279DA47E /* PBXTargetDependency */, 3AE91AFA67020C568C4A48A2 /* PBXTargetDependency */, AB48074C0D4A7A7CFC2677B7 /* PBXTargetDependency */, );
 			fileSystemSynchronizedGroups = (5FB0F7ABF470B6271E05C5A8 /* Zero */, );
 			name = Zero;
 			productName = Zero;
@@ -333,7 +333,9 @@
 			}; name = Release; };
 		3C957EAF854BD194BC14531A /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Zero.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				PROVISIONING_PROFILE_SPECIFIER = "Zero iOS shell dev";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K667TL7H29;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -354,7 +356,9 @@
 			}; name = Debug; };
 		2CD989E642B0C928F3C9458D /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Zero.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				PROVISIONING_PROFILE_SPECIFIER = "Zero iOS shell dev";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = K667TL7H29;
 				GENERATE_INFOPLIST_FILE = YES;
