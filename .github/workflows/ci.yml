@@ -50,6 +50,39 @@ jobs:
       - name: Test
         run: cargo test -p zerod
 
+  # zerod and `zero` on Windows (build-dev/web/plan-windows.md): Clippy for both, with and without the standalone, and
+  # the tests that build there so far (the integration modules without `cfg(unix)`, `zero`'s own). MSVC: the first
+  # real link of either, which the cross-check from a Mac doesn't do.
+  windows:
+    name: zerod on Windows (Rust)
+    concurrency:
+      group: ${{ github.workflow }}-windows-${{ github.ref }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Clippy
+        run: cargo clippy -p zerod -p zero --all-targets -- -D warnings
+
+      - name: Clippy (standalone)
+        run: cargo clippy -p zerod -p zero --all-targets --features zerod/standalone -- -D warnings
+
+      - name: Test
+        run: cargo test -p zerod -p zero
+
   # The standalone's suite (`--features standalone`), with the seatbelt tests: they only run on macOS, and never
   # inside a Zero task's own profile.
   standalone:
