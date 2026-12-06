@@ -136,7 +136,7 @@ export function AskCard({
         >
           {/* Scrolled up from the end (the foot's data-up), it folds to its title line, whole and rounded, never cut by
             the tray; under the pointer or a focus inside, it opens again. */}
-          <div className="border-stroke bg-composer flex max-h-[60dvh] min-h-0 flex-col overflow-hidden rounded-[24px] border transition-[max-height] duration-200 ease-out group-data-[up]/foot:max-h-[42px] group-data-[up]/foot:group-hover/tab:max-h-[60dvh] group-data-[up]/foot:has-[:focus-visible]:max-h-[60dvh] motion-reduce:transition-none">
+          <div className="border-stroke bg-composer flex max-h-[60dvh] min-h-0 flex-col overflow-hidden rounded-[24px] border transition-[max-height] duration-200 ease-out group-data-[up]/foot:max-h-[41px] group-data-[up]/foot:group-hover/tab:max-h-[60dvh] group-data-[up]/foot:has-[:focus-visible]:max-h-[60dvh] motion-reduce:transition-none">
             {"ask" in card ? (
               <One
                 ask={card.ask}
@@ -165,7 +165,9 @@ const TUCK = 28;
 
 // Docked, a card is as short as what must be read lets it be: its rows closer, its title, "About" and the pager on
 // one line. The inbox's card keeps its room.
-const tight = "gap-2 px-4 py-3";
+// Folded (scrolled up, below), the title line sits in the middle of the fold; open again, its room as before.
+const tight =
+  "gap-2 px-4 py-3 group-data-[up]/foot:pt-2 group-data-[up]/foot:group-hover/tab:pt-3 group-data-[up]/foot:group-has-[:focus-visible]/tab:pt-3";
 // "1 of 3" at the end of the title's line. Its buttons are 24 px to see; their tap area reaches up into the card's
 // padding, not down onto the line under them.
 const turn =
@@ -1010,7 +1012,8 @@ function Words({
   );
   return (
     <form
-      className={`${row} has-[input:focus]:bg-selected hover:bg-selected transition-[background-color] duration-150 ease-out`}
+      // Its edge as the outlined row it opens from, solid now (a box to type in): the same height, nothing moves.
+      className={`${row} border-stroke has-[input:focus]:bg-selected hover:bg-selected border transition-[background-color] duration-150 ease-out`}
       onSubmit={submit}
     >
       {number ? <Key chosen={false} number={number} /> : null}
