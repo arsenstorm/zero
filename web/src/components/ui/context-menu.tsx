@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { inApp } from "../../lib/app-shell";
+import { haptic, inApp } from "../../lib/app-shell";
 import { openTab } from "../../lib/links";
 import {
   contentOf,
@@ -84,6 +84,14 @@ function keyboard(e: KeyboardEvent<HTMLElement>) {
   );
 }
 
+// A menu a long press opened: the tick a native one gives, and no words left selected under it.
+function byFinger(open: boolean, details: { event?: Event }) {
+  if (open && details.event?.type.startsWith("touch")) {
+    haptic("medium");
+    getSelection()?.removeAllRanges();
+  }
+}
+
 /**
  * A row's menu on right-click, Shift+F10, and a long press on touch: `items`, its ⋯ menu's, under what the click is
  * on (selected words, an image). `text` for text a long press must select (a message, a pad), whose links are its
@@ -123,12 +131,21 @@ export function RowMenu({
     },
     [text, onOpen]
   );
+  // A long press opens it too. Words to select keep the phone's own long press, but in the app a message's opens the
+  // menu, as a native app's would (its words still select in a field). Opened by a finger: a tick, and no selection.
   const touching = useCallback(
-    (e: Touching) => text && e.preventBaseUIHandler(),
+    (e: Touching) => {
+      const editing = (e.target as Element).closest(
+        "[contenteditable], input, textarea"
+      );
+      if (text && !(inApp && !editing)) {
+        e.preventBaseUIHandler();
+      }
+    },
     [text]
   );
   return (
-    <Primitive.Root>
+    <Primitive.Root onOpenChange={byFinger}>
       <Primitive.Trigger
         data-row-menu={text ? undefined : ""}
         onContextMenu={opening}
