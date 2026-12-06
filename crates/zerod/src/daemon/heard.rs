@@ -124,6 +124,66 @@ impl Daemon {
             return true;
         }
         let (Some(failure), Some(signin)) = (conversation.failure.as_ref(), conversation.signin.as_deref()) else { return false };
+        if failure.kind == crate::model::FailureKind::SignIn && self.signins.is_copy(signin) {
+            self.renew_copy(conversation, signin);
+            return true;
+        }
+        self.switch_away(conversation)
+    }
+
+    /// A task on a copy of a Claude login held on another Mac, refused as signed out: its access token ran out. The
+    /// holder is asked for its new one (signins.rs `want_fresh`); once it's here the task carries on as the same
+    /// account, its agent told why. None within a minute (the holder away, or signed out itself): as any account
+    /// signed out (`switch_away`).
+    fn renew_copy(&self, conversation: &Conversation, signin: &str) {
+        let signin = signin.to_string();
+        let token = move |daemon: &Daemon| daemon.signins.claude_login(&signin).map(|login| login["accessToken"].clone());
+        let before = token(self);
+        self.switching.lock().unwrap().insert(conversation.id.clone());
+        self.signins.want_fresh();
+        let (me, conversation) = (self.me.clone(), conversation.clone());
+        tokio::spawn(async move {
+            // ponytail: its store read each second for a minute; a notice from take_shared if the reads ever cost.
+            let mut renewed = false;
+            for _ in 0..60 {
+                let Some(daemon) = me.upgrade() else { return };
+                if token(&daemon) != before {
+                    renewed = true;
+                    break;
+                }
+                drop(daemon);
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+            let Some(daemon) = me.upgrade() else { return };
+            let id = conversation.id.clone();
+            daemon.switching.lock().unwrap().remove(&id);
+            if !renewed {
+                daemon.switch_away(&conversation);
+                return;
+            }
+            daemon.switching.lock().unwrap().insert(id.clone());
+            if let Ok(session) = daemon.session(&id) {
+                daemon.take_offline(&session).await;
+                if session.is_attached() {
+                    daemon.switching.lock().unwrap().remove(&id);
+                    return;
+                }
+                session.change(Change::Status { status: Status::Offline, turn: None, error: None });
+                session.change(Change::Failed { failure: None });
+            }
+            // Signed in again: Zero's words for its tasks go again (`held_signed_out`); the others' at its next turn.
+            daemon.signed_out.lock().unwrap().insert(account(&conversation), false);
+            let why = "Your account's sign-in was renewed on the machine that holds it: carry on with what you were doing.";
+            daemon.tell(&id, crate::model::from_line("zero", why));
+        });
+    }
+
+    /// The task carried on as another account: this one signed out, or refused its model. False when there's none.
+    fn switch_away(&self, conversation: &Conversation) -> bool {
+        if self.switching.lock().unwrap().contains(&conversation.id) {
+            return true;
+        }
+        let (Some(failure), Some(signin)) = (conversation.failure.as_ref(), conversation.signin.as_deref()) else { return false };
         let model = conversation.model.as_deref();
         let (why, said) = if failure.kind == crate::model::FailureKind::SignIn {
             self.signins.signed_out(signin);

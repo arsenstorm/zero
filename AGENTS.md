@@ -83,9 +83,9 @@ settings, its zerod registers a relay id of its own on the user's relay, so two 
   in) and hands each CLI the chosen one as it starts, in the form that CLI reads. It never calls providers' services
   itself (the CLIs make every call), and never logs or prints a sign-in. A sign-in that is a value alone (a Claude
   Code token, an API key) is kept on every linked Mac: `peerSignIns` (tunnel.rs) carries it zerod to zerod over
-  their link, end to end, never on the socket or in `FORWARD`. A login its CLI refreshes stays on its machine (its
-  refresh token is spent by one use; build-dev/mesh/signins-shared.md). Use the `claude` CLI (stream-json), never
-  the Agent SDK with a subscription.
+  their link, end to end, never on the socket or in `FORWARD`. A Claude /login is held where it was made: its
+  refresh token never leaves that machine, and the others get its access token alone
+  (build-dev/mesh/signins-shared.md). Use the `claude` CLI (stream-json), never the Agent SDK with a subscription.
 - Integrations' tokens (and their write switches) live in zerod's own Keychain item (`vault.rs`), never in a file.
   An op only the user makes (answering, settings, sign-ins, connections) goes in `APP_ONLY` (server.rs): zerod
   makes it only for Zero.app, by its signature (`peer.rs`).

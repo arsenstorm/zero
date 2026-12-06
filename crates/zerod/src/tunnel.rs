@@ -1593,6 +1593,7 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
     });
     let mut changed = zerod.integrations.devices.subscribe();
     let mut notices = zerod.notices.subscribe();
+    let mut wanted = zerod.daemon.signins.wanted();
     let mut tick = tokio::time::interval(Duration::from_secs(30));
     let mut quiet = Box::pin(tokio::time::sleep(Duration::from_secs(60)));
     let mut live = None;
@@ -1606,6 +1607,8 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
             }
             // This Mac's sign-ins changed: the other's copies follow at once.
             notice = notices.recv() => if matches!(notice, Ok("signins")) && live.is_some() { share_signins(zerod, &lines) },
+            // A copy's token ran out here: the other's answer brings its holder's new one.
+            _ = wanted.changed() => if live.is_some() { share_signins(zerod, &lines) },
             changed = changed.changed() => if changed.is_err() { break },
             _ = &mut quiet => break,
             _ = &mut sealing => break,

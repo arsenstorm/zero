@@ -719,6 +719,52 @@ async fn a_task_whose_account_is_signed_out_carries_on_as_another() {
     assert_eq!(w.daemon.get(&later).unwrap().signin.as_deref(), Some(first.id.as_str()), "signed in again");
 }
 
+/// A task on a copy of a Claude login held on another machine (signins.rs `take_shared`), refused as signed out: its
+/// access token ran out. Zero asks the holder for a new one, and once it's here the task carries on as the same
+/// account, its agent told why; no switch, and the account isn't marked signed out.
+#[tokio::test]
+async fn a_task_on_a_copy_whose_token_ran_out_carries_on_as_the_same_account_once_a_new_one_comes() {
+    let w = world("signin-copy-renewed");
+    let dot = w.home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    w.daemon.signins.set_claude_dir(dot);
+    let keychain: Arc<Mutex<std::collections::HashMap<String, String>>> = Arc::default();
+    let (read, write) = (keychain.clone(), keychain.clone());
+    w.daemon.signins.set_secrets(Arc::new(move |service, account| read.lock().unwrap().get(&format!("{service}|{account}")).cloned()));
+    w.daemon.signins.set_store(Arc::new(move |service, account, value| {
+        let key = format!("{service}|{account}");
+        match value {
+            Some(value) => write.lock().unwrap().insert(key, value.into()),
+            None => write.lock().unwrap().remove(&key),
+        };
+        Ok(())
+    }));
+    let given = |access: &str| {
+        json!({"logins": [{"signin": {"id": "held-elsewhere", "cli": "claude", "kind": "claudeHome", "label": "me@example.com"},
+                           "login": {"accessToken": access, "expiresAt": zerod::now() * 1000 + 3_600_000}, "changed": 1}],
+               "has": ["held-elsewhere"]})
+    };
+    assert!(w.daemon.signins.take_shared("holder", &given("at-1")));
+    let mut asked = w.daemon.signins.wanted();
+    let options = Options { cwd: Some(w.project.to_str().unwrap().into()), ..Default::default() };
+    let lead = w.daemon.start(Provider::Claude, "lead the work", options).unwrap();
+    assert_eq!(w.daemon.get(&lead).unwrap().signin.as_deref(), Some("held-elsewhere"));
+    let seen = lead_runtime(&w).await;
+    seen.said("user", 1).await;
+    seen.say(json!({"type": "result", "subtype": "success", "is_error": true,
+                    "result": "Failed to authenticate. API Error: 401 OAuth access token is invalid."}));
+    // The holder is asked; its answer, a new token, comes over the link.
+    tokio::time::timeout(Duration::from_secs(5), asked.changed()).await.expect("the holder asked for a new token").unwrap();
+    assert!(w.daemon.signins.take_shared("holder", &given("at-2")));
+    let again = nth_runtime(&w, 1).await;
+    assert!(again.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("renewed"));
+    let now = w.daemon.get(&lead).unwrap();
+    assert_eq!(now.signin.as_deref(), Some("held-elsewhere"), "the same account");
+    assert!(switched(&w, &lead).is_empty(), "no switch");
+    let next = w.daemon.start(Provider::Claude, "more", Options { cwd: Some(w.project.to_str().unwrap().into()), ..Default::default() });
+    assert_eq!(w.daemon.get(&next.unwrap()).unwrap().signin.as_deref(), Some("held-elsewhere"), "not marked signed out");
+}
+
 /// The notices a task's conversation has of a switch to another account: their words, and whether one is an error.
 fn switched(w: &World, task: &str) -> Vec<(String, bool)> {
     (w.daemon.get(task).unwrap().items.iter())

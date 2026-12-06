@@ -195,9 +195,11 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 - Who gets secrets: every member (no levels).
 - Sign-ins across machines (the user, 2026-12-06: shared, research in build-dev/mesh/signins-shared.md): a value
   alone (a Claude Code token, an API key) is copied to every linked Mac, zerod to zerod over the tunnel's link
-  (`peerSignIns`), kept in each one's own store; a removal or a rename (the later wins) follows. A login its CLI
-  refreshes (Claude's /login, Codex's ChatGPT login) stays on its machine for now: one holder and short-lived copies
-  for the others wait on a test of what each CLI does at expiry without a refresh token.
+  (`peerSignIns`), kept in each one's own store; a removal or a rename (the later wins) follows. A Claude /login has
+  one holder, the machine it was made on: only its Claude Code renews it, and the others get its access token alone
+  (no refresh token), each new one at once. A copy's task refused at a 401 asks the holder and carries on as the same
+  account once the new token comes (a minute at most), else it switches as any signed-out account. Removing a copy
+  never signs out (that would revoke the holder's token). Codex's ChatGPT login stays on its machine for now.
 - A lost machine: remove it, then rotate every secret it held. Zero can rotate integrations' tokens it issued; a
   CLI's sign-in needs signing in again.
 
@@ -230,7 +232,7 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 | 1 | Task owner when its machine is away | wait for it / move by hand / fail over by itself | wait, or a forced move by the user's word, the old owner fenced by epoch (default, 2026-11-29; fencing 2026-11-30) | the live-work model |
 | 2 | Merge rule for config | last writer wins per key / ask on conflict | last writer wins (config only; membership is hash-ordered) | the replication module |
 | 3 | Who holds secrets | every machine / none (sign in per machine) | every machine (no levels, 2026-11-29) | secrets sync |
-| 4 | Sign-ins | copy / per machine | values copied over the link (2026-12-06); logins a CLI refreshes: one holder, after a test | AGENTS.md's sign-in rule |
+| 4 | Sign-ins | copy / per machine | values copied over the link; Claude /login: one holder, access-only copies (2026-12-06); Codex next | AGENTS.md's sign-in rule |
 | 5 | Pads | conflict copies / text CRDT | conflict copies | pads sync |
 | 7 | Config conflicts when two networks join | ask on the machine that took the code / last writer wins | ask (open) | the join op |
 | 6 | Transport | relay first, direct later / direct only | relay first | nothing tonight |

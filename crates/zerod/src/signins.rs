@@ -98,6 +98,10 @@ struct Kept {
     /// (`take_shared`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     changed: std::collections::BTreeMap<String, i64>,
+    /// Claude logins held on another machine, by id: this one has their access token alone, given by the holder
+    /// (`take_shared`), and never a refresh token.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    copies: std::collections::BTreeSet<String>,
 }
 
 pub struct SignIns {
@@ -132,6 +136,9 @@ pub struct SignIns {
     replaced: Mutex<std::collections::HashMap<String, (String, i64)>>,
     /// The sign-ins each linked Mac has, by its device key, as its last `peerSignIns` said: where an account is.
     elsewhere: Mutex<std::collections::HashMap<String, std::collections::BTreeSet<String>>>,
+    /// Counts each time a copy's token ran out here: every link to a linked Mac asks it for its sign-ins then
+    /// (tunnel.rs), so a holder's new token comes at once.
+    wanted: tokio::sync::watch::Sender<u64>,
 }
 
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
@@ -242,6 +249,7 @@ impl SignIns {
             failed: Mutex::default(),
             replaced: Mutex::default(),
             elsewhere: Mutex::default(),
+            wanted: tokio::sync::watch::channel(0).0,
         }
     }
 
@@ -495,7 +503,7 @@ impl SignIns {
             }
             None => kept.signins.push(signin.clone()),
         }
-        kept.changed.insert(signin.id.clone(), now_ms());
+        kept.changed.insert(signin.id.clone(), crate::now_ms());
         self.persist(&kept)?;
         Ok(signin)
     }
@@ -508,7 +516,7 @@ impl SignIns {
         let signin = kept.signins.iter_mut().find(|s| s.id == id && !s.pending).ok_or("No such account")?;
         signin.label = label;
         let renamed = signin.clone();
-        kept.changed.insert(id.into(), now_ms());
+        kept.changed.insert(id.into(), crate::now_ms());
         self.persist(&kept)?;
         Ok(renamed)
     }
@@ -525,6 +533,7 @@ impl SignIns {
         let removed = kept.signins.remove(at);
         kept.former.insert(removed.id.clone(), removed.clone());
         kept.defaults.retain(|_, chosen| chosen != id);
+        kept.copies.remove(id);
         // A value in the file goes with its sign-in (Zero.app removes the Keychain's).
         if self.values_in_file
             && let Some(store) = self.store.lock().unwrap().clone()
@@ -562,7 +571,68 @@ impl SignIns {
             })
             .collect();
         let has: Vec<&str> = signins.iter().filter(|s| !s.pending).map(|s| s.id.as_str()).collect();
-        serde_json::json!({"signins": values, "removed": removed, "has": has})
+        // The Claude logins held here (a refresh token in their folder): their access alone.
+        let logins: Vec<serde_json::Value> = signins
+            .iter()
+            .filter(|s| s.cli == Provider::Claude && s.kind == Kind::ClaudeHome && !s.pending)
+            .filter_map(|s| {
+                let login = self.claude_login(&s.id).filter(|l| l["refreshToken"].is_string())?;
+                // Running out: its Claude Code is asked for its usage now, which renews it, and the new one goes next.
+                if login["expiresAt"].as_i64().is_some_and(|at| at < crate::now_ms() + 10 * 60_000) {
+                    self.read_now.notify_one()
+                }
+                Some(serde_json::json!({"signin": s, "login": access_alone(&login), "changed": changed.get(&s.id)}))
+            })
+            .collect();
+        serde_json::json!({"signins": values, "logins": logins, "removed": removed, "has": has})
+    }
+
+    /// A Claude login's own part of its folder's item (`claudeAiOauth`: tokens, expiry, scopes, plan), as Claude Code
+    /// keeps it: in the Keychain on a Mac, in the folder's `.credentials.json` elsewhere.
+    pub fn claude_login(&self, id: &str) -> Option<serde_json::Value> {
+        own_id(id).ok()?;
+        let folder = self.home.join("claude-homes").join(id);
+        let item: serde_json::Value = if cfg!(target_os = "macos") {
+            let read = self.secrets.lock().unwrap().clone();
+            serde_json::from_str(&read(&claude_keychain(Some(&folder)), &claude_user())?).ok()?
+        } else {
+            serde_json::from_slice(&std::fs::read(folder.join(".credentials.json")).ok()?).ok()?
+        };
+        Some(item["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
+    }
+
+    /// The same written: the rest of the item (its MCP servers' sign-ins) as it was.
+    pub fn set_claude_login(&self, id: &str, login: &serde_json::Value) -> Result<(), String> {
+        own_id(id)?;
+        let folder = self.folder(Provider::Claude, id)?;
+        if cfg!(target_os = "macos") {
+            let (service, user) = (claude_keychain(Some(&folder)), claude_user());
+            let read = self.secrets.lock().unwrap().clone();
+            let mut item = read(&service, &user).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
+            item["claudeAiOauth"] = login.clone();
+            let store = self.store.lock().unwrap().clone().ok_or("This zerod keeps no sign-in's value")?;
+            store(&service, &user, Some(&item.to_string()))
+        } else {
+            let file = folder.join(".credentials.json");
+            let mut item = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_else(|| serde_json::json!({}));
+            item["claudeAiOauth"] = login.clone();
+            write_private(&file, item.to_string().as_bytes())
+        }
+    }
+
+    /// Whether `id` is a copy of a Claude login held on another machine.
+    pub fn is_copy(&self, id: &str) -> bool {
+        self.kept.lock().unwrap().copies.contains(id)
+    }
+
+    /// A copy's token ran out here: every linked Mac is asked for its sign-ins, so its holder gives the new one.
+    pub fn want_fresh(&self) {
+        self.wanted.send_modify(|count| *count += 1)
+    }
+
+    /// What `want_fresh` says, for a link to wait on.
+    pub fn wanted(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.wanted.subscribe()
     }
 
     /// What the linked Mac `from` gave (`shared`), taken: a sign-in it has that this one lacks is kept here with its
@@ -576,7 +646,7 @@ impl SignIns {
         let mut changed = false;
         for id in ids("removed") {
             // Its value too: no app here removed it, as one does a sign-in it removes itself.
-            if self.get(&id).is_some_and(|s| shared_kind(&s)) && self.delete(&id).is_ok() {
+            if (self.is_copy(&id) || self.get(&id).is_some_and(|s| shared_kind(&s))) && self.delete(&id).is_ok() {
                 let _ = self.keep_value(&id, None);
                 changed = true
             }
@@ -612,6 +682,46 @@ impl SignIns {
             }
             kept.changed.insert(signin.id.clone(), at);
             changed |= self.persist(&kept).is_ok();
+        }
+        for entry in given["logins"].as_array().into_iter().flatten() {
+            changed |= self.take_login(entry);
+        }
+        changed
+    }
+
+    /// A Claude login held on a linked Mac, as it gave it: kept here as a copy (its account, and its access token in
+    /// the account's folder, where Claude Code reads it), or the copy's token renewed. Never over a login of this
+    /// machine's own, and never one removed here.
+    fn take_login(&self, entry: &serde_json::Value) -> bool {
+        let Ok(signin) = serde_json::from_value::<SignIn>(entry["signin"].clone()) else { return false };
+        let login = access_alone(&entry["login"]);
+        let fits = signin.cli == Provider::Claude && signin.kind == Kind::ClaudeHome && !signin.pending && own_id(&signin.id).is_ok();
+        let Some(label) = crate::devices::plain_name(&signin.label).filter(|_| fits && login["accessToken"].is_string()) else {
+            return false;
+        };
+        let at = entry["changed"].as_i64().unwrap_or(0);
+        let mut changed = false;
+        {
+            let mut kept = self.kept.lock().unwrap();
+            let mine = kept.signins.iter().any(|s| s.id == signin.id);
+            if kept.former.contains_key(&signin.id) || (mine && !kept.copies.contains(&signin.id)) {
+                return false;
+            }
+            let renamed = mine && at > kept.changed.get(&signin.id).copied().unwrap_or(0);
+            if !mine || renamed {
+                let copy = SignIn { label, plan: signin.plan.clone(), at_limit: None, ..signin.clone() };
+                match kept.signins.iter_mut().find(|s| s.id == signin.id) {
+                    Some(old) => *old = SignIn { at_limit: old.at_limit, ..copy },
+                    None => kept.signins.push(copy),
+                }
+                kept.copies.insert(signin.id.clone());
+                kept.changed.insert(signin.id.clone(), at);
+                changed |= self.persist(&kept).is_ok();
+            }
+        }
+        if self.claude_login(&signin.id).is_none_or(|ours| ours["accessToken"] != login["accessToken"]) {
+            changed |= self.set_claude_login(&signin.id, &login).is_ok();
+            self.signed_out.lock().unwrap().remove(&signin.id);
         }
         changed
     }
@@ -1119,14 +1229,20 @@ impl SignIns {
 
 /// A sign-in's id as zerod makes one (`ask::new_id`) or Zero.app did (a UUID): letters, digits, - and _. It names the
 /// account's folders, which `delete` removes, so no other id is taken: none reaches a folder elsewhere.
+/// A Claude login without what renews it (its refresh token and that token's expiry): what another machine is given.
+fn access_alone(login: &serde_json::Value) -> serde_json::Value {
+    let mut login = login.clone();
+    if let Some(fields) = login.as_object_mut() {
+        fields.remove("refreshToken");
+        fields.remove("refreshTokenExpiresAt");
+    }
+    login
+}
+
 /// A sign-in that is a value alone (a Claude Code token, an API key): the same value works on every machine at once,
 /// so linked machines each keep a copy. A login its CLI refreshes isn't: its refresh token is spent by one use.
 pub fn shared_kind(signin: &SignIn) -> bool {
     !signin.pending && matches!(signin.kind, Kind::Token | Kind::ApiKey) && signin.cli != Provider::Codex
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 fn own_id(id: &str) -> Result<(), String> {

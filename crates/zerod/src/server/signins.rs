@@ -90,8 +90,10 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             }
             // A Claude /login where zerod keeps no Keychain (a standalone, off the Mac): Claude Code signs out of its folder
             // first, then the folder goes; the account goes now. Zero.app removes the folder's Keychain item itself.
-            let login =
-                removed.is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome && !s.pending) && daemon.signins.values_in_file();
+            // Never a copy of a login held on another Mac: signing out revokes its token, the holder's too.
+            let login = removed.is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome && !s.pending)
+                && daemon.signins.values_in_file()
+                && !daemon.signins.is_copy(id);
             let homes = daemon.home().join("claude-homes");
             daemon.signins.delete_but(id, login.then(|| homes.join(id)).as_deref())?;
             if login {
