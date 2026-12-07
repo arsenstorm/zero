@@ -2,6 +2,7 @@ import {
   Archive,
   ArrowDownAZ,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpRight,
   Ban,
@@ -58,6 +59,7 @@ import archive from "virtual:nucleo/archive-outline";
 // app starts, and the root route waits for them on any page but home, so none comes late. Rows as icon.tsx's; null
 // where icon.tsx has that part (or its Lucide).
 import arrowLeft from "virtual:nucleo/arrow-left-outline";
+import arrowRight from "virtual:nucleo/arrow-right-outline";
 import arrowRotateClockwiseGlyph from "virtual:nucleo/arrow-rotate-clockwise-glyph";
 import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -143,6 +145,7 @@ import type { LucideIcon } from "lucide-react";
 
 export const icons = {
   "arrow-left": [ArrowLeft, arrowLeft, null],
+  "arrow-right": [ArrowRight, arrowRight, null],
   "media-stop": [Square, null, mediaStopGlyph],
   archive: [Archive, archive, archiveGlyph],
   command: [Command, command, null],

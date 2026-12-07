@@ -20,6 +20,7 @@ import {
 } from "react";
 import { EmptyState, emptyAction } from "../components/empty-state";
 import { InboxSidebar } from "../components/inbox-sidebar";
+import { MacBand, TitleSlot, useBand } from "../components/mac-band";
 import { SavedForLater } from "../components/notice";
 import { PhoneBar } from "../components/phone-bar";
 import { Rail } from "../components/rail";
@@ -38,6 +39,7 @@ import { keys, pressed } from "../lib/keys";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
 import { useStacked } from "../lib/stack";
+import { useTips } from "../lib/tips-start";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
 
@@ -97,7 +99,7 @@ function Shell({ children }: { children: ReactNode }) {
         <script src="/theme.js" />
         <HeadContent />
       </head>
-      <body>
+      <body className="mac:selection:bg-(--selection)">
         {children}
         {/* Prerendered: the first paint, until the first data is in. */}
         <Splash />
@@ -186,6 +188,10 @@ function App() {
   const router = useRouter();
   useNotifications();
   useAppShell();
+  useTips();
+  // Zero for Mac's band and the slot in it where the page's title bar draws (components/mac-band.tsx).
+  const band = useBand();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const inbox = useRouterState({
     select: (s) => s.location.pathname.startsWith("/inbox"),
   });
@@ -293,48 +299,55 @@ function App() {
   }
   return (
     <TooltipProvider>
-      {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
+      <TitleSlot.Provider value={band ? slot : null}>
+        {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
           window's edges. The Inbox and Settings have sidebars of their own. */}
-      {/* A phone on its side: clear of the notch and the corners at either end. */}
-      <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
-        {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
-        <button
-          className="bg-knob text-on-knob shadow-float sr-only rounded-lg text-sm font-medium focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
-          onClick={toPage}
-          type="button"
-        >
-          Skip to the page
-        </button>
-        <Rail />
-        <Places />
-        <div className="md:border-stroke relative flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
-          {side}
-          <main
-            className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"
-            id="page"
-            tabIndex={-1}
+        {/* A phone on its side: clear of the notch and the corners at either end. */}
+        <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
+          {/* The first Tab stop, seen only while focused: past the rail and the sidebar (some twenty stops) to the page. */}
+          <button
+            className="bg-knob text-on-knob shadow-float sr-only rounded-lg text-sm font-medium focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:px-3 focus-visible:py-1.5 max-md:hidden"
+            onClick={toPage}
+            type="button"
           >
-            <Outlet />
-          </main>
-        </div>
-      </SidebarProvider>
-      {/* Above the list's pills (52 px, 16 from the foot). On a wider screen home draws its own (NewTask); any other
+            Skip to the page
+          </button>
+          {band ? (
+            <Suspense fallback={null}>
+              <MacBand slot={setSlot} />
+            </Suspense>
+          ) : null}
+          <Rail />
+          <Places />
+          <div className="md:border-stroke relative flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border">
+            {side}
+            <main
+              className="bg-page relative min-w-0 flex-1 outline-none max-md:group-has-[[data-home]]/app:hidden"
+              id="page"
+              tabIndex={-1}
+            >
+              <Outlet />
+            </main>
+          </div>
+        </SidebarProvider>
+        {/* Above the list's pills (52 px, 16 from the foot). On a wider screen home draws its own (NewTask); any other
           page a task was saved from (its row's menu) has it at its foot. */}
-      {/* A phone's list: between its foot's two pills (New task ends 148 px in, the other starts 113 from the right).
+        {/* A phone's list: between its foot's two pills (New task ends 148 px in, the other starts 113 from the right).
           ponytail: under 350 px wide it touches them; place it over the pills if such a phone matters. */}
-      {home && (
-        <UpdatePill className="fixed bottom-[calc(28px+env(safe-area-inset-bottom))] left-[calc(50%+18px)] -translate-x-1/2 md:hidden" />
-      )}
-      <SavedForLater
-        className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
-      />
-      <TapReason />
-      <GoTo />
-      {inApp ? (
-        <Suspense fallback={null}>
-          <ShareSheet />
-        </Suspense>
-      ) : null}
+        {home && (
+          <UpdatePill className="fixed bottom-[calc(28px+env(safe-area-inset-bottom))] left-[calc(50%+18px)] -translate-x-1/2 md:hidden" />
+        )}
+        <SavedForLater
+          className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
+        />
+        <TapReason />
+        <GoTo />
+        {inApp ? (
+          <Suspense fallback={null}>
+            <ShareSheet />
+          </Suspense>
+        ) : null}
+      </TitleSlot.Provider>
     </TooltipProvider>
   );
 }

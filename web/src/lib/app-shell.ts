@@ -11,7 +11,8 @@ export type Haptic = "selection" | "light" | "medium" | "success" | "error";
 type Message =
   | { type: "ready" }
   | { type: "haptic"; style: Haptic }
-  // Whether the page has a parent to go back up to (the app's back swipe works only then): on ready and each page.
+  // Whether the page has a parent to go back up to (the app's back swipe works only then), in Zero for Mac whether
+  // history has an entry before this one (View › Back): on ready and each page.
   | { type: "parent"; has: boolean }
   // The page drawn again after a back swipe given up, so the app can take its picture away.
   | { type: "shown" }
@@ -121,8 +122,10 @@ if (
 }
 
 // The mock's stand-in for Zero for Mac (`?mac=1`, kept for the tab): the same console bridge, and the app's events
-// fired from the console: zeroMac.menu("find"), zeroMac.go("/later"), zeroMac.open("s1"), zeroMac.fullscreen(true),
-// zeroMac.pair() (within 3 s of the page's needPair; zeroMac.pair("000000") for a code refused).
+// fired from the console: zeroMac.menu("find"), zeroMac.menu("back"), zeroMac.go("/later"), zeroMac.open("s1"),
+// zeroMac.fullscreen(true), zeroMac.key(false) (the window in the back), zeroMac.pair() (within 3 s of the page's
+// needPair; zeroMac.pair("000000") for a code refused). Behind the page, a picture of a desktop as the window's
+// sidebar material blurs it, so the page's see-through places show.
 if (
   import.meta.env.DEV &&
   typeof window !== "undefined" &&
@@ -139,24 +142,32 @@ if (
   };
   const tell = (detail: Record<string, unknown>) =>
     dispatchEvent(new CustomEvent("zero-shell", { detail }));
-  // The window's traffic lights, painted where the app's sit (centred 26 px down, 20 to 72 px in), gone in full screen.
+  // The window's traffic lights, painted where the app's sit (centred in its 38 px compact band, 13 to 65 px in), gone
+  // in full screen.
   const lights = document.createElement("div");
   lights.style.cssText =
-    "position:fixed;left:20px;top:20px;z-index:9999;display:flex;gap:8px;pointer-events:none";
+    "position:fixed;left:13px;top:13px;z-index:9999;display:flex;gap:8px;pointer-events:none";
+  const desktop = document.createElement("div");
+  desktop.style.cssText =
+    "position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(120deg,#c56b3e,#3e6bc5 55%,#6bc59a);filter:blur(40px) saturate(0.6)";
   for (const colour of ["#ff5f57", "#febc2e", "#28c840"]) {
     const light = document.createElement("span");
     light.style.cssText = `width:12px;height:12px;border-radius:50%;background:${colour}`;
     lights.append(light);
   }
   if (document.readyState === "complete") {
-    document.body.append(lights);
+    document.body.append(lights, desktop);
   } else {
-    addEventListener("load", () => document.body.append(lights));
+    addEventListener("load", () => document.body.append(lights, desktop));
   }
   addEventListener("zero-shell", (e) => {
     const { detail } = e as CustomEvent<{ type?: string; on?: boolean }>;
     if (detail?.type === "fullscreen") {
       lights.hidden = !!detail.on;
+    }
+    // The window in the back: its lights grey, as a Mac's.
+    if (detail?.type === "key") {
+      lights.style.filter = detail.on ? "" : "grayscale(1) opacity(0.5)";
     }
   });
   Object.assign(window, {
@@ -165,6 +176,7 @@ if (
       go: (to: string) => tell({ type: "go", to }),
       open: (session: string) => tell({ type: "open", session }),
       fullscreen: (on: boolean) => tell({ type: "fullscreen", on }),
+      key: (on: boolean) => tell({ type: "key", on }),
       // The mock's code, as the app reads it from zerod after the page's needPair.
       pair: (code = "483920") => tell({ type: "pair", code }),
     },
@@ -196,6 +208,10 @@ function userAgent() {
 // The iPhone app alone: its look (data-app, sheets, iOS sizes, touch, the back swipe) never on the Mac.
 export const inApp = isApp(userAgent(), bridge());
 export const inMac = isMac(userAgent(), bridge());
+// Zero for Mac's chrome (styles.css [data-mac]) from the first paint, not once its own code has loaded.
+if (inMac) {
+  document.documentElement.dataset.mac = "";
+}
 
 export function post(message: Message) {
   if (inApp || inMac) {
@@ -235,6 +251,7 @@ export function useAppShell() {
   const navigate = useNavigate();
   const router = useRouter();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const entry = useRouterState({ select: (s) => s.location.state.__TSR_index });
   useEffect(() => {
     if (!(inApp || inMac)) {
       return;
@@ -253,6 +270,9 @@ export function useAppShell() {
     };
   }, [navigate, router]);
   useEffect(() => {
-    post({ type: "parent", has: parentOf(path) !== null });
-  }, [path]);
+    post({
+      type: "parent",
+      has: inMac ? (entry ?? 0) > 0 : parentOf(path) !== null,
+    });
+  }, [path, entry]);
 }

@@ -79,7 +79,8 @@ export function IssueStrip({
 
   return (
     // Level with the task's title in the top bar on a wide page, unless the title reaches it (useCrowded); under it else.
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:top-[42px] md:px-[22px] xl:top-0 xl:pt-[5px] xl:group-data-crowded/page:top-[42px] xl:group-data-crowded/page:pt-2">
+    // In Zero for Mac's band the title bar is the window's: the strip at the page's top.
+    <div className="band:md:top-0! band:md:pt-2! pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:top-[42px] md:px-[22px] xl:top-0 xl:pt-[5px] xl:group-data-crowded/page:top-[42px] xl:group-data-crowded/page:pt-2">
       {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: Escape from any row inside closes the panel, as it bubbles here (allowed by the user, 2026-12-04) */}
       <section
         aria-label="Issues"

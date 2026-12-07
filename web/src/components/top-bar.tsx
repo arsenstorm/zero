@@ -1,11 +1,19 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+} from "react";
+import { createPortal } from "react-dom";
 import { pageKey } from "../lib/keyboard";
 import { keys, pressed } from "../lib/keys";
 import { useLeads } from "../lib/network";
 import { begun, taskOrder, useView, type Walk, walked } from "../lib/order";
 import { plain } from "../lib/plain";
 import { placeOf, useZero } from "../lib/zero";
+import { TitleSlot } from "./mac-band";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +28,8 @@ export type Crumb = ReactElement | string;
 // it, as tall as the sidebar's header and level with it. Where it sits › its name, its menu right after the name, and
 // at the far end what it is given (`trail`). A phone keeps PhoneBar.
 // `crumbs`: the places before the name, each a link with a key of its own, or words. `heading`: the name is the
-// page's h1 (a pad and a Later item have their own). `title` null: still loading, its place held.
+// page's h1 (a pad and a Later item have their own). `title` null: still loading, its place held. In Zero for Mac it
+// is the window's title bar: drawn in its band (components/mac-band.tsx), level with the traffic lights.
 export function TopBar({
   crumbs,
   title,
@@ -39,11 +48,16 @@ export function TopBar({
   // Laid over the page's top (a task): the page scrolls under it and fades out at the very top, no band of its own.
   over?: boolean;
 }) {
-  return (
-    <header
-      className={`flex h-[42px] shrink-0 items-center gap-3 px-5 pt-2 pb-1 max-md:hidden ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto" : ""}`}
-      data-top-bar
-    >
+  const slot = useContext(TitleSlot);
+  let place = "h-[42px] shrink-0 px-5 pt-2 pb-1 max-md:hidden";
+  if (slot) {
+    place = "h-full px-5";
+  } else if (over) {
+    place +=
+      " pointer-events-none absolute inset-x-0 top-0 z-20 [&>*]:pointer-events-auto";
+  }
+  const bar = (
+    <header className={`flex items-center gap-3 ${place}`} data-top-bar>
       <Skeleton
         className="min-w-0"
         data={title}
@@ -84,6 +98,7 @@ export function TopBar({
       ) : null}
     </header>
   );
+  return slot ? createPortal(bar, slot) : bar;
 }
 
 // A crumb that goes somewhere: muted, ink under the pointer.
