@@ -568,3 +568,35 @@ async fn read_claude_logins_is_refused_on_the_agents_socket() {
     let refused = call(&socket, json!({"op": "readClaudeLogins"})).await.unwrap_err();
     assert!(refused.contains("only Zero.app"), "{refused}");
 }
+
+/// A new /login in a held folder: its item is read again at the next link round, not only in its last 15 minutes.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_new_login_in_a_held_folder_is_read_at_the_next_round() {
+    let (a, _) = machine("shared-19").await;
+    let signins = &a.zerod.daemon.signins;
+    let id = keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = asked.clone();
+    let item = json!({"claudeAiOauth": login("at-held")}).to_string();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(Some(item.clone()))
+    }));
+    read_in_the_background(signins).await;
+    let mut told = signins.wanted();
+    signins.read_again(&id);
+    signins.shared();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "hours left: a usage read doesn't read it again");
+    signins.login_changed(&id);
+    told.changed().await.unwrap();
+    for _ in 0..250 {
+        if asked.load(std::sync::atomic::Ordering::SeqCst) == 2 {
+            break;
+        }
+        signins.shared();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "signed in anew: read at the next round");
+}

@@ -592,6 +592,8 @@ fn signed_in(
             if let Err(error) = daemon.signins.save(signin) {
                 eprintln!("zerod: sign-in: {error}")
             }
+            // A Claude /login finished in its folder: the linked Macs get its token at the next round.
+            daemon.signins.login_changed(id);
         }
         (Err(error), signin) => {
             eprintln!("zerod: sign-in: {error}");
@@ -680,7 +682,11 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>, label: String) -
                     .await
                     .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
             match outcome.and_then(|account| daemon.signins.switched_to_folder(&id, account)) {
-                Ok(_) => daemon.signins.share_mcp_sign_ins(None),
+                Ok(_) => {
+                    daemon.signins.share_mcp_sign_ins(None);
+                    // Signed in anew: the linked Macs get its token at the next round.
+                    daemon.signins.login_changed(&id);
+                }
                 Err(error) => {
                     eprintln!("zerod: switching {id} to a browser sign-in: {error}");
                     // The folder, which never signed in, goes; the token carries on.

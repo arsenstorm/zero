@@ -740,6 +740,19 @@ impl SignIns {
         }
     }
 
+    /// Account `id` was signed in anew (a /login finished in its folder): its item read again at the next link round,
+    /// whenever its token ends, and the links told.
+    pub fn login_changed(&self, id: &str) {
+        if self.get(id).is_none_or(|s| s.kind != Kind::ClaudeHome || s.pending) || self.is_copy(id) {
+            return;
+        }
+        let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
+        if let Some((_, current, tried)) = self.items.lock().unwrap().read.get_mut(&service) {
+            (*current, *tried) = (false, 0)
+        }
+        self.wanted.send_modify(|count| *count += 1)
+    }
+
     /// The user asks Zero to read their Claude logins from the Keychain again (`readClaudeLogins`): what they refused is
     /// asked again, and every item read afresh. Once a minute at most.
     pub fn ask_keychain_again(&self) -> Result<(), String> {
