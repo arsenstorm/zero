@@ -114,6 +114,11 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             Ok(Value::Null)
         }
         // Each account's usage asked of its CLI now (the Accounts page is open), not only when it's next due.
+        // The user asks again for the Claude logins they refused zerod in the Keychain's question (signins.rs).
+        "readClaudeLogins" => {
+            daemon.signins.ask_keychain_again();
+            Ok(Value::Null)
+        }
         "readUsage" => {
             daemon.signins.read_now.notify_one();
             Ok(Value::Null)
@@ -185,6 +190,8 @@ pub async fn follow_usage(daemon: std::sync::Arc<Daemon>, notices: broadcast::Se
             let next = match read {
                 Some(Ok(usage)) => {
                     daemon.signins.replace_usage(&id, &usage);
+                    // Its CLI renews its login as it reads: a held Claude login's item is read again, and given on.
+                    daemon.signins.read_again(&id);
                     // Its folder's sign-in may have changed since (signed in again as someone else): named again.
                     daemon.signins.name_claude_folders();
                     read_any = true;

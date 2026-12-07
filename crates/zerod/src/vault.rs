@@ -217,14 +217,13 @@ pub fn claude_folder_item(service: &str) -> bool {
 /// Read through the Security framework in zerod's own process, never `/usr/bin/security`: macOS's question then names
 /// zerod, and Always Allow trusts zerod alone. Allowed for `security`, it would trust every process that runs it, an
 /// agent's among them, with the login's refresh token. One read at a time: a question unanswered holds the thread
-/// that asked, and any other caller meanwhile reads none.
+/// that asked: signins.rs reads it on a thread of its own. None: no such item, or a name not that one. An error: the
+/// Keychain refused it (the user's Deny), not to be asked again on its own.
 #[cfg(target_os = "macos")]
-pub fn claude_item(service: &str, account: &str) -> Option<String> {
-    static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub fn claude_item(service: &str, account: &str) -> Result<Option<String>, String> {
     if cfg!(feature = "dev") || !claude_folder_item(service) {
-        return None;
+        return Ok(None);
     }
-    let _reading = READING.try_lock().ok()?;
     let (service, account) = (string(service), string(account));
     let query = unsafe {
         dictionary(&[
@@ -237,16 +236,19 @@ pub fn claude_item(service: &str, account: &str) -> Option<String> {
     let mut found = std::ptr::null();
     let status = unsafe { SecItemCopyMatching(query.0, &mut found) };
     let found = Cf(found);
-    if status != 0 || found.0.is_null() {
-        return None;
+    match status {
+        NOT_FOUND => Ok(None),
+        0 if !found.0.is_null() => {
+            let bytes = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(found.0), CFDataGetLength(found.0) as usize) };
+            Ok(String::from_utf8(bytes.to_vec()).ok())
+        }
+        status => Err(format!("the Keychain didn't let zerod read it ({status})")),
     }
-    let bytes = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(found.0), CFDataGetLength(found.0) as usize) };
-    String::from_utf8(bytes.to_vec()).ok()
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn claude_item(_: &str, _: &str) -> Option<String> {
-    None
+pub fn claude_item(_: &str, _: &str) -> Result<Option<String>, String> {
+    Ok(None)
 }
 
 #[cfg(target_os = "macos")]

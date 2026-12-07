@@ -173,7 +173,8 @@ async fn a_claude_login_held_on_b_reaches_a_as_its_access_alone_and_each_new_tok
 
     // B's Claude Code renews it: the new token reaches A at once.
     hold(&b, &b_values, &id, &login("at-2"));
-    let _ = b.zerod.notices.send("signins");
+    // As Zero's own read of its usage (which renews it) does: its item read again, and given once it's in.
+    b.zerod.daemon.signins.read_again(&id);
     for _ in 0..500 {
         if a.zerod.daemon.signins.claude_login(&id).is_some_and(|l| l["accessToken"] == "at-2") {
             break;
@@ -313,7 +314,7 @@ async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_
     let item = json!({"claudeAiOauth": login("at-held"), "mcpOAuth": {"linear|ab12": {"accessToken": "mcp-secret"}}}).to_string();
     signins.set_claude_items(Arc::new(move |service, _| {
         reading.lock().unwrap().push(service.to_string());
-        Some(item.clone())
+        Ok(Some(item.clone()))
     }));
     let written: Arc<Mutex<Vec<String>>> = Arc::default();
     let writing = written.clone();
@@ -322,7 +323,7 @@ async fn only_the_claude_code_item_of_its_own_account_folders_is_read_and_never_
         Ok(())
     }));
 
-    let shared = signins.shared();
+    let shared = read_in_the_background(signins).await;
     let folder = a.home.join("claude-homes").join(&id);
     let own = zerod::signins::claude_keychain(Some(&folder));
     assert!(!read.lock().unwrap().is_empty(), "its own folder's item is read");
@@ -404,7 +405,7 @@ async fn the_default_reader_reads_only_the_name_claude_code_gives_an_account_fol
         "Zero sign-ins",
     ] {
         assert!(!zerod::vault::claude_folder_item(other), "{other}");
-        assert_eq!(zerod::vault::claude_item(other, &user), None, "{other}");
+        assert_eq!(zerod::vault::claude_item(other, &user), Ok(None), "{other}");
     }
     // Through SignIns as zerod opens it (no reader of a test's): an account folder of its own with no item reads none,
     // and nothing is asked of the user (no item, no prompt).
@@ -417,4 +418,72 @@ async fn the_default_reader_reads_only_the_name_claude_code_gives_an_account_fol
     signins.folder(Provider::Claude, &id).unwrap();
     assert!(signins.claude_login(&id).is_none());
     assert!(signins.shared()["logins"].as_array().is_none_or(Vec::is_empty));
+}
+
+/// What `signins` gives once its Claude items' reads, in the background, are in: for up to ten seconds.
+async fn read_in_the_background(signins: &zerod::signins::SignIns) -> Value {
+    for _ in 0..500 {
+        let shared = signins.shared();
+        if shared["logins"].as_array().is_some_and(|l| !l.is_empty()) {
+            return shared;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("never read")
+}
+
+/// The Keychain's question can wait on the user for minutes: nothing that gives the sign-ins (a link's round, a
+/// pairing, the page) waits with it. It's read on a thread of its own, the last value read given meanwhile, and once
+/// it's in the links are told to give it at once.
+#[tokio::test]
+async fn reading_a_claude_login_from_the_keychain_never_holds_up_whoever_gives_it() {
+    let (a, _) = machine("shared-14").await;
+    let signins = &a.zerod.daemon.signins;
+    keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let (answer, asked) = std::sync::mpsc::channel::<()>();
+    let asked = Mutex::new(asked);
+    let item = json!({"claudeAiOauth": login("at-held")}).to_string();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        // The user, deciding.
+        let _ = asked.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        Ok(Some(item.clone()))
+    }));
+    let mut told = signins.wanted();
+    let started = std::time::Instant::now();
+    let shared = signins.shared();
+    assert!(started.elapsed() < Duration::from_millis(500), "not held: {:?}", started.elapsed());
+    assert!(shared["logins"].as_array().is_none_or(Vec::is_empty), "nothing read yet");
+    assert!(signins.shares().iter().all(|s| *s != "Claude logins"), "nor said");
+    answer.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), told.changed()).await.expect("the links told once it's in").unwrap();
+    assert_eq!(signins.shared()["logins"][0]["login"]["accessToken"], "at-held");
+}
+
+/// Deny in macOS's question: not asked again on every round, only once zerod starts again or the user asks for it
+/// (`readClaudeLogins`, the page's).
+#[tokio::test]
+async fn a_claude_login_the_user_wouldnt_let_zerod_read_is_asked_again_only_when_they_say() {
+    let (a, _) = machine("shared-15").await;
+    let signins = &a.zerod.daemon.signins;
+    keep(&a, signin(Provider::Claude, Kind::ClaudeHome, "me@example.com", None), None);
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = asked.clone();
+    signins.set_claude_items(Arc::new(move |_, _| {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err("refused".into())
+    }));
+    for _ in 0..20 {
+        signins.shared();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "asked once");
+    call(&a.socket, json!({"op": "readClaudeLogins"})).await.unwrap();
+    for _ in 0..250 {
+        if asked.load(std::sync::atomic::Ordering::SeqCst) == 2 {
+            break;
+        }
+        signins.shared();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "asked again when the user said");
 }

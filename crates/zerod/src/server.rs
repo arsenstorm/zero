@@ -819,6 +819,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "deleteSignIn"
         | "defaultSignIn"
         | "readUsage"
+        | "readClaudeLogins"
         | "accountActivity"
         | "claudeModels" => signins::handle(zerod, request).await,
         "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "takeBack" | "withdraw" | "dismiss" | "cancelRun"

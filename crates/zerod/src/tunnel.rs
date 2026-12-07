@@ -1434,13 +1434,9 @@ fn pending(
 ) -> (String, tokio::task::JoinHandle<()>) {
     let id = crate::noise::random::<6>().iter().map(|b| format!("{b:02x}")).collect::<String>();
     let (decide, mut decided) = oneshot::channel();
-    zerod
-        .integrations
-        .tunnel
-        .pairings
-        .lock()
-        .unwrap()
-        .insert(id.clone(), Pairing { name, check, shares: zerod.daemon.signins.shares(), decide: Some(decide) });
+    // Read before the lock: what it shares is never read under the pairings' lock.
+    let shares = zerod.daemon.signins.shares();
+    zerod.integrations.tunnel.pairings.lock().unwrap().insert(id.clone(), Pairing { name, check, shares, decide: Some(decide) });
     let (zerod, pairing) = (zerod.clone(), id.clone());
     let agreeing = tokio::spawn(async move {
         let mut mine: Option<oneshot::Sender<Result<Device, String>>> = None;

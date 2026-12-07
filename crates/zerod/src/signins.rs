@@ -24,6 +24,21 @@ pub const VALUES: &str = "signins-secrets.json";
 /// Reads a value from the Keychain (service, account); a stand-in in tests.
 pub type Secrets = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
+/// Reads Claude Code's item of an account folder (service, account): none if there's none, an error if the Keychain
+/// refused it (`claude_items`); a stand-in in tests.
+pub type ItemReader = Arc<dyn Fn(&str, &str) -> Result<Option<String>, String> + Send + Sync>;
+
+/// What's known of each Claude item read from the Keychain, by its service name (`keychain_item`).
+#[derive(Default)]
+struct Items {
+    /// Its value as last read, and when (Unix seconds).
+    read: std::collections::HashMap<String, (Option<String>, i64)>,
+    /// Refused (the user's Deny): not asked again until zerod starts again or the user asks (`ask_keychain_again`).
+    refused: std::collections::HashSet<String>,
+    /// A read under way: one at a time, as a question waits on the user.
+    reading: bool,
+}
+
 /// Writes a value to the Keychain (service, account, value; none removes it); a stand-in in tests.
 pub type Store = Arc<dyn Fn(&str, &str, Option<&str>) -> Result<(), String> + Send + Sync>;
 
@@ -121,7 +136,8 @@ pub struct SignIns {
     /// Keychain, even in a build that keeps its own values in a file. The one exception to that build's "never the
     /// Keychain": Claude Code keeps a Mac's /login there, and a linked Mac gets its access token only if it's read.
     /// Read-only, through the Security framework in zerod's own process (`vault::claude_item`): never another item.
-    claude_items: Mutex<Secrets>,
+    claude_items: Mutex<ItemReader>,
+    items: Arc<Mutex<Items>>,
     /// signins.json was there but didn't read: nothing is saved over it.
     unreadable: bool,
     /// Writes to the Keychain: none, Zero writes nothing there (tests not given one, so they never touch the user's).
@@ -152,7 +168,7 @@ pub struct SignIns {
     elsewhere: Mutex<std::collections::HashMap<String, std::collections::BTreeSet<String>>>,
     /// Counts each time a copy's token ran out here: every link to a linked Mac asks it for its sign-ins then
     /// (tunnel.rs), so a holder's new token comes at once.
-    wanted: tokio::sync::watch::Sender<u64>,
+    wanted: Arc<tokio::sync::watch::Sender<u64>>,
 }
 
 /// A Codex account's homes for Auto and Unrestricted tasks, in its folder (`codex_home`).
@@ -258,6 +274,7 @@ impl SignIns {
             secrets: Mutex::new(secrets),
             unreadable,
             claude_items: Mutex::new(Arc::new(crate::vault::claude_item)),
+            items: Arc::default(),
             store: Mutex::new(store),
             values_in_file,
             in_use: Mutex::new(Arc::new(folder_in_use)),
@@ -269,7 +286,7 @@ impl SignIns {
             failed: Mutex::default(),
             replaced: Mutex::default(),
             elsewhere: Mutex::default(),
-            wanted: tokio::sync::watch::channel(0).0,
+            wanted: Arc::new(tokio::sync::watch::channel(0).0),
         }
     }
 
@@ -456,11 +473,12 @@ impl SignIns {
     }
 
     pub fn set_secrets(&self, secrets: Secrets) {
-        *self.claude_items.lock().unwrap() = secrets.clone();
+        let read = secrets.clone();
+        *self.claude_items.lock().unwrap() = Arc::new(move |service, account| Ok(read(service, account)));
         *self.secrets.lock().unwrap() = secrets
     }
     /// What reads Claude Code's items of Zero's own folders (`claude_items`); `set_secrets` sets it too.
-    pub fn set_claude_items(&self, read: Secrets) {
+    pub fn set_claude_items(&self, read: ItemReader) {
         *self.claude_items.lock().unwrap() = read
     }
     pub fn set_store(&self, store: Store) {
@@ -565,6 +583,9 @@ impl SignIns {
         {
             let _ = store(KEYCHAIN, id, None);
         }
+        // What was read of its item goes with it.
+        let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
+        self.items.lock().unwrap().read.remove(&service);
         // Claude Code's item for its folder (its account's sign-in and MCP servers') goes with the folder.
         if removed.kind == Kind::ClaudeHome
             && let Some(store) = self.store.lock().unwrap().clone()
@@ -634,12 +655,73 @@ impl SignIns {
         // there) is never given on as its login. The file is Zero's own only for a copy in a build without the Keychain.
         let item: serde_json::Value = if cfg!(target_os = "macos") && !(self.values_in_file && self.is_copy(id)) {
             // Its own folder's item, by the name Claude Code gives it: never another.
-            let read = self.claude_items.lock().unwrap().clone();
-            serde_json::from_str(&read(&claude_keychain(Some(&folder)), &claude_user())?).ok()?
+            serde_json::from_str(&self.keychain_item(&claude_keychain(Some(&folder)))?).ok()?
         } else {
             serde_json::from_slice(&std::fs::read(folder.join(".credentials.json")).ok()?).ok()?
         };
         Some(item["claudeAiOauth"].clone()).filter(|l| l["accessToken"].is_string())
+    }
+
+    /// A Claude item from the Keychain (`claude_items`), as last read: never waited on. The Keychain's question can wait
+    /// on the user for minutes, so the read is on a thread of its own, one at a time, and whoever asks gets the value
+    /// read last (none the first time). Once a read brings a new value, the links give it at once (`wanted`). Read again
+    /// at most every 20 seconds; refused, never again on its own (`ask_keychain_again`).
+    fn keychain_item(&self, service: &str) -> Option<String> {
+        let mut items = self.items.lock().unwrap();
+        if items.refused.contains(service) {
+            return None;
+        }
+        let known = items.read.get(service).cloned();
+        if known.as_ref().is_none_or(|(_, at)| crate::now() - at >= 20) && !items.reading {
+            items.reading = true;
+            let (reader, shared, told) = (self.claude_items.lock().unwrap().clone(), self.items.clone(), self.wanted.clone());
+            let service = service.to_string();
+            std::thread::spawn(move || {
+                let answer = reader(&service, &claude_user());
+                let mut items = shared.lock().unwrap();
+                items.reading = false;
+                match answer {
+                    Ok(value) => {
+                        let new = items.read.get(&service).is_none_or(|(before, _)| *before != value);
+                        items.read.insert(service, (value, crate::now()));
+                        drop(items);
+                        if new {
+                            told.send_modify(|count| *count += 1)
+                        }
+                    }
+                    Err(_) => {
+                        items.read.remove(&service);
+                        items.refused.insert(service);
+                    }
+                }
+            });
+        }
+        known.and_then(|(value, _)| value)
+    }
+
+    /// Account `id`'s CLI may have renewed its login (Zero just ran it): its item read again now, and given to the
+    /// linked Macs once it's in if it changed.
+    pub fn read_again(&self, id: &str) {
+        if self.get(id).is_none_or(|s| s.kind != Kind::ClaudeHome || s.pending) {
+            return;
+        }
+        let service = claude_keychain(Some(&self.home.join("claude-homes").join(id)));
+        if let Some((_, at)) = self.items.lock().unwrap().read.get_mut(&service) {
+            *at = 0
+        }
+        if cfg!(target_os = "macos") && !self.is_copy(id) {
+            self.keychain_item(&service);
+        }
+    }
+
+    /// The user asks Zero to read their Claude logins from the Keychain again (`readClaudeLogins`): what they refused is
+    /// asked again, and every item read afresh.
+    pub fn ask_keychain_again(&self) {
+        let mut items = self.items.lock().unwrap();
+        items.refused.clear();
+        items.read.values_mut().for_each(|(_, at)| *at = 0);
+        drop(items);
+        self.wanted.send_modify(|count| *count += 1)
     }
 
     /// The same written: the rest of the item (its MCP servers' sign-ins) as it was.
@@ -654,7 +736,10 @@ impl SignIns {
             let mut item = read(&service, &user).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
             item["claudeAiOauth"] = login.clone();
             let store = self.store.lock().unwrap().clone().ok_or("This zerod keeps no sign-in's value")?;
-            store(&service, &user, Some(&item.to_string()))
+            let text = item.to_string();
+            store(&service, &user, Some(&text))?;
+            self.items.lock().unwrap().read.insert(service, (Some(text), crate::now()));
+            Ok(())
         } else {
             let file = folder.join(".credentials.json");
             let mut item = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_else(|| serde_json::json!({}));
