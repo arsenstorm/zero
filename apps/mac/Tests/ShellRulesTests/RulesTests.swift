@@ -1,0 +1,48 @@
+import Foundation
+import Testing
+
+@testable import ShellRules
+
+@Test func portNotedOrDefault() {
+    #expect(Home.port("47311\n") == 47311)
+    #expect(Home.port(nil) == 47300)
+    #expect(Home.port("nope") == 47300)
+    #expect(Home.port("70000") == 47300)
+}
+
+@Test func onlyTheHomeOriginStaysInside() {
+    let local = Home.local(port: 47300)
+    #expect(place(of: URL(string: "http://zero.localhost:47300/t/abc")!, home: local) == .inside)
+    #expect(place(of: URL(string: "http://zero.localhost:47301/")!, home: local) == .outside)
+    #expect(place(of: URL(string: "https://zero.localhost:47300/")!, home: local) == .outside)
+    #expect(place(of: URL(string: "https://github.com/x")!, home: local) == .outside)
+    #expect(place(of: URL(string: "mailto:a@b.c")!, home: local) == .outside)
+    #expect(place(of: URL(string: "https://console.withzero.dev/inbox")!, home: Home.console) == .inside)
+    #expect(place(of: URL(string: "https://console.withzero.dev:443/")!, home: Home.console) == .inside)
+    #expect(place(of: URL(string: "about:blank")!, home: local) == .inside)
+}
+
+@Test func frameOriginsMatchWithDefaultPorts() {
+    #expect(Home.sameOrigin(scheme: "https", host: "console.withzero.dev", port: 0, Home.console))
+    #expect(Home.sameOrigin(scheme: "http", host: "zero.localhost", port: 47300, Home.local(port: 47300)))
+    #expect(!Home.sameOrigin(scheme: "http", host: "zero.localhost", port: 0, Home.local(port: 47300)))
+    #expect(!Home.sameOrigin(scheme: "http", host: "evil.localhost", port: 47300, Home.local(port: 47300)))
+}
+
+@Test func zeroLinksMapToThePage() {
+    let home = Home.local(port: 47300)
+    #expect(place(of: URL(string: "zero://pad/p1#next-steps")!, home: home) == .page("/pads/p1#next-steps"))
+    #expect(place(of: URL(string: "zero://pad/p1")!, home: home) == .page("/pads/p1"))
+    #expect(
+        place(of: URL(string: "zero://pair?relay=wss://relay.withzero.dev&mac=m&key=k&code=c")!, home: home)
+            == .load(URL(string: "http://zero.localhost:47300/#relay=wss://relay.withzero.dev&mac=m&key=k&code=c")!))
+    #expect(place(of: URL(string: "zero://later/x")!, home: home) == .page("/later/x"))
+    #expect(place(of: URL(string: "zero://other/x")!, home: home) == .drop)
+}
+
+@Test func badgeCountsFromTheTitle() {
+    #expect(badge(title: "(3) Zero") == "3")
+    #expect(badge(title: "Zero") == "")
+    #expect(badge(title: "(0) Zero") == "")
+    #expect(badge(title: nil) == "")
+}
