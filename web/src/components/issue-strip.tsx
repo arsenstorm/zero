@@ -232,9 +232,7 @@ function Strip({
 
 const segment = (state: Issue["state"]) => {
   const tint = stateTint(boardState(state));
-  return tint === "text-faint" || tint === "text-muted"
-    ? "bg-muted/30"
-    : `${tint} bg-current/70`;
+  return tint === "text-muted" ? "bg-muted/30" : `${tint} bg-current/70`;
 };
 
 // One issue: on the board, under its headings; alone, as the strip (only the cells it has). A click opens its steps.

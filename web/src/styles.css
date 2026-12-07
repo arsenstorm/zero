@@ -75,6 +75,18 @@
   --teal: oklch(0.72 0.13 200);
   --purple: oklch(0.6 0.25 310);
   --green: oklch(0.53 0.15 150);
+  /* A task state's colours, the Mac's (Theme.swift StateColor): the mark (icon, dot, the pill's wash at 12%) is the
+     system colour; the pill's words are darker in light, for 4.7:1 on the wash. */
+  --state-blue: rgb(0 136 255);
+  --state-orange: rgb(255 141 40);
+  --state-red: rgb(255 56 60);
+  --state-teal: rgb(0 195 208);
+  --state-purple: rgb(203 48 224);
+  --state-blue-text: rgb(3 97 186);
+  --state-orange-text: rgb(156 79 0);
+  --state-red-text: rgb(194 0 28);
+  --state-teal-text: rgb(5 112 120);
+  --state-purple-text: rgb(166 3 186);
   --focus: oklch(0.2 0 0 / 0.55);
   --shadow:
     0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04),
@@ -137,6 +149,16 @@
   --teal: oklch(0.74 0.11 200);
   --purple: oklch(0.66 0.2 310);
   --green: oklch(0.7 0.14 150);
+  --state-blue: rgb(0 145 255);
+  --state-orange: rgb(255 146 48);
+  --state-red: rgb(255 66 69);
+  --state-teal: rgb(0 210 224);
+  --state-purple: rgb(219 52 242);
+  --state-blue-text: rgb(71 163 255);
+  --state-orange-text: rgb(255 146 48);
+  --state-red-text: rgb(255 112 105);
+  --state-teal-text: rgb(0 210 224);
+  --state-purple-text: rgb(235 94 255);
   --focus: oklch(1 0 0 / 0.6);
   --shadow: 0 0 0 1px oklch(0.31 0 0), 0 8px 24px -8px oklch(0 0 0 / 0.5);
   --menu: rgb(33 33 34);
@@ -191,6 +213,16 @@
   --color-teal: var(--teal);
   --color-purple: var(--purple);
   --color-green: var(--green);
+  --color-state-blue: var(--state-blue);
+  --color-state-orange: var(--state-orange);
+  --color-state-red: var(--state-red);
+  --color-state-teal: var(--state-teal);
+  --color-state-purple: var(--state-purple);
+  --color-state-blue-text: var(--state-blue-text);
+  --color-state-orange-text: var(--state-orange-text);
+  --color-state-red-text: var(--state-red-text);
+  --color-state-teal-text: var(--state-teal-text);
+  --color-state-purple-text: var(--state-purple-text);
   --shadow-card: var(--shadow);
   --color-menu: var(--menu);
   --color-menu-stroke: var(--menu-stroke);

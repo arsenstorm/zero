@@ -32,7 +32,6 @@ import {
   KeyRound,
   Layers,
   ListChecks,
-  LoaderCircle,
   Lock,
   Menu,
   MessageSquareCheck,
@@ -115,7 +114,6 @@ import key from "virtual:nucleo/key-outline";
 import layersGlyph from "virtual:nucleo/layers-glyph";
 import layers from "virtual:nucleo/layers-outline";
 import listCheckbox from "virtual:nucleo/list-checkbox-outline";
-import loader from "virtual:nucleo/loader-outline";
 import lockGlyph from "virtual:nucleo/lock-glyph";
 import lock from "virtual:nucleo/lock-outline";
 import magnifierGlyph from "virtual:nucleo/magnifier-glyph";
@@ -236,7 +234,6 @@ const icons = {
   "triangle-warning": [TriangleAlert, triangleWarning, triangleWarningGlyph],
   "wand-sparkle": [WandSparkles, wandSparkle, wandSparkleGlyph],
   xmark: [X, xmark, null],
-  loader: [LoaderCircle, loader, null],
 } satisfies Record<
   string,
   [LucideIcon, NucleoShape | null, NucleoShape | null]
@@ -264,7 +261,7 @@ export const isIcon = (name: string): name is IconName =>
 // Nucleo's 18 px grid and Lucide's 24 both drawn at the size given, a 1.5 stroke on one and 2 on the other: they draw as
 // heavy. `fill`: "glyph" for the filled form where Nucleo has one; either form stands in for a missing other. `className`
 // sizes and colours it (size-[17px], text-muted); without a size it takes 1em. `label`: what it says to a screen reader,
-// when nothing beside it does (a spinner's "Loading").
+// when nothing beside it does (an image's "Uploading").
 // The fill an icon takes where none is asked for: a menu's are glyphs (ui/dropdown-menu.tsx, ui/context-menu.tsx),
 // which read as marks beside their words at 16 px; everywhere else, outlines.
 export const IconFill = createContext<"outline" | "glyph">("outline");

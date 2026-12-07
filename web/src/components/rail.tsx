@@ -444,7 +444,7 @@ function Dot() {
   return (
     <span
       aria-hidden
-      className="border-shell bg-blue absolute -top-px -right-px size-3 rounded-full border-2"
+      className="border-shell bg-state-blue absolute -top-px -right-px size-3 rounded-full border-2"
     />
   );
 }

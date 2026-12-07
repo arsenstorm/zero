@@ -1,40 +1,79 @@
 import { type BoardState, stateTitle, useZero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
+import { Spinner } from "./ui/spinner";
 
 const APP_SUFFIX = /\.app$/u;
 
 // A task's state as the Mac's sidebar draws it (TaskRow's glyphs): Nucleo's filled icon, a colour each, the words for
-// screen readers and on hover. Working spins, as on the Mac. Paused has the outline, as the Mac's. The states that ask
-// nothing of the user are one grey (Theme.quiet), told apart by their glyphs.
-const icons: Record<BoardState, [IconName, string]> = {
-  needsYou: ["hand-3", "text-blue"],
-  blocked: ["circle-minus", "text-red"],
-  trouble: ["triangle-warning", "text-orange"],
-  handed: ["hand-holding-box", "text-teal"],
-  working: ["loader", "text-muted animate-spin [animation-duration:1.2s]"],
-  inTerminal: ["terminal", "text-muted"],
-  answered: ["message-check", "text-ink"],
-  read: ["message-check", "text-muted"],
-  waiting: ["hourglass", "text-muted"],
-  paused: ["circle-pause", "text-muted"],
-  idle: ["moon", "text-muted"],
-  done: ["badge-check", "text-purple"],
-  offline: ["power-off", "text-muted"],
+// screen readers and on hover. Working is the Mac's Spinner (its glyph, arrow-rotate-clockwise, is for menus). Paused has
+// the outline, as the Mac's. The states that ask nothing of the user are one grey (Theme.quiet), told apart by glyphs.
+// Its classes, whole for Tailwind to find: the mark's (the icon, a dot, the pill's wash at 12%) and the pill's word,
+// darker where the Mac's has a text colour of its own (4.7:1 on the wash).
+const blue = {
+  mark: "text-state-blue",
+  word: "text-state-blue-text",
 };
+const red = {
+  mark: "text-state-red",
+  word: "text-state-red-text",
+};
+const orange = {
+  mark: "text-state-orange",
+  word: "text-state-orange-text",
+};
+const teal = {
+  mark: "text-state-teal",
+  word: "text-state-teal-text",
+};
+const purple = {
+  mark: "text-state-purple",
+  word: "text-state-purple-text",
+};
+// Replied and the states that ask nothing: the page's own text and secondary greys, as the Mac's .primary and .secondary.
+const replied = { mark: "text-ink", word: "text-ink" };
+const quiet = { mark: "text-muted", word: "text-muted" };
+type Tint = typeof quiet;
 
-// 12 px in a pill; on a row 16 to a finger, 14 with a mouse (the spinner 12).
-function glyphSize(size: "row" | "pill", state: BoardState) {
+const icons: Record<BoardState, [IconName, Tint]> = {
+  needsYou: ["hand-3", blue],
+  blocked: ["circle-minus", red],
+  trouble: ["triangle-warning", orange],
+  handed: ["hand-holding-box", teal],
+  working: ["arrow-rotate-clockwise", quiet],
+  inTerminal: ["terminal", quiet],
+  answered: ["message-check", replied],
+  read: ["message-check", quiet],
+  waiting: ["hourglass", quiet],
+  paused: ["circle-pause", quiet],
+  idle: ["moon", quiet],
+  done: ["badge-check", purple],
+  offline: ["power-off", quiet],
+};
+const tintOf = (state: BoardState) => (icons[state] ?? icons.idle)[1];
+
+// 12 px in a pill; on a row 16 to a finger, 14 with a mouse.
+function glyphSize(size: "row" | "pill") {
   if (size === "pill") {
     return "size-3";
   }
-  return state === "working" ? "size-4 md:size-3" : "size-4 md:size-3.5";
+  return "size-4 md:size-3.5";
 }
 
 function Glyph({ state, size }: { state: BoardState; size: "row" | "pill" }) {
-  const [name, tint] = icons[state] ?? icons.idle;
+  const [name] = icons[state] ?? icons.idle;
+  const tint = tintOf(state).mark;
+  // The Mac's: 12 in a row's 14, and in a pill the row's icon at 0.86 (StateLabel).
+  if (state === "working") {
+    return (
+      <Spinner
+        className={`${tint} ${size === "pill" ? "" : "size-4 md:size-3"}`}
+        size={size === "pill" ? 10 : 12}
+      />
+    );
+  }
   return (
     <Icon
-      className={`${glyphSize(size, state)} ${tint}`}
+      className={`${glyphSize(size)} ${tint}`}
       fill={state === "paused" ? "outline" : "glyph"}
       name={name}
     />
@@ -58,7 +97,7 @@ export function StateIcon({ state, why }: { state: BoardState; why?: string }) {
 // A state in words, as a pill in its colour (the Mac's StatePill): its icon, then its name.
 // Its word in the state's own colour. A task in the terminal names the app ("In Ghostty"), when zerod's settings say it.
 export function StatePill({ state }: { state: BoardState }) {
-  const [, tint] = icons[state] ?? icons.idle;
+  const { mark, word } = tintOf(state);
   const app = useZero((s) =>
     state === "inTerminal" ? s.settings?.terminalApp : undefined
   );
@@ -67,14 +106,15 @@ export function StatePill({ state }: { state: BoardState }) {
     : null;
   return (
     <span
-      className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${tint.split(" ")[0]} bg-current/12`}
+      className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${mark} bg-current/12`}
     >
       <Glyph size="pill" state={state} />
-      <span>{terminal ? `In ${terminal}` : stateTitle(state)}</span>
+      <span className={word}>
+        {terminal ? `In ${terminal}` : stateTitle(state)}
+      </span>
     </span>
   );
 }
 
-// A state's colour, as a text class: for marks drawn in it (`bg-current`).
-export const stateTint = (state: BoardState) =>
-  (icons[state] ?? icons.idle)[1].split(" ")[0];
+// A state's mark colour, as a text class: for marks drawn in it (`bg-current`).
+export const stateTint = (state: BoardState) => tintOf(state).mark;

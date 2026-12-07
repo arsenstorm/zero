@@ -368,7 +368,7 @@ export function Sidebar() {
                   ) && (
                     <span
                       aria-label="Another workspace needs you"
-                      className="border-sidebar bg-blue absolute -top-px -right-px size-3 rounded-full border-2"
+                      className="border-sidebar bg-state-blue absolute -top-px -right-px size-3 rounded-full border-2"
                       role="img"
                     />
                   )}
@@ -1213,7 +1213,7 @@ function WorkspaceItem({
       {needsYou ? (
         <span
           aria-label="Needs you"
-          className="bg-blue size-2 shrink-0 rounded-full"
+          className="bg-state-blue size-2 shrink-0 rounded-full"
           role="img"
         />
       ) : null}
