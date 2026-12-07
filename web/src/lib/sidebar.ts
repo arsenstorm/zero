@@ -107,3 +107,48 @@ export function glidePlan(
     leave: [...before.keys()].filter((id) => !now.has(id)),
   };
 }
+
+/**
+ * The cards waiting on the user under a lead, at any depth (zerod's board: each worker's `asks` holds its own and its
+ * workers'), whatever made them: the oldest's id and the worker it docks on, and how many workers have one. The row's
+ * `asks` come oldest first (the inbox's order). A card's worker is the deepest that lists it: an ancestor's list holds
+ * its workers' too, and the team comes lead's workers first, theirs after (board.rs `team`). Null when none waits.
+ */
+export function workersCalling(lead: BoardRow) {
+  const team = lead.team ?? [];
+  const owner = (id: string) =>
+    team
+      .filter((m) => m.asks?.some((a) => a.id === id))
+      .reduce<Pick<Member, "session" | "asks">>(
+        (a, b) => ((b.asks?.length ?? 0) <= (a.asks?.length ?? 0) ? b : a),
+        { session: "", asks: lead.asks }
+      ).session;
+  const cards = lead.asks.map((a) => a.id).filter(owner);
+  if (!cards.length) {
+    return null;
+  }
+  const workers = new Set(cards.map(owner)).size;
+  return {
+    ask: cards[0],
+    worker: owner(cards[0]),
+    workers,
+    // The Mac's words (TaskRow.calling).
+    words: `${workers} worker${workers === 1 ? " needs" : "s need"} you`,
+  };
+}
+
+/**
+ * Where a lead's row opens: with a card waiting under it, that card (its worker's page, where it docks, else the
+ * Inbox on it); else the lead's own page. A lead whose own state is Needs you opens its own page.
+ */
+export function leadOpens(lead: BoardRow, tasks: Pick<Summary, "id">[]) {
+  const called = shownState(lead) === "needsYou" ? null : workersCalling(lead);
+  const id = called ? called.worker : lead.session;
+  return {
+    called,
+    to:
+      !called || tasks.some((t) => t.id === id)
+        ? ({ to: "/t/$id", params: { id } } as const)
+        : ({ to: "/inbox", search: { ask: called.ask } } as const),
+  };
+}

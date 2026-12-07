@@ -39,7 +39,13 @@ import { usePick } from "../lib/places";
 import { plain } from "../lib/plain";
 import { needsYouIn } from "../lib/rail";
 import { useShape } from "../lib/shape";
-import { glidePlan, why, workerState } from "../lib/sidebar";
+import {
+  glidePlan,
+  leadOpens,
+  why,
+  workerState,
+  workersCalling,
+} from "../lib/sidebar";
 import { stamp } from "../lib/words";
 import {
   type BoardRow,
@@ -117,15 +123,12 @@ function calling(lead: BoardRow) {
   ) {
     return null;
   }
-  const count = (lead.team ?? []).filter((m) => m.state === lead.state).length;
-  if (!count) {
-    return null;
-  }
-  let what = "in trouble";
+  // Needing the user: the workers with a card waiting, at any depth (lib/sidebar), as the row's tip counts them.
   if (lead.state === "needsYou") {
-    what = count === 1 ? "needs you" : "need you";
+    return workersCalling(lead)?.words ?? null;
   }
-  return `${count} worker${count === 1 ? "" : "s"} ${what}`;
+  const count = (lead.team ?? []).filter((m) => m.state === lead.state).length;
+  return count ? `${count} worker${count === 1 ? "" : "s"} in trouble` : null;
 }
 
 // A row's card: a lead's, or a worker's from its lead's team.
@@ -279,7 +282,8 @@ export function Sidebar() {
     if (openRow && rowShown) {
       document
         .querySelector(
-          `nav[aria-label="Tasks"] a[href="/t/${CSS.escape(openRow)}"]`
+          // A lead whose link opens a worker's card: by its row.
+          `nav[aria-label="Tasks"] :is(a[href="/t/${CSS.escape(openRow)}"], [data-lead="${CSS.escape(openRow)}"] a)`
         )
         ?.scrollIntoView({ block: "nearest" });
     }
@@ -313,6 +317,7 @@ export function Sidebar() {
       holder={at?.lead === row.session && at.holder !== open ? at.holder : null}
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
+      isOpen={open === row.session}
       key={row.session}
       lead={row}
       seen={seen}
@@ -998,6 +1003,7 @@ const Lead = memo(function LeadRow({
   shown,
   holder,
   holding,
+  isOpen,
   toggle,
   hover,
   seen,
@@ -1015,12 +1021,16 @@ const Lead = memo(function LeadRow({
   holder: string | null;
   // One of its workers is open: with the sidebar's icons (workers hidden), the lead shows it.
   holding: boolean;
+  // Its own page open: lit, as its link may open a worker's card instead.
+  isOpen: boolean;
   toggle: (lead: string) => void;
   hover: Hover;
   seen: (id: string) => Seen | null;
 }) {
   const navigate = useNavigate();
   const workers = workersOf(tasks, lead.session);
+  // A card waiting under it, at any depth: the row needs the user, and opens that card (the oldest) directly.
+  const { called, to } = leadOpens(lead, tasks);
   const { session } = lead;
   const toggleWorkers = useCallback(() => toggle(session), [toggle, session]);
   const on = (id: string) => ({
@@ -1033,13 +1043,15 @@ const Lead = memo(function LeadRow({
       }
       // A task opens as the mouse's button goes down, as the Mac's row (on its release, the switch waits out the
       // click). The link still opens it for the keyboard, a finger, and a click with a key held (a new tab).
+      // Where its link goes: a lead with a card waiting under it opens that card.
+      const link = (e.target as HTMLElement).closest("a");
       if (
         e.pointerType === "mouse" &&
         e.button === 0 &&
         !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) &&
-        (e.target as HTMLElement).closest("a")
+        link
       ) {
-        navigate({ to: "/t/$id", params: { id } });
+        navigate({ href: link.getAttribute("href") ?? "" });
       }
     },
     onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
@@ -1056,19 +1068,15 @@ const Lead = memo(function LeadRow({
         {/* Its menu open: the row stays lit, as under the pointer. */}
         <div className="group/row relative select-none" {...on(lead.session)}>
           <SidebarMenuButton
-            className={`group-data-popup-open/row:bg-row-hover data-[status=active]:bg-selected scroll-mt-5 scroll-mb-7 ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
-            render={
-              <Link
-                draggable={false}
-                params={{ id: lead.session }}
-                to="/t/$id"
-              />
-            }
+            className={`group-data-popup-open/row:bg-row-hover scroll-mt-5 scroll-mb-7 ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
+            isActive={isOpen}
+            render={<Link draggable={false} {...to} />}
             size="task"
           >
             <Name
               name={lead.task}
               said={
+                called?.words ||
                 ((lead.own ?? lead.state) === "trouble" && lead.trouble) ||
                 said(seen(lead.session))
               }
@@ -1079,7 +1087,10 @@ const Lead = memo(function LeadRow({
                 className="icons:hidden w-5 shrink-0 md:w-[18px]"
               />
             )}
-            <StateIcon state={shownState(lead)} why={plain(why(lead))} />
+            <StateIcon
+              state={called ? "needsYou" : shownState(lead)}
+              why={called ? called.words : plain(why(lead))}
+            />
             {placeChevron}
           </SidebarMenuButton>
           {workers.length > 0 && (

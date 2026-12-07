@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { glidePlan, why, workerState } from "./sidebar";
+import {
+  glidePlan,
+  leadOpens,
+  why,
+  workerState,
+  workersCalling,
+} from "./sidebar";
 import type { BoardRow } from "./zero";
 
 const row = (more: Partial<BoardRow>): BoardRow => ({
@@ -144,4 +150,80 @@ test("the list's glide: new rows arrive, moved rows glide by their change, gone 
     move: [],
     leave: [],
   });
+});
+
+test("a card under a lead at any depth: the oldest opens, on its worker's page, else the Inbox", () => {
+  const lead = row({
+    state: "needsYou",
+    own: "working",
+    // Oldest first, as zerod lists them; the lead's own isn't a worker's.
+    asks: [
+      { id: "mine", title: "Merge?" },
+      { id: "old", title: "Sign in?" },
+      { id: "new", title: "Allow this command?" },
+    ],
+    // w's worker ww holds "old"; w's list holds its worker's too.
+    team: [
+      {
+        session: "w",
+        state: "needsYou",
+        asks: [
+          { id: "new", title: "Allow this command?" },
+          { id: "old", title: "Sign in?" },
+        ],
+      },
+      {
+        session: "ww",
+        state: "needsYou",
+        asks: [{ id: "old", title: "Sign in?" }],
+      },
+    ],
+  });
+  expect(workersCalling(lead)).toEqual({
+    ask: "old",
+    worker: "ww",
+    workers: 2,
+    words: "2 workers need you",
+  });
+  expect(leadOpens(lead, [{ id: "ww" }]).to).toEqual({
+    to: "/t/$id",
+    params: { id: "ww" },
+  });
+  expect(leadOpens(lead, []).to).toEqual({
+    to: "/inbox",
+    search: { ask: "old" },
+  });
+  // None under it: its own page. Its own Needs you: its own page, its card first.
+  expect(workersCalling(row({ asks: [{ id: "a", title: "?" }] }))).toBeNull();
+  expect(leadOpens(row({}), [])).toEqual({
+    called: null,
+    to: { to: "/t/$id", params: { id: "s" } },
+  });
+  expect(leadOpens({ ...lead, own: "needsYou" }, []).to).toEqual({
+    to: "/t/$id",
+    params: { id: "s" },
+  });
+  // A worker whose only card is its worker's: the deeper one opens.
+  expect(
+    workersCalling(
+      row({
+        asks: [{ id: "a", title: "?" }],
+        team: [
+          { session: "w", state: "needsYou", asks: [{ id: "a", title: "?" }] },
+          { session: "ww", state: "needsYou", asks: [{ id: "a", title: "?" }] },
+        ],
+      })
+    )?.worker
+  ).toBe("ww");
+  // One worker, one card: its words.
+  expect(
+    workersCalling(
+      row({
+        asks: [{ id: "a", title: "?" }],
+        team: [
+          { session: "w", state: "needsYou", asks: [{ id: "a", title: "?" }] },
+        ],
+      })
+    )?.words
+  ).toBe("1 worker needs you");
 });

@@ -11,6 +11,7 @@ import {
   workersLine,
 } from "../lib/board";
 import { firstLine, plain } from "../lib/plain";
+import { leadOpens } from "../lib/sidebar";
 import { type BoardRow, useZero } from "../lib/zero";
 
 export const Route = createFileRoute("/board")({ component: Board });
@@ -109,16 +110,18 @@ function Table({
 
 // One task: its title's first line (its folder and workers under it when the tasks run in several places, so the rows
 // keep one height), its state (what it waits on in the pill's tip), what it does now, and its ⋯ over the row's end.
+// A card waiting under it, at any depth: Needs you, and the row opens that card, as the sidebar's (lib/sidebar).
 function Row({ row, places }: { row: BoardRow; places: boolean }) {
-  const state = shownState(row);
-  const needs = needsOf(row);
+  const tasks = useZero((s) => s.tasks);
+  const { called, to } = leadOpens(row, tasks);
+  const state = called ? "needsYou" : shownState(row);
+  const needs = called?.words ?? needsOf(row);
   return (
     <TaskRowMenu id={row.session} name={row.task} workers={row.workers ?? 0}>
       <li className="group/row relative">
         <Link
           className={`${columns} hover:bg-hover active:bg-hover min-h-[60px] px-4 py-2.5 text-[13px] md:min-h-10`}
-          params={{ id: row.session }}
-          to="/t/$id"
+          {...to}
         >
           <span className="flex min-w-0 flex-col gap-px">
             <span className="flex min-w-0 items-baseline gap-1.5">
