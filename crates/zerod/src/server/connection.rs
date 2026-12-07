@@ -300,6 +300,16 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             });
             continue;
         }
+        // A code for Zero for Mac's page (web::BrowserCodes): its signature on this socket alone, never a device's
+        // connection (asDevice, the relay's, a page's), whatever its level, nor Zero.app's or an agent's.
+        if request.op == "browserCode" {
+            let answer = match bound.get().is_none() && (zerod.browser_codes.mac_app)(token) {
+                true => json!({"id": request.id, "ok": true, "result": {"code": zerod.browser_codes.mint()}}),
+                false => json!({"id": request.id, "ok": false, "error": "Only Zero for Mac pairs its page this way"}),
+            };
+            let _ = out.send(answer);
+            continue;
+        }
         // A device's connection: its level as it is now, lowered by a forwarded request's cap, is the only check.
         let mut level = None;
         let mut saving = None;

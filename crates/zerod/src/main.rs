@@ -319,6 +319,8 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
         (false, true) => Arc::new(zerod::peer::is_zero_app),
         (false, false) => Arc::new(|_| true),
     };
+    // Zero for Mac, by its signature, for the user's zerod, the standalone's too: its page pairs with a code it asks for.
+    let mac_app: zerod::server::Peers = if own { Arc::new(zerod::peer::is_mac_app) } else { Arc::new(|_| true) };
     let pads = Arc::new(zerod::pads::Pads::open(&beside.join("scratchpads")));
     let later = Arc::new(zerod::later::Later::open(&beside.join("later")));
     let loops = Arc::new(zerod::loops::Loops::open(&beside.join("loops")));
@@ -347,6 +349,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
         places,
         notices,
         peers,
+        browser_codes: Arc::new(zerod::web::BrowserCodes::new(mac_app)),
         mesh,
     };
     poll_following(zerod.clone());

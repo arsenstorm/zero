@@ -341,6 +341,8 @@ pub struct Zerod {
     /// Whether a connection's peer, by its audit token, may make the app's own ops (APP_ONLY): Zero.app's signature
     /// for the user's zerod (peer.rs).
     pub peers: Peers,
+    /// Codes for Zero for Mac's page to pair with (`browserCode`), minted for Zero for Mac alone, by its signature.
+    pub browser_codes: Arc<crate::web::BrowserCodes>,
     /// This machine's mesh node (mesh/home.rs), opened at start.
     pub mesh: Arc<crate::mesh::home::Mesh>,
 }

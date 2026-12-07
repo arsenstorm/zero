@@ -661,6 +661,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("machineRemove", Never),
     ("setRelay", Never),
     ("pairCode", Never),
+    // A code for Zero for Mac's page (web::BrowserCodes): its own, on this Mac's socket; no device's.
+    ("browserCode", Never),
     // A browser's link for another browser (tunnel::browsers_pairing): OWN_OPS's, in an isolated build only.
     ("pairBrowser", Never),
     // An extension's link (tunnel::browsers_pairing), and the extension's own ops (EXTENSION): no level's.

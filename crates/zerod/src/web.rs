@@ -57,6 +57,71 @@ pub fn code(code: &str, valid_for: Duration) -> Admit {
     })
 }
 
+/// How long a code Zero for Mac minted (`browserCode`) stays good.
+pub const BROWSER_CODE_LIFE: Duration = Duration::from_secs(60);
+
+/// Codes minted for Zero for Mac's page (`browserCode`), so it pairs with no code typed: each admits one browser at the
+/// local page within BROWSER_CODE_LIFE, and burns after TRIES wrong tries. `mac_app` says, by a socket peer's audit
+/// token, whether it's Zero for Mac (peer::is_mac_app): a code minted on request is no other process's to have.
+pub struct BrowserCodes {
+    pub mac_app: crate::server::Peers,
+    minted: Mutex<Vec<Minted>>,
+}
+
+struct Minted {
+    code: String,
+    until: tokio::time::Instant,
+    wrong: u32,
+    used: bool,
+}
+
+impl Default for BrowserCodes {
+    /// No peer is Zero for Mac.
+    fn default() -> BrowserCodes {
+        BrowserCodes::new(Arc::new(|_| false))
+    }
+}
+
+impl BrowserCodes {
+    pub fn new(mac_app: crate::server::Peers) -> BrowserCodes {
+        BrowserCodes { mac_app, minted: Mutex::default() }
+    }
+
+    /// A fresh code. Those past their life by as long again are forgotten: till then, a try of one is told it's gone.
+    pub fn mint(&self) -> String {
+        let mut minted = self.minted.lock().unwrap();
+        let now = tokio::time::Instant::now();
+        minted.retain(|m| now < m.until + BROWSER_CODE_LIFE);
+        let code = loop {
+            let code = new_code();
+            if !minted.iter().any(|m| m.code == code) {
+                break code;
+            }
+        };
+        minted.push(Minted { code: code.clone(), until: now + BROWSER_CODE_LIFE, wrong: 0, used: false });
+        code
+    }
+
+    /// What the page typed: one of these codes (in, or gone when used, burnt or expired), else `start`'s to judge. A
+    /// miss is a wrong try on each code still good, the start code used or not. Spaces and dashes don't count.
+    pub fn admit(&self, typed: &str, start: &(dyn Fn(&str) -> Result<(), Refused> + Sync)) -> Result<(), Refused> {
+        let mut minted = self.minted.lock().unwrap();
+        let now = tokio::time::Instant::now();
+        let typed: String = typed.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+        let good = |m: &Minted| !m.used && m.wrong < TRIES && now < m.until;
+        if let Some(code) = minted.iter_mut().find(|m| m.code == typed) {
+            let admitted = good(code);
+            code.used = true;
+            return if admitted { Ok(()) } else { Err(Refused::Gone) };
+        }
+        let judged = start(&typed);
+        if judged.is_err() {
+            minted.iter_mut().filter(|m| good(m)).for_each(|m| m.wrong += 1);
+        }
+        judged
+    }
+}
+
 /// A fresh code: six digits.
 pub fn new_code() -> String {
     let n = u32::from_le_bytes(crate::noise::random());
@@ -264,7 +329,8 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         // A tab still open on an old name keeps its socket (its key is bound there) until it loads again.
         ("POST", "/pair") if !named(origin) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
         ("GET", "/ws") if !ours(origin, port) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
-        ("POST", "/pair") => pair(&web, &mut stream, &head, early, &*web.admit).await,
+        // The start code, or one Zero for Mac minted; never over Tailscale (`tailnet`).
+        ("POST", "/pair") => pair(&web, &mut stream, &head, early, &|typed: &str| web.zerod.browser_codes.admit(typed, &*web.admit)).await,
         ("GET", "/pair") => respond(&mut stream, "200 OK", "application/json", web.again.to_string().as_bytes()).await,
         ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
         // Zero for Chrome's link build on this Mac, and nothing else: no page, no other extension.

@@ -32,10 +32,26 @@ pub fn audit_token(fd: std::os::fd::RawFd) -> Option<[u32; 8]> {
 /// identifier. Checked on the running process, so a copy re-signed by anyone else, or a process that isn't the app,
 /// fails.
 pub fn is_zero_app(token: Option<[u32; 8]>) -> bool {
+    is_signed_peer(token, app_requirement())
+}
+
+/// Zero for Mac's identifier, as it's signed.
+#[cfg(target_os = "macos")]
+const MAC_APP: &str = "dev.withzero.mac";
+
+#[cfg(target_os = "macos")]
+/// Whether the process with this audit token is Zero for Mac: as is_zero_app, by its own identifier.
+pub fn is_mac_app(token: Option<[u32; 8]>) -> bool {
+    static REQUIREMENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    is_signed_peer(token, REQUIREMENT.get_or_init(|| requirement(MAC_APP)))
+}
+
+#[cfg(target_os = "macos")]
+/// Whether the running process the audit token names (the kernel's, never a pid looked up) meets `requirement`.
+fn is_signed_peer(token: Option<[u32; 8]>, requirement: &str) -> bool {
     let Some(token) = token else { return false };
     let bytes: Vec<u8> = token.iter().flat_map(|word| word.to_ne_bytes()).collect();
-    let audit = data(&bytes);
-    meets(unsafe { kSecGuestAttributeAudit }, &audit, app_requirement())
+    meets(unsafe { kSecGuestAttributeAudit }, &data(&bytes), requirement)
 }
 
 #[cfg(target_os = "macos")]
@@ -238,6 +254,11 @@ pub fn audit_token(_: std::os::fd::RawFd) -> Option<[u32; 8]> {
 
 #[cfg(not(target_os = "macos"))]
 pub fn is_zero_app(_: Option<[u32; 8]>) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn is_mac_app(_: Option<[u32; 8]>) -> bool {
     false
 }
 

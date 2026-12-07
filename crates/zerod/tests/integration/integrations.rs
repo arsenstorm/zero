@@ -246,6 +246,7 @@ async fn connected_as(
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers,
+            browser_codes: Default::default(),
             mesh: Default::default(),
         },
         socket.clone(),

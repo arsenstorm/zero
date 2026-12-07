@@ -103,6 +103,7 @@ async fn zerod(name: &str, app: bool) -> Zerod {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: Arc::new(move |_| app),
+            browser_codes: Default::default(),
             mesh: Default::default(),
         },
         socket.clone(),

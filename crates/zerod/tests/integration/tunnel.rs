@@ -42,6 +42,7 @@ pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod:
         places: Default::default(),
         notices: tokio::sync::broadcast::channel(64).0,
         peers: Arc::new(|_| true),
+        browser_codes: Default::default(),
         mesh: Default::default(),
     };
     // Never the user's own input on this Mac: with no app, a test's user is away unless it says otherwise.
@@ -818,6 +819,20 @@ async fn the_apps_own_device_ops_go_to_the_app_and_are_kept_for_when_it_is_close
     assert_eq!(paired.call(json!({"op": "mcpServers"})).await.unwrap(), json!([]));
     let refused = paired.call(json!({"op": "configure", "ttl": 60})).await.unwrap_err();
     assert!(refused.contains("this device"), "a work phone changes no setting: {refused}");
+}
+
+/// A phone through the relay mints no code for a page (`browserCode`, Zero for Mac's alone), the gate open.
+#[cfg(not(feature = "standalone"))]
+#[tokio::test]
+async fn a_phone_through_the_relay_mints_no_browser_code() {
+    let (dir, relay) = (temp_dir("tunnel-browser-code"), relay().await);
+    let open = Arc::new(zerod::web::BrowserCodes::new(Arc::new(|_| true)));
+    let zerod = zerod::server::Zerod { browser_codes: open, ..zerod_in(&dir) };
+    let (socket, _zerod, mac) = host_with(&dir, zerod, &relay, "m8").await;
+    let invite = code(&socket, "owner").await;
+    let mut paired = phone(&relay, "m8", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    let refused = paired.call(json!({"op": "browserCode"})).await;
+    assert!(refused.is_err(), "{refused:?}");
 }
 
 /// A zerod with a tunnel of its own and no relay: only the direct path.

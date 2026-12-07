@@ -50,6 +50,7 @@ async fn serve_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<Atom
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers,
+            browser_codes: Default::default(),
             mesh: Default::default(),
         },
         socket.clone(),

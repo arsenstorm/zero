@@ -78,6 +78,7 @@ async fn zerod_as(name: &str, app: bool, set: impl FnOnce(&zerod::browser::Brows
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: std::sync::Arc::new(move |_| app),
+            browser_codes: Default::default(),
             mesh: Default::default(),
         },
         socket.clone(),

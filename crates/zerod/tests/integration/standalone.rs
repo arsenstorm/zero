@@ -82,6 +82,97 @@ fn an_expired_code_admits_no_one() {
     assert_eq!(admit("123456"), Err(Refused::Gone));
 }
 
+/// Zero for Mac's codes (`browserCode`): each admits one browser within a minute, then is gone (410, never a wrong try
+/// spent on the start code); a miss is a wrong try on each, and TRIES of them burn it; a code none of them is is the
+/// start code's to judge.
+#[tokio::test(start_paused = true)]
+async fn a_minted_code_admits_once_within_a_minute() {
+    use zerod::web::{BrowserCodes, TRIES};
+    let codes = BrowserCodes::new(Arc::new(|_| true));
+    let start = zerod::web::code("123456", Duration::from_secs(600));
+    let used = codes.mint();
+    assert_eq!(used.len(), 6, "{used}");
+    assert_eq!(codes.admit(&used, &*start), Ok(()));
+    assert_eq!(codes.admit(&used, &*start), Err(Refused::Gone), "used, it's gone");
+    let late = codes.mint();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    assert_eq!(codes.admit(&late, &*start), Err(Refused::Gone), "unused past a minute, it's gone");
+    let guessed = codes.mint();
+    let miss = if guessed == "000000" { "000001" } else { "000000" };
+    for _ in 0..TRIES {
+        assert_eq!(codes.admit(miss, &|_| Err(Refused::Wrong)), Err(Refused::Wrong));
+    }
+    assert_eq!(codes.admit(&guessed, &*start), Err(Refused::Gone), "burnt by wrong tries");
+    assert_eq!(codes.admit("123 456", &*start), Ok(()), "the start code still admits");
+}
+
+/// The local page's pairing takes a code Zero for Mac minted, once, and the start code as ever.
+#[tokio::test]
+async fn zero_for_macs_code_pairs_its_page_once() {
+    let codes = Arc::new(zerod::web::BrowserCodes::new(Arc::new(|_| true)));
+    let (port, _) = served_as(temp_dir("web-mac-code"), Arc::new(zerod::integrations::Commands::default()), codes.clone()).await;
+    let code = codes.mint();
+    assert_eq!(pair(port, &code, &Browser::new()).await.0, 200);
+    assert_eq!(pair(port, &code, &Browser::new()).await.0, 410, "used once");
+    let burnt = codes.mint();
+    let miss = if burnt == "000000" { "000001" } else { "000000" };
+    for _ in 0..zerod::web::TRIES {
+        assert_eq!(pair(port, miss, &Browser::new()).await.0, 403);
+    }
+    assert_eq!(pair(port, &burnt, &Browser::new()).await.0, 410, "burnt by wrong tries");
+}
+
+/// `browserCode` is Zero for Mac's alone, by its signature on the socket: refused to any other peer (an agent's `zero`,
+/// even Zero.app's), to a connection bound to a device (asDevice), and to a paired page's socket, the gate open.
+#[tokio::test]
+async fn only_zero_for_mac_mints_a_browser_code() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tokio::io::AsyncBufReadExt;
+    let mac = Arc::new(AtomicBool::new(false));
+    let gate = mac.clone();
+    let codes = Arc::new(zerod::web::BrowserCodes::new(Arc::new(move |_| gate.load(Ordering::SeqCst))));
+    let home = temp_dir("web-mac-gate");
+    let (port, zerod) = served_as(home.clone(), Arc::new(zerod::integrations::Commands::default()), codes).await;
+    // The socket as the user's zerod has it, its peer Zero.app.
+    let socket = home.join("zerod.sock");
+    tokio::spawn(zerod::server::serve(zerod::server::Zerod { peers: Arc::new(|_| true), ..zerod.clone() }, socket.clone()));
+    for _ in 0..100 {
+        if socket.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let ask = |lines: Vec<Value>| {
+        let socket = socket.clone();
+        async move {
+            let (read, mut write) = tokio::net::UnixStream::connect(socket).await.unwrap().into_split();
+            let mut read = tokio::io::BufReader::new(read).lines();
+            let mut last = Value::Null;
+            for line in lines {
+                write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+                last = serde_json::from_str(&read.next_line().await.unwrap().unwrap()).unwrap();
+            }
+            last
+        }
+    };
+    let mint = json!({"id": 9, "op": "browserCode"});
+    let refused = ask(vec![mint.clone()]).await;
+    assert_eq!(refused["ok"], false, "not Zero for Mac, even as Zero.app: {refused}");
+    mac.store(true, Ordering::SeqCst);
+    let given = ask(vec![mint.clone()]).await;
+    let code = given["result"]["code"].as_str().unwrap_or_default().to_string();
+    assert!(code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()), "{given}");
+    // A page paired by it, then its own socket and its device bound on zerod.sock: refused, the gate open.
+    let browser = Browser::new();
+    assert_eq!(pair(port, &code, &browser).await.0, 200);
+    let mut page = proved(port, &browser).await;
+    let refused = page.call("browserCode", json!({})).await;
+    assert_eq!(refused["ok"], false, "a page mints none: {refused}");
+    let device = zerod.integrations.devices.list().into_iter().next().unwrap().key;
+    let refused = ask(vec![json!({"id": 1, "op": "asDevice", "key": device}), mint]).await;
+    assert_eq!(refused["ok"], false, "a device mints none: {refused}");
+}
+
 #[test]
 fn the_handshake_answers_as_rfc_6455_says() {
     assert_eq!(zerod::web::accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
@@ -100,6 +191,13 @@ pub(crate) async fn served_with(name: &str, fetcher: Arc<dyn zerod::integrations
 
 /// The same on a home made already (what it keeps there before it starts).
 async fn served_in(home: std::path::PathBuf, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
+    served_as(home, fetcher, Default::default()).await
+}
+
+/// The same, Zero for Mac's codes (`browserCode`) kept and gated by `browser_codes`.
+async fn served_as(
+    home: std::path::PathBuf, fetcher: Arc<dyn zerod::integrations::Fetcher>, browser_codes: Arc<zerod::web::BrowserCodes>,
+) -> (u16, zerod::server::Zerod) {
     let cli = home.join("zero.sock");
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
     inbox.configure(Duration::ZERO, 3600);
@@ -127,6 +225,7 @@ async fn served_in(home: std::path::PathBuf, fetcher: Arc<dyn zerod::integration
         notices: tokio::sync::broadcast::channel(64).0,
         // No app: nothing on the socket is the user.
         peers: Arc::new(|_| false),
+        browser_codes,
         mesh: Default::default(),
     };
     let ui = home.join("ui");
@@ -1354,6 +1453,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: Arc::new(|_| false),
+            browser_codes: Default::default(),
             mesh: Default::default(),
         },
         socket.clone(),
