@@ -5962,6 +5962,11 @@ export const ops: Record<
     everyone({ event: "ask", ask });
     return { id: ask.id };
   },
+  // Where Apple's push reaches the app (tunnel.rs push_token): kept by zerod with the device; here, said.
+  pushToken: (_ws, r) => {
+    console.info(`pushToken ${textOf(r, "token")}`);
+    return null;
+  },
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
     const s = ask?.request ? sessions.get(askTask(ask)) : undefined;

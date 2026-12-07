@@ -13,7 +13,9 @@ type Message =
   // Whether the page has a parent to go back up to (the app's back swipe works only then): on ready and each page.
   | { type: "parent"; has: boolean }
   // The page drawn again after a back swipe given up, so the app can take its picture away.
-  | { type: "shown" };
+  | { type: "shown" }
+  // The Macs this browser is paired with (their static keys, base64): whose sealed notifications the app opens.
+  | { type: "macs"; keys: string[] };
 interface Bridge {
   postMessage: (message: Message) => void;
 }
@@ -36,6 +38,19 @@ if (
       },
     },
   };
+  // What the app tells the page, fired from the console: zeroApp.push(), zeroApp.answer("a1", 0), zeroApp.reply("s1", "Go on").
+  const tell = (detail: Record<string, unknown>) =>
+    dispatchEvent(new CustomEvent("zero-shell", { detail }));
+  Object.assign(window, {
+    zeroApp: {
+      push: (token = "00ab", note = "bm90ZQ==") =>
+        tell({ type: "push", token, note }),
+      answer: (ask: string, option?: number, text?: string) =>
+        tell({ type: "answer", ask, option, text }),
+      reply: (session: string, text: string) =>
+        tell({ type: "reply", session, text }),
+    },
+  });
 }
 
 export const isApp = (agent: string, handler: unknown) =>

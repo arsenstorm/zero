@@ -1,6 +1,9 @@
 import type { AnyRouter, useNavigate } from "@tanstack/react-router";
 import { haptic, openTarget, post } from "./app-shell";
+import { keepClose } from "./closes";
+import { pairing } from "./remote-link";
 import { hush, parentOf, phone, settle, slide } from "./stack";
+import { errorText, zero } from "./zero";
 
 // Zero for iPhone's own code, loaded only in the app (lib/app-shell's useAppShell, ui/dialog's sheets): no browser
 // downloads it with the first load.
@@ -17,13 +20,15 @@ export function shell(
   const touched = () => undefined;
   document.addEventListener("touchstart", touched, { passive: true });
   const open = (e: Event) => {
-    const { detail } = e as CustomEvent<{
-      type?: string;
-      session?: unknown;
-      phase?: unknown;
-    }>;
+    const { detail } = e as CustomEvent<Shell>;
     if (detail?.type === "back") {
       return nativeBack(detail.phase, router);
+    }
+    if (detail?.type === "push" || detail?.type === "answer") {
+      return detail.type === "push" ? pushed(detail) : answered(detail);
+    }
+    if (detail?.type === "reply") {
+      return replied(detail);
     }
     const to = detail?.type === "open" && openTarget(detail.session);
     if (to) {
@@ -33,16 +38,179 @@ export function shell(
   const resolved = router.subscribe("onResolved", settle);
   const lists = keepScroll(router);
   addEventListener("zero-shell", open);
+  const links = onLinks();
   if (!told) {
     told = true;
     post({ type: "ready" });
   }
   return () => {
+    links();
     removeEventListener("zero-shell", open);
     document.removeEventListener("touchstart", touched);
     resolved();
     lists();
   };
+}
+
+// What the app tells the page ('zero-shell'): a notification tapped (`open`), a back swipe's step, its push token, and
+// an ask answered or a task replied to from a notification.
+interface Shell {
+  ask?: unknown;
+  note?: unknown;
+  option?: unknown;
+  phase?: unknown;
+  session?: unknown;
+  text?: unknown;
+  token?: unknown;
+  type?: string;
+}
+
+// The app's push token, kept for the page's life: each link that comes up (a reconnect, another machine's pairing in
+// use) is told it, as each Mac keeps the token of the browser paired with it. A Mac that doesn't know the op refuses:
+// nothing more to do there.
+let push: { token: string; note: string } | null = null;
+const tellPush = () =>
+  push && zero.request("pushToken", push).catch(() => undefined);
+function pushed({ token, note }: Shell) {
+  if (typeof token !== "string" || !token || typeof note !== "string") {
+    return;
+  }
+  push = { token, note };
+  if (zero.state.status === "ready") {
+    tellPush();
+  }
+}
+
+/** The keys sorted, when they aren't the ones last told (null: none told yet); else null, nothing to tell. */
+export function changedKeys(last: string[] | null, keys: string[]) {
+  const sorted = [...new Set(keys)].sort();
+  return last?.join() === sorted.join() ? null : sorted;
+}
+let toldMacs: string[] | null = null;
+const tellMacs = () =>
+  pairing.all().then(
+    (kept) => {
+      const keys = changedKeys(
+        toldMacs,
+        kept.map((p) => p.macKey)
+      );
+      if (keys) {
+        toldMacs = keys;
+        post({ type: "macs", keys });
+      }
+    },
+    () => undefined
+  );
+
+// The Macs told again on each change of the link (a pairing made, forgotten or switched comes with one), and the token
+// on each link up.
+function onLinks() {
+  let was = zero.state.status;
+  tellMacs();
+  if (was === "ready") {
+    tellPush();
+  }
+  return zero.subscribe(() => {
+    const now = zero.state.status;
+    if (now === was) {
+      return;
+    }
+    was = now;
+    tellMacs();
+    if (now === "ready") {
+      tellPush();
+    }
+  });
+}
+
+// Once the link is up: the app's events come before it is, from a notification that opened the app.
+const linked = () =>
+  new Promise<void>((resolve) => {
+    if (zero.state.status === "ready") {
+      return resolve();
+    }
+    const off = zero.subscribe(() => {
+      if (zero.state.status === "ready") {
+        off();
+        resolve();
+      }
+    });
+  });
+
+/** A notification's answer as the card makes it: an option picked, an option's words, or a reply alone. */
+export function answerCall(
+  option: unknown,
+  text: unknown
+):
+  | { op: "choose"; option: number }
+  | { op: "answer"; option: number; text: string }
+  | { op: "reply"; text: string }
+  | null {
+  const words = typeof text === "string" ? text.trim() : "";
+  if (typeof option === "number" && Number.isInteger(option) && option >= 0) {
+    return words
+      ? { op: "answer", option, text: words }
+      : { op: "choose", option };
+  }
+  return words ? { op: "reply", text: words } : null;
+}
+
+/** The id as this page knows it: a notification comes from the task's own Mac, the page may see it mirrored
+ *  (`<id>@<that Mac>`) through another. */
+export const pageId = (id: string, known: string[]) =>
+  known.includes(id) ? id : (known.find((k) => k.startsWith(`${id}@`)) ?? id);
+
+function sendAnswer(
+  id: string,
+  call: NonNullable<ReturnType<typeof answerCall>>
+) {
+  switch (call.op) {
+    case "choose":
+      return zero.choose(id, call.option);
+    case "answer":
+      return zero.answer(id, call.option, call.text);
+    default:
+      return zero.reply(id, call.text);
+  }
+}
+
+async function answered({ ask, option, text }: Shell) {
+  const call = answerCall(option, text);
+  if (!(call && typeof ask === "string" && ask)) {
+    return keepClose(
+      `A notification's answer wasn't sent: no ask or answer in it`
+    );
+  }
+  await linked();
+  const id = pageId(
+    ask,
+    zero.state.asks.map((a) => a.id)
+  );
+  sendAnswer(id, call).then(
+    () => haptic("success"),
+    (e) =>
+      keepClose(`A notification's answer to ${id} was refused: ${errorText(e)}`)
+  );
+}
+
+async function replied({ session, text }: Shell) {
+  const words = typeof text === "string" ? text.trim() : "";
+  if (!(typeof session === "string" && session && words)) {
+    return keepClose(
+      `A notification's reply wasn't sent: no task or words in it`
+    );
+  }
+  await linked();
+  const { tasks, rows } = zero.state;
+  const id = pageId(session, [
+    ...tasks.map((t) => t.id),
+    ...rows.map((r) => r.session),
+  ]);
+  zero.queue(id, words).then(
+    () => haptic("success"),
+    (e) =>
+      keepClose(`A notification's reply to ${id} was refused: ${errorText(e)}`)
+  );
 }
 
 // The app's back swipe is its own (UIKit's edge pan over a picture of the page), and the page follows its steps.
