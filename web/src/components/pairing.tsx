@@ -16,6 +16,7 @@ import {
   session,
   signInWithPasskey,
 } from "../lib/account";
+import { inMac, PAIR_STEP, post } from "../lib/app-shell";
 import { joinAfterPasskey } from "../lib/join";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
@@ -29,12 +30,46 @@ const TRAILING_PERIOD = /\.?$/u;
 
 // zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
+// Zero for Mac pairs its local page itself (MacPair): the code step only if that fails.
 export function Pairing() {
-  return pairScreen(location.hostname, { served: false }) === "code" ? (
-    <WithCode />
-  ) : (
-    <WithLink />
-  );
+  const code = pairScreen(location.hostname, { served: false }) === "code";
+  const [step, setStep] = useState(!(inMac && code));
+  const failed = useCallback(() => setStep(true), []);
+  useEffect(() => {
+    if (step) {
+      dispatchEvent(new Event(PAIR_STEP));
+    }
+  }, [step]);
+  if (!step) {
+    return <MacPair failed={failed} />;
+  }
+  return code ? <WithCode /> : <WithLink />;
+}
+
+// The app is asked for zerod's code (needPair) and pairs with it as the code step would; the splash stays meanwhile.
+// No code within 3 s, or one refused: the code step.
+const MAC_WAIT = 3000;
+function MacPair({ failed }: { failed: () => void }) {
+  useEffect(() => {
+    let asked = false;
+    const late = setTimeout(failed, MAC_WAIT);
+    const heard = (e: Event) => {
+      const { detail } = e as CustomEvent<{ type?: string; code?: unknown }>;
+      if (detail?.type !== "pair" || typeof detail.code !== "string" || asked) {
+        return;
+      }
+      asked = true;
+      clearTimeout(late);
+      zero.pair(detail.code).catch(failed);
+    };
+    addEventListener("zero-shell", heard);
+    post({ type: "needPair" });
+    return () => {
+      clearTimeout(late);
+      removeEventListener("zero-shell", heard);
+    };
+  }, [failed]);
+  return null;
 }
 
 // How to get a new code, as zerod says it (`GET /pair`): the command that restarts it, and the one that reads the

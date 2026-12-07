@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { inMac, PAIR_STEP } from "../lib/app-shell";
 import { useZero, zero } from "../lib/zero";
 import { markParts } from "./logo";
 
@@ -36,11 +37,18 @@ export function Splash() {
   // What the page showed last time, kept in this browser (lib/shown.ts): drawn at once while the link comes up.
   const shown = useZero((s) => s.rows.length > 0);
   const [refused, setRefused] = useState(false);
+  // Zero for Mac pairing its page (components/pairing.tsx): held until paired or a pairing step shows.
+  const [stepShown, setStepShown] = useState(!inMac);
   const since = useRef(Date.now());
   useEffect(() => {
     const no = () => setRefused(true);
+    const step = () => setStepShown(true);
     zero.events.addEventListener("refused", no);
-    return () => zero.events.removeEventListener("refused", no);
+    addEventListener(PAIR_STEP, step);
+    return () => {
+      zero.events.removeEventListener("refused", no);
+      removeEventListener(PAIR_STEP, step);
+    };
   }, []);
   useEffect(() => {
     if (phase === "leaving") {
@@ -48,7 +56,7 @@ export function Splash() {
       const gone = setTimeout(() => setPhase("gone"), 250);
       return () => clearTimeout(gone);
     }
-    if (phase !== "on") {
+    if (phase !== "on" || (status === "pairing" && !stepShown)) {
       return;
     }
     // The account's page needs no zerod; pairing and offline have pages of their own.
@@ -65,7 +73,7 @@ export function Splash() {
       longest - (Date.now() - since.current)
     );
     return () => clearTimeout(late);
-  }, [status, phase, held, refused, shown]);
+  }, [status, phase, held, refused, shown, stepShown]);
   const faded = useCallback(
     (e: TransitionEvent) => e.target === e.currentTarget && setPhase("gone"),
     []
