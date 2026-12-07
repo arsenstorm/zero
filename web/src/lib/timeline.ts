@@ -1220,20 +1220,26 @@ export const liveFloor = (
 ) => (live && pinned ? Math.max(floor, height) : floor);
 
 // A conversation's page holds a window of it (the rest read again as it scrolls there): past `most` turns held, only
-// `keep` are kept, the newest (`end`) or the oldest, whole turns from a message of anyone's. The items kept, [from, to);
-// null while there are few enough.
-export const WINDOW = { most: 80, keep: 60 };
+// `keep` are kept, the newest (`end`) or the oldest, whole turns from a message of anyone's. Few messages but past
+// `items` items (a lead's steps all night, under one folded line): `keepItems` kept, cut anywhere, but only while the
+// side cut is `far` from the view: one in reach is read straight back, and cut again. The items kept, [from, to); null
+// while there are few enough.
+export const WINDOW = { most: 80, keep: 60, items: 3000, keepItems: 2000 };
 export function kept(
   items: Item[],
   end: boolean,
-  { most, keep } = WINDOW
+  far: boolean,
+  { most, keep, items: many, keepItems } = WINDOW
 ): [number, number] | null {
   const starts = items.flatMap((item, n) =>
     item.kind.type === "user" ? [n] : []
   );
-  if (starts.length <= most) {
+  if (starts.length > most) {
+    // More starts than `most` here, so the one `keep` from the end is there.
+    return end ? [starts.at(-keep) ?? 0, items.length] : [0, starts[keep]];
+  }
+  if (items.length <= many || !far) {
     return null;
   }
-  // More starts than `most` here, so the one `keep` from the end is there.
-  return end ? [starts.at(-keep) ?? 0, items.length] : [0, starts[keep]];
+  return end ? [items.length - keepItems, items.length] : [0, keepItems];
 }

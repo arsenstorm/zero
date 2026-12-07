@@ -133,6 +133,8 @@ const Last = createContext<string | undefined>(undefined);
 const Played = createContext<Playback | null>(null);
 const clock = () => performance.now() / 1000;
 const REDUCED = "(prefers-reduced-motion: reduce)";
+// A page is read while its edge is within 600 px of the view; a side cut only past twice that.
+const FAR = 1200;
 let motion: MediaQueryList | null = null;
 const reduced = () => {
   motion ??= matchMedia(REDUCED);
@@ -426,7 +428,10 @@ export function Conversation({
     const end =
       (pinned.current && !later) ||
       el.scrollTop + el.clientHeight / 2 > el.scrollHeight / 2;
-    const keep = windowOf(items, end);
+    const far =
+      (end ? el.scrollTop : el.scrollHeight - el.scrollTop - el.clientHeight) >
+      FAR;
+    const keep = windowOf(items, end, far);
     if (!keep) {
       return;
     }

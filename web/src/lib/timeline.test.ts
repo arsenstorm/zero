@@ -527,7 +527,7 @@ test("the room a docked card leaves is held, and taken back first by the next on
 });
 
 test("a window keeps whole turns: the newest at the end, the oldest reading up, and nothing while few", async () => {
-  const { kept } = await import("./timeline");
+  const { kept, WINDOW } = await import("./timeline");
   const turn = (n: number) => [
     {
       id: `u${n}`,
@@ -549,9 +549,14 @@ test("a window keeps whole turns: the newest at the end, the oldest reading up, 
     },
     ...Array.from({ length: 6 }, (_, n) => turn(n)).flat(),
   ];
-  expect(kept(items, true, { most: 6, keep: 3 })).toBeNull();
-  expect(kept(items.slice(0, 11), true, { most: 4, keep: 2 })).toEqual([7, 11]);
-  const end = must(kept(items, true, { most: 5, keep: 3 }), "The end kept");
+  expect(kept(items, true, true, { ...WINDOW, most: 6, keep: 3 })).toBeNull();
+  expect(
+    kept(items.slice(0, 11), true, true, { ...WINDOW, most: 4, keep: 2 })
+  ).toEqual([7, 11]);
+  const end = must(
+    kept(items, true, true, { ...WINDOW, most: 5, keep: 3 }),
+    "The end kept"
+  );
   expect(items.slice(...end).map((i) => i.id)).toEqual([
     "u3",
     "a3",
@@ -561,7 +566,7 @@ test("a window keeps whole turns: the newest at the end, the oldest reading up, 
     "a5",
   ]);
   const start = must(
-    kept(items, false, { most: 5, keep: 3 }),
+    kept(items, false, true, { ...WINDOW, most: 5, keep: 3 }),
     "The start kept"
   );
   expect(items.slice(...start).map((i) => i.id)).toEqual([
@@ -573,6 +578,35 @@ test("a window keeps whole turns: the newest at the end, the oldest reading up, 
     "u2",
     "a2",
   ]);
+});
+
+test("a lead's steps all night are cut by count, never on a side in reach", async () => {
+  const { kept } = await import("./timeline");
+  const step = (n: number) => ({
+    id: `s${n}`,
+    kind: {
+      type: "command" as const,
+      command: "zero tasks",
+      output: "",
+      cwd: "/",
+    },
+    status: "done" as const,
+  });
+  const items = [
+    {
+      id: "u",
+      kind: { type: "user" as const, text: "Lead them" },
+      status: "done" as const,
+    },
+    ...Array.from({ length: 12 }, (_, n) => step(n)),
+  ];
+  const sizes = { most: 80, keep: 60, items: 10, keepItems: 6 };
+  expect(kept(items.slice(0, 10), true, true, sizes)).toBeNull();
+  expect(kept(items, true, true, sizes)).toEqual([7, 13]);
+  expect(kept(items, false, true, sizes)).toEqual([0, 6]);
+  // The top (or foot) within reach: cut, it would be read again at once, and cut again, page after page.
+  expect(kept(items, true, false, sizes)).toBeNull();
+  expect(kept(items, false, false, sizes)).toBeNull();
 });
 
 test("the same error said twice at once is one callout", async () => {
