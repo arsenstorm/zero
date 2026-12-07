@@ -468,8 +468,9 @@ fn standing(session: &Conversation, conversations: &[Conversation], asks: &[Ask]
     if state == State::Done && !own.is_some_and(|n| n.confirmed) {
         state = State::Answered
     }
-    // Handed over (`zero issue … over`): the user's to-do, unless something needs them more or it's done.
-    let over = fresh(crate::model::IssueState::Over).next();
+    // Handed over (`zero issue … over`): the user's to-do, unless something needs them more or it's done. It stands
+    // through the user's own words (a to-do isn't settled by talking) until its agent moves the issue on.
+    let over = session.issues.iter().find(|i| i.state == crate::model::IssueState::Over);
     if over.is_some() && state > State::Handed && state != State::Done {
         state = State::Handed
     }

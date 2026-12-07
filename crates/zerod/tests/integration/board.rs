@@ -933,8 +933,12 @@ fn an_issue_handed_over_is_the_users_to_do() {
     let mut deciding = lead.clone();
     deciding.apply(Change::Issue { issue: Issue::set(None, "T-1", IssueState::You, "which fix?", 110_000) });
     assert_eq!(board(&[deciding], &[])[0].state, State::NeedsYou, "a decision comes before a to-do");
+    // The user's word since doesn't take it: it's their to-do until its agent moves the issue on (the user, 2026-12-07:
+    // "why is there no over to you icon like there previously was?").
     spoke_then_ended(&mut lead, 200, "working");
-    assert_eq!(board(&[lead], &[])[0].state, State::Answered, "handed over before the user last spoke: theirs to say");
+    assert_eq!(board(std::slice::from_ref(&lead), &[])[0].state, State::Handed, "still theirs after they spoke");
+    lead.apply(Change::Issue { issue: Issue::set(None, "T-2", IssueState::Done, "merged", 300_000) });
+    assert_ne!(board(&[lead], &[])[0].state, State::Handed, "moved on by its agent: no longer over");
 }
 
 #[test]
