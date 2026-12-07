@@ -72,7 +72,7 @@ test("by name when sorted so", () => {
   ).toEqual(["idle-new", "idle-old", "needs"]);
 });
 
-test("a lead's workers under it when opened or holding the open task; a worker's worker never", () => {
+test("a lead's workers under it when opened; folded, only the one holding the open task; a worker's worker never", () => {
   const opened = taskOrder({
     rows,
     tasks,
@@ -89,8 +89,9 @@ test("a lead's workers under it when opened or holding the open task; a worker's
       workspace: "zero",
       view: view(),
       holding: "needs",
+      keep: "w-b",
     })
-  ).toEqual(opened);
+  ).toEqual(["needs", "w-b", "idle-new", "idle-old"]);
 });
 
 test("another machine's after this one's; a folded machine's out", () => {

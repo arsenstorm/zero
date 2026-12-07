@@ -136,7 +136,7 @@ export function leadsHere(
 }
 
 // The rows top to bottom, with the rail (a wider screen): this machine's leads in the workspace shown, then each other
-// machine's, place by place; a lead's workers under it when shown (opened, or holding the open task). A folded machine's
+// machine's, place by place; a lead's workers under it when opened, or, folded, only the one holding the open task. A folded machine's
 // rows are out. A worker's worker has no row (its holder shows it), so it isn't in the list.
 export function taskOrder(o: {
   rows: BoardRow[];
@@ -144,8 +144,9 @@ export function taskOrder(o: {
   others: Machine[];
   workspace: string;
   view: View;
-  // The open task's lead: its workers show while it is open.
+  // The open task's lead, and its worker the open task is under: folded, that one worker still shows.
   holding?: string | null;
+  keep?: string | null;
   // The lead whose row is held in place: the open task's own, or its lead's.
   lead?: string | null;
   // The workspace's leads as dragged (its `tasks`), for the Manual sort.
@@ -156,9 +157,12 @@ export function taskOrder(o: {
   const ids: string[] = [];
   const add = (row: BoardRow) => {
     ids.push(row.session);
-    if (o.view.opened.has(row.session) || o.holding === row.session) {
+    const all = o.view.opened.has(row.session);
+    if (all || o.holding === row.session) {
       for (const w of workersOf(o.tasks, row.session)) {
-        ids.push(w.id);
+        if (all || w.id === o.keep) {
+          ids.push(w.id);
+        }
       }
     }
   };

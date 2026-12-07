@@ -318,10 +318,11 @@ export function Sidebar() {
       holding={at?.lead === row.session && open !== row.session}
       hover={hover}
       isOpen={open === row.session}
+      keep={at?.lead === row.session ? at.holder : null}
       key={row.session}
       lead={row}
       seen={seen}
-      shown={opened.has(row.session) || at?.lead === row.session}
+      shown={opened.has(row.session)}
       tasks={tasks}
       toggle={toggleOpened}
     />
@@ -1001,6 +1002,7 @@ const Lead = memo(function LeadRow({
   away,
   tasks,
   shown,
+  keep,
   holder,
   holding,
   isOpen,
@@ -1017,7 +1019,10 @@ const Lead = memo(function LeadRow({
   // Its Mac is away: muted, as last seen.
   away: boolean;
   tasks: Summary[];
+  // Its workers unfolded: the user's own choice, never forced by a worker being open.
   shown: boolean;
+  // Folded, the worker the open task is under still shows (alone), until the user leaves it.
+  keep: string | null;
   holder: string | null;
   // One of its workers is open: with the sidebar's icons (workers hidden), the lead shows it.
   holding: boolean;
@@ -1029,6 +1034,7 @@ const Lead = memo(function LeadRow({
 }) {
   const navigate = useNavigate();
   const workers = workersOf(tasks, lead.session);
+  const listed = shown ? workers : workers.filter((w) => w.id === keep);
   // A card waiting under it, at any depth: the row needs the user, and opens that card (the oldest) directly.
   const { called, to } = leadOpens(lead, tasks);
   const { session } = lead;
@@ -1115,12 +1121,12 @@ const Lead = memo(function LeadRow({
         </div>
       </TaskRowMenu>
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
-      {shown && workers.length > 0 && (
+      {listed.length > 0 && (
         <SidebarMenu
           aria-label={`${lead.task}'s workers`}
           className="icons:hidden gap-0"
         >
-          {workers.map((worker, n) => {
+          {listed.map((worker, n) => {
             const member = lead.team?.find((m) => m.session === worker.id);
             return (
               <SidebarMenuItem key={worker.id}>
@@ -1138,7 +1144,7 @@ const Lead = memo(function LeadRow({
                     size="task"
                     {...on(worker.id)}
                   >
-                    <Branch last={n === workers.length - 1} />
+                    <Branch last={n === listed.length - 1} />
                     <Name name={nameOf(worker)} said={said(seen(worker.id))} />
                     <StateIcon
                       state={workerState(lead, member, worker)}
