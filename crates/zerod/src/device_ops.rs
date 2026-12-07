@@ -354,6 +354,7 @@ fn download_part(roots: &[PathBuf], request: &Value) -> Result<Value, String> {
 
 /// An image in a message, or a video's frame (one the phone sent with no stills): a JPEG no larger than `side` (600
 /// unless asked, 2400 at most), for the device to show. sips makes it; Quick Look gives a video's frame first.
+/// Off macOS zerod makes it itself (`picture`).
 /// With `session`, a task's id: also a picture that task's own words name (`named`).
 async fn image(zerod: &Zerod, roots: &[PathBuf], request: &Value) -> Result<Value, String> {
     // Two at a time, as the app made them one by one: a device can't start sips without end.
@@ -361,7 +362,11 @@ async fn image(zerod: &Zerod, roots: &[PathBuf], request: &Value) -> Result<Valu
     let _making = MAKING.acquire().await.map_err(|e| e.to_string())?;
     let asked = request["path"].as_str().unwrap_or("");
     let path = readable(asked, roots).or_else(|| named(zerod, request["session"].as_str(), asked)).ok_or("Not a file a device may read")?;
-    let side = request["side"].as_u64().unwrap_or(600).clamp(1, 2400).to_string();
+    let side = request["side"].as_u64().unwrap_or(600).clamp(1, 2400);
+    if !cfg!(target_os = "macos") {
+        return Ok(json!(base64(&picture(&path, side as u32).await?)));
+    }
+    let side = side.to_string();
     let made = std::env::temp_dir().join(format!("zero-image-{}", base64(&crate::noise::random::<9>()).replace(['/', '+'], "_")));
     std::fs::create_dir_all(&made).map_err(|e| e.to_string())?;
     let jpeg = made.join("image.jpg");
@@ -378,6 +383,64 @@ async fn image(zerod: &Zerod, roots: &[PathBuf], request: &Value) -> Result<Valu
     let read = std::fs::read(&jpeg);
     let _ = std::fs::remove_dir_all(&made);
     Ok(json!(base64(&read.map_err(|_| "The Mac couldn't make a picture of it")?)))
+}
+
+const NO_PICTURE: &str = "Couldn't make a picture of it";
+
+/// `image`'s JPEG with no tool of macOS's, for any machine: a picture decoded, made smaller and encoded here (PNG, JPEG,
+/// GIF, BMP, WebP, by what the file holds); a video's first frame by ffmpeg where it is installed, said where it
+/// isn't. Never larger than the file's own picture. Only a file that starts as an image or a video does: ffmpeg given
+/// a playlist under a video's name would read the files it lists.
+/// ponytail: a photo's EXIF turn isn't applied; TIFF and HEIC are ffmpeg's, where it reads them.
+pub async fn picture(path: &Path, side: u32) -> Result<Vec<u8>, String> {
+    if !media_bytes(path) {
+        return Err(NO_PICTURE.into());
+    }
+    let video = kind_of(path, VIDEOS);
+    let file = path.to_path_buf();
+    let made = if video { None } else { tokio::task::spawn_blocking(move || scaled(&file, side)).await.ok().flatten() };
+    match made {
+        Some(jpeg) => Ok(jpeg),
+        None => frame(path, side, video).await,
+    }
+}
+
+/// A picture's file as a JPEG at most `side` a side, its shape kept. None for what isn't a picture this build decodes.
+fn scaled(path: &Path, side: u32) -> Option<Vec<u8>> {
+    let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    // A small file can claim a picture of any size: no more than this much memory to decode one.
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(256 << 20);
+    reader.limits(limits);
+    let picture = reader.decode().ok()?;
+    let picture = match picture.width().max(picture.height()) > side {
+        true => picture.resize(side, side, image::imageops::FilterType::Triangle),
+        false => picture,
+    };
+    let mut jpeg = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80).encode_image(&picture.to_rgb8()).ok()?;
+    Some(jpeg)
+}
+
+/// A video's first frame (or a picture this build doesn't decode) as a JPEG, by ffmpeg, reading files alone. Twenty
+/// seconds at most. A video where ffmpeg isn't installed says so.
+async fn frame(path: &Path, side: u32, video: bool) -> Result<Vec<u8>, String> {
+    let made = std::env::temp_dir().join(format!("zero-image-{}", base64(&crate::noise::random::<9>()).replace(['/', '+'], "_")));
+    std::fs::create_dir_all(&made).map_err(|e| e.to_string())?;
+    let jpeg = made.join("image.jpg");
+    let scale = format!("scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease");
+    let mut command = tokio::process::Command::new("ffmpeg");
+    command.args(["-v", "error", "-nostdin", "-y", "-protocol_whitelist", "file", "-i"]).arg(path);
+    command.args(["-frames:v", "1", "-vf", &scale]).arg(&jpeg);
+    command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).kill_on_drop(true);
+    let started = command.spawn();
+    let missing = started.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    if let Ok(mut child) = started {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(20), child.wait()).await;
+    }
+    let read = std::fs::read(&jpeg);
+    let _ = std::fs::remove_dir_all(&made);
+    read.map_err(|_| if video && missing { "A video's picture needs ffmpeg on this machine: install it".into() } else { NO_PICTURE.into() })
 }
 
 /// A tool run to its end, its output left aside: what it made is what counts. Twenty seconds at most.

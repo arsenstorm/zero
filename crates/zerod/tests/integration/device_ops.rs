@@ -165,14 +165,14 @@ async fn an_image_comes_back_as_a_jpeg_no_wider_than_asked() {
 #[tokio::test]
 async fn a_picture_a_task_names_in_its_own_words_is_shown_for_that_task() {
     use zerod::model::{Change, Item, ItemKind, ItemStatus, Provider};
-    let (zero, relay) = (temp_dir("device-ops-6").join(".zero"), relay().await);
+    let (zero, relay) = (temp_dir("device-ops-15").join(".zero"), relay().await);
     let home = zero.join("zerod");
     std::fs::create_dir_all(&home).unwrap();
-    let (socket, zerod, mac) = host(&home, &relay, "device-ops-6").await;
+    let (socket, zerod, mac) = host(&home, &relay, "device-ops-15").await;
     let invite = code(&socket, "work").await;
-    let mut device = phone(&relay, "device-ops-6", mac.public(), &Key::random(), hello("Phone", &invite.code)).await.unwrap();
+    let mut device = phone(&relay, "device-ops-15", mac.public(), &Key::random(), hello("Phone", &invite.code)).await.unwrap();
     // Two tasks, each in a folder of its own; the pictures are in neither, nor in Zero's.
-    let (project, elsewhere) = (temp_dir("device-ops-6-project"), temp_dir("device-ops-6-elsewhere"));
+    let (project, elsewhere) = (temp_dir("device-ops-15-project"), temp_dir("device-ops-15-elsewhere"));
     let task = |name: &str| {
         let folder = project.join(name);
         std::fs::create_dir_all(&folder).unwrap();
@@ -234,13 +234,56 @@ async fn a_videos_frame_comes_back_as_a_jpeg() {
     assert!(width_of(&frame, &zero) <= 80);
 }
 
-/// Off macOS there is no qlmanage or sips to make a picture with: the phone is told so, never sent the file itself.
+/// Off macOS there is no qlmanage or sips: zerod makes the picture itself, so a phone on a Linux machine sees it too.
 #[cfg(not(target_os = "macos"))]
 #[tokio::test]
-async fn off_macos_a_phone_asking_for_a_picture_is_refused() {
+async fn off_macos_a_phone_asking_for_a_picture_gets_a_jpeg() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-4-linux", "watch").await;
-    std::fs::write(zero.join("wide.bmp"), bmp(30, 30)).unwrap();
-    assert!(device.call(json!({"op": "image", "path": zero.join("wide.bmp"), "side": 40})).await.is_err());
+    std::fs::write(zero.join("wide.bmp"), bmp(300, 30)).unwrap();
+    let shown = device.call(json!({"op": "image", "path": zero.join("wide.bmp"), "side": 40})).await.unwrap();
+    let shown = image::load_from_memory(&unbase64(shown.as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!((shown.width(), shown.height()), (40, 4));
+}
+
+/// The picture zerod makes with no tool of macOS's (`picture`: every machine can, so this runs on each): a JPEG no
+/// larger than asked a side, its shape kept, never made larger; by what the file holds, whatever its name says. A
+/// file that is no picture is refused in words, as is a video where ffmpeg isn't installed, which says to install it.
+#[tokio::test]
+async fn a_picture_is_made_without_macos_tools() {
+    use zerod::device_ops::picture;
+    let dir = temp_dir("device-ops-picture");
+    let file = |name: &str, data: &[u8]| {
+        std::fs::write(dir.join(name), data).unwrap();
+        dir.join(name)
+    };
+    let size = |jpeg: Vec<u8>| {
+        assert_eq!(&jpeg[..2], [0xff, 0xd8], "a JPEG");
+        let made = image::load_from_memory(&jpeg).unwrap();
+        (made.width(), made.height())
+    };
+    assert_eq!(size(picture(&file("wide.bmp", &bmp(1200, 120)), 600).await.unwrap()), (600, 60));
+    assert_eq!(size(picture(&file("small.bmp", &bmp(20, 10)), 600).await.unwrap()), (20, 10), "never made larger");
+    assert_eq!(size(picture(&file("named.png", &bmp(80, 40)), 40).await.unwrap()), (40, 20), "a BMP named .png");
+    let refused = picture(&file("notes.png", b"plain text under an image's name"), 40).await.unwrap_err();
+    assert_eq!(refused, "Couldn't make a picture of it");
+    // A video's frame is ffmpeg's to make: where it isn't installed, the words say so.
+    let clip = dir.join("clip.mov");
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/clip.mov"), &clip).unwrap();
+    let installed = std::process::Command::new("ffmpeg").arg("-version").output().is_ok_and(|o| o.status.success());
+    match picture(&clip, 80).await {
+        Ok(frame) => {
+            assert!(installed);
+            let (width, height) = size(frame);
+            assert!(width <= 80 && height <= 80 && width.max(height) > 8, "{width}x{height}");
+        }
+        Err(why) => {
+            assert!(!installed, "{why}");
+            assert_eq!(why, "A video's picture needs ffmpeg on this machine: install it");
+        }
+    }
+    // A video by its name alone is never given to ffmpeg (a playlist would have it read other files).
+    let refused = picture(&file("list.mp4", b"#EXTM3U\n/etc/passwd\n"), 40).await.unwrap_err();
+    assert_eq!(refused, "Couldn't make a picture of it");
 }
 
 /// What a phone asks that the app's state answers: a provider's models, the sidebar's order, the projects.

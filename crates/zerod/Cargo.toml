@@ -38,6 +38,8 @@ hpke = { version = "0.13", default-features = false, features = ["alloc", "x2551
 # The relay's wss:// (relay.rs). Noise is end to end inside it; TLS is the relay's own.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 webpki-roots = "1"
+# A picture for a device where macOS's sips isn't (device_ops.rs: Linux, Windows): decoded, made smaller, a JPEG again.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
