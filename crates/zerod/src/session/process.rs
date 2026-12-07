@@ -31,6 +31,8 @@ struct Kept {
 
 const KEPT: &str = "agent.json";
 const SZOMB: u32 = 5;
+/// A process that ended, not yet reaped by its parent.
+pub(crate) const ZOMBIE: u32 = SZOMB;
 
 /// Ends everything under the process `pid`, itself left to its caller: a CLI runs each command in a process group of
 /// its own, which a signal to the CLI's group never reaches. Found by the kernel's parents first, as none has one after.

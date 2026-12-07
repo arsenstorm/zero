@@ -913,3 +913,83 @@ async fn runs_whose_process_ended_are_no_longer_running() {
     }
     assert!(!running(&again), "gone with its process");
 }
+
+#[tokio::test]
+async fn a_run_that_outlives_its_agent_stopped_between_turns_wakes_the_task_when_it_ends() {
+    // An account switch (or a change of model, permissions) stops the agent between turns; its run in the background,
+    // in a process group of its own, runs on, and the agent started after has no notice of it. Zero watches it, and
+    // tells the task once it ends (seen 2026-12-07: a worker idle while its run went on, after a switch).
+    let home = temp_dir("runs-outlive");
+    // Its run writes where it likes, never the agent's output (as a CLI's run in the background does).
+    let script = home.join("detached.sh");
+    std::fs::write(
+        &script,
+        r#"set -m
+sleep 300 >/dev/null 2>&1 </dev/null &
+echo "$$ $!" > "$1/pids"
+printf '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"echo 1"}]}}\n'
+exec sleep 600
+"#,
+    )
+    .unwrap();
+    let runtime: Runtime = {
+        let home = home.clone();
+        Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+            zerod::process::spawn(
+                &["/bin/sh".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
+                std::path::Path::new(&conversation.cwd),
+                &conversation.id,
+                None,
+            )
+        })
+    };
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    says(&daemon, &id, "echo 1").await;
+    let (_, run_pid) = pids(&home);
+    let dot = home.join("dot-claude");
+    std::fs::create_dir_all(&dot).unwrap();
+    daemon.signins.set_claude_dir(dot);
+    let other = daemon
+        .signins
+        .save(zerod::signins::SignIn {
+            id: String::new(),
+            cli: Provider::Claude,
+            kind: zerod::signins::Kind::ClaudeHome,
+            label: "b@example.com".into(),
+            plan: None,
+            variable: None,
+            pending: false,
+            at_limit: None,
+        })
+        .unwrap();
+    let session = daemon.session(&id).unwrap();
+    let mut run = command(ItemStatus::Running);
+    if let Change::Item { item } = &mut run
+        && let ItemKind::Command { command, .. } = &mut item.kind
+    {
+        *command = "sleep 300".into()
+    }
+    session.change(run);
+    session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+    daemon.move_to_account(&id, &other.id).await.unwrap();
+    assert!(!session.is_attached());
+    assert!(!gone(run_pid).await, "the run outlives its agent");
+    let told = || {
+        std::fs::read_to_string(home.join("zerod/sessions").join(&id).join("pending.json")).unwrap_or_default()
+            + &std::fs::read_to_string(home.join("zerod/sessions").join(&id).join("transcript.jsonl")).unwrap_or_default()
+    };
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!told().contains("in the background (`sleep 300`) ended"), "not while it runs");
+    unsafe { libc::kill(run_pid, libc::SIGKILL) };
+    for _ in 0..100 {
+        if told().contains("in the background (`sleep 300`) ended") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(told().contains("in the background (`sleep 300`) ended"), "told once it ended");
+    daemon.stop_agents();
+}

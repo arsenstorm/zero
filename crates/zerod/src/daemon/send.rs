@@ -71,11 +71,14 @@ impl Daemon {
             .collect()
     }
 
-    /// Stops the session's process, if it has one, and waits for it to be gone.
+    /// Stops the session's process, if it has one, and waits for it to be gone. Between turns, its runs in the
+    /// background (each in a process group of its own) outlive it, and the agent started after has no notice of them:
+    /// Zero watches them, and tells the task when they've ended (watch_runs).
     pub(super) async fn take_offline(&self, session: &Session) {
         if !session.is_attached() {
             return;
         }
+        let runs = outliving(session);
         session.stop();
         for _ in 0..100 {
             if session.summary().status == Status::Offline {
@@ -83,6 +86,33 @@ impl Daemon {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        if let Some((names, pids)) = runs {
+            self.watch_runs(session.id(), names, pids)
+        }
+    }
+
+    /// Waits for `pids` to end (each the very process it was: its start time), then tells task `id` its runs `names`
+    /// ended, for it to read their output. Not a task put away meanwhile.
+    fn watch_runs(&self, id: String, names: Vec<String>, pids: Vec<Process>) {
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            let there = |(pid, start): &Process| {
+                crate::uses::info(*pid).is_some_and(|i| i.start_sec == *start && i.status != crate::session::ZOMBIE)
+            };
+            while pids.iter().any(there) {
+                tokio::time::sleep(RUNS_WATCHED).await;
+            }
+            let Some(daemon) = me.upgrade() else { return };
+            if daemon.session(&id).is_err() || daemon.archiving.lock().unwrap().contains(&id) {
+                return;
+            }
+            let runs = names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join("; ");
+            let words = format!(
+                "Your run in the background ({runs}) ended. Zero stopped your agent while it ran (to switch account, model \
+                 or permissions), so its own notice of the end is lost: read its output and carry on."
+            );
+            daemon.tell(&id, crate::model::from_line("zero", &words));
+        });
     }
 
     /// The user's words to a session, with images (their files), resuming it first if it is offline.
@@ -994,6 +1024,41 @@ impl Holding {
     pub(super) fn may_go(&self, queued: &Queued) -> bool {
         !queued.held && self.why(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero")), queued.urgent).is_none()
     }
+}
+
+/// How often runs that outlived their agent are looked at (watch_runs).
+const RUNS_WATCHED: Duration = Duration::from_secs(2);
+
+/// A process by its pid and start time: the very one, never another given its pid since.
+type Process = (i32, u64);
+
+/// Between turns with commands still running, the processes that outlive its agent's: each leading a process group of
+/// its own under it (a run in the background), with its start time, and the commands' first lines. None otherwise.
+fn outliving(session: &Session) -> Option<(Vec<String>, Vec<Process>)> {
+    let conversation = session.snapshot();
+    if conversation.status != Status::Idle {
+        return None;
+    }
+    let names: Vec<String> = conversation
+        .items
+        .iter()
+        .rev()
+        .take(200)
+        .filter(|i| i.status == crate::model::ItemStatus::Running)
+        .filter_map(|i| match &i.kind {
+            ItemKind::Command { command, .. } => command.lines().next().map(String::from),
+            _ => None,
+        })
+        .collect();
+    let agent = session.pid()?;
+    let (mut pids, mut stack) = (vec![], crate::uses::children(agent));
+    while let Some(under) = stack.pop() {
+        stack.extend(crate::uses::children(under));
+        if let Some(info) = crate::uses::info(under).filter(|i| i.pgid == under as u32 && i.status != crate::session::ZOMBIE) {
+            pids.push((under, info.start_sec))
+        }
+    }
+    (!names.is_empty() && !pids.is_empty()).then_some((names, pids))
 }
 
 /// How long a task's words wait for the parked task they resume to start, to say why it can't (notify_and_start).
