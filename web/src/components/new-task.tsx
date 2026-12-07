@@ -315,6 +315,7 @@ export function NewTask({ home }: { home?: boolean }) {
               label="First message"
               onSend={send}
               placeholder="Do anything"
+              takes="new"
               upload={upload}
             >
               <PermissionsPick

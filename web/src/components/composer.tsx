@@ -22,6 +22,7 @@ import {
 } from "react";
 import { insertAt } from "../lib/add";
 import { haptic } from "../lib/app-shell";
+import { onHanded, takeHanded } from "../lib/handed";
 import { keys, pressed } from "../lib/keys";
 import { afterRefusal, givenBack, keptWith, sendButton } from "../lib/message";
 import {
@@ -92,6 +93,7 @@ export function Composer({
   onProblem,
   band,
   end,
+  takes,
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
@@ -141,6 +143,8 @@ export function Composer({
   band?: ReactNode;
   // The row's right end, before Send: the model's chip.
   end?: ReactNode;
+  // Whose files handed in from outside it attach here (lib/handed.ts): a task's id, or "new".
+  takes?: string;
 }) {
   // A draft's attachments each have their token in its words (one kept before the tokens gets them).
   const [text, setTextHere] = useState(() =>
@@ -321,6 +325,21 @@ export function Composer({
     },
     [upload, files, insert]
   );
+  // Files handed in from outside (the iPhone app's share sheet): attached as soon as the box can upload them.
+  const takeHandedFiles = useEffectEvent(() => {
+    const handed = takes ? takeHanded(takes) : null;
+    if (handed) {
+      attach(handed);
+    }
+  });
+  const uploads = !!upload;
+  useEffect(() => {
+    if (!(takes && uploads)) {
+      return;
+    }
+    takeHandedFiles();
+    return onHanded(takeHandedFiles);
+  }, [takes, uploads]);
   const remove = useCallback(
     (id: string) => {
       const gone = files.find((a) => a.id === id);
