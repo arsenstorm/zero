@@ -105,6 +105,7 @@ async fn zerod(name: &str, app: bool) -> Zerod {
             peers: Arc::new(move |_| app),
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));

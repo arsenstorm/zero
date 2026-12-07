@@ -248,6 +248,7 @@ async fn connected_as(
             peers,
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));
@@ -1015,6 +1016,7 @@ fn damaged_secrets_are_never_saved_over() {
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     // serde's own message would quote the string it didn't expect: here, a token.

@@ -546,6 +546,7 @@ async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     zerod.integrations.save_device(device("mac-key", "Other Mac", zerod::devices::Kind::Mac)).unwrap();
@@ -565,7 +566,10 @@ async fn a_browser_over_the_relay_adds_lists_renames_and_removes_devices_as_the_
     for row in rows {
         let mut fields: Vec<&str> = row.as_object().unwrap().keys().map(String::as_str).collect();
         fields.sort();
-        assert!(fields.iter().all(|f| ["addedAt", "key", "kind", "lastSeen", "level", "name", "state", "via", "you"].contains(f)), "{row}");
+        assert!(
+            fields.iter().all(|f| ["addedAt", "key", "kind", "lastSeen", "level", "name", "state", "terminal", "via", "you"].contains(f)),
+            "{row}"
+        );
         assert_eq!(row["level"], if row["kind"] == "browser" { "work" } else { "owner" }, "{row}");
     }
     let you: Vec<&Value> = rows.iter().filter(|r| r["you"] == true).collect();

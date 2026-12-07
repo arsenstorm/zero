@@ -361,6 +361,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
         peers,
         browser_codes: Arc::new(zerod::web::BrowserCodes::new(mac_app)),
         mesh,
+        terminals: Default::default(),
     };
     poll_following(zerod.clone());
     zerod

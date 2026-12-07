@@ -80,6 +80,7 @@ async fn zerod_as(name: &str, app: bool, set: impl FnOnce(&zerod::browser::Brows
             peers: std::sync::Arc::new(move |_| app),
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));

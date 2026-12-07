@@ -474,6 +474,10 @@ interface State {
   status: Status;
   steering: string[];
   tasks: Summary[];
+  // Terminals open on this Mac from a device elsewhere (lib/terminal.ts), and the Allows waiting for a second party
+  // to approve them: whose, and since when. Unset before read.
+  terminals?: OpenTerminal[];
+  terminalsWaiting?: OpenTerminal[];
   // Tries since the link went (offline): past a few, the page says it can't reach zerod, with a Retry.
   tries?: number;
   // What each task's processes use and what each left running (uses.rs, left.rs), as zerod pushes them; `followingSeen`
@@ -1871,6 +1875,8 @@ class Zero {
     });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
     this.loadSettings().catch(() => undefined);
+    // A terminal open on this Mac shows on every page, from the start (TerminalBand).
+    this.loadTerminals();
     this.reread();
   }
 
@@ -2246,6 +2252,15 @@ class Zero {
         return readAgain(this.truth.later, () => this.laterList());
       case "mcp":
         return readAgain(this.truth.mcpServers, () => this.loadMcpServers());
+      // A terminal opened or ended on this Mac (TerminalBand); its output, to the terminal page alone.
+      case "terminals":
+        return this.loadTerminals();
+      case "terminalOutput":
+      case "terminalEnded":
+        for (const hear of this.terminalHears) {
+          hear(message);
+        }
+        return;
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
         if (this.truth.tasks.some((t) => t.device)) {
@@ -3649,6 +3664,23 @@ class Zero {
     this.set({
       devices: ((await this.call("devices")) as Device[] | undefined) ?? [],
     });
+  // A zerod without terminals (Zero before the standalone) refuses the op: none open, nothing shown.
+  loadTerminals = async () => {
+    const listed = (await this.call("terminals").catch(() => null)) as {
+      open?: OpenTerminal[];
+      waiting?: OpenTerminal[];
+    } | null;
+    this.set({
+      terminals: listed?.open ?? [],
+      terminalsWaiting: listed?.waiting ?? [],
+    });
+  };
+  // The terminal page's output and its end (terminalOutput, terminalEnded): this connection's alone, never stored.
+  private readonly terminalHears = new Set<(message: TerminalEvent) => void>();
+  hearTerminal = (hear: (message: TerminalEvent) => void) => {
+    this.terminalHears.add(hear);
+    return () => this.terminalHears.delete(hear);
+  };
   // zerod answers whether the removed device could know this Mac's Secret Key (it joined with it): then it can join
   // again with it, and the page says to set a new one. An older zerod answers null: none said.
   removeDevice = async (key: string) =>
@@ -3702,8 +3734,10 @@ type Message =
         | "following"
         | "pads"
         | "loops"
-        | "workspaces";
+        | "workspaces"
+        | "terminals";
     }
+  | TerminalEvent
   | { event: "limited"; text?: string }
   | { event: "damaged"; error?: string }
   | { event: "closed"; why?: string }
@@ -3721,6 +3755,14 @@ type Message =
   | { event: "removed"; ask: string }
   | { event: "files"; session: string; paths?: string[] }
   | { event: "output"; ask: string; chunk: string };
+export type TerminalEvent =
+  | { event: "terminalOutput"; at: number; data: string }
+  | { event: "terminalEnded"; why: string; code?: number | null };
+export interface OpenTerminal {
+  key: string;
+  name: string;
+  since: number;
+}
 interface Reply {
   error?: string;
   event?: undefined;

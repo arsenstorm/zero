@@ -17,6 +17,7 @@ import { Route as BoardRouteImport } from './routes/board'
 import { Route as DiagRouteImport } from './routes/diag'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
 import { Route as LaterIdRouteImport } from './routes/later.$id'
 import { Route as LoopsIndexRouteImport } from './routes/loops.index'
@@ -80,6 +81,11 @@ const InboxRoute = InboxRouteImport.update({
 const NewRoute = NewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminalRoute = TerminalRouteImport.update({
+  id: '/terminal',
+  path: '/terminal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LaterIndexRoute = LaterIndexRouteImport.update({
@@ -212,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/terminal': typeof TerminalRoute
   '/later/$id': typeof LaterIdRoute
   '/loops/$name': typeof LoopsNameRoute
   '/pads/$id': typeof PadsIdRoute
@@ -246,6 +253,7 @@ export interface FileRoutesByTo {
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/terminal': typeof TerminalRoute
   '/later/$id': typeof LaterIdRoute
   '/loops/$name': typeof LoopsNameRoute
   '/pads/$id': typeof PadsIdRoute
@@ -281,6 +289,7 @@ export interface FileRoutesById {
   '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/terminal': typeof TerminalRoute
   '/later/$id': typeof LaterIdRoute
   '/loops/$name': typeof LoopsNameRoute
   '/pads/$id': typeof PadsIdRoute
@@ -317,6 +326,7 @@ export interface FileRouteTypes {
     | '/diag'
     | '/inbox'
     | '/new'
+    | '/terminal'
     | '/later/$id'
     | '/loops/$name'
     | '/pads/$id'
@@ -351,6 +361,7 @@ export interface FileRouteTypes {
     | '/diag'
     | '/inbox'
     | '/new'
+    | '/terminal'
     | '/later/$id'
     | '/loops/$name'
     | '/pads/$id'
@@ -385,6 +396,7 @@ export interface FileRouteTypes {
     | '/diag'
     | '/inbox'
     | '/new'
+    | '/terminal'
     | '/later/$id'
     | '/loops/$name'
     | '/pads/$id'
@@ -420,6 +432,7 @@ export interface RootRouteChildren {
   DiagRoute: typeof DiagRoute
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
+  TerminalRoute: typeof TerminalRoute
   LaterIdRoute: typeof LaterIdRoute
   LoopsNameRoute: typeof LoopsNameRoute
   PadsIdRoute: typeof PadsIdRoute
@@ -502,6 +515,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof NewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminal': {
+      id: '/terminal'
+      path: '/terminal'
+      fullPath: '/terminal'
+      preLoaderRoute: typeof TerminalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/later/': {
@@ -684,6 +704,7 @@ const rootRouteChildren: RootRouteChildren = {
   DiagRoute: DiagRoute,
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
+  TerminalRoute: TerminalRoute,
   LaterIdRoute: LaterIdRoute,
   LoopsNameRoute: LoopsNameRoute,
   PadsIdRoute: PadsIdRoute,

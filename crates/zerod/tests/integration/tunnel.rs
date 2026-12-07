@@ -44,6 +44,7 @@ pub(crate) fn zerod_with(home: &Path, runtime: zerod::daemon::Runtime) -> zerod:
         peers: Arc::new(|_| true),
         browser_codes: Default::default(),
         mesh: Default::default(),
+        terminals: Default::default(),
     };
     // Never the user's own input on this Mac: with no app, a test's user is away unless it says otherwise.
     zerod::alerts::idle_from(&zerod, || None);
@@ -861,6 +862,7 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     zerod.integrations.save_device(device).unwrap();
@@ -1192,6 +1194,7 @@ fn browser_at(zerod: &zerod::server::Zerod, name: &str, level: zerod::devices::L
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     zerod.integrations.save_device(device).unwrap();

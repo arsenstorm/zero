@@ -348,6 +348,8 @@ pub struct Zerod {
     pub browser_codes: Arc<crate::web::BrowserCodes>,
     /// This machine's mesh node (mesh/home.rs), opened at start.
     pub mesh: Arc<crate::mesh::home::Mesh>,
+    /// Terminals on this Mac opened from a browser elsewhere (terminal.rs).
+    pub terminals: Arc<crate::terminal::Terminals>,
 }
 
 /// Who may make the app's own ops, by the peer's audit token (none when the kernel didn't say).

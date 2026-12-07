@@ -52,6 +52,7 @@ async fn serve_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<Atom
             peers,
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));
@@ -746,4 +747,30 @@ async fn a_page_follows_the_tasks_it_opened_and_hears_only_a_summary_of_the_rest
     says(12);
     let events = heard(&mut old).await;
     assert_eq!(of(&events, "session"), 1, "as before for one that didn't ask: {events:?}");
+}
+
+/// A terminal on this Mac (terminal.rs) is the standalone build's alone, a browser's at Work: never Zero Dev's (it is
+/// isolated too, and its socket binds any paired browser's key), never a phone's, a Mac's or the extension's.
+#[test]
+fn a_terminal_is_the_standalones_alone() {
+    use zerod::devices::{Kind, LEVELS, Level, TERMINAL, grants_on};
+    for op in TERMINAL {
+        assert_eq!(grants_on(Kind::Browser, Level::Work, op), zerod::own::STANDALONE, "{op}");
+        assert!(!grants_on(Kind::Browser, Level::Never, op), "{op}");
+        for kind in [Kind::Phone, Kind::Mac, Kind::Extension] {
+            assert!(!grants_on(kind, Level::Owner, op), "{op}: never a {kind:?}'s");
+        }
+        assert_eq!(LEVELS.iter().find(|(o, _)| o == &op).map(|(_, l)| *l), Some(Level::Never), "{op}");
+    }
+}
+
+/// No signal ever goes to a process group of 1 or less: -0 is zerod's own group, every task under it; -1 every
+/// process of the user's.
+#[test]
+fn a_terminal_never_signals_pid_0_or_1() {
+    for pid in [0, 1, -1, -42] {
+        for kill in [false, true] {
+            assert!(!zerod::terminal::hang_up(pid, kill), "{pid}");
+        }
+    }
 }

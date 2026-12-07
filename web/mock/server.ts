@@ -4098,6 +4098,26 @@ export const ops: Record<
   },
   ...accountOps,
   devices: (ws) => devicesFor(must(ws, "A page's socket")),
+  // A terminal takes a real Mac's shell (zerod's terminal.rs): the mock lists none and opens none.
+  terminals: () => ({ open: [], waiting: [] }),
+  ...Object.fromEntries(
+    [
+      "terminalChallenge",
+      "terminalAllow",
+      "terminalApprove",
+      "terminalForbid",
+      "terminalOpen",
+      "terminalInput",
+      "terminalResize",
+      "terminalAck",
+      "terminalEnd",
+    ].map((op) => [
+      op,
+      () => {
+        throw new Error("The mock has no terminal: it opens on a real Mac");
+      },
+    ])
+  ),
   // As zerod's (PROTOCOL.md): the name kept as plain text, then a devices event.
   renameDevice: (_ws, r) => {
     const key = String(r.key ?? "");

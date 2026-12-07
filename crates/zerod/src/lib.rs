@@ -84,6 +84,7 @@ pub mod storage;
 pub mod stuck;
 pub mod sys;
 pub mod tailscale;
+pub mod terminal;
 pub mod tunnel;
 pub mod uses;
 pub mod vault;

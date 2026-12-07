@@ -114,6 +114,7 @@ pub(crate) async fn harness_logged(name: &str, log: Option<PathBuf>) -> Harness 
             peers: std::sync::Arc::new(|_| true),
             browser_codes: Default::default(),
             mesh: Arc::new(zerod::mesh::home::Mesh::start(&home, zerod::vault::Vault::File(home.join("mesh.json")))),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));
@@ -352,6 +353,7 @@ async fn sessions_survive_a_daemon_restart_and_a_message_resumes_one() {
             peers: std::sync::Arc::new(|_| true),
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));
@@ -728,6 +730,7 @@ async fn a_task_started_in_a_workspace_is_still_there_after_a_restart() {
             peers: std::sync::Arc::new(|_| true),
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));

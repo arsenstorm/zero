@@ -225,6 +225,8 @@ mod tables;
 #[cfg(unix)]
 mod temp_folders;
 #[cfg(unix)]
+#[cfg(feature = "standalone")]
+mod terminal;
 mod terminals;
 #[cfg(unix)]
 mod timing;

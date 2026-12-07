@@ -34,7 +34,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     let mut listener = crate::ipc::Listener::bind(&socket).await?;
     loop {
         let (stream, token) = next_connection(&mut listener).await;
-        tokio::spawn(lines(zerod.clone(), stream, token, None, false, None));
+        tokio::spawn(lines(zerod.clone(), stream, token, None, false, false, None));
     }
 }
 
@@ -57,7 +57,7 @@ pub(crate) async fn next_connection(listener: &mut crate::ipc::Listener) -> (cra
 #[cfg(unix)]
 pub(super) fn serve_one(zerod: Zerod, stream: tokio::net::UnixStream) {
     let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
-    tokio::spawn(lines(zerod, stream, token, None, false, None));
+    tokio::spawn(lines(zerod, stream, token, None, false, false, None));
 }
 
 /// The ops agents' tools send (the agents' `zero`, its MCP server): all the agents' socket answers.
@@ -155,7 +155,7 @@ pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> 
         let zerod = zerod.clone();
         tokio::spawn(async move {
             match zerod.daemon.task_of(token) {
-                Some(task) => lines(zerod, stream, token, None, false, Some(task)).await,
+                Some(task) => lines(zerod, stream, token, None, false, false, Some(task)).await,
                 None => {
                     // Its first request read before the answer, so the refusal isn't lost to a write on a closed socket.
                     let mut first = String::new();
@@ -173,13 +173,15 @@ pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> 
 /// A device's link through the tunnel (tunnel.rs), its key known from the handshake: bound to it before its first
 /// line, as asDevice binds one of the app's.
 pub(crate) async fn serve_device<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String) {
-    lines(zerod, stream, None, Some(key), false, None).await
+    // Through the tunnel: the relay's or the direct path's link, from a device elsewhere.
+    lines(zerod, stream, None, Some(key), false, true, None).await
 }
 
 /// A browser's socket on the web bridge (web.rs), its key proved: `sealed` when the bridge listens on loopback only,
 /// so what the browser types never left this machine (devices::TYPED).
 pub(crate) async fn serve_browser<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String, sealed: bool) {
-    lines(zerod, stream, None, Some(key), sealed, None).await
+    // The bridge's loopback listener is this Mac's page; its tailnet one (Tailscale Serve) a device elsewhere.
+    lines(zerod, stream, None, Some(key), sealed, !sealed, None).await
 }
 
 /// What a connection started and attached: its tasks stopped and its browser, desktop and app let go when it's dropped,
@@ -233,7 +235,7 @@ impl Drop for Held {
 }
 
 async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
-    zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>, sealed: bool, task: Option<String>,
+    zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>, sealed: bool, remote: bool, task: Option<String>,
 ) {
     // Whether the peer may make the app's own ops: asked once, the first time it makes one.
     let mut app: Option<bool> = None;
@@ -278,6 +280,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     // The other Macs' sessions this client opened, by the seq it has (federation::serve).
     let open: Arc<Mutex<HashMap<String, u64>>> = Arc::default();
     let mut lines = BufReader::new(read).lines();
+    // This connection, for the terminal it has (terminal.rs), and the passkey challenge it was last given, used once.
+    let connection = crate::terminal::Connection::new(&zerod.terminals);
+    let mut challenge = None;
     // The devices as this connection last knew them: one added or removed is told to every device's (the standalone).
     let mut paired = zerod.integrations.devices.list();
     loop {
@@ -386,6 +391,31 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 format!("{name} ({place}, key {}…)", key.chars().take(6).collect::<String>())
             };
             let note = |text: String| zerod.inbox.note_security("Your devices", text);
+            // A terminal on this Mac (terminal.rs): a browser's alone (grants_on), opened only through the relay with its
+            // passkey; its output on this connection alone.
+            if kind == crate::devices::Kind::Browser
+                // Each op named as `request.op == "…"`: the ops-table test (devices.rs) reads them that way.
+                && (request.op == "terminals"
+                    || request.op == "terminalChallenge"
+                    || request.op == "terminalAllow"
+                    || request.op == "terminalApprove"
+                    || request.op == "terminalForbid"
+                    || request.op == "terminalOpen"
+                    || request.op == "terminalInput"
+                    || request.op == "terminalResize"
+                    || request.op == "terminalAck"
+                    || request.op == "terminalEnd")
+            {
+                let args: Value = serde_json::from_str(&line).unwrap_or_default();
+                let answer =
+                    crate::terminal::op(&zerod, &request.op, &args, key, &by(), remote, sealed, connection.number, &out, &mut challenge)
+                        .await;
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+                });
+                continue;
+            }
             // A note of who reaches this machine dismissed, as any device may: logged, and a line of who did it and
             // what it said is left in the inbox (a plain note: it ages out as any other).
             if request.op == "dismiss"

@@ -647,7 +647,7 @@ pub async fn retry(zerod: &Zerod, now: i64) {
 
 /// Through the relay; what it can't send (it has no push key) goes to the app, to send with the Mac's own, if it's open.
 /// What it refused is tried again (`retry`).
-async fn send(zerod: &Zerod, push: Value) {
+pub(crate) async fn send(zerod: &Zerod, push: Value) {
     let (fallback, refused) = match crate::tunnel::push(zerod, &push).await {
         Ok(sent) => (sent["fallback"].as_array().cloned().unwrap_or_default(), sent["refused"].as_array().cloned().unwrap_or_default()),
         Err(error) => return eprintln!("zerod: couldn't push: {error}"),

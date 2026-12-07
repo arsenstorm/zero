@@ -73,6 +73,9 @@ pub struct Device {
     /// Read the Secret Key from this Mac (accountKey): once removed, it could join again with it until a new one is set.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read_key: bool,
+    /// A browser's passkey for Terminal (terminal.rs), once the user allowed it on that device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<crate::terminal::Passkey>,
 }
 
 /// One Mac's view of another: the level it gives it and whether it trusts it.
@@ -174,6 +177,8 @@ impl Devices {
                     device.relay = device.relay.or(kept.relay.take());
                     device.mac = device.mac.or(kept.mac.take());
                     device.push = device.push.or(kept.push.take());
+                    // Terminal's passkey is terminalAllow's and terminalForbid's to set (Integrations::change_device).
+                    device.terminal = kept.terminal.take();
                     if device.addresses.is_empty() {
                         device.addresses = std::mem::take(&mut kept.addresses)
                     }
@@ -379,6 +384,22 @@ pub const PAGE_SETTINGS: [&str; 1] = ["saveBrowserSettings"];
 /// the machine or through the relay. Never in LEVELS above Never, so no paired Mac or phone makes them at any level.
 pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
 
+/// A terminal on this Mac (terminal.rs): a browser's at Work, in the standalone build alone (STANDALONE, not
+/// `isolated`: Zero Dev is isolated too). Opened only from elsewhere (terminal::op). Never in LEVELS above Never, so no
+/// phone, Mac or extension, and no other build, makes them at any level.
+pub const TERMINAL: [&str; 10] = [
+    "terminals",
+    "terminalChallenge",
+    "terminalAllow",
+    "terminalApprove",
+    "terminalForbid",
+    "terminalOpen",
+    "terminalInput",
+    "terminalResize",
+    "terminalAck",
+    "terminalEnd",
+];
+
 /// One level (the user, 2026-12-05: "all browsers and devices should have the same permissions level, at least for
 /// now"): what a saved level reads as wherever a permission is decided. Never stays none (a device removed or blocked);
 /// every other row, of any kind, reads as Work. For a browser in an isolated build that is all the page on the
@@ -396,6 +417,10 @@ pub fn grants_on(kind: Kind, level: Level, op: &str) -> bool {
     if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op) || PAGE_CLEARS.contains(&op))
     {
         return level >= Work && level != Never && crate::own::isolated();
+    }
+    // The standalone's alone: Zero Dev is isolated too, and its socket lets any process bind a paired browser's key.
+    if TERMINAL.contains(&op) {
+        return kind == Kind::Browser && level >= Work && level != Never && crate::own::STANDALONE;
     }
     grants(kind, level, op)
 }
@@ -503,6 +528,17 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserSettings", Watch),
     ("projectFolders", Watch),
     // A task's folder read: FILES, in an isolated build at Work (grants); none elsewhere.
+    // A terminal on this Mac: TERMINAL, a browser's at Work in the standalone (grants_on); none elsewhere.
+    ("terminals", Never),
+    ("terminalChallenge", Never),
+    ("terminalAllow", Never),
+    ("terminalApprove", Never),
+    ("terminalForbid", Never),
+    ("terminalOpen", Never),
+    ("terminalInput", Never),
+    ("terminalResize", Never),
+    ("terminalAck", Never),
+    ("terminalEnd", Never),
     ("taskChanges", Never),
     ("fileDiff", Never),
     ("folder", Never),

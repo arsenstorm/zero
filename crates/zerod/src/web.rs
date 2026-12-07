@@ -409,6 +409,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>,
                 theirs: None,
                 by_key: false,
                 read_key: false,
+                terminal: None,
                 note: None,
             };
             match web.zerod.integrations.save_device(device) {

@@ -23,6 +23,7 @@ import {
   type PairLink,
 } from "../lib/settings";
 import { useShape } from "../lib/shape";
+import { provePasskey } from "../lib/terminal";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./confirm";
@@ -274,6 +275,7 @@ export function DevicesSettings() {
           </Section>
         )}
       </Skeleton>
+      <TerminalAccess />
       <TailscaleSettings />
       {adding ? (
         <AddDevice
@@ -967,5 +969,112 @@ function KnewKey({ name }: { name: string }) {
         New Secret Key
       </Link>
     </p>
+  );
+}
+
+// Terminal (lib/terminal.ts): a shell on this Mac from a browser elsewhere, allowed per device with its passkey. Opened
+// and allowed on its own page; taken back here, no passkey needed.
+function TerminalAccess() {
+  const devices = useZero((s) => s.devices);
+  const waiting = useZero((s) => s.terminalsWaiting) ?? [];
+  const through = useZero((s) => s.relayed) ?? false;
+  const mine = devices?.find((d) => d.you);
+  const allowed = devices?.filter((d) => d.terminal).map((d) => d.name) ?? [];
+  const [error, setError] = useState<string | null>(null);
+  const forbid = useCallback(() => {
+    outcome(
+      zero.call("terminalForbid").then(() => zero.loadDevices()),
+      "take Terminal access back",
+      setError
+    );
+  }, []);
+  // A second party's approval: the page on the Mac as it is; a device elsewhere with its own passkey, each time.
+  const approve = useCallback(
+    (key: string) => {
+      const approving = async () => {
+        if (!through) {
+          return zero.call("terminalApprove", { key });
+        }
+        const { challenge } = (await zero.call("terminalChallenge")) as {
+          challenge: string;
+        };
+        const assertion = await provePasskey(challenge);
+        return zero.call("terminalApprove", { key, assertion });
+      };
+      outcome(
+        approving().then(() => zero.loadDevices()),
+        "approve it",
+        setError
+      );
+    },
+    [through]
+  );
+  const who = allowed.length
+    ? `${LIST.format(allowed)} may open a terminal on this Mac, each with its own passkey.`
+    : "No device may open a terminal on this Mac.";
+  return (
+    <Section title="Terminal">
+      <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[15px] md:text-sm">{who}</span>
+          <span className="text-muted text-[13px] md:text-xs">
+            {error ??
+              (through
+                ? "A shell on this Mac, as you. Agents can't open one, and nothing typed in it is kept."
+                : "A terminal opens from your other devices, through the relay.")}
+          </span>
+        </span>
+        {mine?.terminal ? (
+          <button className={ghost} onClick={forbid} type="button">
+            Take back
+          </button>
+        ) : null}
+        {through ? (
+          <Link className={button} to="/terminal">
+            {mine?.terminal ? "Open" : "Allow…"}
+          </Link>
+        ) : null}
+      </li>
+      {waiting.map((w) => (
+        <WaitingAllow
+          approve={approve}
+          can={!through || !!mine?.terminal}
+          key={w.key}
+          waiting={w}
+        />
+      ))}
+    </Section>
+  );
+}
+
+// An Allow waiting for a second party: approved on the Mac's page, or from a device that has Terminal.
+function WaitingAllow({
+  waiting,
+  can,
+  approve,
+}: {
+  waiting: { key: string; name: string };
+  can: boolean;
+  approve: (key: string) => void;
+}) {
+  const click = useCallback(() => approve(waiting.key), [approve, waiting.key]);
+  return (
+    <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] md:text-sm">
+          {waiting.name} asks to open terminals on this Mac
+        </span>
+        <span className="text-muted text-[13px] md:text-xs">
+          {can
+            ? "Approve it only if you asked from that device just now. Here it takes no passkey: script in this page, or an agent with desktop tools, could approve too."
+            : "Approve it on the Mac, or from a device that has Terminal."}
+        </span>
+      </span>
+      {can ? (
+        <button className={button} onClick={click} type="button">
+          Approve
+        </button>
+      ) : null}
+    </li>
   );
 }

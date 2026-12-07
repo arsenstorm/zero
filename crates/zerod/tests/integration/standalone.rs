@@ -235,6 +235,7 @@ async fn served_as(
         peers: Arc::new(|_| false),
         browser_codes,
         mesh: Default::default(),
+        terminals: Default::default(),
     };
     let ui = home.join("ui");
     std::fs::create_dir_all(ui.join("assets")).unwrap();
@@ -1378,6 +1379,7 @@ async fn a_typed_value_is_taken_from_a_browser_at_work_wherever_it_connects() {
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     zerod.integrations.save_device(browser).unwrap();
@@ -1463,6 +1465,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
             peers: Arc::new(|_| false),
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));
@@ -2467,6 +2470,7 @@ pub(crate) mod isolated {
             theirs: None,
             by_key: false,
             read_key: false,
+            terminal: None,
             note: None,
         };
         // A Mac paired first: every browser at Work hears of it, as `devices` lists it to each.
@@ -3104,6 +3108,7 @@ pub(crate) mod isolated {
             theirs: None,
             by_key: false,
             read_key: false,
+            terminal: None,
             note: None,
         };
         zerod.integrations.save_device(studio).unwrap();
@@ -3705,6 +3710,7 @@ pub(crate) mod isolated {
             theirs: None,
             by_key: false,
             read_key: false,
+            terminal: None,
             note: None,
         };
         kept().save_device(phone).unwrap();

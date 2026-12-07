@@ -51,6 +51,7 @@ async fn configure(home: &std::path::Path, daemon: &Arc<Daemon>, tokens: u64) {
             peers: Arc::new(|_| true),
             browser_codes: Default::default(),
             mesh: Default::default(),
+            terminals: Default::default(),
         },
         socket.clone(),
     ));

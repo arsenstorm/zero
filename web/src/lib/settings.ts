@@ -312,6 +312,8 @@ export interface Device {
   level: string;
   name: string;
   state: "online" | "offline";
+  // A browser that may open a terminal on this Mac, with its passkey (lib/terminal.ts).
+  terminal?: boolean;
   via?: string | null;
   you: boolean;
 }

@@ -520,7 +520,8 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             let devices = zerod.integrations.devices.list();
             let rows = devices.iter().map(|d| {
                 let mut row =
-                    json!({"key": d.key, "name": d.name, "kind": d.kind, "level": d.level, "addedAt": d.added_at, "you": d.key == own});
+                    json!({"key": d.key, "name": d.name, "kind": d.kind, "level": d.level, "addedAt": d.added_at, "you": d.key == own,
+                        "terminal": d.terminal.is_some()});
                 for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
                     row[field] = value.clone()
                 }
@@ -1203,6 +1204,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     // A Mac's zerod: saved only once both users say Pair. A phone pairs at once.
@@ -1961,6 +1963,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         theirs: None,
         by_key: false,
         read_key: false,
+        terminal: None,
         note: None,
     };
     let check = check(hash);

@@ -231,6 +231,19 @@ new code. So a code, and what zerod keeps in its home, is no safer than that use
 another user or in a sandbox, later. What zerod does hold: no code is ever in an HTTP answer or made on a request,
 and no network op returns or makes one.
 
+Terminal (below) has two more:
+
+- **Approve on this Mac's page takes no passkey.** Script in zerod's page on this Mac can call `terminalApprove` with
+  no click at all, not only an agent with desktop tools. An Allow from a device elsewhere must be waiting.
+- **One touch in a bad page is permanent.** No attestation tells an authenticator's key from any other. Script in a
+  device's page can swap the key at enrolment: the user approves "Laptop asks" in good faith, and the key is the
+  script's. At any later open, it can spend the user's one assertion on a replace (its own key on the row from then
+  on) or on approving a device it joined. After that it needs no finger again. The second party proves that a person
+  wanted Terminal on that device once, not which key. The pushes for "replaced its passkey" and "allowed <device>"
+  are what shows it.
+- Pushes go through the relay (the app's key where the relay has none). A Mac reached only by its tailnet page, with
+  no relay, sends none: the inbox notes are all there is.
+
 ## Values typed in the page
 
 "Sealed to the machine" is the path a value travels: zerod's bridge listens on 127.0.0.1 only and checks Host
@@ -441,6 +454,48 @@ The Macs in this one's network mirror their tasks here (federation.rs). The page
   this one (`pairCode`'s `level` there): at Watch it is read only.
 - The Devices page's Add a Mac is `pairCode`, `pairWith`, `tunnel` and `pairConfirm` (Linking another zerod,
   above), on the loopback bridge only. Its Macs come from `devices` (`"kind": "mac"`); Remove is `removeDevice`.
+
+## A terminal on this Mac
+
+A real shell on zerod's Mac, as the user, for a paired browser **elsewhere** (through the relay): the iPhone app's page
+or a browser on another machine. zerod's page on its own machine (the loopback bridge) only lists and ends terminals;
+every other op there is refused ("A terminal opens only from a device elsewhere…"). No phone, Mac or extension, and no
+socket agents reach, makes any of these ops ("Unknown op" on zerod's sockets).
+
+Each device allows Terminal once with a WebAuthn passkey (ES256, user verification required), made on Zero's console
+(`https://console.withzero.dev`, the iPhone app's page too) or this Mac's tailnet page, for that host as its rpId. Its
+own Allow only asks: a **second party** approves it, zerod's page on this Mac or another device that has Terminal (with
+its own passkey). Script in the asking page holds its connection as well as the user does, so the device alone proves
+nothing. **Approve on zerod's page on this Mac takes no passkey:** script in that page (the same `web/` build) can
+call `terminalApprove` with no click at all, and an agent with desktop tools can click Approve. An Allow from a device
+elsewhere must be waiting, and the pushes below are the sign. The passkey is then proved on **every** open with a fresh challenge: an agent can click in the user's
+browsers; it can't give Face ID or Touch ID. The standalone build alone answers these ops (not Zero Dev).
+
+| Op | Fields | Result |
+|---|---|---|
+| `terminalChallenge` | | `{"challenge"}`: base64url of 32 random bytes, for the next `terminalAllow` or `terminalOpen` on this connection, once, within 2 minutes |
+| `terminalAllow` | `credential`: `{"id", "clientData", "authenticatorData", "publicKey"}` (`navigator.credentials.create`'s: the id as given, the rest standard base64; `publicKey` is `getPublicKey()`'s SPKI); `assertion`, to replace a passkey this device has: that passkey's, over the same challenge | `{"allowed": false, "waiting": true}`: waits 10 minutes for `terminalApprove` (a `terminals` event). Replacing one with its assertion: `{"allowed": true}`; without it, refused. Refused without UP and UV, for another challenge or type, another origin or rpId, or a key that isn't P-256. Noted and pushed |
+| `terminalApprove` | `key` (the asking device's), `assertion` (from a device elsewhere: its own passkey's, over its challenge) | `null`: that device's passkey kept. zerod's page on this Mac approves with no assertion; a device elsewhere only with a passkey of its own; a device never approves itself. Noted and pushed |
+| `terminalForbid` | | `null`: this device's passkey forgotten, its terminal ended. Anywhere, no passkey |
+| `terminalOpen` | `size`: `{"cols", "rows"}`, `assertion`: `{"id", "clientData", "authenticatorData", "signature"}` (`navigator.credentials.get`'s, base64) | `{"at"}`: the device's terminal, opened or attached again; its kept output (up to 256 KB) follows as `terminalOutput` from `at`. Checked: the challenge, `webauthn.get`, UP and UV, the credential id, the origin and the rpId hash it was allowed with, the signature. A refusal is noted in the inbox |
+| `terminalInput` | `data`: base64, at most 64 KB | `null`: typed into the shell. Only on the connection that opened it |
+| `terminalResize` | `size`: `{"cols", "rows"}` (2 to 1000) | `null` |
+| `terminalAck` | `at`: the offset just past the last byte written | `null`. zerod sends at most 256 KB past the last ack, then stops reading the shell (its program waits). Ack every 64 KB or so |
+| `terminalEnd` | `key`? (a device's; this one's if none) | `null`: ended. Anywhere, no passkey |
+| `terminals` | | `{"open": [{"key", "name", "since"}], "waiting": [{"key", "name", "since"}]}`: the terminals open (the band every page shows) and the Allows waiting for approval |
+
+Events, to the connection that has the terminal alone: `terminalOutput` (`at`, `data` base64) and `terminalEnded`
+(`why`: `exited` with `code`, `ended`, `detached`, `idle`, `access`, or `elsewhere` when another page of the device
+opened it). To every subscriber: `terminals` (ask `terminals` again). An Allow, an approval, a replace, an open and
+each refusal also push to the user's phones and pages, sealed for each. Each push has its own collapse id, so a
+later one never takes an earlier one's place. A device's refusals push at most once a minute; the inbox notes each.
+A push the relay refuses is tried again; one it can't send goes to the app's key, where there is one.
+
+- The shell is the user's login shell in their home, with a clean environment (`TERM=xterm-256color`), on a tty of its
+  own. zsh keeps no history there; another shell is given `HISTFILE=` (a profile that sets one wins).
+- A page that leaves (its link drops) detaches: the shell keeps running for 10 minutes, then ends. With nothing typed
+  for 30 minutes it ends too, as it does when zerod stops or restarts, or the device or its access is removed.
+- Nothing typed or shown is kept: no event to another connection, no transcript, inbox text or log line holds it.
 
 ## Shapes
 
