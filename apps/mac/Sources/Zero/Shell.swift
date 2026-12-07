@@ -131,7 +131,9 @@ import WebKit
             if let event = view?.pressed, NSEvent.pressedMouseButtons & 1 != 0 { view?.window?.performDrag(with: event) }
         case "zoom": Self.doubleClick(view?.window)
         case "notify":
-            Notes.show(id: body["id"] as? String ?? "", title: body["title"] as? String ?? "Zero", body: body["body"] as? String ?? "")
+            Notes.show(
+                id: body["id"] as? String ?? "", title: body["title"] as? String ?? "Zero", body: body["body"] as? String ?? "",
+                data: body["data"] as? [String: Any])
         case "unnotify": Notes.remove(id: body["id"] as? String ?? "")
         case "notifyPermission": Task { permission(await Notes.ask()) }
         // The page on this Mac isn't paired yet: zerod gives the app (by its signature) a one-use code, which the page

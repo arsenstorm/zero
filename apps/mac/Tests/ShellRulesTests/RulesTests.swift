@@ -72,3 +72,14 @@ import Testing
     #expect(TextSize.kept(0) == 1)
     #expect(TextSize.kept(1.25) == 1.25)
 }
+
+@Test func notificationActionsAnswerTheAskOrReply() {
+    let ask: [AnyHashable: Any] = ["ask": "a1", "options": ["Yes", "No"]]
+    #expect(notificationAnswer("option-1", text: nil, data: ask) as NSDictionary? == ["type": "answer", "ask": "a1", "option": 1])
+    #expect(notificationAnswer("reply", text: " go on ", data: ask) as NSDictionary? == ["type": "answer", "ask": "a1", "text": "go on"])
+    #expect(notificationAnswer("reply", text: "  ", data: ask) == nil)
+    let task: [AnyHashable: Any] = ["session": "s1"]
+    #expect(notificationAnswer("reply", text: "Ship it", data: task) as NSDictionary? == ["type": "reply", "session": "s1", "text": "Ship it"])
+    #expect(notificationAnswer("option-0", text: nil, data: task) == nil)
+    #expect(notificationAnswer("com.apple.UNNotificationDefaultActionIdentifier", text: nil, data: ask) == nil)
+}

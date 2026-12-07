@@ -115,3 +115,16 @@ public enum TextSize {
     /// A kept size, if it is one of the steps; else 1.
     public static func kept(_ size: Double) -> Double { steps.contains(size) ? size : 1 }
 }
+
+/// What an action on a notification asks of the page, or nil for a plain click.
+public func notificationAnswer(_ action: String, text: String?, data: [AnyHashable: Any]) -> [String: Any]? {
+    let words = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if let ask = data["ask"] as? String {
+        if action.hasPrefix("option-"), let option = Int(action.dropFirst(7)) { return ["type": "answer", "ask": ask, "option": option] }
+        if action == "reply", !words.isEmpty { return ["type": "answer", "ask": ask, "text": words] }
+    }
+    if let session = data["session"] as? String, action == "reply", !words.isEmpty {
+        return ["type": "reply", "session": session, "text": words]
+    }
+    return nil
+}
