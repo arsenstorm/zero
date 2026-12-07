@@ -533,8 +533,8 @@ pub fn know_workers(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
         let held = daemon.notify_from(&lead.id, &worker.id, text).ok()?;
         let id = &lead.id;
         let mut told = format!(
-            "Zero gave this to your lead, {} ({id}), not the user: a worker's asks go to its lead. Its answer comes to you as a \
-             message: end your turn [zero: waiting on {id}].",
+            "Zero gave this to your lead, {} ({id}), not the user: a worker's asks go to its lead. Nobody has answered it yet. \
+             Its answer comes to you as a message: end your turn [zero: waiting].",
             crate::bridge::label(&lead)
         );
         if let Some(why) = held {

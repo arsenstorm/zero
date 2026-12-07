@@ -94,7 +94,7 @@ If the user typed the prompt in your terminal (Zero tells you so at the start of
 
 ## Working from a brief
 
-If a lead agent started you from a BRIEF, FIX, REVIEW or TEST file, report to that lead the way the brief says, not to the user: no Zero notes, no `[zero: …]` endings. In Zero, a worker's `zero ask`, `zero run` and `zero approve` make no card: Zero gives each to your lead as your message, and tells you so. End the turn `[zero: waiting on <lead>]`; the answer comes as a message. Why: the user shouldn't have to open a lead to find the worker that needs something; the lead decides and batches what reaches them.
+If a lead agent started you from a BRIEF, FIX, REVIEW or TEST file, report to that lead the way the brief says, not to the user: no Zero notes, no `[zero: …]` endings. In Zero, a worker's `zero ask`, `zero run` and `zero approve` make no card: Zero gives each to your lead as your message, tells you so, and exits 5 (nothing answered or run). Wait for its answer, which comes as a message. Why: the user shouldn't have to open a lead to find the worker that needs something; the lead decides and batches what reaches them.
 
 ## Leading workers
 

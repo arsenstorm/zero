@@ -376,7 +376,7 @@ fn create(ask: Map<String, Value>, finish: impl Fn(&Value)) -> ! {
     // A worker's ask, given to its lead instead: where it went and how the turn ends.
     if reply["op"] == "passed" {
         println!("{}", reply["message"].as_str().unwrap_or("Zero gave this to your lead."));
-        std::process::exit(0)
+        std::process::exit(5)
     }
     let Some(id) = reply["id"].as_str().filter(|_| reply["op"] == "created") else { fail("zero: no reply from Zero.app") };
     if is_async() {

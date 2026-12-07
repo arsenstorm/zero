@@ -96,7 +96,6 @@ async fn a_workers_ask_run_and_approval_go_to_its_lead_not_the_user() {
     let w = world("worker-asks-to-lead").await;
     let mut question = ask("choice", "Which branch?", &["main", "beta"]);
     question["detail"] = json!("main has the fix; beta is ahead.");
-    question["linear"] = json!({"issue": "T-1"});
     let mut run = ask("run", "Run a command", &["Run", "Reject", "Something else…"]);
     (run["command"], run["cwd"], run["body"]) = (json!("make bench"), json!("/tmp/bench"), json!("To time the build."));
     let mut approval = ask("approve", "Push to origin?", &["Yes", "Reject", "Something else…"]);
@@ -109,7 +108,7 @@ async fn a_workers_ask_run_and_approval_go_to_its_lead_not_the_user() {
         let answer = said(&w, &w.worker, json!({"op": "create", "ask": made, "wait": true})).await;
         assert_eq!(answer["op"], "passed", "{answer}");
         let told = answer["message"].as_str().unwrap();
-        assert!(told.contains(&w.lead) && told.contains(&format!("[zero: waiting on {}]", w.lead)), "{told}");
+        assert!(told.contains(&w.lead) && told.contains("[zero: waiting]"), "{told}");
         for said in words {
             eventually("the lead given the worker's ask", || heard(&w, &w.lead, said)).await;
         }
@@ -123,7 +122,6 @@ async fn a_workers_ask_run_and_approval_go_to_its_lead_not_the_user() {
     assert_eq!(zerod::model::from(&message), Some(w.worker.as_str()), "marked as the worker's: {message}");
     assert!(message.contains(&format!("zero send {}", w.worker)) && message.contains("main") && message.contains("beta"), "{message}");
     assert_eq!(cards(&w, &w.worker), 0, "no card for the user");
-    assert!(w.zerod.inbox.asks().iter().all(|a| a.linear.is_none()), "no Linear write drawn from an agent's word");
 }
 
 /// Notes, done and blocked keep their paths: a worker's note is a note, its done its lead's at once.
@@ -137,9 +135,13 @@ async fn a_workers_note_and_done_keep_their_paths() {
     done["body"] = json!("Fixed.");
     assert_eq!(said(&w, &w.worker, json!({"op": "done", "ask": done})).await["op"], "marked", "a worker's done, at once");
     // The lead's own ask is the user's, as ever.
-    let own = said(&w, &w.lead, json!({"op": "create", "ask": ask("question", "Ship it?", &[]), "wait": false})).await;
+    let mut ship = ask("question", "Ship it?", &[]);
+    ship["linear"] = json!({"issue": "T-1"});
+    let own = said(&w, &w.lead, json!({"op": "create", "ask": ship, "wait": false})).await;
     assert_eq!(own["op"], "created");
     assert_eq!(cards(&w, &w.lead), 1);
+    let card = w.zerod.inbox.ask(own["id"].as_str().unwrap()).unwrap();
+    assert!(card.linear.is_none(), "no Linear write drawn from an agent's word");
 }
 
 /// Claude Code's own question picker, asked through Zero's hook, needs the user's answer back: it stays a card.
@@ -195,6 +197,23 @@ async fn a_lead_on_a_blocking_ask_hears_its_worker_once_answered() {
     // The answer as zerod gives it to the lead (main.rs wires that; here, the same words between its turns).
     w.zerod.daemon.notify(&w.lead, "The user answered your ask: The work one").unwrap();
     eventually("the worker's ask once the user answered", || heard(&w, &w.lead, "Which file?")).await;
+}
+
+/// The worker ends its turn waiting, as it's told: its lead's turns don't wake it (Daemon::wake_waiters), only the
+/// lead's answer does.
+#[tokio::test]
+async fn a_worker_waiting_on_its_ask_is_woken_by_the_answer_alone() {
+    let w = world("worker-asks-waiting").await;
+    let answer = said(&w, &w.worker, json!({"op": "create", "ask": ask("question", "Which file?", &[]), "wait": false})).await;
+    assert_eq!(answer["op"], "passed");
+    let (working, leading) = (w.zerod.daemon.session(&w.worker).unwrap(), w.zerod.daemon.session(&w.lead).unwrap());
+    crate::endings::turn(&working, 1, "work", "Asked my lead which file.\n\n[zero: waiting]").await;
+    crate::endings::turn(&leading, 1, "go", "Asked the user which file.\n\n[zero: asked abc234]").await;
+    crate::endings::turn(&leading, 2, "go on", "Still on it.\n\n[zero: working]").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!heard(&w, &w.worker, "which you wait on"), "woken by its lead's turns");
+    w.zerod.daemon.notify_from(&w.worker, &w.lead, "Take src/lib.rs.").unwrap();
+    eventually("the lead's answer", || heard(&w, &w.worker, "Take src/lib.rs.")).await;
 }
 
 /// Zero's own zero_ask and zero_run tools (a task whose commands can't reach Zero's socket): the same.

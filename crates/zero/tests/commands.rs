@@ -431,7 +431,7 @@ fn ask_waits_for_the_answer_and_exits_as_it_ended() {
 fn a_workers_ask_passed_to_its_lead_says_so() {
     let zero = Zero::new("ask-passed", |_, _| vec![json!({"op": "passed", "message": "Zero gave this to your lead."})]);
     let ran = zero.run(&["run", "make bench", "--why", "To time it."], &[], "");
-    assert_eq!((ran.stdout.as_str(), ran.code), ("Zero gave this to your lead.\n", Some(0)));
+    assert_eq!((ran.stdout.as_str(), ran.code), ("Zero gave this to your lead.\n", Some(5)), "nothing ran");
 }
 
 #[test]
