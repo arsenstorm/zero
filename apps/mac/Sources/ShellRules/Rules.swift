@@ -20,6 +20,13 @@ public enum Home {
     /// What zerod answers without a pairing (GET /pair), on an address that needs no name lookup.
     public static func probe(port: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/pair")! }
 
+    /// Whether a pairing code from zerod may go to `home`: only zerod's own page, on the port it was found on at launch
+    /// (`localPort`, nil when the home is the console or a `start` override), never any other page on that name.
+    public static func pairs(_ home: URL, localPort: Int?) -> Bool {
+        guard let port = localPort else { return false }
+        return sameOrigin(home, local(port: port))
+    }
+
     /// Scheme, host and port the same (a missing port as its scheme's default).
     public static func sameOrigin(_ a: URL, _ b: URL) -> Bool {
         a.scheme?.lowercased() == b.scheme?.lowercased() && a.host?.lowercased() == b.host?.lowercased()

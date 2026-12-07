@@ -46,3 +46,11 @@ import Testing
     #expect(badge(title: "(0) Zero") == "")
     #expect(badge(title: nil) == "")
 }
+
+@Test func aCodeGoesOnlyToZerodsOwnPage() {
+    #expect(Home.pairs(Home.local(port: 47300), localPort: 47300))
+    #expect(!Home.pairs(Home.local(port: 47300), localPort: nil))
+    #expect(!Home.pairs(Home.local(port: 47301), localPort: 47300))
+    #expect(!Home.pairs(URL(string: "http://zero.localhost:9999/diag")!, localPort: nil))
+    #expect(!Home.pairs(Home.console, localPort: 47300))
+}

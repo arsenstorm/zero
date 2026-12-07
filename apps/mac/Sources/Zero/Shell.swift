@@ -11,6 +11,8 @@ import WebKit
     /// The height of the window's top band (the unified toolbar's) where the page's empty places move the window.
     static let band = 52
     private(set) var home = Home.console
+    /// The port zerod answered on at launch, when the home is its page (not the console, nor a `start` override).
+    private var localPort: Int?
     private var view: WebView?
     private var queued: [[String: Any]] = []
     private var ready = false
@@ -22,7 +24,7 @@ import WebKit
 
     /// The page in its view, loading: this Mac's own when zerod serves here, else the console (`Home`).
     func start() async -> NSView {
-        home = await Self.pickHome()
+        (home, localPort) = await Self.pickHome()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         // The page's sign it runs in the Mac app (the iPhone's is ZeroApp/1: the page's iPhone look keys on that).
@@ -60,8 +62,8 @@ import WebKit
     /// `defaults write dev.withzero.mac start <url>` (the mock, a dev page) first; then this Mac's page when its zerod
     /// answers within 5 s of launch, on the port it noted (~/.zero/web-port, never removed: a stale one is only
     /// waited for) or the default (at login zerod may start after the app); else the console.
-    private static func pickHome() async -> URL {
-        if let start = UserDefaults.standard.string(forKey: "start").flatMap(URL.init(string:)), start.host != nil { return start }
+    private static func pickHome() async -> (URL, Int?) {
+        if let start = UserDefaults.standard.string(forKey: "start").flatMap(URL.init(string:)), start.host != nil { return (start, nil) }
         let noted = try? String(
             contentsOf: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".zero/web-port"), encoding: .utf8)
         let port = Home.port(noted)
@@ -70,11 +72,11 @@ import WebKit
         let until = Date.now.addingTimeInterval(5)
         repeat {
             if let (_, response) = try? await URLSession.shared.data(for: probe), (response as? HTTPURLResponse)?.statusCode == 200 {
-                return Home.local(port: port)
+                return (Home.local(port: port), port)
             }
             try? await Task.sleep(for: .milliseconds(500))
         } while Date.now < until
-        return Home.console
+        return (Home.console, nil)
     }
 
     // MARK: The bridge
@@ -110,8 +112,8 @@ import WebKit
         case "unnotify": Notes.remove(id: body["id"] as? String ?? "")
         case "notifyPermission": Task { permission(await Notes.ask()) }
         // The page on this Mac isn't paired yet: zerod gives the app (by its signature) a one-use code, which the page
-        // pairs with as it would with a typed one. Never on the console's page.
-        case "needPair" where home.host == "zero.localhost":
+        // pairs with as it would with a typed one. Only to zerod's own page (never the console, nor a `start` override).
+        case "needPair" where Home.pairs(home, localPort: localPort):
             Task {
                 if let code = await Self.browserCode() { tell(["type": "pair", "code": code]) }
             }
