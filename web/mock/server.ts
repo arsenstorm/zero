@@ -412,7 +412,7 @@ const linearState = {
   triage: { name: "Triage", type: "triage", color: "#fc7840" },
 };
 const linearComment =
-  "Fixed in [web#412](https://github.com/acme/web/pull/412): the export now pages through the filtered rows instead of stopping at the first page.\n\n**Checked**\n\n- 25,000 rows with a date filter: all 25,000 in the file\n- No filter: unchanged\n- An empty filter result: the header row alone\n\nThe slow query it ran before is gone too, so large exports finish in about a third of the time.";
+  "Fixed in [web#412](https://github.com/acme/web/pull/412): the export now pages through the filtered rows instead of stopping at the first page.\n\n**Checked**\n\n- 25,000 rows with a date filter: all 25,000 in the file\n- No filter: unchanged\n- An empty filter result: the header row alone\n\n+++ Further details for humans\n\nThe slow query it ran before is gone too, so large exports finish in about a third of the time.\n+++";
 session("s-linear", "Hand off the CSV export fix", "idle", [
   user("l1", "Post the QA notes on WEB-231 and move it to review.", minutes(5)),
   {

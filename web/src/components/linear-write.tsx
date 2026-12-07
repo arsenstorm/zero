@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { linearTitle } from "../lib/linear-write";
+import { hasFolds, linearFolds, linearTitle } from "../lib/linear-write";
 import type { LinearState, LinearWrite } from "../lib/zero";
 import { Prose } from "./prose";
 import { Anchor } from "./ui/anchor";
@@ -84,10 +84,10 @@ export function LinearStateIcon({ state }: { state: LinearState }) {
   );
 }
 
-// A state as a pill: its icon in its colour, its name.
+// A state: its icon in its colour, its name.
 function StatePill({ state }: { state: LinearState }) {
   return (
-    <span className="bg-hover inline-flex h-[22px] min-w-0 items-center gap-1.5 rounded-full pr-2 pl-1.5 text-[12px] font-medium">
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
       <LinearStateIcon state={state} />
       <span className="truncate">{state.name}</span>
     </span>
@@ -110,21 +110,17 @@ export function LinearTitle({ write }: { write: LinearWrite }) {
   );
 }
 
-// What it changes: the issue, quiet on one line; the move, from one state to the other; the comment as it will post.
+// What it changes: the issue's name, quiet on one line; the move, from one state to the other; the comment as it will post.
 export function LinearChange({ write }: { write: LinearWrite }) {
   const { issue, state, comment } = write;
   return (
     <>
-      <p className="text-muted flex min-w-0 items-baseline gap-2 text-[13px]">
-        <Anchor
-          className={`${propertyLink} text-ink shrink-0`}
-          href={issue.url}
-        >
-          {issue.id}
-        </Anchor>
-        <span className="min-w-0 truncate" title={issue.title}>
-          {issue.title}
-        </span>
+      {/* Its id is the title's link already: here its name alone. */}
+      <p
+        className="text-muted shrink-0 truncate text-[13px]"
+        title={issue.title}
+      >
+        {issue.title}
       </p>
       {state ? (
         <p className="flex min-w-0 items-center gap-1.5">
@@ -168,9 +164,9 @@ function Comment({ text }: { text: string }) {
         className={`prose-zero text-[13.5px] leading-relaxed wrap-anywhere ${all ? "" : "max-h-[6lh] overflow-hidden"} ${cut && !all ? "[mask-image:linear-gradient(to_bottom,black_calc(100%-1lh),transparent)]" : ""}`}
         ref={box}
       >
-        <Prose text={text} />
+        <Prose text={linearFolds(text, all)} />
       </div>
-      {cut || all ? (
+      {cut || all || hasFolds(text) ? (
         <button
           aria-expanded={all}
           className="text-muted hover:text-ink relative shrink-0 self-start text-xs font-medium transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5"

@@ -557,7 +557,8 @@ export function One({
         data-ask
       >
         <Head
-          about={<About ask={ask} said={said} />}
+          // A Linear write names its issue on the card: an "About" line would say it twice.
+          about={ask.linear ? null : <About ask={ask} said={said} />}
           ask={ask}
           body={body}
           docked={docked}
