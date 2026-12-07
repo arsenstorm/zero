@@ -84,7 +84,7 @@ export function Splash() {
   return (
     <div
       aria-label="Loading Zero"
-      className="group bg-sidebar md:bg-shell fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0"
+      className="group bg-sidebar md:bg-shell-solid fixed inset-0 z-50 flex items-center justify-center transition-opacity duration-200 ease-out data-leaving:pointer-events-none data-leaving:opacity-0"
       data-leaving={phase === "leaving" || undefined}
       onTransitionEnd={faded}
       role="status"
