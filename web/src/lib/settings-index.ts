@@ -353,7 +353,7 @@ export function setting(id: SettingId) {
 
 // The shortcuts page's rows: one per key, found by what it does.
 export const shortcutGroups: [section: string, shortcuts: Shortcut[]][] = [
-  ["Everywhere", [keys.sidebar]],
+  ["Everywhere", [keys.sidebar, keys.goTo]],
   ["Composer", [keys.send, keys.sendNow, keys.newLine, keys.stop]],
   ["Tasks", [keys.nextTask, keys.previousTask, keys.workspace]],
   [

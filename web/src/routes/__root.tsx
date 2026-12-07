@@ -13,6 +13,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -31,8 +32,9 @@ import { laterIcons } from "../components/ui/icon";
 import { SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { UpdatePill } from "../components/update-pill";
-import { inApp, useAppShell } from "../lib/app-shell";
+import { GO_TO, inApp, useAppShell } from "../lib/app-shell";
 import { focusFell } from "../lib/keyboard";
+import { keys, pressed } from "../lib/keys";
 import { useNotifications } from "../lib/notify";
 import { Places } from "../lib/places";
 import { useStacked } from "../lib/stack";
@@ -118,6 +120,36 @@ function Root() {
 const Pairing = lazy(() =>
   import("../components/pairing").then((m) => ({ default: m.Pairing }))
 );
+
+// Go to (⌘K): its code on the first ask.
+const GoToPalette = lazy(() => import("../components/go-to"));
+
+// ⌘K (Ctrl+K) anywhere but where it means something already: a field that handles it itself (the pad editor's link)
+// has taken it by then. Zero for Mac's View › Go To opens it always (lib/mac-only.ts).
+function GoTo() {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    const key = (e: KeyboardEvent) => {
+      if (!e.defaultPrevented && pressed(e, keys.goTo.chord)) {
+        e.preventDefault();
+        show();
+      }
+    };
+    addEventListener("keydown", key);
+    addEventListener(GO_TO, show);
+    return () => {
+      removeEventListener("keydown", key);
+      removeEventListener(GO_TO, show);
+    };
+  }, []);
+  return open ? (
+    <Suspense fallback={null}>
+      <GoToPalette onClose={close} />
+    </Suspense>
+  ) : null;
+}
 
 // The iPhone app's Share to Zero sheet: its code only in the app.
 const ShareSheet = lazy(() => import("../components/share-sheet"));
@@ -297,6 +329,7 @@ function App() {
         className={`fixed bottom-[calc(80px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:bottom-6 ${home ? "md:hidden" : ""}`}
       />
       <TapReason />
+      <GoTo />
       {inApp ? (
         <Suspense fallback={null}>
           <ShareSheet />

@@ -50,6 +50,7 @@ export function pressed(e: Pressed, chord: Chord, isMac = mac) {
 
 export const keys = {
   sidebar: { does: "Show or hide the sidebar", chord: { key: "b", mod: true } },
+  goTo: { does: "Go to a task or page", chord: { key: "k", mod: true } },
   send: { does: "Send", chord: { key: "Enter" } },
   sendNow: {
     does: "Send now, while the agent works",
