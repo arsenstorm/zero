@@ -722,3 +722,23 @@ async fn the_strip_reads_driving_held_and_stopped_and_resume_clears_the_stop() {
     assert_eq!(page.call("browserControl", json!({"session": session, "action": "stop"})).await["ok"], true);
     assert_eq!(row(&mut page).await["stopped"], true, "the page's Stop reads back at once");
 }
+
+/// A link's end lets go of what it attached, whichever way it ends: the extension's link closed, its browser is no
+/// longer listed as connected (the tunnel ends a link by aborting its connection, which skipped the cleanup).
+#[tokio::test]
+async fn a_links_end_detaches_its_browser() {
+    let (port, zerod, mut page) = served_page("ext-detach").await;
+    let (mut link, _, _) = paired_extension(port, &mut page).await;
+    link.call(json!({"op": "browserAttach", "browser": {"id": "chrome-ends", "version": "1"}})).await.expect("attached");
+    // Known by its device, whatever it says of itself: the one browser listed.
+    let listed = zerod.browsers.list(None);
+    let id = listed.as_array().unwrap().iter().find(|b| b["connected"] == true).expect("attached")["id"].clone();
+    drop(link);
+    for _ in 0..500 {
+        if !zerod.browsers.list(None).as_array().unwrap().iter().any(|b| b["id"] == id && b["connected"] == true) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    panic!("still attached after its link ended: {}", zerod.browsers.list(None));
+}

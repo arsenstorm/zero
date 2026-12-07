@@ -182,6 +182,56 @@ pub(crate) async fn serve_browser<S: AsyncRead + AsyncWrite + Send + 'static>(ze
     lines(zerod, stream, None, Some(key), sealed, None).await
 }
 
+/// What a connection started and attached: its tasks stopped and its browser, desktop and app let go when it's dropped,
+/// at its loop's end or when the tunnel aborts it as a device's link ends (a dropped JoinHandle doesn't stop its task).
+struct Held {
+    zerod: Zerod,
+    subscription: Option<tokio::task::JoinHandle<()>>,
+    inbox: Option<tokio::task::JoinHandle<()>>,
+    feed: Option<tokio::task::JoinHandle<()>>,
+    mirrored: Option<tokio::task::JoinHandle<()>>,
+    calls: Vec<tokio::task::JoinHandle<()>>,
+    watching: HashMap<String, tokio::task::JoinHandle<()>>,
+    browser: Option<String>,
+    desktop: Option<u64>,
+    serving: Option<u64>,
+}
+
+impl Held {
+    fn new(zerod: &Zerod) -> Held {
+        Held {
+            zerod: zerod.clone(),
+            subscription: None,
+            inbox: None,
+            feed: None,
+            mirrored: None,
+            calls: vec![],
+            watching: HashMap::new(),
+            browser: None,
+            desktop: None,
+            serving: None,
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let tasks = [self.subscription.take(), self.inbox.take(), self.feed.take(), self.mirrored.take()];
+        for task in tasks.into_iter().flatten().chain(self.calls.drain(..)).chain(self.watching.drain().map(|(_, t)| t)) {
+            task.abort()
+        }
+        if let Some(browser) = self.browser.take() {
+            self.zerod.browsers.detach(&browser)
+        }
+        if let Some(desktop) = self.desktop.take() {
+            self.zerod.desktop.detach(desktop)
+        }
+        if let Some(serving) = self.serving.take() {
+            self.zerod.integrations.tunnel.detach_app(serving)
+        }
+    }
+}
+
 async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>, sealed: bool, task: Option<String>,
 ) {
@@ -214,7 +264,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
         }
     });
-    let (mut subscription, mut inbox, mut feed, mut mirrored) = (None, None, None, None);
+    // What it starts and attaches, let go however it ends (Held's drop).
+    let mut held = Held::new(&zerod);
     // A Mac's link is answered with this Mac's own tasks only: nothing it mirrors goes round.
     let mac_link = linked
         && bound
@@ -226,11 +277,6 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let opened: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
     // The other Macs' sessions this client opened, by the seq it has (federation::serve).
     let open: Arc<Mutex<HashMap<String, u64>>> = Arc::default();
-    let mut browser: Option<String> = None;
-    let mut desktop: Option<u64> = None;
-    let mut serving: Option<u64> = None;
-    let mut calls = vec![];
-    let mut watching: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
     let mut lines = BufReader::new(read).lines();
     // The devices as this connection last knew them: one added or removed is told to every device's (the standalone).
     let mut paired = zerod.integrations.devices.list();
@@ -574,7 +620,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         if request.op == "subscribe" {
             // Again (the app's copy fell behind, or lacks a task): started afresh, every session sent again.
-            for running in [subscription.take(), mirrored.take()].into_iter().flatten() {
+            for running in [held.subscription.take(), held.mirrored.take()].into_iter().flatten() {
                 tokio::task::JoinHandle::<()>::abort(&running)
             }
             known.lock().unwrap().clear();
@@ -584,14 +630,15 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             // Which makes it lazy too: with every task's snapshot up front each would be known, and followed anyway.
             let lazy = request.lazy.unwrap_or(false) || quiet.is_some();
             let events = zerod.daemon.subscribe();
-            subscription = Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone(), quiet)));
+            held.subscription =
+                Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone(), quiet)));
             let macs = request.macs == Some(true);
             if macs {
                 open.lock().unwrap().clear();
-                mirrored = Some(tokio::spawn(crate::federation::serve(zerod.clone(), out.clone(), open.clone())));
+                held.mirrored = Some(tokio::spawn(crate::federation::serve(zerod.clone(), out.clone(), open.clone())));
             }
-            if feed.is_none() {
-                feed = Some(tokio::spawn(self::feed(zerod.clone(), out.clone(), macs)))
+            if held.feed.is_none() {
+                held.feed = Some(tokio::spawn(self::feed(zerod.clone(), out.clone(), macs)))
             }
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
@@ -612,7 +659,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if let Some(device) = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key)) {
                 hello = json!({"id": device.key, "name": device.name, "version": hello["version"]});
             }
-            browser = Some(zerod.browsers.attach(&hello, out.clone()));
+            held.browser = Some(zerod.browsers.attach(&hello, out.clone()));
             // Tasks whose browser call found Chrome gone are told it's back, as Zero's word between their turns.
             for session in zerod.browsers.take_waiting() {
                 zerod.daemon.tell_from_zero(&session, "Zero for Chrome is connected again: carry on with the browser work.");
@@ -624,7 +671,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         // Only on a connection that attached, for its own browser's calls (Browsers::answer).
         if request.op == "browserAnswer" {
-            if let (Some(from), Some(answer)) = (&browser, &request.browser) {
+            if let (Some(from), Some(answer)) = (&held.browser, &request.browser) {
                 zerod.browsers.answer(from, answer)
             }
             if request.id.is_some() {
@@ -641,7 +688,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             || request.op == "browserOpenTabs"
         {
             let asked: Value = serde_json::from_str(&line).unwrap_or_default();
-            let answer = match browser.as_deref() {
+            let answer = match held.browser.as_deref() {
                 Some(id) => super::browser::own_op(&zerod, id, &request.op, &asked).await,
                 None => Err("Attach the browser first (browserAttach)".into()),
             };
@@ -653,7 +700,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         // Zero.app as the desktop: the desktop_ tools' calls go down this connection, its answers come up it.
         if request.op == "desktopAttach" {
-            desktop = Some(zerod.desktop.attach(out.clone()));
+            held.desktop = Some(zerod.desktop.attach(out.clone()));
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
         }
@@ -663,7 +710,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         // Zero.app answering the device ops only it can (tunnel.rs): asked down this connection, answered up it.
         if request.op == "serveDevices" {
-            serving = Some(zerod.integrations.tunnel.attach_app(out.clone()));
+            held.serving = Some(zerod.integrations.tunnel.attach_app(out.clone()));
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
         }
@@ -674,12 +721,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         // A task's files watched for this connection (files.rs), each task once; unwatched, or gone with it.
         if request.op == "watchFiles" || request.op == "unwatchFiles" {
             let session = request.session.clone().unwrap_or_default();
-            if let Some(running) = watching.remove(&session) {
+            if let Some(running) = held.watching.remove(&session) {
                 running.abort()
             }
             let answer = match request.op == "watchFiles" {
                 true => crate::files::watch(&zerod, &session, request.every, out.clone()).await.map(|task| {
-                    watching.insert(session, task);
+                    held.watching.insert(session, task);
                 }),
                 false => Ok(()),
             };
@@ -706,7 +753,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         // Another Mac whose clients stopped watching this one's tasks: its subscription and inbox stop.
         if request.op == "unsubscribe" {
-            for running in [subscription.take(), mirrored.take(), feed.take(), inbox.take()].into_iter().flatten() {
+            for running in [held.subscription.take(), held.mirrored.take(), held.feed.take(), held.inbox.take()].into_iter().flatten() {
                 tokio::task::JoinHandle::<()>::abort(&running)
             }
             known.lock().unwrap().clear();
@@ -715,8 +762,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             continue;
         }
         if request.op == "inbox" {
-            if inbox.is_none() {
-                inbox = Some(tokio::spawn(follow_inbox(zerod.clone(), out.clone(), request.macs == Some(true))))
+            if held.inbox.is_none() {
+                held.inbox = Some(tokio::spawn(follow_inbox(zerod.clone(), out.clone(), request.macs == Some(true))))
             }
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
@@ -811,22 +858,11 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         });
         // A desktop call ends with its caller: no action done for no one (its card stays, for the next call).
         if desktop_call {
-            calls.retain(|c: &tokio::task::JoinHandle<()>| !c.is_finished());
-            calls.push(handling)
+            held.calls.retain(|c: &tokio::task::JoinHandle<()>| !c.is_finished());
+            held.calls.push(handling)
         }
     }
-    for task in [subscription, inbox, feed, mirrored].into_iter().flatten().chain(calls).chain(watching.into_values()) {
-        task.abort()
-    }
-    if let Some(browser) = browser {
-        zerod.browsers.detach(&browser)
-    }
-    if let Some(desktop) = desktop {
-        zerod.desktop.detach(desktop)
-    }
-    if let Some(serving) = serving {
-        zerod.integrations.tunnel.detach_app(serving)
-    }
+    drop(held);
     drop(out);
     // Aborted (its device removed), it has closed the socket already.
     let _ = writer.await;
