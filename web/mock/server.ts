@@ -393,6 +393,103 @@ asks.push({
   agent: { name: "zerod-s-held", host: "mac" },
   createdAt: iso(minutes(1)),
 });
+// Linear writes waiting for their approval, said in words (server/integrations.rs `linear`): a comment and a move, a
+// move, a comment. The call stays behind "Show the call".
+const linearCall = (query: string, variables: Json) =>
+  `${query}\n\nvariables: ${JSON.stringify(variables)}`;
+const linearIssue = {
+  id: "WEB-231",
+  title: "CSV export drops rows past the first 10,000 when a filter is set",
+  url: "https://linear.app/acme/issue/WEB-231",
+};
+const linearState = {
+  started: { name: "In Progress", type: "started", color: "#f2c94c" },
+  review: { name: "In Review", type: "started", color: "#0f783c" },
+  done: { name: "Done", type: "completed", color: "#5e6ad2" },
+  backlog: { name: "Backlog", type: "backlog", color: "#bec2c8" },
+  todo: { name: "Todo", type: "unstarted", color: "#e2e2e2" },
+  canceled: { name: "Canceled", type: "canceled", color: "#95a2b3" },
+  triage: { name: "Triage", type: "triage", color: "#fc7840" },
+};
+const linearComment =
+  "Fixed in [web#412](https://github.com/acme/web/pull/412): the export now pages through the filtered rows instead of stopping at the first page.\n\n**Checked**\n\n- 25,000 rows with a date filter: all 25,000 in the file\n- No filter: unchanged\n- An empty filter result: the header row alone\n\nThe slow query it ran before is gone too, so large exports finish in about a third of the time.";
+session("s-linear", "Hand off the CSV export fix", "idle", [
+  user("l1", "Post the QA notes on WEB-231 and move it to review.", minutes(5)),
+  {
+    id: "l2",
+    kind: {
+      type: "command",
+      command: "zero linear 'mutation { commentCreate issueUpdate }'",
+      cwd: "/Users/you/Zero",
+      // zerod's refusal names the approval it asked for: the step shows that ask.
+      output:
+        "It's a mutation, so it needs the user's approval: asked them (ask lnboth).",
+      exitCode: 1,
+    },
+    status: "done",
+    at: minutes(4),
+  },
+]);
+for (const [id, linear, query, variables] of [
+  [
+    "lnboth",
+    {
+      issue: linearIssue,
+      comment: linearComment,
+      state: { from: linearState.started, to: linearState.review },
+    },
+    "mutation($i: String!, $b: String!, $s: String!) { commentCreate(input: { issueId: $i, body: $b }) { success } issueUpdate(id: $i, input: { stateId: $s }) { success } }",
+    {
+      i: "6c1f0d2e-9b8a-4c3d-a1e2-f3b4c5d6e7f8",
+      b: linearComment,
+      s: "2b9e1c4d-7a6f-4e5d-b3c2-a1f0e9d8c7b6",
+    },
+  ],
+  [
+    "lnmove",
+    {
+      issue: {
+        ...linearIssue,
+        id: "WEB-198",
+        title: "Settings' theme switch flickers on load",
+        url: "https://linear.app/acme/issue/WEB-198",
+      },
+      state: { from: linearState.triage, to: linearState.canceled },
+    },
+    "mutation($i: String!, $s: String!) { issueUpdate(id: $i, input: { stateId: $s }) { success } }",
+    {
+      i: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      s: "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+    },
+  ],
+  [
+    "lncomm",
+    {
+      issue: linearIssue,
+      comment: "Deployed. The nightly export ran with all rows.",
+    },
+    "mutation($i: String!, $b: String!) { commentCreate(input: { issueId: $i, body: $b }) { success } }",
+    {
+      i: "6c1f0d2e-9b8a-4c3d-a1e2-f3b4c5d6e7f8",
+      b: "Deployed. The nightly export ran with all rows.",
+    },
+  ],
+] as const) {
+  asks.push({
+    id,
+    kind: "approve",
+    title: "Change Linear?",
+    body: "The task makes this call through Zero's connection once you approve it.",
+    command: linearCall(query, variables),
+    linear: linear as Ask["linear"],
+    options: ["Yes", "Reject", "Something else…"],
+    state: "waiting",
+    output: "",
+    waits: false,
+    agent: { name: "zerod-s-linear", host: "mac" },
+    createdAt: iso(minutes(4)),
+  });
+}
 // Written while it works: for after its turn.
 task("s-spec").queue = [
   {
