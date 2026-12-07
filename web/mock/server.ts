@@ -4680,6 +4680,11 @@ export const ops: Record<
     bridge: true,
     events: [...(old ? [] : ["browsers"]), ...(summaries ? ["summary"] : [])],
     sandbox,
+    // What ids link by at first paint (zerod's last known): the mock's sample team and repos.
+    integrations: {
+      linearTeams: { WEB: "acme" },
+      githubRepos: ["you/site", "you/zero"],
+    },
   }),
   // `make web`'s (curl -d '{"op":"mockSandbox","value":"none"}' 127.0.0.1:5198/op): how zerod holds tasks (hello's
   // sandbox, 7ba732ca); "none" is a machine where only Full access starts. Read again on the next load.

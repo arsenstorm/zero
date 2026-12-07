@@ -22,6 +22,7 @@ import type {
   Device,
   DeviceNotice,
   Integrations,
+  LinkHints,
   MacLink,
   MacPairing,
   McpServer,
@@ -411,6 +412,7 @@ interface State {
   left?: Record<string, Left>;
   // The relay refusing this Mac's link for the day, in its words: said in place of Can't reach, no try until `until`.
   limited?: { text: string; until: number } | null;
+  linkHints?: LinkHints;
   // Loops, every workspace's (a name is one across them), once the page asks; again on each `loops` event, which
   // `loopsSeen` counts so an open loop reads itself again.
   loops?: Loop[];
@@ -1797,6 +1799,7 @@ class Zero {
         bridge?: boolean;
         events?: string[];
         sandbox?: string;
+        integrations?: LinkHints;
       } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
@@ -1812,6 +1815,7 @@ class Zero {
       relayed: this.relay || hello?.bridge === false || checksRelayed(),
       onRelay: hello?.relay,
       sandbox: hello?.sandbox,
+      linkHints: hello?.integrations,
       rows,
       tasks: (tasks as Summary[] | undefined) ?? [],
       ...this.spaces(workspaces),

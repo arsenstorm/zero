@@ -25,7 +25,7 @@ import {
   padHref,
 } from "../lib/pads";
 import { pictureSize } from "../lib/picture-size";
-import { githubIn, type Known, type Piece, refs } from "../lib/refs";
+import { githubIn, type Known, type Piece, refs, withRepos } from "../lib/refs";
 import { slashCommands, TOKEN } from "../lib/token-links";
 import { withKeys } from "../lib/with-keys";
 import { useZero, zero } from "../lib/zero";
@@ -233,7 +233,9 @@ const SAID = new Set(["user", "agent", "notice"]);
 let teamsAsked = false;
 // The connected Linear workspace's teams, read once the page is ready (no read of its own while Settings has one).
 export function useLinearTeams() {
-  const teams = useZero((s) => s.integrations?.linearTeams);
+  const teams = useZero(
+    (s) => s.integrations?.linearTeams ?? s.linkHints?.linearTeams
+  );
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
     if (ready && !zero.state.integrations && !teamsAsked) {
@@ -247,7 +249,11 @@ export function useLinearTeams() {
 }
 function useKnown(): Known {
   const teams = useLinearTeams();
-  const github = useContext(RefsFrom);
+  const own = useContext(RefsFrom);
+  const repos = useZero(
+    (s) => s.integrations?.githubRepos ?? s.linkHints?.githubRepos
+  );
+  const github = useMemo(() => withRepos(own, repos), [own, repos]);
   return useMemo(() => ({ teams, github }), [teams, github]);
 }
 // What a task's words may name: its attributes, its issues' PRs, its follows and its conversation's words, and `words`

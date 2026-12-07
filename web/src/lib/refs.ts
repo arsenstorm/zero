@@ -31,6 +31,25 @@ export const linearUrl = (
 export const githubIn = (texts: (string | null | undefined)[]) =>
   texts.flatMap((t) => (t ? [...t.matchAll(GITHUB)].map((m) => m[0]) : []));
 
+// The task's own GitHub addresses, then the connection's repos ("owner/repo") for the names they don't already
+// place: a task's own owner wins over a same-named repo (a fork) elsewhere.
+export function withRepos(own: string[], seen: string[] | undefined) {
+  if (!seen?.length) {
+    return own;
+  }
+  const named = new Set(
+    own.flatMap((t) =>
+      [...t.matchAll(GITHUB)].map((m) => (m.groups?.repo ?? "").toLowerCase())
+    )
+  );
+  const more = seen.filter(
+    (r) => !named.has((r.split("/")[1] ?? "").toLowerCase())
+  );
+  return more.length
+    ? [...own, ...more.map((r) => `https://github.com/${r}`)]
+    : own;
+}
+
 interface Repo {
   // A known exact address by "owner/number".
   exact: Map<string, string>;

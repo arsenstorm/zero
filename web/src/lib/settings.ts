@@ -251,9 +251,17 @@ export interface SlackTeam {
 }
 export interface Integrations {
   github: string | null;
+  /** "owner/repo" names the GitHub connection can see (zerod asks gh at most once a day). Older zerod: left out. */
+  githubRepos?: string[];
   linear: string | null;
   linearTeams?: unknown;
   slack: SlackTeam[];
+}
+
+// hello's own copy of what ids link by (zerod's last known), so an id is a link at first paint, before integrations.
+export interface LinkHints {
+  githubRepos?: string[];
+  linearTeams?: Record<string, string>;
 }
 
 // Slack's page for making Zero's app in a workspace, filled in from its manifest (ZeroCore's Slack.createAppURL), with

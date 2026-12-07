@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { linearUrl, refs } from "./refs";
+import { linearUrl, refs, withRepos } from "./refs";
 
 const teams = { ENG: "acme" };
 
@@ -54,4 +54,25 @@ test("never in code, an address or a longer word", () => {
   ]) {
     expect(refs(text, known)).toEqual([text]);
   }
+});
+
+test("the connection's repos place repo#N; the task's own owner wins over a same-named one", () => {
+  const none = {};
+  expect(
+    refs("see api#7", { teams: none, github: withRepos([], ["acme/api"]) })
+  ).toEqual([
+    "see ",
+    { text: "api#7", url: "https://github.com/acme/api/issues/7" },
+  ]);
+  const own = ["https://github.com/me/api/pull/3"];
+  expect(
+    refs("see api#7", {
+      teams,
+      github: withRepos(own, ["acme/api", "acme/web"]),
+    })
+  ).toEqual([
+    "see ",
+    { text: "api#7", url: "https://github.com/me/api/issues/7" },
+  ]);
+  expect(withRepos(own, undefined)).toBe(own);
 });
