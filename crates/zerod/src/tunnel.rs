@@ -618,9 +618,12 @@ pub struct Ended {
 /// A socket up this long was a good one: the waits start again from a second. Shorter, it's the relay closing it
 /// (another process holding the same id, a limit), and coming straight back would load it all day.
 const STAYED_UP: Duration = Duration::from_secs(30);
+/// A socket that came up and soon ended (the relay closing it), or one limited: tried again this far apart at most.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
+/// Out of reach (the network down, the Mac asleep): tried this often at most, so it's back soon after the network is.
+const UNREACHED_WAIT: Duration = Duration::from_secs(15);
 
-/// A socket opened again each time it ends, twice as long after each up to a minute. Limited, it waits the longest
+/// A socket opened again each time it ends, twice as long after each up to a minute (UNREACHED_WAIT if it never came up). Limited, it waits the longest
 /// and its status stays the limit until a socket is up without one.
 pub async fn keep_up<F: std::future::Future<Output = Ended>>(mut connect: impl FnMut() -> F, say: impl Fn(&str)) {
     let (mut wait, mut limited) = (Duration::from_secs(1), None::<String>);
@@ -645,7 +648,7 @@ pub async fn keep_up<F: std::future::Future<Output = Ended>>(mut connect: impl F
             None => say(&format!("failed: {}", ended.why)),
         }
         tokio::time::sleep(wait).await;
-        wait = (wait * 2).min(LONGEST_WAIT);
+        wait = (wait * 2).min(if ended.up_for.is_zero() { UNREACHED_WAIT } else { LONGEST_WAIT });
     }
 }
 
@@ -691,6 +694,9 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                     tunnel.say("connected")
                 }
                 ponged |= matches!(message, Message::Pong);
+                if let Message::Closed(words) = &message {
+                    return ended(&format!("The relay closed the connection ({words})"), up, limited);
+                }
                 let Message::Text(text) = message else { continue };
                 let Ok(said) = serde_json::from_str::<Value>(&text) else { continue };
                 if let Some(limit) = said["limit"].as_str() {
@@ -743,20 +749,24 @@ pub async fn open(
         .map_err(|_| format!("Can't reach {host}"))?
         .map_err(|e| format!("Can't reach {host}: {e}"))?;
     let path = base + path;
-    if !tls {
-        return crate::websocket::over(tcp, authority, &path, headers).await;
-    }
-    let mut roots = tokio_rustls::rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let mut config = tokio_rustls::rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
-    // HTTP/1.1 only: the upgrade to a WebSocket is one of its.
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    let name = tokio_rustls::rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
-    let stream = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config))
-        .connect(name, tcp)
-        .await
-        .map_err(|e| format!("Can't reach {host} securely: {e}"))?;
-    crate::websocket::over(stream, authority, &path, headers).await
+    // The handshakes bounded too: a network gone after the connect would leave them waiting for good.
+    let opening = async {
+        if !tls {
+            return crate::websocket::over(tcp, authority, &path, headers).await;
+        }
+        let mut roots = tokio_rustls::rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut config = tokio_rustls::rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+        // HTTP/1.1 only: the upgrade to a WebSocket is one of its.
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        let name = tokio_rustls::rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
+        let stream = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config))
+            .connect(name, tcp)
+            .await
+            .map_err(|e| format!("Can't reach {host} securely: {e}"))?;
+        crate::websocket::over(stream, authority, &path, headers).await
+    };
+    tokio::time::timeout(Duration::from_secs(20), opening).await.map_err(|_| format!("{host} didn't answer"))?
 }
 
 type Frames = (mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>);
@@ -1208,6 +1218,8 @@ fn via(direct: bool) -> &'static str {
 async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String, kind: Kind, via: &'static str) {
     let _live = crate::device_state::up(&zerod, &key, via);
     let (started, mut heard) = (tokio::time::Instant::now(), 0usize);
+    // Each op's count, for the end's line: a page asking one in a loop shows by name. At most 64 names (a device's).
+    let mut asked = std::collections::HashMap::<String, usize>::new();
     let said = std::sync::Arc::new(AtomicUsize::new(0));
     let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_default();
     let (ours, theirs) = tokio::io::duplex(1 << 16);
@@ -1244,6 +1256,10 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
             sealed = &mut sealing => break sealed.ok().and_then(Result::err).unwrap_or("its writer stopped").to_string(),
         };
         heard += 1;
+        let op = serde_json::from_slice::<Value>(&line).ok().and_then(|r| r["op"].as_str().map(String::from));
+        if let Some(op) = op.filter(|op| asked.len() < 64 || asked.contains_key(op)) {
+            *asked.entry(op).or_default() += 1;
+        }
         if kind == Kind::Phone {
             zerod.integrations.tunnel.heard.store(crate::now_ms(), Ordering::SeqCst)
         }
@@ -1283,7 +1299,12 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
     connection.abort();
     sealing.abort();
     answers.abort();
-    let what = format!("ended after {:.1?}, heard {heard}, said {}: {why}", started.elapsed(), said.load(Ordering::Relaxed));
+    let what = format!(
+        "ended after {:.1?}, heard {heard}, said {} ({}): {why}",
+        started.elapsed(),
+        said.load(Ordering::Relaxed),
+        most_asked(&asked)
+    );
     zerod.integrations.tunnel.link_ended(&name, &key, via, &what);
     zerod.integrations.tunnel.told.lock().unwrap().retain(|told| !told.same_channel(&lines));
 }
@@ -1670,6 +1691,19 @@ pub(crate) async fn tell_unpaired(zerod: Zerod, mac: Device) {
     if writer.say(br#"{"id":"unpaired","op":"unpaired"}"#).await {
         let _ = tokio::time::timeout(Duration::from_secs(10), async { while reader.line().await.is_some() {} }).await;
     }
+}
+
+/// A link's three ops asked most, with their counts, for its end's line.
+pub fn most_asked(asked: &std::collections::HashMap<String, usize>) -> String {
+    // Names a page sends as ops, nothing else: a device's other text never reaches the log.
+    let op_like = |op: &str| (1..=40).contains(&op.len()) && op.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let mut ops: Vec<_> = asked.iter().filter(|(op, _)| op_like(op)).collect();
+    ops.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    if ops.is_empty() {
+        return "nothing asked".into();
+    }
+    let top: Vec<String> = ops.iter().take(3).map(|(op, n)| format!("{op} {n}")).collect();
+    format!("most asked: {}", top.join(", "))
 }
 
 /// The line zerod's log gets when the relay link's state changes from `was` to `now`; none when it didn't.

@@ -42,6 +42,8 @@ pub enum Message {
     Binary(Vec<u8>),
     Ping,
     Pong,
+    /// The peer's close, as its code and its reason quoted (it can hold anything): the last message before the end.
+    Closed(String),
 }
 
 /// The client's side of a WebSocket over `stream` (TCP, or TLS over it), to `path` on `host`, with `headers` (each a
@@ -88,7 +90,7 @@ pub async fn over<S: AsyncRead + AsyncWrite + Send + 'static>(
                     Some(Message::Binary(data)) => (2, data),
                     Some(Message::Ping) => (9, vec![]),
                     Some(Message::Pong) => (10, vec![]),
-                    None => (8, vec![]),
+                    Some(Message::Closed(_)) | None => (8, vec![]),
                 },
                 ping = pongs.recv() => match ping { Some(data) => (10, data), None => break },
             };
@@ -116,7 +118,12 @@ pub async fn over<S: AsyncRead + AsyncWrite + Send + 'static>(
                         }
                     }
                 }
-                8 => break,
+                8 => {
+                    let code = data.get(..2).map_or("-".to_string(), |c| u16::from_be_bytes([c[0], c[1]]).to_string());
+                    let reason: String = String::from_utf8_lossy(data.get(2..).unwrap_or_default()).chars().take(123).collect();
+                    let _ = arrived.send(Message::Closed(format!("{code} {reason:?}")));
+                    break;
+                }
                 9 => {
                     let _ = pong.send(data);
                 }

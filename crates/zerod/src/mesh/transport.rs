@@ -47,8 +47,19 @@ pub type Lost = Arc<Mutex<HashSet<String>>>;
 pub fn hand(to_conns: &mpsc::Sender<String>, lost: &Lost, conn: &str, text: String) -> Option<String> {
     match to_conns.try_send(text) {
         Ok(()) => None,
-        Err(_) => lost.lock().unwrap().insert(conn.to_string()).then(|| json!({"conn": conn, "close": true}).to_string()),
+        Err(_) => lost
+            .lock()
+            .unwrap()
+            .insert(conn.to_string())
+            .then(|| closing(conn, "Zero fell behind (its queue from the relay was full)").to_string()),
     }
+}
+
+/// A conn closed here, told the relay with why (it closes the device's socket with those words), and said in zerod's log:
+/// a link's own end line can only say its frames ended.
+fn closing(conn: &str, why: &str) -> Value {
+    eprintln!("zerod: relay conn {}… closed here: {why}", conn.chars().take(8).collect::<String>());
+    json!({"conn": conn, "close": true, "why": why})
 }
 
 /// The answering side of the relay's socket, its text frames in and out: `{"conn", "open"}` gives a link's frames to
@@ -74,9 +85,10 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                     let shaking = conns.values().filter(|(_, sent, _)| *sent < 2).count();
                     if conns.len() >= MOST_CONNS || shaking >= MOST_SHAKING {
                         let oldest = conns.iter().filter(|(_, (_, sent, _))| *sent < 2).min_by_key(|(_, (_, _, at))| *at).map(|(c, _)| c.clone());
+                        let why = if oldest.is_some() { "Too many links in their handshake".to_string() } else { format!("{MOST_CONNS} links at once at most") };
                         let closed = oldest.unwrap_or_else(|| conn.clone());
                         conns.remove(&closed);
-                        if to_relay.send(json!({"conn": closed, "close": true}).to_string()).await.is_err() {
+                        if to_relay.send(closing(&closed, &why).to_string()).await.is_err() {
                             return;
                         }
                         if closed == conn {
@@ -102,15 +114,27 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                     continue;
                 }
                 if said["close"] == true {
-                    conns.remove(&conn);
+                    // The relay's words for the device's end (its socket's close code and reason), when it gives them.
+                    if conns.remove(&conn).is_some() {
+                        eprintln!(
+                            "zerod: relay conn {}… closed by the device or the relay: {} {:?}",
+                            conn.chars().take(8).collect::<String>(),
+                            said["code"].as_u64().map_or("-".to_string(), |c| c.to_string()),
+                            said["reason"].as_str().unwrap_or_default().chars().take(123).collect::<String>(),
+                        );
+                    }
                     continue;
                 }
                 let (Some((frames, _, _)), Some(data)) = (conns.get(&conn), said["data"].as_str().and_then(unbase64)) else { continue };
-                if data.len() <= MOST_FRAME && frames.try_send(data).is_ok() {
+                let why = if data.len() > MOST_FRAME {
+                    "A frame over 64 KB"
+                } else if frames.try_send(data).is_ok() {
                     continue;
-                }
+                } else {
+                    "The link fell behind (its queue was full)"
+                };
                 conns.remove(&conn);
-                json!({"conn": conn, "close": true})
+                closing(&conn, why)
             }
             Some((conn, frame)) = outgoing.recv() => match (frame, conns.get_mut(&conn)) {
                 (Some(frame), Some((_, sent, _))) if frame.is_empty() => {
@@ -121,9 +145,9 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                     *sent += 1;
                     json!({"conn": conn, "data": base64(&frame)})
                 }
-                (_, Some(_)) => {
+                (frame, Some(_)) => {
                     conns.remove(&conn);
-                    json!({"conn": conn, "close": true})
+                    closing(&conn, if frame.is_some() { "A frame over 64 KB" } else { "Ended by Zero" })
                 }
                 (_, None) => continue,
             },

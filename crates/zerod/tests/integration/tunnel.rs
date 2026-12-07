@@ -1187,3 +1187,98 @@ async fn an_answer_isnt_stuck_behind_a_busy_tasks_stream() {
     // The old Mac-wide pace held an answer ~20 s behind this many events; under 5 s stays clear of it at low priority.
     assert!(took < Duration::from_secs(5), "{took:?}");
 }
+
+/// A link's end in zerod's log names what it was asked most: a page asking one op in a loop shows by name.
+#[test]
+fn a_links_end_names_its_busiest_ops() {
+    let mut asked = HashMap::new();
+    for (op, n) in [("image", 30120), ("recent", 41), ("list", 3), ("hello", 1)] {
+        asked.insert(op.to_string(), n);
+    }
+    assert_eq!(zerod::tunnel::most_asked(&asked), "most asked: image 30120, recent 41, list 3");
+    assert_eq!(zerod::tunnel::most_asked(&HashMap::new()), "nothing asked");
+}
+
+/// A relay out of reach (the network down for minutes) is tried at most 15 s apart: once the network is back, the
+/// devices are back within 15 s, not a minute. A limit still waits the minute.
+#[tokio::test(start_paused = true)]
+async fn the_relay_out_of_reach_is_tried_every_15_s_at_most() {
+    use zerod::tunnel::{Ended, keep_up};
+    let started = tokio::time::Instant::now();
+    let tries = Arc::new(Mutex::new(vec![]));
+    let trying = tries.clone();
+    let connect = move || {
+        trying.lock().unwrap().push(started.elapsed().as_secs());
+        async { Ended { why: "Can't reach relay.example".into(), up_for: Duration::ZERO, limited: None } }
+    };
+    assert!(tokio::time::timeout(Duration::from_secs(100), keep_up(connect, |_| {})).await.is_err());
+    assert_eq!(*tries.lock().unwrap(), vec![0, 1, 3, 7, 15, 30, 45, 60, 75, 90]);
+}
+
+/// A relay that takes the connection and then says nothing (the network gone mid-handshake) is given up on, so the
+/// link tries again rather than waiting for good.
+#[tokio::test(start_paused = true)]
+async fn a_relay_silent_after_connecting_is_given_up() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (held, _) = listener.accept().await.unwrap();
+        std::future::pending::<()>().await;
+        drop(held);
+    });
+    let opened = tokio::time::timeout(Duration::from_secs(60), zerod::tunnel::open(&format!("ws://127.0.0.1:{port}"), "/mac/someone", &[]))
+        .await
+        .expect("still waiting after a minute");
+    assert!(opened.unwrap_err().contains("didn't answer"));
+}
+
+/// The peer's close, with its code and reason, arrives before the socket ends: the relay's "Replaced" tells another
+/// zerod on the same id from a restart of the relay or the network.
+#[tokio::test]
+async fn a_sockets_close_says_its_code_and_reason() {
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        let (read, mut write) = tokio::io::split(theirs);
+        let mut read = BufReader::new(read);
+        let mut line = String::new();
+        while read.read_line(&mut line).await.unwrap() > 0 && line != "\r\n" {
+            line.clear();
+        }
+        write.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n").await.unwrap();
+        let mut close = 1012u16.to_be_bytes().to_vec();
+        close.extend(b"Replaced\nzerod: forged");
+        write.write_all(&server_frame(8, &close)).await.unwrap();
+        std::future::pending::<()>().await;
+    });
+    let (_send, mut receive) = over(ours, "relay.test", "/mac/x", &[]).await.unwrap();
+    assert_eq!(receive.recv().await, Some(Message::Closed("1012 \"Replaced\\nzerod: forged\"".into())));
+    assert_eq!(receive.recv().await, None);
+}
+
+/// A socket that comes up and is closed soon after (another zerod on the same id, each replacing the other) still
+/// waits up to a minute: only a relay out of reach is tried every 15 s.
+#[tokio::test(start_paused = true)]
+async fn a_relay_that_closes_soon_is_still_tried_a_minute_apart() {
+    use zerod::tunnel::{Ended, keep_up};
+    let started = tokio::time::Instant::now();
+    let tries = Arc::new(Mutex::new(vec![]));
+    let trying = tries.clone();
+    let connect = move || {
+        trying.lock().unwrap().push(started.elapsed().as_secs());
+        async {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            Ended { why: "Replaced".into(), up_for: Duration::from_secs(5), limited: None }
+        }
+    };
+    assert!(tokio::time::timeout(Duration::from_secs(230), keep_up(connect, |_| {})).await.is_err());
+    assert_eq!(*tries.lock().unwrap(), vec![0, 6, 13, 22, 35, 56, 93, 158, 223]);
+}
+
+/// A device's op names reach the log only when they look like op names: never a value it sent.
+#[test]
+fn only_op_like_names_are_counted() {
+    let mut asked = HashMap::new();
+    asked.insert("list".to_string(), 2);
+    asked.insert("a secret\nzerod: forged".to_string(), 9);
+    assert_eq!(zerod::tunnel::most_asked(&asked), "most asked: list 2");
+}

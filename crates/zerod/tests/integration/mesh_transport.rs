@@ -175,11 +175,17 @@ async fn the_relay_side_passes_no_frame_bigger_than_noises() {
         to_mac.send(json!({"conn": "1", "data": base64(&vec![1; MOST_FRAME])}).to_string()).await.unwrap();
         assert_eq!(one.recv().await.map(|f| f.len()), Some(MOST_FRAME));
         to_mac.send(json!({"conn": "1", "data": base64(&vec![1; MOST_FRAME + 1])}).to_string()).await.unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&from_mac.recv().await.unwrap()).unwrap(), json!({"conn": "1", "close": true}));
+        assert_eq!(
+            serde_json::from_str::<Value>(&from_mac.recv().await.unwrap()).unwrap(),
+            json!({"conn": "1", "close": true, "why": "A frame over 64 KB"})
+        );
         assert_eq!(one.recv().await, None);
         // Nor does a link send one: conn 2 is closed, not sent it.
         assert!(two_out.send(vec![2; MOST_FRAME + 1]).await.is_ok());
-        assert_eq!(serde_json::from_str::<Value>(&from_mac.recv().await.unwrap()).unwrap(), json!({"conn": "2", "close": true}));
+        assert_eq!(
+            serde_json::from_str::<Value>(&from_mac.recv().await.unwrap()).unwrap(),
+            json!({"conn": "2", "close": true, "why": "A frame over 64 KB"})
+        );
         assert_eq!(two.recv().await, None);
     })
     .await
@@ -316,7 +322,7 @@ async fn the_relay_side_caps_handshakes_waiting() {
         open(&to_mac, "extra").await;
         links.push(opened.recv().await.unwrap());
         open(&to_mac, "more").await;
-        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "1", "close": true}));
+        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "1", "close": true, "why": "Too many links in their handshake"}));
         links.push(opened.recv().await.unwrap());
         assert_eq!(links[1].1.recv().await, None);
         to_mac.send(json!({"conn": "0", "data": base64(&[1])}).to_string()).await.unwrap();
@@ -345,12 +351,15 @@ async fn the_relay_side_caps_open_conns() {
             links.push(link);
         }
         open(&to_mac, "extra").await;
-        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "extra", "close": true}));
+        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "extra", "close": true, "why": "64 links at once at most"}));
         assert!(opened.try_recv().is_err());
         to_mac.send(json!({"conn": "0", "data": base64(&[9])}).to_string()).await.unwrap();
         assert_eq!(links[0].1.recv().await, Some(vec![9]));
         drop(links.pop());
-        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": (MOST_CONNS - 1).to_string(), "close": true}));
+        assert_eq!(
+            said(&from_mac.recv().await.unwrap()),
+            json!({"conn": (MOST_CONNS - 1).to_string(), "close": true, "why": "Ended by Zero"})
+        );
         open(&to_mac, "again").await;
         assert!(opened.recv().await.is_some());
     })
@@ -381,7 +390,7 @@ async fn a_full_queue_to_the_conns_closes_the_conn_and_drops_no_frame() {
             closes.extend(hand(&to_conns, &lost, "a", data(i)));
         }
         assert_eq!(closes.len(), 1, "closed once: {closes:?}");
-        assert_eq!((said(&closes[0])["conn"].clone(), said(&closes[0])["close"].clone()), (json!("a"), json!(true)));
+        assert_eq!(said(&closes[0]), json!({"conn": "a", "close": true, "why": "Zero fell behind (its queue from the relay was full)"}));
         // The socket goes on: what the mux sends is read again.
         tokio::spawn(async move { while from_mac.recv().await.is_some() {} });
         let mut heard = vec![];
